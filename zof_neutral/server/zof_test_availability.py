@@ -147,7 +147,7 @@ def clear_cache() -> None:
 
 async def read_test_availability(lookup: RepositoryLookup | None = None) -> ZofTestAvailability:
     """The current workspace's badges, reused for 60 s; none when not connected to Zof."""
-    lookup = lookup if lookup is not None else lookup_from_env()
+    lookup = lookup if lookup is not None else await lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
         return ZofTestAvailability()
     workspace_id = current_workspace_id()

@@ -322,11 +322,11 @@ class FixedRepositories:
         return Allowed(self.repo.lower(), None)
 
 
-def lookup_from_env() -> RepositoryLookup:
+async def lookup_from_env() -> RepositoryLookup:
     """Read at the point of use so a configuration change applies without a restart."""
     origin = os.environ.get(CONTROL_PLANE_URL_ENV, "").strip()
     if origin:
-        token = control_plane_bearer()
+        token = await control_plane_bearer()
         if not _valid_origin(origin) or not token:
             return FixedRepositories(None, CouldntCheck("not_configured"))
         return ControlPlaneRepositories(origin, token)
@@ -430,7 +430,7 @@ async def repository_binding(
     429 or 503 with ``Retry-After`` is reused until then, even when *fresh*: Neutral
     doesn't ask again before the Control Plane said to, and the action keeps waiting.
     """
-    lookup = lookup if lookup is not None else lookup_from_env()
+    lookup = lookup if lookup is not None else await lookup_from_env()
     workspace_id = current_workspace_id()
     if not isinstance(lookup, ControlPlaneRepositories):
         return await lookup.lookup(workspace_id, repo)

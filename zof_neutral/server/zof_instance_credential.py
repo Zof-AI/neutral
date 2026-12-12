@@ -15,12 +15,12 @@ sent to the browser, or forwarded to a host, runner, harness or sandbox
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final
 
 from sqlalchemy import delete
@@ -58,6 +58,10 @@ class InvalidInstanceCredential(ValueError):
 
     def __init__(self) -> None:
         super().__init__("Not a Zof instance credential (expected zni_ and 43 characters)")
+
+
+class UnreadableInstanceCredential(Exception):
+    """A credential row is stored but can't be decrypted or isn't a credential."""
 
 
 class InstanceCredentialStore:
@@ -107,8 +111,12 @@ class InstanceCredentialStore:
 
         run_write_transaction(self._session_immediate, "save", write)
 
-    def load(self) -> str | None:
-        """The stored credential, or ``None`` when none is stored or it can't be read."""
+    def read(self) -> str | None:
+        """The stored credential, or ``None`` when no row is stored.
+
+        Raises :class:`UnreadableInstanceCredential` when a row is stored but can't be
+        decrypted or isn't a credential. Storage and cipher outages propagate as they are.
+        """
         with self._session("load") as session:
             row = session.get(SqlConnection, _KEY)
             secret_enc = row.secret_enc if row is not None else None
@@ -121,8 +129,15 @@ class InstanceCredentialStore:
             value = None
         if not isinstance(value, str) or not INSTANCE_CREDENTIAL.fullmatch(value):
             _logger.warning("The stored Zof instance credential can't be read; store it again")
-            return None
+            raise UnreadableInstanceCredential
         return value
+
+    def load(self) -> str | None:
+        """The stored credential, or ``None`` when none is stored or it can't be read."""
+        try:
+            return self.read()
+        except UnreadableInstanceCredential:
+            return None
 
     def delete(self) -> bool:
         """Remove the stored credential. ``True`` when one was removed."""
@@ -150,57 +165,82 @@ def build_instance_credential_store(db_uri: str) -> InstanceCredentialStore | No
     return InstanceCredentialStore(db_uri, cipher) if cipher is not None else None
 
 
+@dataclass(frozen=True)
+class _Stored:
+    """What the stored row says. ``problem`` is a reason code when a row may exist but no
+    credential can be used from it: the bearer then fails closed, never the shared token."""
+
+    credential: str | None
+    problem: str | None = None
+
+
+_ABSENT: Final = _Stored(None)
+_UNREADABLE: Final = _Stored(None, "instance_credential_unreadable")
+_READ_FAILED: Final = _Stored(None, "instance_credential_read_failed")
+
 _store: InstanceCredentialStore | None = None
-_stored: str | None = None
+_state: _Stored = _ABSENT
 _loaded_at: float | None = None
 _generation = 0
-_refresh: asyncio.Task[None] | None = None
+_reading: asyncio.Task[None] | None = None
 
 
 def configure(store: InstanceCredentialStore | None) -> None:
     """Use *store* for this process and read it once now (a startup read)."""
-    global _store, _refresh
-    _store, _refresh = store, None
-    _remember(None)
+    global _store, _reading
+    _store, _reading = store, None
+    _remember(_ABSENT)
     if store is not None:
-        _remember(_safe_load(store))
+        _remember(_read_now(store) or _READ_FAILED)
 
 
-def _remember(value: str | None) -> None:
-    global _stored, _loaded_at, _generation
-    _stored, _loaded_at, _generation = value, time.monotonic(), _generation + 1
+def _remember(state: _Stored) -> None:
+    global _state, _loaded_at, _generation
+    _state, _loaded_at, _generation = state, time.monotonic(), _generation + 1
 
 
-def _safe_load(store: InstanceCredentialStore) -> str | None:
+def _read_now(store: InstanceCredentialStore) -> _Stored | None:
+    """The row as read now, or ``None`` when the read itself failed (it may be transient)."""
     try:
-        return store.load()
+        credential = store.read()
+    except UnreadableInstanceCredential:
+        return _UNREADABLE
     except Exception as error:  # noqa: BLE001 — storage and cipher errors never carry the value
         _logger.warning(
-            "Couldn't read the stored Zof instance credential (%s)", type(error).__name__
+            "Couldn't read the stored Zof instance credential (%s); keeping the last read",
+            type(error).__name__,
         )
         return None
+    return _ABSENT if credential is None else _Stored(credential)
 
 
-async def _reload(store: InstanceCredentialStore) -> None:
+async def _reread(store: InstanceCredentialStore) -> None:
+    global _loaded_at
     started = _generation
-    value = await asyncio.to_thread(_safe_load, store)
+    state = await asyncio.to_thread(_read_now, store)
     # A save or removal in this process while the read ran is newer: keep it.
-    if store is _store and started == _generation:
-        _remember(value)
+    if store is not _store or started != _generation:
+        return
+    if state is None:
+        _loaded_at = time.monotonic()  # keep the last good read; try again after the TTL
+    else:
+        _remember(state)
 
 
-def stored_instance_credential() -> str | None:
-    """The stored credential as last read. Rereads it in the background once a minute,
-    so a rotation by another server process applies without a restart."""
-    global _refresh
+async def _current() -> _Stored:
+    """The stored row, reread first when the last read is older than a minute, so a
+    rotation or removal by another server process applies on the next call. Concurrent
+    callers share one read."""
+    global _reading
     store = _store
     if store is None:
-        return None
-    stale = _loaded_at is None or time.monotonic() - _loaded_at >= _REFRESH_SECONDS
-    if stale and (_refresh is None or _refresh.done()):
-        with contextlib.suppress(RuntimeError):
-            _refresh = asyncio.get_running_loop().create_task(_reload(store))
-    return _stored
+        return _ABSENT
+    if _loaded_at is None or time.monotonic() - _loaded_at >= _REFRESH_SECONDS:
+        loop = asyncio.get_running_loop()
+        if _reading is None or _reading.done() or _reading.get_loop() is not loop:
+            _reading = loop.create_task(_reread(store))
+        await asyncio.shield(_reading)
+    return _state
 
 
 async def save_instance_credential(credential: str) -> None:
@@ -209,7 +249,7 @@ async def save_instance_credential(credential: str) -> None:
     if store is None:
         raise RuntimeError("credential_store_not_configured")
     await asyncio.to_thread(store.save, credential)
-    _remember(credential)
+    _remember(_Stored(credential))
 
 
 async def forget_instance_credential() -> bool:
@@ -218,20 +258,30 @@ async def forget_instance_credential() -> bool:
     if store is None:
         return False
     removed = await asyncio.to_thread(store.delete)
-    _remember(None)
+    _remember(_ABSENT)
     return removed
 
 
-def control_plane_bearer(environ: Mapping[str, str] | None = None) -> str | None:
+async def control_plane_bearer(environ: Mapping[str, str] | None = None) -> str | None:
     """The bearer for Control Plane calls, or ``None`` when none is configured.
 
-    An override that is set but isn't a credential is a mistake: it never falls back.
+    An override that is set but isn't a credential, or a stored row that can't be read, is
+    a mistake: it never falls back. Only a confirmed absent row falls back to the shared token.
     """
     env = os.environ if environ is None else environ
     override = env.get(INSTANCE_CREDENTIAL_ENV, "").strip()
     if override:
         if INSTANCE_CREDENTIAL.fullmatch(override):
             return override
-        _logger.warning("%s is set but isn't a Zof instance credential", INSTANCE_CREDENTIAL_ENV)
+        _logger.warning(
+            "%s is set but isn't a Zof instance credential (instance_credential_override_invalid)",
+            INSTANCE_CREDENTIAL_ENV,
+        )
         return None
-    return stored_instance_credential() or env.get(CONTROL_PLANE_TOKEN_ENV, "").strip() or None
+    stored = await _current()
+    if stored.credential is not None:
+        return stored.credential
+    if stored.problem is not None:
+        _logger.warning("The Zof Control Plane bearer isn't configured (%s)", stored.problem)
+        return None
+    return env.get(CONTROL_PLANE_TOKEN_ENV, "").strip() or None

@@ -16576,7 +16576,7 @@ async def _get_session_snapshot(
     response.inference_configured = inference_configured
     response.inference_error = inference_error
     response.usage_included = include_usage
-    _set_zof_verification(response)
+    await _set_zof_verification(response)
     startup = session_inputs(request.app) if request is not None else None
     if startup is not None and STARTUP_LABEL in conv.labels:
         queued, response.failed_inputs = await startup.snapshot(session_id)
@@ -16585,7 +16585,7 @@ async def _get_session_snapshot(
     return response
 
 
-def _set_zof_verification(response: SessionResponse) -> None:
+async def _set_zof_verification(response: SessionResponse) -> None:
     """Whether Zof can check posted commits here. Each check asks about its own repository."""
     from zof_neutral.db.db_models import current_workspace_id
     from zof_neutral.server import zof_repository_binding
@@ -16593,7 +16593,7 @@ def _set_zof_verification(response: SessionResponse) -> None:
 
     if not verification_configured():
         return
-    lookup = zof_repository_binding.lookup_from_env()
+    lookup = await zof_repository_binding.lookup_from_env()
     problem = (
         lookup.workspace_problem(current_workspace_id())
         if isinstance(lookup, zof_repository_binding.FixedRepositories)
