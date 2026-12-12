@@ -11,7 +11,7 @@ from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.server import zof_status
 from zof_neutral.server.routes.zof_status import create_zof_status_router
 from zof_neutral.server.zof_repository_binding import ControlPlaneRepositories
-from zof_neutral.server.zof_status import ZofStatus, workspace_status
+from zof_neutral.server.zof_status import ZofState, ZofStatus, workspace_status
 
 TOKEN = "secret-token-value"
 CONNECTED = {
@@ -36,9 +36,9 @@ def _lookup(handle) -> ControlPlaneRepositories:
     )
 
 
-def _answer(status: int, payload: object = None):
+def _answer(status: int, payload: object = None, headers: dict[str, str] | None = None):
     def handle(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(status, json=payload)
+        return httpx.Response(status, json=payload, headers=headers)
 
     return _lookup(handle)
 
@@ -57,6 +57,7 @@ async def test_connected_names_the_company_and_reads_this_workspace(
         status = await workspace_status(_lookup(handle))
     assert status == ZofStatus(
         connected=True,
+        state="connected",
         company_name="Example Co",
         console_origin="https://console.example.test",
     )
@@ -69,7 +70,22 @@ async def test_not_bound_is_not_connected() -> None:
         status = await workspace_status(
             _answer(404, {"code": "workspace_not_bound", "detail": "x"})
         )
-    assert status == ZofStatus(connected=False, reason="workspace_not_bound")
+    assert status == ZofStatus(
+        connected=False, state="not_connected", reason="workspace_not_bound"
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "state"),
+    [("credential_revoked", "revoked"), ("credential_expired", "expired")],
+)
+@pytest.mark.parametrize("status", [401, 403, 404, 410])
+async def test_an_explicit_revoked_or_expired_answer_says_so(
+    status: int, code: str, state: ZofState
+) -> None:
+    with workspace_scope(17):
+        answer = await workspace_status(_answer(status, {"code": code}))
+    assert answer == ZofStatus(connected=False, state=state, reason=code)
 
 
 @pytest.mark.parametrize(
@@ -86,15 +102,53 @@ async def test_not_bound_is_not_connected() -> None:
         (200, {**CONNECTED, "company_name": 7}, "invalid_answer"),
     ],
 )
-async def test_every_other_answer_is_not_connected_with_a_reason(
+async def test_every_other_answer_is_couldnt_check_never_not_connected(
     status: int, payload: object, reason: str
 ) -> None:
     with workspace_scope(17):
         answer = await workspace_status(_answer(status, payload))
-    assert answer == ZofStatus(connected=False, reason=reason)
+    assert answer == ZofStatus(connected=False, state="couldnt_check", reason=reason)
 
 
-async def test_timeout_and_unreachable_are_not_connected() -> None:
+@pytest.mark.parametrize(("status", "reason"), [(429, "rate_limited"), (503, "unavailable")])
+async def test_retry_after_is_carried_and_honoured(
+    monkeypatch: pytest.MonkeyPatch, status: int, reason: str
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(zof_status.time, "monotonic", lambda: clock[0])
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(status, json={"code": reason}, headers={"Retry-After": "90"})
+
+    lookup = _lookup(handle)
+    with workspace_scope(17):
+        first = await workspace_status(lookup)
+        assert first == ZofStatus(
+            connected=False, state="couldnt_check", reason=reason, retry_after=90
+        )
+        clock[0] += 60
+        assert (await workspace_status(lookup)).retry_after == 30
+        assert len(calls) == 1
+        clock[0] += 31
+        await workspace_status(lookup)
+    assert len(calls) == 2
+
+
+async def test_a_short_retry_after_lets_retry_ask_again_sooner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(zof_status.time, "monotonic", lambda: clock[0])
+    lookup = _answer(429, {"code": "rate_limited"}, {"Retry-After": "5"})
+    with workspace_scope(17):
+        assert (await workspace_status(lookup)).retry_after == 5
+        clock[0] += 6
+        assert (await workspace_status(lookup)).retry_after == 5
+
+
+async def test_timeout_and_unreachable_are_couldnt_check() -> None:
     def timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)
 
@@ -102,16 +156,30 @@ async def test_timeout_and_unreachable_are_not_connected() -> None:
         raise httpx.ConnectError("refused", request=request)
 
     with workspace_scope(17):
-        assert (await workspace_status(_lookup(timeout))).reason == "timeout"
+        assert await workspace_status(_lookup(timeout)) == ZofStatus(
+            connected=False, state="couldnt_check", reason="timeout"
+        )
         zof_status.clear_cache()
-        assert (await workspace_status(_lookup(refused))).reason == "unreachable"
+        assert await workspace_status(_lookup(refused)) == ZofStatus(
+            connected=False, state="couldnt_check", reason="unreachable"
+        )
 
 
-async def test_unconfigured_is_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert await workspace_status() == ZofStatus(connected=False, reason="not_configured")
+async def test_bad_json_is_couldnt_check() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"{not json")
+
+    with workspace_scope(17):
+        answer = await workspace_status(_lookup(handle))
+    assert answer == ZofStatus(connected=False, state="couldnt_check", reason="invalid_answer")
+
+
+async def test_unconfigured_is_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    expected = ZofStatus(connected=False, state="not_configured", reason="not_configured")
+    assert await workspace_status() == expected
     monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
     zof_status.clear_cache()
-    assert await workspace_status() == ZofStatus(connected=False, reason="not_configured")
+    assert await workspace_status() == expected
 
 
 async def test_an_invalid_console_origin_shows_no_links(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -153,7 +221,7 @@ def test_route_returns_the_status_and_never_the_credential(
     monkeypatch.setenv("ZOF_CONTROL_PLANE_TOKEN", TOKEN)
 
     async def fake(lookup=None) -> ZofStatus:
-        return ZofStatus(connected=False, reason="unauthorized")
+        return ZofStatus(connected=False, state="couldnt_check", reason="unauthorized")
 
     monkeypatch.setattr("zof_neutral.server.routes.zof_status.workspace_status", fake)
     app = FastAPI()
@@ -164,9 +232,11 @@ def test_route_returns_the_status_and_never_the_credential(
     assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == {
         "connected": False,
+        "state": "couldnt_check",
         "company_name": None,
         "console_origin": None,
         "reason": "unauthorized",
+        "retry_after": None,
     }
     assert TOKEN not in response.text
     assert TOKEN not in caplog.text
@@ -193,3 +263,37 @@ def test_route_requires_a_signed_in_user() -> None:
     app.include_router(create_zof_status_router(NoUser()))  # type: ignore[arg-type]
     response = TestClient(app, raise_server_exceptions=False).get("/v1/zof/status")
     assert response.status_code != 200
+
+
+# What `GET /v1/zof/status` sent before `state` existed, per Control Plane answer.
+_BEFORE_STATE = [
+    ((200, CONNECTED), {"connected": True, "reason": None, "company_name": "Example Co"}),
+    (
+        (404, {"code": "workspace_not_bound"}),
+        {"connected": False, "reason": "workspace_not_bound"},
+    ),
+    ((401, {"code": "unauthorized"}), {"connected": False, "reason": "unauthorized"}),
+    ((429, {"code": "rate_limited"}), {"connected": False, "reason": "rate_limited"}),
+    ((503, {"code": "unavailable"}), {"connected": False, "reason": "unavailable"}),
+    ((500, None), {"connected": False, "reason": "unexpected_status"}),
+    ((200, {"x": 1}), {"connected": False, "reason": "invalid_answer"}),
+]
+
+
+@pytest.mark.parametrize(("answer", "before"), _BEFORE_STATE)
+def test_contract_existing_fields_are_unchanged_for_callers_without_state(
+    monkeypatch: pytest.MonkeyPatch, answer: tuple[int, object], before: dict[str, object]
+) -> None:
+    lookup = _answer(*answer)
+
+    async def status(_lookup=None) -> ZofStatus:
+        with workspace_scope(17):
+            return await workspace_status(lookup)
+
+    monkeypatch.setattr("zof_neutral.server.routes.zof_status.workspace_status", status)
+    app = FastAPI()
+    app.include_router(create_zof_status_router(None))
+    body = TestClient(app).get("/v1/zof/status").json()
+    assert {key: body[key] for key in before} == before
+    assert body["connected"] is (body["state"] == "connected")
+    assert {"connected", "company_name", "console_origin", "reason"} <= body.keys()
