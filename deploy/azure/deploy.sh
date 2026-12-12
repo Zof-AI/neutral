@@ -39,6 +39,15 @@ if [[ $cipher == azure ]]; then
     shopt -u nocasematch
     [[ ${AZ_GRANT_KEY_ID:-} =~ ^https://([a-z][a-z0-9-]{1,22}[a-z0-9])\.vault\.azure\.net/keys/[a-zA-Z0-9-]{1,127}$ && ${BASH_REMATCH[1]} != *--* ]] || die 'Set AZ_GRANT_KEY_ID to a versionless Azure Key Vault key URL'
 fi
+case ${ZOF_PILOT_COPILOT:-0} in 0 | 1) ;; *) die 'Set ZOF_PILOT_COPILOT to 1 to bind the Copilot secrets, or 0 to leave @Zof unconfigured' ;; esac
+# Container Apps on the Consumption plan accepts only these CPU and memory pairs.
+app_cpu=${AZ_APP_CPU:-0.5}
+app_memory=${AZ_APP_MEMORY:-1Gi}
+case "$app_cpu/$app_memory" in
+    0.25/0.5Gi | 0.5/1Gi | 0.75/1.5Gi | 1/2Gi | 1.25/2.5Gi | 1.5/3Gi | 1.75/3.5Gi | 2/4Gi | 2.5/5Gi | 3/6Gi | 3.5/7Gi | 4/8Gi) ;;
+    *) die 'Set AZ_APP_CPU and AZ_APP_MEMORY to a Consumption pair, such as 0.5 and 1Gi' ;;
+esac
+export AZ_APP_CPU=$app_cpu AZ_APP_MEMORY=$app_memory ZOF_PILOT_COPILOT=${ZOF_PILOT_COPILOT:-0}
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 sha=$(git -C "$root" rev-parse HEAD)
 tmp=$(mktemp -d)
@@ -116,13 +125,14 @@ import sys
 environment, identity, registry, vault, domain, db_host, image, grant_identity, grant_client_id = sys.argv[1:]
 name = os.environ["AZ_APP_NAME"]
 secrets = {
-    "ZOF_COPILOT_URL": "zof-copilot-url",
-    "ZOF_COPILOT_SERVICE_TOKEN": "zof-copilot-service-token",
-    "ZOF_TENANT_ID": "zof-tenant-id",
     "DATABASE_URL": "database-url",
     "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD": "accounts-init-admin-password",
     "ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET": "accounts-cookie-secret",
 }
+# Without these the server starts and @Zof answers that it isn't set up.
+if os.environ.get("ZOF_PILOT_COPILOT") == "1":
+    secrets.update(ZOF_COPILOT_URL="zof-copilot-url", ZOF_COPILOT_SERVICE_TOKEN="zof-copilot-service-token",
+                   ZOF_TENANT_ID="zof-tenant-id")
 settings = {
     "ZOF_NEUTRAL_AUTH_ENABLED": "1", "ZOF_NEUTRAL_AUTH_PROVIDER": "accounts",
     "ZOF_NEUTRAL_ACCOUNTS_BASE_URL": f"https://{name}.{domain}", "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_USERNAME": "admin",
@@ -175,7 +185,7 @@ os.execvp("python", ["python", "/app/entrypoint.py"])
 probe = {"path": "/health", "port": 8000, "scheme": "HTTP"}
 container = {
     "name": name, "image": image, "command": ["python", "-c"], "args": [guard],
-    "resources": {"cpu": 1, "memory": "2Gi"},
+    "resources": {"cpu": float(os.environ["AZ_APP_CPU"]), "memory": os.environ["AZ_APP_MEMORY"]},
     "env": ([{"name": k, "secretRef": v} for k, v in secrets.items()]
             + [{"name": k, "value": v} for k, v in settings.items()]),
     "volumeMounts": mounts,
