@@ -403,6 +403,20 @@ def _forget_gh_accounts_if_loaded() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _forget_taken_control_plane_env() -> Generator[None, None, None]:
+    """Start and end each test without Control Plane variables an in-process server took."""
+    _forget_taken_control_plane_env_if_loaded()
+    yield
+    _forget_taken_control_plane_env_if_loaded()
+
+
+def _forget_taken_control_plane_env_if_loaded() -> None:
+    instance_credential = sys.modules.get("zof_neutral.server.zof_instance_credential")
+    if instance_credential is not None:
+        instance_credential._taken_env = None
+
+
+@pytest.fixture(autouse=True)
 def _no_workspace_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep tests off the network: the host's workspace probe answers "unknown".
 

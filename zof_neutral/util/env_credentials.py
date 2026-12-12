@@ -15,11 +15,20 @@ INSTANCE_CREDENTIAL_ENV = "ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL"
 SERVER_ONLY_CREDENTIAL_ENV_VARS = frozenset({CONTROL_PLANE_TOKEN_ENV, INSTANCE_CREDENTIAL_ENV})
 #: The Control Plane's instance credential shape: ``zni_`` and 43 base64url characters.
 INSTANCE_CREDENTIAL = re.compile(r"zni_[A-Za-z0-9_-]{43}")
+INSTANCE_CREDENTIAL_PREFIX = "zni_"
 
 
 def is_server_only_credential(name: str, value: str) -> bool:
-    """Whether *name*/*value* carries a Control Plane bearer that must stay in the server."""
-    return name in SERVER_ONLY_CREDENTIAL_ENV_VARS or INSTANCE_CREDENTIAL.search(value) is not None
+    """Whether *name*/*value* carries a Control Plane bearer that must stay in the server.
+
+    A value that starts with ``zni_`` counts even when it is too short to be a credential: a
+    mistyped credential is still a secret.
+    """
+    return (
+        name in SERVER_ONLY_CREDENTIAL_ENV_VARS
+        or value.lstrip().startswith(INSTANCE_CREDENTIAL_PREFIX)
+        or INSTANCE_CREDENTIAL.search(value) is not None
+    )
 
 
 _ENV_REF_RE = re.compile(r"(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")

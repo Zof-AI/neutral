@@ -82,6 +82,12 @@ _token_cache: dict[str, tuple[str, float]] = {}
 _token_cache_lock = threading.Lock()
 
 try:
+    # Move the Control Plane bearers out of os.environ before anything can start a child
+    # process that would inherit them.
+    from zof_neutral.server import zof_instance_credential
+
+    zof_instance_credential.take_env_credentials()
+
     import sqlalchemy
     from databricks.sdk import WorkspaceClient
 
