@@ -1,0 +1,274 @@
+# Signed desktop release. On a desktop-v<version> tag it builds, signs and
+# publishes to the update feed; a manual run on a branch builds and signs what
+# it can and publishes nothing.
+# Setup, variable names and rollback: web/electron/RELEASING.md.
+name: Desktop release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        working-directory: web/electron
+        run: node scripts/release-preflight.js --plan --ref "$GITHUB_REF"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    environment: desktop-release
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: macOS
+            os: macos-14
+            platform: mac
+            target: --mac
+            # The app needs the Keychain binding for both CPUs (build/afterPack.js).
+            install_flags: --cpu x64 --cpu arm64
+          - name: Windows
+            os: windows-latest
+            platform: win
+            target: --win
+            install_flags: ""
+          - name: Linux
+            os: ubuntu-latest
+            platform: linux
+            target: --linux
+            install_flags: ""
+    env:
+      ELECTRON_BUILDER_PUBLISH: never
+      # A publishing run refuses to build an unsigned macOS or Windows app.
+      PUBLISH: ${{ needs.plan.outputs.publish }}
+      PLATFORM: ${{ matrix.platform }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+      AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+      AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+      AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ vars.AZURE_TRUSTED_SIGNING_PUBLISHER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Load the Apple signing secrets
+        if: matrix.platform == 'mac'
+        shell: bash
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          {
+            [ -n "$MAC_CSC_LINK" ] && echo "CSC_LINK=$MAC_CSC_LINK"
+            [ -n "$MAC_CSC_KEY_PASSWORD" ] && echo "CSC_KEY_PASSWORD=$MAC_CSC_KEY_PASSWORD"
+            [ -n "$APPLE_API_KEY_ID" ] && echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
+            [ -n "$APPLE_API_ISSUER" ] && echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            if [ -n "$APPLE_API_KEY_P8" ]; then
+              key="$RUNNER_TEMP/AuthKey.p8"
+              printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+              echo "APPLE_API_KEY=$key"
+            fi
+            true
+          } >> "$GITHUB_ENV"
+
+      - name: Check signing (names only)
+        id: preflight
+        working-directory: web/electron
+        shell: bash
+        run: |
+          flags=()
+          if [ "$PUBLISH" = "true" ]; then flags+=(--require-signing); fi
+          node scripts/release-preflight.js --platform "$PLATFORM" --ref "$GITHUB_REF" "${flags[@]}"
+
+      - name: Sign in to Azure for Trusted Signing (OIDC)
+        if: matrix.platform == 'win' && steps.preflight.outputs.signed == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (lockfile only)
+        shell: bash
+        run: pnpm install --frozen-lockfile --filter ./web --filter ./web/electron ${{ matrix.install_flags }}
+
+      - name: Release config tests
+        working-directory: web/electron
+        run: node --test test/release_config.test.js test/release_workflow.test.js test/branding.test.js test/shipped_hosts.test.js
+
+      - name: Build overlays from the web app
+        working-directory: web/electron
+        run: pnpm run build:overlay
+
+      - name: Build installers
+        working-directory: web/electron
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.preflight.outputs.signed }}
+          ZOF_NEUTRAL_NOTARIZE_DMG: ${{ matrix.platform == 'mac' && steps.preflight.outputs.signed || 'false' }}
+        run: pnpm exec electron-builder ${{ matrix.target }} --config build/release.config.js --publish never
+
+      - name: Verify the macOS signature and notarisation
+        if: matrix.platform == 'mac' && steps.preflight.outputs.signed == 'true'
+        working-directory: web/electron/dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in mac/*.app mac-arm64/*.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
+          for dmg in *.dmg; do xcrun stapler validate "$dmg"; done
+
+      - name: Verify the Windows signature
+        if: matrix.platform == 'win' && steps.preflight.outputs.signed == 'true'
+        working-directory: web/electron/dist
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path *.exe, win-unpacked/*.exe)
+          if ($files.Count -eq 0) { throw "No Windows executables were built." }
+          foreach ($file in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($sig.Status -ne 'Valid') { throw "$($file.Name) is not validly signed ($($sig.Status))." }
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.platform }}-${{ steps.preflight.outputs.signed == 'true' && 'signed' || 'unsigned' }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            web/electron/dist/*.dmg
+            web/electron/dist/*-mac.zip
+            web/electron/dist/*.exe
+            web/electron/dist/*.AppImage
+            web/electron/dist/*.deb
+            web/electron/dist/*.blockmap
+            web/electron/dist/latest*.yml
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: desktop-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      UPDATE_FEED_STORAGE_ACCOUNT: ${{ vars.UPDATE_FEED_STORAGE_ACCOUNT }}
+      UPDATE_FEED_CONTAINER: ${{ vars.UPDATE_FEED_CONTAINER }}
+      UPDATE_FEED_PATH: ${{ vars.UPDATE_FEED_PATH }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the feed settings (names only)
+        working-directory: web/electron
+        run: node scripts/release-preflight.js --feed
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install the feed script's dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile --filter ./web/electron
+
+      # By name: an unsigned macOS or Windows build has another name and fails here.
+      - name: Download the signed macOS build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-mac-signed
+          path: release
+
+      - name: Download the signed Windows build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-win-signed
+          path: release
+
+      - name: Download the Linux build (no signing on Linux)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux-unsigned
+          path: release
+
+      - name: Check and stage the feed
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node web/electron/scripts/stage-feed.js release feed "$VERSION"
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload installers and archived manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest=()
+          [ -n "$UPDATE_FEED_PATH" ] && dest=(--destination-path "$UPDATE_FEED_PATH")
+          az storage blob upload-batch --auth-mode login --only-show-errors \
+            --account-name "$UPDATE_FEED_STORAGE_ACCOUNT" --destination "$UPDATE_FEED_CONTAINER" "${dest[@]}" \
+            --source feed/files --overwrite true
+
+      # Last, so clients never see a manifest before the files it names.
+      - name: Upload latest*.yml (makes the release live)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest=()
+          [ -n "$UPDATE_FEED_PATH" ] && dest=(--destination-path "$UPDATE_FEED_PATH")
+          az storage blob upload-batch --auth-mode login --only-show-errors \
+            --account-name "$UPDATE_FEED_STORAGE_ACCOUNT" --destination "$UPDATE_FEED_CONTAINER" "${dest[@]}" \
+            --source feed/manifests --overwrite true \
+            --content-type "text/yaml" --content-cache-control "no-cache, max-age=0"

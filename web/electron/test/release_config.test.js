@@ -68,8 +68,10 @@ describe("release config", () => {
     assert.match(releasing, /always makes both CPUs/);
   });
 
-  it("is unsigned until Zof has its own signing identity", () => {
+  it("is unsigned by default; only the release config signs", () => {
     assert.equal(build.mac.identity, null);
+    assert.equal(build.mac.notarize, false);
+    assert.equal(build.win.azureSignOptions, undefined);
   });
 
   it("ships no installer script and no upstream assets", () => {
@@ -79,5 +81,107 @@ describe("release config", () => {
 
   it("never names the upstream project in the build config", () => {
     assert.doesNotMatch(JSON.stringify(pkg), UPSTREAM_RE);
+  });
+});
+
+const { releaseConfig, releaseProblems, signingStatus } = require("../build/releaseConfig");
+
+const MAC_ENV = {
+  CSC_LINK: "cert",
+  CSC_KEY_PASSWORD: "pw",
+  APPLE_API_KEY: "/tmp/AuthKey.p8",
+  APPLE_API_KEY_ID: "KEYID",
+  APPLE_API_ISSUER: "issuer",
+};
+const WIN_ENV = {
+  AZURE_TRUSTED_SIGNING_ENDPOINT: "https://example.codesigning.azure.net",
+  AZURE_TRUSTED_SIGNING_ACCOUNT: "example-account",
+  AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: "example-profile",
+  AZURE_TRUSTED_SIGNING_PUBLISHER: "Example Publisher",
+  AZURE_CLIENT_ID: "client",
+  AZURE_TENANT_ID: "tenant",
+  AZURE_SUBSCRIPTION_ID: "subscription",
+};
+const VERSION = pkg.version;
+const TAG = `refs/tags/desktop-v${VERSION}`;
+
+describe("release signing config", () => {
+  it("leaves the build unsigned when no signing variables are set", () => {
+    const config = releaseConfig(pkg.build, {});
+    assert.equal(config.mac.identity, null);
+    assert.equal(config.mac.notarize, false);
+    assert.equal(config.win.azureSignOptions, undefined);
+    assert.deepEqual(config.publish, pkg.build.publish);
+  });
+
+  it("signs and notarises macOS with the CSC_LINK certificate when the Apple secrets are set", () => {
+    const config = releaseConfig(pkg.build, MAC_ENV);
+    assert.equal("identity" in config.mac, false);
+    assert.equal(config.mac.notarize, true);
+    assert.equal(config.dmg.sign, true);
+    assert.equal(pkg.build.mac.identity, null, "package.json is not mutated");
+  });
+
+  it("signs Windows with Azure Trusted Signing when its variables are set", () => {
+    const config = releaseConfig(pkg.build, WIN_ENV);
+    assert.deepEqual(config.win.azureSignOptions, {
+      endpoint: WIN_ENV.AZURE_TRUSTED_SIGNING_ENDPOINT,
+      codeSigningAccountName: WIN_ENV.AZURE_TRUSTED_SIGNING_ACCOUNT,
+      certificateProfileName: WIN_ENV.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE,
+      publisherName: WIN_ENV.AZURE_TRUSTED_SIGNING_PUBLISHER,
+    });
+    assert.deepEqual(config.win.target, pkg.build.win.target);
+  });
+
+  it("refuses half-configured signing instead of building unsigned", () => {
+    assert.throws(
+      () => releaseConfig(pkg.build, { CSC_LINK: "cert" }),
+      /mac signing is half configured/,
+    );
+    const { AZURE_TRUSTED_SIGNING_PUBLISHER: _p, ...partialWin } = WIN_ENV;
+    assert.throws(() => releaseConfig(pkg.build, partialWin), /AZURE_TRUSTED_SIGNING_PUBLISHER/);
+  });
+
+  it("treats blank values as missing", () => {
+    assert.equal(signingStatus("mac", { ...MAC_ENV, CSC_LINK: "  " }).signed, false);
+  });
+
+  it("refuses an unsigned macOS or Windows release", () => {
+    for (const platform of ["mac", "win"]) {
+      const problems = releaseProblems({
+        platform,
+        env: {},
+        requireSigning: true,
+        ref: TAG,
+        version: VERSION,
+      });
+      assert.equal(problems.length, 1, platform);
+      assert.match(problems[0], /A release must be signed/);
+    }
+  });
+
+  it("lets a signed release and an unsigned manual build through", () => {
+    const env = { ...MAC_ENV, ...WIN_ENV };
+    for (const platform of ["mac", "win", "linux"]) {
+      assert.deepEqual(
+        releaseProblems({ platform, env, requireSigning: true, ref: TAG, version: VERSION }),
+        [],
+      );
+      assert.deepEqual(
+        releaseProblems({
+          platform,
+          env: {},
+          requireSigning: false,
+          ref: "refs/heads/dev",
+          version: VERSION,
+        }),
+        [],
+      );
+    }
+  });
+
+  it("refuses a tag that does not match the package version", () => {
+    const problems = releaseProblems({ ref: "refs/tags/desktop-v0.0.1", version: VERSION });
+    assert.match(problems[0], new RegExp(`tag desktop-v${VERSION.replace(/\./g, "\\.")}`));
   });
 });
