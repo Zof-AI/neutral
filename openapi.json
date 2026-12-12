@@ -8398,6 +8398,107 @@
         "title": "RoomAgentStatusEvent",
         "type": "object"
       },
+      "RoomConflictPair": {
+        "description": "Two agents in a room, by key, and the files where their work conflicts.",
+        "properties": {
+          "a": {
+            "title": "A",
+            "type": "string"
+          },
+          "b": {
+            "title": "B",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/RoomConflictPath"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "paths"
+        ],
+        "title": "RoomConflictPair",
+        "type": "object"
+      },
+      "RoomConflictPath": {
+        "description": "A file two agents changed in conflicting ways; `lines` is `[start, end]` if known.",
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lines"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "RoomConflictPath",
+        "type": "object"
+      },
+      "RoomConflictsEvent": {
+        "description": "The room's agents were checked for conflicts and the result changed.",
+        "properties": {
+          "conversation_id": {
+            "description": "The room, e.g. `\"conv_abc123\"`.",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "pairs": {
+            "description": "The conflicting agent pairs; empty when their work merges cleanly.",
+            "items": {
+              "$ref": "#/components/schemas/RoomConflictPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "sequence_number": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sequence Number"
+          },
+          "type": {
+            "const": "room.conflicts",
+            "description": "Always `\"room.conflicts\"`.",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "conversation_id",
+          "pairs"
+        ],
+        "title": "RoomConflictsEvent",
+        "type": "object"
+      },
       "RoomMembersChangedEvent": {
         "description": "An agent joined or left a shared room; clients read its members again.",
         "properties": {
@@ -8431,6 +8532,38 @@
           "conversation_id"
         ],
         "title": "RoomMembersChangedEvent",
+        "type": "object"
+      },
+      "RoomSettingsPatch": {
+        "additionalProperties": false,
+        "description": "A change to the room's settings; a field left out keeps its value.",
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "push": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Push"
+          }
+        },
+        "title": "RoomSettingsPatch",
         "type": "object"
       },
       "RoutingDecisionData": {
@@ -9570,6 +9703,7 @@
             "response.reasoning_text.delta": "#/components/schemas/ReasoningTextDeltaEvent",
             "response.retry": "#/components/schemas/RetryEvent",
             "room.agent_status": "#/components/schemas/RoomAgentStatusEvent",
+            "room.conflicts": "#/components/schemas/RoomConflictsEvent",
             "room.members_changed": "#/components/schemas/RoomMembersChangedEvent",
             "session.agent_changed": "#/components/schemas/SessionAgentChangedEvent",
             "session.background_tasks": "#/components/schemas/SessionBackgroundTasksEvent",
@@ -9676,6 +9810,9 @@
           },
           {
             "$ref": "#/components/schemas/RoomMembersChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RoomConflictsEvent"
           },
           {
             "$ref": "#/components/schemas/SessionResourceCreatedEvent"
@@ -25305,6 +25442,51 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/agents/work": {
+      "get": {
+        "description": "What each agent is changing, and the last conflicts found between them.",
+        "operationId": "room_agents_work_v1_sessions__session_id__agents_work_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Room Agents Work V1 Sessions  Session Id  Agents Work Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Agents Work",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/agents/{key}": {
       "delete": {
         "operationId": "remove_room_agent_v1_sessions__session_id__agents__key__delete",
@@ -30586,6 +30768,102 @@
           }
         },
         "summary": "Rewind Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/room-settings": {
+      "get": {
+        "operationId": "get_room_settings_v1_sessions__session_id__room_settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Room Settings V1 Sessions  Session Id  Room Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Room Settings",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_room_settings_v1_sessions__session_id__room_settings_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Patch Room Settings V1 Sessions  Session Id  Room Settings Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Room Settings",
         "tags": [
           "sessions"
         ]

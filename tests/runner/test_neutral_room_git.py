@@ -6,7 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.runner.neutral_room_git import RoomGitError, combine, diff, merge_base, snapshot
+from zof_neutral.runner.neutral_room_git import (
+    RoomGitError,
+    changed_paths,
+    combine,
+    diff,
+    merge_base,
+    publish,
+    snapshot,
+    trial_merge,
+)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -90,6 +99,32 @@ def test_combine_merges_both_agents_and_pushes_the_result(repo):
     assert "neutral-combine-" not in _git(repo, "worktree", "list")
 
 
+def test_combine_never_overwrites_a_combined_branch_someone_else_moved(repo):
+    claude = _worktree(repo, "claude")
+    (claude / "payments" / "retry.py").write_text("def charge(order):\n    return 1\n")
+    first = _git(repo, "rev-parse", "HEAD")
+    second = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    pushed = asyncio.run(combine(repo, [first, second], branch="neutral/room/combined"))
+    assert pushed["pushed"] is True
+    theirs = _move_remote_branch(repo, "neutral/room/combined", "theirs\n")
+
+    again = asyncio.run(
+        combine(repo, [first, second], branch="neutral/room/combined", lease=pushed["commit"])
+    )
+
+    assert again["pushed"] is False and again["reason"] == "stale"
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral/room/combined") == theirs
+
+    _git(_origin(repo), "update-ref", "-d", "refs/heads/neutral/room/combined")
+    recovered = asyncio.run(
+        combine(repo, [first, second], branch="neutral/room/combined", lease=pushed["commit"])
+    )
+    assert recovered["pushed"] is True and recovered["reason"] is None
+    assert (
+        _git(_origin(repo), "rev-parse", "refs/heads/neutral/room/combined") == recovered["commit"]
+    )
+
+
 def test_combine_names_conflicts_and_leaves_nothing_behind(repo):
     claude, codex = _worktree(repo, "claude"), _worktree(repo, "codex")
     (claude / "checkout.py").write_text("claude\n")
@@ -99,7 +134,12 @@ def test_combine_names_conflicts_and_leaves_nothing_behind(repo):
 
     result = asyncio.run(combine(repo, [first, second]))
 
-    assert result == {"commit": None, "conflicts": ["checkout.py"], "pushed": False}
+    assert result == {
+        "commit": None,
+        "conflicts": ["checkout.py"],
+        "conflicting": second,
+        "pushed": False,
+    }
     assert "neutral-combine-" not in _git(repo, "worktree", "list")
 
 
@@ -112,3 +152,298 @@ def test_combine_refuses_a_change_from_another_repository(repo):
 def test_snapshot_writes_only_neutral_refs(repo, ref):
     with pytest.raises(RoomGitError):
         asyncio.run(snapshot(repo, ref))
+
+
+# ---------------------------------------------------------------------------
+# Sharing each turn through the remote, and early conflict warnings
+# ---------------------------------------------------------------------------
+
+
+def _origin(repo: Path) -> Path:
+    return repo.parent / "origin.git"
+
+
+def test_publish_pushes_the_snapshot_without_touching_the_agents_branch(repo):
+    claude = _worktree(repo, "claude")
+    (claude / "checkout.py").write_text("def receipt(order):\n    return [order]\n")
+    (claude / "notes.txt").write_text("untracked\n")
+    head = _git(claude, "rev-parse", "HEAD")
+    status = _git(claude, "status", "--porcelain")
+    snap = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+
+    result = asyncio.run(publish(claude, snap, "neutral-wip/room/claude"))
+
+    assert result == {"pushed": True, "sha": snap, "reason": None}
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral-wip/room/claude") == snap
+    assert _git(claude, "rev-parse", "HEAD") == head
+    assert _git(claude, "status", "--porcelain") == status
+
+
+def test_publish_replaces_the_agents_previous_turn(repo):
+    claude = _worktree(repo, "claude")
+    (claude / "checkout.py").write_text("one\n")
+    first = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    asyncio.run(publish(claude, first, "neutral-wip/room/claude"))
+    (claude / "checkout.py").write_text("two\n")
+    second = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+
+    assert (
+        asyncio.run(publish(claude, second, "neutral-wip/room/claude", lease=first))["pushed"]
+        is True
+    )
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral-wip/room/claude") == second
+
+
+def _move_remote_branch(repo: Path, branch: str, text: str) -> str:
+    """Someone else pushes their own commit to *branch* on the shared remote."""
+    other = repo.parent / "someone-else"
+    _git(repo.parent, "clone", "-q", str(_origin(repo)), str(other))
+    _git(other, "config", "user.email", "other@example.com")
+    _git(other, "config", "user.name", "Other")
+    (other / "checkout.py").write_text(text)
+    _git(other, "commit", "-qam", "theirs")
+    _git(other, "push", "-q", "--force", "origin", f"HEAD:refs/heads/{branch}")
+    return _git(other, "rev-parse", "HEAD")
+
+
+def test_publish_never_overwrites_a_branch_someone_else_moved(repo):
+    claude = _worktree(repo, "claude")
+    (claude / "checkout.py").write_text("one\n")
+    first = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    assert asyncio.run(publish(claude, first, "neutral-wip/room/claude"))["pushed"] is True
+    theirs = _move_remote_branch(repo, "neutral-wip/room/claude", "theirs\n")
+    (claude / "checkout.py").write_text("two\n")
+    second = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+
+    result = asyncio.run(publish(claude, second, "neutral-wip/room/claude", lease=first))
+
+    assert result == {"pushed": False, "sha": None, "reason": "stale"}
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral-wip/room/claude") == theirs
+
+
+def test_publish_recovers_once_the_moved_branch_is_deleted(repo):
+    claude = _worktree(repo, "claude")
+    (claude / "checkout.py").write_text("one\n")
+    first = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    assert asyncio.run(publish(claude, first, "neutral-wip/room/claude"))["pushed"] is True
+    _move_remote_branch(repo, "neutral-wip/room/claude", "theirs\n")
+    (claude / "checkout.py").write_text("two\n")
+    second = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    stale = asyncio.run(publish(claude, second, "neutral-wip/room/claude", lease=first))
+    assert stale["reason"] == "stale"
+    _git(_origin(repo), "update-ref", "-d", "refs/heads/neutral-wip/room/claude")
+
+    # The server still holds the old lease; the branch is gone, so it is created again.
+    result = asyncio.run(publish(claude, second, "neutral-wip/room/claude", lease=first))
+
+    assert result == {"pushed": True, "sha": second, "reason": None}
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral-wip/room/claude") == second
+
+
+def test_a_first_publish_never_overwrites_an_existing_branch(repo):
+    theirs = _move_remote_branch(repo, "neutral-wip/room/claude", "theirs\n")
+    head = _git(repo, "rev-parse", "HEAD")
+
+    result = asyncio.run(publish(repo, head, "neutral-wip/room/claude"))
+
+    assert result == {"pushed": False, "sha": None, "reason": "stale"}
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral-wip/room/claude") == theirs
+
+
+def test_publish_refuses_a_lease_that_is_not_a_commit(repo):
+    head = _git(repo, "rev-parse", "HEAD")
+    with pytest.raises(RoomGitError):
+        asyncio.run(publish(repo, head, "neutral-wip/room/claude", lease="main"))
+
+
+def test_publish_without_a_remote_says_so(tmp_path):
+    work = tmp_path / "solo"
+    _git(tmp_path, "init", "-b", "main", str(work))
+    _git(work, "config", "user.email", "dev@example.com")
+    _git(work, "config", "user.name", "Dev")
+    (work / "a.txt").write_text("a\n")
+    _git(work, "add", ".")
+    _git(work, "commit", "-m", "start")
+    head = _git(work, "rev-parse", "HEAD")
+
+    assert asyncio.run(publish(work, head, "neutral-wip/room/claude")) == {
+        "pushed": False,
+        "sha": None,
+        "reason": "no_remote",
+    }
+
+
+def test_publish_a_refused_push_is_reported_not_raised(repo):
+    hook = _origin(repo) / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    head = _git(repo, "rev-parse", "HEAD")
+
+    result = asyncio.run(publish(repo, head, "neutral-wip/room/claude"))
+
+    assert result == {"pushed": False, "sha": None, "reason": "rejected"}
+
+
+def test_publish_runs_no_local_hooks(repo):
+    marker = repo.parent / "hook-ran"
+    hook = repo / ".git" / "hooks" / "pre-push"
+    hook.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\n")
+    hook.chmod(0o755)
+    head = _git(repo, "rev-parse", "HEAD")
+
+    assert asyncio.run(publish(repo, head, "neutral-wip/room/claude"))["pushed"] is True
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "main",
+        "refs/heads/main",
+        "neutral-wip/../main",
+        "neutral-wip/room",
+        "-f/x/y",
+        "other/r/k",
+        # The agent's own working branch is never force-pushed.
+        "neutral/room/claude",
+    ],
+)
+def test_publish_writes_only_the_rooms_own_branches(repo, branch):
+    head = _git(repo, "rev-parse", "HEAD")
+    with pytest.raises(RoomGitError):
+        asyncio.run(publish(repo, head, branch))
+
+
+def _shared_turn(repo: Path, key: str, path: str, text: str) -> str:
+    tree = _worktree(repo, key)
+    (tree / path).write_text(text)
+    snap = asyncio.run(snapshot(tree, f"refs/neutral/room/{key}"))["commit"]
+    assert asyncio.run(publish(tree, snap, f"neutral-wip/room/{key}"))["pushed"] is True
+    return snap
+
+
+def _lines(*lines: str) -> str:
+    return "".join(f"{line}\n" for line in lines)
+
+
+def test_trial_merge_names_the_overlapping_files_and_lines(repo):
+    base = [f"line {n}" for n in range(1, 11)]
+    (repo / "payments.py").write_text(_lines(*base))
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "payments")
+    _git(repo, "push", "origin", "main")
+    claude_lines = [*base[:3], "claude 4", "claude 5", *base[5:]]
+    codex_lines = [*base[:3], "codex 4", "codex 5", *base[5:]]
+    claude = _shared_turn(repo, "claude", "payments.py", _lines(*claude_lines))
+    codex = _shared_turn(repo, "codex", "payments.py", _lines(*codex_lines))
+    status = _git(repo, "status", "--porcelain")
+    worktrees = _git(repo, "worktree", "list")
+
+    result = asyncio.run(trial_merge(repo, "neutral-wip/room/", ["claude", "codex"]))
+
+    assert result["checked"] is True
+    assert result["heads"] == {"claude": claude, "codex": codex}
+    assert result["pairs"] == [
+        {"a": "claude", "b": "codex", "paths": [{"path": "payments.py", "lines": [4, 5]}]}
+    ]
+    # In memory only: no file or worktree of the room's checkout changed.
+    assert _git(repo, "status", "--porcelain") == status
+    assert _git(repo, "worktree", "list") == worktrees
+
+
+def test_trial_merge_of_separate_files_is_clean(repo):
+    _shared_turn(repo, "claude", "payments/retry.py", "retry\n")
+    _shared_turn(repo, "codex", "checkout.py", "receipt\n")
+
+    result = asyncio.run(trial_merge(repo, "neutral-wip/room/", ["claude", "codex"]))
+
+    assert result["checked"] is True and result["pairs"] == []
+
+
+def test_trial_merge_skips_agents_that_have_not_shared_yet(repo):
+    _shared_turn(repo, "claude", "checkout.py", "claude\n")
+
+    result = asyncio.run(trial_merge(repo, "neutral-wip/room/", ["claude", "codex"]))
+
+    assert result["heads"] == {"claude": result["heads"]["claude"]}
+    assert result["missing"] == ["codex"]
+    assert result["pairs"] == []
+
+
+def test_trial_merge_without_a_remote_is_not_a_clean_result(tmp_path):
+    work = tmp_path / "solo"
+    _git(tmp_path, "init", "-b", "main", str(work))
+    result = asyncio.run(trial_merge(work, "neutral-wip/room/", ["claude"]))
+    assert result == {
+        "checked": False,
+        "reason": "no_remote",
+        "heads": {},
+        "missing": [],
+        "pairs": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("prefix", "keys"),
+    [
+        ("neutral-wip/room", ["claude"]),
+        ("refs/heads/", ["claude"]),
+        ("neutral-wip/../", ["claude"]),
+        ("neutral-wip/room/", ["../main"]),
+        ("neutral-wip/room/", [f"k{n}" for n in range(13)]),
+        ("neutral/room/", ["claude"]),
+    ],
+)
+def test_trial_merge_refuses_names_outside_the_room(repo, prefix, keys):
+    with pytest.raises(RoomGitError):
+        asyncio.run(trial_merge(repo, prefix, keys))
+
+
+def test_changed_paths_lists_what_the_agent_changed(repo):
+    claude = _worktree(repo, "claude")
+    base = _git(claude, "rev-parse", "HEAD")
+    (claude / "checkout.py").write_text("changed\n")
+    (claude / "payments" / "new.py").write_text("new\n")
+    snap = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+
+    assert asyncio.run(changed_paths(claude, base, snap)) == ["checkout.py", "payments/new.py"]
+
+
+def test_the_runner_serves_share_trial_merge_and_paths_for_its_session(repo):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    claude = _worktree(repo, "claude")
+    base = _git(claude, "rev-parse", "HEAD")
+    (claude / "checkout.py").write_text("changed\n")
+    snap = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(claude) if session_id == "s1" else None
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app)
+    url = "/v1/sessions/s1/neutral/"
+
+    shared = client.post(url + "publish", json={"commit": snap, "branch": "neutral-wip/r/claude"})
+    assert shared.json() == {"pushed": True, "sha": snap, "reason": None}
+    merged = client.post(
+        url + "trial_merge", json={"prefix": "neutral-wip/r/", "keys": ["claude"]}
+    )
+    assert merged.json() == {
+        "checked": True,
+        "heads": {"claude": snap},
+        "missing": [],
+        "pairs": [],
+    }
+    paths = client.post(url + "paths", json={"from": base, "to": snap})
+    assert paths.json() == {"paths": ["checkout.py"]}
+    refused = client.post(url + "publish", json={"commit": snap, "branch": "main"})
+    assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+    bad_keys = client.post(url + "trial_merge", json={"prefix": "neutral-wip/r/", "keys": "x"})
+    assert bad_keys.status_code == 409
+    unknown = client.post("/v1/sessions/s2/neutral/paths", json={"from": base, "to": snap})
+    assert unknown.status_code == 409

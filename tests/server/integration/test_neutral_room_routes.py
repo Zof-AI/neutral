@@ -240,3 +240,57 @@ async def test_at_zof_without_zof_is_answered_by_neutral_not_the_agent(
             ]
     # The agent got neither message, so its reply can't pass for Zof's.
     assert native_inputs == []
+
+
+async def test_only_owners_and_managers_turn_on_sharing_through_the_remote(
+    accounts_app, db_uri, monkeypatch
+):
+    from zof_neutral.server.auth import LEVEL_MANAGE
+
+    app = accounts_app.app
+    transport = httpx.ASGITransport(app=app)
+    editor, manager, reader = "ed@example.test", "mo@example.test", "rae@example.test"
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        sid, cookies, _ = await _shared_advisory_room(
+            client, db_uri, "codex-native", [editor, manager, reader]
+        )
+        app.state.permission_store.grant(manager, sid, LEVEL_MANAGE)
+        app.state.permission_store.grant(reader, sid, LEVEL_READ)
+        base = f"/v1/sessions/{sid}"
+
+        members = (await client.get(f"{base}/members", headers=cookies[editor])).json()
+        assert members["settings"] == {"push": False, "base": None}
+        assert members["can_manage"] is False
+        managing = (await client.get(f"{base}/members", headers=cookies[manager])).json()
+        assert managing["can_manage"] is True
+
+        refused = await client.patch(
+            f"{base}/room-settings", headers=cookies[editor], json={"push": True}
+        )
+        assert refused.status_code == 403
+        turned_on = await client.patch(
+            f"{base}/room-settings", headers=cookies[manager], json={"push": True, "base": "main"}
+        )
+        assert turned_on.status_code == 200, turned_on.text
+        assert turned_on.json() == {"push": True, "base": "main"}
+        read = await client.get(f"{base}/room-settings", headers=cookies[reader])
+        assert read.json() == {"push": True, "base": "main"}
+        bad = await client.patch(
+            f"{base}/room-settings", headers=cookies["admin"], json={"base": "-x"}
+        )
+        assert bad.status_code == 400
+        unknown = await client.patch(
+            f"{base}/room-settings", headers=cookies["admin"], json={"remote": "x"}
+        )
+        assert unknown.status_code in {400, 422}
+        cleared = await client.patch(
+            f"{base}/room-settings", headers=cookies["admin"], json={"base": None}
+        )
+        assert cleared.json() == {"push": True, "base": None}
+
+        work = await client.get(f"{base}/agents/work", headers=cookies[reader])
+        assert work.status_code == 200, work.text
+        assert work.json() == {"paths": {}, "conflicts": None}

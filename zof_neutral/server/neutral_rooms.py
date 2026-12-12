@@ -22,6 +22,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -36,7 +37,7 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
 )
 from zof_neutral.runtime import session_stream
-from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, RESERVED_USER_PUBLIC
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import (
@@ -59,6 +60,26 @@ CHANGES_EVENT = "neutral.room_agent.changes"
 CHANGES_RESOURCE = "room_agent_changes"
 STATUS_EVENT = "room.agent_status"
 MEMBERS_EVENT = "room.members_changed"
+# Room settings the room's owner or managers set, e.g. sharing through the remote.
+SETTINGS_LABEL = "neutral.room.settings"
+# On an agent's session: the last commit it pushed, the lease for its next push.
+PUSHED_LABEL = "neutral.pushed"
+# On the room: the last combined commit it pushed, the lease for the next combine.
+COMBINED_LABEL = "neutral.room.combined"
+# On the room: what the room was last told, so each change is said once.
+SHARE_STATE_PREFIX = "neutral.share."
+NO_REMOTE_LABEL = "neutral.room.no_remote"
+# The digest of the room's conflict state; each checked state is also a resource event.
+CONFLICTS_LABEL = "neutral.room.conflicts_hash"
+CONFLICTS_EVENT = "neutral.room.conflicts"
+CONFLICTS_RESOURCE = "room_conflicts"
+CONFLICTS_STREAM = "room.conflicts"
+MAX_CONFLICT_PAIRS = 20
+MAX_CONFLICT_PATHS = 10
+# Where each agent's turns are shared on the remote. Changing how a turn is shared
+# (this branch space, or the agent's own branch) is a change to `share_target` alone.
+SHARE_SPACE = "neutral-wip"
+_BASE_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 
 # Agents a person can add, with the names the room shows (the #48 logos use them).
 ROOM_AGENT_NAMES = {"claude-native": "Claude Code", "codex-native": "Codex"}
@@ -167,6 +188,94 @@ def default_agent(conv: Conversation, owner: str | None) -> RoomAgent | None:
     if native is None:
         return None
     return RoomAgent(native.key, native.harness, owner, conv.id, default=True)
+
+
+@dataclass(frozen=True)
+class RoomSettings:
+    """What the room's owner or managers chose for the whole room.
+
+    :param push: Share every agent's turn through the folder's remote, so agents on
+        other computers meet in git and conflicts show early. Off unless turned on.
+    :param base: The branch every new agent starts from, e.g. ``"main"``; ``None``
+        starts from the folder's current branch.
+    """
+
+    push: bool = False
+    base: str | None = None
+
+
+def valid_base_branch(value: str) -> bool:
+    return bool(_BASE_BRANCH.fullmatch(value)) and ".." not in value and not value.startswith("-")
+
+
+def room_settings(labels: dict[str, str]) -> RoomSettings:
+    """The room's settings; anything unreadable leaves sharing off."""
+    try:
+        data = json.loads(labels.get(SETTINGS_LABEL) or "{}")
+    except ValueError:
+        return RoomSettings()
+    if not isinstance(data, dict):
+        return RoomSettings()
+    base = data.get("base")
+    return RoomSettings(
+        push=data.get("push") is True,
+        base=base if isinstance(base, str) and valid_base_branch(base) else None,
+    )
+
+
+def encode_settings(settings: RoomSettings) -> str:
+    data: dict[str, Any] = {"push": settings.push}
+    if settings.base:
+        data["base"] = settings.base
+    encoded = json.dumps(data, separators=(",", ":"))
+    if len(encoded) > 256:
+        raise ZofNeutralError("That branch name is too long.", code=ErrorCode.INVALID_INPUT)
+    return encoded
+
+
+def share_space(room: str) -> str:
+    """The branch prefix under which a room's agents share their turns."""
+    return f"{SHARE_SPACE}/{room}/"
+
+
+def share_target(room: str, agent: RoomAgent, snap: dict[str, Any]) -> tuple[str, str]:
+    """What an agent shares after a turn, and where: ``(commit, branch)``.
+
+    The turn's snapshot, which includes uncommitted and new files, goes to the agent's
+    own branch in the room's space. The agent's local branch and worktree stay its own.
+    """
+    return snap["commit"], share_space(room) + agent.key
+
+
+def _span(lines: object) -> str:
+    if not isinstance(lines, list) or len(lines) != 2 or not all(type(n) is int for n in lines):
+        return ""
+    start, end = lines
+    return f" line {start}" if start == end else f" lines {start}–{end}"
+
+
+def conflict_notice(pairs: list[dict[str, Any]], names: dict[str, str]) -> str:
+    """Say which agents changed the same lines, e.g. "Codex and Claude Code both changed …"."""
+    sentences = []
+    for pair in pairs[:3]:
+        files = [
+            f"{file.get('path')}{_span(file.get('lines'))}"
+            for file in pair.get("paths", [])[:3]
+            if isinstance(file, dict) and isinstance(file.get("path"), str)
+        ]
+        if not files:
+            continue
+        first = names.get(pair.get("a", ""), pair.get("a", ""))
+        second = names.get(pair.get("b", ""), pair.get("b", ""))
+        sentences.append(f"{first} and {second} both changed {', '.join(files)}.")
+    return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
+
+
+_UNCHECKED_REASONS = {
+    "no_remote": "the room's folder has no remote.",
+    "fetch": "the remote couldn't be read.",
+    "git": "Git on the room's computer can't do this. Git 2.38 or newer is needed.",
+}
 
 
 def next_key(harness: str, taken: set[str]) -> str:
@@ -450,6 +559,12 @@ def publish_members_changed(room: str) -> None:
     session_stream.publish(room, {"type": MEMBERS_EVENT, "conversation_id": room})
 
 
+def publish_conflicts(room: str, pairs: list[dict[str, Any]]) -> None:
+    session_stream.publish(
+        room, {"type": CONFLICTS_STREAM, "conversation_id": room, "pairs": pairs}
+    )
+
+
 def _publish_item(room: str, item: ConversationItem) -> None:
     from zof_neutral.server.schemas import OutputItemDoneEvent
 
@@ -471,6 +586,32 @@ def take_room_context(session_id: str, stable_id: object) -> dict[str, object] |
         return None
     context = _held_context.pop((session_id, stable_id), None)
     return None if context is None else room_context_block(context)
+
+
+def _digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def _conflict_digest(pairs: list[dict[str, Any]]) -> str:
+    """The same files in conflict are one state, wherever their lines have moved."""
+    shape = [
+        [
+            pair.get("a"),
+            pair.get("b"),
+            sorted(str(f.get("path")) for f in pair.get("paths", []) if isinstance(f, dict)),
+        ]
+        for pair in pairs
+        if isinstance(pair, dict)
+    ]
+    return _digest({"pairs": shape})
+
+
+def _bounded_pairs(pairs: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {**pair, "paths": list(pair.get("paths") or [])[:MAX_CONFLICT_PATHS]}
+        for pair in pairs[:MAX_CONFLICT_PAIRS]
+        if isinstance(pair, dict)
+    ]
 
 
 class RoomService:
@@ -495,6 +636,14 @@ class RoomService:
         # Membership changes and routed turns run one at a time per room.
         self._member_locks: dict[str, asyncio.Lock] = {}
         self._turn_locks: dict[str, asyncio.Lock] = {}
+        # Sharing and trial merges after turns, one at a time per room.
+        self._share_locks: dict[str, asyncio.Lock] = {}
+        # What each agent has changed, rebuilt by the next turn. Conflicts are cached
+        # here and kept in the store (``CONFLICTS_LABEL`` and ``CONFLICTS_EVENT``).
+        self._paths: dict[str, dict[str, list[str]]] = {}
+        self._conflicts: dict[str, list[dict[str, Any]] | None] = {}
+        # With sharing off, the last local combined check is the room's conflict state.
+        self._local_conflicts: dict[str, list[dict[str, Any]] | None] = {}
 
     # -- membership -------------------------------------------------------
 
@@ -574,6 +723,7 @@ class RoomService:
         owner = self.owner(conv.id)
         default = default_agent(conv, owner)
         agents = ([default] if default else []) + room_members(conv.labels)
+        settings = room_settings(conv.labels)
         return {
             "people": self.people(conv.id),
             "agents": [self.describe(conv.id, agent, viewer, owner) for agent in agents],
@@ -581,7 +731,93 @@ class RoomService:
             "addable": [
                 {"harness": harness, "name": name} for harness, name in ROOM_AGENT_NAMES.items()
             ],
+            "settings": {"push": settings.push, "base": settings.base},
+            "can_manage": self.can_manage(conv, viewer),
         }
+
+    def can_manage(self, conv: Conversation, viewer: str | None) -> bool:
+        """Whether *viewer* may change the room's settings: its owner or a manager."""
+        if viewer is None:
+            return False
+        if self.permissions is None:
+            return True
+        return check_session_access(
+            viewer, conv.id, LEVEL_MANAGE, self.permissions, self.store, conversation=conv
+        )
+
+    def room_agents(self, conv: Conversation) -> list[RoomAgent]:
+        """The room's default agent, then its members in the order they were added."""
+        default = default_agent(conv, self.owner(conv.id))
+        return ([default] if default else []) + room_members(conv.labels)
+
+    async def update_settings(
+        self, conv: Conversation, *, push: bool | None, base: str | None, clear_base: bool
+    ) -> RoomSettings:
+        """Change the room's settings; the route has already checked manage access."""
+        if base is not None and not valid_base_branch(base):
+            raise ZofNeutralError("That isn't a valid branch name.", code=ErrorCode.INVALID_INPUT)
+        async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
+            fresh = await asyncio.to_thread(self.store.get_conversation, conv.id)
+            now = room_settings((fresh or conv).labels)
+            settings = RoomSettings(
+                push=now.push if push is None else push,
+                base=None if clear_base else (base if base is not None else now.base),
+            )
+            await asyncio.to_thread(
+                self.store.set_labels, conv.id, {SETTINGS_LABEL: encode_settings(settings)}
+            )
+        publish_members_changed(conv.id)
+        return settings
+
+    def changed_paths(self, room: str) -> dict[str, list[str]]:
+        """What each agent's work changes so far, from its last turn."""
+        return dict(self._paths.get(room, {}))
+
+    def conflicts(self, room: str) -> list[dict[str, Any]] | None:
+        """The last conflicts found between agents; ``None`` when they couldn't be checked."""
+        labels = self.store.get_labels(room, (SETTINGS_LABEL,))
+        if not room_settings(labels).push:
+            return self._local_conflicts.get(room)
+        if room not in self._conflicts:
+            self._conflicts[room] = self._stored_conflicts(room)
+        return self._conflicts[room]
+
+    def _last_conflict_event(self, room: str) -> dict[str, Any] | None:
+        after: str | None = None
+        # Newest first; other resource events (change chips) sit between conflict checks.
+        for _ in range(20):
+            page = self.store.list_items(
+                room, order="desc", type="resource_event", limit=100, after=after
+            ).data
+            for item in page:
+                data = item.data
+                if (
+                    isinstance(data, ResourceEventData)
+                    and data.event_type == CONFLICTS_EVENT
+                    and isinstance(data.resource, dict)
+                    and isinstance(data.resource.get("pairs"), list)
+                ):
+                    return data.resource
+            if len(page) < 100:
+                return None
+            after = page[-1].id
+        return None
+
+    def _stored_conflicts(self, room: str) -> list[dict[str, Any]] | None:
+        """The last checked pairs, if the room's recorded state is still that check."""
+        labels = self.store.get_labels(room, (CONFLICTS_LABEL,))
+        event = self._last_conflict_event(room)
+        if event is None or labels.get(CONFLICTS_LABEL) != _conflict_digest(event["pairs"]):
+            return None
+        return list(event["pairs"])
+
+    def member_git(self, conv: Conversation, key: str) -> Any:
+        """The branch a new member works on, started from the room's base branch if set."""
+        from zof_neutral.server.schemas import SessionGitOptions
+
+        return SessionGitOptions(
+            branch_name=f"neutral/{conv.id}/{key}", base_branch=room_settings(conv.labels).base
+        )
 
     async def add(
         self, conv: Conversation, actor: str, harness: str, model: str | None = None
@@ -697,7 +933,9 @@ class RoomService:
             _publish_agent_status(conv.id, agent, "working")
             try:
                 await self._wait_turn(conv.id, cursor)
-                await self._post_changes(conv.id, agent, start)
+                snap = await self._post_changes(conv.id, agent, start)
+                if snap is not None:
+                    self.after_turn(conv.id, agent, snap)
             finally:
                 left = self._working.get((conv.id, agent.key), 1) - 1
                 if left:
@@ -789,7 +1027,7 @@ class RoomService:
     async def _create_member(
         self, request: Any, conv: Conversation, agent: RoomAgent
     ) -> RoomAgent:
-        from zof_neutral.server.schemas import SessionCreateRequest, SessionGitOptions
+        from zof_neutral.server.schemas import SessionCreateRequest
         from zof_neutral.stores.host_store import host_is_live
 
         app = request.app
@@ -826,7 +1064,7 @@ class RoomService:
             title=f"{agent.name} in {conv.title or 'a room'}",
             host_id=host_id,
             workspace=conv.workspace,
-            git=SessionGitOptions(branch_name=f"neutral/{conv.id}/{agent.key}"),
+            git=self.member_git(conv, agent.key),
             model_override=agent.model,
             labels=dict(native.presentation_labels),
         )
@@ -1049,7 +1287,9 @@ class RoomService:
                 return f"{agent.name} is still working"
             if not agent.default:
                 await self._mirror_reply(room, agent, items)
-            await self._post_changes(room, agent, before)
+            snap = await self._post_changes(room, agent, before)
+            if snap is not None:
+                self.after_turn(room, agent, snap)
             failed_after = await asyncio.to_thread(
                 self.store.get_labels, session, (_LAST_TASK_ERROR_AT_LABEL_KEY,)
             )
@@ -1280,7 +1520,7 @@ class RoomService:
 
     async def _post_changes(
         self, room: str, agent: RoomAgent, start: dict[str, Any] | None = None
-    ) -> None:
+    ) -> dict[str, Any] | None:
         """Post the files this turn changed as a chip under the agent's reply.
 
         *start* is the snapshot taken as the turn began. Without one (a member whose
@@ -1289,7 +1529,7 @@ class RoomService:
         assert agent.session_id is not None
         snap = await self.snapshot(room, agent)
         if not snap or "commit" not in snap:
-            return
+            return None
         labels = await asyncio.to_thread(
             self.store.get_labels, agent.session_id, (SNAPSHOT_LABEL,)
         )
@@ -1302,13 +1542,13 @@ class RoomService:
             self.store.set_labels, agent.session_id, {SNAPSHOT_LABEL: snap["commit"]}
         )
         if before == snap["commit"]:
-            return
+            return None
         result = await self._runner_call(
             agent.session_id, "diff", {"from": before, "to": snap["commit"]}
         )
         files = result.get("files") if result else None
         if not files:
-            return
+            return snap
         reply = await asyncio.to_thread(self._latest_reply, room, agent)
         response = (
             reply.response_id if reply is not None else ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
@@ -1325,6 +1565,157 @@ class RoomService:
         )
         (stored,) = await asyncio.to_thread(self.store.append, room, [item])
         _publish_item(room, stored)
+        return snap
+
+    # -- sharing through the remote, and early conflict warnings -------------
+
+    def after_turn(self, room: str, agent: RoomAgent, snap: dict[str, Any]) -> None:
+        """Share *agent*'s turn and look for conflicts, without holding up the room."""
+        task = asyncio.create_task(
+            self._share(room, agent, snap), name=f"neutral-room-share-{room}"
+        )
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _share(self, room: str, agent: RoomAgent, snap: dict[str, Any]) -> None:
+        try:
+            async with self._share_locks.setdefault(room, asyncio.Lock()):
+                await self._share_turn(room, agent, snap)
+        except Exception:
+            _logger.warning("room share failed room=%s agent=%s", room, agent.key, exc_info=True)
+
+    async def _share_turn(self, room: str, agent: RoomAgent, snap: dict[str, Any]) -> None:
+        assert agent.session_id is not None
+        commit, base = snap.get("commit"), snap.get("base")
+        if isinstance(commit, str) and isinstance(base, str):
+            found = await self._runner_call(
+                agent.session_id, "paths", {"from": base, "to": commit}
+            )
+            paths = found.get("paths") if found else None
+            if isinstance(paths, list):
+                self._paths.setdefault(room, {})[agent.key] = [
+                    path for path in paths if isinstance(path, str)
+                ]
+        conv = await asyncio.to_thread(self.store.get_conversation, room)
+        if conv is None or not isinstance(commit, str) or not room_settings(conv.labels).push:
+            return
+        commit, branch = share_target(room, agent, snap)
+        pushed = await asyncio.to_thread(self.store.get_labels, agent.session_id, (PUSHED_LABEL,))
+        lease = pushed.get(PUSHED_LABEL) or None
+        if lease != commit:
+            result = await self._runner_call(
+                agent.session_id, "publish", {"commit": commit, "branch": branch, "lease": lease}
+            )
+            reason = (
+                "offline"
+                if not result or result.get("error")
+                else None
+                if result.get("pushed") is True
+                else str(result.get("reason") or "rejected")
+            )
+            if reason == "no_remote":
+                await self._say_once(
+                    room,
+                    NO_REMOTE_LABEL,
+                    "1",
+                    "This folder has no remote, so only agents on this computer are "
+                    "checked together.",
+                )
+                return
+            await self._say_once(
+                room,
+                SHARE_STATE_PREFIX + agent.key,
+                reason or "ok",
+                None
+                if reason is None
+                else f"Couldn't share {agent.name}'s work: "
+                + (
+                    "its computer didn't answer."
+                    if reason == "offline"
+                    else f"the branch {branch} on the remote holds someone else's commit, "
+                    "so Zof didn't overwrite it. Delete that branch to let Zof share again."
+                    if reason == "stale"
+                    else "the remote refused it."
+                ),
+            )
+            if reason is None:
+                await asyncio.to_thread(
+                    self.store.set_labels, agent.session_id, {PUSHED_LABEL: commit}
+                )
+        await self._trial_merge(conv)
+
+    async def _trial_merge(self, conv: Conversation) -> None:
+        """Merge every agent's shared work in memory on the room's computer; say what changed."""
+        room = conv.id
+        agents = [agent for agent in self.room_agents(conv) if agent.session_id is not None]
+        if len(agents) < 2:
+            return
+        from zof_neutral.runner.neutral_room_git import MAX_TRIAL_AGENTS
+
+        agents = agents[:MAX_TRIAL_AGENTS]
+        default = next((agent for agent in agents if agent.default), None)
+        result = await self._runner_call(
+            default.session_id if default and default.session_id else room,
+            "trial_merge",
+            {"prefix": share_space(room), "keys": [agent.key for agent in agents]},
+        )
+        pairs = result.get("pairs") if result and result.get("checked") is True else None
+        checked: list[dict[str, Any]] | None = None
+        if not isinstance(pairs, list):
+            reason = (result or {}).get("reason")
+            state = _digest({"unchecked": str(reason or "offline")})
+            text = "Couldn't check the agents' work for conflicts: " + _UNCHECKED_REASONS.get(
+                str(reason), "the room's computer isn't connected."
+            )
+        elif pairs:
+            checked = _bounded_pairs(pairs)
+            state = _conflict_digest(checked)
+            text = conflict_notice(checked, {agent.key: agent.name for agent in agents})
+        elif (result or {}).get("missing"):
+            # Some agents haven't shared yet, so "no conflicts" would be only half true.
+            state, text = _digest({"partial": True}), None
+        else:
+            checked = []
+            state = _conflict_digest(checked)
+            last = await asyncio.to_thread(self._last_conflict_event, room)
+            text = "The agents' changes no longer conflict." if last and last["pairs"] else None
+        self._conflicts[room] = checked
+        labels = await asyncio.to_thread(self.store.get_labels, room, (CONFLICTS_LABEL,))
+        if labels.get(CONFLICTS_LABEL) == state:
+            return
+        if checked is not None:
+            await self._record_conflicts(conv, checked)
+        await self._say_once(room, CONFLICTS_LABEL, state, text)
+
+    async def _record_conflicts(self, conv: Conversation, pairs: list[dict[str, Any]]) -> None:
+        """Keep a checked conflict state as a resource event and tell open rooms."""
+        room = conv.id
+        checked_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        item = NewConversationItem(
+            response_id=DIRECT_RESPONSE_PREFIX + uuid4().hex,
+            type="resource_event",
+            data=ResourceEventData(
+                event_type=CONFLICTS_EVENT,
+                resource_type=CONFLICTS_RESOURCE,
+                resource_id=room,
+                resource={
+                    "base": room_settings(conv.labels).base,
+                    "pairs": pairs,
+                    "checked_at": checked_at,
+                },
+            ),
+        )
+        await asyncio.to_thread(self.store.append, room, [item])
+        publish_conflicts(room, pairs)
+
+    async def _say_once(self, room: str, label: str, state: str, text: str | None) -> None:
+        """Record *state* under *label*; post *text* only when the state changed."""
+        labels = await asyncio.to_thread(self.store.get_labels, room, (label,))
+        if labels.get(label) == state:
+            return
+        await asyncio.to_thread(self.store.set_labels, room, {label: state})
+        if text:
+            await self.post_zof(room, text)
 
     def _latest_reply(self, room: str, agent: RoomAgent) -> ConversationItem | None:
         for item in self.store.list_items(room, order="desc", type="message", limit=20).data:
@@ -1408,12 +1799,15 @@ class RoomService:
                     await self.post_zof(room, f"Couldn't read {agent.name}'s change: {reason}")
                     return
                 snaps.append((agent, snap["commit"]))
+            branch = f"neutral/{room}/combined"
+            leased = await asyncio.to_thread(self.store.get_labels, room, (COMBINED_LABEL,))
             combined = await self._runner_call(
                 default.session_id or room,
                 "combine",
                 {
                     "commits": [commit for _, commit in snaps],
-                    "branch": f"neutral/{room}/combined",
+                    "branch": branch,
+                    "lease": leased.get(COMBINED_LABEL) or None,
                 },
             )
             names = " and ".join(agent.name for agent, _ in snaps)
@@ -1422,6 +1816,21 @@ class RoomService:
                 await self.post_zof(room, f"Couldn't combine the changes from {names}: {reason}")
                 return
             if combined.get("conflicts"):
+                culprit = next((a for a, c in snaps[1:] if c == combined.get("conflicting")), None)
+                self._local_conflicts[room] = (
+                    None
+                    if culprit is None
+                    else [
+                        {
+                            "a": snaps[0][0].key,
+                            "b": culprit.key,
+                            "paths": [
+                                {"path": path, "lines": None}
+                                for path in combined["conflicts"][:MAX_CONFLICT_PATHS]
+                            ],
+                        }
+                    ]
+                )
                 paths = ", ".join(combined["conflicts"][:5])
                 await self.post_zof(
                     room,
@@ -1430,6 +1839,17 @@ class RoomService:
                 )
                 return
             commit = combined["commit"]
+            self._local_conflicts[room] = []
+            if combined.get("pushed"):
+                await asyncio.to_thread(self.store.set_labels, room, {COMBINED_LABEL: commit})
+            elif combined.get("reason") == "stale":
+                await self.post_zof(
+                    room,
+                    f"Combined the changes from {names} as {commit[:12]}, but the branch "
+                    f"{branch} on the remote holds someone else's commit, so Zof didn't "
+                    "overwrite it. Delete that branch to let Zof publish again.",
+                )
+                return
             repo, why = await self._room_repository(room)
             if repo is None:
                 await self.post_zof(

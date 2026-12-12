@@ -126,6 +126,16 @@ function splitTurns(text: string, agents: readonly RoomTagAgent[]): Turn[] {
   }));
 }
 
+/** The agents a message's tags send work to, each with its part of the message. */
+export function taggedAgentTurns(
+  text: string,
+  agents: readonly RoomTagAgent[],
+): { key: string; text: string }[] {
+  return splitTurns(text, agents).flatMap((turn) =>
+    turn.alias.kind === "agent" && turn.alias.key ? [{ key: turn.alias.key, text: turn.text }] : [],
+  );
+}
+
 // Mirrors `plan_turns`: the turns a room with added agents routes itself, else null.
 function planTurns(text: string, agents: readonly RoomTagAgent[]): Turn[] | null {
   if (!agents.some((agent) => !agent.isDefault)) return null;

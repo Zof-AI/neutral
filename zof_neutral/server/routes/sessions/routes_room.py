@@ -9,8 +9,8 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, AuthProvider
-from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
+from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -22,6 +22,16 @@ class AddRoomAgent(BaseModel):
     harness: str
     # A model the agent's own login can use, e.g. when its default needs another plan.
     model: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class RoomSettingsPatch(BaseModel):
+    """A change to the room's settings; a field left out keeps its value."""
+
+    model_config = ConfigDict(extra="forbid")
+    # Share every agent's turn through the folder's remote.
+    push: bool | None = None
+    # The branch new agents start from; null starts them from the folder's branch.
+    base: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 def register_room_routes(
@@ -68,3 +78,29 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
         await rooms.remove(request.app, conv, user_id, key)
         return Response(status_code=204)
+
+    @router.get("/sessions/{session_id}/room-settings")
+    async def get_room_settings(request: Request, session_id: str) -> dict[str, Any]:
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        settings = room_settings(conv.labels)
+        return {"push": settings.push, "base": settings.base}
+
+    @router.patch("/sessions/{session_id}/room-settings")
+    async def patch_room_settings(
+        request: Request, session_id: str, body: RoomSettingsPatch
+    ) -> dict[str, Any]:
+        conv, _ = await room_for(request, session_id, LEVEL_MANAGE)
+        settings = await rooms.update_settings(
+            conv,
+            push=body.push,
+            base=body.base,
+            clear_base="base" in body.model_fields_set and body.base is None,
+        )
+        return {"push": settings.push, "base": settings.base}
+
+    @router.get("/sessions/{session_id}/agents/work")
+    async def room_agents_work(request: Request, session_id: str) -> dict[str, Any]:
+        """What each agent is changing, and the last conflicts found between them."""
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
+        return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}

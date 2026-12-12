@@ -29,12 +29,23 @@ export interface RoomAgentChoice {
   name: string;
 }
 
+/** What the room's owner or managers chose for the whole room. */
+export interface RoomSettings {
+  /** Share every agent's turn through the folder's remote, so conflicts show early. */
+  push: boolean;
+  /** The branch new agents start from; null starts them from the folder's branch. */
+  base: string | null;
+}
+
 /** Who is in a shared room: people, coding agents, whether Zof answers, and agents one can add. */
 export interface RoomMembers {
   people: RoomPerson[];
   agents: RoomAgent[];
   zof: boolean;
   addable: RoomAgentChoice[];
+  settings?: RoomSettings;
+  /** The viewer owns or manages the room, so may change its settings. */
+  canManage?: boolean;
 }
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -62,6 +73,11 @@ function listOf<T>(value: unknown, parse: (raw: unknown) => T | null): T[] {
   return Array.isArray(value) ? value.flatMap((raw) => parse(raw) ?? []) : [];
 }
 
+function parseRoomSettings(raw: unknown): RoomSettings {
+  const body = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return { push: body.push === true, base: nonEmpty(body.base) ? body.base : null };
+}
+
 export function parseRoomMembers(raw: unknown): RoomMembers | null {
   if (raw === null || typeof raw !== "object") return null;
   const body = raw as Record<string, unknown>;
@@ -81,6 +97,8 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
       const { harness, name } = choice as Record<string, unknown>;
       return nonEmpty(harness) && nonEmpty(name) ? { harness, name } : null;
     }),
+    settings: parseRoomSettings(body.settings),
+    canManage: body.can_manage === true,
   };
 }
 
@@ -117,6 +135,57 @@ export async function removeRoomAgent(sessionId: string, key: string): Promise<v
     { method: "DELETE" },
   );
   if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Change the room's settings; only its owner or managers may. */
+export async function patchRoomSettings(
+  sessionId: string,
+  patch: Partial<RoomSettings>,
+): Promise<RoomSettings> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/room-settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  return parseRoomSettings(await response.json());
+}
+
+/** What each agent's work changes so far, by agent key. */
+export type RoomWorkPaths = Record<string, string[]>;
+
+export function parseRoomWorkPaths(raw: unknown): RoomWorkPaths {
+  const body = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const paths = body.paths !== null && typeof body.paths === "object" ? body.paths : {};
+  return Object.fromEntries(
+    Object.entries(paths as Record<string, unknown>).map(([key, list]) => [
+      key,
+      Array.isArray(list) ? list.filter(nonEmpty) : [],
+    ]),
+  );
+}
+
+export const roomWorkKey = (sessionId: string) => ["room-work", sessionId] as const;
+
+export async function fetchRoomWork(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<RoomWorkPaths> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/agents/work`, { signal });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  return parseRoomWorkPaths(await response.json());
+}
+
+/** What each agent in the room is changing; read only while *enabled*. */
+export function useRoomWork(sessionId: string | null | undefined, enabled: boolean): RoomWorkPaths {
+  const { data } = useQuery({
+    queryKey: roomWorkKey(sessionId ?? ""),
+    queryFn: ({ signal }) => fetchRoomWork(sessionId!, signal),
+    enabled: !!sessionId && enabled,
+    staleTime: 15_000,
+    retry: 1,
+  });
+  return data ?? {};
 }
 
 /** Agents counted in the header: Zof counts as one when it answers in the room. */

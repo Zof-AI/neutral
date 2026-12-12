@@ -51,8 +51,27 @@ describe("parseRoomMembers", () => {
       ],
       zof: true,
       addable: [{ harness: "claude-native", name: "Claude Code" }],
+      // Sharing stays off, and settings locked, unless the server says otherwise.
+      settings: { push: false, base: null },
+      canManage: false,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
+  });
+
+  it("reads the room's settings and whether the viewer may change them", () => {
+    const members = parse({
+      people: [],
+      agents: [],
+      zof: false,
+      settings: { push: true, base: "main" },
+      can_manage: true,
+    });
+    expect(members.settings).toEqual({ push: true, base: "main" });
+    expect(members.canManage).toBe(true);
+    expect(parse({ people: [], agents: [], settings: { push: "yes", base: 3 } }).settings).toEqual({
+      push: false,
+      base: null,
+    });
   });
 });
 

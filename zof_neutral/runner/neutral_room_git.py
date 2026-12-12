@@ -1,4 +1,4 @@
-"""Git steps a Neutral room asks of an agent's host: snapshot, per-turn diff, and combine.
+"""Git steps a Neutral room asks of an agent's host: snapshot, diff, combine and share.
 
 Each coding agent in a room works in its own worktree on its own branch. The server
 asks the agent's runner to record the working tree as a commit (without touching the
@@ -64,7 +64,14 @@ class _Result:
 def _git_sync(
     args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
 ) -> _Result:
-    environment = {**os.environ, **_IDENTITY, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    environment = {
+        **os.environ,
+        **_IDENTITY,
+        "GIT_TERMINAL_PROMPT": "0",
+        # No credential window may pop up for a push or fetch nobody is watching.
+        "GCM_INTERACTIVE": "never",
+        "LC_ALL": "C",
+    }
     environment.update(env or {})
     try:
         done = subprocess.run(
@@ -179,18 +186,63 @@ async def diff(workspace: Path, before: str, after: str) -> list[dict[str, Any]]
     return _split_patch(patch)[:MAX_FILES]
 
 
+def _push_with_lease(top: Path, commit: str, branch: str, expected: str) -> _Result:
+    return _git_sync(
+        [
+            "push",
+            f"--force-with-lease=refs/heads/{branch}:{expected}",
+            "origin",
+            f"{commit}:refs/heads/{branch}",
+        ],
+        top,
+    )
+
+
+def _lease_push(top: Path, commit: str, branch: str, lease: str | None) -> _Result:
+    """Push *commit* to *branch* only if the remote still has *lease* there.
+
+    ``None`` means this host never pushed the branch, so it must not exist yet. A
+    stale lease on a branch someone deleted is retried once as a create, so deleting
+    a moved branch is what lets the room publish again.
+    """
+    result = _push_with_lease(top, commit, branch, lease or "")
+    if not lease or _push_reason(result) != "stale":
+        return result
+    listed = _git_sync(["ls-remote", "origin", f"refs/heads/{branch}"], top)
+    if listed.code != 0 or listed.stdout.strip():
+        return result
+    return _push_with_lease(top, commit, branch, "")
+
+
+def _push_reason(result: _Result) -> str | None:
+    if result.code == 0:
+        return None
+    # Someone else moved the branch since this host last pushed it.
+    return "stale" if "(stale info)" in result.stderr else "rejected"
+
+
+def _check_lease(lease: str | None) -> None:
+    if lease is not None and not _SHA.fullmatch(lease):
+        raise RoomGitError("Invalid revision.")
+
+
 async def combine(
-    workspace: Path, commits: list[str], *, branch: str | None = None
+    workspace: Path,
+    commits: list[str],
+    *,
+    branch: str | None = None,
+    lease: str | None = None,
 ) -> dict[str, Any]:
     """Merge *commits* in a temporary worktree; push the result to *branch* if asked.
 
     The first commit is the base of the merge. A conflict leaves nothing behind and
-    names the conflicting paths.
+    names the conflicting paths. *lease* is the commit last pushed to *branch*.
     """
     if not commits or not all(_SHA.fullmatch(commit) for commit in commits):
         raise RoomGitError("Invalid revision.")
     if branch is not None and (not _BRANCH.fullmatch(branch) or ".." in branch):
         raise RoomGitError("Invalid branch name.")
+    _check_lease(lease)
     top = await _top_level(workspace)
     for commit in commits:
         result = await asyncio.to_thread(
@@ -206,6 +258,7 @@ async def combine(
     try:
         await _git(["worktree", "add", "--detach", str(tree), commits[0]], top)
         conflicts: list[str] = []
+        conflicting: str | None = None
         for commit in commits[1:]:
             merged = await asyncio.to_thread(
                 _git_sync,
@@ -217,6 +270,7 @@ async def combine(
                     _git_sync, ["diff", "--name-only", "--diff-filter=U"], tree
                 )
                 conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
+                conflicting = commit
                 await asyncio.to_thread(_git_sync, ["merge", "--abort"], tree)
                 break
         combined = (await _git(["rev-parse", "HEAD"], tree)).strip()
@@ -225,16 +279,157 @@ async def combine(
         await asyncio.to_thread(_git_sync, ["worktree", "prune"], top)
         await asyncio.to_thread(_remove_tree, scratch)
     if conflicts:
-        return {"commit": None, "conflicts": conflicts, "pushed": False}
-    pushed = False
-    if branch is not None:
-        remotes = (await _git(["remote"], top)).split()
-        if "origin" in remotes:
-            result = await asyncio.to_thread(
-                _git_sync, ["push", "--force", "origin", f"{combined}:refs/heads/{branch}"], top
-            )
-            pushed = result.code == 0
-    return {"commit": combined, "conflicts": [], "pushed": pushed}
+        return {
+            "commit": None,
+            "conflicts": conflicts,
+            "conflicting": conflicting,
+            "pushed": False,
+        }
+    if branch is None:
+        return {"commit": combined, "conflicts": [], "pushed": False, "reason": None}
+    if not await _has_origin(top):
+        return {"commit": combined, "conflicts": [], "pushed": False, "reason": "no_remote"}
+    result = await asyncio.to_thread(_lease_push, top, combined, branch, lease)
+    reason = _push_reason(result)
+    return {"commit": combined, "conflicts": [], "pushed": reason is None, "reason": reason}
+
+
+# A room's own branches on the remote: ``<space>/<room>/<agent key>``. The server picks
+# the space (see ``share_target`` in ``zof_neutral.server.neutral_rooms``). Only this space
+# is published to: an agent's own ``neutral/<room>/<key>`` branch never is.
+_KEY = r"[A-Za-z0-9._-]{1,80}"
+_PUBLISH_BRANCH = re.compile(rf"neutral-wip/{_KEY}/{_KEY}")
+_PUBLISH_PREFIX = re.compile(rf"neutral-wip/{_KEY}/")
+_AGENT_KEY = re.compile(_KEY)
+# Trial merges are pairwise, so the number of agents is kept small.
+MAX_TRIAL_AGENTS = 12
+MAX_PATHS = 200
+_CONFLICT_START = "<<<<<<< "
+_CONFLICT_END = ">>>>>>> "
+
+
+def _room_name(value: str, pattern: re.Pattern[str]) -> bool:
+    return bool(pattern.fullmatch(value)) and ".." not in value and not value.startswith("-")
+
+
+async def _has_origin(top: Path) -> bool:
+    return "origin" in (await _git(["remote"], top)).split()
+
+
+async def publish(
+    workspace: Path, commit: str, branch: str, lease: str | None = None
+) -> dict[str, Any]:
+    """Push *commit* to the room's *branch* on ``origin``, replacing the agent's last turn.
+
+    *lease* is the commit this agent last pushed there; if anyone else has moved the
+    branch since, nothing is overwritten and the reason is ``"stale"``. The agent's
+    worktree, index and branch are untouched, and a refused push is reported, never
+    raised, so the agent's turn still counts.
+    """
+    if not _SHA.fullmatch(commit):
+        raise RoomGitError("Invalid revision.")
+    if not _room_name(branch, _PUBLISH_BRANCH):
+        raise RoomGitError("Invalid branch name.")
+    _check_lease(lease)
+    top = await _top_level(workspace)
+    if not await _has_origin(top):
+        return {"pushed": False, "sha": None, "reason": "no_remote"}
+    reason = _push_reason(await asyncio.to_thread(_lease_push, top, commit, branch, lease))
+    if reason is not None:
+        return {"pushed": False, "sha": None, "reason": reason}
+    return {"pushed": True, "sha": commit, "reason": None}
+
+
+def _conflict_lines(text: str) -> list[int] | None:
+    """Where the first conflict sits in *text*: its first and last line, 1-based."""
+    start = middle = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        if start is None and line.startswith(_CONFLICT_START):
+            start = number
+        elif start is not None and line.startswith("======="):
+            middle = number
+            break
+    if start is None or middle is None or middle <= start + 1:
+        return None
+    # The lines between "<<<<<<<" and "=======" are the conflicting lines as one side
+    # has them, numbered as the file reads without the markers.
+    return [start, middle - 2]
+
+
+async def _pair_conflicts(top: Path, first: str, second: str) -> list[dict[str, Any]] | None:
+    """Files *first* and *second* both changed in conflicting ways; ``None`` if git can't say."""
+    merged = await asyncio.to_thread(
+        _git_sync,
+        ["merge-tree", "--write-tree", "--name-only", "--no-messages", first, second],
+        top,
+    )
+    if merged.code == 0:
+        return []
+    if merged.code != 1:
+        return None
+    lines = merged.stdout.splitlines()
+    if not lines or not _SHA.fullmatch(lines[0].strip()):
+        return None
+    tree = lines[0].strip()
+    paths = list(dict.fromkeys(line for line in lines[1:] if line))
+    files = []
+    for path in paths[:MAX_FILES]:
+        shown = await asyncio.to_thread(_git_sync, ["show", f"{tree}:{path}"], top)
+        lines_at = _conflict_lines(shown.stdout) if shown.code == 0 else None
+        files.append({"path": path, "lines": lines_at})
+    return files
+
+
+async def trial_merge(workspace: Path, prefix: str, keys: list[str]) -> dict[str, Any]:
+    """Fetch every agent's shared turn and merge each pair in memory.
+
+    Nothing in the checkout changes: ``git merge-tree --write-tree`` only writes
+    objects. ``checked`` is false when there is no remote or git can't merge this
+    way, so a caller never reads that as "no conflicts".
+    """
+    if not _room_name(prefix, _PUBLISH_PREFIX):
+        raise RoomGitError("Invalid branch name.")
+    if len(keys) > MAX_TRIAL_AGENTS or not all(_room_name(key, _AGENT_KEY) for key in keys):
+        raise RoomGitError("Invalid agent name.")
+    top = await _top_level(workspace)
+    unchecked: dict[str, Any] = {"checked": False, "heads": {}, "missing": [], "pairs": []}
+    if not await _has_origin(top):
+        return {**unchecked, "reason": "no_remote"}
+    local = f"refs/neutral/remote/{prefix}"
+    fetched = await asyncio.to_thread(
+        _git_sync,
+        ["fetch", "--no-tags", "--prune", "origin", f"+refs/heads/{prefix}*:{local}*"],
+        top,
+    )
+    if fetched.code != 0:
+        return {**unchecked, "reason": "fetch"}
+    heads: dict[str, str] = {}
+    for key in keys:
+        found = await asyncio.to_thread(
+            _git_sync, ["rev-parse", "--verify", "--quiet", f"{local}{key}^{{commit}}"], top
+        )
+        if found.code == 0 and _SHA.fullmatch(found.stdout.strip()):
+            heads[key] = found.stdout.strip()
+    missing = [key for key in keys if key not in heads]
+    pairs = []
+    ordered = list(heads.items())
+    for index, (first, first_sha) in enumerate(ordered):
+        for second, second_sha in ordered[index + 1 :]:
+            files = await _pair_conflicts(top, first_sha, second_sha)
+            if files is None:
+                return {**unchecked, "reason": "git"}
+            if files:
+                pairs.append({"a": first, "b": second, "paths": files})
+    return {"checked": True, "heads": heads, "missing": missing, "pairs": pairs}
+
+
+async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
+    """The paths *after* changed relative to *before*, at most :data:`MAX_PATHS`."""
+    if not (_SHA.fullmatch(before) and _SHA.fullmatch(after)):
+        raise RoomGitError("Invalid revision.")
+    top = await _top_level(workspace)
+    names = await _git(["diff", "--name-only", "--no-renames", before, after, "--"], top)
+    return [line for line in names.splitlines() if line][:MAX_PATHS]
 
 
 def _remove_tree(path: Path) -> None:
@@ -297,11 +492,53 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         try:
             if not isinstance(commits, list) or not all(isinstance(c, str) for c in commits):
                 raise RoomGitError("Invalid revision.")
+            lease = data.get("lease")
             result = await combine(
                 await workspace(session_id),
                 commits,
                 branch=branch if isinstance(branch, str) else None,
+                lease=lease if isinstance(lease, str) else None,
             )
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/publish")
+    async def neutral_publish(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        lease = data.get("lease")
+        try:
+            result = await publish(
+                await workspace(session_id),
+                str(data.get("commit", "")),
+                str(data.get("branch", "")),
+                lease if isinstance(lease, str) else None,
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/trial_merge")
+    async def neutral_trial_merge(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        keys = data.get("keys")
+        try:
+            if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                raise RoomGitError("Invalid agent name.")
+            result = await trial_merge(
+                await workspace(session_id), str(data.get("prefix", "")), keys
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/paths")
+    async def neutral_paths(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            paths = await changed_paths(
+                await workspace(session_id), str(data.get("from", "")), str(data.get("to", ""))
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse({"paths": paths})

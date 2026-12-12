@@ -326,12 +326,17 @@ def test_combined_check_merges_every_agent_and_verifies_that_commit(store, monke
         assert step == "combine"
         assert payload["commits"] == ["a" * 40, "b" * 40]
         assert payload["branch"] == f"neutral/{room}/combined"
+        assert payload["lease"] is None
         return {"commit": combined, "conflicts": [], "pushed": True}
 
     service = _CheckRoom(store, runner, ["running", "passed"])
     default = RoomAgent("codex", "codex-native", "leila", room, default=True)
     member = RoomAgent("claude", "claude-native", "theo", "member-session")
     asyncio.run(service.combined_check(None, room, [default, member]))
+
+    from zof_neutral.server.neutral_rooms import COMBINED_LABEL
+
+    assert store.get_labels(room, (COMBINED_LABEL,)) == {COMBINED_LABEL: combined}
 
     texts = _room_texts(store, room)
     assert texts[0] == (
@@ -393,6 +398,31 @@ def test_combined_check_posts_no_result_when_the_repository_is_refused_before_po
     assert asked == [False, True]
     assert texts[1:] == [f"Zof isn't sharing this check's result. {answer.message}"]
     assert not any("passed" in text for text in texts)
+
+
+def test_combined_check_leases_the_last_combined_push_and_says_when_it_moved(store, monkeypatch):
+    from zof_neutral.server.neutral_rooms import COMBINED_LABEL
+
+    _bind(monkeypatch)
+    room = store.create_conversation(title="Payment retries").id
+    store.set_labels(room, {COMBINED_LABEL: "e" * 40})
+
+    def runner(session, step, payload):
+        if step == "snapshot":
+            return {"commit": ("a" if session == room else "b") * 40, "head": "0" * 40}
+        assert payload["lease"] == "e" * 40
+        return {"commit": "c" * 40, "conflicts": [], "pushed": False, "reason": "stale"}
+
+    service = _CheckRoom(store, runner, [])
+    default = RoomAgent("codex", "codex-native", "leila", room, default=True)
+    member = RoomAgent("claude", "claude-native", "theo", "member-session")
+    asyncio.run(service.combined_check(None, room, [default, member]))
+    assert _room_texts(store, room) == [
+        f"Combined the changes from Codex and Claude Code as {'c' * 12}, but the branch "
+        f"neutral/{room}/combined on the remote holds someone else's commit, so Zof didn't "
+        "overwrite it. Delete that branch to let Zof publish again."
+    ]
+    assert store.get_labels(room, (COMBINED_LABEL,)) == {COMBINED_LABEL: "e" * 40}
 
 
 def test_combined_check_reports_a_conflict_without_verifying(store, monkeypatch):
@@ -599,7 +629,11 @@ def test_room_events_are_valid_stream_events():
     from pydantic import TypeAdapter
 
     from zof_neutral.runtime import session_stream
-    from zof_neutral.server.neutral_rooms import _publish_agent_status, publish_members_changed
+    from zof_neutral.server.neutral_rooms import (
+        _publish_agent_status,
+        publish_conflicts,
+        publish_members_changed,
+    )
     from zof_neutral.server.schemas import ServerStreamEvent
 
     sent = []
@@ -609,12 +643,47 @@ def test_room_events_are_valid_stream_events():
     try:
         _publish_agent_status("room", CODEX, "working")
         publish_members_changed("room")
+        publish_conflicts("room", OVERLAP)
+        publish_conflicts("room", [])
     finally:
         session_stream.publish = original
     assert [adapter.validate_python(event).type for event in sent] == [
         "room.agent_status",
         "room.members_changed",
+        "room.conflicts",
+        "room.conflicts",
     ]
+
+
+def test_an_open_room_stream_receives_a_conflict_and_stays_open(store):
+    from zof_neutral.runtime import session_stream
+    from zof_neutral.server.routes.sessions import _stream_live_events
+
+    class Connected:
+        async def is_disconnected(self):
+            return False
+
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(OVERLAP))
+
+    async def watch():
+        stream = _stream_live_events(Connected(), room)  # type: ignore[arg-type]
+        try:
+            ready = await asyncio.wait_for(stream.__anext__(), timeout=5)
+            assert "session.heartbeat" in ready
+            await service._share(room, member, SNAP)
+            # The stream is still open after the conflict: a later event still arrives.
+            session_stream.publish(room, {"type": "room.members_changed", "conversation_id": room})
+            seen = []
+            while not seen or "room.members_changed" not in seen[-1]:
+                seen.append(await asyncio.wait_for(stream.__anext__(), timeout=5))
+            return seen
+        finally:
+            await stream.aclose()
+
+    seen = asyncio.run(watch())
+    (conflict,) = [event for event in seen if "event: room.conflicts" in event]
+    assert "payments.py" in conflict
 
 
 class _Startup:
@@ -968,3 +1037,386 @@ def test_zof_retest_says_a_really_offline_host_isnt_connected(store, monkeypatch
     assert _room_texts(store, room) == [
         "Couldn't read Codex's change: Codex's computer isn't connected."
     ]
+
+
+# ---------------------------------------------------------------------------
+# Sharing each turn through the remote, and early conflict warnings
+# ---------------------------------------------------------------------------
+
+
+def test_room_settings_keep_sharing_off_unless_turned_on():
+    from zof_neutral.server.neutral_rooms import (
+        SETTINGS_LABEL,
+        RoomSettings,
+        encode_settings,
+        room_settings,
+    )
+
+    assert room_settings({}) == RoomSettings(push=False, base=None)
+    assert room_settings({SETTINGS_LABEL: "{not json"}) == RoomSettings(push=False, base=None)
+    assert room_settings({SETTINGS_LABEL: '{"push":"yes"}'}).push is False
+    on = RoomSettings(push=True, base="main")
+    assert room_settings({SETTINGS_LABEL: encode_settings(on)}) == on
+    assert len(encode_settings(RoomSettings(push=True, base="b" * 200))) <= 256
+
+
+def test_each_agent_shares_into_its_own_branch_of_the_room():
+    from zof_neutral.server.neutral_rooms import share_space, share_target
+
+    assert share_space("r1") == "neutral-wip/r1/"
+    assert share_target("r1", CLAUDE, {"commit": "c" * 40}) == ("c" * 40, "neutral-wip/r1/claude")
+
+
+def _room_with_members(store, *, push):
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL, RoomSettings, encode_settings
+
+    room = store.create_conversation(title="Payment retries").id
+    session = store.create_conversation(title="Claude Code in Payment retries").id
+    member = RoomAgent("claude", "claude-native", "theo", session, added_at=1)
+    labels = {member_label("claude"): encode_member(member)}
+    if push:
+        labels[SETTINGS_LABEL] = encode_settings(RoomSettings(push=True))
+    store.set_labels(room, labels)
+    return room, member
+
+
+class _ShareRoom(_CheckRoom):
+    """A room whose default agent is Codex, with a fake runner per step."""
+
+    def __init__(self, store, runner):
+        super().__init__(store, runner, [])
+
+    def room_agents(self, conv):  # type: ignore[override]
+        default = RoomAgent("codex", "codex-native", "leila", conv.id, default=True)
+        return [default, *room_members(conv.labels)]
+
+
+def _merge_runner(pairs=None, *, pushed=True, reason=None, merged=True, missing=()):
+    """A runner whose publish and trial merge answer as given."""
+
+    def runner(session, step, payload):
+        if step == "paths":
+            return {"paths": ["payments.py"]}
+        if step == "publish":
+            return {
+                "pushed": pushed,
+                "sha": payload["commit"] if pushed else None,
+                "reason": reason,
+            }
+        if step == "trial_merge":
+            if not merged:
+                return None
+            return {
+                "checked": True,
+                "heads": {},
+                "missing": list(missing),
+                "pairs": list(pairs or []),
+            }
+        raise AssertionError(step)
+
+    return runner
+
+
+SNAP = {"commit": "c" * 40, "head": "0" * 40, "base": "0" * 40}
+OVERLAP = [{"a": "codex", "b": "claude", "paths": [{"path": "payments.py", "lines": [40, 60]}]}]
+
+
+def test_nothing_is_pushed_while_sharing_is_off(store):
+    room, member = _room_with_members(store, push=False)
+    service = _ShareRoom(store, _merge_runner())
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths"]
+    assert service.changed_paths(room) == {"claude": ["payments.py"]}
+    assert _room_texts(store, room) == []
+
+
+def test_a_turn_is_shared_then_every_agent_is_trial_merged(store):
+    from zof_neutral.server.neutral_rooms import PUSHED_LABEL
+
+    assert PUSHED_LABEL == "neutral.pushed"
+
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner())
+    asyncio.run(service._share(room, member, SNAP))
+    steps = list(service.calls)
+    assert steps[1] == (
+        member.session_id,
+        "publish",
+        {"commit": "c" * 40, "branch": f"neutral-wip/{room}/claude", "lease": None},
+    )
+    assert steps[2] == (
+        room,
+        "trial_merge",
+        {"prefix": f"neutral-wip/{room}/", "keys": ["codex", "claude"]},
+    )
+    assert store.get_labels(member.session_id, (PUSHED_LABEL,)) == {PUSHED_LABEL: "c" * 40}
+    assert _room_texts(store, room) == []
+    # The next turn may replace only the commit this agent last pushed.
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    publishes = [payload for _, step, payload in service.calls if step == "publish"]
+    assert publishes[-1]["lease"] == "c" * 40
+
+
+def test_a_branch_someone_else_moved_is_said_and_not_overwritten(store):
+    from zof_neutral.server.neutral_rooms import PUSHED_LABEL
+
+    room, member = _room_with_members(store, push=True)
+    store.set_labels(member.session_id, {PUSHED_LABEL: "c" * 40})
+    service = _ShareRoom(store, _merge_runner(pushed=False, reason="stale"))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [
+        "Couldn't share Claude Code's work: the branch "
+        f"neutral-wip/{room}/claude on the remote holds someone else's commit, so Zof "
+        "didn't overwrite it. Delete that branch to let Zof share again."
+    ]
+    assert store.get_labels(member.session_id, (PUSHED_LABEL,)) == {PUSHED_LABEL: "c" * 40}
+
+
+def test_an_already_shared_turn_is_not_pushed_again(store):
+    from zof_neutral.server.neutral_rooms import PUSHED_LABEL
+
+    room, member = _room_with_members(store, push=True)
+    store.set_labels(member.session_id, {PUSHED_LABEL: "c" * 40})
+    service = _ShareRoom(store, _merge_runner())
+    asyncio.run(service._share(room, member, SNAP))
+    assert "publish" not in [step for _, step, _ in service.calls]
+
+
+def test_a_conflict_is_announced_once_and_again_when_it_clears(store):
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [
+        "Codex and Claude Code both changed payments.py lines 40–60. "
+        "Nothing is locked, but their work won't merge cleanly yet."
+    ]
+    assert service.conflicts(room) == OVERLAP
+    service.runner = _merge_runner([])
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "e" * 40}))
+    assert _room_texts(store, room)[-1] == "The agents' changes no longer conflict."
+    assert service.conflicts(room) == []
+
+
+def test_a_conflict_without_line_numbers_names_the_file():
+    from zof_neutral.server.neutral_rooms import conflict_notice
+
+    names = {"codex": "Codex", "claude": "Claude Code", "claude-2": "Claude Code 2"}
+    pairs = [
+        {"a": "codex", "b": "claude", "paths": [{"path": "a.py", "lines": None}]},
+        {"a": "claude", "b": "claude-2", "paths": [{"path": "b.py", "lines": [3, 3]}]},
+    ]
+    assert conflict_notice(pairs, names) == (
+        "Codex and Claude Code both changed a.py. Claude Code and Claude Code 2 both "
+        "changed b.py line 3. Nothing is locked, but their work won't merge cleanly yet."
+    )
+
+
+def test_a_check_that_could_not_run_is_never_reported_as_clear(store):
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = _merge_runner(merged=False)
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "e" * 40}))
+    texts = _room_texts(store, room)
+    assert texts[1:] == [
+        "Couldn't check the agents' work for conflicts: the room's computer isn't connected."
+    ]
+    assert service.conflicts(room) is None
+
+
+def test_a_refused_push_is_said_once_and_the_turn_still_counts(store):
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(pushed=False, reason="rejected"))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [
+        "Couldn't share Claude Code's work: the remote refused it."
+    ]
+    # A later success lets a new failure be said again.
+    service.runner = _merge_runner()
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "e" * 40}))
+    service.runner = _merge_runner(pushed=False, reason="rejected")
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "f" * 40}))
+    assert len(_room_texts(store, room)) == 2
+
+
+def test_a_folder_without_a_remote_is_said_once(store):
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(pushed=False, reason="no_remote"))
+    for commit in ("d", "e"):
+        asyncio.run(service._share(room, member, {**SNAP, "commit": commit * 40}))
+    assert _room_texts(store, room) == [
+        "This folder has no remote, so only agents on this computer are checked together."
+    ]
+
+
+def test_an_agent_turn_shares_its_snapshot_after_the_turn(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room = store.create_conversation(title="Payment retries").id
+    shared = []
+    service = _TurnRoom(store, _snapshots("c" * 40, "d" * 40))
+
+    def after_turn(room_id, agent, snap):
+        shared.append((room_id, agent.key, snap["commit"]))
+
+    service.after_turn = after_turn  # type: ignore[method-assign]
+    codex = RoomAgent("codex", "codex-native", "leila", room, default=True)
+    asyncio.run(service.agent_turn(None, room, codex, "@Codex, add a line", "leila"))
+    assert shared == [(room, "codex", "d" * 40)]
+
+
+def test_a_member_branches_from_the_rooms_base_branch(store):
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL, RoomSettings, encode_settings
+
+    room = store.create_conversation(title="Payment retries")
+    service = RoomService(store, None)
+    assert service.member_git(room, "claude").base_branch is None
+    store.set_labels(room.id, {SETTINGS_LABEL: encode_settings(RoomSettings(base="release"))})
+    fresh = store.get_conversation(room.id)
+    git = service.member_git(fresh, "claude")
+    assert (git.branch_name, git.base_branch) == (f"neutral/{room.id}/claude", "release")
+
+
+def test_a_partial_check_never_says_the_conflict_cleared(store):
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = _merge_runner([], missing=["codex"])
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert len(_room_texts(store, room)) == 1
+    assert service.conflicts(room) is None
+
+
+def test_the_same_files_in_conflict_are_said_once_as_lines_move(store):
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    moved = [{**OVERLAP[0], "paths": [{"path": "payments.py", "lines": [44, 64]}]}]
+    service.runner = _merge_runner(moved)
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert len(_room_texts(store, room)) == 1
+
+
+def test_a_conflict_pair_without_files_adds_no_empty_sentence():
+    from zof_neutral.server.neutral_rooms import conflict_notice
+
+    pairs = [
+        {"a": "codex", "b": "claude", "paths": []},
+        {"a": "codex", "b": "claude", "paths": [{"path": "a.py", "lines": None}]},
+    ]
+    assert conflict_notice(pairs, {"codex": "Codex", "claude": "Claude Code"}) == (
+        "Codex and Claude Code both changed a.py. "
+        "Nothing is locked, but their work won't merge cleanly yet."
+    )
+
+
+def _conflict_events(store, room):
+    from zof_neutral.entities.conversation import ResourceEventData
+
+    return [
+        item.data
+        for item in store.list_items(room, order="asc", type="resource_event").data
+        if isinstance(item.data, ResourceEventData)
+        and item.data.event_type == "neutral.room.conflicts"
+    ]
+
+
+def test_conflicts_are_recorded_as_an_event_and_streamed(store, monkeypatch):
+    from zof_neutral.runtime import session_stream
+    from zof_neutral.server.neutral_rooms import (
+        CONFLICTS_EVENT,
+        CONFLICTS_LABEL,
+        CONFLICTS_STREAM,
+        SETTINGS_LABEL,
+        RoomSettings,
+        encode_settings,
+    )
+
+    assert (CONFLICTS_LABEL, CONFLICTS_EVENT, CONFLICTS_STREAM) == (
+        "neutral.room.conflicts_hash",
+        "neutral.room.conflicts",
+        "room.conflicts",
+    )
+    sent = []
+    monkeypatch.setattr(session_stream, "publish", lambda room, event: sent.append(event) or 1)
+    room, member = _room_with_members(store, push=True)
+    store.set_labels(room, {SETTINGS_LABEL: encode_settings(RoomSettings(push=True, base="main"))})
+    service = _ShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+
+    (event,) = _conflict_events(store, room)
+    assert event.resource["base"] == "main"
+    assert event.resource["pairs"] == OVERLAP
+    assert isinstance(event.resource["checked_at"], str) and event.resource["checked_at"]
+    streamed = [e for e in sent if e.get("type") == "room.conflicts"]
+    assert streamed == [{"type": "room.conflicts", "conversation_id": room, "pairs": OVERLAP}]
+    digest = store.get_labels(room, (CONFLICTS_LABEL,))[CONFLICTS_LABEL]
+    assert len(digest) == 64 and int(digest, 16) >= 0
+
+
+def test_conflicts_survive_a_restart(store):
+    room, member = _room_with_members(store, push=True)
+    asyncio.run(_ShareRoom(store, _merge_runner(OVERLAP))._share(room, member, SNAP))
+
+    # A new service reads the same store, as after a server restart.
+    restarted = _ShareRoom(store, _merge_runner(OVERLAP))
+    assert restarted.conflicts(room) == OVERLAP
+    asyncio.run(restarted._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert len(_room_texts(store, room)) == 1
+    assert len(_conflict_events(store, room)) == 1
+
+    cleared = _ShareRoom(store, _merge_runner([]))
+    asyncio.run(cleared._share(room, member, {**SNAP, "commit": "e" * 40}))
+    assert _room_texts(store, room)[-1] == "The agents' changes no longer conflict."
+    assert _ShareRoom(store, _merge_runner()).conflicts(room) == []
+
+
+def test_with_sharing_off_conflicts_come_from_the_local_check(store, monkeypatch):
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL, RoomSettings, encode_settings
+
+    _bind(monkeypatch, repo=None)
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner([]))
+    asyncio.run(service._share(room, member, SNAP))
+    assert service.conflicts(room) == []
+
+    store.set_labels(room, {SETTINGS_LABEL: encode_settings(RoomSettings(push=False))})
+    # The remote check no longer runs, so its old "clear" isn't the answer.
+    assert service.conflicts(room) is None
+
+    def runner(session, step, payload):
+        if step == "snapshot":
+            return {"commit": ("a" if session == room else "b") * 40, "head": "0" * 40}
+        return {
+            "commit": None,
+            "conflicts": ["payments.py"],
+            "conflicting": "b" * 40,
+            "pushed": False,
+        }
+
+    service.runner = runner
+    default = RoomAgent("codex", "codex-native", "leila", room, default=True)
+    asyncio.run(service.combined_check(None, room, [default, member]))
+    assert service.conflicts(room) == [
+        {"a": "codex", "b": "claude", "paths": [{"path": "payments.py", "lines": None}]}
+    ]
+
+    def clean(session, step, payload):
+        if step == "snapshot":
+            return runner(session, step, payload)
+        return {"commit": "c" * 40, "conflicts": [], "pushed": False, "reason": None}
+
+    service.runner = clean
+    asyncio.run(service.combined_check(None, room, [default, member]))
+    assert service.conflicts(room) == []
+
+
+def test_an_unchecked_room_is_not_read_back_as_clear_after_a_restart(store):
+    room, member = _room_with_members(store, push=True)
+    asyncio.run(_ShareRoom(store, _merge_runner([]))._share(room, member, SNAP))
+    offline = _ShareRoom(store, _merge_runner(merged=False))
+    asyncio.run(offline._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _ShareRoom(store, _merge_runner()).conflicts(room) is None
