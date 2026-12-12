@@ -235,35 +235,52 @@ class ControlPlaneRepositories:
         return parse_answer(status, payload, workspace_id, repo, retry_after=retry_after)
 
     async def get(self, path: str) -> tuple[int, object, float | None]:
-        with _untraced_send():
-            async with (
-                httpx.AsyncClient(
-                    transport=self.transport,
-                    trust_env=False,
-                    follow_redirects=False,
-                    timeout=2.0,
-                ) as client,
-                client.stream(
-                    "GET",
-                    self.origin + path,
-                    headers={
-                        "Accept": "application/json",
-                        "Accept-Encoding": "identity",
-                        "Authorization": f"Bearer {self._token}",
-                    },
-                ) as response,
-            ):
-                body = bytearray()
-                async for chunk in response.aiter_bytes():
-                    body.extend(chunk)
-                    if len(body) > _MAX_BODY:
-                        raise _TooLarge
-                retry_after = (
-                    bounded_retry_after_seconds(response, fallback=0.0, max_delay=_MAX_RETRY_AFTER)
-                    or None
-                )
-                status = response.status_code
-        return status, _json_or_none(body), retry_after
+        return await bounded_request(self.origin + path, self._token, transport=self.transport)
+
+    async def post(self, path: str, body: bytes) -> tuple[int, object, float | None]:
+        return await bounded_request(
+            self.origin + path, self._token, transport=self.transport, body=body
+        )
+
+
+async def bounded_request(
+    url: str,
+    bearer: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    body: bytes | None = None,
+) -> tuple[int, object, float | None]:
+    """A GET (or a JSON POST with *body*) whose answer is capped, never redirected or traced."""
+    headers = {
+        "Accept": "application/json",
+        "Accept-Encoding": "identity",
+        "Authorization": f"Bearer {bearer}",
+    }
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    with _untraced_send():
+        async with (
+            httpx.AsyncClient(
+                transport=transport,
+                trust_env=False,
+                follow_redirects=False,
+                timeout=2.0,
+            ) as client,
+            client.stream(
+                "GET" if body is None else "POST", url, headers=headers, content=body
+            ) as response,
+        ):
+            answer = bytearray()
+            async for chunk in response.aiter_bytes():
+                answer.extend(chunk)
+                if len(answer) > _MAX_BODY:
+                    raise _TooLarge
+            retry_after = (
+                bounded_retry_after_seconds(response, fallback=0.0, max_delay=_MAX_RETRY_AFTER)
+                or None
+            )
+            status = response.status_code
+    return status, _json_or_none(answer), retry_after
 
 
 class _TooLarge(Exception):

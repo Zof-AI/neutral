@@ -18,12 +18,15 @@ import { cn } from "@/lib/utils";
 import { thirdEyeVariant } from "@/lib/zofThirdEye";
 import {
   fetchZofStatus,
+  fetchZofTestAvailability,
   setZofTestsHidden,
   useZofTestsHidden,
+  ZOF_AVAILABILITY_QUERY_KEY,
   ZOF_STATUS_QUERY_KEY,
   ZOF_TESTS,
   type ZofConnected,
   type ZofTestKind,
+  zofBadgeUrl,
   zofTestUrl,
 } from "@/lib/zofTests";
 import { ThirdEyeInviteCard } from "./ThirdEyeInviteCard";
@@ -56,8 +59,24 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
     staleTime: 30_000,
     retry: false,
   });
-  if (placement === "home" && hidden) return null;
   const connected: ZofConnected | null = status?.connected === true ? status : null;
+  const consoleOrigin = connected?.consoleOrigin ?? null;
+  const visible = !(placement === "home" && hidden);
+  // Only a connected workspace with a console asks; self-hosted Neutral never calls Zof.
+  const { data: availability, dataUpdatedAt } = useQuery({
+    queryKey: ZOF_AVAILABILITY_QUERY_KEY,
+    queryFn: ({ signal }) => fetchZofTestAvailability(signal),
+    enabled: visible && consoleOrigin !== null,
+    staleTime: 60_000,
+    retry: false,
+    refetchInterval: (query) => (query.state.data?.expiresIn ?? 0) * 1000 || false,
+  });
+  if (!visible) return null;
+  // Badges older than the server's 60 s window are hidden until the refetch lands.
+  const badges =
+    availability && dataUpdatedAt + availability.expiresIn * 1000 > Date.now()
+      ? availability.tests
+      : {};
   const HeadingTag = placement === "page" ? "h1" : "h2";
 
   return (
@@ -104,12 +123,17 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
       {/* Columns follow the section's own width, so each description fits in two lines. */}
       <ul className="grid grid-cols-1 gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
         {ZOF_TESTS.map((test) => {
-          const href = connected ? zofTestUrl(test, connected.consoleOrigin) : null;
+          const badge = consoleOrigin ? badges[test.kind] : undefined;
+          const href =
+            (consoleOrigin && zofBadgeUrl(badge?.link ?? null, consoleOrigin)) ||
+            (connected ? zofTestUrl(test, consoleOrigin) : null);
           const Icon = ICONS[test.kind];
           const content = {
             icon: <Icon aria-hidden="true" />,
             title: test.title,
             description: test.description,
+            badge: badge?.label,
+            badgeTone: badge?.state === "ready" ? ("positive" as const) : ("neutral" as const),
           };
           return (
             <li key={test.kind} className="flex">

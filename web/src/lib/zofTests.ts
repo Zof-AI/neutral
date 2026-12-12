@@ -92,6 +92,102 @@ export async function fetchZofStatus(signal?: AbortSignal): Promise<ZofStatus> {
 
 export const ZOF_STATUS_QUERY_KEY = ["zof", "status"] as const;
 
+export type ZofTestState = "ready" | "needs_setup" | "off" | "paused" | "coming_soon";
+
+export interface ZofTestBadge {
+  state: ZofTestState;
+  label: string;
+  /** A console-relative path the card opens instead of its usual page. */
+  link: string | null;
+}
+
+export interface ZofTestAvailability {
+  tests: Partial<Record<ZofTestKind, ZofTestBadge>>;
+  /** Seconds until these badges are too old to show. */
+  expiresIn: number;
+}
+
+const PAUSED_LABELS: Record<string, string> = {
+  credits: "Out of credits",
+  cap: "Cap reached",
+  overdue: "Payment overdue",
+};
+
+/** The badge copy for a state, or null for anything this version doesn't know. */
+function badgeLabel(state: unknown, reason: unknown): string | null {
+  switch (state) {
+    case "ready":
+      return "Ready";
+    case "needs_setup":
+      return "Set up first";
+    case "off":
+      return "Not turned on";
+    case "coming_soon":
+      return "Coming soon";
+    case "paused":
+      return typeof reason === "string" ? (PAUSED_LABELS[reason] ?? null) : null;
+    default:
+      return null;
+  }
+}
+
+const KINDS = new Set<string>(ZOF_TESTS.map((test) => test.kind));
+const NO_BADGES: ZofTestAvailability = { tests: {}, expiresIn: 0 };
+
+function badge(entry: unknown): ZofTestBadge | null {
+  if (typeof entry !== "object" || entry === null) return null;
+  const record = entry as Record<string, unknown>;
+  const label = badgeLabel(record.state, record.reason);
+  if (label === null) return null;
+  const link = record.link;
+  if (link !== null && link !== undefined) {
+    if (typeof link !== "string" || !link.startsWith("/") || /^\/[/\\]/.test(link)) return null;
+  }
+  return {
+    state: record.state as ZofTestState,
+    label,
+    link: typeof link === "string" ? link : null,
+  };
+}
+
+/** `GET /v1/zof/test-availability`; any failure means no badges, never an error. */
+export async function fetchZofTestAvailability(signal?: AbortSignal): Promise<ZofTestAvailability> {
+  try {
+    const response = await authenticatedFetch("/v1/zof/test-availability", {
+      cache: "no-store",
+      signal,
+    });
+    if (!response.ok) return NO_BADGES;
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || data === null) return NO_BADGES;
+    const record = data as Record<string, unknown>;
+    const expiresIn = record.expires_in;
+    if (typeof record.tests !== "object" || record.tests === null) return NO_BADGES;
+    if (typeof expiresIn !== "number" || !(expiresIn > 0)) return NO_BADGES;
+    const tests: ZofTestAvailability["tests"] = {};
+    for (const [kind, entry] of Object.entries(record.tests)) {
+      const parsed = badge(entry);
+      if (KINDS.has(kind) && parsed) tests[kind as ZofTestKind] = parsed;
+    }
+    return { tests, expiresIn: Math.min(expiresIn, 60) };
+  } catch {
+    return NO_BADGES;
+  }
+}
+
+export const ZOF_AVAILABILITY_QUERY_KEY = ["zof", "test-availability"] as const;
+
+/** A badge's console page, only when it stays on the connected console's origin. */
+export function zofBadgeUrl(link: string | null, consoleOrigin: string): string | null {
+  if (!link) return null;
+  try {
+    const url = new URL(link, consoleOrigin);
+    return url.origin === new URL(consoleOrigin).origin ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export const ZOF_TESTS_HIDDEN_STORAGE_KEY = "zof-neutral:home-tests-hidden";
 
 const hiddenPreference = createStoredChoicePreference(

@@ -16951,6 +16951,41 @@
         "title": "TerminalShellState",
         "type": "object"
       },
+      "TestKind": {
+        "enum": [
+          "website",
+          "mobile",
+          "desktop",
+          "security",
+          "agent",
+          "code"
+        ],
+        "type": "string"
+      },
+      "TestReason": {
+        "enum": [
+          "credits",
+          "cap",
+          "overdue",
+          "no_app",
+          "no_installer",
+          "no_target",
+          "no_repo",
+          "switch_off",
+          "staff_only"
+        ],
+        "type": "string"
+      },
+      "TestState": {
+        "enum": [
+          "ready",
+          "needs_setup",
+          "off",
+          "paused",
+          "coming_soon"
+        ],
+        "type": "string"
+      },
       "ToolOutputDeltaEvent": {
         "description": "Incremental output from an in-progress function call.",
         "properties": {
@@ -19020,6 +19055,62 @@
           "connected"
         ],
         "title": "ZofStatus",
+        "type": "object"
+      },
+      "ZofTestAvailability": {
+        "properties": {
+          "expires_in": {
+            "default": 0,
+            "format": "int64",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "tests": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ZofTestBadge"
+            },
+            "default": {},
+            "propertyNames": {
+              "$ref": "#/components/schemas/TestKind"
+            },
+            "title": "Tests",
+            "type": "object"
+          }
+        },
+        "title": "ZofTestAvailability",
+        "type": "object"
+      },
+      "ZofTestBadge": {
+        "properties": {
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestState"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ZofTestBadge",
         "type": "object"
       }
     },
@@ -34110,6 +34201,27 @@
           }
         },
         "summary": "Zof Status",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/test-availability": {
+      "get": {
+        "operationId": "zof_test_availability_v1_zof_test_availability_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZofTestAvailability"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Zof Test Availability",
         "tags": [
           "integrations"
         ]

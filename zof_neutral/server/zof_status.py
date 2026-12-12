@@ -38,7 +38,7 @@ class ZofStatus(BaseModel):
     reason: str | None = None
 
 
-def _console_origin() -> str | None:
+def configured_console_origin() -> str | None:
     value = os.environ.get("ZOF_CONSOLE_ORIGIN", "").strip()
     if not value:
         return None
@@ -66,28 +66,50 @@ def parse_status(status: int, payload: object, workspace_id: int) -> ZofStatus:
     ):
         return ZofStatus(connected=False, reason="invalid_answer")
     name = name.strip()[:_MAX_COMPANY_NAME] if name else None
-    return ZofStatus(connected=True, company_name=name or None, console_origin=_console_origin())
+    return ZofStatus(
+        connected=True, company_name=name or None, console_origin=configured_console_origin()
+    )
 
 
-async def _read(lookup: ControlPlaneRepositories, workspace_id: int) -> ZofStatus:
+async def _read(
+    lookup: ControlPlaneRepositories, workspace_id: int
+) -> tuple[ZofStatus, str | None]:
     try:
         async with asyncio.timeout(_TIMEOUT_SECONDS):
             status, payload, _ = await lookup.get(f"/internal/neutral/workspaces/{workspace_id}")
     except (TimeoutError, httpx.TimeoutException):
-        return ZofStatus(connected=False, reason="timeout")
+        return ZofStatus(connected=False, reason="timeout"), None
     except _TooLarge:
-        return ZofStatus(connected=False, reason="invalid_answer")
+        return ZofStatus(connected=False, reason="invalid_answer"), None
     except httpx.HTTPError:
-        return ZofStatus(connected=False, reason="unreachable")
-    return parse_status(status, payload, workspace_id)
+        return ZofStatus(connected=False, reason="unreachable"), None
+    answer = parse_status(status, payload, workspace_id)
+    company = payload.get("company_id") if answer.connected and isinstance(payload, dict) else None
+    return answer, company if isinstance(company, str) else None
 
 
 # custom-lint: disable-next=workspace-scoped-cache -- the key holds the workspace id
-_cache: dict[tuple[str, int], tuple[float, ZofStatus]] = {}
+_cache: dict[tuple[str, int], tuple[float, ZofStatus, str | None]] = {}
 
 
 def clear_cache() -> None:
     _cache.clear()
+
+
+async def workspace_binding(
+    lookup: ControlPlaneRepositories, workspace_id: int
+) -> tuple[ZofStatus, str | None]:
+    """The connection and its company id, reused for 30 s per Control Plane and workspace."""
+    key = (lookup.origin, workspace_id)
+    now = time.monotonic()
+    cached = _cache.get(key)
+    if cached is not None and cached[0] > now:
+        return cached[1], cached[2]
+    answer, company = await _read(lookup, workspace_id)
+    if len(_cache) >= _CACHE_LIMIT:
+        _cache.clear()
+    _cache[key] = (now + _CACHE_SECONDS, answer, company)
+    return answer, company
 
 
 async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:
@@ -95,14 +117,5 @@ async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:
     lookup = lookup if lookup is not None else lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
         return ZofStatus(connected=False, reason="not_configured")
-    workspace_id = current_workspace_id()
-    key = (lookup.origin, workspace_id)
-    now = time.monotonic()
-    cached = _cache.get(key)
-    if cached is not None and cached[0] > now:
-        return cached[1]
-    answer = await _read(lookup, workspace_id)
-    if len(_cache) >= _CACHE_LIMIT:
-        _cache.clear()
-    _cache[key] = (now + _CACHE_SECONDS, answer)
+    answer, _ = await workspace_binding(lookup, current_workspace_id())
     return answer
