@@ -64,7 +64,10 @@ group=(--resource-group "$AZ_RESOURCE_GROUP")
 env_args=("${group[@]}" --name "$AZ_CONTAINERAPPS_ENV")
 base="/subscriptions/$AZ_SUBSCRIPTION_ID/resourceGroups/$AZ_RESOURCE_GROUP/providers"
 env_id=$(lookup "$base/Microsoft.App/managedEnvironments/$AZ_CONTAINERAPPS_ENV" containerapp env show "${env_args[@]}" --query id)
-region=$(lookup "$AZ_LOCATION" containerapp env show "${env_args[@]}" --query location)
+# Azure reports the display name (West US) where AZ_LOCATION holds the short name (westus).
+region_name() { printf '%s' "$1" | tr -d ' ' | tr '[:upper:]' '[:lower:]'; }
+display=$(printf '%s' "$AZ_LOCATION" | sed -E 's/^(east|west|north|south|central)(.)/\1 \2/' | tr '[:lower:]' '[:upper:]')
+region=$(lookup "$display" containerapp env show "${env_args[@]}" --query location)
 exposure=$(lookup public containerapp env show "${env_args[@]}" --query "((properties.vnetConfiguration.internal == \`true\` || properties.publicNetworkAccess == 'Disabled') && 'private') || 'public'")
 domain=$(lookup 'apps.example.invalid' containerapp env show "${env_args[@]}" --query properties.defaultDomain)
 identity=$(lookup "$base/Microsoft.ManagedIdentity/userAssignedIdentities/$AZ_IDENTITY_NAME" identity show "${group[@]}" --name "$AZ_IDENTITY_NAME" --query id)
@@ -88,7 +91,7 @@ if [[ $owner == zof-neutral && -z $cipher ]]; then
     [[ $existing == 0 ]] || die 'This pilot already has workspace sign-in settings; supply its Console origin and cipher to retain them'
 fi
 [[ -n $env_id && -n $identity && -n $registry && $vault == https://* && -n $db_host && -n $domain ]] || die 'Incomplete Azure resource metadata'
-[[ $exposure == public && $region == "$AZ_LOCATION" && $storage == ReadWrite && $db_public == Disabled ]] || die 'Check public environment ingress, location, writable Azure Files mount and private PostgreSQL'
+[[ $exposure == public && $(region_name "$region") == "$(region_name "$AZ_LOCATION")" && $storage == ReadWrite && $db_public == Disabled ]] || die 'Check public environment ingress, location, writable Azure Files mount and private PostgreSQL'
 
 # Build only the committed tree. Untracked files, local credentials and ignored files stay off ACR.
 if [[ $dry == false ]]; then
