@@ -144,6 +144,7 @@ _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b")),
     ("slack_token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("google_api_key", re.compile(r"\bAIza[A-Za-z0-9_-]{20,}\b")),
+    ("zof_instance_credential", re.compile(r"\bzni_[A-Za-z0-9_-]{20,}")),
     # JWTs and long mixed-case opaque values are token-like even without a
     # nearby label. Requiring lower, upper, and numeric characters avoids
     # treating UUIDs, hashes, and normal lower-case identifiers as secrets.
