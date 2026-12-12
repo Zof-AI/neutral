@@ -115,15 +115,17 @@ class InstanceCredentialStore:
         """The stored credential, or ``None`` when no row is stored.
 
         Raises :class:`UnreadableInstanceCredential` when a row is stored but can't be
-        decrypted or isn't a credential. Storage and cipher outages propagate as they are.
+        decrypted (the cipher returns ``None`` or raises ``ValueError``) or isn't a
+        credential. Storage and cipher outages propagate as they are.
         """
         with self._session("load") as session:
             row = session.get(SqlConnection, _KEY)
             secret_enc = row.secret_enc if row is not None else None
         if secret_enc is None:
             return None
-        plaintext = self._cipher.decrypt(secret_enc, context=_enc_context(*_KEY))
         try:
+            # A ValueError here is about this row (another backend or key), not an outage.
+            plaintext = self._cipher.decrypt(secret_enc, context=_enc_context(*_KEY))
             value = json.loads(plaintext).get("credential") if plaintext else None
         except (ValueError, AttributeError):
             value = None
@@ -221,7 +223,10 @@ async def _reread(store: InstanceCredentialStore) -> None:
     # A save or removal in this process while the read ran is newer: keep it.
     if store is not _store or started != _generation:
         return
-    if state is None:
+    if state is None and _state is _ABSENT:
+        # "Absent" falls back to the shared token: a failed read can't confirm it.
+        _remember(_READ_FAILED)
+    elif state is None:
         _loaded_at = time.monotonic()  # keep the last good read; try again after the TTL
     else:
         _remember(state)

@@ -10,6 +10,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -37,6 +38,7 @@ from zof_neutral.server.zof_status import ZofStatus, workspace_status
 from zof_neutral.stores.credential_store.secret_cipher import (
     CREDENTIAL_CIPHER_ENV_VAR,
     CREDENTIAL_KMS_KEY_ENV_VAR,
+    check_azure_envelope,
 )
 
 FIRST = "zni_" + "a1B-" * 10 + "c3D"
@@ -313,6 +315,40 @@ async def test_an_undecryptable_row_never_yields_the_shared_token(
     assert isinstance(lookup, FixedRepositories)
     assert lookup.problem == CouldntCheck("not_configured")
     assert FIRST not in caplog.text and SHARED not in caplog.text
+
+
+class _AzureReader(_FakeCipher):
+    """Reads as the Azure backend would: a row written by another backend raises."""
+
+    def decrypt(self, ciphertext: str, *, context: Any) -> str | None:
+        check_azure_envelope(ciphertext, azure=True)
+        return super().decrypt(ciphertext, context=context)
+
+
+async def test_a_row_on_another_backend_after_an_empty_read_never_yields_the_shared_token(
+    monkeypatch: pytest.MonkeyPatch, db_uri: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_TOKEN", SHARED)
+    instance.configure(InstanceCredentialStore(db_uri, _AzureReader()))
+    assert await control_plane_bearer() == SHARED  # nothing stored yet
+    _store(db_uri).save(FIRST)
+    _after_the_ttl(monkeypatch)
+    caplog.set_level(logging.DEBUG)
+    assert await control_plane_bearer() is None
+    assert "instance_credential_unreadable" in caplog.text
+    assert FIRST not in caplog.text and SHARED not in caplog.text
+
+
+async def test_a_failed_reread_after_an_empty_read_never_yields_the_shared_token(
+    monkeypatch: pytest.MonkeyPatch, db_uri: str
+) -> None:
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_TOKEN", SHARED)
+    store = _FlakyStore(db_uri)
+    instance.configure(store)
+    assert await control_plane_bearer() == SHARED  # nothing stored yet
+    store.failing = True
+    _after_the_ttl(monkeypatch)
+    assert await control_plane_bearer() is None
 
 
 async def test_a_malformed_row_never_yields_the_shared_token(
