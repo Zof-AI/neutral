@@ -425,6 +425,47 @@ def sandbox_connect(
     )
 
 
+@sandbox.command("docker-check")
+@click.option(
+    "--server-container",
+    default=None,
+    help="Server container name; detected automatically when the CLI runs inside it.",
+)
+@click.option(
+    "--network",
+    type=click.Choice(["none", "egress"]),
+    default="none",
+    show_default=True,
+    help="Network mode to check, as set in sandbox.docker.network.",
+)
+@click.option(
+    "--docker-host",
+    default=None,
+    help="Engine API endpoint (unix:///… or tcp://…); default: DOCKER_HOST or the local socket.",
+)
+def sandbox_docker_check(
+    server_container: str | None, network: str, docker_host: str | None
+) -> None:
+    """Check that this machine can run server-managed sessions in Docker sandboxes."""
+    from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
+
+    launcher = DockerSandboxLauncher(
+        server_container=server_container, network=network, docker_host=docker_host
+    )
+    results = launcher.diagnose()
+    for ok, message in results:
+        click.echo(f"{'✓' if ok else '✗'} {message}")
+    if not all(ok for ok, _ in results):
+        raise SystemExit(1)
+    click.echo(
+        "\nReady. Add this to the server config (see deploy/docker/README.md):\n\n"
+        "  sandbox:\n"
+        "    provider: docker\n"
+        "    server_url: http://zof-neutral:8000\n"
+        f"    docker:\n      network: {network}\n"
+    )
+
+
 # Hidden lakebox alias; still fully invocable.
 @click.group("lakebox", hidden=True)
 @click.pass_context

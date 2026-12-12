@@ -63,7 +63,8 @@ Zof Neutral lets you:
   [Islo](https://islo.dev), [E2B](https://e2b.dev),
   [Gensee](https://gensee.ai),
   [CoreWeave](https://docs.coreweave.com/products/sandboxes),
-  [Kubernetes](https://kubernetes.io), [OpenShell](https://github.com/NVIDIA/OpenShell),
+  [Kubernetes](https://kubernetes.io), [Docker](#run-each-session-in-a-docker-sandbox),
+  [OpenShell](https://github.com/NVIDIA/OpenShell),
   [Boxlite](https://github.com/boxlite-ai/boxlite),
   [microsandbox](https://github.com/superradcompany/microsandbox), or
   [Databricks](https://www.databricks.com) sandboxes, launched from the
@@ -666,6 +667,25 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 > [!TIP]
 > On your own network you don't need a deploy. Open your machine's LAN
 > address on your phone (e.g. `http://192.168.x.x:6767`).
+
+### Run each session in a Docker sandbox
+
+If you self-host with Docker, the server can start every managed session in
+its own locked-down container on the same machine: non-root, read-only root
+filesystem, no capabilities, resource limits, its own network, and gVisor
+when it is installed. Build the host image, then start the stack with the
+overlay:
+
+```bash
+docker build -t zof-neutral-host:local --target host -f deploy/docker/Dockerfile .
+cd deploy/docker
+ZOF_NEUTRAL_DOCKER_HOST_IMAGE=zof-neutral-host:local \
+  docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
+```
+
+The overlay gives the server the Docker socket, which is root-equivalent on
+that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
+covers the risk, the network modes and every option.
 
 ## Collaborate with your team
 

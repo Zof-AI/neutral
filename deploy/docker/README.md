@@ -561,6 +561,90 @@ snapshot and take seconds). Override the ref with
 full provider guide (credentials, egress limits on Tier 1/2
 organizations, and security considerations).
 
+## Docker sandboxes
+
+With the `docker` sandbox provider, the server starts each server-managed
+session (`"host_type": "managed"`) in its own locked-down container on the
+same Docker daemon. You don't need a cloud account or a laptop that stays
+online.
+
+```bash
+cd deploy/docker
+docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
+docker compose exec zof-neutral zof-neutral sandbox docker-check   # optional readiness check
+```
+
+The overlay mounts the Docker socket into the server and loads
+[`sandbox-docker.yaml`](./sandbox-docker.yaml), which lists every option.
+The sandboxes boot from the host image (above). The server pulls it on
+first use. For a private registry, `docker pull` it on the Docker host first.
+
+**The socket risk.** The server needs the Docker socket only when this
+provider is on. Whoever controls the socket controls the Docker host, so a
+compromised server process means a compromised host. To narrow that, put a
+socket proxy in front (for example `tecnativa/docker-socket-proxy` with
+`CONTAINERS`, `NETWORKS`, `VOLUMES`, `IMAGES`, `INFO` and `POST` on), and set
+`sandbox.docker.docker_host: tcp://docker-proxy:2375` instead of mounting
+the socket. Sandboxes never get the socket.
+
+**What each sandbox gets:**
+
+- its own container that runs as the image's non-root `sandbox` user. The
+  container has a read-only root filesystem and tmpfs `/tmp` and `/var/tmp`.
+  It drops every capability, sets `no-new-privileges` and keeps Docker's
+  default seccomp and AppArmor profiles. It has pids, memory and CPU limits
+  and no privileged mode, host network, host namespaces, bind mounts or
+  Docker socket;
+- a named volume as `HOME` (`/sandbox`). The workspace lives there;
+- a network of its own. The server joins it under the `server_url` host
+  name, so a sandbox can't see other sandboxes, Postgres or anything else on
+  the host;
+- gVisor (`runsc`) when the daemon has it (`runtime: auto`, the default).
+  Set `runtime: runsc` to refuse to start without it.
+
+**Network modes** (`sandbox.docker.network`):
+
+| Mode | The sandbox can reach |
+|---|---|
+| `none` (default) | Only the Zof Neutral server. No internet, no DNS outside the network. |
+| `egress` | The server and the internet. Agents that call a model provider directly need this. |
+
+Each session uses one Docker network. Docker's default address pools hold
+about 30 networks, so for more concurrent sessions add smaller
+`default-address-pools` to `/etc/docker/daemon.json`, e.g.
+`{"base": "10.64.0.0/10", "size": 24}`.
+
+**Credentials.** `sandbox.docker.env` lists server env var *names*. Each
+sandbox receives their values, e.g. `[ANTHROPIC_API_KEY, GIT_TOKEN]`. The
+values and the launch token are container env vars, which anyone with
+access to the Docker socket can read with `docker inspect`.
+
+**Cleanup.** Ending a session removes its container, network and volume.
+Anything already removed counts as done. The server's sandbox reaper retries
+failed teardowns. Every object carries the `neutral.zof.ai/instance` label,
+so on each launch (at most every 5 minutes) the server also removes its own
+stopped sandboxes and any leftover networks or volumes. Set
+`sandbox.docker.instance` when several servers share one daemon. To list
+what a server owns:
+
+```bash
+docker ps -a --filter label=neutral.zof.ai/instance=default
+```
+
+**Errors** name a reason code, e.g. `(reason: docker_unavailable)`:
+
+| Reason | Meaning |
+|---|---|
+| `docker_unavailable` | The server can't reach the Docker daemon (socket not mounted or wrong `docker_host`). |
+| `docker_api_error` | The daemon refused a request; the message says why. |
+| `image_pull_failed` | The host image could not be pulled. |
+| `runtime_unavailable` | `runtime: runsc` is set but gVisor isn't installed. |
+| `server_container_not_found` | Network mode `none` needs the server in a container on the same daemon; set `server_container`. |
+| `server_url_unreachable` | `server_url` points at loopback, which inside a sandbox is the sandbox itself. |
+| `config_invalid` | A setting is wrong, e.g. an `env` name that isn't set on the server. |
+| `host_exited` | The sandbox stopped right after starting; the message has its last log lines. |
+| `teardown_failed` | Part of a sandbox could not be removed; the reaper retries. |
+
 ## Related design docs
 
 - `designs/OIDC_AUTH.md` — full native OIDC design
