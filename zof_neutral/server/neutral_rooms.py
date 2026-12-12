@@ -827,7 +827,8 @@ class RoomService:
         if room not in self._local_conflicts:
             event = self._last_conflict_event(room, LOCAL_CONFLICTS_EVENT)
             pairs = None if event is None else event["pairs"]
-            self._local_conflicts[room] = None if pairs is None else list(pairs)
+            # A check that finished while this read ran keeps its newer answer.
+            return self._local_conflicts.setdefault(room, None if pairs is None else list(pairs))
         return self._local_conflicts[room]
 
     async def _set_local_conflicts(self, room: str, pairs: list[dict[str, Any]] | None) -> None:
