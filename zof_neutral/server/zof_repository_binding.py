@@ -28,7 +28,9 @@ import httpx
 
 from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, current_workspace_id
 from zof_neutral.entities import Conversation
+from zof_neutral.server.zof_instance_credential import control_plane_bearer
 from zof_neutral.server.zof_verification import REPOSITORY
+from zof_neutral.util.env_credentials import CONTROL_PLANE_TOKEN_ENV as SHARED_TOKEN_ENV
 from zof_neutral.util.http_retry import bounded_retry_after_seconds
 from zof_neutral.zof.copilot_client import _untraced_send
 
@@ -45,7 +47,7 @@ NOT_CONFIGURED: Final = (
 # real binding always wins and production never consults it.
 DEV_ONLY_REPO_ENV: Final = "ZOF_DEV_ONLY_VERIFICATION_REPO"
 CONTROL_PLANE_URL_ENV: Final = "ZOF_CONTROL_PLANE_URL"
-CONTROL_PLANE_TOKEN_ENV: Final = "ZOF_CONTROL_PLANE_TOKEN"
+CONTROL_PLANE_TOKEN_ENV: Final = SHARED_TOKEN_ENV
 
 _COMPANY: Final = re.compile(r"[A-Za-z0-9_-]{1,64}")  # the Control Plane's company id rule
 _MAX_BODY: Final = 16_384
@@ -320,11 +322,11 @@ class FixedRepositories:
         return Allowed(self.repo.lower(), None)
 
 
-def lookup_from_env() -> RepositoryLookup:
+async def lookup_from_env() -> RepositoryLookup:
     """Read at the point of use so a configuration change applies without a restart."""
     origin = os.environ.get(CONTROL_PLANE_URL_ENV, "").strip()
     if origin:
-        token = os.environ.get(CONTROL_PLANE_TOKEN_ENV, "").strip()
+        token = await control_plane_bearer()
         if not _valid_origin(origin) or not token:
             return FixedRepositories(None, CouldntCheck("not_configured"))
         return ControlPlaneRepositories(origin, token)
@@ -428,7 +430,7 @@ async def repository_binding(
     429 or 503 with ``Retry-After`` is reused until then, even when *fresh*: Neutral
     doesn't ask again before the Control Plane said to, and the action keeps waiting.
     """
-    lookup = lookup if lookup is not None else lookup_from_env()
+    lookup = lookup if lookup is not None else await lookup_from_env()
     workspace_id = current_workspace_id()
     if not isinstance(lookup, ControlPlaneRepositories):
         return await lookup.lookup(workspace_id, repo)

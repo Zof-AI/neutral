@@ -401,20 +401,16 @@ async def test_an_unusable_retry_after_still_couldnt_check_and_is_not_cached(val
     assert calls == 2
 
 
-def await_answer(lookup: zof_repository_binding.RepositoryLookup, repo: str) -> object:
-    return asyncio.run(lookup.lookup(0, repo))
-
-
-def test_dev_only_repository_is_ignored_once_a_control_plane_is_configured(
+async def test_dev_only_repository_is_ignored_once_a_control_plane_is_configured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ZOF_DEV_ONLY_VERIFICATION_REPO", "dev/only")
-    assert await_answer(lookup_from_env(), "Dev/Only") == Allowed("dev/only", None)
+    assert await (await lookup_from_env()).lookup(0, "Dev/Only") == Allowed("dev/only", None)
     monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
     monkeypatch.setenv("ZOF_CONTROL_PLANE_TOKEN", "t")
-    assert isinstance(lookup_from_env(), ControlPlaneRepositories)
+    assert isinstance(await lookup_from_env(), ControlPlaneRepositories)
     monkeypatch.delenv("ZOF_CONTROL_PLANE_TOKEN")
-    assert await_answer(lookup_from_env(), "dev/only") == CouldntCheck("not_configured")
+    assert await (await lookup_from_env()).lookup(0, "dev/only") == CouldntCheck("not_configured")
 
 
 @pytest.mark.parametrize(
@@ -449,7 +445,7 @@ async def test_dev_only_repository_never_serves_another_workspace(
 ) -> None:
     monkeypatch.setenv("ZOF_DEV_ONLY_VERIFICATION_REPO", "dev/only")
     assert await repository_binding("dev/only") == Allowed("dev/only", None)
-    lookup = lookup_from_env()
+    lookup = await lookup_from_env()
     assert isinstance(lookup, FixedRepositories) and lookup.workspace_problem(0) is None
     with workspace_scope(17):
         assert await repository_binding("dev/only") == NotBound()

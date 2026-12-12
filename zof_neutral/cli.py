@@ -5337,10 +5337,14 @@ def server(
 
             databricks_store = DatabricksConnectionStore(db_uri, dbx_cipher)
 
+    from zof_neutral.server import zof_instance_credential
     from zof_neutral.server.mcp_registry import build_mcp_registry_from_env
     from zof_neutral.server.zof_console_connection import build_zof_console_connection
 
     mcp_registry = build_mcp_registry_from_env(db_uri)
+    zof_instance_credential.configure(
+        zof_instance_credential.build_instance_credential_store(db_uri)
+    )
 
     # Accounts mode ergonomics: when accounts mode is selected
     # (ZOF_NEUTRAL_AUTH_ENABLED=1 without OIDC config, or an explicit

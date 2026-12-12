@@ -164,7 +164,7 @@ def _waiting(answer: ZofStatus, remaining: float) -> ZofStatus:
 
 async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:
     """The current workspace's connection, reused for 30 s per Control Plane and workspace."""
-    lookup = lookup if lookup is not None else lookup_from_env()
+    lookup = lookup if lookup is not None else await lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
         return ZofStatus(connected=False, state="not_configured", reason="not_configured")
     answer, _ = await workspace_binding(lookup, current_workspace_id())

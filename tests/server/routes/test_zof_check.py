@@ -757,7 +757,7 @@ def _control_plane(monkeypatch: pytest.MonkeyPatch, answer) -> list[tuple[str, s
         asked.append((workspace, f"{owner}/{name}"))
         return answer(workspace, f"{owner}/{name}")
 
-    def lookup() -> zof_repository_binding.ControlPlaneRepositories:
+    async def lookup() -> zof_repository_binding.ControlPlaneRepositories:
         return zof_repository_binding.ControlPlaneRepositories(
             "https://control-plane.example.test",
             "test-only",
