@@ -22,6 +22,7 @@ afterEach(cleanup);
 
 const CONNECTED = {
   connected: true,
+  state: "connected",
   company_name: "Example Co",
   console_origin: "https://console.example.test",
   reason: null,
@@ -38,24 +39,24 @@ const ROUTES: Record<string, string> = {
 
 describe("ZofTestsSection", () => {
   it("shows six tests and the connect bar when not connected", async () => {
-    answer(200, { connected: false, reason: "workspace_not_bound" });
+    answer(200, { connected: false, state: "not_connected", reason: "workspace_not_bound" });
     renderWithQueryClient(<ZofTestsSection placement="home" />);
     expect(screen.getByRole("heading", { name: "See what Zof can test" })).toBeTruthy();
-    for (const title of Object.keys(ROUTES)) {
-      expect(screen.getByRole("button", { name: new RegExp(title) }).textContent).toContain("Try");
-    }
     expect(
       await screen.findByText(
         "Free to try. Bring your own model if you like. Neutral keeps working without Zof.",
       ),
     ).toBeTruthy();
+    for (const title of Object.keys(ROUTES)) {
+      expect(screen.getByRole("button", { name: new RegExp(title) }).textContent).toContain("Try");
+    }
     expect(screen.getByRole("button", { name: "Connect to Zof" })).toBeTruthy();
     expect(screen.queryByText(/Open in Zof/)).toBeNull();
     expect(screen.queryByText("Open ↗")).toBeNull();
   });
 
   it("keeps each card's full description in its accessible name", async () => {
-    answer(200, { connected: false });
+    answer(200, { connected: false, state: "not_connected" });
     renderWithQueryClient(<ZofTestsSection placement="home" />);
     await screen.findByRole("button", { name: new RegExp(ZOF_TESTS[0]!.title) });
     for (const test of ZOF_TESTS) {
@@ -65,14 +66,98 @@ describe("ZofTestsSection", () => {
     }
   });
 
-  it("treats a failed status read as not connected, never an error", async () => {
-    fetchMock.mockRejectedValue(new Error("offline"));
+  it("keeps today's connect bar when Zof isn't set up on this server", async () => {
+    answer(200, { connected: false, state: "not_configured", reason: "not_configured" });
+    renderWithQueryClient(<ZofTestsSection placement="home" />);
+    expect(await screen.findByRole("button", { name: "Connect to Zof" })).toBeTruthy();
+    expect(screen.getByText(/Connect your company’s Zof account to start\./)).toBeTruthy();
+    expect(screen.queryByText(/Couldn’t reach Zof/)).toBeNull();
+  });
+
+  it("shows no connect bar and inert cards while the status is loading", () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    renderWithQueryClient(<ZofTestsSection placement="home" />);
+    expect(screen.getByText("Test my checkout flow")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Connect to Zof" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Test my checkout flow/ })).toBeNull();
+    expect(screen.queryByText("Try")).toBeNull();
+  });
+
+  describe("couldn't check", () => {
+    function expectCouldntCheck() {
+      expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Connect to Zof" })).toBeNull();
+      expect(screen.queryByText(/Connect your company’s Zof account/)).toBeNull();
+      expect(screen.queryByText("Try")).toBeNull();
+      expect(screen.queryByText("Open ↗")).toBeNull();
+      expect(screen.queryAllByRole("link")).toHaveLength(0);
+      for (const title of Object.keys(ROUTES)) {
+        expect(screen.queryByRole("button", { name: new RegExp(title) })).toBeNull();
+      }
+    }
+
+    it.each([
+      [
+        "the server says so",
+        () => answer(200, { connected: false, state: "couldnt_check", reason: "timeout" }),
+      ],
+      ["the server answers 503", () => answer(503, { error: "unavailable" })],
+      ["the read fails", () => fetchMock.mockRejectedValue(new Error("offline"))],
+      [
+        "the body isn't JSON",
+        () => fetchMock.mockResolvedValue(new Response("<html>", { status: 200 })),
+      ],
+      ["the state is unknown", () => answer(200, { connected: false, state: "maybe" })],
+      [
+        "state says connected but connected is false",
+        () => answer(200, { connected: false, state: "connected" }),
+      ],
+      [
+        "an older server names a rate limit",
+        () => answer(200, { connected: false, reason: "rate_limited" }),
+      ],
+    ])("shows Couldn't reach Zof when %s, never the connect bar", async (_, serve) => {
+      serve();
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      expect(
+        await screen.findByText("Couldn’t reach Zof right now. Neutral keeps working without Zof."),
+      ).toBeTruthy();
+      expectCouldntCheck();
+    });
+
+    it("checks again on Retry and shows the answer", async () => {
+      answer(200, { connected: false, state: "couldnt_check", reason: "unavailable" });
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      const retry = await screen.findByRole("button", { name: "Retry" });
+      answer(200, CONNECTED);
+      fireEvent.click(retry);
+      expect(
+        await screen.findByText("Connected to Example Co · usage comes from your Zof credits."),
+      ).toBeTruthy();
+      expect(screen.queryByText(/Couldn’t reach Zof/)).toBeNull();
+      expect(screen.getAllByText("Open ↗")).toHaveLength(6);
+    });
+  });
+
+  it("reads an older server's not-bound reason as not connected", async () => {
+    answer(200, { connected: false, reason: "workspace_not_bound" });
     renderWithQueryClient(<ZofTestsSection placement="home" />);
     expect(await screen.findByRole("button", { name: "Connect to Zof" })).toBeTruthy();
   });
 
+  it.each([
+    ["revoked", "Zof was disconnected from this workspace. Connect it again to start."],
+    ["expired", "This workspace’s Zof connection expired. Connect it again to start."],
+  ])("says the connection was %s and offers to connect again", async (state, copy) => {
+    answer(200, { connected: false, state, reason: `credential_${state}` });
+    renderWithQueryClient(<ZofTestsSection placement="home" />);
+    expect(await screen.findByText(copy)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect to Zof" })).toBeTruthy();
+    expect(screen.queryByText(/Couldn’t reach Zof/)).toBeNull();
+  });
+
   it("opens the Zof explainer from the connect button and from a card", async () => {
-    answer(200, { connected: false });
+    answer(200, { connected: false, state: "not_connected" });
     renderWithQueryClient(<ZofTestsSection placement="home" />);
     fireEvent.click(await screen.findByRole("button", { name: "Connect to Zof" }));
     expect(screen.getByText("Add a third eye before you ship")).toBeTruthy();
@@ -197,7 +282,7 @@ describe("ZofTestsSection", () => {
     });
 
     it("never asks for badges when not connected", async () => {
-      answer(200, { connected: false });
+      answer(200, { connected: false, state: "not_connected" });
       renderWithQueryClient(<ZofTestsSection placement="home" />);
       await screen.findByRole("button", { name: "Connect to Zof" });
       expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/v1/zof/test-availability");

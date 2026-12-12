@@ -61,32 +61,60 @@ export function zofTestUrl(test: ZofTest, consoleOrigin: string | null | undefin
 }
 
 export interface ZofConnected {
+  state: "connected";
   connected: true;
   companyName: string | null;
   consoleOrigin: string | null;
 }
 
-export type ZofStatus = ZofConnected | { connected: false };
+/** Every state but connected. `couldnt_check` means unknown: never shown as not connected. */
+export type ZofNotConnectedState =
+  "not_configured" | "not_connected" | "revoked" | "expired" | "couldnt_check";
 
-const NOT_CONNECTED: ZofStatus = { connected: false };
+export type ZofStatus = ZofConnected | { state: ZofNotConnectedState; connected: false };
 
-/** `GET /v1/zof/status`; any failure reads as not connected, never as an error. */
+const NOT_CONNECTED_STATES = new Set<string>([
+  "not_configured",
+  "not_connected",
+  "revoked",
+  "expired",
+  "couldnt_check",
+]);
+
+const COULDNT_CHECK: ZofStatus = { state: "couldnt_check", connected: false };
+
+/** A server from before `state` names only a reason; anything but the two refusals is unknown. */
+function legacyState(reason: unknown): ZofNotConnectedState {
+  if (reason === "workspace_not_bound") return "not_connected";
+  if (reason === "not_configured") return "not_configured";
+  return "couldnt_check";
+}
+
+/** `GET /v1/zof/status`; a failed or unreadable answer is couldn't check, never not connected. */
 export async function fetchZofStatus(signal?: AbortSignal): Promise<ZofStatus> {
   try {
     const response = await authenticatedFetch("/v1/zof/status", { cache: "no-store", signal });
-    if (!response.ok) return NOT_CONNECTED;
+    if (!response.ok) return COULDNT_CHECK;
     const data: unknown = await response.json();
-    if (typeof data !== "object" || data === null) return NOT_CONNECTED;
+    if (typeof data !== "object" || data === null) return COULDNT_CHECK;
     const record = data as Record<string, unknown>;
-    if (record.connected !== true) return NOT_CONNECTED;
-    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
-    return {
-      connected: true,
-      companyName: text(record.company_name),
-      consoleOrigin: text(record.console_origin),
-    };
+    const state = record.state ?? (record.connected === true ? "connected" : undefined);
+    if (state === "connected" && record.connected === true) {
+      const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+      return {
+        state: "connected",
+        connected: true,
+        companyName: text(record.company_name),
+        consoleOrigin: text(record.console_origin),
+      };
+    }
+    if (state === undefined) return { state: legacyState(record.reason), connected: false };
+    if (typeof state === "string" && NOT_CONNECTED_STATES.has(state)) {
+      return { state: state as ZofNotConnectedState, connected: false };
+    }
+    return COULDNT_CHECK;
   } catch {
-    return NOT_CONNECTED;
+    return COULDNT_CHECK;
   }
 }
 

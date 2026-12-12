@@ -19011,6 +19011,17 @@
         "title": "WorkflowSummary",
         "type": "object"
       },
+      "ZofState": {
+        "enum": [
+          "not_configured",
+          "not_connected",
+          "connected",
+          "revoked",
+          "expired",
+          "couldnt_check"
+        ],
+        "type": "string"
+      },
       "ZofStatus": {
         "properties": {
           "company_name": {
@@ -19049,10 +19060,26 @@
               }
             ],
             "title": "Reason"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ZofState"
           }
         },
         "required": [
-          "connected"
+          "connected",
+          "state"
         ],
         "title": "ZofStatus",
         "type": "object"
