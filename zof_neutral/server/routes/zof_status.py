@@ -1,4 +1,4 @@
-"""``GET /v1/zof/status``: whether this workspace is connected to a Zof company."""
+"""``GET /v1/zof/status`` and ``/v1/zof/test-availability``: this workspace's Zof connection."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request, Response
 from zof_neutral.server.auth import AuthProvider
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.zof_status import ZofStatus, workspace_status
+from zof_neutral.server.zof_test_availability import ZofTestAvailability, read_test_availability
 
 
 def create_zof_status_router(auth_provider: AuthProvider | None) -> APIRouter:
@@ -17,5 +18,11 @@ def create_zof_status_router(auth_provider: AuthProvider | None) -> APIRouter:
         require_user(request, auth_provider)
         response.headers["Cache-Control"] = "no-store"
         return await workspace_status()
+
+    @router.get("/v1/zof/test-availability", response_model=ZofTestAvailability)
+    async def zof_test_availability(request: Request, response: Response) -> ZofTestAvailability:
+        require_user(request, auth_provider)
+        response.headers["Cache-Control"] = "no-store"
+        return await read_test_availability()
 
     return router

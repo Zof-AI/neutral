@@ -111,6 +111,110 @@ describe("ZofTestsSection", () => {
     expect(screen.queryByText("Open ↗")).toBeNull();
   });
 
+  describe("availability badges", () => {
+    const ALL_STATES = {
+      tests: {
+        website: { state: "ready", reason: null, link: "/routines/new" },
+        mobile: { state: "needs_setup", reason: "no_app", link: "/mobile-tests/apps/new" },
+        desktop: { state: "off", reason: "switch_off", link: "/settings/features#desktop" },
+        security: { state: "coming_soon", reason: "staff_only", link: null },
+        agent: { state: "paused", reason: "credits", link: "/settings/billing" },
+        code: { state: "paused", reason: "overdue", link: "/settings/billing" },
+      },
+      expires_in: 60,
+    };
+
+    function serve(availability: unknown, status = 200) {
+      fetchMock.mockImplementation(async (url: string) =>
+        url === "/v1/zof/test-availability"
+          ? new Response(JSON.stringify(availability), { status })
+          : new Response(JSON.stringify(CONNECTED), { status: 200 }),
+      );
+    }
+
+    function badgeOf(title: string): string | null {
+      const link = screen.getByRole("link", { name: new RegExp(title) });
+      return link.querySelector("[data-slot=card-badge]")?.textContent ?? null;
+    }
+
+    it("shows each state's copy beside Open ↗ and links to the console page it names", async () => {
+      serve(ALL_STATES);
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      expect(await screen.findByText("Ready")).toBeTruthy();
+      expect(badgeOf("Test my checkout flow")).toBe("Ready");
+      expect(badgeOf("Test my Android app")).toBe("Set up first");
+      expect(badgeOf("Try my app on a clean machine")).toBe("Not turned on");
+      expect(badgeOf("Find my security holes")).toBe("Coming soon");
+      expect(badgeOf("Red-team my AI agent")).toBe("Out of credits");
+      expect(badgeOf("Check this pull request")).toBe("Payment overdue");
+      expect(screen.getAllByText("Open ↗")).toHaveLength(6);
+      const href = (title: string) =>
+        screen.getByRole("link", { name: new RegExp(title) }).getAttribute("href");
+      expect(href("Test my Android app")).toBe(
+        "https://console.example.test/mobile-tests/apps/new",
+      );
+      expect(href("Try my app on a clean machine")).toBe(
+        "https://console.example.test/settings/features#desktop",
+      );
+      expect(href("Find my security holes")).toBe(ROUTES["Find my security holes"]);
+    });
+
+    it("says Cap reached for a paused cap", async () => {
+      serve({ tests: { code: { state: "paused", reason: "cap", link: null } }, expires_in: 60 });
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      expect(await screen.findByText("Cap reached")).toBeTruthy();
+    });
+
+    it("drops unknown states, unknown kinds and links that leave the console", async () => {
+      serve({
+        tests: {
+          website: { state: "maybe", reason: null, link: "/routines/new" },
+          mobile: { state: "ready", reason: null, link: "//evil.example.test/x" },
+          quantum: { state: "ready", reason: null, link: "/q" },
+          code: { state: "ready", reason: null, link: "/run/new" },
+        },
+        expires_in: 60,
+      });
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      await screen.findByText("Ready");
+      expect(badgeOf("Test my checkout flow")).toBeNull();
+      expect(badgeOf("Test my Android app")).toBeNull();
+      expect(screen.getByRole("link", { name: /Test my Android app/ }).getAttribute("href")).toBe(
+        ROUTES["Test my Android app"],
+      );
+      expect(screen.getAllByText("Ready")).toHaveLength(1);
+    });
+
+    it("shows the 1a cards with no badges when the read fails", async () => {
+      serve({ code: "unavailable" }, 503);
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      await screen.findByText(/Connected to Example Co/);
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith("/v1/zof/test-availability", expect.anything()),
+      );
+      expect(screen.getAllByText("Open ↗")).toHaveLength(6);
+      expect(document.querySelector("[data-slot=card-badge]")).toBeNull();
+    });
+
+    it("never asks for badges when not connected", async () => {
+      answer(200, { connected: false });
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      await screen.findByRole("button", { name: "Connect to Zof" });
+      expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/v1/zof/test-availability");
+      expect(document.querySelector("[data-slot=card-badge]")).toBeNull();
+    });
+
+    it("keeps badge and pill on one row of a 390 px card", async () => {
+      serve(ALL_STATES);
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      const badge = await screen.findByText("Payment overdue");
+      const row = badge.parentElement!;
+      expect(row.className).toContain("shrink-0");
+      expect(badge.className).toContain("whitespace-nowrap");
+      expect(row.querySelector("[data-slot=card-pill]")).not.toBeNull();
+    });
+  });
+
   it("remembers Hide on the home screen", async () => {
     answer(200, { connected: false });
     const { unmount } = renderWithQueryClient(<ZofTestsSection placement="home" />);
