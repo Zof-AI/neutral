@@ -33,6 +33,54 @@ def test_private_link_local_and_loopback_are_blocked(address: str) -> None:
     assert gw.address_allowed(address) is False
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "64:ff9b::a9fe:a9fe",  # NAT64 of 169.254.169.254
+        "64:ff9b:1::1",  # local-use NAT64
+        "::a9fe:a9fe",  # IPv4-compatible metadata
+        "fec0::1",  # site-local
+        "2002:a9fe:a9fe::1",  # 6to4 of metadata
+        "2001:0:a9fe:a9fe::1",  # Teredo
+        "0.1.2.3",
+        "100.127.255.254",
+        "198.18.0.1",
+        "198.19.255.255",
+        "239.1.1.1",
+        "240.0.0.1",
+        "255.255.255.255",
+        "ff02::1",
+    ],
+)
+def test_explicit_denylist_ranges_are_blocked(address: str) -> None:
+    assert gw.address_allowed(address) is False
+
+
+def test_extra_denied_networks_are_blocked() -> None:
+    extra = gw.parse_networks(["203.0.113.7", "198.51.100.0/24"])
+    assert gw.address_allowed("1.1.1.1", extra) is True
+    assert gw.address_allowed("203.0.113.7", extra) is False
+    assert gw.address_allowed("198.51.100.9", extra) is False
+
+
+def test_resolve_refuses_a_denied_host_address() -> None:
+    extra = gw.parse_networks(["1.1.1.1"])
+    with pytest.raises(gw.BlockedDestination):
+        gw.resolve_public("host.example.com", 443, resolver=lambda _h, _p: ["1.1.1.1"], deny=extra)
+
+
+def test_default_route_gateway_is_read_from_proc(tmp_path: object) -> None:
+    from pathlib import Path
+
+    route = Path(str(tmp_path)) / "route"
+    route.write_text(
+        "Iface\tDestination\tGateway \tFlags\n"
+        "eth0\t00000000\t010011AC\t0003\n"
+        "eth0\t000011AC\t00000000\t0001\n"
+    )
+    assert gw.default_gateways(route) == ["172.17.0.1"]
+
+
 @pytest.mark.parametrize("address", ["1.1.1.1", "93.184.215.14", "2606:4700:4700::1111"])
 def test_public_addresses_are_allowed(address: str) -> None:
     assert gw.address_allowed(address) is True

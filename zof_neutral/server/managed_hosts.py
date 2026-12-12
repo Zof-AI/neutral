@@ -204,6 +204,7 @@ stores into ``create_app``):
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import itertools
 import logging
 import math
@@ -3156,6 +3157,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
                 "server_container",
                 "docker_host",
                 "allow_insecure_tcp",
+                "deny_addresses",
             },
             "sandbox.docker",
         )
@@ -3182,6 +3184,15 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
     server_container = _parse_provider_string(raw, "docker", "server_container")
     docker_host = _parse_provider_string(raw, "docker", "docker_host")
     allow_insecure_tcp = bool(_parse_provider_bool(raw, "docker", "allow_insecure_tcp"))
+    deny_addresses = _parse_provider_string_list(raw, "docker", "deny_addresses")
+    for item in deny_addresses or ():
+        try:
+            ipaddress.ip_network(item, strict=False)
+        except ValueError:
+            raise ValueError(
+                f"server config 'sandbox.docker.deny_addresses' entry '{item}' is not an "
+                "IP address or CIDR"
+            ) from None
 
     def _build() -> SandboxHostLauncher:
         from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
@@ -3198,6 +3209,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
             server_container=server_container,
             docker_host=docker_host,
             allow_insecure_tcp=allow_insecure_tcp,
+            deny_addresses=deny_addresses,
         )
 
     return _build

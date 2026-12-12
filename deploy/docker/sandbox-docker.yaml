@@ -30,3 +30,6 @@ sandbox:
     # or allow_insecure_tcp: true for a socket proxy on a private network.
     # docker_host: unix:///var/run/docker.sock
     # allow_insecure_tcp: false
+    # Extra addresses or CIDRs the egress proxy refuses. Add the Docker host's
+    # public IP when it sits on the network card (bare metal, most VPSes).
+    # deny_addresses: [203.0.113.10]

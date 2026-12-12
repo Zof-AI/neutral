@@ -15,7 +15,7 @@ import select
 import socket
 import socketserver
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,11 +25,49 @@ _CONNECT_TIMEOUT_S = 15.0
 _MAX_CONNECTIONS = 512
 
 
+Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+# Denied even where ``is_global`` would allow them: NAT64, 6to4 and Teredo can
+# carry an internal IPv4 address, and the rest are spelled out so the policy
+# doesn't hinge on one Python version's registry.
+_DENIED_NETWORKS: tuple[Network, ...] = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in (
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "::/96",
+        "::ffff:0:0/96",
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "2001::/32",
+        "2002::/16",
+        "fc00::/7",
+        "fe80::/10",
+        "fec0::/10",
+        "ff00::/8",
+    )
+)
+
+
+def parse_networks(values: Iterable[str]) -> tuple[Network, ...]:
+    """Parse addresses or CIDRs to deny on top of the built-in list."""
+    return tuple(ipaddress.ip_network(value.strip(), strict=False) for value in values if value)
+
+
 class BlockedDestination(Exception):
     """The destination is not a public internet address."""
 
 
-def address_allowed(address: str) -> bool:
+def address_allowed(address: str, extra_denied: Sequence[Network] = ()) -> bool:
     """Allow only globally routable unicast: no loopback, private, link-local or CGNAT."""
     try:
         ip = ipaddress.ip_address(address)
@@ -37,6 +75,8 @@ def address_allowed(address: str) -> bool:
         return False
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    if any(ip in net for net in (*_DENIED_NETWORKS, *extra_denied) if net.version == ip.version):
+        return False
     return ip.is_global and not ip.is_multicast
 
 
@@ -46,7 +86,11 @@ def _system_resolver(host: str, port: int) -> list[str]:
 
 
 def resolve_public(
-    host: str, port: int, *, resolver: Callable[[str, int], list[str]] = _system_resolver
+    host: str,
+    port: int,
+    *,
+    resolver: Callable[[str, int], list[str]] = _system_resolver,
+    deny: Sequence[Network] = (),
 ) -> str:
     """Resolve once and pin a public address, so a later DNS answer can't redirect inside."""
     try:
@@ -54,7 +98,7 @@ def resolve_public(
     except OSError as exc:
         raise BlockedDestination(f"cannot resolve {host}: {exc}") from None
     for address in addresses:
-        if address_allowed(address):
+        if address_allowed(address, deny):
             return address
     raise BlockedDestination(f"{host} does not resolve to a public address")
 
@@ -190,6 +234,31 @@ def make_proxy_server(
     return ThreadedServer((host, port), Proxy)
 
 
+def default_gateways(route_file: Path = Path("/proc/net/route")) -> list[str]:
+    """IPv4 default-route gateways of this container: the Docker host's bridge address."""
+    try:
+        lines = route_file.read_text().splitlines()[1:]
+    except OSError:
+        return []
+    gateways = []
+    for line in lines:
+        fields = line.split()
+        if len(fields) >= 3 and fields[1] == "00000000" and fields[2] != "00000000":
+            gateways.append(str(ipaddress.IPv4Address(bytes.fromhex(fields[2])[::-1])))
+    return gateways
+
+
+def host_addresses() -> list[str]:
+    """Addresses of the Docker host as seen from here, to deny alongside the configured ones."""
+    found = default_gateways()
+    for name in ("host.docker.internal", "gateway.docker.internal"):
+        try:
+            found += _system_resolver(name, 0)
+        except OSError:
+            continue
+    return found
+
+
 def gateway_source() -> str:
     """This module's source, run in the gateway container as ``python3 -c``."""
     return Path(__file__).read_text(encoding="utf-8")
@@ -200,11 +269,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--relay-port", type=int, required=True)
     parser.add_argument("--relay-target", required=True, help="host:port of the server")
     parser.add_argument("--proxy-port", type=int, default=0)
+    parser.add_argument("--deny", action="append", default=[], help="address or CIDR to refuse")
     args = parser.parse_args(argv)
     target_host, _, target_port = args.relay_target.rpartition(":")
     servers = [make_relay_server("0.0.0.0", args.relay_port, (target_host, int(target_port)))]
     if args.proxy_port:
-        servers.append(make_proxy_server("0.0.0.0", args.proxy_port))
+        deny = parse_networks([*args.deny, *host_addresses()])
+
+        def allow(host: str, port: int) -> str:
+            return resolve_public(host, port, deny=deny)
+
+        servers.append(make_proxy_server("0.0.0.0", args.proxy_port, allow=allow))
     threads = [threading.Thread(target=server.serve_forever) for server in servers]
     for thread in threads:
         thread.start()

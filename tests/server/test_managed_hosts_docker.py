@@ -29,6 +29,7 @@ def test_parse_docker_config_builds_parameterized_launcher() -> None:
                 "server_container": "neutral-server",
                 "docker_host": "tcp://socket-proxy:2375",
                 "allow_insecure_tcp": True,
+                "deny_addresses": ["203.0.113.10"],
             },
         }
     )
@@ -51,6 +52,7 @@ def test_parse_docker_config_builds_parameterized_launcher() -> None:
     assert launcher._server_container == "neutral-server"
     assert launcher._docker_host == "tcp://socket-proxy:2375"
     assert launcher._allow_insecure_tcp is True
+    assert launcher._deny_addresses == ("203.0.113.10",)
 
 
 def test_parse_docker_without_section_uses_safe_defaults() -> None:
@@ -72,6 +74,7 @@ def test_parse_docker_without_section_uses_safe_defaults() -> None:
         ({"privileged": True}, "sandbox.docker"),
         ({"cpus": 0}, "sandbox.docker.cpus"),
         ({"allow_insecure_tcp": "yes"}, "sandbox.docker.allow_insecure_tcp"),
+        ({"deny_addresses": ["nope"]}, "sandbox.docker.deny_addresses"),
     ],
 )
 def test_parse_docker_rejects_bad_values(section: dict[str, object], message: str) -> None:

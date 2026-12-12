@@ -576,12 +576,15 @@ def build_gateway_spec(
     relay_port: int,
     relay_target: str,
     proxy: bool,
+    runtime: str | None = None,
+    deny: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """The sandbox's gateway: same lockdown, our own code, no volume, small limits."""
+    """The sandbox's gateway: same lockdown and runtime, our own code, no volume, small limits."""
     command = (
         f"exec python3 -c {shlex.quote(gateway_source())} "
         f"--relay-port {relay_port} --relay-target {shlex.quote(relay_target)}"
         + (f" --proxy-port {_PROXY_PORT}" if proxy else "")
+        + "".join(f" --deny {shlex.quote(item)}" for item in deny)
     )
     spec = build_container_spec(
         image=image,
@@ -593,13 +596,14 @@ def build_gateway_spec(
         cpus=_GATEWAY_CPUS,
         memory_mb=_GATEWAY_MEMORY_MB,
         pids_limit=_GATEWAY_PIDS_LIMIT,
-        runtime=None,
+        runtime=runtime,
     )
     host = spec["HostConfig"]
     host["Mounts"] = []
     host["Tmpfs"] = {"/tmp": "rw,nosuid,nodev,noexec,size=16m"}
-    # Lets the non-root relay listen on the server's port, e.g. 80, without a capability.
-    host["Sysctls"] = {"net.ipv4.ip_unprivileged_port_start": "0"}
+    if relay_port < 1024:
+        # Lets the non-root relay listen on a low server port without a capability.
+        host["Sysctls"] = {"net.ipv4.ip_unprivileged_port_start": "0"}
     # A server running on the Docker host itself is reachable under this name.
     host["ExtraHosts"] = ["host.docker.internal:host-gateway"]
     spec["WorkingDir"] = "/tmp"
@@ -633,6 +637,20 @@ if {egress!r}:
     print("internet-ok" if via_proxy("example.com:443") else "internet-failed")
 """
     return ["bash", "-lc", f"exec python3 -c {shlex.quote(script)}"]
+
+
+def _server_addresses() -> list[str]:
+    """This server's own addresses; on a host-run server these include the host's NICs."""
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None)
+    except OSError:
+        return []
+    return sorted({str(info[4][0]) for info in infos})
+
+
+def _network_gateways(details: Mapping[str, Any] | None) -> list[str]:
+    configs = ((details or {}).get("IPAM") or {}).get("Config") or []
+    return [str(c["Gateway"]) for c in configs if isinstance(c, dict) and c.get("Gateway")]
 
 
 def _resolve_data_dir() -> Path:
@@ -714,6 +732,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         server_container: str | None = None,
         docker_host: str | None = None,
         allow_insecure_tcp: bool = False,
+        deny_addresses: Sequence[str] | None = None,
         engine: DockerEngine | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -739,6 +758,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 f"docker sandbox instance '{instance}' must be 1-63 letters, digits, "
                 "'.', '_' or '-'",
             )
+        for item in deny_addresses or ():
+            try:
+                ipaddress.ip_network(item, strict=False)
+            except ValueError:
+                raise DockerSandboxError(
+                    REASON_CONFIG_INVALID,
+                    f"sandbox.docker.deny_addresses entry '{item}' is not an address or CIDR",
+                ) from None
+        self._deny_addresses = tuple(deny_addresses or ())
         self._image = image
         self._env_names = tuple(env) if env is not None else None
         self._network = network
@@ -890,6 +918,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if exc.status not in (403, 409) or "exist" not in exc.detail:
                 raise
 
+    def _host_denylist(self, engine: DockerEngine, gateway_network: str) -> list[str]:
+        """Host addresses the proxy must refuse: configured ones, ours and the bridge gateway."""
+        found = [
+            *self._deny_addresses,
+            *_server_addresses(),
+            *_network_gateways(engine.inspect_network(gateway_network)),
+        ]
+        return list(dict.fromkeys(found))
+
     def _ensure_gateway_network(self, engine: DockerEngine, server_container: str | None) -> str:
         """The per-instance network shared by the server and every sandbox gateway."""
         name = self._gateway_network_name()
@@ -1017,6 +1054,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 relay_port=server_port,
                 relay_target=f"{relay_host}:{server_port}",
                 proxy=egress,
+                runtime=runtime,
+                deny=self._host_denylist(engine, gateway_network) if egress else (),
             )
             engine.create_volume(volume, labels)
             # Internal in both modes: the gateway is the sandbox's only way off it.

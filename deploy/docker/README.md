@@ -615,22 +615,29 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
   host and relays that one port to the server. It doesn't relay other server
   ports, other sandboxes, Postgres or the Docker host. The gateways and the
   server share one network per server instance (`zof-neutral-gw-<instance>`);
-- gVisor (`runsc`) when the daemon has it (`runtime: auto`, the default).
-  Set `runtime: runsc` to refuse to start without it.
+- gVisor (`runsc`) for both the sandbox and its gateway when the daemon has
+  it (`runtime: auto`, the default). Set `runtime: runsc` to refuse to start
+  without it. Under gVisor, keep the `server_url` port at 1024 or higher (the
+  compose default is 8000). A lower port needs a sysctl that gVisor may not
+  support.
 
 **Network modes** (`sandbox.docker.network`):
 
 | Mode | The sandbox can reach |
 |---|---|
 | `none` (default) | Only the server's `server_url` port, through the gateway. No internet, and no names resolve outside the network. |
-| `egress` | The same, plus public internet addresses through the gateway's HTTP proxy (`HTTP_PROXY`/`HTTPS_PROXY` are set to `http://egress-proxy:3128`). The proxy resolves each name once and connects only to globally routable addresses. It refuses loopback, private ranges (`10/8`, `172.16/12`, which holds Docker's bridges and the host gateway, `192.168/16`), link-local `169.254/16` (cloud metadata), carrier-grade NAT `100.64/10`, IPv6 ULA and link-local addresses, and multicast. |
+| `egress` | The same, plus public internet addresses through the gateway's HTTP proxy (`HTTP_PROXY`/`HTTPS_PROXY` are set to `http://egress-proxy:3128`). The proxy resolves each name once and connects only to globally routable addresses. It refuses loopback, `0/8`, private ranges (`10/8`, `172.16/12`, which holds Docker's bridges, `192.168/16`), link-local `169.254/16` (cloud metadata), carrier-grade NAT `100.64/10`, benchmarking `198.18/15`, multicast and reserved `240/4`. For IPv6 it refuses IPv4-compatible `::/96`, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 and Teredo, ULA, link-local, site-local `fec0::/10` and multicast. It also refuses the Docker host's own addresses: the bridge gateway, `host.docker.internal`, the server's own addresses and anything in `deny_addresses`. |
 
 What stays possible in `egress`, and what to do about it:
 
-- **Public addresses of your own machines.** If the Docker host or another
-  server of yours has a public IP, the proxy treats it like any internet
-  host. Don't publish sensitive ports (a Docker API, databases) on public
-  interfaces. They are exposed to the whole internet anyway.
+- **Public addresses of your own machines.** The server can't see the
+  Docker host's public IP when it runs in a container. On a bare-metal host
+  or a VPS where the public IP sits on the network card, list that IP in
+  `sandbox.docker.deny_addresses` (for example `[203.0.113.10]`), or a
+  sandbox can reach the host's published ports through it. The same goes for
+  other machines of yours with public IPs. Don't publish sensitive ports (a
+  Docker API, databases) on public interfaces. They are exposed to the whole
+  internet anyway.
 - **Data leaving.** Anything an agent can read can be sent to any public
   site. Use `none` when that matters.
 - **DNS lookups.** The sandbox can still query Docker's embedded resolver.

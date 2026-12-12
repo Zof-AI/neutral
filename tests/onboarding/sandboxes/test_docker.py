@@ -74,6 +74,7 @@ class FakeEngine:
             "Labels": labels,
             "Containers": {},
             "Created": "2020-01-01T00:00:00.123456789Z",
+            "IPAM": {"Config": [{"Subnet": "172.30.0.0/16", "Gateway": "172.30.0.1"}]},
         }
 
     def inspect_network(self, name: str) -> dict[str, Any] | None:
@@ -317,8 +318,54 @@ def test_gateway_container_is_locked_down() -> None:
     assert host["Mounts"] == []
     assert "docker.sock" not in repr(spec)
     assert host["NetworkMode"] == "zof-neutral-gw-default"
-    assert host["Sysctls"] == {"net.ipv4.ip_unprivileged_port_start": "0"}
+    # Port 8000 needs no low-port sysctl, which gVisor may not support.
+    assert "Sysctls" not in host
     assert spec["Labels"]["neutral.zof.ai/role"] == "sandbox-gateway"
+
+
+def test_gateway_runs_under_gvisor_when_the_sandbox_does() -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert engine.containers[sandbox_id]["Spec"]["HostConfig"]["Runtime"] == "runsc"
+    assert engine.containers[f"{sandbox_id}-gw"]["Spec"]["HostConfig"]["Runtime"] == "runsc"
+
+
+def test_gateway_uses_the_default_runtime_without_gvisor() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert "Runtime" not in engine.containers[f"{sandbox_id}-gw"]["Spec"]["HostConfig"]
+
+
+def test_low_server_port_allows_the_gateway_to_bind_it() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    launcher.start_host(
+        sandbox_id, token="t", host_id="h", host_name="n", server_url="http://zof-neutral"
+    )
+    host = engine.containers[f"{sandbox_id}-gw"]["Spec"]["HostConfig"]
+    assert host["Sysctls"] == {"net.ipv4.ip_unprivileged_port_start": "0"}
+
+
+def test_egress_proxy_denies_host_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(docker_sbx, "_server_addresses", lambda: ["203.0.113.10"])
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress", deny_addresses=["198.51.100.0/24"])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    for denied in ("198.51.100.0/24", "203.0.113.10", "172.30.0.1"):
+        assert f"--deny {denied}" in gateway_cmd
+
+
+def test_bad_deny_address_is_a_config_error() -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), deny_addresses=["not-an-ip"])
+    assert excinfo.value.reason == "config_invalid"
 
 
 def test_start_host_egress_mode_routes_through_the_proxy_only() -> None:
@@ -337,7 +384,7 @@ def test_start_host_egress_mode_routes_through_the_proxy_only() -> None:
     assert env["https_proxy"] == "http://egress-proxy:3128"
     assert "zof-neutral" in env["NO_PROXY"].split(",")
     gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
-    assert gateway_cmd.endswith("--proxy-port 3128")
+    assert "--proxy-port 3128" in gateway_cmd.rsplit("'", 1)[-1]
 
 
 def test_https_server_url_relays_port_443() -> None:
