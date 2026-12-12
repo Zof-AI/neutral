@@ -6,7 +6,7 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 dry=false
 case "$#:${1:-}" in 0:) ;; 1:--dry-run) dry=true ;; *) die "Usage: $0 [--dry-run]" ;; esac
 
-for key in AZ_SUBSCRIPTION_ID AZ_RESOURCE_GROUP AZ_LOCATION AZ_ACR_NAME AZ_CONTAINERAPPS_ENV AZ_APP_NAME AZ_KEYVAULT_NAME AZ_POSTGRES_SERVER AZ_IDENTITY_NAME AZ_ENV_STORAGE_NAME AZ_COPILOT_VNET_ID; do
+for key in AZ_SUBSCRIPTION_ID AZ_RESOURCE_GROUP AZ_LOCATION AZ_ACR_NAME AZ_CONTAINERAPPS_ENV AZ_APP_NAME AZ_KEYVAULT_NAME AZ_POSTGRES_SERVER AZ_IDENTITY_NAME AZ_ENV_STORAGE_NAME; do
     [[ -n "${!key:-}" ]] || die "Missing $key"
 done
 [[ $AZ_APP_NAME =~ ^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$ && $AZ_APP_NAME != *--* ]] || die "Invalid Container App name"
@@ -65,7 +65,6 @@ env_args=("${group[@]}" --name "$AZ_CONTAINERAPPS_ENV")
 base="/subscriptions/$AZ_SUBSCRIPTION_ID/resourceGroups/$AZ_RESOURCE_GROUP/providers"
 env_id=$(lookup "$base/Microsoft.App/managedEnvironments/$AZ_CONTAINERAPPS_ENV" containerapp env show "${env_args[@]}" --query id)
 region=$(lookup "$AZ_LOCATION" containerapp env show "${env_args[@]}" --query location)
-subnet=$(lookup "$AZ_COPILOT_VNET_ID/subnets/pilot" containerapp env show "${env_args[@]}" --query properties.vnetConfiguration.infrastructureSubnetId)
 exposure=$(lookup public containerapp env show "${env_args[@]}" --query "((properties.vnetConfiguration.internal == \`true\` || properties.publicNetworkAccess == 'Disabled') && 'private') || 'public'")
 domain=$(lookup 'apps.example.invalid' containerapp env show "${env_args[@]}" --query properties.defaultDomain)
 identity=$(lookup "$base/Microsoft.ManagedIdentity/userAssignedIdentities/$AZ_IDENTITY_NAME" identity show "${group[@]}" --name "$AZ_IDENTITY_NAME" --query id)
@@ -90,9 +89,6 @@ if [[ $owner == zof-neutral && -z $cipher ]]; then
 fi
 [[ -n $env_id && -n $identity && -n $registry && $vault == https://* && -n $db_host && -n $domain ]] || die 'Incomplete Azure resource metadata'
 [[ $exposure == public && $region == "$AZ_LOCATION" && $storage == ReadWrite && $db_public == Disabled ]] || die 'Check public environment ingress, location, writable Azure Files mount and private PostgreSQL'
-shopt -s nocasematch
-[[ $subnet == "${AZ_COPILOT_VNET_ID%/}/subnets/"?* ]] || die 'Container Apps environment is outside the supplied Copilot VNet'
-shopt -u nocasematch
 
 # Build only the committed tree. Untracked files, local credentials and ignored files stay off ACR.
 if [[ $dry == false ]]; then

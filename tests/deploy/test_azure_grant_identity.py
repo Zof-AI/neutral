@@ -34,7 +34,6 @@ def dry_run(settings: dict[str, str]) -> subprocess.CompletedProcess[str]:
             "AZ_POSTGRES_SERVER": "example-postgres",
             "AZ_IDENTITY_NAME": "startup-identity",
             "AZ_ENV_STORAGE_NAME": "example-files",
-            "AZ_COPILOT_VNET_ID": GROUP + "/Microsoft.Network/virtualNetworks/example-vnet",
             **settings,
         },
         capture_output=True,
