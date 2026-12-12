@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       publish: ${{ steps.plan.outputs.publish }}
@@ -52,7 +52,7 @@ jobs:
             # The app needs the Keychain binding for both CPUs (build/afterPack.js).
             install_flags: --cpu x64 --cpu arm64
           - name: Linux
-            os: ubuntu-latest
+            os: ubuntu-24.04
             platform: linux
             target: --linux
             install_flags: ""
@@ -154,7 +154,7 @@ jobs:
   build-windows:
     name: Windows
     needs: plan
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 90
     environment: desktop-release
     permissions:
@@ -258,7 +258,7 @@ jobs:
   publish:
     needs: [plan, build, build-windows]
     if: needs.plan.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: desktop-release
     permissions:
