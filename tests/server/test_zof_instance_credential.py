@@ -161,7 +161,9 @@ async def test_no_credential_anywhere_is_not_configured_never_connected(
     lookup = await lookup_from_env()
     assert isinstance(lookup, FixedRepositories)
     assert lookup.problem == CouldntCheck("not_configured")
-    assert await workspace_status() == ZofStatus(connected=False, reason="not_configured")
+    assert await workspace_status() == ZofStatus(
+        connected=False, state="not_configured", reason="not_configured"
+    )
 
 
 async def test_a_bad_override_never_falls_back(
