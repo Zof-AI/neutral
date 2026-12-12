@@ -4,8 +4,8 @@ The desktop version comes from [`package.json`](package.json). Signed releases
 come from the `Desktop release` workflow
 ([`.github/workflows/desktop-release.yml`](../../.github/workflows/desktop-release.yml)),
 which publishes to the update feed at `https://updates.zof.ai/desktop/`.
-Unsigned builds are still made by hand or by the manual
-`Desktop build (unsigned)` workflow, and are never published.
+Unsigned builds are made by hand (below) or by a manual run of that workflow
+on a branch, and are never published.
 
 ## Build locally
 
@@ -30,11 +30,10 @@ limit it. Expect `Zof-Neutral-<version>-arm64.dmg` and
 
 ## Build in CI
 
-The workflow ships as a patch, `ci/desktop-build-workflow.patch`; apply it
-with `git am` to add `.github/workflows/desktop-build.yml`. Then run
-**Actions → Desktop build (unsigned) → Run workflow**. It builds macOS (dmg, zip), Windows
-(NSIS installer) and Linux (AppImage, deb), and uploads them as workflow
-artifacts for 14 days. It never signs or publishes.
+Run **Actions → Desktop release → Run workflow** on a branch. It builds macOS,
+Windows and Linux, signs only what is configured, and keeps the installers as
+workflow artifacts for 14 days. It never publishes. (An older unsigned-only
+workflow is kept as `ci/desktop-build-workflow.patch`; it is not installed.)
 
 ## Opening an unsigned build
 
@@ -73,8 +72,10 @@ are not signed; the sha512 in `latest-linux.yml` is their integrity check.
 
 ### Settings
 
-All in the `desktop-release` GitHub environment (protect it with required
-reviewers and a `desktop-v*` tag rule). Names only; never commit values.
+All in the `desktop-release` GitHub environment. Protect it with required
+reviewers, and limit deployments to `desktop-v*` tags plus the branches you
+run manual builds from (e.g. `dev`); only tag runs publish. Names only; never
+commit values.
 
 | Name                                                          | Kind     | What                                                                       |
 | ------------------------------------------------------------- | -------- | -------------------------------------------------------------------------- |
@@ -102,6 +103,10 @@ _Storage Blob Data Contributor_ on the feed container; and HTTPS hosting for
 1. Bump `version` in `package.json` and merge it.
 2. Tag the merge commit `desktop-v<version>` and push the tag.
 3. Approve the `desktop-release` environment when the run asks.
+
+A version already on the feed is never replaced: the run stops if
+`releases/<version>/` exists. If a publish fails after its upload started,
+release the next version.
 
 ### Roll back
 

@@ -13,8 +13,10 @@ const REQUIRED_MANIFESTS = ["latest.yml", "latest-mac.yml", "latest-linux.yml"];
 const MANIFEST_RE = /^latest(-[a-z0-9-]+)?\.yml$/;
 const INSTALLER_RE = /\.(dmg|zip|exe|AppImage|deb|blockmap)$/;
 // The DMG is stapled after electron-builder hashed it, so its entry is
-// refreshed; macOS updates download the zip, which stays strictly checked.
+// refreshed and its stale blockmap dropped; macOS updates download the zip,
+// which stays strictly checked.
 const RESTAMPED_RE = /\.dmg$/;
+const STALE_RE = /\.dmg\.blockmap$/;
 
 function sha512(file) {
   return crypto.createHash("sha512").update(fs.readFileSync(file)).digest("base64");
@@ -30,14 +32,18 @@ function refreshStapled(info, dir) {
     const file = path.join(dir, entry.url);
     entry.sha512 = sha512(file);
     entry.size = fs.statSync(file).size;
+    delete entry.blockMapSize;
   }
+  // The top-level path/sha512 mirror one files entry (electron-updater 1.x/2.x).
+  const top = (info.files ?? []).find((entry) => entry.url === info.path);
+  if (top) info.sha512 = top.sha512;
   return info;
 }
 
 function planFeed(dir, version) {
   const names = fs.readdirSync(dir).filter((name) => fs.statSync(path.join(dir, name)).isFile());
   const manifests = names.filter((name) => MANIFEST_RE.test(name)).sort();
-  const files = names.filter((name) => INSTALLER_RE.test(name)).sort();
+  const files = names.filter((name) => INSTALLER_RE.test(name) && !STALE_RE.test(name)).sort();
   const problems = [];
 
   for (const required of REQUIRED_MANIFESTS) {
@@ -57,6 +63,15 @@ function planFeed(dir, version) {
       } else if (!RESTAMPED_RE.test(name) && sha512(path.join(dir, name)) !== entry.sha512) {
         problems.push(`${manifest} has the wrong sha512 for ${name}.`);
       }
+    }
+    if (info?.path !== undefined && !entries.some((entry) => entry.url === info.path)) {
+      problems.push(`${manifest} has a top-level path ${info.path} that is not in its files.`);
+    } else if (
+      info?.path !== undefined &&
+      !RESTAMPED_RE.test(info.path) &&
+      entries.find((entry) => entry.url === info.path).sha512 !== info.sha512
+    ) {
+      problems.push(`${manifest} has a top-level sha512 that does not match ${info.path}.`);
     }
   }
   // Archived manifests make a rollback a copy of releases/<version>/ back to the root.
