@@ -443,16 +443,41 @@ def sandbox_connect(
     default=None,
     help="Engine API endpoint (unix:///… or tcp://…); default: DOCKER_HOST or the local socket.",
 )
+@click.option(
+    "--allow-insecure-tcp",
+    is_flag=True,
+    help="Allow a tcp:// Docker host without TLS, as sandbox.docker.allow_insecure_tcp does.",
+)
+@click.option(
+    "--server-url",
+    default="http://zof-neutral:8000",
+    show_default=True,
+    help="The sandbox.server_url sandboxes dial back to.",
+)
+@click.option(
+    "--probe/--no-probe",
+    default=True,
+    show_default=True,
+    help="Start a throwaway sandbox and check from inside what it can reach.",
+)
 def sandbox_docker_check(
-    server_container: str | None, network: str, docker_host: str | None
+    server_container: str | None,
+    network: str,
+    docker_host: str | None,
+    allow_insecure_tcp: bool,
+    server_url: str,
+    probe: bool,
 ) -> None:
     """Check that this machine can run server-managed sessions in Docker sandboxes."""
     from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
 
     launcher = DockerSandboxLauncher(
-        server_container=server_container, network=network, docker_host=docker_host
+        server_container=server_container,
+        network=network,
+        docker_host=docker_host,
+        allow_insecure_tcp=allow_insecure_tcp,
     )
-    results = launcher.diagnose()
+    results = launcher.diagnose(server_url=server_url, probe=probe)
     for ok, message in results:
         click.echo(f"{'✓' if ok else '✗'} {message}")
     if not all(ok for ok, _ in results):
@@ -461,7 +486,7 @@ def sandbox_docker_check(
         "\nReady. Add this to the server config (see deploy/docker/README.md):\n\n"
         "  sandbox:\n"
         "    provider: docker\n"
-        "    server_url: http://zof-neutral:8000\n"
+        f"    server_url: {server_url}\n"
         f"    docker:\n      network: {network}\n"
     )
 

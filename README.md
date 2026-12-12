@@ -672,8 +672,9 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 
 If you self-host with Docker, the server can start every managed session in
 its own locked-down container on the same machine: non-root, read-only root
-filesystem, no capabilities, resource limits, its own network, and gVisor
-when it is installed. Build the host image, then start the stack with the
+filesystem, no capabilities, resource limits, an internal network whose only
+way out is a gateway that relays the server port (and, if you allow it,
+proxies public internet addresses only), and gVisor when it is installed. Build the host image, then start the stack with the
 overlay:
 
 ```bash

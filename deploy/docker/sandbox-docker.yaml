@@ -6,9 +6,10 @@ sandbox:
   # server joins each sandbox's network under this host name.
   server_url: http://zof-neutral:8000
   docker:
-    # none: no internet; the sandbox reaches only the server.
-    # egress: the sandbox can also reach the internet (agents that call a
-    # model provider directly need this).
+    # none: the sandbox reaches only the server's port, nothing else.
+    # egress: also public internet addresses through a proxy that refuses
+    # private, link-local (cloud metadata) and loopback addresses. Agents
+    # that call a model provider directly need this.
     network: none
     # auto uses gVisor (runsc) when the daemon has it; runsc requires it;
     # default always uses the daemon's default runtime.
@@ -20,10 +21,12 @@ sandbox:
     # cpus: 2
     # memory_mb: 4096
     # pids_limit: 1024
-    # Label that ties sandboxes to this server; set it when several servers
-    # share one Docker daemon.
-    # instance: default
+    # Label that ties sandboxes to this server. Default: a random id minted
+    # on first start and kept in the server data dir.
+    # instance: my-server
     # The server's container; detected automatically inside Docker.
     # server_container: zof-neutral-zof-neutral-1
-    # Engine API endpoint, e.g. a socket proxy: tcp://docker-proxy:2375
+    # Engine API endpoint. tcp:// needs TLS (DOCKER_TLS_VERIFY/DOCKER_CERT_PATH)
+    # or allow_insecure_tcp: true for a socket proxy on a private network.
     # docker_host: unix:///var/run/docker.sock
+    # allow_insecure_tcp: false

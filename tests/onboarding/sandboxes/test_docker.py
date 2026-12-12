@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -35,6 +36,7 @@ class FakeEngine:
         self.pulled: list[str] = []
         self.fail: dict[str, Exception] = {}
         self.exit_after_start: tuple[int, str] | None = None
+        self.gateway_logs = "gateway ready\n"
         self.closed = False
 
     def _maybe_fail(self, op: str) -> None:
@@ -64,6 +66,8 @@ class FakeEngine:
 
     def create_network(self, name: str, *, internal: bool, labels: dict[str, str]) -> None:
         self._maybe_fail("create_network")
+        if name in self.networks:
+            raise DockerApiError(409, f"network with name {name} already exists")
         self.networks[name] = {
             "Name": name,
             "Internal": internal,
@@ -77,6 +81,8 @@ class FakeEngine:
 
     def connect_network(self, network: str, container: str, aliases: list[str]) -> None:
         self._maybe_fail("connect_network")
+        if container in self.networks[network]["Containers"]:
+            raise DockerApiError(403, f"endpoint with name {container} already exists")
         self.networks[network]["Containers"][container] = {"Aliases": aliases}
 
     def disconnect_network(self, network: str, container: str) -> bool:
@@ -117,15 +123,17 @@ class FakeEngine:
     def start_container(self, name: str) -> None:
         self._maybe_fail("start_container")
         container = self.containers[name]
-        if self.exit_after_start is not None:
+        if self.exit_after_start is not None and not name.endswith("-gw"):
             container["State"] = "exited"
             container["ExitCode"], container["Logs"] = self.exit_after_start
         else:
             container["State"] = "running"
+            if name.endswith("-gw"):
+                container["Logs"] = self.gateway_logs
 
     def inspect_container(self, name: str) -> dict[str, Any] | None:
         if name in self.known_containers:
-            return {"Id": name, "State": {"Status": "running"}}
+            return {"Id": name, "Name": f"/{name}", "State": {"Status": "running"}}
         container = self.containers.get(name)
         if container is None:
             return None
@@ -158,8 +166,15 @@ class FakeEngine:
         self.closed = True
 
 
+def _no_session_objects(engine: FakeEngine) -> bool:
+    """Only the shared per-instance gateway network may outlive a sandbox."""
+    networks = [n for n in engine.networks if not n.startswith("zof-neutral-gw-")]
+    return not engine.containers and not engine.volumes and not networks
+
+
 def _launcher(engine: FakeEngine, **kwargs: Any) -> DockerSandboxLauncher:
     kwargs.setdefault("server_container", "server-container")
+    kwargs.setdefault("instance", "default")
     kwargs.setdefault("image", "example.com/neutral-host:1")
     engine.images.add(kwargs["image"])
     return DockerSandboxLauncher(engine=engine, sleep=lambda _s: None, **kwargs)
@@ -251,6 +266,10 @@ def test_container_spec_env_is_sorted_name_value_pairs() -> None:
 # ── start_host ─────────────────────────────────────────
 
 
+def _env(spec: dict[str, Any]) -> dict[str, str]:
+    return dict(item.split("=", 1) for item in spec["Env"])
+
+
 def test_start_host_creates_isolated_container_network_and_volume() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
@@ -261,28 +280,83 @@ def test_start_host_creates_isolated_container_network_and_volume() -> None:
     container = engine.containers[sandbox_id]
     assert container["State"] == "running"
     spec = container["Spec"]
-    env = dict(item.split("=", 1) for item in spec["Env"])
+    env = _env(spec)
     assert env["ZOF_NEUTRAL_HOST_TOKEN"] == "launch-token-value"
     assert env["ZOF_NEUTRAL_HOST_ID"] == "host_1"
     assert env["IS_SANDBOX"] == "1"
     assert env["HOME"] == "/sandbox"
+    assert "HTTPS_PROXY" not in env  # network "none": no proxy, no internet
     assert spec["Labels"]["neutral.zof.ai/instance"] == "default"
     assert spec["Labels"]["neutral.zof.ai/sandbox"] == sandbox_id
     assert "zof-neutral host --server" in spec["Cmd"][-1]
-
-    network = engine.networks[f"{sandbox_id}-net"]
-    assert network["Internal"] is True  # default network mode is "none"
-    # The server joins the session network under the server_url hostname.
-    assert network["Containers"]["server-container"] == {"Aliases": ["zof-neutral"]}
     assert f"{sandbox_id}-home" in engine.volumes
 
+    network = engine.networks[f"{sandbox_id}-net"]
+    assert network["Internal"] is True
+    # The server never joins a sandbox network; the gateway answers for it.
+    assert set(network["Containers"]) == {f"{sandbox_id}-gw"}
+    assert network["Containers"][f"{sandbox_id}-gw"] == {"Aliases": ["zof-neutral"]}
+    gateway_net = engine.networks["zof-neutral-gw-default"]
+    assert gateway_net["Internal"] is False
+    assert "server-container" in gateway_net["Containers"]
+    gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert gateway_cmd.endswith("--relay-port 8000 --relay-target server-container:8000")
 
-def test_start_host_egress_mode_uses_a_routed_network() -> None:
+
+def test_gateway_container_is_locked_down() -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    spec = engine.containers[f"{sandbox_id}-gw"]["Spec"]
+    host = spec["HostConfig"]
+    assert spec["User"] == "1000660000:1000660000"
+    assert host["ReadonlyRootfs"] is True
+    assert host["CapDrop"] == ["ALL"]
+    assert host["Privileged"] is False
+    assert host["Mounts"] == []
+    assert "docker.sock" not in repr(spec)
+    assert host["NetworkMode"] == "zof-neutral-gw-default"
+    assert host["Sysctls"] == {"net.ipv4.ip_unprivileged_port_start": "0"}
+    assert spec["Labels"]["neutral.zof.ai/role"] == "sandbox-gateway"
+
+
+def test_start_host_egress_mode_routes_through_the_proxy_only() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine, network="egress")
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
-    assert engine.networks[f"{sandbox_id}-net"]["Internal"] is False
+    # Still internal: the sandbox has no route out except the gateway's proxy.
+    network = engine.networks[f"{sandbox_id}-net"]
+    assert network["Internal"] is True
+    assert network["Containers"][f"{sandbox_id}-gw"] == {
+        "Aliases": ["zof-neutral", "egress-proxy"]
+    }
+    env = _env(engine.containers[sandbox_id]["Spec"])
+    assert env["HTTPS_PROXY"] == "http://egress-proxy:3128"
+    assert env["https_proxy"] == "http://egress-proxy:3128"
+    assert "zof-neutral" in env["NO_PROXY"].split(",")
+    gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert gateway_cmd.endswith("--proxy-port 3128")
+
+
+def test_https_server_url_relays_port_443() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    launcher.start_host(
+        sandbox_id, token="t", host_id="h", host_name="n", server_url="https://neutral.example.com"
+    )
+    gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--relay-port 443 --relay-target server-container:443" in gateway_cmd
+
+
+def test_a_second_sandbox_reuses_the_gateway_network() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    _start(launcher, launcher.provision("a"))
+    _start(launcher, launcher.provision("b"))
+    assert len([n for n in engine.networks if n.startswith("zof-neutral-gw-")]) == 1
 
 
 def test_start_host_runtime_auto_picks_gvisor_when_installed() -> None:
@@ -307,7 +381,7 @@ def test_start_host_runtime_runsc_required_but_missing_fails_clearly() -> None:
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "runtime_unavailable"
-    assert not engine.containers and not engine.networks and not engine.volumes
+    assert _no_session_objects(engine)
 
 
 def test_start_host_pulls_a_missing_image_then_retries() -> None:
@@ -337,7 +411,7 @@ def test_start_host_pull_failure_tears_down_and_names_the_reason() -> None:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "image_pull_failed"
     assert "example.com/h:2" in excinfo.value.message
-    assert not engine.networks and not engine.volumes
+    assert _no_session_objects(engine)
 
 
 def test_start_host_daemon_unreachable_is_a_clear_error() -> None:
@@ -353,10 +427,13 @@ def test_start_host_daemon_unreachable_is_a_clear_error() -> None:
     assert "docker_unavailable" in err.format_message()
 
 
-def test_start_host_host_exits_immediately_reports_logs_without_token() -> None:
+def test_start_host_host_exits_immediately_reports_logs_without_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EXAMPLE_API_KEY", "secret-model-key")
     engine = FakeEngine()
-    engine.exit_after_start = (1, "boom: bad token launch-token-value\n")
-    launcher = _launcher(engine)
+    engine.exit_after_start = (1, "boom: bad token launch-token-value key=secret-model-key\n")
+    launcher = _launcher(engine, env=["EXAMPLE_API_KEY"])
     sandbox_id = launcher.provision("s")
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, sandbox_id)
@@ -364,8 +441,9 @@ def test_start_host_host_exits_immediately_reports_logs_without_token() -> None:
     assert err.reason == "host_exited"
     assert "boom" in err.message
     assert "launch-token-value" not in err.message
+    assert "secret-model-key" not in err.message
     assert sandbox_id not in engine.containers
-    assert not engine.networks and not engine.volumes
+    assert _no_session_objects(engine)
 
 
 def test_start_host_api_error_mid_create_tears_everything_down() -> None:
@@ -376,7 +454,7 @@ def test_start_host_api_error_mid_create_tears_everything_down() -> None:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "docker_api_error"
     assert "disk full" in excinfo.value.message
-    assert not engine.networks and not engine.volumes and not engine.containers
+    assert _no_session_objects(engine)
 
 
 def test_start_host_rejects_loopback_server_url() -> None:
@@ -394,27 +472,16 @@ def test_start_host_rejects_loopback_server_url() -> None:
     assert not engine.containers
 
 
-def test_start_host_none_mode_needs_the_server_container() -> None:
+def test_start_host_missing_server_container_is_a_clear_error() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine, server_container="missing")
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "server_container_not_found"
+    assert not engine.containers
 
 
-def test_start_host_none_mode_without_server_container_outside_docker(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(docker_sbx, "_running_in_container", lambda: False)
-    engine = FakeEngine()
-    launcher = DockerSandboxLauncher(engine=engine, image="example.com/neutral-host:1")
-    engine.images.add("example.com/neutral-host:1")
-    with pytest.raises(DockerSandboxError) as excinfo:
-        _start(launcher, launcher.provision("s"))
-    assert excinfo.value.reason == "server_container_not_found"
-
-
-def test_start_host_egress_mode_runs_without_server_container_outside_docker(
+def test_server_outside_docker_is_relayed_by_its_url_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(docker_sbx, "_running_in_container", lambda: False)
@@ -423,12 +490,51 @@ def test_start_host_egress_mode_runs_without_server_container_outside_docker(
     launcher = DockerSandboxLauncher(
         engine=engine,
         image="example.com/neutral-host:1",
-        network="egress",
+        instance="default",
         sleep=lambda _s: None,
     )
     sandbox_id = launcher.provision("s")
-    _start(launcher, sandbox_id)
-    assert engine.networks[f"{sandbox_id}-net"]["Containers"] == {}
+    launcher.start_host(
+        sandbox_id,
+        token="t",
+        host_id="h",
+        host_name="n",
+        server_url="http://host.docker.internal:6767",
+    )
+    assert engine.networks["zof-neutral-gw-default"]["Containers"] == {}
+    gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--relay-target host.docker.internal:6767" in gateway_cmd
+
+
+def test_sandbox_waits_for_its_gateway_and_gives_up_clearly() -> None:
+    engine = FakeEngine()
+    engine.gateway_logs = ""  # never becomes ready
+    launcher = _launcher(engine)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    assert excinfo.value.reason == "gateway_exited"
+    assert "did not start" in excinfo.value.message
+    assert _no_session_objects(engine)
+
+
+def test_gateway_exit_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    real_start = engine.start_container
+
+    def start(name: str) -> None:
+        real_start(name)
+        if name.endswith("-gw"):
+            engine.containers[name]["State"] = "exited"
+            engine.containers[name]["Logs"] = "bind failed"
+
+    monkeypatch.setattr(engine, "start_container", start)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, sandbox_id)
+    assert excinfo.value.reason == "gateway_exited"
+    assert "bind failed" in excinfo.value.message
+    assert not engine.containers
 
 
 def test_start_host_env_passthrough_reads_server_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -486,13 +592,14 @@ def test_start_host_single_repo_returns_clone_dir() -> None:
 # ── terminate ──────────────────────────────────────────
 
 
-def test_terminate_removes_everything() -> None:
+def test_terminate_removes_everything_but_the_shared_gateway_network() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
     launcher.terminate(sandbox_id)
-    assert not engine.containers and not engine.networks and not engine.volumes
+    assert not engine.containers and not engine.volumes
+    assert list(engine.networks) == ["zof-neutral-gw-default"]
 
 
 def test_terminate_when_already_gone_is_success() -> None:
@@ -512,7 +619,8 @@ def test_terminate_partially_gone_still_removes_the_rest() -> None:
     _start(launcher, sandbox_id)
     del engine.containers[sandbox_id]  # removed out of band
     launcher.terminate(sandbox_id)
-    assert not engine.networks and not engine.volumes
+    assert not engine.containers and not engine.volumes
+    assert f"{sandbox_id}-net" not in engine.networks
 
 
 def test_terminate_attempts_every_step_and_reports_a_reason() -> None:
@@ -555,15 +663,19 @@ def _orphan(engine: FakeEngine, sandbox_id: str, *, state: str, instance: str = 
         "neutral.zof.ai/instance": instance,
         "neutral.zof.ai/sandbox": sandbox_id,
     }
-    engine.containers[sandbox_id] = {
-        "Name": sandbox_id,
-        "Spec": {},
-        "Labels": labels,
-        "State": state,
-        "Created": 0,
-        "ExitCode": 0,
-        "Logs": "",
-    }
+    for name, role, container_state in (
+        (sandbox_id, "sandbox-host", state),
+        (f"{sandbox_id}-gw", "sandbox-gateway", "running"),
+    ):
+        engine.containers[name] = {
+            "Name": name,
+            "Spec": {},
+            "Labels": labels | {"neutral.zof.ai/role": role},
+            "State": container_state,
+            "Created": 0,
+            "ExitCode": 0,
+            "Logs": "",
+        }
     engine.create_network(f"{sandbox_id}-net", internal=True, labels=labels)
     engine.create_volume(f"{sandbox_id}-home", labels)
 
@@ -577,6 +689,8 @@ def test_sweep_removes_stopped_sandboxes_of_this_instance_only() -> None:
     removed = launcher.sweep_orphans(now=time.time())
     assert removed == ["zof-neutral-dead-1"]
     assert "zof-neutral-dead-1" not in engine.containers
+    assert "zof-neutral-dead-1-gw" not in engine.containers
+    assert "zof-neutral-live-1-gw" in engine.containers
     assert "zof-neutral-dead-1-net" not in engine.networks
     assert "zof-neutral-live-1" in engine.containers
     assert "zof-neutral-other-1" in engine.containers
@@ -588,7 +702,7 @@ def test_sweep_removes_leftover_networks_and_volumes_without_a_container() -> No
     del engine.containers["zof-neutral-half-1"]
     removed = _launcher(engine).sweep_orphans(now=time.time())
     assert removed == ["zof-neutral-half-1"]
-    assert not engine.networks and not engine.volumes
+    assert _no_session_objects(engine)
 
 
 def test_sweep_spares_young_resources_that_may_still_be_starting() -> None:
@@ -660,7 +774,78 @@ def test_capabilities_are_managed_only() -> None:
     assert caps.programmatic_terminate is True
 
 
-# ── docker-check CLI ───────────────────────────────────
+# ── instance id and Docker host ────────────────────────
+
+
+def test_instance_id_is_random_persisted_and_shared(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ZOF_NEUTRAL_DOCKER_INSTANCE", raising=False)
+    monkeypatch.setattr(docker_sbx, "_resolve_data_dir", lambda: tmp_path / "data")
+    first = DockerSandboxLauncher(engine=FakeEngine())._instance_id()
+    second = DockerSandboxLauncher(engine=FakeEngine())._instance_id()
+    assert first == second
+    assert first != "default"
+    assert re.fullmatch(r"zn-[0-9a-f]{12}", first)
+    assert (tmp_path / "data" / "docker-sandbox-instance").read_text().strip() == first
+    monkeypatch.setattr(docker_sbx, "_resolve_data_dir", lambda: tmp_path / "other")
+    assert DockerSandboxLauncher(engine=FakeEngine())._instance_id() != first
+
+
+def test_instance_id_unwritable_data_dir_is_a_clear_error(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ZOF_NEUTRAL_DOCKER_INSTANCE", raising=False)
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    monkeypatch.setattr(docker_sbx, "_resolve_data_dir", lambda: blocker / "data")
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine())._instance_id()
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_tcp_docker_host_without_tls_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DOCKER_TLS_VERIFY", raising=False)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        docker_sbx.HttpDockerEngine("tcp://docker-proxy:2375")
+    assert excinfo.value.reason == "config_invalid"
+    assert "TLS" in excinfo.value.message
+    docker_sbx.HttpDockerEngine("tcp://docker-proxy:2375", allow_insecure_tcp=True).close()
+
+
+# ── docker-check ───────────────────────────────────────
+
+_GOOD_PROBE = "direct-blocked\nserver-reachable\nmetadata-blocked\nprivate-blocked\ninternet-ok\n"
+
+
+def test_probe_passes_when_the_sandbox_is_isolated() -> None:
+    engine = FakeEngine()
+    engine.exit_after_start = (0, _GOOD_PROBE)
+    launcher = _launcher(engine, network="egress")
+    results = launcher.diagnose(server_url=SERVER_URL)
+    assert all(ok for ok, _ in results), results
+    assert any("metadata" in message for _, message in results)
+    assert _no_session_objects(engine)  # the probe sandbox is removed
+
+
+def test_probe_fails_when_metadata_is_reachable() -> None:
+    engine = FakeEngine()
+    engine.exit_after_start = (0, _GOOD_PROBE.replace("metadata-blocked", "metadata-open"))
+    launcher = _launcher(engine, network="egress")
+    failed = [message for ok, message in launcher.diagnose(server_url=SERVER_URL) if not ok]
+    assert len(failed) == 1
+    assert "169.254.169.254" in failed[0]
+
+
+def test_probe_fails_with_a_direct_route_out() -> None:
+    engine = FakeEngine()
+    engine.exit_after_start = (0, "direct-open\nserver-reachable\n")
+    failed = [m for ok, m in _launcher(engine).diagnose(server_url=SERVER_URL) if not ok]
+    assert failed and "direct route" in failed[0]
+
+
+def _fake_engine_factory(engine: FakeEngine) -> Any:
+    return lambda _host=None, **_kwargs: engine
 
 
 def test_docker_check_reports_an_unreachable_daemon(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -670,7 +855,7 @@ def test_docker_check_reports_an_unreachable_daemon(monkeypatch: pytest.MonkeyPa
 
     engine = FakeEngine()
     engine.fail["info"] = DockerUnavailableError("connection refused")
-    monkeypatch.setattr(docker_sbx, "HttpDockerEngine", lambda _host=None: engine)
+    monkeypatch.setattr(docker_sbx, "HttpDockerEngine", _fake_engine_factory(engine))
     result = CliRunner().invoke(
         sandbox, ["docker-check", "--server-container", "server-container"]
     )
@@ -679,16 +864,24 @@ def test_docker_check_reports_an_unreachable_daemon(monkeypatch: pytest.MonkeyPa
     assert "Traceback" not in result.output
 
 
-def test_docker_check_passes_and_prints_config(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_docker_check_runs_the_probe_and_prints_config(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from click.testing import CliRunner
 
     from zof_neutral.cli_sandbox import sandbox
 
+    monkeypatch.setattr(docker_sbx, "_resolve_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(docker_sbx.time, "sleep", lambda _s: None)
     engine = FakeEngine(runtimes=("runc", "runsc"))
-    monkeypatch.setattr(docker_sbx, "HttpDockerEngine", lambda _host=None: engine)
+    engine.images.add(docker_sbx.DEFAULT_HOST_IMAGE)
+    engine.exit_after_start = (0, _GOOD_PROBE)
+    monkeypatch.setattr(docker_sbx, "HttpDockerEngine", _fake_engine_factory(engine))
     result = CliRunner().invoke(
-        sandbox, ["docker-check", "--server-container", "server-container"]
+        sandbox,
+        ["docker-check", "--server-container", "server-container", "--network", "egress"],
     )
     assert result.exit_code == 0, result.output
     assert "gVisor" in result.output
+    assert "cloud metadata" in result.output
     assert "provider: docker" in result.output

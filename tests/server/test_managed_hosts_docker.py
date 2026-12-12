@@ -28,6 +28,7 @@ def test_parse_docker_config_builds_parameterized_launcher() -> None:
                 "instance": "team-a",
                 "server_container": "neutral-server",
                 "docker_host": "tcp://socket-proxy:2375",
+                "allow_insecure_tcp": True,
             },
         }
     )
@@ -49,6 +50,7 @@ def test_parse_docker_config_builds_parameterized_launcher() -> None:
     assert launcher._instance == "team-a"
     assert launcher._server_container == "neutral-server"
     assert launcher._docker_host == "tcp://socket-proxy:2375"
+    assert launcher._allow_insecure_tcp is True
 
 
 def test_parse_docker_without_section_uses_safe_defaults() -> None:
@@ -58,6 +60,7 @@ def test_parse_docker_without_section_uses_safe_defaults() -> None:
     assert isinstance(launcher, DockerSandboxLauncher)
     assert launcher._network == "none"
     assert launcher._runtime == "auto"
+    assert launcher._allow_insecure_tcp is False
     assert "docker" in PROVIDERS_WITH_MANAGED_LAUNCH
 
 
@@ -68,6 +71,7 @@ def test_parse_docker_without_section_uses_safe_defaults() -> None:
         ({"runtime": "kata"}, "sandbox.docker.runtime"),
         ({"privileged": True}, "sandbox.docker"),
         ({"cpus": 0}, "sandbox.docker.cpus"),
+        ({"allow_insecure_tcp": "yes"}, "sandbox.docker.allow_insecure_tcp"),
     ],
 )
 def test_parse_docker_rejects_bad_values(section: dict[str, object], message: str) -> None:

@@ -86,3 +86,47 @@ def test_hardened_container_runs_locked_down_and_tears_down_idempotently() -> No
     assert engine.inspect_network(network) is None
     launcher.terminate(sandbox_id)  # already gone: still success
     engine.close()
+
+
+def test_probe_confirms_isolation_on_a_real_daemon(monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+
+    from zof_neutral.onboarding.sandboxes import docker as docker_sbx
+
+    # The test process is the "server", running on the Docker host itself.
+    monkeypatch.setattr(docker_sbx, "_running_in_container", lambda: False)
+    import threading
+
+    listener = socket.socket()
+    listener.bind(("0.0.0.0", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+
+    def accept() -> None:
+        while True:
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            conn.close()
+
+    threading.Thread(target=accept, daemon=True).start()
+    engine = HttpDockerEngine()
+    launcher = DockerSandboxLauncher(
+        engine=engine,
+        image="python:3.12-slim",
+        instance="it-test",
+        network="egress",
+    )
+    try:
+        engine.pull_image("python:3.12-slim")
+        results = launcher.diagnose(server_url=f"http://host.docker.internal:{port}")
+    finally:
+        listener.close()
+        engine.remove_network("zof-neutral-gw-it-test")  # the test instance's shared network
+    failed = [message for ok, message in results if not ok]
+    assert not failed, results
+    messages = " ".join(message for _, message in results)
+    assert "cloud metadata" in messages
+    assert "private and host addresses" in messages
+    engine.close()

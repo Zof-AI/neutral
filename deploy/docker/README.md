@@ -571,8 +571,13 @@ online.
 ```bash
 cd deploy/docker
 docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
-docker compose exec zof-neutral zof-neutral sandbox docker-check   # optional readiness check
+docker compose exec zof-neutral zof-neutral sandbox docker-check
 ```
+
+`docker-check` starts a throwaway sandbox and checks, from inside it, that
+there's no direct route out and that the server is reachable. In `egress`
+mode it also checks that the proxy refuses cloud metadata and private
+addresses. Pass `--network egress` to check that mode.
 
 The overlay mounts the Docker socket into the server and loads
 [`sandbox-docker.yaml`](./sandbox-docker.yaml), which lists every option.
@@ -581,11 +586,19 @@ first use. For a private registry, `docker pull` it on the Docker host first.
 
 **The socket risk.** The server needs the Docker socket only when this
 provider is on. Whoever controls the socket controls the Docker host, so a
-compromised server process means a compromised host. To narrow that, put a
-socket proxy in front (for example `tecnativa/docker-socket-proxy` with
-`CONTAINERS`, `NETWORKS`, `VOLUMES`, `IMAGES`, `INFO` and `POST` on), and set
-`sandbox.docker.docker_host: tcp://docker-proxy:2375` instead of mounting
-the socket. Sandboxes never get the socket.
+compromised server process means a compromised host. Sandboxes never get the
+socket.
+
+A socket proxy (for example `tecnativa/docker-socket-proxy`) doesn't remove
+this risk. This provider needs `CONTAINERS` and `POST`, and anyone who can
+create containers can create a privileged one or mount the host's
+filesystem, so the proxy is still root-equivalent. A proxy only cuts off the
+other endpoints. To use one, keep it on a network only the server joins,
+never publish its port, and set `sandbox.docker.docker_host:
+tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
+`tcp://` host without TLS unless `allow_insecure_tcp` is set. For TLS, set
+`DOCKER_TLS_VERIFY=1` and `DOCKER_CERT_PATH` (holding `ca.pem`, `cert.pem` and
+`key.pem`) on the server.
 
 **What each sandbox gets:**
 
@@ -596,9 +609,12 @@ the socket. Sandboxes never get the socket.
   and no privileged mode, host network, host namespaces, bind mounts or
   Docker socket;
 - a named volume as `HOME` (`/sandbox`). The workspace lives there;
-- a network of its own. The server joins it under the `server_url` host
-  name, so a sandbox can't see other sandboxes, Postgres or anything else on
-  the host;
+- an internal network of its own with no route out. Its only other member
+  is the sandbox's **gateway**, a small container that runs non-root,
+  read-only and with no capabilities. The gateway answers as the `server_url`
+  host and relays that one port to the server. It doesn't relay other server
+  ports, other sandboxes, Postgres or the Docker host. The gateways and the
+  server share one network per server instance (`zof-neutral-gw-<instance>`);
 - gVisor (`runsc`) when the daemon has it (`runtime: auto`, the default).
   Set `runtime: runsc` to refuse to start without it.
 
@@ -606,29 +622,48 @@ the socket. Sandboxes never get the socket.
 
 | Mode | The sandbox can reach |
 |---|---|
-| `none` (default) | Only the Zof Neutral server. No internet, no DNS outside the network. |
-| `egress` | The server and the internet. Agents that call a model provider directly need this. |
+| `none` (default) | Only the server's `server_url` port, through the gateway. No internet, and no names resolve outside the network. |
+| `egress` | The same, plus public internet addresses through the gateway's HTTP proxy (`HTTP_PROXY`/`HTTPS_PROXY` are set to `http://egress-proxy:3128`). The proxy resolves each name once and connects only to globally routable addresses. It refuses loopback, private ranges (`10/8`, `172.16/12`, which holds Docker's bridges and the host gateway, `192.168/16`), link-local `169.254/16` (cloud metadata), carrier-grade NAT `100.64/10`, IPv6 ULA and link-local addresses, and multicast. |
 
-Each session uses one Docker network. Docker's default address pools hold
-about 30 networks, so for more concurrent sessions add smaller
+What stays possible in `egress`, and what to do about it:
+
+- **Public addresses of your own machines.** If the Docker host or another
+  server of yours has a public IP, the proxy treats it like any internet
+  host. Don't publish sensitive ports (a Docker API, databases) on public
+  interfaces. They are exposed to the whole internet anyway.
+- **Data leaving.** Anything an agent can read can be sent to any public
+  site. Use `none` when that matters.
+- **DNS lookups.** The sandbox can still query Docker's embedded resolver.
+  On an internal network it doesn't forward to outside DNS servers, so names
+  resolve only through the proxy.
+- **Tools that ignore the proxy variables** get no internet at all. They
+  fail closed. `NODE_USE_ENV_PROXY=1` is set so Node's `fetch` uses the
+  proxy.
+
+Each session uses one Docker network, plus one shared gateway network per
+server. Docker's default address pools hold about 30 networks, so for more
+concurrent sessions add smaller
 `default-address-pools` to `/etc/docker/daemon.json`, e.g.
 `{"base": "10.64.0.0/10", "size": 24}`.
 
 **Credentials.** `sandbox.docker.env` lists server env var *names*. Each
 sandbox receives their values, e.g. `[ANTHROPIC_API_KEY, GIT_TOKEN]`. The
 values and the launch token are container env vars, which anyone with
-access to the Docker socket can read with `docker inspect`.
+access to the Docker socket can read with `docker inspect`. Error messages
+mask the token and these values in the log lines they quote.
 
-**Cleanup.** Ending a session removes its container, network and volume.
-Anything already removed counts as done. The server's sandbox reaper retries
-failed teardowns. Every object carries the `neutral.zof.ai/instance` label,
-so on each launch (at most every 5 minutes) the server also removes its own
-stopped sandboxes and any leftover networks or volumes. Set
-`sandbox.docker.instance` when several servers share one daemon. To list
-what a server owns:
+**Cleanup.** Ending a session removes its container, gateway, network and
+volume. Anything already removed counts as done. The server's sandbox reaper
+retries failed teardowns. Every object carries the `neutral.zof.ai/instance`
+label, so on each launch (at most every 5 minutes) the server also removes
+its own stopped sandboxes and any leftover gateways, networks or volumes. The
+instance id is random. The server mints it on first start and keeps it in
+its data dir (`/data/docker-sandbox-instance` in compose), so servers that
+share a daemon never sweep each other's sandboxes. Set
+`sandbox.docker.instance` to choose it yourself. To list what a server owns:
 
 ```bash
-docker ps -a --filter label=neutral.zof.ai/instance=default
+docker ps -a --filter label=neutral.zof.ai/instance=$(docker compose exec zof-neutral cat /data/docker-sandbox-instance)
 ```
 
 **Errors** name a reason code, e.g. `(reason: docker_unavailable)`:
@@ -639,10 +674,11 @@ docker ps -a --filter label=neutral.zof.ai/instance=default
 | `docker_api_error` | The daemon refused a request; the message says why. |
 | `image_pull_failed` | The host image could not be pulled. |
 | `runtime_unavailable` | `runtime: runsc` is set but gVisor isn't installed. |
-| `server_container_not_found` | Network mode `none` needs the server in a container on the same daemon; set `server_container`. |
+| `server_container_not_found` | The configured or detected server container isn't on this daemon; set `server_container`. |
 | `server_url_unreachable` | `server_url` points at loopback, which inside a sandbox is the sandbox itself. |
 | `config_invalid` | A setting is wrong, e.g. an `env` name that isn't set on the server. |
 | `host_exited` | The sandbox stopped right after starting; the message has its last log lines. |
+| `gateway_exited` | The sandbox's gateway stopped right after starting; the message has its last log lines. |
 | `teardown_failed` | Part of a sandbox could not be removed; the reaper retries. |
 
 ## Related design docs

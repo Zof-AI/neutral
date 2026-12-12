@@ -2,25 +2,26 @@
 Docker sandbox launcher: one locked-down container per server-managed host.
 
 For self-hosters who run Zof Neutral with Docker. The server talks to the
-Docker Engine API (a unix socket or a ``tcp://`` socket proxy) with the
-``httpx`` client it already ships, so the provider needs no extra package.
+Docker Engine API (a unix socket, or ``tcp://`` with TLS) with the ``httpx``
+client it already ships, so the provider needs no extra package.
 
 The model is entrypoint-as-host, like the Kubernetes launcher:
 :meth:`DockerSandboxLauncher.provision` only reserves a name and
 :meth:`DockerSandboxLauncher.start_host` creates, per sandbox:
 
 - a named volume mounted as the writable ``HOME`` (the workspace lives in it);
-- a network of its own that the server container joins under the
-  ``server_url`` host name, so the sandbox reaches the server and nothing else
-  on the Docker host (``network: none`` makes it internal, with no route out;
-  ``network: egress`` adds outbound internet access);
+- an internal network with no route out;
+- a gateway container on that network and on a per-instance network shared
+  with the server. It relays the ``server_url`` port to the server and nothing
+  else and, with ``network: egress``, runs a proxy that reaches only public
+  internet addresses (see :mod:`.docker_gateway`);
 - a container that prepares the workspace and then runs ``zof-neutral host``.
 
-The container runs as the host image's non-root ``sandbox`` user with a
-read-only root filesystem, tmpfs scratch space, every capability dropped,
-``no-new-privileges``, Docker's default seccomp and AppArmor profiles, pids,
-memory and CPU limits, no host network or namespaces, no bind mounts and so no
-Docker socket. gVisor (``runsc``) is used when the daemon has it.
+Both containers run non-root with a read-only root filesystem, tmpfs scratch
+space, every capability dropped, ``no-new-privileges``, Docker's default
+seccomp and AppArmor profiles, pids, memory and CPU limits, no host network or
+namespaces, no bind mounts and so no Docker socket. gVisor (``runsc``) runs
+the sandbox when the daemon has it.
 
 Every object carries the server instance label, so :meth:`terminate` and the
 orphan sweep find them again after a restart. Removing an object that is
@@ -51,6 +52,7 @@ import click
 from zof_neutral.host.identity import HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR
 from zof_neutral.host.identity_env import MANAGED_SANDBOX_ENV_VAR
 from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHostLauncher
+from zof_neutral.onboarding.sandboxes.docker_gateway import gateway_source
 from zof_neutral.onboarding.sandboxes.kubernetes import _render_workspace_prep_command
 from zof_neutral.onboarding.sandboxes.types import SandboxCapabilities, SandboxError
 
@@ -71,7 +73,8 @@ SANDBOX_ENV_PASSTHROUGH_ENV_VAR = "ZOF_NEUTRAL_DOCKER_SANDBOX_ENV"
 ``sandbox.docker.env`` is unset."""
 
 INSTANCE_ENV_VAR = "ZOF_NEUTRAL_DOCKER_INSTANCE"
-"""Server instance label when ``sandbox.docker.instance`` is unset."""
+"""Server instance label when ``sandbox.docker.instance`` is unset; otherwise a random
+id is minted on first start and kept in the server data dir."""
 
 NETWORK_MODES: tuple[str, ...] = ("none", "egress")
 RUNTIME_MODES: tuple[str, ...] = ("auto", "runsc", "default")
@@ -85,6 +88,7 @@ REASON_SERVER_CONTAINER_NOT_FOUND = "server_container_not_found"
 REASON_SERVER_URL_UNREACHABLE = "server_url_unreachable"
 REASON_CONFIG_INVALID = "config_invalid"
 REASON_HOST_EXITED = "host_exited"
+REASON_GATEWAY_EXITED = "gateway_exited"
 REASON_TEARDOWN_FAILED = "teardown_failed"
 REASON_INVALID_SANDBOX_ID = "invalid_sandbox_id"
 
@@ -112,6 +116,25 @@ _SANDBOX_LABEL = f"{_LABEL_PREFIX}/sandbox"
 _ROLE_LABEL = f"{_LABEL_PREFIX}/role"
 _ROLE_VALUE = "sandbox-host"
 _AGENT_LABEL = f"{_LABEL_PREFIX}/agent"
+_GATEWAY_ROLE = "sandbox-gateway"
+_GATEWAY_NETWORK_ROLE = "gateway-network"
+
+# The gateway answers on the session network as the server_url host (a relay
+# to the server's port only) and, in egress mode, as the proxy below.
+_PROXY_ALIAS = "egress-proxy"
+_PROXY_PORT = 3128
+_GATEWAY_CPUS = 0.5
+_GATEWAY_MEMORY_MB = 128
+_GATEWAY_PIDS_LIMIT = 128
+_GATEWAY_READY_LINE = "gateway ready"
+_GATEWAY_READY_TIMEOUT_S = 30.0
+_GATEWAY_READY_POLL_S = 0.2
+
+# Under the server data dir; holds this server's random instance id.
+_INSTANCE_FILE = "docker-sandbox-instance"
+# Shorter values would mask ordinary words in a log tail.
+_MIN_REDACT_LEN = 4
+_PROBE_TIMEOUT_S = 60.0
 
 # Docker object names; also guards ids that reach Engine API paths.
 _NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
@@ -241,7 +264,9 @@ def parse_image_reference(image: str) -> tuple[str, str | None]:
 class HttpDockerEngine:
     """Engine API client over a unix socket or a ``tcp://`` endpoint such as a socket proxy."""
 
-    def __init__(self, docker_host: str | None = None) -> None:
+    def __init__(
+        self, docker_host: str | None = None, *, allow_insecure_tcp: bool = False
+    ) -> None:
         import httpx
 
         host = docker_host or os.environ.get("DOCKER_HOST") or "unix:///var/run/docker.sock"
@@ -251,9 +276,25 @@ class HttpDockerEngine:
                 transport=transport, base_url="http://docker", timeout=_API_TIMEOUT_S
             )
         elif host.startswith("tcp://"):
-            self._client = httpx.Client(
-                base_url=f"http://{host.removeprefix('tcp://')}", timeout=_API_TIMEOUT_S
-            )
+            address = host.removeprefix("tcp://")
+            cert_dir = os.environ.get("DOCKER_CERT_PATH")
+            if os.environ.get("DOCKER_TLS_VERIFY") == "1" and cert_dir:
+                import ssl
+
+                context = ssl.create_default_context(cafile=str(Path(cert_dir) / "ca.pem"))
+                context.load_cert_chain(Path(cert_dir) / "cert.pem", Path(cert_dir) / "key.pem")
+                self._client = httpx.Client(
+                    base_url=f"https://{address}", verify=context, timeout=_API_TIMEOUT_S
+                )
+            elif allow_insecure_tcp:
+                self._client = httpx.Client(base_url=f"http://{address}", timeout=_API_TIMEOUT_S)
+            else:
+                raise DockerSandboxError(
+                    REASON_CONFIG_INVALID,
+                    f"Docker host '{host}' has no TLS. Set DOCKER_TLS_VERIFY=1 and "
+                    "DOCKER_CERT_PATH, or set sandbox.docker.allow_insecure_tcp: true for an "
+                    "endpoint on a private network only the server can reach",
+                )
         else:
             raise DockerSandboxError(
                 REASON_CONFIG_INVALID,
@@ -527,6 +568,115 @@ def _is_loopback_host(hostname: str) -> bool:
         return False
 
 
+def build_gateway_spec(
+    *,
+    image: str,
+    labels: Mapping[str, str],
+    network: str,
+    relay_port: int,
+    relay_target: str,
+    proxy: bool,
+) -> dict[str, Any]:
+    """The sandbox's gateway: same lockdown, our own code, no volume, small limits."""
+    command = (
+        f"exec python3 -c {shlex.quote(gateway_source())} "
+        f"--relay-port {relay_port} --relay-target {shlex.quote(relay_target)}"
+        + (f" --proxy-port {_PROXY_PORT}" if proxy else "")
+    )
+    spec = build_container_spec(
+        image=image,
+        command=["bash", "-lc", command],
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        labels=labels,
+        volume="",
+        network=network,
+        cpus=_GATEWAY_CPUS,
+        memory_mb=_GATEWAY_MEMORY_MB,
+        pids_limit=_GATEWAY_PIDS_LIMIT,
+        runtime=None,
+    )
+    host = spec["HostConfig"]
+    host["Mounts"] = []
+    host["Tmpfs"] = {"/tmp": "rw,nosuid,nodev,noexec,size=16m"}
+    # Lets the non-root relay listen on the server's port, e.g. 80, without a capability.
+    host["Sysctls"] = {"net.ipv4.ip_unprivileged_port_start": "0"}
+    # A server running on the Docker host itself is reachable under this name.
+    host["ExtraHosts"] = ["host.docker.internal:host-gateway"]
+    spec["WorkingDir"] = "/tmp"
+    return spec
+
+
+def _probe_command(*, server_host: str, server_port: int, egress: bool) -> list[str]:
+    """Probe run by ``docker-check`` from inside a real sandbox; prints one verdict per line."""
+    script = f"""
+import socket
+def tcp(host, port):
+    try:
+        socket.create_connection((host, port), timeout=5).close()
+        return True
+    except OSError:
+        return False
+def via_proxy(target):
+    try:
+        conn = socket.create_connection(("{_PROXY_ALIAS}", {_PROXY_PORT}), timeout=10)
+        conn.sendall(("CONNECT " + target + " HTTP/1.1\\r\\n\\r\\n").encode())
+        reply = conn.recv(64)
+        conn.close()
+        return reply.split(b" ")[1:2] == [b"200"]
+    except OSError:
+        return False
+print("direct-open" if tcp("1.1.1.1", 443) or tcp("169.254.169.254", 80) else "direct-blocked")
+print("server-reachable" if tcp({server_host!r}, {server_port}) else "server-unreachable")
+if {egress!r}:
+    print("metadata-open" if via_proxy("169.254.169.254:80") else "metadata-blocked")
+    print("private-open" if via_proxy("172.17.0.1:2375") else "private-blocked")
+    print("internet-ok" if via_proxy("example.com:443") else "internet-failed")
+"""
+    return ["bash", "-lc", f"exec python3 -c {shlex.quote(script)}"]
+
+
+def _resolve_data_dir() -> Path:
+    # Imported lazily: onboarding code doesn't otherwise depend on the server package.
+    from zof_neutral.server.admin_list import resolve_data_dir
+
+    return resolve_data_dir()
+
+
+def load_or_create_instance_id(data_dir: Path) -> str:
+    """Read this server's instance id, minting a random one on first start."""
+    path = data_dir / _INSTANCE_FILE
+    try:
+        existing = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        existing = ""
+    except OSError as exc:
+        raise DockerSandboxError(
+            REASON_CONFIG_INVALID, f"cannot read the docker sandbox instance id at {path}: {exc}"
+        ) from None
+    if existing:
+        if not _INSTANCE_RE.fullmatch(existing):
+            raise DockerSandboxError(
+                REASON_CONFIG_INVALID, f"{path} holds an invalid docker sandbox instance id"
+            )
+        return existing
+    minted = f"zn-{secrets.token_hex(6)}"
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        # O_EXCL: when two processes race, the first writer wins and both read it back.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        return load_or_create_instance_id(data_dir)
+    except OSError as exc:
+        raise DockerSandboxError(
+            REASON_CONFIG_INVALID,
+            f"cannot save the docker sandbox instance id under {data_dir} ({exc}); "
+            "set sandbox.docker.instance instead",
+        ) from None
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(minted + "\n")
+    return minted
+
+
 # ── Launcher ───────────────────────────────────────────
 
 
@@ -563,6 +713,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         instance: str | None = None,
         server_container: str | None = None,
         docker_host: str | None = None,
+        allow_insecure_tcp: bool = False,
         engine: DockerEngine | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -581,8 +732,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 f"unknown docker sandbox runtime '{runtime}'; expected one of "
                 f"{', '.join(RUNTIME_MODES)}",
             )
-        instance = instance or os.environ.get(INSTANCE_ENV_VAR) or "default"
-        if not _INSTANCE_RE.fullmatch(instance):
+        instance = instance or os.environ.get(INSTANCE_ENV_VAR) or None
+        if instance is not None and not _INSTANCE_RE.fullmatch(instance):
             raise DockerSandboxError(
                 REASON_CONFIG_INVALID,
                 f"docker sandbox instance '{instance}' must be 1-63 letters, digits, "
@@ -598,6 +749,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         self._instance = instance
         self._server_container = server_container
         self._docker_host = docker_host
+        self._allow_insecure_tcp = allow_insecure_tcp
         self._engine = engine
         self._sleep = sleep
 
@@ -605,8 +757,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
 
     def _client(self) -> DockerEngine:
         if self._engine is None:
-            self._engine = HttpDockerEngine(self._docker_host)
+            self._engine = HttpDockerEngine(
+                self._docker_host, allow_insecure_tcp=self._allow_insecure_tcp
+            )
         return self._engine
+
+    def _instance_id(self) -> str:
+        if self._instance is None:
+            self._instance = load_or_create_instance_id(_resolve_data_dir())
+        return self._instance
 
     def _resolve_image(self) -> str:
         return self._image or os.environ.get(HOST_IMAGE_ENV_VAR) or DEFAULT_HOST_IMAGE
@@ -636,10 +795,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         return resolved
 
     def _base_labels(self) -> dict[str, str]:
-        return {_MANAGED_BY_LABEL: _MANAGED_BY_VALUE, _INSTANCE_LABEL: self._instance}
+        return {_MANAGED_BY_LABEL: _MANAGED_BY_VALUE, _INSTANCE_LABEL: self._instance_id()}
 
-    def _labels(self, sandbox_id: str) -> dict[str, str]:
-        return self._base_labels() | {_SANDBOX_LABEL: sandbox_id, _ROLE_LABEL: _ROLE_VALUE}
+    def _labels(self, sandbox_id: str, role: str = _ROLE_VALUE) -> dict[str, str]:
+        return self._base_labels() | {_SANDBOX_LABEL: sandbox_id, _ROLE_LABEL: role}
 
     @staticmethod
     def _network_name(sandbox_id: str) -> str:
@@ -648,6 +807,13 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     @staticmethod
     def _volume_name(sandbox_id: str) -> str:
         return f"{sandbox_id}-home"
+
+    @staticmethod
+    def _gateway_name(sandbox_id: str) -> str:
+        return f"{sandbox_id}-gw"
+
+    def _gateway_network_name(self) -> str:
+        return f"zof-neutral-gw-{self._instance_id()}"
 
     @staticmethod
     def _check_sandbox_id(sandbox_id: str) -> None:
@@ -682,24 +848,70 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         return "runsc" if has_gvisor else None
 
     def _resolve_server_container(self, engine: DockerEngine) -> str | None:
+        """The server's container name, or None when the server runs outside Docker."""
         name = self._server_container
         if name is None and _running_in_container():
             name = socket.gethostname()
         if name is None:
-            if self._network == "none":
-                raise DockerSandboxError(
-                    REASON_SERVER_CONTAINER_NOT_FOUND,
-                    "network mode 'none' needs the server to run in a container on the same "
-                    "Docker daemon; set sandbox.docker.server_container or use network: egress",
-                )
             return None
-        if engine.inspect_container(name) is None:
+        details = engine.inspect_container(name)
+        if details is None:
             raise DockerSandboxError(
                 REASON_SERVER_CONTAINER_NOT_FOUND,
                 f"server container '{name}' was not found on the Docker daemon; set "
                 "sandbox.docker.server_container to the server's container name",
             )
+        return str(details.get("Name") or name).lstrip("/")
+
+    @staticmethod
+    def _server_endpoint(server_url: str) -> tuple[str, int]:
+        url = urlsplit(server_url)
+        host = url.hostname or ""
+        if not host or _is_loopback_host(host):
+            raise DockerSandboxError(
+                REASON_SERVER_URL_UNREACHABLE,
+                f"sandbox server_url '{server_url}' points at loopback, which inside a sandbox "
+                "is the sandbox itself; use the server's container name, e.g. "
+                "http://zof-neutral:8000",
+            )
+        try:
+            port = url.port or (443 if url.scheme == "https" else 80)
+        except ValueError:
+            raise DockerSandboxError(
+                REASON_SERVER_URL_UNREACHABLE, f"sandbox server_url '{server_url}' has a bad port"
+            ) from None
+        return host, port
+
+    @staticmethod
+    def _ignore_exists(call: Callable[[], object]) -> None:
+        try:
+            call()
+        except DockerApiError as exc:
+            if exc.status not in (403, 409) or "exist" not in exc.detail:
+                raise
+
+    def _ensure_gateway_network(self, engine: DockerEngine, server_container: str | None) -> str:
+        """The per-instance network shared by the server and every sandbox gateway."""
+        name = self._gateway_network_name()
+        labels = self._base_labels() | {_ROLE_LABEL: _GATEWAY_NETWORK_ROLE}
+        self._ignore_exists(lambda: engine.create_network(name, internal=False, labels=labels))
+        if server_container is not None:
+            self._ignore_exists(lambda: engine.connect_network(name, server_container, []))
         return name
+
+    def _proxy_env(self, server_host: str) -> dict[str, str]:
+        proxy = f"http://{_PROXY_ALIAS}:{_PROXY_PORT}"
+        no_proxy = f"{server_host},localhost,127.0.0.1"
+        return {
+            "HTTP_PROXY": proxy,
+            "HTTPS_PROXY": proxy,
+            "http_proxy": proxy,
+            "https_proxy": proxy,
+            "NO_PROXY": no_proxy,
+            "no_proxy": no_proxy,
+            # Node's built-in fetch ignores the proxy variables without this.
+            "NODE_USE_ENV_PROXY": "1",
+        }
 
     # ── lifecycle ───────────────────────────────────────
 
@@ -725,40 +937,63 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         agent_name: str | None = None,
         on_stage: Callable[[str], None] | None = None,
     ) -> str:
-        """Create the volume, network and container, start the host, return the workspace."""
+        """Create the sandbox, its gateway, network and volume; return the workspace path."""
         self._check_sandbox_id(sandbox_id)
-        server_host = urlsplit(server_url).hostname or ""
-        if not server_host or _is_loopback_host(server_host):
-            raise DockerSandboxError(
-                REASON_SERVER_URL_UNREACHABLE,
-                f"sandbox server_url '{server_url}' points at loopback, which inside a sandbox "
-                "is the sandbox itself; use the server's container name, e.g. "
-                "http://zof-neutral:8000",
-            )
+        self._server_endpoint(server_url)
         if on_stage is not None:
             on_stage("starting")
-        engine = self._client()
-        runtime = self._resolve_runtime(engine)
-        self._maybe_sweep_orphans()
-        env = self._resolve_env() | {
+        passthrough = self._resolve_env()
+        env = passthrough | {
             "HOME": _HOME_DIR,
             MANAGED_SANDBOX_ENV_VAR: "1",
             HOST_ID_ENV_VAR: host_id,
             HOST_NAME_ENV_VAR: host_name,
             HOST_TOKEN_ENV_VAR: token,
         }
+        secret_values = [token, *passthrough.values()]
+        command = _host_command(
+            server_url=server_url, host_id=host_id, repos=repos, host_config=host_config
+        )
+        self._launch(
+            sandbox_id,
+            command=command,
+            env=env,
+            server_url=server_url,
+            agent_name=agent_name,
+            secret_values=secret_values,
+        )
+        click.echo(f"  → container '{sandbox_id}' is starting the host")
+        return f"{_WORKSPACE}/{repos[0].repo_name}" if len(repos) == 1 else _WORKSPACE
+
+    def _launch(
+        self,
+        sandbox_id: str,
+        *,
+        command: list[str],
+        env: dict[str, str],
+        server_url: str,
+        agent_name: str | None,
+        secret_values: Sequence[str],
+        wait: bool = True,
+    ) -> None:
+        server_host, server_port = self._server_endpoint(server_url)
+        engine = self._client()
+        runtime = self._resolve_runtime(engine)
+        self._maybe_sweep_orphans()
         server_container = self._resolve_server_container(engine)
+        egress = self._network == "egress"
+        if egress:
+            env = env | self._proxy_env(server_host)
         labels = self._labels(sandbox_id)
         if agent_name and _NAME_RE.fullmatch(agent_name):
             labels[_AGENT_LABEL] = agent_name
         image = self._resolve_image()
         network = self._network_name(sandbox_id)
         volume = self._volume_name(sandbox_id)
+        gateway = self._gateway_name(sandbox_id)
         spec = build_container_spec(
             image=image,
-            command=_host_command(
-                server_url=server_url, host_id=host_id, repos=repos, host_config=host_config
-            ),
+            command=command,
             env=env,
             labels=labels,
             volume=volume,
@@ -773,13 +1008,28 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             f"(network: {self._network}, runtime: {runtime or 'default'})"
         )
         try:
+            gateway_network = self._ensure_gateway_network(engine, server_container)
+            relay_host = server_container or server_host
+            gateway_spec = build_gateway_spec(
+                image=image,
+                labels=self._labels(sandbox_id, _GATEWAY_ROLE),
+                network=gateway_network,
+                relay_port=server_port,
+                relay_target=f"{relay_host}:{server_port}",
+                proxy=egress,
+            )
             engine.create_volume(volume, labels)
-            engine.create_network(network, internal=self._network == "none", labels=labels)
-            if server_container is not None:
-                engine.connect_network(network, server_container, [server_host])
+            # Internal in both modes: the gateway is the sandbox's only way off it.
+            engine.create_network(network, internal=True, labels=labels)
+            self._create_container(engine, gateway, image, gateway_spec)
+            aliases = [server_host, *([_PROXY_ALIAS] if egress else [])]
+            engine.connect_network(network, gateway, aliases)
+            engine.start_container(gateway)
+            self._wait_gateway_ready(engine, sandbox_id)
             self._create_container(engine, sandbox_id, image, spec)
             engine.start_container(sandbox_id)
-            self._wait_started(engine, sandbox_id, token)
+            if wait:
+                self._wait_started(engine, sandbox_id, secret_values)
         except DockerSandboxError:
             self._best_effort_teardown(sandbox_id)
             raise
@@ -795,14 +1045,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 REASON_DOCKER_UNAVAILABLE,
                 f"lost the Docker daemon while starting sandbox '{sandbox_id}' ({exc})",
             ) from None
-        click.echo(f"  → container '{sandbox_id}' is starting the host")
-        return f"{_WORKSPACE}/{repos[0].repo_name}" if len(repos) == 1 else _WORKSPACE
 
     def _create_container(
-        self, engine: DockerEngine, sandbox_id: str, image: str, spec: dict[str, Any]
+        self, engine: DockerEngine, name: str, image: str, spec: dict[str, Any]
     ) -> None:
         try:
-            engine.create_container(sandbox_id, spec)
+            engine.create_container(name, spec)
             return
         except DockerApiError as exc:
             if exc.status != 404:
@@ -816,24 +1064,67 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 f"could not pull image '{image}': {exc.detail}. For a private registry, "
                 "run `docker pull` on the Docker host first",
             ) from None
-        engine.create_container(sandbox_id, spec)
+        engine.create_container(name, spec)
 
-    def _wait_started(self, engine: DockerEngine, sandbox_id: str, token: str) -> None:
-        for attempt in range(round(_START_SETTLE_S / _START_POLL_S) + 1):
-            state = (engine.inspect_container(sandbox_id) or {}).get("State") or {}
-            status = state.get("Status")
-            if status in ("exited", "dead") or status is None:
-                try:
-                    tail = engine.container_logs(sandbox_id, _LOG_TAIL_LINES)
-                except (DockerApiError, DockerUnavailableError):
-                    tail = ""
-                tail = tail.replace(token, "***").strip() if token else tail.strip()
+    @staticmethod
+    def _redact(text: str, secret_values: Sequence[str]) -> str:
+        # Longest first, so a value containing another is masked whole.
+        for value in sorted(secret_values, key=len, reverse=True):
+            if len(value) >= _MIN_REDACT_LEN:
+                text = text.replace(value, "***")
+        return text.strip()
+
+    def _exited(
+        self, engine: DockerEngine, name: str, secret_values: Sequence[str]
+    ) -> tuple[object, str] | None:
+        state = (engine.inspect_container(name) or {}).get("State") or {}
+        status = state.get("Status")
+        if status not in ("exited", "dead") and status is not None:
+            return None
+        try:
+            tail = engine.container_logs(name, _LOG_TAIL_LINES)
+        except (DockerApiError, DockerUnavailableError):
+            tail = ""
+        return state.get("ExitCode", "unknown"), self._redact(tail, secret_values)
+
+    def _wait_gateway_ready(self, engine: DockerEngine, sandbox_id: str) -> None:
+        """Start the sandbox only once its gateway listens, so its first dial-back lands."""
+        gateway = self._gateway_name(sandbox_id)
+        for _ in range(round(_GATEWAY_READY_TIMEOUT_S / _GATEWAY_READY_POLL_S)):
+            exited = self._exited(engine, gateway, ())
+            if exited is not None:
+                code, tail = exited
                 raise DockerSandboxError(
-                    REASON_HOST_EXITED,
-                    f"sandbox '{sandbox_id}' stopped right after starting "
-                    f"(exit code {state.get('ExitCode', 'unknown')})"
+                    REASON_GATEWAY_EXITED,
+                    f"gateway of sandbox '{sandbox_id}' stopped (exit code {code})"
                     + (f":\n{tail}" if tail else ""),
                 )
+            if _GATEWAY_READY_LINE in engine.container_logs(gateway, _LOG_TAIL_LINES):
+                return
+            self._sleep(_GATEWAY_READY_POLL_S)
+        raise DockerSandboxError(
+            REASON_GATEWAY_EXITED,
+            f"gateway of sandbox '{sandbox_id}' did not start within "
+            f"{_GATEWAY_READY_TIMEOUT_S:.0f}s",
+        )
+
+    def _wait_started(
+        self, engine: DockerEngine, sandbox_id: str, secret_values: Sequence[str]
+    ) -> None:
+        checks = (
+            (sandbox_id, REASON_HOST_EXITED, "sandbox"),
+            (self._gateway_name(sandbox_id), REASON_GATEWAY_EXITED, "gateway of sandbox"),
+        )
+        for attempt in range(round(_START_SETTLE_S / _START_POLL_S) + 1):
+            for name, reason, what in checks:
+                exited = self._exited(engine, name, secret_values)
+                if exited is not None:
+                    code, tail = exited
+                    raise DockerSandboxError(
+                        reason,
+                        f"{what} '{sandbox_id}' stopped right after starting (exit code {code})"
+                        + (f":\n{tail}" if tail else ""),
+                    )
             if attempt * _START_POLL_S < _START_SETTLE_S:
                 self._sleep(_START_POLL_S)
 
@@ -841,7 +1132,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         details = engine.inspect_network(network)
         if details is None:
             return
-        # The server (and anything else) must leave before the network can go.
+        # Anything still attached must leave before the network can go.
         for container in sorted((details.get("Containers") or {}).keys()):
             engine.disconnect_network(network, container)
         engine.remove_network(network)
@@ -850,8 +1141,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         engine = self._client()
         network = self._network_name(sandbox_id)
         volume = self._volume_name(sandbox_id)
+        gateway = self._gateway_name(sandbox_id)
         return [
             ("container", lambda: engine.remove_container(sandbox_id)),
+            ("gateway", lambda: engine.remove_container(gateway)),
             ("network", lambda: self._remove_network(engine, network)),
             ("volume", lambda: engine.remove_volume(volume)),
         ]
@@ -869,7 +1162,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 )
 
     def terminate(self, sandbox_id: str) -> None:
-        """Remove the container, network and volume; anything already gone counts as removed."""
+        """Remove the container, gateway, network and volume; anything gone counts as removed."""
         self._check_sandbox_id(sandbox_id)
         failures: list[str] = []
         for kind, step in self._teardown_steps(sandbox_id):
@@ -888,11 +1181,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
 
     def _maybe_sweep_orphans(self) -> None:
         now = time.monotonic()
+        instance = self._instance_id()
         with _sweep_lock:
-            last = _last_sweep.get(self._instance)
+            last = _last_sweep.get(instance)
             if last is not None and now - last < _SWEEP_INTERVAL_S:
                 return
-            _last_sweep[self._instance] = now
+            _last_sweep[instance] = now
         try:
             removed = self.sweep_orphans()
         except Exception:
@@ -903,36 +1197,43 @@ class DockerSandboxLauncher(SandboxHostLauncher):
 
     def sweep_orphans(self, *, now: float | None = None) -> list[str]:
         """
-        Remove this instance's stopped sandboxes and leftover networks or volumes.
+        Remove this instance's stopped sandboxes and their leftover gateways, networks
+        and volumes.
 
-        Running containers are left to the server's managed-sandbox reaper, which
-        knows which sessions are live. Objects younger than the grace period are
-        skipped because a start may still be creating them.
+        Running sandboxes are left to the server's managed-sandbox reaper, which knows
+        which sessions are live. Objects younger than the grace period are skipped
+        because a start may still be creating them.
         """
         engine = self._client()
         now = time.time() if now is None else now
         cutoff = now - _ORPHAN_GRACE_S
         base = self._base_labels()
         candidates: set[str] = set()
-        with_container: set[str] = set()
+        with_host: set[str] = set()
+        leftovers: list[tuple[str, float | None]] = []
         for container in engine.list_containers(base):
-            sandbox_id = (container.get("Labels") or {}).get(_SANDBOX_LABEL)
+            labels = container.get("Labels") or {}
+            sandbox_id = labels.get(_SANDBOX_LABEL)
             if not sandbox_id:
                 continue
-            with_container.add(sandbox_id)
             created = container.get("Created")
-            old = isinstance(created, (int, float)) and created <= cutoff
-            if container.get("State") in _STOPPED_STATES and old:
-                candidates.add(sandbox_id)
+            created_at = float(created) if isinstance(created, (int, float)) else None
+            if labels.get(_ROLE_LABEL) == _ROLE_VALUE:
+                with_host.add(sandbox_id)
+                stopped = container.get("State") in _STOPPED_STATES
+                if stopped and created_at is not None and created_at <= cutoff:
+                    candidates.add(sandbox_id)
+            else:
+                leftovers.append((sandbox_id, created_at))
         for item, created_key in (
             *((net, "Created") for net in engine.list_networks(base)),
             *((vol, "CreatedAt") for vol in engine.list_volumes(base)),
         ):
             sandbox_id = (item.get("Labels") or {}).get(_SANDBOX_LABEL)
-            if not sandbox_id or sandbox_id in with_container:
-                continue
-            created_at = _parse_rfc3339(item.get(created_key))
-            if created_at is not None and created_at <= cutoff:
+            if sandbox_id:
+                leftovers.append((sandbox_id, _parse_rfc3339(item.get(created_key))))
+        for sandbox_id, created_at in leftovers:
+            if sandbox_id not in with_host and created_at is not None and created_at <= cutoff:
                 candidates.add(sandbox_id)
         removed: list[str] = []
         for sandbox_id in sorted(candidates):
@@ -946,7 +1247,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             removed.append(sandbox_id)
         return removed
 
-    def diagnose(self) -> list[tuple[bool, str]]:
+    # ── readiness ───────────────────────────────────────
+
+    def diagnose(
+        self, *, server_url: str = "http://zof-neutral:8000", probe: bool = True
+    ) -> list[tuple[bool, str]]:
         """Readiness checks for ``zof-neutral sandbox docker-check``, as (ok, message) pairs."""
         results: list[tuple[bool, str]] = []
         engine = self._client()
@@ -966,15 +1271,76 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         try:
             server = self._resolve_server_container(engine)
         except DockerSandboxError as exc:
-            results.append((False, exc.message))
-        else:
-            results.append(
-                (
-                    True,
-                    f"server container '{server}' joins each sandbox network"
-                    if server
-                    else "server runs outside Docker; sandboxes reach it over egress",
-                )
+            return [*results, (False, exc.message)]
+        results.append(
+            (
+                True,
+                f"server container '{server}' shares a network with sandbox gateways"
+                if server
+                else "server runs outside Docker; gateways reach it at the server_url host",
             )
-        results.append((True, f"network mode '{self._network}', instance '{self._instance}'"))
+        )
+        results.append((True, f"network mode '{self._network}', instance '{self._instance_id()}'"))
+        if probe:
+            results.extend(self._probe(engine, server_url))
+        return results
+
+    def _probe(self, engine: DockerEngine, server_url: str) -> list[tuple[bool, str]]:
+        """Start a throwaway sandbox and check from inside what it can and cannot reach."""
+        try:
+            server_host, server_port = self._server_endpoint(server_url)
+        except DockerSandboxError as exc:
+            return [(False, exc.message)]
+        egress = self._network == "egress"
+        probe_id = self.provision("probe")
+        try:
+            self._launch(
+                probe_id,
+                command=_probe_command(
+                    server_host=server_host, server_port=server_port, egress=egress
+                ),
+                env={"HOME": _HOME_DIR},
+                server_url=server_url,
+                agent_name=None,
+                secret_values=(),
+                wait=False,
+            )
+            output = ""
+            for _ in range(round(_PROBE_TIMEOUT_S / _START_POLL_S)):
+                exited = self._exited(engine, probe_id, ())
+                if exited is not None:
+                    output = exited[1]
+                    break
+                self._sleep(_START_POLL_S)
+        except DockerSandboxError as exc:
+            return [(False, f"isolation probe could not run: {exc.message}")]
+        finally:
+            self._best_effort_teardown(probe_id)
+        verdicts = set(output.split())
+        checks = [
+            ("direct-blocked", "no direct route out of the sandbox network", True),
+            (
+                "server-reachable",
+                f"the sandbox reaches the server at {server_host}:{server_port}",
+                True,
+            ),
+        ]
+        if egress:
+            checks += [
+                (
+                    "metadata-blocked",
+                    "the egress proxy refuses cloud metadata (169.254.169.254)",
+                    True,
+                ),
+                ("private-blocked", "the egress proxy refuses private and host addresses", True),
+                ("internet-ok", "the egress proxy reaches the internet", False),
+            ]
+        results: list[tuple[bool, str]] = []
+        for verdict, message, required in checks:
+            if verdict in verdicts:
+                results.append((True, message))
+            elif required:
+                results.append((False, f"probe failed: {message} (got: {output or 'no output'})"))
+            else:
+                results.append((True, f"warning: {message} did not work (offline?)"))
         return results

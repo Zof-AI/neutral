@@ -3155,6 +3155,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
                 "instance",
                 "server_container",
                 "docker_host",
+                "allow_insecure_tcp",
             },
             "sandbox.docker",
         )
@@ -3180,6 +3181,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
     instance = _parse_provider_string(raw, "docker", "instance")
     server_container = _parse_provider_string(raw, "docker", "server_container")
     docker_host = _parse_provider_string(raw, "docker", "docker_host")
+    allow_insecure_tcp = bool(_parse_provider_bool(raw, "docker", "allow_insecure_tcp"))
 
     def _build() -> SandboxHostLauncher:
         from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
@@ -3195,6 +3197,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
             instance=instance,
             server_container=server_container,
             docker_host=docker_host,
+            allow_insecure_tcp=allow_insecure_tcp,
         )
 
     return _build
