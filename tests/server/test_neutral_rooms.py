@@ -1420,3 +1420,111 @@ def test_an_unchecked_room_is_not_read_back_as_clear_after_a_restart(store):
     offline = _ShareRoom(store, _merge_runner(merged=False))
     asyncio.run(offline._share(room, member, {**SNAP, "commit": "d" * 40}))
     assert _ShareRoom(store, _merge_runner()).conflicts(room) is None
+
+
+LOCAL_PAIR = [{"a": "codex", "b": "claude", "paths": [{"path": "payments.py", "lines": None}]}]
+LOCAL_CONFLICT = {
+    "commit": None,
+    "conflicts": ["payments.py"],
+    "conflicting": "b" * 40,
+    "pushed": False,
+}
+LOCAL_CLEAN = {"commit": "c" * 40, "conflicts": [], "pushed": False, "reason": None}
+
+
+def _local_runner(room, answer):
+    """Snapshots for the room's two agents, and *answer* (or ``None``) from combine."""
+
+    def runner(session, step, payload):
+        if step == "snapshot":
+            return {"commit": ("a" if session == room else "b") * 40, "head": "0" * 40}
+        return answer
+
+    return runner
+
+
+def _local_check(service, room, member):
+    default = RoomAgent("codex", "codex-native", "leila", room, default=True)
+    asyncio.run(service.combined_check(None, room, [default, member]))
+
+
+def test_with_sharing_off_the_local_check_is_streamed_when_it_changes(store, monkeypatch):
+    from zof_neutral.runtime import session_stream
+
+    _bind(monkeypatch, repo=None)
+    sent = []
+    monkeypatch.setattr(session_stream, "publish", lambda room, event: sent.append(event) or 1)
+    room, member = _room_with_members(store, push=False)
+    service = _ShareRoom(store, _local_runner(room, LOCAL_CONFLICT))
+    _local_check(service, room, member)
+    _local_check(service, room, member)
+    service.runner = _local_runner(room, LOCAL_CLEAN)
+    _local_check(service, room, member)
+
+    streamed = [e for e in sent if e.get("type") == "room.conflicts"]
+    assert streamed == [
+        {"type": "room.conflicts", "conversation_id": room, "pairs": LOCAL_PAIR},
+        {"type": "room.conflicts", "conversation_id": room, "pairs": []},
+    ]
+
+
+def test_with_sharing_on_the_local_check_is_not_streamed(store, monkeypatch):
+    from zof_neutral.runtime import session_stream
+
+    _bind(monkeypatch, repo=None)
+    sent = []
+    monkeypatch.setattr(session_stream, "publish", lambda room, event: sent.append(event) or 1)
+    room, member = _room_with_members(store, push=True)
+    _local_check(_ShareRoom(store, _local_runner(room, LOCAL_CONFLICT)), room, member)
+    assert [e for e in sent if e.get("type") == "room.conflicts"] == []
+
+
+@pytest.mark.parametrize("failure", ["combine_error", "combine_offline", "snapshot_offline"])
+def test_a_failed_local_check_resets_the_local_conflicts(store, monkeypatch, failure):
+    _bind(monkeypatch, repo=None)
+    room, member = _room_with_members(store, push=False)
+    service = _ShareRoom(store, _local_runner(room, LOCAL_CONFLICT))
+    _local_check(service, room, member)
+    assert service.conflicts(room) == LOCAL_PAIR
+
+    if failure == "combine_error":
+        service.runner = _local_runner(room, {"error": "The merge failed."})
+    elif failure == "combine_offline":
+        service.runner = _local_runner(room, None)
+    else:
+        service.runner = lambda session, step, payload: None
+    _local_check(service, room, member)
+    # The last answer is no longer known to be current, here or after a restart.
+    assert service.conflicts(room) is None
+    assert _ShareRoom(store, _merge_runner()).conflicts(room) is None
+
+
+def test_the_local_check_survives_a_restart(store, monkeypatch):
+    _bind(monkeypatch, repo=None)
+    room, member = _room_with_members(store, push=False)
+    assert _ShareRoom(store, _merge_runner()).conflicts(room) is None
+
+    _local_check(_ShareRoom(store, _local_runner(room, LOCAL_CONFLICT)), room, member)
+    # A new service reads the same store, as after a server restart.
+    assert _ShareRoom(store, _merge_runner()).conflicts(room) == LOCAL_PAIR
+
+    _local_check(_ShareRoom(store, _local_runner(room, LOCAL_CLEAN)), room, member)
+    assert _ShareRoom(store, _merge_runner()).conflicts(room) == []
+
+
+def test_the_local_check_is_kept_once_per_change(store, monkeypatch):
+    from zof_neutral.entities.conversation import ResourceEventData
+
+    _bind(monkeypatch, repo=None)
+    room, member = _room_with_members(store, push=False)
+    runner = _local_runner(room, LOCAL_CONFLICT)
+    _local_check(_ShareRoom(store, runner), room, member)
+    _local_check(_ShareRoom(store, runner), room, member)
+    kept = [
+        item.data.resource
+        for item in store.list_items(room, order="asc", type="resource_event").data
+        if isinstance(item.data, ResourceEventData)
+        and item.data.event_type == "neutral.room.local_conflicts"
+    ]
+    assert [event["pairs"] for event in kept] == [LOCAL_PAIR]
+    assert isinstance(kept[0]["checked_at"], str) and kept[0]["checked_at"]

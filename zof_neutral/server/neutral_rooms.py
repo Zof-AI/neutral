@@ -74,6 +74,8 @@ CONFLICTS_LABEL = "neutral.room.conflicts_hash"
 CONFLICTS_EVENT = "neutral.room.conflicts"
 CONFLICTS_RESOURCE = "room_conflicts"
 CONFLICTS_STREAM = "room.conflicts"
+# With sharing off, each change in the last local combined check (``None`` when unknown).
+LOCAL_CONFLICTS_EVENT = "neutral.room.local_conflicts"
 MAX_CONFLICT_PAIRS = 20
 MAX_CONFLICT_PATHS = 10
 # Where each agent's turns are shared on the remote. Changing how a turn is shared
@@ -777,12 +779,14 @@ class RoomService:
         """The last conflicts found between agents; ``None`` when they couldn't be checked."""
         labels = self.store.get_labels(room, (SETTINGS_LABEL,))
         if not room_settings(labels).push:
-            return self._local_conflicts.get(room)
+            return self._stored_local_conflicts(room)
         if room not in self._conflicts:
             self._conflicts[room] = self._stored_conflicts(room)
         return self._conflicts[room]
 
-    def _last_conflict_event(self, room: str) -> dict[str, Any] | None:
+    def _last_conflict_event(
+        self, room: str, event_type: str = CONFLICTS_EVENT
+    ) -> dict[str, Any] | None:
         after: str | None = None
         # Newest first; other resource events (change chips) sit between conflict checks.
         for _ in range(20):
@@ -793,9 +797,16 @@ class RoomService:
                 data = item.data
                 if (
                     isinstance(data, ResourceEventData)
-                    and data.event_type == CONFLICTS_EVENT
+                    and data.event_type == event_type
                     and isinstance(data.resource, dict)
-                    and isinstance(data.resource.get("pairs"), list)
+                    and (
+                        isinstance(data.resource.get("pairs"), list)
+                        # A local check that couldn't run is kept as unknown.
+                        or (
+                            event_type == LOCAL_CONFLICTS_EVENT
+                            and data.resource.get("pairs") is None
+                        )
+                    )
                 ):
                     return data.resource
             if len(page) < 100:
@@ -810,6 +821,36 @@ class RoomService:
         if event is None or labels.get(CONFLICTS_LABEL) != _conflict_digest(event["pairs"]):
             return None
         return list(event["pairs"])
+
+    def _stored_local_conflicts(self, room: str) -> list[dict[str, Any]] | None:
+        """The last local combined check, read back from the room after a restart."""
+        if room not in self._local_conflicts:
+            event = self._last_conflict_event(room, LOCAL_CONFLICTS_EVENT)
+            pairs = None if event is None else event["pairs"]
+            # A check that finished while this read ran keeps its newer answer.
+            return self._local_conflicts.setdefault(room, None if pairs is None else list(pairs))
+        return self._local_conflicts[room]
+
+    async def _set_local_conflicts(self, room: str, pairs: list[dict[str, Any]] | None) -> None:
+        """Keep a changed local check as a resource event; stream it while sharing is off."""
+        if await asyncio.to_thread(self._stored_local_conflicts, room) == pairs:
+            return
+        self._local_conflicts[room] = pairs
+        checked_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        item = NewConversationItem(
+            response_id=DIRECT_RESPONSE_PREFIX + uuid4().hex,
+            type="resource_event",
+            data=ResourceEventData(
+                event_type=LOCAL_CONFLICTS_EVENT,
+                resource_type=CONFLICTS_RESOURCE,
+                resource_id=room,
+                resource={"pairs": pairs, "checked_at": checked_at},
+            ),
+        )
+        await asyncio.to_thread(self.store.append, room, [item])
+        labels = await asyncio.to_thread(self.store.get_labels, room, (SETTINGS_LABEL,))
+        if pairs is not None and not room_settings(labels).push:
+            publish_conflicts(room, pairs)
 
     def member_git(self, conv: Conversation, key: str) -> Any:
         """The branch a new member works on, started from the room's base branch if set."""
@@ -1796,6 +1837,7 @@ class RoomService:
                     reason = (snap or {}).get(
                         "error"
                     ) or f"{agent.name}'s computer isn't connected."
+                    await self._set_local_conflicts(room, None)
                     await self.post_zof(room, f"Couldn't read {agent.name}'s change: {reason}")
                     return
                 snaps.append((agent, snap["commit"]))
@@ -1813,11 +1855,13 @@ class RoomService:
             names = " and ".join(agent.name for agent, _ in snaps)
             if not combined or combined.get("error"):
                 reason = (combined or {}).get("error") or "The room's computer isn't connected."
+                await self._set_local_conflicts(room, None)
                 await self.post_zof(room, f"Couldn't combine the changes from {names}: {reason}")
                 return
             if combined.get("conflicts"):
                 culprit = next((a for a, c in snaps[1:] if c == combined.get("conflicting")), None)
-                self._local_conflicts[room] = (
+                await self._set_local_conflicts(
+                    room,
                     None
                     if culprit is None
                     else [
@@ -1829,7 +1873,7 @@ class RoomService:
                                 for path in combined["conflicts"][:MAX_CONFLICT_PATHS]
                             ],
                         }
-                    ]
+                    ],
                 )
                 paths = ", ".join(combined["conflicts"][:5])
                 await self.post_zof(
@@ -1839,7 +1883,7 @@ class RoomService:
                 )
                 return
             commit = combined["commit"]
-            self._local_conflicts[room] = []
+            await self._set_local_conflicts(room, [])
             if combined.get("pushed"):
                 await asyncio.to_thread(self.store.set_labels, room, {COMBINED_LABEL: commit})
             elif combined.get("reason") == "stale":
