@@ -541,9 +541,9 @@ async def combine(
             )
             if merged.code != 0:
                 unmerged = await asyncio.to_thread(
-                    _git_sync, ["diff", "--name-only", "--diff-filter=U"], tree
+                    _git_sync, ["diff", "--name-only", "-z", "--diff-filter=U"], tree
                 )
-                conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
+                conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
                 conflicting = commit
                 await asyncio.to_thread(_git_sync, ["merge", "--abort"], tree)
                 if not conflicts:

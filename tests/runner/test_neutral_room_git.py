@@ -153,6 +153,21 @@ def test_combine_names_conflicts_and_leaves_nothing_behind(repo):
     assert "neutral-combine-" not in _git(repo, "worktree", "list")
 
 
+def test_combine_names_non_ascii_conflicts_plainly(repo):
+    (repo / "café.py").write_text("start\n")
+    _git(repo, "add", "café.py")
+    _git(repo, "commit", "-qm", "add")
+    one, two = _worktree(repo, "one"), _worktree(repo, "two")
+    (one / "café.py").write_text("one\n")
+    (two / "café.py").write_text("two\n")
+    first = asyncio.run(snapshot(one, "refs/neutral/room/one"))["commit"]
+    second = asyncio.run(snapshot(two, "refs/neutral/room/two"))["commit"]
+
+    result = asyncio.run(combine(repo, [first, second]))
+
+    assert result["conflicts"] == ["café.py"]
+
+
 def test_combine_refuses_a_change_from_another_repository(repo):
     with pytest.raises(RoomGitError, match="push their branch"):
         asyncio.run(combine(repo, ["f" * 40]))
