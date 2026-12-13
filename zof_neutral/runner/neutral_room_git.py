@@ -423,6 +423,47 @@ async def trial_merge(workspace: Path, prefix: str, keys: list[str]) -> dict[str
     return {"checked": True, "heads": heads, "missing": missing, "pairs": pairs}
 
 
+async def local_trial_merge(workspace: Path, room: str, keys: list[str]) -> dict[str, Any]:
+    """Merge each pair of agents' last snapshots in memory, with no remote and no fetch.
+
+    Snapshot refs ``refs/neutral/<room>/<key>`` are shared by every worktree of the
+    repository, so agents on this computer are checked even when push is off.
+    """
+    if not _room_name(room, _AGENT_KEY):
+        raise RoomGitError("Invalid room name.")
+    if len(keys) > MAX_TRIAL_AGENTS or not all(_room_name(key, _AGENT_KEY) for key in keys):
+        raise RoomGitError("Invalid agent name.")
+    top = await _top_level(workspace)
+    heads: dict[str, str] = {}
+    for key in keys:
+        found = await asyncio.to_thread(
+            _git_sync,
+            ["rev-parse", "--verify", "--quiet", f"refs/neutral/{room}/{key}^{{commit}}"],
+            top,
+        )
+        if found.code == 0 and _SHA.fullmatch(found.stdout.strip()):
+            heads[key] = found.stdout.strip()
+    pairs = []
+    ordered = list(heads.items())
+    for index, (first, first_sha) in enumerate(ordered):
+        for second, second_sha in ordered[index + 1 :]:
+            files = await _pair_conflicts(top, first_sha, second_sha)
+            if files is None:
+                # Git couldn't merge this way: never read that as "no conflicts".
+                return {
+                    "checked": False,
+                    "local": True,
+                    "reason": "git",
+                    "heads": {},
+                    "missing": [],
+                    "pairs": [],
+                }
+            if files:
+                pairs.append({"a": first, "b": second, "paths": files})
+    missing = [key for key in keys if key not in heads]
+    return {"checked": True, "local": True, "heads": heads, "missing": missing, "pairs": pairs}
+
+
 async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
     """The paths *after* changed relative to *before*, at most :data:`MAX_PATHS`."""
     if not (_SHA.fullmatch(before) and _SHA.fullmatch(after)):
@@ -527,6 +568,21 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
                 raise RoomGitError("Invalid agent name.")
             result = await trial_merge(
                 await workspace(session_id), str(data.get("prefix", "")), keys
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    # Its own route, so an older runner answers 404 instead of merging stale remote heads.
+    @app.post("/v1/sessions/{session_id}/neutral/trial_merge_local")
+    async def neutral_trial_merge_local(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        keys = data.get("keys")
+        try:
+            if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                raise RoomGitError("Invalid agent name.")
+            result = await local_trial_merge(
+                await workspace(session_id), str(data.get("room", "")), keys
             )
         except RoomGitError as exc:
             return failed(exc)
