@@ -1,0 +1,394 @@
+"""Workspace-scoped store for the connector catalog, with an audit event on every write."""
+
+from __future__ import annotations
+
+import builtins
+import json
+from typing import Any, Literal, cast
+
+from sqlalchemy import func, select
+from sqlalchemy import update as sql_update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from zof_neutral.db.db_models import (
+    SqlConnector,
+    SqlConnectorEvent,
+    SqlConnectorRule,
+    SqlConnectorTool,
+    current_workspace_id,
+)
+from zof_neutral.db.enum_codecs import (
+    decode_connector_kind,
+    decode_connector_sign_in,
+    decode_connector_source,
+    decode_connector_tool_risk,
+    encode_connector_kind,
+    encode_connector_sign_in,
+    encode_connector_source,
+    encode_connector_tool_risk,
+)
+from zof_neutral.db.utils import (
+    SchemaPolicy,
+    get_or_create_engine,
+    make_named_managed_session_maker,
+    now_epoch,
+    run_write_transaction,
+    schema_options,
+)
+from zof_neutral.tools.connectors.types import (
+    Connector,
+    ConnectorKind,
+    ConnectorSource,
+    ConnectorTool,
+    RuleRow,
+    SignIn,
+    ToolRisk,
+)
+
+# Another writer took the same row id; the loser retries with a fresh one.
+_ID_RETRIES = 3
+
+
+class ConnectorExistsError(Exception):
+    """A connector with this id already exists in the workspace."""
+
+
+class ConnectorNotFoundError(Exception):
+    """No connector with this id in the current workspace."""
+
+
+def _to_connector(row: SqlConnector) -> Connector:
+    return Connector(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        kind=ConnectorKind(decode_connector_kind(row.kind)),
+        title=row.title,
+        url=row.url,
+        sign_in=SignIn(decode_connector_sign_in(row.sign_in)),
+        source=ConnectorSource(decode_connector_source(row.source)),
+        template_id=row.template_id,
+        template_version=row.template_version,
+        shared_account=row.shared_account,
+        egress_host=row.egress_host,
+        created_by=row.created_by,
+        created_at=row.created_at,
+        tools_refreshed_at=row.tools_refreshed_at,
+        last_ok_at=row.last_ok_at,
+        last_error_kind=row.last_error_kind,
+        disabled=row.disabled,
+    )
+
+
+def _to_tool(row: SqlConnectorTool) -> ConnectorTool:
+    return ConnectorTool(
+        connector_id=row.connector_id,
+        name=row.name,
+        risk=None if row.risk is None else ToolRisk(decode_connector_tool_risk(row.risk)),
+        schema_sha256=row.schema_sha256,
+        first_seen_at=row.first_seen_at,
+        needs_review=row.needs_review,
+        removed=row.removed,
+    )
+
+
+def _to_rule(row: SqlConnectorRule) -> RuleRow:
+    return RuleRow(
+        connector_id=row.connector_id,
+        tool=row.tool,
+        scope=cast("Literal['workspace', 'user']", row.scope),
+        user_id=row.user_id,
+        rule=row.rule,
+        set_by=row.set_by,
+        set_at=row.set_at,
+    )
+
+
+def _tool_row(tool: ConnectorTool) -> SqlConnectorTool:
+    return SqlConnectorTool(
+        connector_id=tool.connector_id,
+        name=tool.name,
+        risk=None if tool.risk is None else encode_connector_tool_risk(tool.risk.value),
+        schema_sha256=tool.schema_sha256,
+        first_seen_at=tool.first_seen_at,
+        needs_review=tool.needs_review,
+        removed=tool.removed,
+    )
+
+
+def _rule_row(row: RuleRow, row_id: int) -> SqlConnectorRule:
+    return SqlConnectorRule(
+        id=row_id,
+        connector_id=row.connector_id,
+        tool=row.tool,
+        scope=row.scope,
+        user_id=row.user_id,
+        rule=row.rule,
+        set_by=row.set_by,
+        set_at=row.set_at,
+    )
+
+
+def _next_id(session: Session, column: Any) -> int:
+    """The next per-workspace row id, for tables whose newest row must sort last."""
+    top = session.execute(
+        select(func.max(column)).where(column.class_.workspace_id == current_workspace_id())
+    ).scalar()
+    return (top or 0) + 1
+
+
+class ConnectorStore:
+    """SQLAlchemy-backed catalog of a workspace's connectors, tools, rules and events."""
+
+    def __init__(self, storage_location: str, *, schema_policy: SchemaPolicy = "create") -> None:
+        self._engine = get_or_create_engine(storage_location, **schema_options(schema_policy))
+        prefix = "zof_neutral.connector_store"
+        self._session = make_named_managed_session_maker(self._engine, query_name_prefix=prefix)
+        self._write_session = make_named_managed_session_maker(
+            self._engine, query_name_prefix=prefix, immediate=True
+        )
+
+    def _write(self, name: str, callback: Any) -> Any:
+        for _ in range(_ID_RETRIES - 1):
+            try:
+                return run_write_transaction(self._write_session, name, callback)
+            except IntegrityError:
+                continue
+        return run_write_transaction(self._write_session, name, callback)
+
+    def _row(self, session: Session, connector_id: str) -> SqlConnector:
+        row = session.get(SqlConnector, (current_workspace_id(), connector_id))
+        if row is None:
+            raise ConnectorNotFoundError(connector_id)
+        return row
+
+    def _event(
+        self,
+        session: Session,
+        connector_id: str,
+        kind: str,
+        actor: str,
+        detail: dict[str, Any],
+    ) -> None:
+        session.add(
+            SqlConnectorEvent(
+                id=_next_id(session, SqlConnectorEvent.id),
+                connector_id=connector_id,
+                kind=kind,
+                actor=actor,
+                detail_json=json.dumps(detail, sort_keys=True),
+                created_at=now_epoch(),
+            )
+        )
+        session.flush()
+
+    def get(self, connector_id: str) -> Connector | None:
+        with self._session("select_connector") as session:
+            row = session.get(SqlConnector, (current_workspace_id(), connector_id))
+            return None if row is None else _to_connector(row)
+
+    def list(self) -> builtins.list[Connector]:
+        stmt = (
+            select(SqlConnector)
+            .where(SqlConnector.workspace_id == current_workspace_id())
+            .order_by(SqlConnector.id)
+        )
+        with self._session("list_connectors") as session:
+            return [_to_connector(row) for row in session.execute(stmt).scalars()]
+
+    def tools(self, connector_id: str) -> builtins.list[ConnectorTool]:
+        stmt = (
+            select(SqlConnectorTool)
+            .where(
+                SqlConnectorTool.workspace_id == current_workspace_id(),
+                SqlConnectorTool.connector_id == connector_id,
+            )
+            .order_by(SqlConnectorTool.name)
+        )
+        with self._session("list_connector_tools") as session:
+            return [_to_tool(row) for row in session.execute(stmt).scalars()]
+
+    def create(
+        self,
+        c: Connector,
+        tools: builtins.list[ConnectorTool],
+        rules: builtins.list[RuleRow],
+        *,
+        actor: str,
+    ) -> Connector:
+        def work(session: Session) -> Connector:
+            if session.get(SqlConnector, (current_workspace_id(), c.id)) is not None:
+                raise ConnectorExistsError(c.id)
+            session.add(
+                SqlConnector(
+                    id=c.id,
+                    kind=encode_connector_kind(c.kind.value),
+                    title=c.title,
+                    url=c.url,
+                    sign_in=encode_connector_sign_in(c.sign_in.value),
+                    source=encode_connector_source(c.source.value),
+                    template_id=c.template_id,
+                    template_version=c.template_version,
+                    shared_account=c.shared_account,
+                    egress_host=c.egress_host,
+                    created_by=c.created_by,
+                    created_at=c.created_at,
+                    tools_refreshed_at=c.tools_refreshed_at,
+                    last_ok_at=c.last_ok_at,
+                    last_error_kind=c.last_error_kind,
+                    disabled=c.disabled,
+                )
+            )
+            session.add_all(_tool_row(t) for t in tools)
+            session.flush()
+            next_id = _next_id(session, SqlConnectorRule.id)
+            session.add_all(_rule_row(r, next_id + i) for i, r in enumerate(rules))
+            self._event(
+                session,
+                c.id,
+                "connector.created",
+                actor,
+                {"source": c.source.value, "tools": len(tools), "rules": len(rules)},
+            )
+            return c
+
+        created: Connector = self._write("create_connector", work)
+        return created
+
+    def replace_tools(
+        self, connector_id: str, tools: builtins.list[ConnectorTool], *, actor: str
+    ) -> None:
+        """Upsert the listed tools and mark any tool no longer listed as removed."""
+
+        def work(session: Session) -> None:
+            self._row(session, connector_id)
+            existing = {
+                row.name: row
+                for row in session.execute(
+                    select(SqlConnectorTool).where(
+                        SqlConnectorTool.workspace_id == current_workspace_id(),
+                        SqlConnectorTool.connector_id == connector_id,
+                    )
+                ).scalars()
+            }
+            listed = {t.name for t in tools}
+            for tool in tools:
+                new = _tool_row(tool)
+                row = existing.get(tool.name)
+                if row is None:
+                    session.add(new)
+                    continue
+                row.risk = new.risk
+                row.schema_sha256 = new.schema_sha256
+                row.needs_review = new.needs_review
+                row.removed = new.removed
+            gone = sorted(name for name in existing if name not in listed)
+            for name in gone:
+                existing[name].removed = True
+            self._event(
+                session,
+                connector_id,
+                "connector.tools_replaced",
+                actor,
+                {"listed": len(tools), "removed": gone},
+            )
+
+        self._write("replace_connector_tools", work)
+
+    def set_rule(self, row: RuleRow) -> None:
+        if (row.scope == "user") != (row.user_id is not None) or row.scope not in (
+            "workspace",
+            "user",
+        ):
+            raise ValueError("a user rule needs a user id and a workspace rule must not have one")
+
+        def work(session: Session) -> None:
+            self._row(session, row.connector_id)
+            session.add(_rule_row(row, _next_id(session, SqlConnectorRule.id)))
+            self._event(
+                session,
+                row.connector_id,
+                "connector.rule_set",
+                row.set_by,
+                {"tool": row.tool, "scope": row.scope, "user_id": row.user_id, "rule": row.rule},
+            )
+
+        self._write("set_connector_rule", work)
+
+    def rules(self, connector_id: str, user_id: str | None) -> builtins.list[RuleRow]:
+        """The newest rule per tool at workspace scope and, when given, for this user."""
+        stmt = (
+            select(SqlConnectorRule)
+            .where(
+                SqlConnectorRule.workspace_id == current_workspace_id(),
+                SqlConnectorRule.connector_id == connector_id,
+            )
+            .order_by(SqlConnectorRule.set_at, SqlConnectorRule.id)
+        )
+        latest: dict[tuple[str, str, str | None], RuleRow] = {}
+        with self._session("list_connector_rules") as session:
+            for stored in session.execute(stmt).scalars():
+                if stored.scope == "user" and stored.user_id != user_id:
+                    continue
+                latest[(stored.tool, stored.scope, stored.user_id)] = _to_rule(stored)
+        return [latest[key] for key in sorted(latest, key=lambda k: (k[0], k[1], k[2] or ""))]
+
+    def record_health(
+        self, connector_id: str, *, ok: bool, error_kind: str | None, at: int
+    ) -> None:
+        def work(session: Session) -> None:
+            row = self._row(session, connector_id)
+            if ok:
+                row.last_ok_at = at
+                row.last_error_kind = None
+            else:
+                row.last_error_kind = error_kind or "unknown"
+            self._event(
+                session,
+                connector_id,
+                "connector.health",
+                "system",
+                {"ok": ok, "error_kind": None if ok else (error_kind or "unknown"), "at": at},
+            )
+
+        self._write("record_connector_health", work)
+
+    def disable(self, connector_id: str, *, actor: str) -> None:
+        def work(session: Session) -> None:
+            self._row(session, connector_id)
+            session.execute(
+                sql_update(SqlConnector)
+                .where(
+                    SqlConnector.workspace_id == current_workspace_id(),
+                    SqlConnector.id == connector_id,
+                )
+                .values(disabled=True)
+            )
+            self._event(session, connector_id, "connector.disabled", actor, {})
+
+        self._write("disable_connector", work)
+
+    def events(self, connector_id: str, limit: int) -> builtins.list[dict[str, Any]]:
+        """The latest *limit* events for a connector, oldest first."""
+        stmt = (
+            select(SqlConnectorEvent)
+            .where(
+                SqlConnectorEvent.workspace_id == current_workspace_id(),
+                SqlConnectorEvent.connector_id == connector_id,
+            )
+            .order_by(SqlConnectorEvent.id.desc())
+            .limit(max(limit, 0))
+        )
+        with self._session("list_connector_events") as session:
+            rows = list(session.execute(stmt).scalars())
+            return [
+                {
+                    "id": r.id,
+                    "connector_id": r.connector_id,
+                    "kind": r.kind,
+                    "actor": r.actor,
+                    "detail": json.loads(r.detail_json),
+                    "created_at": r.created_at,
+                }
+                for r in reversed(rows)
+            ]
