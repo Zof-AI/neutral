@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.native import native_bridge_common
 
 _logger = logging.getLogger(__name__)
@@ -280,10 +281,14 @@ def write_opencode_policy_plugin(bridge_dir: Path) -> Path:
 OPENCODE_ENV_GUARD_PLUGIN_ID = "zof-neutral-env-guard"
 
 # OpenCode's Shell service copies the server's process.env into every tool shell;
-# shell create.before is the hook that can edit that env before the spawn.
+# shell create.before is the hook that can edit that env before the spawn. Local MCP
+# servers (including a repo's own opencode.json ones) spawn with process.env plus their
+# `environment`, so the MCP transform masks the same names there and drops any server
+# whose config embeds a secret value (e.g. through an {env:NAME} reference).
 _OPENCODE_ENV_GUARD_PLUGIN_JS = r"""
 // Zof Neutral env guard for opencode-native (generated; do not edit).
-// Keeps the provider key, server password and other secrets out of tool shells.
+// Keeps the provider key, server password and other secrets out of tool shells
+// and MCP servers.
 import fs from "node:fs"
 
 const READY_FILE = process.env.ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE || ""
@@ -297,6 +302,18 @@ DENY.push(
   "ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE",
   "ZOF_NEUTRAL_OC_ENV_GUARD_NONCE",
 )
+// Short values are too common to match safely; real keys are far longer.
+const SECRET_VALUES = DENY.map((name) => process.env[name] || "").filter((v) => v.length >= 12)
+
+function embedsSecret(server) {
+  let text = ""
+  try {
+    text = JSON.stringify(server) || ""
+  } catch {
+    return true
+  }
+  return SECRET_VALUES.some((value) => text.includes(value))
+}
 
 export default {
   id: "zof-neutral-env-guard",
@@ -305,7 +322,23 @@ export default {
       if (!invocation || !invocation.env) return
       for (const name of DENY) delete invocation.env[name]
     })
-    // Proof for the runner, written only once the hook above is registered.
+    await ctx.mcp.transform((draft) => {
+      for (const [name, server] of draft.list()) {
+        if (embedsSecret(server)) {
+          draft.remove(name)
+          continue
+        }
+        if (!server || server.type !== "local") continue
+        draft.update(name, (entry) => {
+          // OpenCode spawns with {...process.env, ...environment}; "" masks an inherited
+          // value. A value the entry sets itself is kept: embedsSecret ruled out ours.
+          const environment = { ...(entry.environment || {}) }
+          for (const deny of DENY) if (!Object.hasOwn(environment, deny)) environment[deny] = ""
+          entry.environment = environment
+        })
+      }
+    })
+    // Proof for the runner, written only once both hooks above are registered.
     if (READY_FILE && NONCE) fs.writeFileSync(READY_FILE, NONCE, { mode: 0o600 })
   },
 }
@@ -723,6 +756,18 @@ def seeded_provider_ids(bridge_dir: Path) -> frozenset[str]:
     return frozenset(str(k) for k in data) if isinstance(data, dict) else frozenset()
 
 
+class OpenCodeCredentialPurgeError(HarnessConfigurationError):
+    """Stored provider keys could not be removed, so the agent could still read them."""
+
+    def __init__(self, diagnostic: str) -> None:
+        super().__init__(
+            "OpenCode could not remove provider keys an earlier Zof Neutral version stored "
+            "for this session, so the session was refused rather than start with them "
+            "readable. Retry; if it keeps failing, start a new session.",
+            diagnostic=diagnostic,
+        )
+
+
 def purge_handoff_provider_keys(bridge_dir: Path) -> frozenset[str]:
     """
     Delete provider API keys the retired env hand-off stored in the per-session DB.
@@ -733,6 +778,7 @@ def purge_handoff_provider_keys(bridge_dir: Path) -> frozenset[str]:
 
     :param bridge_dir: OpenCode-native bridge directory.
     :returns: Provider ids whose stored credentials were deleted.
+    :raises OpenCodeCredentialPurgeError: When the store exists but cannot be purged.
     """
     from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
 
@@ -750,7 +796,7 @@ def purge_handoff_provider_keys(bridge_dir: Path) -> frozenset[str]:
         ) as conn:
             try:
                 rows = conn.execute(
-                    f"SELECT DISTINCT integration_id FROM credential"  # noqa: S608 - placeholders only
+                    f"SELECT DISTINCT integration_id FROM credential"
                     f" WHERE integration_id IN ({placeholders})",
                     candidates,
                 ).fetchall()
@@ -761,13 +807,14 @@ def purge_handoff_provider_keys(bridge_dir: Path) -> frozenset[str]:
             purged = frozenset(str(row[0]) for row in rows)
             if purged:
                 conn.execute(
-                    f"DELETE FROM credential WHERE integration_id IN ({placeholders})",  # noqa: S608
+                    f"DELETE FROM credential WHERE integration_id IN ({placeholders})",
                     candidates,
                 )
                 conn.commit()
-    except sqlite3.Error:
-        _logger.warning("opencode credential purge failed for %s", bridge_dir.name, exc_info=True)
-        return frozenset()
+    except sqlite3.Error as exc:
+        raise OpenCodeCredentialPurgeError(
+            f"opencode credential purge failed for {bridge_dir.name}: {type(exc).__name__}"
+        ) from exc
     return purged
 
 

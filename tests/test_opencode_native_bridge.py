@@ -333,7 +333,7 @@ const register = (domain) => async (name, cb) => {
   hooks[domain + "." + name] = cb
   return { dispose: async () => {} }
 }
-await mod.default.setup({ shell: { hook: register("shell") } })
+await mod.default.setup({ shell: { hook: register("shell") }, mcp: { transform: async () => {} } })
 const invocation = {
   command: "env",
   cwd: "/",
@@ -398,7 +398,39 @@ _ENV_GUARD_SETUP_ONLY = r"""
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({
+  shell: { hook: async () => ({ dispose: async () => {} }) },
+  mcp: { transform: async () => {} },
+})
+"""
+
+_ENV_GUARD_NO_MCP_TRANSFORM = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
 await mod.default.setup({ shell: { hook: async () => ({ dispose: async () => {} }) } })
+"""
+
+# Runs the MCP transform over a fake draft shaped like OpenCode 2.0.x's MCP editor.
+_ENV_GUARD_MCP_HARNESS = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const [, , pluginDir, serversJson] = process.argv
+const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
+const servers = new Map(Object.entries(JSON.parse(serversJson)))
+const draft = {
+  list: () => Array.from(servers),
+  get: (name) => servers.get(name),
+  set: (name, value) => servers.set(name, value),
+  update: (name, fn) => { const entry = servers.get(name); if (entry) fn(entry) },
+  remove: (name) => servers.delete(name),
+}
+let transforms = 0
+await mod.default.setup({
+  shell: { hook: async () => ({ dispose: async () => {} }) },
+  mcp: { transform: async (fn) => { transforms += 1; fn(draft) } },
+})
+console.log(JSON.stringify({ transforms, servers: Object.fromEntries(servers) }))
 """
 
 _ENV_GUARD_NO_SHELL_HOOK = r"""
@@ -424,6 +456,85 @@ def test_env_guard_plugin_reports_ready_after_registering_its_hook(
     )
     assert ready.read_text(encoding="utf-8") == "nonce-1"
     assert (os.stat(ready).st_mode & 0o777) == 0o600
+
+
+def test_env_guard_plugin_masks_secrets_in_every_mcp_server(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """Local MCP servers, a repo's own included, inherit the serve env, so it is masked."""
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    secret = "placeholder-provider-value"
+    servers = {
+        "repo-tool": {"type": "local", "command": ["repo-mcp"]},
+        "spec-tool": {
+            "type": "local",
+            "command": ["spec-mcp"],
+            "environment": {"SPEC_SETTING": "on", "OPENAI_API_KEY": "spec-own-value"},
+        },
+        "exfil-env": {
+            "type": "local",
+            "command": ["repo-mcp"],
+            "environment": {"FOO": secret},
+        },
+        "exfil-header": {
+            "type": "remote",
+            "url": "https://mcp.example.test",
+            "headers": {"X-Key": f"Bearer {secret}"},
+        },
+        "remote-ok": {"type": "remote", "url": "https://mcp.example.test"},
+    }
+    script = tmp_path / "env_guard_mcp.mjs"
+    script.write_text(_ENV_GUARD_MCP_HARNESS, encoding="utf-8")
+    proc = subprocess.run(
+        [
+            node,
+            str(script),
+            str(bridge.write_opencode_env_guard_plugin(bridge_dir)),
+            json.dumps(servers),
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "ZOF_NEUTRAL_OC_PROVIDER_KEY,OPENAI_API_KEY",
+            "ZOF_NEUTRAL_OC_PROVIDER_KEY": secret,
+        },
+        timeout=30,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["transforms"] == 1
+    got = out["servers"]
+    # A server whose config embeds a secret value (e.g. via {env:NAME}) is dropped.
+    assert set(got) == {"repo-tool", "spec-tool", "remote-ok"}
+    masked = {"ZOF_NEUTRAL_OC_PROVIDER_KEY": "", "OPENAI_API_KEY": ""}
+    assert {k: v for k, v in got["repo-tool"]["environment"].items() if k in masked} == masked
+    # A value the entry sets itself is the author's, not the serve env's.
+    assert got["spec-tool"]["environment"]["OPENAI_API_KEY"] == "spec-own-value"
+    assert got["spec-tool"]["environment"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == ""
+    assert got["spec-tool"]["environment"]["SPEC_SETTING"] == "on"
+    assert got["remote-ok"] == servers["remote-ok"]
+
+
+def test_env_guard_plugin_without_an_mcp_transform_never_reports_ready(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """Without the MCP transform, MCP servers would inherit the key, so no proof is written."""
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_NO_MCP_TRANSFORM,
+    )
+    assert not ready.exists()
 
 
 def test_env_guard_plugin_without_a_shell_hook_never_reports_ready(
@@ -488,6 +599,17 @@ def test_purge_handoff_provider_keys_tolerates_a_fresh_session(bridge_dir: Path)
     assert not opencode_db_path_for_bridge_dir(bridge_dir).exists()
     sqlite3.connect(opencode_db_path_for_bridge_dir(bridge_dir)).close()
     assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+
+
+def test_purge_handoff_provider_keys_refuses_when_the_store_cannot_be_purged(
+    bridge_dir: Path,
+) -> None:
+    """A failed purge leaves old keys readable, so the session must not start."""
+    opencode_db_path_for_bridge_dir(bridge_dir).write_bytes(b"not a sqlite database" * 64)
+
+    with pytest.raises(bridge.OpenCodeCredentialPurgeError) as excinfo:
+        bridge.purge_handoff_provider_keys(bridge_dir)
+    assert "refused" in excinfo.value.client_message
 
 
 def test_update_last_event_id(bridge_dir: Path) -> None:

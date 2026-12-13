@@ -180,6 +180,29 @@ async def test_launch_purges_handed_off_provider_keys_before_boot(
     assert order == [f"purge:{bridge_dir.name}", "start"]
 
 
+async def test_launch_refuses_the_session_when_the_purge_fails(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old keys left in the agent-readable store must never reach a running session."""
+    started: list[str] = []
+
+    def _failed_purge(bridge_dir: Path) -> frozenset[str]:
+        raise bridge.OpenCodeCredentialPurgeError("purge failed")
+
+    class _RecordingServer(_FakeServer):
+        async def start(self) -> None:
+            started.append("start")
+
+    monkeypatch.setattr(bridge, "purge_handoff_provider_keys", _failed_purge)
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _RecordingServer)
+
+    with pytest.raises(bridge.OpenCodeCredentialPurgeError):
+        await orchestration._auto_create_opencode_terminal(
+            "conv_launch", SessionResourceRegistry(), lambda *a: None
+        )
+    assert started == []
+
+
 def _spec_with_fallback(model: str) -> AgentSpec:
     return AgentSpec(
         spec_version=1,
