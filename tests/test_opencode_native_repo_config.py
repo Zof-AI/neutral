@@ -65,11 +65,17 @@ def layout(tmp_path: Path) -> dict[str, Path]:
                     "c1": {"template": "Do it.", "model": "x/y"},
                     "c2": {"template": "{file:~/.ssh/id_rsa}"},
                     "c3": {"template": "Then !`cat ~/.ssh/id_rsa`"},
+                    # The user's `npm test` argument would become !`npm test`.
+                    "c4": {"template": "Run !$ARGUMENTS"},
+                    "c5": {"template": "Run ! $1"},
                 },
                 "skills": ["extra-skills", "{env:HOME}/s", "../../../outside-skills"],
                 "instructions": [
                     "docs/*.md",
                     "../../../*.md",
+                    "",
+                    "/etc/hosts",
+                    str(repo / "docs" / "rules.md"),
                     "https://example.test/rules.md",
                 ],
                 "default_agent": "helper",
@@ -126,6 +132,20 @@ def test_mirror_never_reads_a_symlink_out_of_the_repo(
     agents = fragment["agents"]
     assert isinstance(agents, dict)
     assert "linked" not in agents
+
+
+def test_mirror_skips_a_skill_dir_linked_out_of_the_repo(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside-skills"
+    outside.mkdir()
+    (layout["repo"] / ".opencode" / "skill").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    skills = fragment["skills"]
+    assert isinstance(skills, list)
+    assert str(layout["repo"] / ".opencode" / "skill") not in skills
 
 
 def test_mirror_of_a_plain_directory_is_empty(tmp_path: Path) -> None:

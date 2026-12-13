@@ -1959,7 +1959,7 @@ def _sync_opencode_repo_text_config(
         return
     try:
         fragment = mirror_repo_text_config(Path(workspace), home=Path(os.path.expanduser("~")))
-    except OSError:
+    except (OSError, ValueError, NotImplementedError):
         # Only text is lost; the session still starts without the repo's code.
         _logger.warning("opencode: could not load the repo's text config", exc_info=True)
         return

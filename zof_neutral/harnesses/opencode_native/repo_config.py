@@ -67,7 +67,8 @@ _COMMAND_FIELDS: Mapping[str, Callable[[object], bool]] = {
 # Config substitution resolves these to an env value or a file's content.
 _SUBSTITUTIONS = ("{env:", "{file:")
 # A command template's !`cmd` runs a shell with the serve's whole env, key included.
-_COMMAND_SHELL = "!`"
+# Arguments are substituted first, so !$1 or !$ARGUMENTS can become !`cmd` too.
+_COMMAND_SHELL = re.compile(r"!\s*[`$]")
 
 
 def _substitutes(value: object) -> bool:
@@ -103,8 +104,9 @@ def _read_config(path: Path) -> Mapping[str, object]:
 def _config_files(directory: Path) -> Iterator[Path]:
     for base in (directory, directory / ".opencode"):
         for name in _CONFIG_FILES:
-            if (base / name).is_file():
-                yield base / name
+            path = base / name
+            if path.is_file() and not path.is_symlink():
+                yield path
 
 
 def _read_markdown(path: Path, root: Path) -> tuple[dict[str, object], str] | None:
@@ -137,7 +139,7 @@ def _agent(fields: Mapping[str, object]) -> dict[str, object]:
 def _command(fields: Mapping[str, object]) -> dict[str, object] | None:
     entry = {k: v for k, v in fields.items() if k in _COMMAND_FIELDS and _COMMAND_FIELDS[k](v)}
     template = entry.get("template")
-    if not isinstance(template, str) or _COMMAND_SHELL in template:
+    if not isinstance(template, str) or _COMMAND_SHELL.search(template):
         return None
     return entry
 
@@ -177,6 +179,25 @@ def _inside(path: Path, root: Path) -> bool:
     return path.resolve().is_relative_to(root)
 
 
+def _instruction_paths(pattern: str, bases: list[Path], root: Path) -> list[str]:
+    """Resolve one ``instructions`` entry to URLs or files inside the repo."""
+    if "://" in pattern:
+        return [pattern]
+    if not pattern.strip():
+        return []
+    if Path(pattern).is_absolute():
+        path = Path(pattern)
+        return [str(path)] if path.is_file() and _inside(path, root) else []
+    found: list[str] = []
+    for base in bases:
+        try:
+            matches = sorted(base.glob(pattern))
+        except (OSError, ValueError, NotImplementedError):
+            continue
+        found.extend(str(p) for p in matches if p.is_file() and _inside(p, root))
+    return found
+
+
 def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]:
     """
     Read the repo's text-only OpenCode config, from the workspace up to the repo root.
@@ -200,8 +221,9 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
         for parent, child in _SKILL_DIRS:
             if directory == home and parent != ".opencode":
                 continue
-            if (directory / parent / child).is_dir():
-                skills.append(str(directory / parent / child))
+            skill_dir = directory / parent / child
+            if skill_dir.is_dir() and not skill_dir.is_symlink() and _inside(skill_dir, root):
+                skills.append(str(skill_dir))
         if (directory / ".opencode").is_dir():
             md_agents, md_commands = _markdown_entries(directory / ".opencode", root)
             agents.update(md_agents)
@@ -223,15 +245,9 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
                 elif _inside(workspace / skill, root):
                     skills.append(str(workspace / skill))
             for pattern in _string_list(config.get("instructions")):
-                if "://" in pattern:
-                    instructions.append(pattern)
-                    continue
-                for base in [config_file.parent, *search]:
-                    instructions.extend(
-                        str(p)
-                        for p in sorted(base.glob(pattern))
-                        if p.is_file() and _inside(p, root)
-                    )
+                instructions.extend(
+                    _instruction_paths(pattern, [config_file.parent, *search], root)
+                )
 
     fragment: dict[str, object] = {}
     if instructions:
