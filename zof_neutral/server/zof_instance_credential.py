@@ -9,7 +9,9 @@ of every ``/internal/neutral`` call. It is resolved in this order:
 
 The plaintext lives only in this process's memory. It is never logged, put in an error,
 sent to the browser, or forwarded to a host, runner, harness or sandbox
-(see :func:`zof_neutral.util.env_credentials.is_server_only_credential`).
+(see :func:`zof_neutral.util.env_credentials.is_server_only_credential`). At startup
+:func:`take_env_credentials` moves both variables out of the environment, so no child
+process the server starts can inherit them.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from typing import Final
 
@@ -41,6 +43,8 @@ from zof_neutral.util.env_credentials import (
     CONTROL_PLANE_TOKEN_ENV,
     INSTANCE_CREDENTIAL,
     INSTANCE_CREDENTIAL_ENV,
+    SERVER_ONLY_CREDENTIAL_ENV_VARS,
+    is_server_only_credential,
 )
 
 _logger = logging.getLogger(__name__)
@@ -185,6 +189,27 @@ _state: _Stored = _ABSENT
 _loaded_at: float | None = None
 _generation = 0
 _reading: asyncio.Task[None] | None = None
+#: The Control Plane variables as the environment held them at startup; ``None`` until
+#: :func:`take_env_credentials` runs, when the bearer still reads ``os.environ``.
+_taken_env: dict[str, str] | None = None
+
+
+def take_env_credentials(environ: MutableMapping[str, str] | None = None) -> None:
+    """Move the Control Plane bearers out of the environment, into this module.
+
+    The server calls this once at startup, before it starts any child process. The override
+    and the shared token stay readable here for :func:`control_plane_bearer`; they and every
+    other ``zni_`` value are removed from the environment, so git, MCP servers, tools, the
+    local daemon and any other child the server starts can't inherit them. A second call keeps
+    the values the first one took unless the environment holds new ones.
+    """
+    global _taken_env
+    env = os.environ if environ is None else environ
+    taken = dict(_taken_env or {})
+    taken.update({name: env[name] for name in SERVER_ONLY_CREDENTIAL_ENV_VARS if name in env})
+    _taken_env = taken
+    for name in [name for name, value in env.items() if is_server_only_credential(name, value)]:
+        del env[name]
 
 
 def configure(store: InstanceCredentialStore | None) -> None:
@@ -273,7 +298,12 @@ async def control_plane_bearer(environ: Mapping[str, str] | None = None) -> str 
     An override that is set but isn't a credential, or a stored row that can't be read, is
     a mistake: it never falls back. Only a confirmed absent row falls back to the shared token.
     """
-    env = os.environ if environ is None else environ
+    if environ is not None:
+        env: Mapping[str, str] = environ
+    elif _taken_env is not None:
+        env = _taken_env
+    else:
+        env = os.environ
     override = env.get(INSTANCE_CREDENTIAL_ENV, "").strip()
     if override:
         if INSTANCE_CREDENTIAL.fullmatch(override):

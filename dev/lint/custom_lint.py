@@ -26,6 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from dev.lint import (
+    lint_control_plane_env,
     lint_floating_runner_image,
     lint_plane_imports,
     lint_session_list_visibility,
@@ -75,6 +76,11 @@ RULES: list[Rule] = [
         name=lint_sleep_then_assert.RULE_NAME,
         check=lint_sleep_then_assert.check,
         hint=lint_sleep_then_assert.HINT,
+    ),
+    Rule(
+        name=lint_control_plane_env.RULE_NAME,
+        check=lint_control_plane_env.check,
+        hint=lint_control_plane_env.HINT,
     ),
 ]
 
