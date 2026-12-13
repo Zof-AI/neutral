@@ -244,3 +244,34 @@ describe("WorkspaceSidebarLayout resize", () => {
     expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
   });
 });
+
+describe("a default that changes after the first render", () => {
+  function DefaultPage({ hidden }: { hidden: boolean }) {
+    const state = useWorkspaceSidebar(STORAGE_KEY, { hiddenByDefault: hidden });
+    return (
+      <WorkspaceSidebarLayout state={state} sidebarLabel="Workspace files" sidebar={FOLDER}>
+        <div className={WORKSPACE_SIDEBAR_LAYOUT.page}>
+          <div className={WORKSPACE_SIDEBAR_LAYOUT.toolbar}>
+            <WorkspaceSidebarToggle state={state} showLabel="Show tree" hideLabel="Hide tree" />
+          </div>
+        </div>
+      </WorkspaceSidebarLayout>
+    );
+  }
+
+  it("follows the default while nothing is stored, e.g. once feature flags load", () => {
+    page.width = 1000;
+    const { rerender } = render(<DefaultPage hidden />);
+    expect(screen.queryByRole("button", { name: "Folder" })).toBeNull();
+    rerender(<DefaultPage hidden={false} />);
+    expect(screen.getByRole("button", { name: "Folder" })).toBeInTheDocument();
+  });
+
+  it("keeps a stored choice over the default", async () => {
+    page.width = 1000;
+    const { rerender } = render(<DefaultPage hidden={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Hide tree" }));
+    rerender(<DefaultPage hidden={false} />);
+    expect(screen.queryByRole("button", { name: "Folder" })).toBeNull();
+  });
+});

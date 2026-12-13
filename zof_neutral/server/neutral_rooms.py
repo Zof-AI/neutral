@@ -43,6 +43,10 @@ from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_folder import (
     FOLDER_LABEL,
     NOT_CONNECTED,
+    UNREACHABLE,
+    WAKING,
+    RetryLater,
+    blames_base,
     created_notice,
     encode_folder,
     other_host_sentence,
@@ -659,6 +663,11 @@ def _publish_agent_status(room: str, agent: RoomAgent, status: str) -> None:
     )
 
 
+def _log_wake_failure(task: asyncio.Task[bool | str]) -> None:
+    if not task.cancelled() and (error := task.exception()) is not None:
+        _logger.warning("room runner wake failed task=%s", task.get_name(), exc_info=error)
+
+
 def publish_members_changed(room: str) -> None:
     session_stream.publish(room, {"type": MEMBERS_EVENT, "conversation_id": room})
 
@@ -742,6 +751,10 @@ class RoomService:
         self._check_locks: dict[str, asyncio.Lock] = {}
         # Membership changes and routed turns run one at a time per room.
         self._member_locks: dict[str, asyncio.Lock] = {}
+        # A room runner's wake, run outside the member lock so adds answer at once.
+        self._wakes: dict[str, asyncio.Task[bool | str]] = {}
+        # When a room runner's relaunch was accepted; it boots without a pending startup.
+        self._woke_at: dict[str, float] = {}
         self._turn_locks: dict[str, asyncio.Lock] = {}
         # Sharing and trial merges after turns, one at a time per room.
         self._share_locks: dict[str, asyncio.Lock] = {}
@@ -987,12 +1000,17 @@ class RoomService:
                 if refusal is not None:
                     raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
             agent = await asyncio.to_thread(
-                self._add, fresh, actor, harness, model, name=name, agent_store=agent_store
+                self._new_agent, fresh, actor, harness, model, name=name, agent_store=agent_store
             )
             if app is not None:
-                # Early, so the room's first turn doesn't wait for it; a turn says why if it fails.
-                with contextlib.suppress(ZofNeutralError):
+                # Before saving, so a "waking" answer can be retried without a second agent.
+                try:
                     await self.room_folder(app, fresh)
+                except RetryLater:
+                    raise
+                except ZofNeutralError:
+                    pass  # The room's first turn says why.
+            await asyncio.to_thread(self._save_agent, fresh.id, agent)
             if self.collaboration:
                 await self._say_once(conv.id, ISOLATED_LABEL, "1", ISOLATION_NOTICE)
             return agent
@@ -1013,7 +1031,19 @@ class RoomService:
         )
 
     async def room_folder(self, app: Any, conv: Conversation) -> str:
-        """The git folder the room's agents branch from, resolved once; hold the member lock."""
+        """The git folder the room's agents branch from, resolved once; hold the member lock.
+
+        Never waits on a sleeping runner: it starts the wake and raises :class:`RetryLater`.
+        """
+        try:
+            return await self._resolve_folder(app, conv)
+        except ZofNeutralError:
+            raise
+        except Exception as exc:
+            _logger.exception("room folder failed room=%s", conv.id)
+            raise RetryLater(UNREACHABLE) from exc
+
+    async def _resolve_folder(self, app: Any, conv: Conversation) -> str:
         fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
         kept = stored_folder(fresh.labels)
         if kept is not None:
@@ -1031,6 +1061,12 @@ class RoomService:
         # An older runner: its worktree create still refuses a folder that isn't git.
         older = answer is not None and answer.get("missing_step") is True
         if fresh.workspace and (older or self._git_backed(fresh)):
+            if answer is not None and not older:
+                _logger.warning(
+                    "room folder step failed, using the room's workspace room=%s status=%s",
+                    conv.id,
+                    answer.get("status"),
+                )
             return fresh.workspace
         raise ZofNeutralError(NOT_CONNECTED, code=ErrorCode.CONFLICT)
 
@@ -1042,21 +1078,60 @@ class RoomService:
         )
 
     async def _folder_answer(self, app: Any, room: str) -> dict[str, Any] | None:
-        """The room runner's folder answer, waking that runner first if it stopped."""
-        payload = {"slug": room_slug(room)}
-        answer = await self._runner_call(room, "room_folder", payload)
+        """The room runner's folder answer; raises :class:`RetryLater` while it wakes."""
+        answer = await self._runner_call(room, "room_folder", {"slug": room_slug(room)})
         if answer is not None or app is None:
+            self._wakes.pop(room, None)
+            self._woke_at.pop(room, None)
             return answer
-        if await self._wake(app, room) is not True:
-            return None
-        deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
-        while (answer := await self._runner_call(room, "room_folder", payload)) is None:
-            if time.monotonic() > deadline:
-                return None
-            await asyncio.sleep(1)
-        return answer
+        if await self._start_wake(app, room):
+            raise RetryLater(WAKING)
+        return None
 
-    def _add(
+    async def _start_wake(self, app: Any, room: str) -> bool:
+        """Whether the room's runner is waking, starting its relaunch without waiting on it."""
+        running = self._wakes.get(room)
+        if running is not None:
+            if not running.done():
+                return True
+            self._wakes.pop(room)
+            # A refused or failed relaunch isn't retried here; the caller says why.
+            if (
+                running.cancelled()
+                or running.exception() is not None
+                or running.result() is not True
+            ):
+                return False
+            self._woke_at[room] = time.monotonic()
+        woke = self._woke_at.get(room)
+        if woke is not None:
+            # Relaunching again would replace the runner that is still booting.
+            if time.monotonic() - woke < _LAUNCH_TIMEOUT_S:
+                return True
+            self._woke_at.pop(room)
+            return False
+        target = await self._relaunchable(app, room)
+        if target == "starting":
+            return True
+        if target is None:
+            return False
+        task = asyncio.create_task(self._wake(app, room), name=f"neutral-room-wake-{room}")
+        task.add_done_callback(_log_wake_failure)
+        self._wakes[room] = task
+        return True
+
+    async def _has_commit(self, room: str) -> bool | None:
+        """Whether the room's repository has a commit; ``None`` when its runner doesn't say."""
+        try:
+            answer = await self._runner_call(room, "room_folder", {"slug": room_slug(room)})
+        except Exception:
+            # A garbled answer only loses detail: the reply names both causes, never a 500.
+            _logger.warning("room commit check failed room=%s", room, exc_info=True)
+            return None
+        value = answer.get("has_commit") if isinstance(answer, dict) else None
+        return value if isinstance(value, bool) else None
+
+    def _new_agent(
         self,
         conv: Conversation,
         actor: str,
@@ -1102,9 +1177,25 @@ class RoomService:
             )
         # Its session id comes later; refuse now if the label won't fit with one.
         encode_member(replace(agent, session_id="0" * 36))
-        self.store.set_labels(conv.id, {member_label(agent.key): encode_member(agent)})
-        publish_members_changed(conv.id)
         return agent
+
+    def _add(
+        self,
+        conv: Conversation,
+        actor: str,
+        harness: str,
+        model: str | None,
+        *,
+        name: str | None = None,
+        agent_store: Any = None,
+    ) -> RoomAgent:
+        agent = self._new_agent(conv, actor, harness, model, name=name, agent_store=agent_store)
+        self._save_agent(conv.id, agent)
+        return agent
+
+    def _save_agent(self, room: str, agent: RoomAgent) -> None:
+        self.store.set_labels(room, {member_label(agent.key): encode_member(agent)})
+        publish_members_changed(room)
 
     async def remove(self, app: Any, conv: Conversation, actor: str, key: str) -> None:
         async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
@@ -1381,7 +1472,11 @@ class RoomService:
         try:
             session = await create(request, adder, body)
         except ZofNeutralError as exc:
-            sentence = worktree_sentence(exc.message, agent.name)
+            base = room_settings(conv.labels).base
+            has_commit = (
+                await self._has_commit(conv.id) if blames_base(exc.message, base) else None
+            )
+            sentence = worktree_sentence(exc.message, agent.name, base, has_commit)
             if sentence is None:
                 raise
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
@@ -1670,6 +1765,22 @@ class RoomService:
         """
         from zof_neutral.server.routes._sessions.helpers import _launch_runner_on_host
 
+        target = await self._relaunchable(app, session)
+        if not isinstance(target, tuple):
+            return False
+        conv, hosts, connection = target
+        attempt = await _launch_runner_on_host(conv, self.store, hosts, connection)
+        if attempt.error_code is not None:
+            _logger.warning(
+                "room agent relaunch refused session=%s code=%s", session, attempt.error_code
+            )
+            return attempt.error or "its computer refused to start it."
+        return True
+
+    async def _relaunchable(
+        self, app: Any, session: str
+    ) -> tuple[Conversation, Any, Any] | Literal["starting"] | None:
+        """What :meth:`_wake` would relaunch; ``"starting"`` while startup is pending."""
         conv = await asyncio.to_thread(
             self.store.get_conversation, session, label_keys=(STARTUP_LABEL,)
         )
@@ -1680,21 +1791,14 @@ class RoomService:
             conv is None
             or conv.archived
             or conv.host_id is None
-            or conv.labels.get(STARTUP_LABEL) == "pending"
             or hosts is None
             or (conv.runner_id is not None and tunnels is not None and tunnels.get(conv.runner_id))
         ):
-            return False
+            return None
+        if conv.labels.get(STARTUP_LABEL) == "pending":
+            return "starting"
         connection = hosts.get(conv.host_id)
-        if connection is None:
-            return False
-        attempt = await _launch_runner_on_host(conv, self.store, hosts, connection)
-        if attempt.error_code is not None:
-            _logger.warning(
-                "room agent relaunch refused session=%s code=%s", session, attempt.error_code
-            )
-            return attempt.error or "its computer refused to start it."
-        return True
+        return None if connection is None else (conv, hosts, connection)
 
     def _latest_item(self, session: str) -> str | None:
         rows = self.store.list_items(session, order="desc", limit=1).data
@@ -1817,6 +1921,7 @@ class RoomService:
             return {
                 "error": "The agent's computer couldn't do this.",
                 "missing_step": response.status_code == 404,
+                "status": response.status_code,
             }
         return data
 

@@ -701,6 +701,7 @@ def test_room_folder_in_repo_keeps_the_workspace_and_names_its_toplevel(repo):
         "folder": str(repo.resolve()),
         "toplevel": str(repo.resolve()),
         "created": False,
+        "has_commit": True,
     }
     # A room opened in a monorepo subfolder keeps its members in that subfolder.
     sub = repo / "payments"
@@ -708,6 +709,7 @@ def test_room_folder_in_repo_keeps_the_workspace_and_names_its_toplevel(repo):
         "folder": str(sub.resolve()),
         "toplevel": str(repo.resolve()),
         "created": False,
+        "has_commit": True,
     }
     assert not (repo / "rooms").exists()
 
@@ -720,7 +722,12 @@ def test_room_folder_outside_git_creates_repo_with_baseline_commit(tmp_path):
     result = asyncio.run(room_folder(plain, "a1b2c3"))
 
     folder = (plain / "rooms" / "a1b2c3").resolve()
-    assert result == {"folder": str(folder), "toplevel": str(folder), "created": True}
+    assert result == {
+        "folder": str(folder),
+        "toplevel": str(folder),
+        "created": True,
+        "has_commit": True,
+    }
     assert _git(folder, "rev-parse", "--show-toplevel") == str(folder)
     assert _git(folder, "branch", "--show-current") == "main"
     assert (
@@ -752,6 +759,17 @@ def test_room_folder_finishes_a_room_repo_left_without_a_commit(tmp_path):
 
     assert result["created"] is False
     assert _git(half, "log", "--format=%s") == "Room folder"
+
+
+def test_room_folder_says_when_the_workspace_repo_has_no_commit(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    _git(empty, "init", "-b", "main")
+
+    result = asyncio.run(room_folder(empty, "r1"))
+
+    # The server tells "no commit yet" from "no such base branch" by this.
+    assert (result["created"], result["has_commit"]) == (False, False)
 
 
 @pytest.mark.parametrize("file", [False, True])
@@ -844,7 +862,12 @@ def test_the_runner_serves_room_folder_for_its_session(tmp_path):
     made = client.post(url, json={"slug": "r1"})
     folder = str((plain / "rooms" / "r1").resolve())
     assert made.status_code == 200
-    assert made.json() == {"folder": folder, "toplevel": folder, "created": True}
+    assert made.json() == {
+        "folder": folder,
+        "toplevel": folder,
+        "created": True,
+        "has_commit": True,
+    }
     assert client.post(url, json={"slug": "r1"}).json()["created"] is False
     for bad in ({"slug": "../x"}, {"slug": 7}, {}):
         refused = client.post(url, json=bad)

@@ -659,6 +659,17 @@ describe("pinning the Files tree", () => {
     expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
   });
 
+  it("docks a file tab's tree on a wide page with no click, and remembers hiding it", async () => {
+    pageWidth.value = 1024;
+    renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
+    expect(docked()).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Hide Files tree" }));
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    cleanup();
+    renderView({ kind: "files", path: "b.ts" }, { filesTab: false });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+  });
+
   it("offers no pin and changes nothing with the tabs sidebar off", async () => {
     sidebarV2.on = false;
     window.localStorage.setItem("zof-neutral:files-tree-visible:pinned", "true");
