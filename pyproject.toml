@@ -377,6 +377,8 @@ test = [
     # `[tool.coverage.run]` below for the relative-files setting that makes
     # cross-runner combine work.
     "pytest-cov>=5",
+    # Property tests for the connector policy resolver invariants.
+    "hypothesis>=6.100",
     # Isolated pytest subprocesses use the plugin's built-in base-URL support.
     "pytest-playwright>=0.10",
     # Visual-regression snapshot plugin for the e2e_ui suite. Provides the
