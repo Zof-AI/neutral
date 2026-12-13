@@ -559,6 +559,106 @@ def _remove_tree(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+_MAX_PATH_CHARS = 4096
+# Pathspec magic and wildcards must never widen a restore beyond the named files.
+_LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}
+
+
+def _restore_paths(paths: object) -> list[str]:
+    if not isinstance(paths, list) or not paths or len(paths) > MAX_PATHS:
+        raise RoomGitError(f"Choose between 1 and {MAX_PATHS} files to restore.")
+    chosen: list[str] = []
+    for path in paths:
+        if (
+            not isinstance(path, str)
+            or not path
+            or len(path) > _MAX_PATH_CHARS
+            or path.startswith(("/", "-"))
+            or "\x00" in path
+            or "\\" in path
+            or any(part in ("", ".", "..") or part.lower() == ".git" for part in path.split("/"))
+        ):
+            raise RoomGitError("Each file must be a path inside the agent's copy.")
+        if path not in chosen:
+            chosen.append(path)
+    return chosen
+
+
+def _exact_name(top: Path, path: str) -> bool:
+    folder = top
+    for part in path.split("/"):
+        try:
+            if part not in os.listdir(folder):
+                return False
+        except OSError:
+            return False
+        folder = folder / part
+    return True
+
+
+def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
+    if not workspace.is_dir():
+        raise RoomGitError("The agent's workspace is not available on its host.")
+    top_result = _git_sync(["rev-parse", "--show-toplevel"], workspace)
+    if top_result.code != 0:
+        raise RoomGitError("git rev-parse failed")
+    top = Path(top_result.stdout.strip()).resolve()
+
+    def names(args: list[str]) -> dict[str, str]:
+        """Exact matches only, by name, with the object type (or sha) as Git lists it."""
+        result = _git_sync([*args, "--", *paths], top, env=_LITERAL)
+        if result.code != 0:
+            raise RoomGitError(f"git {args[0]} failed")
+        found: dict[str, str] = {}
+        for entry in result.stdout.split("\x00"):
+            meta, _, name = entry.partition("\t")
+            if name:
+                found[name] = meta.split()[1]
+        return found
+
+    in_head = names(["ls-tree", "-z", "HEAD"])
+    in_index = names(["ls-files", "-z", "--stage"])
+    tracked: list[str] = []
+    untracked: list[Path] = []
+    missing: list[str] = []
+    for path in paths:
+        target = top / path
+        # Every folder on the way must be a real folder inside the copy, never a link out.
+        if target.parent.resolve() != top / Path(path).parent:
+            raise RoomGitError(f"{path} is not inside the agent's copy.")
+        if in_head.get(path) == "tree" or (target.is_dir() and not target.is_symlink()):
+            raise RoomGitError(f"{path} is a folder; choose the files in it.")
+        if path in in_head or path in in_index:
+            tracked.append(path)
+        elif os.path.lexists(target):
+            # On a case-blind disk another spelling can reach a tracked file; never delete it.
+            if not _exact_name(top, path):
+                raise RoomGitError(f"{path} doesn't match a file's exact name.")
+            untracked.append(target)
+        else:
+            missing.append(path)
+    if tracked:
+        result = _git_sync(
+            ["restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked],
+            top,
+            env=_LITERAL,
+        )
+        if result.code != 0:
+            raise RoomGitError("Git couldn't restore the files.")
+    for target in untracked:
+        try:
+            target.unlink()
+        except OSError as exc:
+            raise RoomGitError("Zof couldn't remove a new file in the agent's copy.") from exc
+    return {"restored": [path for path in paths if path not in missing], "missing": missing}
+
+
+async def restore(workspace: Path, paths: object) -> dict[str, list[str]]:
+    """Put the named files back as the last commit has them; new files are removed."""
+    chosen = _restore_paths(paths)
+    return await asyncio.to_thread(_restore_sync, workspace, chosen)
+
+
 def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
     """Serve the room Git steps for a session's own workspace on this runner.
 
@@ -690,3 +790,12 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/restore")
+    async def neutral_restore(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            restored = await restore(await workspace(session_id), data.get("paths"))
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(restored)
