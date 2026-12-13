@@ -110,7 +110,8 @@ async def test_direct_bridge_uses_authorized_visible_history(db_uri, monkeypatch
     monkeypatch.setenv(
         "ZOF_COPILOT_URL", "" if outcome == "disabled" else "https://fixture.invalid"
     )
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.setattr("zof_neutral.server.zof_direct.stream_chat", fixture_service)
     app, router = FastAPI(), APIRouter(prefix="/v1")
 

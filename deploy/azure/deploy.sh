@@ -141,10 +141,11 @@ secrets = {
     "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD": "accounts-init-admin-password",
     "ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET": "accounts-cookie-secret",
 }
-# Without these the server starts and @Zof answers that it isn't set up.
+# Without these the server starts and @Zof stays off. Copilot calls use workspace tokens the
+# Control Plane mints for this server's instance credential, so no Copilot secret is bound.
 if os.environ.get("ZOF_PILOT_COPILOT") == "1":
-    secrets.update(ZOF_COPILOT_URL="zof-copilot-url", ZOF_COPILOT_SERVICE_TOKEN="zof-copilot-service-token",
-                   ZOF_TENANT_ID="zof-tenant-id")
+    secrets.update(ZOF_COPILOT_URL="zof-copilot-url", ZOF_CONTROL_PLANE_URL="zof-control-plane-url",
+                   ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL="zof-control-plane-instance-credential")
 settings = {
     "ZOF_NEUTRAL_AUTH_ENABLED": "1", "ZOF_NEUTRAL_AUTH_PROVIDER": "accounts",
     "ZOF_NEUTRAL_ACCOUNTS_BASE_URL": f"https://{name}.{domain}", "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_USERNAME": "admin",

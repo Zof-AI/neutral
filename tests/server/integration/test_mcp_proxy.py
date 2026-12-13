@@ -343,7 +343,8 @@ async def test_ask_zof_bound_forward_checks_current_actor_and_edit_on_release(
     from zof_neutral.zof.copilot_client import ADVISORY_NOTICE
 
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "example-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     owner, editor = "admin", "editor@example.test"
     native = harness.endswith("-native")
     transport = httpx.ASGITransport(app=accounts_app.app)
@@ -734,7 +735,8 @@ async def test_claude_sdk_advisory_diff_belongs_to_the_saved_editor(
     isolate_provider_resolution(monkeypatch, tmp_path / "providers")
     monkeypatch.setenv("HARNESS_CLAUDE_SDK_API_KEY_HELPER", host_helper)
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "example-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.setattr("zof_neutral.inner.claude_sdk_executor._find_system_claude", lambda: None)
     monkeypatch.setattr(
         "zof_neutral.onboarding.ambient.claude_code_managed_mcp_present", lambda: False

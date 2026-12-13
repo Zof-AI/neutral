@@ -151,7 +151,8 @@ async def test_zof_pilot_agent_discovery_tracks_service_on_same_store(
     # Seed the actual pilot bundle while off, then toggle the live catalog.
     source = Path(__file__).resolve().parents[3] / "deploy/azure/agents/zof"
     monkeypatch.setenv("ZOF_NEUTRAL_BUILTIN_AGENT_DIRS", str(source))
-    monkeypatch.setenv("ZOF_TENANT_ID", "test-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.delenv("ZOF_COPILOT_URL", raising=False)
     assert _ensure_extra_builtin_agents(agent_store, artifact_store, agent_cache) == {"zof"}
 
