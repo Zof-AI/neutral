@@ -1126,6 +1126,18 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             return failed(exc)
         return JSONResponse(result)
 
+    @app.post("/v1/sessions/{session_id}/neutral/rebase_onto")
+    async def neutral_rebase_onto(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        onto, ref = data.get("onto"), data.get("ref")
+        try:
+            if not isinstance(onto, str) or not isinstance(ref, str):
+                raise RoomGitError("Invalid branch name.")
+            result = await rebase_onto(await workspace(session_id), onto, ref)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
     @app.post("/v1/sessions/{session_id}/neutral/land")
     async def neutral_land(session_id: str, request: Request) -> JSONResponse:
         data = await body(request)
@@ -1148,3 +1160,82 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(restored)
+
+
+# A user's own settings must not stash, sign, squash or move other branches during this rebase.
+_REBASE_CONFIG = [
+    "-c",
+    "rebase.autoStash=false",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "rebase.updateRefs=false",
+]
+
+
+def _rebase_in_progress(top: Path) -> bool:
+    for name in ("rebase-merge", "rebase-apply"):
+        found = _git_sync(["rev-parse", "--git-path", name], top)
+        if found.code != 0 or (top / found.stdout.strip()).exists():
+            return True
+    return False
+
+
+def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
+    # A bare name could match a snapshot under refs/neutral/; only a branch or commit id counts.
+    name = onto if _SHA.fullmatch(onto) else f"refs/heads/{onto}"
+    resolved = _git_sync(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], top)
+    if resolved.code != 0 or not _SHA.fullmatch(resolved.stdout.strip()):
+        raise RoomGitError(f"The room branch {onto} isn't in this repository.")
+    target = resolved.stdout.strip()
+    found = _git_sync(["merge-base", head, target], top)
+    if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
+        raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
+    upstream = found.stdout.strip()
+    # Git overwrites ignored files without asking, and the snapshot doesn't hold them.
+    added = _git_sync(
+        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top
+    )
+    if added.code != 0:
+        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
+    local = [path for path in added.stdout.split("\x00") if path and os.path.lexists(top / path)]
+    if local:
+        raise RoomGitError(
+            f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "
+            "Move them, then try again."
+        )
+    moved = _git_sync(
+        [*_REBASE_CONFIG, "rebase", "--no-autosquash", "--onto", target, upstream], top
+    )
+    if moved.code == 0:
+        new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
+        return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": snapshot_commit}
+    unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
+    # Git may refuse before starting (nothing to abort); only the end state matters.
+    _git_sync(["rebase", "--abort"], top)
+    if _rebase_in_progress(top) or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != head:
+        raise RoomGitError(
+            "Git couldn't undo the rebase. The agent's work is in its last snapshot."
+        )
+    if not conflicts:
+        raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
+    return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": snapshot_commit}
+
+
+async def rebase_onto(workspace: Path, onto: str, ref: str) -> dict[str, Any]:
+    """Move the agent's own commits onto *onto*; a conflict is undone and its paths named.
+
+    The working tree is first saved to *ref* so nothing can be lost.
+    """
+    if not _room_name(onto, _BASE):
+        raise RoomGitError("Invalid branch name.")
+    saved = await snapshot(workspace, ref)
+    # Rebase only replays commits; uncommitted work would be left behind on the old base.
+    if saved["commit"] != saved["head"]:
+        raise RoomGitError(
+            "The agent has uncommitted changes. They're saved in its snapshot; "
+            "commit them, then try again."
+        )
+    top = await _top_level(workspace)
+    return await asyncio.to_thread(_rebase_onto_sync, top, onto, saved["head"], saved["commit"])
