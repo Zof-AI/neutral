@@ -75,8 +75,8 @@ class RegistryMcpSelection:
         user_id: str | None,
     ) -> tuple[str, ...]:
         from zof_neutral.server.auth import RESERVED_USER_LOCAL
-        from zof_neutral.server.routes.session_mcp_servers import _require_registry_service
         from zof_neutral.server.routes.connections_base import ConnectionError
+        from zof_neutral.server.routes.session_mcp_servers import _require_registry_service
 
         unique = _unique_services(services)
         owner = user_id or RESERVED_USER_LOCAL

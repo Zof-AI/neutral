@@ -205,7 +205,11 @@ def github_template(url: str = "https://code.example.com/mcp") -> dict[str, Conn
 
 
 def test_github_sign_in_maps_only_for_its_packaged_template(store: ConnectorStore) -> None:
-    template = {"source": ConnectorSource.TEMPLATE, "template_id": "code", "sign_in": SignIn.GITHUB}
+    template = {
+        "source": ConnectorSource.TEMPLATE,
+        "template_id": "code",
+        "sign_in": SignIn.GITHUB,
+    }
     add(store, connector("code", url="https://code.example.com/mcp", **template))
     service = ConnectorCatalog(store, None, templates=github_template()).service("code")
     assert service is not None and service.auth == "github"

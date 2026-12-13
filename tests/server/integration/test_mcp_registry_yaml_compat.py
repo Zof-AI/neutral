@@ -21,6 +21,7 @@ from zof_neutral.tools.connectors.types import (
 
 pytestmark = pytest.mark.asyncio
 
+
 @pytest.fixture
 def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
     from zof_neutral.runtime import get_agent_cache, get_agent_store, get_conversation_store
