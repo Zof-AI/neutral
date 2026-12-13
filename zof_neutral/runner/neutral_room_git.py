@@ -11,6 +11,7 @@ every worktree of the repository.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 import subprocess
@@ -51,7 +52,100 @@ _SAFE_CONFIG = (
     "diff.external=",
     "-c",
     "core.editor=true",
+    # Nor gpg, nor a remote URL that is itself a command.
+    "-c",
+    "protocol.ext.allow=never",
+    "-c",
+    "commit.gpgSign=false",
+    "-c",
+    "tag.gpgSign=false",
+    "-c",
+    "push.gpgSign=false",
+    "-c",
+    "merge.verifySignatures=false",
+    # Nor anything inside a submodule, whose settings the guard below never reads.
+    "-c",
+    "submodule.recurse=false",
+    "-c",
+    "fetch.recurseSubmodules=false",
+    "-c",
+    "push.recurseSubmodules=no",
+    "-c",
+    "diff.ignoreSubmodules=all",
 )
+# Only network remotes: a local-path origin runs that repository's own hooks on this host.
+_PROTOCOL_CONFIG = (
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.file.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "protocol.ssh.allow=always",
+    "-c",
+    "protocol.git.allow=always",
+)
+_REMOTE_URL = re.compile(
+    r"(https|ssh|git|git\+ssh|ssh\+git)://[^/\s]+(/\S*)?"
+    # scp-like "host:path"; a one-letter host would be a Windows drive.
+    r"|([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]+(?<!\.):(?!/)\S+"
+)
+_LOCAL_ORIGIN = (
+    "The room's origin isn't a network remote; Zof only pushes to https, ssh or git remotes. "
+    "Point origin at one, then try again."
+)
+# Repo settings an agent can write that name a program; a step refuses rather than run one.
+_REPO_PROGRAM_KEY = re.compile(
+    r"(filter\..+\.(clean|smudge|process)"
+    r"|diff\..+\.(textconv|command)"
+    r"|merge\..+\.driver"
+    r"|core\.(sshcommand|askpass|gitproxy|alternaterefscommand)"
+    r"|credential\.(.+\.)?helper"
+    r"|remote\..+\.(uploadpack|receivepack)"
+    r"|uploadpack\.packobjectshook)"
+)
+# Drivers in the user's own config are switched off per call, since agents may write it too.
+_DRIVER_KEY = re.compile(
+    r"(filter|diff|merge)\.(.+)\.(clean|smudge|process|textconv|command|driver)"
+)
+_DRIVER_OFF = {
+    "filter": ("clean", "smudge", "process"),
+    "diff": ("textconv", "command"),
+    "merge": ("driver",),
+}
+_REPO_SCOPES = {"local", "worktree"}
+# Git LFS's own install lines are allowed verbatim; "git-lfs" resolves only from absolute PATH.
+_LFS_FILTER = {
+    "filter.lfs.process": "git-lfs filter-process",
+    "filter.lfs.smudge": "git-lfs smudge -- %f",
+    "filter.lfs.clean": "git-lfs clean -- %f",
+}
+# git-lfs itself runs these; while any is set, its filter is never trusted.
+_LFS_PROGRAM_KEY = re.compile(r"lfs\.(customtransfer\..+\.path|extension\..+\.(clean|smudge))")
+
+
+def _shown(text: str) -> str:
+    return (
+        text
+        if len(text) <= 120 and text.isprintable()
+        else text[:120].encode("unicode_escape").decode()
+    )
+
+
+def _runs_program(key: str, submodule: str = "") -> RoomGitError:
+    where = f" in submodule {_shown(submodule)}" if submodule else ""
+    return RoomGitError(
+        f"The room folder's Git setting {_shown(key)}{where} runs a program; Zof won't run it. "
+        "Remove it, then try again."
+    )
+
+
+# Submodules are scanned too, since git runs commands inside them; deeper or more is refused.
+_MAX_SUBMODULE_DEPTH = 4
+_MAX_SUBMODULES = 100
+# Variables that point git at the parent's repository or index; a submodule scan drops them.
+_REPO_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX")
 
 # Steps behind ``room_collaboration``; rooms already rely on every other step.
 COLLABORATION_STEPS = frozenset(
@@ -81,6 +175,115 @@ class _Result:
     stderr: str
 
 
+def _probe(args: list[str], cwd: Path, env: dict[str, str], timeout: float) -> _Result:
+    try:
+        # The same safe settings: reading the index alone can start an fsmonitor.
+        done = subprocess.run(
+            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *args],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RoomGitError("Git could not run on the agent's host.") from exc
+    return _Result(
+        done.returncode,
+        done.stdout.decode("utf-8", "replace"),
+        done.stderr.decode("utf-8", "replace"),
+    )
+
+
+def _scan_config(
+    cwd: Path, env: dict[str, str], timeout: float, submodule: str
+) -> tuple[dict[tuple[str, str], None], bool]:
+    """Refuse repo-level program settings here; name the drivers to switch off."""
+    listed = _probe(["config", "--list", "-z", "--show-scope"], cwd, env, timeout)
+    if listed.code != 0:
+        raise RoomGitError("Git couldn't read the room folder's settings.")
+    fields = listed.stdout.split("\x00")
+    drivers: dict[tuple[str, str], None] = {}
+    lfs_trusted = True
+    for scope, entry in zip(fields[0::2], fields[1::2], strict=False):
+        key, _, value = entry.partition("\n")
+        lowered = key.lower()
+        repo = scope in _REPO_SCOPES
+        lfs_value = _LFS_FILTER.get(key)
+        if lfs_value is not None and value.strip() == lfs_value:
+            continue
+        if _LFS_PROGRAM_KEY.fullmatch(lowered):
+            if repo:
+                raise _runs_program(key, submodule)
+            lfs_trusted = False
+            continue
+        if repo and _REPO_PROGRAM_KEY.fullmatch(lowered):
+            raise _runs_program(key, submodule)
+        driver = _DRIVER_KEY.fullmatch(key)
+        if driver is None:
+            continue
+        section, name = driver.group(1).lower(), driver.group(2)
+        # "-c" splits at the first "=", so such a name can't be switched off.
+        if "=" in name or "\n" in name:
+            raise _runs_program(key, submodule)
+        drivers[(section, name)] = None
+    return drivers, lfs_trusted
+
+
+def _submodules(cwd: Path, env: dict[str, str], timeout: float) -> tuple[Path, list[str]]:
+    """The work tree's top and its checked-out submodule paths; none outside a work tree."""
+    top = _probe(["rev-parse", "--show-toplevel"], cwd, env, timeout)
+    if top.code != 0:
+        # Not a work tree (a fresh folder, a bare repo): git can't enter submodules from here.
+        return cwd, []
+    root = Path(top.stdout.strip())
+    listed = _probe(["ls-files", "--stage", "-z"], root, env, timeout)
+    if listed.code != 0:
+        raise RoomGitError("Git couldn't read the room folder's files.")
+    paths = []
+    for entry in listed.stdout.split("\x00"):
+        meta, _, path = entry.partition("\t")
+        if meta.startswith("160000 ") and path and os.path.lexists(root / path / ".git"):
+            paths.append(path)
+    return root, list(dict.fromkeys(paths))
+
+
+def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -> list[str]:
+    """Refuse repo settings that run programs, here and in every checked-out submodule.
+
+    Drivers from any other config are switched off. Read fresh before every call, so
+    names that only exist at run time are still covered.
+    """
+    drivers, lfs_trusted = _scan_config(cwd, environment, timeout, "")
+    inner = {k: v for k, v in environment.items() if k not in _REPO_ENV}
+    pending = [(cwd, environment, "", 0)]
+    seen = 0
+    while pending:
+        folder, env, prefix, depth = pending.pop()
+        root, paths = _submodules(folder, env, timeout)
+        for path in paths:
+            seen += 1
+            name = f"{prefix}{path}"
+            if depth >= _MAX_SUBMODULE_DEPTH or seen > _MAX_SUBMODULES:
+                raise RoomGitError(
+                    "The room folder has too many nested submodules for Zof to check."
+                )
+            found, trusted = _scan_config(root / path, inner, timeout, name)
+            drivers.update(found)
+            lfs_trusted = lfs_trusted and trusted
+            pending.append((root / path, inner, f"{name}/", depth + 1))
+    if not lfs_trusted:
+        drivers[("filter", "lfs")] = None
+    overrides: list[str] = []
+    for section, name in drivers:
+        for setting in _DRIVER_OFF[section]:
+            overrides += ["-c", f"{section}.{name}.{setting}="]
+        if section == "filter":
+            overrides += ["-c", f"filter.{name}.required=false"]
+    return overrides
+
+
 def _run_git(
     args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
 ) -> subprocess.CompletedProcess[bytes]:
@@ -93,9 +296,14 @@ def _run_git(
         "LC_ALL": "C",
     }
     environment.update(env or {})
+    # Only absolute PATH entries: a bare program name must never resolve inside the repo.
+    environment["PATH"] = os.pathsep.join(
+        part for part in environment.get("PATH", "").split(os.pathsep) if os.path.isabs(part)
+    )
+    overrides = _program_overrides(cwd, environment, timeout)
     try:
         return subprocess.run(
-            ["git", *_SAFE_CONFIG, *args],
+            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *overrides, *args],
             cwd=cwd,
             env=environment,
             capture_output=True,
@@ -235,7 +443,18 @@ async def diff(workspace: Path, before: str, after: str) -> list[dict[str, Any]]
         raise RoomGitError("Invalid revision.")
     top = await _top_level(workspace)
     patch = await _git(
-        ["diff", "--no-color", "--no-renames", "--no-ext-diff", "-U2", before, after, "--"], top
+        [
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-U2",
+            before,
+            after,
+            "--",
+        ],
+        top,
     )
     return _split_patch(patch)[:MAX_FILES]
 
@@ -244,6 +463,7 @@ def _push_with_lease(top: Path, commit: str, branch: str, expected: str) -> _Res
     return _git_sync(
         [
             "push",
+            "--no-recurse-submodules",
             f"--force-with-lease=refs/heads/{branch}:{expected}",
             "origin",
             f"{commit}:refs/heads/{branch}",
@@ -326,11 +546,16 @@ async def combine(
                 conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
                 conflicting = commit
                 await asyncio.to_thread(_git_sync, ["merge", "--abort"], tree)
+                if not conflicts:
+                    # A merge that failed with nothing unmerged is never a clean result.
+                    raise RoomGitError("Git couldn't combine the agents' changes.")
                 break
         combined = (await _git(["rev-parse", "HEAD"], tree)).strip()
     finally:
-        await asyncio.to_thread(_git_sync, ["worktree", "remove", "--force", str(tree)], top)
-        await asyncio.to_thread(_git_sync, ["worktree", "prune"], top)
+        # Each step runs even if the guard refuses another, so no scratch tree is left.
+        for cleanup in (["worktree", "remove", "--force", str(tree)], ["worktree", "prune"]):
+            with contextlib.suppress(RoomGitError):
+                await asyncio.to_thread(_git_sync, cleanup, top)
         await asyncio.to_thread(_remove_tree, scratch)
     if conflicts:
         return {
@@ -366,8 +591,20 @@ def _room_name(value: str, pattern: re.Pattern[str]) -> bool:
     return bool(pattern.fullmatch(value)) and ".." not in value and not value.startswith("-")
 
 
+def _remote_allowed(url: str) -> bool:
+    return bool(_REMOTE_URL.fullmatch(url)) and "::" not in url
+
+
 async def _has_origin(top: Path) -> bool:
-    return "origin" in (await _git(["remote"], top)).split()
+    """Whether ``origin`` exists; one that isn't a network remote is refused, not used."""
+    if "origin" not in (await _git(["remote"], top)).split():
+        return False
+    fetch = await _git(["remote", "get-url", "--all", "origin"], top)
+    push = await _git(["remote", "get-url", "--push", "--all", "origin"], top)
+    urls = [line for line in (fetch + "\n" + push).splitlines() if line]
+    if not urls or not all(_remote_allowed(url) for url in urls):
+        raise RoomGitError(_LOCAL_ORIGIN)
+    return True
 
 
 async def publish(
@@ -452,7 +689,9 @@ async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
     if not await _has_origin(top):
         return {"pushed": False, "reason": "no_remote"}
     ref = f"refs/heads/{branch}"
-    result = await asyncio.to_thread(_git_sync, ["push", "origin", f"{ref}:{ref}"], top)
+    result = await asyncio.to_thread(
+        _git_sync, ["push", "--no-recurse-submodules", "origin", f"{ref}:{ref}"], top
+    )
     if result.code == 0:
         return {"pushed": True, "reason": None}
     # The remote said no (out of date, or a server rule); anything else means it wasn't reached.
@@ -473,7 +712,9 @@ async def fetch_branch(workspace: Path, branch: str) -> dict[str, Any]:
         return {"fetched": False, "commit": None, "reason": "no_remote"}
     ref = f"refs/heads/{branch}"
     fetched = await asyncio.to_thread(
-        _git_sync, ["fetch", "--no-tags", "origin", f"+{ref}:{ref}"], top
+        _git_sync,
+        ["fetch", "--no-tags", "--no-recurse-submodules", "origin", f"+{ref}:{ref}"],
+        top,
     )
     commit = await _branch_commit(top, branch) if fetched.code == 0 else None
     if commit is None:
@@ -562,7 +803,14 @@ async def trial_merge(workspace: Path, prefix: str, keys: list[str]) -> dict[str
     local = f"refs/neutral/remote/{prefix}"
     fetched = await asyncio.to_thread(
         _git_sync,
-        ["fetch", "--no-tags", "--prune", "origin", f"+refs/heads/{prefix}*:{local}*"],
+        [
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--prune",
+            "origin",
+            f"+refs/heads/{prefix}*:{local}*",
+        ],
         top,
     )
     if fetched.code != 0:
@@ -792,7 +1040,9 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         raise RoomGitError("Invalid revision.")
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
-    status = _git_sync(["status", "--porcelain", "--untracked-files=all"], top)
+    status = _git_sync(
+        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
+    )
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():

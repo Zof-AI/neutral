@@ -25,6 +25,13 @@ ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
 BRANCH = "neutral/room/claude"
 
 
+@pytest.fixture(autouse=True)
+def _local_origin(monkeypatch):
+    # Test-only: these tests push to a bare repo on disk, which production refuses.
+    monkeypatch.setattr(neutral_room_git, "_PROTOCOL_CONFIG", ("-c", "protocol.file.allow=always"))
+    monkeypatch.setattr(neutral_room_git, "_remote_allowed", lambda url: True)
+
+
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
@@ -182,7 +189,12 @@ def test_push_branch_no_prompt(repo, monkeypatch):
     assert asyncio.run(push_branch(tree, BRANCH)) == {"pushed": True, "reason": None}
     assert _git(_origin(repo), "rev-parse", f"refs/heads/{BRANCH}") == head
     [(args, env)] = pushes
-    assert args == ["push", "origin", f"refs/heads/{BRANCH}:refs/heads/{BRANCH}"]
+    assert args == [
+        "push",
+        "--no-recurse-submodules",
+        "origin",
+        f"refs/heads/{BRANCH}:refs/heads/{BRANCH}",
+    ]
     assert env["GIT_TERMINAL_PROMPT"] == "0"
 
 

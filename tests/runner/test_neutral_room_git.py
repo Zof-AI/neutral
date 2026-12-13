@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from zof_neutral.runner import neutral_room_git
 from zof_neutral.runner.neutral_room_git import (
     RoomGitError,
     changed_paths,
@@ -18,6 +19,13 @@ from zof_neutral.runner.neutral_room_git import (
     snapshot,
     trial_merge,
 )
+
+
+@pytest.fixture(autouse=True)
+def _local_origin(monkeypatch):
+    # Test-only: these tests push to a bare repo on disk, which production refuses.
+    monkeypatch.setattr(neutral_room_git, "_PROTOCOL_CONFIG", ("-c", "protocol.file.allow=always"))
+    monkeypatch.setattr(neutral_room_git, "_remote_allowed", lambda url: True)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -481,7 +489,6 @@ def test_local_trial_merge_touches_no_worktree(repo):
 
 
 def test_local_trial_merge_git_failure_is_not_a_clean_result(solo, monkeypatch):
-    from zof_neutral.runner import neutral_room_git
 
     _local_turn(solo, "claude", "payments.py", "claude\n")
     _local_turn(solo, "codex", "payments.py", "codex\n")
