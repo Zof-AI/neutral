@@ -3507,6 +3507,7 @@ class _CodexAppServerSession:
                 active_harnesses=self._mcp_active_harnesses,
                 codex_home=self._codex_home_dir,
                 cwd=process_cwd,
+                provider_key_session=CODEX_PROVIDER_KEY_ENV in proc_env,
             )
             try:
                 initialized = await self._spawn_and_initialize(mcp_plan.config_overrides, proc_env)
@@ -3531,6 +3532,14 @@ class _CodexAppServerSession:
                 int(part) for part in version.groups()
             ) >= (0, 142, 0)
             self._containment_confirmed = self._worker_launch.sandboxed
+            if CODEX_PROVIDER_KEY_ENV in proc_env:
+                from zof_neutral.mcp_disabled_servers import (
+                    verify_workspace_mcp_servers_disabled,
+                )
+
+                await verify_workspace_mcp_servers_disabled(
+                    self._request, cwd=str(process_cwd), executor="codex"
+                )
             self._started = True
             if router_bridge_dir is not None:
                 # App-server threads run persisted-trusted hooks only, so the

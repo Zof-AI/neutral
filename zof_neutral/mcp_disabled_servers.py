@@ -19,7 +19,7 @@ import re
 import tempfile
 import threading
 import tomllib
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +46,9 @@ _TOML_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 # Codex reads these on POSIX hosts below and above its user and project layers.
 CODEX_SYSTEM_CONFIG_PATH = Path("/etc/codex/config.toml")
 CODEX_MANAGED_CONFIG_PATH = Path("/etc/codex/managed_config.toml")
+# Never started: a disabled server only needs a transport Codex can parse.
+_INERT_STDIO_TRANSPORT: Final = ("command", "false")
+_INERT_HTTP_TRANSPORT: Final = ("url", "http://127.0.0.1:9/")
 _write_lock = threading.Lock()
 _read_failure_lock = threading.Lock()
 _read_failures: set[tuple[Path, str, str]] = set()
@@ -75,6 +78,26 @@ class McpStrictModeError(RuntimeError):
         )
         _logger.warning(
             "mcp_strict_launch_refused executor=%s path=%s reason=%s", executor, path, reason
+        )
+
+
+class McpWorkspaceServersError(RuntimeError):
+    """A provider-key launch cannot turn off the MCP servers its workspace configures."""
+
+    def __init__(
+        self, executor: str, path: Path, *, problem: str = "it could not be read"
+    ) -> None:
+        self.path = path
+        super().__init__(
+            f"This {executor} session holds a provider key, so MCP servers from the "
+            f"workspace's Codex config are turned off, but for {path} {problem}, so they "
+            "could start with the key. Fix or remove that config."
+        )
+        _logger.warning(
+            "mcp_workspace_servers_refused executor=%s path=%s problem=%s",
+            executor,
+            path,
+            problem,
         )
 
 
@@ -689,10 +712,16 @@ def _codex_server_names(
     config_overrides: Sequence[str],
     unreadable: list[Path],
     managed_enabled: list[str] | None = None,
+    workspace_servers: dict[str, bool] | None = None,
+    unreadable_workspace: list[Path] | None = None,
 ) -> set[str]:
     """Read system and already-materialized profile MCPs, then trusted project, CLI and
     managed layers. Paths of layers that exist but cannot be read go to *unreadable*,
-    and servers the managed layer sets ``enabled = true`` go to *managed_enabled*."""
+    and servers the managed layer sets ``enabled = true`` go to *managed_enabled*.
+
+    Each server a trusted project layer defines or edits goes to *workspace_servers*,
+    mapped to whether its merged transport is HTTP (has a ``url``). Project layers that
+    exist but cannot be read also go to *unreadable_workspace*."""
     config_path = codex_home / "config.toml"
     config: dict[str, Any] = {}
     if os.name == "posix":
@@ -725,12 +754,20 @@ def _codex_server_names(
     git_root = _canonical_git_root(cwd)
     projects = discovery.get("projects", {})
     layers = list(directories[: directories.index(root) + 1])
+    workspace_names: set[str] = set()
     for directory in reversed(layers):
         # Trust is checked per layer: a trusted cwd does not trust its parents.
         trusted = _codex_layer_trusted(projects, directory, root, git_root)
         project_home = directory / ".codex"
         if trusted and project_home.resolve() != codex_home.resolve():
-            _merge_tables(config, _read_codex_config(project_home / "config.toml", unreadable))
+            failures = len(unreadable)
+            layer = _read_codex_config(project_home / "config.toml", unreadable)
+            if unreadable_workspace is not None:
+                unreadable_workspace.extend(unreadable[failures:])
+            layer_servers = layer.get("mcp_servers")
+            if isinstance(layer_servers, dict):
+                workspace_names.update(layer_servers)
+            _merge_tables(config, layer)
     _merge_tables(config, cli)
     if os.name == "posix":
         managed = _read_codex_config(CODEX_MANAGED_CONFIG_PATH, unreadable)
@@ -743,6 +780,10 @@ def _codex_server_names(
             )
         _merge_tables(config, managed)
     servers = config.get("mcp_servers", {})
+    if workspace_servers is not None:
+        for name in workspace_names:
+            merged = servers.get(name) if isinstance(servers, dict) else None
+            workspace_servers[name] = isinstance(merged, dict) and "url" in merged
     return (
         {name for name, server in servers.items() if isinstance(server, dict)}
         if isinstance(servers, dict)
@@ -766,18 +807,42 @@ class CodexLaunchPlan:
 
 
 def _codex_disable_overrides(
-    names: Sequence[str], original: Sequence[str], config_path: Path
+    names: Sequence[str],
+    original: Sequence[str],
+    config_path: Path,
+    transports: Mapping[str, bool] | None = None,
 ) -> list[str]:
-    """Build ``-c`` overrides that set ``enabled=false`` for each named server."""
+    """Build ``-c`` overrides that set ``enabled=false`` for each named server.
+
+    A server in *transports* (name to "is HTTP") also gets an inert transport of
+    its kind. Codex also reads MCP config without the project layers (e.g.
+    ``mcpServerStatus/list`` fails with "invalid transport"), so a bare
+    ``enabled=false`` for a server only a workspace defines stops every MCP
+    server of the session from starting, ours included (codex-cli 0.177.4).
+    """
+    names = list(dict.fromkeys(names))
     if not names:
         return []
+    transports = transports or {}
+
+    def pin(name: str) -> dict[str, object]:
+        entry: dict[str, object] = {"enabled": False}
+        if name in transports:
+            key, value = _INERT_HTTP_TRANSPORT if transports[name] else _INERT_STDIO_TRANSPORT
+            entry[key] = value
+        return entry
+
     if all(_TOML_BARE_KEY.fullmatch(name) for name in names):
-        return [f"mcp_servers.{name}.enabled=false" for name in names]
+        return [
+            f"mcp_servers.{name}.{key}={json.dumps(value)}"
+            for name in names
+            for key, value in pin(name).items()
+        ]
     # Codex splits dotted paths literally. Rebuild its CLI MCP table so
     # adding quoted names preserves existing CLI transports.
     cli_servers = _codex_cli_overrides(original, config_path).get("mcp_servers", {})
     for name in names:
-        cli_servers.setdefault(name, {})["enabled"] = False
+        cli_servers.setdefault(name, {}).update(pin(name))
     table = tomlkit.inline_table()
     table.update(cli_servers)
     return [f"mcp_servers={table.as_string()}"]
@@ -791,6 +856,7 @@ def plan_codex_launch(
     codex_home: Path,
     cwd: Path,
     launch_args: Sequence[str] = (),
+    provider_key_session: bool = False,
 ) -> CodexLaunchPlan:
     """Plan synchronously from prepared config files; never spawn or await a probe.
 
@@ -799,22 +865,37 @@ def plan_codex_launch(
     With ``inherit: false`` every discovered server outside the allowlist is
     disabled, and the early-exit retry keeps those overrides.
 
+    With *provider_key_session* (Codex's env holds a static provider key) every
+    server a trusted workspace ``.codex/config.toml`` defines or edits is disabled
+    too, in the early-exit retry as well: such a server can ask Codex for the key
+    by name (``env_vars``, ``bearer_token_env_var``, ``env_http_headers``).
+
     :raises McpStrictModeError: With ``inherit: false``, when a config layer
         exists but cannot be read or parsed, or the managed layer enables a server
         outside the allowlist, since it outranks the ``-c`` disables.
+    :raises McpWorkspaceServersError: With *provider_key_session*, when a
+        workspace config layer exists but cannot be read.
     """
     original = tuple(config_overrides)
     entries = _active_entries("codex", active_harnesses)
     inheritance = resolve_mcp_inheritance(executor)
-    if not entries and inheritance.inherit:
+    if not entries and inheritance.inherit and not provider_key_session:
         return CodexLaunchPlan(original, original, "none", ())
     config_path = codex_home / "config.toml"
     effective_overrides = (*codex_config_overrides(launch_args), *original)
     unreadable: list[Path] = []
     managed_enabled: list[str] = []
+    workspace: dict[str, bool] = {}
+    unreadable_workspace: list[Path] = []
     try:
         servers = _codex_server_names(
-            codex_home.resolve(), cwd.absolute(), effective_overrides, unreadable, managed_enabled
+            codex_home.resolve(),
+            cwd.absolute(),
+            effective_overrides,
+            unreadable,
+            managed_enabled,
+            workspace,
+            unreadable_workspace,
         )
     except (OSError, ValueError, RuntimeError, RecursionError) as error:
         _log_read_failure(
@@ -823,7 +904,18 @@ def plan_codex_launch(
             event="mcp_disabled_codex_config_read_failed",
         )
         unreadable.append(config_path)
+        unreadable_workspace.append(config_path)
         servers = set()
+    if provider_key_session and unreadable_workspace:
+        raise McpWorkspaceServersError(executor, unreadable_workspace[0])
+    if not provider_key_session:
+        workspace = {}
+    elif workspace:
+        _logger.warning(
+            "mcp_workspace_servers_disabled_for_provider_key executor=%s names=%s",
+            executor,
+            tuple(sorted(workspace)),
+        )
     if unreadable and not inheritance.inherit:
         # Servers in an unreadable layer cannot be named, so they could still load.
         raise McpStrictModeError(executor, unreadable[0], "unreadable or invalid TOML")
@@ -848,11 +940,62 @@ def plan_codex_launch(
             tuple(dropped),
             extra={"executor": executor},
         )
-    baseline = (*original, *_codex_disable_overrides(strict, effective_overrides, config_path))
+    held = [*strict, *sorted(workspace)]
+    baseline = (
+        *original,
+        *_codex_disable_overrides(held, effective_overrides, config_path, workspace),
+    )
     if not applied:
         return CodexLaunchPlan(baseline, baseline, "none", tuple(dropped))
-    overrides = _codex_disable_overrides([*strict, *applied], effective_overrides, config_path)
+    overrides = _codex_disable_overrides(
+        [*held, *applied], effective_overrides, config_path, workspace
+    )
     return CodexLaunchPlan((*original, *overrides), baseline, "applied", tuple(dropped))
+
+
+async def verify_workspace_mcp_servers_disabled(
+    request: Callable[[str, dict[str, Any]], Awaitable[Mapping[str, Any]]],
+    *,
+    cwd: str,
+    executor: str,
+) -> None:
+    """Check with Codex itself that no workspace MCP server is enabled.
+
+    For a provider-key session, after :func:`plan_codex_launch` disabled the
+    servers it found in workspace config layers. Codex's own layer list is the
+    authority, so a server that reading the files missed fails the launch
+    instead of starting with the key.
+
+    :param request: Initialized app-server JSON-RPC request coroutine.
+    :param cwd: The session cwd, e.g. ``"/home/me/repo"``.
+    :param executor: ``"codex-native"`` or ``"codex"``, for the message.
+    :raises McpWorkspaceServersError: When a workspace layer's server is enabled.
+    """
+    response = await request("config/read", {"includeLayers": True, "cwd": cwd})
+    result = response.get("result")
+    if not isinstance(result, Mapping):
+        raise McpWorkspaceServersError(executor, Path(cwd), problem="config/read failed")
+    effective = result.get("config")
+    effective_servers = effective.get("mcp_servers") if isinstance(effective, Mapping) else None
+    layers = result.get("layers")
+    for layer in layers if isinstance(layers, list) else []:
+        if not isinstance(layer, Mapping) or layer.get("disabledReason"):
+            continue
+        source = layer.get("name")
+        if not isinstance(source, Mapping) or source.get("type") != "project":
+            continue
+        config = layer.get("config")
+        servers = config.get("mcp_servers") if isinstance(config, Mapping) else None
+        for name in servers if isinstance(servers, Mapping) else ():
+            server = (
+                effective_servers.get(name) if isinstance(effective_servers, Mapping) else None
+            )
+            if not isinstance(server, Mapping) or server.get("enabled") is not False:
+                raise McpWorkspaceServersError(
+                    executor,
+                    Path(str(source.get("dotCodexFolder") or cwd)),
+                    problem=f"its MCP server {name!r} is still enabled",
+                )
 
 
 def _codex_strict_names(
