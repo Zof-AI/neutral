@@ -204,7 +204,8 @@ def _scan_config(
     """Refuse repo-level program settings here; name the drivers to switch off."""
     listed = _probe(["config", "--list", "-z", "--show-scope"], cwd, env, timeout)
     if listed.code != 0:
-        raise RoomGitError("Git couldn't read the room folder's settings.")
+        where = f" in submodule {_shown(submodule)}" if submodule else ""
+        raise RoomGitError(f"Git couldn't read the room folder's settings{where}.")
     fields = listed.stdout.split("\x00")
     drivers: dict[tuple[str, str], None] = {}
     lfs_trusted = True
@@ -543,9 +544,9 @@ async def combine(
             )
             if merged.code != 0:
                 unmerged = await asyncio.to_thread(
-                    _git_sync, ["diff", "--name-only", "--diff-filter=U"], tree
+                    _git_sync, ["diff", "--name-only", "-z", "--diff-filter=U"], tree
                 )
-                conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
+                conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
                 conflicting = commit
                 await asyncio.to_thread(_git_sync, ["merge", "--abort"], tree)
                 if not conflicts:
@@ -953,7 +954,15 @@ def _git_top(path: Path) -> Path | None:
 def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
     if not _ROOM_SLUG.fullmatch(slug) or slug.startswith("-"):
         raise RoomGitError("Invalid room name.")
-    workspace = workspace.resolve()
+    try:
+        return _checked_room_folder(workspace, slug)
+    except (OSError, RuntimeError, ValueError) as exc:
+        # A link loop or a path the disk can't stat (too long, no permission) is refused.
+        raise RoomGitError("Zof couldn't read the room's folder on its host.") from exc
+
+
+def _checked_room_folder(workspace: Path, slug: str) -> dict[str, Any]:
+    workspace = _resolved(workspace, "The room's workspace is not available on its host.")
     if not workspace.is_dir():
         raise RoomGitError("The room's workspace is not available on its host.")
     inside = _git_sync(["rev-parse", "--is-inside-work-tree"], workspace)
@@ -967,7 +976,8 @@ def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
         raise RoomGitError("Git couldn't read the room's workspace.")
     folder = workspace / "rooms" / slug
     # A link must not carry the room folder outside the workspace.
-    if folder.resolve().parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
+    inside_rooms = _resolved(folder, f"rooms/{slug} must be a folder inside the room's workspace.")
+    if inside_rooms.parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
         raise RoomGitError(f"rooms/{slug} must be a folder inside the room's workspace.")
     taken = f"A folder named rooms/{slug} already exists and isn't a room folder."
     created = not folder.exists()
@@ -1081,7 +1091,6 @@ async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -
     return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
 
 
-_MAX_PATH_CHARS = 4096
 _MAX_NAME_BYTES = 255
 # Pathspec magic and wildcards must never widen a restore beyond the named files.
 _LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}
@@ -1635,7 +1644,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: b
         return JSONResponse(result)
 
 
-# A user's own settings must not stash, sign, squash or move other branches during this rebase.
+# A user's own settings must not stash, sign, squash, move other branches or reuse a
+# recorded resolution (which would hide the conflict list) during this rebase.
 _REBASE_CONFIG = [
     "-c",
     "rebase.autoStash=false",
@@ -1643,6 +1653,8 @@ _REBASE_CONFIG = [
     "commit.gpgsign=false",
     "-c",
     "rebase.updateRefs=false",
+    "-c",
+    "rerere.enabled=false",
 ]
 
 
@@ -1652,6 +1664,40 @@ def _rebase_in_progress(top: Path) -> bool:
         if found.code != 0 or (top / found.stdout.strip()).exists():
             return True
     return False
+
+
+def _names(args: list[str], top: Path, onto: str) -> list[bytes]:
+    # Raw bytes, so a name that isn't UTF-8 still matches the file on disk.
+    done = _run_git(args, top, None, _TIMEOUT_S)
+    if done.returncode != 0:
+        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
+    return [name for name in done.stdout.split(b"\x00") if name]
+
+
+def _ignored_in_the_way(top: Path, head: str, target: str, onto: str) -> list[str]:
+    """Local ignored paths the rebase would replace; git removes them without asking."""
+    added = _names(
+        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top, onto
+    )
+    tracked: set[bytes] | None = None
+    root = os.fsencode(top)
+    found: dict[bytes, None] = {}
+    for path in added:
+        if os.path.lexists(os.path.join(root, path)):
+            found[path] = None
+        parts = path.split(b"/")
+        # A file (or link) where the room adds a folder is replaced too.
+        for depth in range(1, len(parts)):
+            parent = b"/".join(parts[:depth])
+            full = os.path.join(root, parent)
+            if not os.path.lexists(full) or (os.path.isdir(full) and not os.path.islink(full)):
+                continue
+            # Read once and only when needed: a tracked file here is the rebase's own change.
+            if tracked is None:
+                tracked = set(_names(["ls-files", "-z"], top, onto))
+            if parent not in tracked:
+                found[parent] = None
+    return [_shown(name.decode("utf-8", "replace")) for name in found]
 
 
 def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
@@ -1665,13 +1711,7 @@ def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> 
     if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
         raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
     upstream = found.stdout.strip()
-    # Git overwrites ignored files without asking, and the snapshot doesn't hold them.
-    added = _git_sync(
-        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top
-    )
-    if added.code != 0:
-        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
-    local = [path for path in added.stdout.split("\x00") if path and os.path.lexists(top / path)]
+    local = _ignored_in_the_way(top, head, target, onto)
     if local:
         raise RoomGitError(
             f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "

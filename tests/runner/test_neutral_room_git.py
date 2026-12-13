@@ -153,6 +153,21 @@ def test_combine_names_conflicts_and_leaves_nothing_behind(repo):
     assert "neutral-combine-" not in _git(repo, "worktree", "list")
 
 
+def test_combine_names_non_ascii_conflicts_plainly(repo):
+    (repo / "café.py").write_text("start\n")
+    _git(repo, "add", "café.py")
+    _git(repo, "commit", "-qm", "add")
+    one, two = _worktree(repo, "one"), _worktree(repo, "two")
+    (one / "café.py").write_text("one\n")
+    (two / "café.py").write_text("two\n")
+    first = asyncio.run(snapshot(one, "refs/neutral/room/one"))["commit"]
+    second = asyncio.run(snapshot(two, "refs/neutral/room/two"))["commit"]
+
+    result = asyncio.run(combine(repo, [first, second]))
+
+    assert result["conflicts"] == ["café.py"]
+
+
 def test_combine_refuses_a_change_from_another_repository(repo):
     with pytest.raises(RoomGitError, match="push their branch"):
         asyncio.run(combine(repo, ["f" * 40]))
@@ -836,3 +851,44 @@ def test_the_runner_serves_room_folder_for_its_session(tmp_path):
         assert refused.status_code == 409 and refused.json()["error"] == "room_git"
     unknown = client.post("/v1/sessions/s2/neutral/room_folder", json={"slug": "r1"})
     assert unknown.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "where", ["slug_loop", "rooms_loop", "locked_workspace", "locked_rooms", "long_name"]
+)
+def test_the_runner_refuses_a_room_folder_it_cannot_read(tmp_path, where):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    plain = tmp_path / "plain"
+    (plain / "rooms").mkdir(parents=True)
+    locked = tmp_path / "locked"
+    (locked / "inner").mkdir(parents=True)
+    if where == "slug_loop":
+        (plain / "rooms" / "r1").symlink_to("r1")
+    elif where == "rooms_loop":
+        (plain / "rooms").rmdir()
+        (plain / "rooms").symlink_to("rooms")
+    workspace = {
+        "locked_workspace": locked / "inner",
+        "long_name": tmp_path / ("x" * 300),
+    }.get(where, plain)
+    shut = {"locked_workspace": locked, "locked_rooms": plain / "rooms"}.get(where)
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(workspace)
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app, raise_server_exceptions=False)
+    if shut is not None:
+        shut.chmod(0o000)
+    try:
+        refused = client.post("/v1/sessions/s1/neutral/room_folder", json={"slug": "r1"})
+    finally:
+        if shut is not None:
+            shut.chmod(0o755)
+
+    assert refused.status_code == 409 and refused.json()["error"] == "room_git"
