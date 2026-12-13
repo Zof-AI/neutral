@@ -15,6 +15,7 @@ from zof_neutral.server.mcp_registry import McpOAuthHooks, McpRegistry, McpUpstr
 from zof_neutral.server.registry_gateway import connector_tool_policy
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes.connections_base import ConnectionError, create_connection_router
+from zof_neutral.stores.connector_store import MEMBER_CONNECTED, ConnectorNotFoundError
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
 
 
@@ -93,16 +94,27 @@ def create_mcp_registry_router(
             raise HTTPException(400, "This service does not accept a personal token or key")
         if any(c.isspace() for c in body.token):
             raise HTTPException(400, "Tokens and keys must not contain whitespace")
+        user_id = user(request)
+        connectors = registry.catalog.store
+        # A workspace connector remembers who connected, so its scheduled refresh has an account.
+        also = (
+            None
+            if connectors is None or registry.catalog.is_operator(entry.id)
+            else connectors.event_writer(entry.id, MEMBER_CONNECTED, actor=user_id, detail={})
+        )
         try:
             await asyncio.to_thread(
                 registry.store.upsert,
-                user(request),
+                user_id,
                 f"mcp:{entry.id}",
                 secret={"access_token": body.token},
                 metadata={},
+                also=also,
             )
         except SecretTooLargeError as exc:
             raise HTTPException(400, str(exc)) from None
+        except ConnectorNotFoundError:
+            raise HTTPException(404, "MCP service is unavailable for this user") from None
         return {"connected": True}
 
     @router.delete("/mcp-registry/services/{service_id}/connection")

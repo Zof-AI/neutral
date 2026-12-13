@@ -37,6 +37,7 @@ from zof_neutral.server.routes.connectors import (
     caller,
     require_admin,
 )
+from zof_neutral.stores.connector_store import MEMBER_CONNECTED
 from zof_neutral.tools.connectors.oauth_discovery import (
     ClientSlots,
     OAuthClient,
@@ -366,7 +367,13 @@ def create_connector_oauth_router(
                 )
             else:
                 credentials.upsert(
-                    user_id, f"mcp:{connector_id}", secret=tokens, metadata=metadata
+                    user_id,
+                    f"mcp:{connector_id}",
+                    secret=tokens,
+                    metadata=metadata,
+                    also=store.event_writer(
+                        connector_id, MEMBER_CONNECTED, actor=user_id, detail={}
+                    ),
                 )
 
         await asyncio.to_thread(save)

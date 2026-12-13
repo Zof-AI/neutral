@@ -21,7 +21,6 @@ from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, effective
 from zof_neutral.server.mcp_registry import (
     SHARED_ACCOUNT_USER,
     McpRegistry,
-    McpUpstreamError,
     credential_providers,
     url_query_provider,
 )
@@ -35,7 +34,7 @@ from zof_neutral.tools.connectors.policy import (
     resolve_tool_policy,
 )
 from zof_neutral.tools.connectors.probe import ProbeResult, probe
-from zof_neutral.tools.connectors.refresh import UNLISTED_SCHEMA, plan_refresh
+from zof_neutral.tools.connectors.refresh import UNLISTED_SCHEMA, failure_kind, plan_refresh
 from zof_neutral.tools.connectors.types import (
     Connector,
     ConnectorKind,
@@ -708,7 +707,8 @@ def create_connectors_router(
         admin = await admin_of(request)
         connector = await asyncio.to_thread(load, connector_id)
         try:
-            await registry.aservice(connector_id, admin)
+            # The listing view: a signed-in OAuth connector has no tools until this first list.
+            await registry.alisting_service(connector_id, admin)
         except ConnectionError:
             raise ConnectorApiError(
                 409,
@@ -736,23 +736,36 @@ def create_connectors_router(
             else None
         )
 
-        def write() -> dict[str, Any]:
-            now = int(time.time())
-            plan = plan_refresh(
-                connector, store.tools(connector_id), list(listed), template, now=now, actor=admin
-            )
+        now = int(time.time())
+
+        def planner(
+            current: Connector, existing: list[ConnectorTool]
+        ) -> tuple[list[ConnectorTool], list[RuleRow], dict[str, Any]]:
+            plan = plan_refresh(current, existing, list(listed), template, now=now, actor=admin)
             summary = {
                 "listed": len(plan.tools),
                 "new": plan.new,
                 "changed": plan.changed,
                 "removed": plan.removed,
             }
-            store.refresh_tools(
-                connector_id, plan.tools, plan.resets, at=now, actor=admin, summary=summary
-            )
-            return summary
+            return plan.tools, plan.resets, summary
 
-        return await asyncio.to_thread(write)
+        # Same compare-and-set as the scheduled refresh: a racing write is never overwritten.
+        summary = await asyncio.to_thread(
+            store.apply_refresh,
+            connector_id,
+            planner,
+            at=now,
+            actor=admin,
+            seen_refreshed_at=connector.tools_refreshed_at,
+        )
+        if summary is None:
+            raise ConnectorApiError(
+                409,
+                "refresh_conflict",
+                "The tools were just refreshed or the connector changed. Reload and try again.",
+            )
+        return summary
 
     @router.put("/connectors/{connector_id}/shared-account")
     @_handled
@@ -851,25 +864,25 @@ def create_connectors_router(
 
 
 def _refresh_failure(exc: Exception) -> ConnectorApiError:
-    if isinstance(exc, McpUpstreamError):
-        if exc.kind == "egress":
-            return ConnectorApiError(
-                400, "egress_refused", "Destination is outside this server's allowed network."
-            )
-        if exc.kind == "timeout":
-            return ConnectorApiError(
-                503,
-                "upstream_timeout",
-                "The server did not answer in time. Try again shortly.",
-                retry_after=RETRY_AFTER_S,
-            )
-        if exc.status_code in (401, 403):
-            return ConnectorApiError(
-                400,
-                "upstream_auth_failed",
-                "The server refused your account. Reconnect it and try again.",
-            )
-    elif isinstance(exc, ConnectionError):
+    kind = failure_kind(exc)
+    if kind == "egress_refused":
+        return ConnectorApiError(
+            400, "egress_refused", "Destination is outside this server's allowed network."
+        )
+    if kind == "upstream_timeout":
+        return ConnectorApiError(
+            503,
+            "upstream_timeout",
+            "The server did not answer in time. Try again shortly.",
+            retry_after=RETRY_AFTER_S,
+        )
+    if kind == "upstream_auth_failed":
+        return ConnectorApiError(
+            400,
+            "upstream_auth_failed",
+            "The server refused your account. Reconnect it and try again.",
+        )
+    if kind == "not_connected":
         return ConnectorApiError(
             400,
             "not_connected",

@@ -810,3 +810,107 @@ async def test_key_save_failure_after_create_says_the_connector_exists(
     body = assert_refusal(response, 503, "connector_key_not_saved")
     assert "was added" in body["message"]
     assert KEY not in response.text
+
+
+async def test_signed_in_oauth_connector_without_tools_can_be_refreshed(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber, monkeypatch
+) -> None:
+    prober.result = ProbeResult(
+        transport="streamable_http",
+        sign_in=SignIn.OAUTH,
+        oauth_metadata_url="https://auth.example.com/.well-known/oauth-protected-resource",
+        tools=None,
+        refusal=None,
+        reason=None,
+    )
+    assert (await create_custom(client)).status_code == 201
+    listed_as: list[str] = []
+
+    async def relist(service_id, user_id, app_state, *, tool=None, arguments=None, **kw):
+        assert kw == {"all_tools": True}
+        listed_as.append(user_id)
+        return [_tool("search", read_only=True), _tool("drop", read_only=False)]
+
+    monkeypatch.setattr(registry, "execute", relist)
+    response = await client.post("/v1/connectors/notes/refresh", headers=as_user(ADMIN))
+    assert response.status_code == 200, response.text
+    assert response.json()["new"] == ["drop", "search"]
+    assert listed_as == [ADMIN]
+    tools = await tools_of(client, "notes", ADMIN)
+    assert {n: (t["workspace_rule"], t["needs_review"]) for n, t in tools.items()} == {
+        "search": ("ask", True),
+        "drop": ("block", True),
+    }
+    assert registry.service("notes", MEMBER).tools == ["drop", "search"]
+
+
+async def test_listing_view_of_a_toolless_connector_uses_the_egress_guard(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    prober.result = ProbeResult(
+        transport="streamable_http",
+        sign_in=SignIn.OAUTH,
+        oauth_metadata_url="https://auth.example.com/.well-known/oauth-protected-resource",
+        tools=None,
+        refusal=None,
+        reason=None,
+    )
+    assert (await create_custom(client)).status_code == 201
+    with pytest.raises(ConnectionError):
+        registry.service("notes", MEMBER)
+    view = registry.listing_service("notes", MEMBER)
+    assert view.tools == []
+    assert registry._transport(view) is not None
+
+
+async def test_member_key_records_the_member_for_refresh(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    assert (await create_custom(client, key=KEY)).status_code == 201
+    connected = await client.put(
+        "/v1/mcp-registry/services/notes/connection",
+        json={"token": "member-key"},
+        headers=as_user(MEMBER),
+    )
+    assert connected.status_code == 200, connected.text
+    store = registry.catalog.store
+    assert store is not None
+    assert store.connected_members("notes") == [MEMBER]
+    events = await client.get("/v1/connectors/notes/events", headers=as_user(ADMIN))
+    assert "member-key" not in events.text
+
+
+def test_operator_services_still_need_a_tool() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="at least one tool"):
+        McpService(id="ops", title="Ops", url="https://ops.example.com/mcp", tools=[])
+
+
+async def test_manual_refresh_racing_another_refresh_does_not_write_twice(
+    client: httpx.AsyncClient, registry: McpRegistry, monkeypatch
+) -> None:
+    assert (await create_custom(client)).status_code == 201
+    store = registry.catalog.store
+    assert store is not None
+
+    async def relist(service_id, user_id, app_state, *, tool=None, arguments=None, **kw):
+        # Another replica's refresh lands while this request is listing.
+        seen = store.get("notes")
+        assert seen is not None
+        store.apply_refresh(
+            "notes",
+            lambda current, existing: (existing, [], {"listed": len(existing)}),
+            at=int(time.time()) + 5,
+            actor="system",
+            seen_refreshed_at=seen.tools_refreshed_at,
+        )
+        return [_tool("archive", read_only=True)]
+
+    monkeypatch.setattr(registry, "execute", relist)
+    response = await client.post("/v1/connectors/notes/refresh", headers=as_user(ADMIN))
+    assert_refusal(response, 409, "refresh_conflict")
+    assert "archive" not in await tools_of(client, "notes", ADMIN)
+    kinds = [e["kind"] for e in store.events("notes", 50)]
+    assert kinds.count("connector.tools_refreshed") == 1

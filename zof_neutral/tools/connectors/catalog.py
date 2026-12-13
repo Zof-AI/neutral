@@ -75,13 +75,14 @@ class ConnectorCatalog:
                 merged[service.id] = service
         return merged
 
-    def service(self, service_id: str) -> McpService | None:
+    def service(self, service_id: str, *, listing: bool = False) -> McpService | None:
+        """A callable service; *listing* also serves a connector whose tools are not listed yet."""
         if service_id in self.operator:
             return self.operator[service_id]
         if self._store is None:
             return None
         for connector, tools in self._store.enabled_mcp(service_id):
-            return self._as_service(connector, tools)
+            return self._as_service(connector, tools, listing=listing)
         return None
 
     def check_new_id(self, connector_id: str) -> None:
@@ -111,7 +112,9 @@ class ConnectorCatalog:
             connector, tools, rules, actor=actor, purge_credentials=purge_credentials
         )
 
-    def _as_service(self, connector: Connector, tools: list[str]) -> McpService | None:
+    def _as_service(
+        self, connector: Connector, tools: list[str], *, listing: bool = False
+    ) -> McpService | None:
         if connector.id in self.operator or connector.id == FACTORY_MCP_SERVICE:
             _logger.warning("Connector %s is hidden by an operator service id", connector.id)
             return None
@@ -120,7 +123,7 @@ class ConnectorCatalog:
             _logger.warning("Connector %s is hidden: stored rows cannot be operator", connector.id)
             return None
         auth = self._auth(connector)
-        if auth is None or not tools:
+        if auth is None or (not tools and not listing):
             return None
         try:
             return McpService.model_validate(
