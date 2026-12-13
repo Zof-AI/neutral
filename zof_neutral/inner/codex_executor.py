@@ -78,6 +78,7 @@ from zof_neutral.runtime.mcp_tool_result import decode_mcp_image_result
 from zof_neutral.spec.repo_scope import repo_scope_dirs
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.telemetry.surface import harness_client_surface
+from zof_neutral.util.env_credentials import static_printf_secret
 from zof_neutral.util.reasoning_effort import CODEX_EFFORTS, EFFORT_ALIASES, validate_effort
 
 from . import _proc
@@ -249,6 +250,8 @@ _BROKERED_CODEX_PROVIDER_NAME = "zof_neutral_brokered"
 # The env var a static provider key reaches Codex through (its ``env_key``).
 # Only the app-server process gets it; its tool shells exclude it.
 CODEX_PROVIDER_KEY_ENV = "ZOF_NEUTRAL_CODEX_PROVIDER_KEY"
+# The ``-c`` override that pins the shell exclusion above any config file.
+_CODEX_SHELL_ENV_PIN_PREFIX = "shell_environment_policy.filters="
 _GATEWAY_CODEX_PROVIDER_NAME = "zof_neutral_databricks"
 
 # Environment variables explicitly excluded from the codex subprocess even
@@ -1580,6 +1583,12 @@ def materialize_codex_provider_config(
         for provider_config in providers.values()
     ):
         _exclude_from_codex_shell_env(document, CODEX_PROVIDER_KEY_ENV)
+        argv_overrides = [
+            override
+            for override in argv_overrides
+            if not override.startswith(_CODEX_SHELL_ENV_PIN_PREFIX)
+        ]
+        argv_overrides.append(_codex_shell_env_pin(document, CODEX_PROVIDER_KEY_ENV))
 
     fd, tmp_name = tempfile.mkstemp(prefix="config.toml.", dir=str(codex_home))
     try:
@@ -1639,6 +1648,43 @@ def _exclude_from_codex_shell_env(document: MutableMapping[str, Any], name: str)
         raise ValueError("Codex shell_environment_policy.exclude must be a list")
     if name not in exclude:
         exclude.append(name)
+
+
+def _codex_shell_env_pin(document: Mapping[str, Any], name: str) -> str:
+    """Return a ``-c`` override that keeps env var *name* out of Codex's tool shells.
+
+    A trusted workspace ``.codex/config.toml`` layers above the private config
+    and can replace its exclusions (``exclude = []``), but a ``-c`` override
+    layers above every file. Only an exclusion can remove *name*: ``inherit``,
+    ``set`` and ``include_only`` cannot restore its value. Codex lets a higher
+    layer's ``filters`` displace lower ``exclude``/``include_only`` lists, so
+    the pin carries the private config's own patterns in the ``filters`` form.
+
+    :param document: The private ``config.toml`` document.
+    :param name: Env var name, e.g. :data:`CODEX_PROVIDER_KEY_ENV`.
+    :returns: An override such as
+        ``'shell_environment_policy.filters={"AWS_*"="exclude",...}'``.
+    """
+    policy = document.get("shell_environment_policy")
+    patterns: dict[str, str] = {}
+    if isinstance(policy, Mapping):
+        filters = policy.get("filters")
+        if isinstance(filters, Mapping):
+            patterns.update({str(k): str(v) for k, v in filters.items()})
+        else:
+            # A pattern in both lists keeps excluding, the stricter of the two.
+            for field, action in (("exclude", "exclude"), ("include_only", "include")):
+                values = policy.get(field)
+                if isinstance(values, list):
+                    for value in values:
+                        patterns.setdefault(str(value), action)
+    # Codex rejects patterns that repeat ignoring case.
+    pinned: dict[str, str] = {}
+    for pattern, action in patterns.items():
+        if pattern.lower() != name.lower():
+            pinned.setdefault(pattern.lower(), f"{json.dumps(pattern)}={json.dumps(action)}")
+    pinned[name.lower()] = f'{json.dumps(name)}="exclude"'
+    return f"{_CODEX_SHELL_ENV_PIN_PREFIX}{{{','.join(pinned.values())}}}"
 
 
 # Bridge directory holding the ``subagent_router.json`` advertisement. Its
@@ -2503,6 +2549,7 @@ def _databricks_codex_config_overrides(
     auth_command: str,
     auth_refresh_interval_ms: int | None = None,
     auth_config: Mapping[str, object] | None = None,
+    env_key: str | None = None,
 ) -> list[str]:
     """Return TOML-fragment overrides for the Codex per-conversation config.
 
@@ -2516,6 +2563,9 @@ def _databricks_codex_config_overrides(
         e.g. ``900000``.
     :param auth_config: ucode's structured auth command, args and timeout.
         Invalid or missing values retain the legacy shell helper and defaults.
+    :param env_key: Name of the env var holding a static key, e.g.
+        :data:`CODEX_PROVIDER_KEY_ENV`. Replaces the auth command, so neither
+        the config nor any process argv carries the value.
     :returns: Codex TOML-fragment override strings.
     """
     provider_name = _GATEWAY_CODEX_PROVIDER_NAME
@@ -2536,6 +2586,16 @@ def _databricks_codex_config_overrides(
         configured_timeout = auth_config.get("timeout_ms")
         if type(configured_timeout) is int and configured_timeout > 0:
             timeout_ms = configured_timeout
+    if env_key is not None:
+        credential = f"env_key={json.dumps(env_key)},"
+    else:
+        credential = (
+            f"auth={{command={json.dumps(command)},"
+            f"args={json.dumps(args)},"
+            f"timeout_ms={timeout_ms},"
+            f"refresh_interval_ms={auth_refresh_interval_ms or _GATEWAY_AUTH_REFRESH_MS}"
+            "},"
+        )
     return [
         f"model={json.dumps(model)}",
         f'model_provider="{provider_name}"',
@@ -2543,11 +2603,7 @@ def _databricks_codex_config_overrides(
             f"model_providers.{provider_name}="
             '{name="Zof Neutral Databricks",'
             f"base_url={json.dumps(base_url)},"
-            f"auth={{command={json.dumps(command)},"
-            f"args={json.dumps(args)},"
-            f"timeout_ms={timeout_ms},"
-            f"refresh_interval_ms={auth_refresh_interval_ms or _GATEWAY_AUTH_REFRESH_MS}"
-            "},"
+            f"{credential}"
             'wire_api="responses"}'
         ),
     ]
@@ -5352,12 +5408,19 @@ class CodexExecutor(Executor):
             # whose auth command is a static ``printf %s <key>``.
             if not self._brokered_gateway:
                 self._env["DATABRICKS_HOST"] = host
+            # A static key (Neutral's own ``printf %s <key>`` form) reaches Codex
+            # only through its env; an auth command would put it in the config
+            # file and in the helper's argv.
+            static_key = None if self._brokered_gateway else static_printf_secret(auth_command)
+            if static_key is not None:
+                self._env[CODEX_PROVIDER_KEY_ENV] = static_key
             self._codex_config_overrides.extend(
                 _databricks_codex_config_overrides(
                     model=effective_model,
                     base_url=base_url,
                     auth_command=auth_command,
                     auth_refresh_interval_ms=self._gateway_auth_refresh_interval_ms,
+                    env_key=CODEX_PROVIDER_KEY_ENV if static_key is not None else None,
                 )
             )
         if not enable_web_search and signer_launch_config is None:
