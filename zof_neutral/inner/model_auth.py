@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from . import _proc
 from ._subprocess_lifecycle import close_subprocess_transport, terminate_subprocess
+from .credential_lifecycle import CredentialUnavailableError
 from .egress.rules import is_dns_safe_host
 
 if TYPE_CHECKING:
@@ -28,7 +29,7 @@ _TOKEN_TIMEOUT_SECONDS = 15.0
 _PROFILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
-class ProviderAuthRequired(RuntimeError):
+class ProviderAuthRequired(CredentialUnavailableError):
     """A trusted provider credential is missing, expired, or malformed."""
 
     code = PROVIDER_AUTH_REQUIRED
