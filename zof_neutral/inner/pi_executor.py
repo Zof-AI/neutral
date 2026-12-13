@@ -2697,7 +2697,7 @@ class PiExecutor(Executor):
 
         :param name: Native tool name, e.g. ``"read"`` or ``"bash"``.
         :param args: The tool's argument dict.
-        :returns: ``{"block": bool, "reason": str}`` — block on DENY.
+        :returns: ``{"block": bool, "reason": str}`` — block unless ALLOW or UNSPECIFIED.
             Allow when no evaluator is wired (single-process / test paths).
             Only ALLOW and UNSPECIFIED let the tool run.
         """
