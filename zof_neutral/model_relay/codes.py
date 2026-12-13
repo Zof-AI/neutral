@@ -155,3 +155,9 @@ class Refuse:
 
     code: RefusalCode
     retry_after_s: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.code in RETRY_AFTER_CODES and (
+            self.retry_after_s is None or self.retry_after_s <= 0
+        ):
+            raise ValueError(f"{self.code.value} needs retry_after_s > 0")

@@ -721,6 +721,11 @@ def register_agent_routes(
 
         if method == "tools/call":
             from zof_neutral.server.mcp_identity import mcp_policy_actor
+            from zof_neutral.server.room_direct_writes import (
+                ROOM_FILES_CLOSED,
+                has_bound_runner_authority,
+                room_closed_to_direct_writes,
+            )
             from zof_neutral.tools.builtins.journal import JOURNAL_TOOLS
             from zof_neutral.tools.builtins.spaces import SPACE_TOOL_NAMES
 
@@ -741,6 +746,13 @@ def register_agent_routes(
                     )
 
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            # A tool runs in the room's folder, which only Land changes once agents join.
+            if (
+                conv is not None
+                and room_closed_to_direct_writes(request.app.state, conv.labels)
+                and not has_bound_runner_authority(request.headers, conv)
+            ):
+                raise ZofNeutralError(ROOM_FILES_CLOSED, code=ErrorCode.CONFLICT)
             actor = mcp_policy_actor(request, conv, user_id) if conv else _build_actor(user_id)
             if tool_name == "ask_zof":
                 from pydantic import ValidationError

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 
 import pytest
 
@@ -20,6 +21,9 @@ _FAKE_KEY = "sk-test-0123456789abcdefABCDEF"
         ("api-key: 0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
         ("Api-Key=0123456789abcdef", "0123456789abcdef"),
         (f"key {_FAKE_KEY}", _FAKE_KEY),
+        ("headers [('api-key', 'opaque0123456789')]", "opaque0123456789"),
+        ('{"api-key": "opaque0123456789"}', "opaque0123456789"),
+        (str([("Authorization", "Bearer opaque-credential-value")]), "opaque-credential-value"),
     ],
 )
 def test_redact_removes_secret_shapes(text: str, secret: str) -> None:
@@ -64,3 +68,24 @@ def test_filter_survives_bad_format_args() -> None:
     record = _record(f"broken %d {_FAKE_RELAY_TOKEN}", ("not-a-number",))
     assert RedactingFilter().filter(record) is True
     assert _FAKE_RELAY_TOKEN not in record.getMessage()
+
+
+def test_filter_redacts_exception_text_and_stack_info() -> None:
+    try:
+        raise RuntimeError(f"upstream refused {_FAKE_RELAY_TOKEN}")
+    except RuntimeError:
+        record = logging.LogRecord(
+            "relay",
+            logging.ERROR,
+            __file__,
+            1,
+            "failed",
+            None,
+            sys.exc_info(),
+            sinfo=f"Stack: api-key: {_FAKE_KEY}",
+        )
+    RedactingFilter().filter(record)
+    rendered = logging.Formatter().format(record)
+    assert _FAKE_RELAY_TOKEN not in rendered
+    assert _FAKE_KEY not in rendered
+    assert "RuntimeError" in rendered
