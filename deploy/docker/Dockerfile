@@ -223,11 +223,12 @@ ENV PYTHONUNBUFFERED=1 \
     IS_SANDBOX=1
 
 # bzip2 ships on every host so the goose EXTRA_HARNESS_CLIS row works without
-# another package-list edit (goose's release archive is .tar.bz2).
+# another package-list edit (goose's release archive is .tar.bz2). Workspace
+# content search runs ripgrep on the host.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       git tmux procps lsof bubblewrap curl ca-certificates unzip bzip2 \
-      iproute2 nftables \
+      iproute2 nftables ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
 # OpenShell-required non-root user (see the header note). UID/GID in the high
@@ -269,6 +270,22 @@ RUN npm install -g --no-audit --no-fund \
       @openai/codex \
       @earendil-works/pi-coding-agent \
  && npm cache clean --force
+
+# Codex puts `apply_patch` on PATH through a per-launch alias dir, but its shell
+# tool runs `bash -lc`, whose /etc/profile resets PATH and drops that dir. The
+# native binary dispatches on its name, so system-wide links keep the helper.
+# Applying a real patch fails the build if Codex's package layout changes.
+RUN set -eu; \
+    codex_bin="$(find /usr/local/lib/node_modules/@openai/codex -path '*/vendor/*/bin/codex' -type f | head -n1)"; \
+    test -x "$codex_bin"; \
+    ln -s "$codex_bin" /usr/local/bin/apply_patch; \
+    ln -s "$codex_bin" /usr/local/bin/applypatch; \
+    check="$(mktemp -d)"; \
+    cd "$check"; \
+    printf '*** Begin Patch\n*** Add File: apply-patch-check.txt\n+ok\n*** End Patch\n' | apply_patch >/dev/null; \
+    grep -qx ok apply-patch-check.txt; \
+    cd /; \
+    rm -rf "$check"
 
 # Kiro CLI is not published as an npm package, and its installer has NO version
 # flag — `curl …/install | bash` always fetches `latest`, so the image was
