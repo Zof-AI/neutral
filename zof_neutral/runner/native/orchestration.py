@@ -1935,6 +1935,42 @@ def _sanitize_opencode_tui_args(args: Sequence[str]) -> list[str]:
     return kept
 
 
+def _sync_opencode_repo_text_config(
+    *,
+    skips_repo_config: bool,
+    workspace: Path,
+    config: Mapping[str, object],
+    xdg_config_home: Path,
+    client_surface: str | None,
+) -> None:
+    """
+    Load the repo's text-only OpenCode config when the server skips the repo's own.
+
+    A server holding a provider key ignores repo config so repo plugins, formatters and
+    MCP servers never run beside it; instructions, skills, agents and commands are text.
+    """
+    from zof_neutral.harnesses.opencode_native.provider import write_opencode_provider_config
+    from zof_neutral.harnesses.opencode_native.repo_config import (
+        merge_repo_text_config,
+        mirror_repo_text_config,
+    )
+
+    if not skips_repo_config:
+        return
+    try:
+        fragment = mirror_repo_text_config(Path(workspace), home=Path(os.path.expanduser("~")))
+    except (OSError, ValueError, NotImplementedError):
+        # Only text is lost; the session still starts without the repo's code.
+        _logger.warning("opencode: could not load the repo's text config", exc_info=True)
+        return
+    if fragment:
+        write_opencode_provider_config(
+            xdg_config_home,
+            merge_repo_text_config(config, fragment),
+            client_surface=client_surface,
+        )
+
+
 async def _auto_create_opencode_terminal(
     session_id: str,
     resource_registry: SessionResourceRegistry,
@@ -2116,7 +2152,9 @@ async def _auto_create_opencode_terminal(
         from zof_neutral.harnesses.claude_native.bridge import _TOOL_RELAY_FILE
 
         policy_env["ZOF_NEUTRAL_RELAY_FILE"] = str(bridge_dir / _TOOL_RELAY_FILE)
-        # Fallback routing headers for calls made before the relay starts.
+    if server_client is not None and runner_server_url and ensure_comment_relay is None:
+        # Without a relay the plugin needs the runner's own bearer, which every plugin in
+        # the serve process (a repo's included) could read; with one, it never gets it.
         from zof_neutral.runner._entry import _make_auth_token_factory
 
         _policy_factory = await asyncio.to_thread(_make_auth_token_factory)
@@ -2192,6 +2230,14 @@ async def _auto_create_opencode_terminal(
         secret_env_names=opencode_config_env_references(config),
         # start() refuses the session unless the guard plugin proves it loaded.
         env_guard=True,
+    )
+    await asyncio.to_thread(
+        _sync_opencode_repo_text_config,
+        skips_repo_config=server.skips_repo_config,
+        workspace=launch_config.workspace,
+        config=config,
+        xdg_config_home=xdg_config_home,
+        client_surface=resource_registry.client_surface(session_id),
     )
     await server.start()
     _AUTO_OPENCODE_SERVERS[session_id] = server

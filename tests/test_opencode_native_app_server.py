@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.harnesses.opencode_native import app_server as appsrv
 from zof_neutral.harnesses.opencode_native.app_server import (
     OpenCodeCliNotFoundError,
@@ -26,7 +28,6 @@ from zof_neutral.harnesses.opencode_native.app_server import (
     opencode_terminal_env,
     parse_opencode_version,
 )
-from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.harnesses.opencode_native.bridge import (
     OPENCODE_ENV_GUARD_NONCE_ENV_VAR,
     OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR,
@@ -359,6 +360,94 @@ def test_filtered_server_env_serves_provider_keys_from_env_and_keeps_shell_confi
         "GW_TOKEN",
     } <= denied
     assert not {"DATABRICKS_HOST", "PATH", "HOME"} & denied
+
+
+_PROJECT_CONFIG_FLAGS = ("OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_CONFIG_PROJECT_DISABLE")
+
+
+def test_filtered_server_env_ignores_repo_config_when_it_holds_a_provider_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Repo plugins and formatters run beside the key, so a keyed serve skips project config."""
+    # A parent value must not re-enable it: OpenCode reads this name first.
+    monkeypatch.setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "0")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": "bound-key"},
+        env_guard=True,
+    )
+
+    assert {name: env.get(name) for name in _PROJECT_CONFIG_FLAGS} == dict.fromkeys(
+        _PROJECT_CONFIG_FLAGS, "1"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "secret_env_names"),
+    [
+        ("GROQ_API_KEY", ()),
+        ("DATABRICKS_TOKEN", ()),
+        ("GW_TOKEN", ("GW_TOKEN",)),
+        # OpenCode's own Zen key, which arrives through the OPENCODE_ passthrough prefix.
+        ("OPENCODE_API_KEY", ()),
+    ],
+)
+def test_filtered_server_env_ignores_repo_config_for_any_provider_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, secret_env_names: tuple[str, ...]
+) -> None:
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+    monkeypatch.setenv(name, "a-provider-secret")
+    monkeypatch.setenv("ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH", name)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        secret_env_names=secret_env_names,
+        env_guard=True,
+    )
+
+    assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
+    assert name in env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(",")
+
+
+def test_filtered_server_env_keeps_repo_config_without_a_provider_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Without a key in the serve env, the repo's own OpenCode config still loads."""
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+    for name in list(os.environ):
+        if name.endswith(("_API_KEY", "_TOKEN")):
+            monkeypatch.delenv(name, raising=False)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": ""},
+        env_guard=True,
+    )
+
+    assert not set(_PROJECT_CONFIG_FLAGS) & set(env)
+
+
+def test_filtered_server_env_ignores_repo_config_beside_the_policy_bearer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The runner's own bearer is a credential too, so repo plugins must not load beside it."""
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_POLICY_HEADERS": '{"Authorization": "Bearer x"}'},
+        env_guard=True,
+    )
+
+    assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
 
 
 def test_filtered_server_env_extra_env_may_set_opencode_config(tmp_path: Path) -> None:
