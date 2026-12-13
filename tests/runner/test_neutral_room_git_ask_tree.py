@@ -249,3 +249,27 @@ def test_ask_root_refuses_a_linked_root(repo, tmp_path, monkeypatch):
     with pytest.raises(RoomGitError):
         asyncio.run(ask_tree(repo, commit))
     assert not any(elsewhere.iterdir())
+
+
+def test_ask_routes_refuse_a_deeply_nested_body(repo):
+    client = _client(str(repo))
+    nested = b"[" * 100_000 + b"]" * 100_000
+
+    for step in ("ask_tree", "drop_tree"):
+        response = client.post(
+            f"/v1/sessions/s1/neutral/{step}",
+            content=nested,
+            headers={"content-type": "application/json"},
+        )
+        assert response.status_code == 409
+        assert response.json()["error"] == "room_git"
+
+
+def test_drop_tree_refuses_a_root_it_does_not_own(repo, asks, monkeypatch):
+    path = Path(asyncio.run(ask_tree(repo, _snapshot(repo)))["path"])
+    real_getuid = os.getuid
+    monkeypatch.setattr(os, "getuid", lambda: real_getuid() + 1)
+
+    with pytest.raises(RoomGitError):
+        asyncio.run(drop_tree(str(path)))
+    assert path.is_dir()

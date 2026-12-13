@@ -827,6 +827,15 @@ async def restore(workspace: Path, paths: object) -> dict[str, list[str]]:
     return await asyncio.to_thread(_restore_sync, workspace, chosen)
 
 
+async def _json_body(request: Request) -> dict[str, Any]:
+    try:
+        data = await request.json()
+    except (ValueError, RecursionError):
+        # A body nested too deep to parse is bad input like any other.
+        data = None
+    return data if isinstance(data, dict) else {}
+
+
 def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
     """Serve the room Git steps for a session's own workspace on this runner.
 
@@ -842,13 +851,7 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             Path(value), "The agent's workspace is not available on its host.", home=True
         )
 
-    async def body(request: Request) -> dict[str, Any]:
-        try:
-            data = await request.json()
-        except (ValueError, RecursionError):
-            # A body nested too deep to parse is bad input like any other.
-            data = None
-        return data if isinstance(data, dict) else {}
+    body = _json_body
 
     def failed(exc: RoomGitError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "room_git", "detail": str(exc)})
@@ -1014,6 +1017,11 @@ def _ask_root() -> Path:
 def _ensure_ask_root() -> Path:
     root = _ask_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _check_ask_root(root)
+    return root
+
+
+def _check_ask_root(root: Path) -> None:
     # lstat: a link here could point the copies, and later their removal, anywhere.
     info = root.lstat()
     import stat
@@ -1021,7 +1029,6 @@ def _ensure_ask_root() -> Path:
     owner = getattr(os, "getuid", None)
     if not stat.S_ISDIR(info.st_mode) or (owner is not None and info.st_uid != owner()):
         raise RoomGitError("Zof's folder for question copies isn't safe to use.")
-    return root
 
 
 def _check_ask_commit(commit: str) -> None:
@@ -1096,6 +1103,8 @@ def _drop_tree_sync(path: str) -> dict[str, bool]:
         raise RoomGitError(_NOT_ASK_TREE)
     if not os.path.lexists(scratch):
         return {"dropped": False}
+    # Another user could have made the shared temp folder first; only ours is trusted.
+    _check_ask_root(root)
     marker = scratch / _ASK_MARKER
     if scratch.is_symlink() or not scratch.is_dir() or marker.is_symlink() or not marker.is_file():
         raise RoomGitError(_NOT_ASK_TREE)
@@ -1125,12 +1134,7 @@ async def drop_tree(path: str) -> dict[str, bool]:
 
 
 def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
-    async def body(request: Request) -> dict[str, Any]:
-        try:
-            data = await request.json()
-        except ValueError:
-            data = None
-        return data if isinstance(data, dict) else {}
+    body = _json_body
 
     def failed(detail: str) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "room_git", "detail": detail})
