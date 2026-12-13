@@ -71,6 +71,26 @@ def test_validate_deduplicates_and_checks_each_service() -> None:
         )
 
 
+def test_validate_refuses_a_service_that_disappears_between_checks() -> None:
+    from zof_neutral.server.routes.connections_base import ConnectionError
+
+    request = _request({"tracker"})
+    registry = request.app.state.mcp_registry
+    calls = iter([object()])
+
+    def vanishing(service_id: str, user_id: str) -> object:
+        try:
+            return next(calls)
+        except StopIteration:
+            raise ConnectionError("MCP service is unavailable for this user") from None
+
+    registry.service = vanishing
+    registry.services = {}
+    with pytest.raises(ZofNeutralError) as caught:
+        RegistryMcpSelection().validate(request, ["tracker"], spec=None, user_id="alice")
+    assert caught.value.code == ErrorCode.FORBIDDEN
+
+
 def test_validate_rejects_a_name_the_agent_uses_for_a_custom_server() -> None:
     spec = AgentSpec(
         spec_version=1,

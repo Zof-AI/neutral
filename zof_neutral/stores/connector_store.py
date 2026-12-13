@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import logging
 from typing import Any, Literal, cast
 
 from sqlalchemy import func, select
@@ -45,6 +46,8 @@ from zof_neutral.tools.connectors.types import (
     SignIn,
     ToolRisk,
 )
+
+_logger = logging.getLogger(__name__)
 
 # Another writer took the same row id; the loser retries with a fresh one.
 _ID_RETRIES = 3
@@ -195,6 +198,42 @@ class ConnectorStore:
         )
         with self._session("list_connectors") as session:
             return [_to_connector(row) for row in session.execute(stmt).scalars()]
+
+    def enabled_mcp(
+        self, connector_id: str | None = None
+    ) -> builtins.list[tuple[Connector, builtins.list[str]]]:
+        """Enabled MCP connectors with their current tool names, in two queries.
+
+        A row with a stored code this build does not know is skipped, so one bad row
+        hides only its own connector rather than the whole workspace catalog.
+        """
+        workspace = current_workspace_id()
+        rows_stmt = select(SqlConnector).where(
+            SqlConnector.workspace_id == workspace, SqlConnector.disabled.is_(False)
+        )
+        tools_stmt = select(SqlConnectorTool.connector_id, SqlConnectorTool.name).where(
+            SqlConnectorTool.workspace_id == workspace, SqlConnectorTool.removed.is_(False)
+        )
+        if connector_id is not None:
+            rows_stmt = rows_stmt.where(SqlConnector.id == connector_id)
+            tools_stmt = tools_stmt.where(SqlConnectorTool.connector_id == connector_id)
+        with self._session("list_enabled_mcp_connectors") as session:
+            rows = list(session.execute(rows_stmt.order_by(SqlConnector.id)).scalars())
+            if not rows:
+                return []
+            names: dict[str, builtins.list[str]] = {}
+            for owner, name in session.execute(tools_stmt.order_by(SqlConnectorTool.name)):
+                names.setdefault(owner, []).append(name)
+            found = []
+            for row in rows:
+                try:
+                    connector = _to_connector(row)
+                except ValueError as exc:
+                    _logger.warning("Skipping connector %s: %s", row.id, exc)
+                    continue
+                if connector.kind is ConnectorKind.MCP:
+                    found.append((connector, names.get(row.id, [])))
+            return found
 
     def tools(self, connector_id: str) -> builtins.list[ConnectorTool]:
         stmt = (

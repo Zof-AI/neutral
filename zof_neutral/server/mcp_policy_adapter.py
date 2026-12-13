@@ -142,7 +142,7 @@ class McpPolicyAdapter:
             raise HTTPException(404, "MCP gateway is not configured")
         try:
             user = registry_user(_build_actor(caller))
-            service = registry.service(service_id, user)
+            service = await registry.aservice(service_id, user)
         except ConnectionError as exc:
             raise HTTPException(403, str(exc)) from None
         return McpPolicyContext(

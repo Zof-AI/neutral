@@ -3095,6 +3095,10 @@ def create_app(
     app.state.mcp_gateway_backend = mcp_gateway_backend
     app.state.mcp_registry = mcp_registry
     app.state.mcp_registry_auth = auth_provider
+    from zof_neutral.tools.connectors.templates import load_templates
+
+    # An invalid packaged entry file fails startup instead of shipping a broken catalog.
+    app.state.connector_templates = load_templates()
     app.state.runner_tunnel_tokens = runner_tunnel_tokens
 
     def _admit_host_launch(
