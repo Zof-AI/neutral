@@ -13,6 +13,9 @@ from zof_neutral.runner.neutral_room_git import (
     rebase_onto,
     register_neutral_room_routes,
 )
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
 
 _REF = "refs/neutral/room-a/agent-1"
 
@@ -133,7 +136,7 @@ def test_the_runner_serves_rebase_for_its_session(room):
     async def workspace_for(session_id):
         return str(agent) if session_id == "s1" else None
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app)
     url = "/v1/sessions/s1/neutral/rebase_onto"
 

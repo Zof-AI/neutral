@@ -22,6 +22,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
+
 _SHA = re.compile(r"[0-9a-f]{40}")
 _REF = re.compile(r"refs/neutral/[A-Za-z0-9._/-]{1,160}")
 _BRANCH = re.compile(r"neutral/[A-Za-z0-9._/-]{1,160}")
@@ -50,6 +52,22 @@ _SAFE_CONFIG = (
     "-c",
     "core.editor=true",
 )
+
+# Steps behind ``room_collaboration``; rooms already rely on every other step.
+COLLABORATION_STEPS = frozenset(
+    {
+        "land",
+        "checkpoint",
+        "push_branch",
+        "fetch_branch",
+        "branch_from",
+        "rebase_onto",
+        "restore",
+        "ask_tree",
+        "drop_tree",
+    }
+)
+COLLABORATION_OFF = "Room collaboration is turned off on this server."
 
 
 class RoomGitError(Exception):
@@ -946,12 +964,22 @@ async def _json_body(request: Request) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
+def _collaboration_off() -> JSONResponse:
+    return JSONResponse(
+        status_code=409, content={"error": "room_git", "detail": COLLABORATION_OFF}
+    )
+
+
+def register_neutral_room_routes(
+    app: FastAPI, workspace_for: Any, *, features: FeatureFlags | None = None
+) -> None:
     """Serve the room Git steps for a session's own workspace on this runner.
 
     :param workspace_for: ``async (session_id) -> str | None``, the session's workspace.
     """
-    _register_ask_tree_routes(app, workspace_for)
+    # The routes stay registered while off: a 404 would read as an older runner.
+    collaboration = (features or resolve_feature_flags()).enabled(Feature.ROOM_COLLABORATION)
+    _register_ask_tree_routes(app, workspace_for, collaboration)
 
     async def workspace(session_id: str) -> Path:
         value = await workspace_for(session_id)
@@ -1026,6 +1054,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/checkpoint")
     async def neutral_checkpoint(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         message = data.get("message", "handoff checkpoint")
         try:
@@ -1038,6 +1068,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/push_branch")
     async def neutral_push_branch(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         try:
             result = await push_branch(await workspace(session_id), str(data.get("branch", "")))
@@ -1047,6 +1079,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/fetch_branch")
     async def neutral_fetch_branch(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         try:
             result = await fetch_branch(await workspace(session_id), str(data.get("branch", "")))
@@ -1056,6 +1090,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/branch_from")
     async def neutral_branch_from(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         commit, branch = data.get("commit"), data.get("branch")
         try:
@@ -1132,6 +1168,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/rebase_onto")
     async def neutral_rebase_onto(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         onto, ref = data.get("onto"), data.get("ref")
         try:
@@ -1144,6 +1182,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/land")
     async def neutral_land(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         folder, commit, head = data.get("folder"), data.get("commit"), data.get("expected_head")
         try:
@@ -1158,6 +1198,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/restore")
     async def neutral_restore(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         try:
             restored = await restore(await workspace(session_id), data.get("paths"))
@@ -1297,7 +1339,7 @@ async def drop_tree(path: str) -> dict[str, bool]:
         raise RoomGitError("Zof couldn't remove that question copy on this host.") from exc
 
 
-def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
+def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: bool) -> None:
     body = _json_body
 
     def failed(detail: str) -> JSONResponse:
@@ -1305,6 +1347,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/ask_tree")
     async def neutral_ask_tree(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         commit = (await body(request)).get("commit")
         try:
             if not isinstance(commit, str):
@@ -1321,6 +1365,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/drop_tree")
     async def neutral_drop_tree(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         path = (await body(request)).get("path")
         try:
             if not isinstance(path, str):

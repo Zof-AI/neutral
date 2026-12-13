@@ -18,6 +18,9 @@ from zof_neutral.runner.neutral_room_git import (
     register_neutral_room_routes,
     snapshot,
 )
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
 
 BRANCH = "neutral/room/claude"
 
@@ -346,7 +349,7 @@ def test_the_runner_serves_the_handoff_steps(repo, tmp_path):
         found = spaces.get(session_id)
         return str(found) if found else None
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app)
     base = "/v1/sessions/{}/neutral/{}"
 

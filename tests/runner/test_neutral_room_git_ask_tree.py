@@ -16,6 +16,9 @@ from zof_neutral.runner.neutral_room_git import (
     drop_tree,
     register_neutral_room_routes,
 )
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -184,7 +187,7 @@ def _client(workspace: str | None) -> TestClient:
     async def workspace_for(session_id: str) -> str | None:
         return workspace if session_id == "s1" else None
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     return TestClient(app, raise_server_exceptions=False)
 
 
