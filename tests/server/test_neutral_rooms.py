@@ -2263,3 +2263,28 @@ def test_folder_label_refuses_long_or_relative_paths():
         with pytest.raises(ZofNeutralError):
             encode_folder(bad)
         assert stored_folder({FOLDER_LABEL: bad}) is None
+
+
+def test_a_broken_runner_answer_on_the_commit_check_names_both_causes(store):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL
+
+    class _BrokenSecondAnswer(_FolderRoom):
+        async def _runner_call(self, session, step, payload):
+            self.calls.append((session, step, payload))
+            if len(self.calls) > 1:
+                raise ValueError("runner sent a body that isn't JSON")
+            return _FOLDER
+
+    conv = _folder_room(store)
+    store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "main"}'})
+    conv = store.get_conversation(conv.id)
+    service = _BrokenSecondAnswer(store, [_FOLDER])
+    error = "worktree creation failed: base branch does not exist: main"
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == (
+        "The room's base branch main isn't in this repository, or it has no commit yet. "
+        "Pick another base branch, or commit once in it."
+    )

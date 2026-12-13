@@ -1103,8 +1103,13 @@ class RoomService:
 
     async def _has_commit(self, room: str) -> bool | None:
         """Whether the room's repository has a commit; ``None`` when its runner doesn't say."""
-        answer = await self._runner_call(room, "room_folder", {"slug": room_slug(room)})
-        value = answer.get("has_commit") if answer is not None else None
+        try:
+            answer = await self._runner_call(room, "room_folder", {"slug": room_slug(room)})
+        except Exception:
+            # A garbled answer only loses detail: the reply names both causes, never a 500.
+            _logger.warning("room commit check failed room=%s", room, exc_info=True)
+            return None
+        value = answer.get("has_commit") if isinstance(answer, dict) else None
         return value if isinstance(value, bool) else None
 
     def _new_agent(
@@ -1400,7 +1405,9 @@ class RoomService:
             session = await create(request, adder, body)
         except ZofNeutralError as exc:
             base = room_settings(conv.labels).base
-            has_commit = await self._has_commit(conv.id) if blames_base(exc.message, base) else None
+            has_commit = (
+                await self._has_commit(conv.id) if blames_base(exc.message, base) else None
+            )
             sentence = worktree_sentence(exc.message, agent.name, base, has_commit)
             if sentence is None:
                 raise
