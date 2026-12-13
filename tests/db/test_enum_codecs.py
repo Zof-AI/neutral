@@ -64,6 +64,10 @@ _CODECS = [
     (ec.JOURNAL_ENTRY_KIND, ec.encode_journal_entry_kind, ec.decode_journal_entry_kind),
     (ec.INBOX_ITEM_STATUS, ec.encode_inbox_item_status, ec.decode_inbox_item_status),
     (ec.MEMORY_ACTOR_TYPE, ec.encode_memory_actor_type, ec.decode_memory_actor_type),
+    (ec.CONNECTOR_KIND, ec.encode_connector_kind, ec.decode_connector_kind),
+    (ec.CONNECTOR_SIGN_IN, ec.encode_connector_sign_in, ec.decode_connector_sign_in),
+    (ec.CONNECTOR_SOURCE, ec.encode_connector_source, ec.decode_connector_source),
+    (ec.CONNECTOR_TOOL_RISK, ec.encode_connector_tool_risk, ec.decode_connector_tool_risk),
 ]
 
 

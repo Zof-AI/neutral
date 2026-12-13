@@ -178,6 +178,21 @@ INBOX_ITEM_STATUS: dict[str, int] = {
     "dismissed": 4,
 }
 
+# Connector catalog (``connectors``, ``connector_tools``). No CHECK on these columns.
+CONNECTOR_KIND: dict[str, int] = {"mcp": 1, "database": 2}
+
+CONNECTOR_SIGN_IN: dict[str, int] = {
+    "none": 1,
+    "api_key": 2,
+    "bearer": 3,
+    "oauth": 4,
+    "github": 5,
+}
+
+CONNECTOR_SOURCE: dict[str, int] = {"template": 1, "custom": 2, "operator": 3}
+
+CONNECTOR_TOOL_RISK: dict[str, int] = {"read": 1, "write": 2, "destructive": 3}
+
 # Whose memory a ``memories`` row is. The column's CHECK lists these codes, so a
 # new type also needs a migration.
 MEMORY_ACTOR_TYPE: dict[str, int] = {
@@ -473,6 +488,46 @@ def encode_inbox_item_status(name: str) -> int:
 def decode_inbox_item_status(code: int) -> str:
     """Decode an ``inbox_items.status`` int code to its name."""
     return _decode(INBOX_ITEM_STATUS, code, field="inbox_items.status")
+
+
+def encode_connector_kind(name: str) -> int:
+    """Encode a ``connectors.kind`` name to its int code."""
+    return _encode(CONNECTOR_KIND, name, field="connectors.kind")
+
+
+def decode_connector_kind(code: int) -> str:
+    """Decode a ``connectors.kind`` int code to its name."""
+    return _decode(CONNECTOR_KIND, code, field="connectors.kind")
+
+
+def encode_connector_sign_in(name: str) -> int:
+    """Encode a ``connectors.sign_in`` name to its int code."""
+    return _encode(CONNECTOR_SIGN_IN, name, field="connectors.sign_in")
+
+
+def decode_connector_sign_in(code: int) -> str:
+    """Decode a ``connectors.sign_in`` int code to its name."""
+    return _decode(CONNECTOR_SIGN_IN, code, field="connectors.sign_in")
+
+
+def encode_connector_source(name: str) -> int:
+    """Encode a ``connectors.source`` name to its int code."""
+    return _encode(CONNECTOR_SOURCE, name, field="connectors.source")
+
+
+def decode_connector_source(code: int) -> str:
+    """Decode a ``connectors.source`` int code to its name."""
+    return _decode(CONNECTOR_SOURCE, code, field="connectors.source")
+
+
+def encode_connector_tool_risk(name: str) -> int:
+    """Encode a ``connector_tools.risk`` name to its int code."""
+    return _encode(CONNECTOR_TOOL_RISK, name, field="connector_tools.risk")
+
+
+def decode_connector_tool_risk(code: int) -> str:
+    """Decode a ``connector_tools.risk`` int code to its name."""
+    return _decode(CONNECTOR_TOOL_RISK, code, field="connector_tools.risk")
 
 
 def encode_memory_actor_type(name: str) -> int:
