@@ -162,6 +162,8 @@ def test_restore_never_follows_a_linked_folder_out_of_the_worktree(work, tmp_pat
         ".git/config",
         "payments/.GIT/hooks",
         "x" * 5000,
+        "x" * 300,
+        "payments/\ud800.py",
     ],
 )
 def test_restore_rejects_escape(work, path):
