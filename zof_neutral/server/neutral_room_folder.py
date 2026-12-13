@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import PurePosixPath, PureWindowsPath
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -10,6 +11,18 @@ FOLDER_LABEL = "neutral.room.folder"
 MAX_LABEL_CHARS = 256
 
 NOT_CONNECTED = "The room's computer isn't connected, so agents can't get their own copy yet."
+WAKING = "The room's computer is waking up. Try again in a moment."
+UNREACHABLE = "Zof couldn't reach the room's computer. Try again in a moment."
+RETRY_AFTER_S = 5
+
+
+class RetryLater(ZofNeutralError):
+    """A 503 the caller can retry after ``retry_after`` seconds; nothing was saved."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code=ErrorCode.RUNNER_UNAVAILABLE)
+        self.retry_after = RETRY_AFTER_S
+
 
 # Host git messages that mean the folder isn't a repository, or has no commit to branch from.
 _NOT_GIT = ("not a git repository",)
@@ -21,6 +34,8 @@ _NO_COMMIT = (
     "not a valid object name",
     "does not have any commits",
 )
+# The host's words when the base doesn't resolve, even after a fetch.
+_NO_BASE = "base branch does not exist"
 
 
 def room_slug(room: str) -> str:
@@ -61,7 +76,12 @@ def other_host_sentence(name: str, owner: str) -> str:
     )
 
 
-def worktree_sentence(message: str, agent: str) -> str | None:
+def _names_base(message: str, base: str) -> bool:
+    """Whether *message* names *base* as a whole ref, not inside a longer one."""
+    return re.search(rf"(?<![\w./-]){re.escape(base)}(?![\w./-])", message) is not None
+
+
+def worktree_sentence(message: str, agent: str, base: str | None = None) -> str | None:
     """A readable reason for a host's worktree failure, or ``None`` for any other error."""
     text = message.lower()
     if any(marker in text for marker in _NOT_GIT):
@@ -69,6 +89,16 @@ def worktree_sentence(message: str, agent: str) -> str | None:
             f"{agent} couldn't get its own copy: the room's folder isn't a git folder "
             "on this computer."
         )
+    # A bad base fails with the same git words as an empty repository, but names the base.
+    if (
+        base
+        and "does not have any commits" not in text
+        and (
+            _NO_BASE in text
+            or (any(marker in text for marker in _NO_COMMIT) and _names_base(message, base))
+        )
+    ):
+        return f"The room's base branch {base} isn't in this repository. Pick another base branch."
     if any(marker in text for marker in _NO_COMMIT):
         return (
             f"{agent} couldn't get its own copy: the room's folder has no git commit yet. "
