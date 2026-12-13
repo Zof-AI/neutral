@@ -97,6 +97,10 @@ class ConnectorCatalog:
         if connector.id in self.operator or connector.id == FACTORY_MCP_SERVICE:
             _logger.warning("Connector %s is hidden by an operator service id", connector.id)
             return None
+        if connector.source is ConnectorSource.OPERATOR:
+            # Operator trust comes only from the YAML; a stored row claiming it is hidden.
+            _logger.warning("Connector %s is hidden: stored rows cannot be operator", connector.id)
+            return None
         auth = self._auth(connector)
         if auth is None or not tools:
             return None
