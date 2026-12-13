@@ -22,6 +22,8 @@ class AddRoomAgent(BaseModel):
     harness: str
     # A model the agent's own login can use, e.g. when its default needs another plan.
     model: str | None = Field(default=None, min_length=1, max_length=64)
+    # Its name in the room, e.g. "frontend"; tags and its branch use it.
+    name: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class RoomSettingsPatch(BaseModel):
@@ -58,7 +60,12 @@ def register_room_routes(
     @router.get("/sessions/{session_id}/members")
     async def room_members(request: Request, session_id: str) -> dict[str, Any]:
         conv, user_id = await room_for(request, session_id, LEVEL_READ)
-        return await asyncio.to_thread(rooms.members, conv, user_id)
+        return await asyncio.to_thread(
+            rooms.members,
+            conv,
+            user_id,
+            agent_store=getattr(request.app.state, "agent_store", None),
+        )
 
     @router.post("/sessions/{session_id}/agents", status_code=201)
     async def add_room_agent(
@@ -67,7 +74,14 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to add an agent.", code=ErrorCode.FORBIDDEN)
-        agent = await rooms.add(conv, user_id, body.harness, body.model)
+        agent = await rooms.add(
+            conv,
+            user_id,
+            body.harness,
+            body.model,
+            name=body.name,
+            agent_store=getattr(request.app.state, "agent_store", None),
+        )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)
 
