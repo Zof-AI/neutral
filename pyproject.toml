@@ -10,7 +10,7 @@ description = "Zof Neutral: declarative agent authoring and runtime framework"
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [
-    { name = "Databricks, Inc." },
+    { name = "Zof AI, Inc." },
 ]
 keywords = ["agents", "llm", "ai", "databricks", "cli"]
 classifiers = [
