@@ -66,6 +66,11 @@ OPENCODE_DB_FILENAME = "opencode.db"
 OPENCODE_PROVIDER_KEY_ENV_VAR = "ZOF_NEUTRAL_OC_PROVIDER_KEY"
 # Comma-separated env names the env-guard plugin removes from every tool shell.
 OPENCODE_SHELL_ENV_DENY_ENV_VAR = "ZOF_NEUTRAL_OC_SHELL_ENV_DENY"
+# The env guard writes this start's nonce to the ready file once its shell hook is
+# registered; the runner serves no key until it reads that proof back.
+OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR = "ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE"
+OPENCODE_ENV_GUARD_NONCE_ENV_VAR = "ZOF_NEUTRAL_OC_ENV_GUARD_NONCE"
+_ENV_GUARD_READY_FILE = "env-guard.ready"
 
 _STATE_FILE = "state.json"
 _AUTH_SECRET_FILE = "auth.secret"
@@ -279,11 +284,19 @@ OPENCODE_ENV_GUARD_PLUGIN_ID = "zof-neutral-env-guard"
 _OPENCODE_ENV_GUARD_PLUGIN_JS = r"""
 // Zof Neutral env guard for opencode-native (generated; do not edit).
 // Keeps the provider key, server password and other secrets out of tool shells.
+import fs from "node:fs"
+
+const READY_FILE = process.env.ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE || ""
+const NONCE = process.env.ZOF_NEUTRAL_OC_ENV_GUARD_NONCE || ""
 const DENY = (process.env.ZOF_NEUTRAL_OC_SHELL_ENV_DENY || "")
   .split(",")
   .map((name) => name.trim())
   .filter(Boolean)
-DENY.push("ZOF_NEUTRAL_OC_SHELL_ENV_DENY")
+DENY.push(
+  "ZOF_NEUTRAL_OC_SHELL_ENV_DENY",
+  "ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE",
+  "ZOF_NEUTRAL_OC_ENV_GUARD_NONCE",
+)
 
 export default {
   id: "zof-neutral-env-guard",
@@ -292,6 +305,8 @@ export default {
       if (!invocation || !invocation.env) return
       for (const name of DENY) delete invocation.env[name]
     })
+    // Proof for the runner, written only once the hook above is registered.
+    if (READY_FILE && NONCE) fs.writeFileSync(READY_FILE, NONCE, { mode: 0o600 })
   },
 }
 """
@@ -308,6 +323,16 @@ def write_opencode_env_guard_plugin(bridge_dir: Path) -> Path:
     return write_plugin_package(
         bridge_dir, OPENCODE_ENV_GUARD_PLUGIN_ID, source=_OPENCODE_ENV_GUARD_PLUGIN_JS
     )
+
+
+def env_guard_ready_path(bridge_dir: Path) -> Path:
+    """
+    Return the file the env-guard plugin writes once it has loaded.
+
+    :param bridge_dir: OpenCode-native bridge directory.
+    :returns: ``<bridge_dir>/env-guard.ready``.
+    """
+    return bridge_dir / _ENV_GUARD_READY_FILE
 
 
 _STATE_VERSION = 1
@@ -696,6 +721,54 @@ def seeded_provider_ids(bridge_dir: Path) -> frozenset[str]:
     except (OSError, ValueError):
         return frozenset()
     return frozenset(str(k) for k in data) if isinstance(data, dict) else frozenset()
+
+
+def purge_handoff_provider_keys(bridge_dir: Path) -> frozenset[str]:
+    """
+    Delete provider API keys the retired env hand-off stored in the per-session DB.
+
+    That hand-off posted env keys into the agent-readable credential store; keys
+    now reach OpenCode through its env. Providers seeded from the user's own
+    login are kept. Never creates the DB: OpenCode imports the seed only on creation.
+
+    :param bridge_dir: OpenCode-native bridge directory.
+    :returns: Provider ids whose stored credentials were deleted.
+    """
+    from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
+
+    db = opencode_db_path_for_bridge_dir(bridge_dir)
+    if not db.is_file():
+        return frozenset()
+    candidates = sorted(
+        {pid for pid, _label, var in _ENV_PROVIDER_VARS if var not in _NON_KEY_PROVIDER_VARS}
+        - seeded_provider_ids(bridge_dir)
+    )
+    placeholders = ",".join("?" for _ in candidates)
+    try:
+        with contextlib.closing(
+            sqlite3.connect(f"file:{urllib.parse.quote(str(db))}?mode=rw", uri=True, timeout=10.0)
+        ) as conn:
+            try:
+                rows = conn.execute(
+                    f"SELECT DISTINCT integration_id FROM credential"  # noqa: S608 - placeholders only
+                    f" WHERE integration_id IN ({placeholders})",
+                    candidates,
+                ).fetchall()
+            except sqlite3.OperationalError as exc:
+                if "no such table" in str(exc):
+                    return frozenset()
+                raise
+            purged = frozenset(str(row[0]) for row in rows)
+            if purged:
+                conn.execute(
+                    f"DELETE FROM credential WHERE integration_id IN ({placeholders})",  # noqa: S608
+                    candidates,
+                )
+                conn.commit()
+    except sqlite3.Error:
+        _logger.warning("opencode credential purge failed for %s", bridge_dir.name, exc_info=True)
+        return frozenset()
+    return purged
 
 
 def auth_secret_path(bridge_dir: Path) -> Path:

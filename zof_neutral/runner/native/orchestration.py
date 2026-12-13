@@ -1973,6 +1973,7 @@ async def _auto_create_opencode_terminal(
         OpenCodeNativeBridgeState,
         clear_bridge_state,
         prepare_bridge_dir,
+        purge_handoff_provider_keys,
         seed_opencode_auth,
         write_bridge_state,
         write_opencode_env_guard_plugin,
@@ -2175,12 +2176,16 @@ async def _auto_create_opencode_terminal(
             workspace=workspace,
         )
     )
+    # Keys an older runner posted into this session's agent-readable credential store.
+    await asyncio.to_thread(purge_handoff_provider_keys, bridge_dir)
     server = OpenCodeNativeServer(
         bridge_dir=bridge_dir,
         workspace=launch_config.workspace,
         extra_env=policy_env or None,
         session_id=session_id,
         secret_env_names=opencode_config_env_references(config),
+        # start() refuses the session unless the guard plugin proves it loaded.
+        env_guard=True,
     )
     await server.start()
     _AUTO_OPENCODE_SERVERS[session_id] = server
