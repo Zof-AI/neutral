@@ -86,6 +86,15 @@ ISOLATION_NOTICE = (
     "From now on each agent works in its own copy. "
     "The room folder changes only when someone lands work."
 )
+
+
+def unsent_note(count: int) -> str:
+    """What the room says about saved messages its own agent will no longer run."""
+    if count == 1:
+        return "A message sent before another agent joined wasn't run. Send it again."
+    return f"{count} messages sent before another agent joined weren't run. Send them again."
+
+
 # Room settings the room's owner or managers set, e.g. sharing through the remote.
 SETTINGS_LABEL = "neutral.room.settings"
 # On an agent's session: the last commit it pushed, the lease for its next push.
@@ -1017,10 +1026,43 @@ class RoomService:
                     raise
                 except ZofNeutralError:
                     pass  # The room's first turn says why.
+            first = not room_members(fresh.labels)
             await asyncio.to_thread(self._save_agent, fresh.id, agent)
             if self.collaboration:
+                if first and app is not None:
+                    await self._stop_room_runner(app, conv.id)
                 await self._say_once(conv.id, ISOLATED_LABEL, "1", ISOLATION_NOTICE)
             return agent
+
+    async def _stop_room_runner(self, app: Any, room: str) -> None:
+        """Stop what the room's own agent took on before it had members: only Land writes now.
+
+        Queued runner messages aren't marked interrupted, so each one cancelled shows as not sent.
+        """
+        from zof_neutral.server.startup_inputs import session_inputs
+
+        startup = session_inputs(app)
+        if startup is not None:
+            try:
+                await startup.drop_unclaimed(
+                    room,
+                    lambda _item: True,
+                    note_id=f"room_members_{uuid4().hex}",
+                    note=unsent_note,
+                )
+            except Exception:
+                _logger.exception("Could not drop the saved inputs of room %s", room)
+        client = await self._runner(room)
+        if client is None:
+            return
+        try:
+            response = await client.post(
+                f"/v1/sessions/{room}/events", json={"type": "interrupt"}, timeout=5.0
+            )
+            if response.status_code >= 400:
+                _logger.warning("Room %s runner refused the interrupt", room)
+        except Exception:
+            _logger.warning("Could not interrupt the runner of room %s", room, exc_info=True)
 
     def _other_host(self, app: Any, conv: Conversation, adder: str) -> str | None:
         """Why *adder*'s agent can't use the room's folder, which is only on the room's host."""

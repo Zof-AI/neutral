@@ -765,7 +765,8 @@ async def test_room_bound_runner_keeps_its_authority(
 
 
 ONE_MESSAGE = "Send one text message at a time in a room."
-GATES = (ONE_MESSAGE, COMMAND_REFUSAL, ROOM_CLOSED)
+STOPPED = "The room's agent stopped when other agents joined."
+GATES = (ONE_MESSAGE, COMMAND_REFUSAL, ROOM_CLOSED, STOPPED)
 OTHER_RUNNER_TOKEN = "another-runners-binding-token"
 SYSTEM_ROLE = "Input should be 'user' or 'assistant'"
 
@@ -839,6 +840,18 @@ REFUSED = {
     ),
 }
 
+# Inputs that only continue a turn the room's own agent opened before it had members.
+CONTINUATIONS = {
+    "tool result": TOOL_RESULT,
+    "approval": _event("approval", {"elicitation_id": "elicit_1", "action": "accept"}),
+    "permission answer": _event("approval", {"elicitation_id": "elicit_2", "action": "decline"}),
+    "MCP elicitation answer": _event(
+        "approval",
+        {"elicitation_id": "elicit_3", "action": "accept", "content": {"answer": "use retries"}},
+    ),
+    "native compact": _event("compact", {}),
+}
+
 
 async def _post_case(app, db_uri, monkeypatch, sender, extra, event, *, add=True):
     leila = "leila@example.test"
@@ -888,10 +901,23 @@ async def test_every_event_without_runner_authority_is_refused_in_a_room(
     assert runs == [] and _messages(native_inputs) == []
 
 
+@pytest.mark.parametrize("case", list(CONTINUATIONS))
+async def test_a_turn_opened_before_members_joined_cannot_be_continued(
+    collaboration, accounts_app, db_uri, monkeypatch, case
+):
+    sent, runs, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "leila", {}, CONTINUATIONS[case]
+    )
+    assert sent.status_code == 409, sent.text
+    assert STOPPED in sent.text
+    assert runs == [] and native_inputs == []
+
+
 ALL_CASES = [
     *[(sender, extra, event) for sender, extra, event, _ in REFUSED.values()],
+    *[("leila", {}, lambda event=event: event) for event in CONTINUATIONS.values()],
 ]
-ALL_IDS = list(REFUSED)
+ALL_IDS = [*REFUSED, *CONTINUATIONS]
 
 
 @pytest.mark.parametrize(("sender", "extra", "event"), ALL_CASES, ids=ALL_IDS)
@@ -923,3 +949,31 @@ async def test_the_rooms_bound_runner_is_never_refused(
     sent, runs, _ = await _post_case(accounts_app.app, db_uri, monkeypatch, "runner", {}, event)
     assert not any(gate in sent.text for gate in GATES), sent.text
     assert runs == []
+
+
+async def test_an_input_saved_before_members_joined_never_reaches_the_rooms_runner(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    from starlette.datastructures import Headers
+
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.server.startup_inputs import StartupInputContext, session_inputs
+
+    app = accounts_app.app
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(runner_request):
+        native_inputs.append(runner_request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, _, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        saved = StartupInputContext(app, Headers(), leila, uuid4().hex)
+        event = SessionEventInput(**message("saved before Codex joined"))
+        async with install_recording_runner(monkeypatch, on_native).client:
+            with pytest.raises(ZofNeutralError, match="work in their own copies"):
+                await session_inputs(app).dispatch(saved, base.rsplit("/", 1)[1], event)
+    assert runs == [] and _messages(native_inputs) == []

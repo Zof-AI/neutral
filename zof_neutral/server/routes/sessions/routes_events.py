@@ -1067,6 +1067,8 @@ _RUNNER_EVENT_TYPES = frozenset(
 _TURN_STARTING_EVENT_TYPES = frozenset({"message", "session_message", _SLASH_COMMAND_TYPE})
 # Also given ``in_flight``: a claude-sdk ``/compact`` runs a harness turn.
 _IN_FLIGHT_EVENT_TYPES = _TURN_STARTING_EVENT_TYPES | {_COMPACT_TYPE}
+# Inputs that continue or act on a turn already open on the session's runner.
+_TURN_CONTINUING_EVENT_TYPES = frozenset({"function_call_output", _APPROVAL_TYPE, _COMPACT_TYPE})
 
 
 def _legacy_side_chat_attachment(
@@ -1211,7 +1213,7 @@ def register_events_routes(
     def _room_runner_closed(
         request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
     ) -> bool:
-        """Whether an HTTP caller may no longer start a turn on the room's own runner.
+        """Whether the room's own runner is closed to this caller or to an input saved earlier.
 
         Once its agents each work in a copy, only Land changes the room's folder. Only
         the room's bound runner keeps its authority; agent headers alone prove nothing.
@@ -1219,7 +1221,7 @@ def register_events_routes(
         return (
             rooms is not None
             and rooms.collaboration
-            and isinstance(request, Request)
+            and isinstance(request, (Request, StartupInputContext))
             and not _has_bound_runner_authority(request, conv)
             and not conv.labels.get(MEMBER_ROOM_LABEL)
             and bool(room_members(conv.labels))
@@ -2119,6 +2121,12 @@ def register_events_routes(
             # Any role, workflow or agent header: none may run in the room's folder.
             raise ZofNeutralError(
                 "This room's agents work in their own copies. Send it as a message in the room.",
+                code=ErrorCode.CONFLICT,
+            )
+        elif body.type in _TURN_CONTINUING_EVENT_TYPES and _room_runner_closed(request, conv):
+            # Its open turn was stopped when the first member joined; nothing may resume it.
+            raise ZofNeutralError(
+                "The room's agent stopped when other agents joined. Send a message in the room.",
                 code=ErrorCode.CONFLICT,
             )
         if (

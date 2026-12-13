@@ -2597,6 +2597,91 @@ def test_flag_off_posts_no_isolation_notice(store):
     assert MAIN_NOTICE not in getattr(service, "posted", [])
 
 
+class _RoomRunner:
+    """The room's own runner, recording what it is sent; *fail* makes every post raise."""
+
+    def __init__(self, fail=False):
+        self.posts: list[tuple[str, dict]] = []
+        self.fail = fail
+
+    async def post(self, path, json, timeout):
+        if self.fail:
+            raise ConnectionError("tunnel closed")
+        self.posts.append((path, json))
+        return SimpleNamespace(status_code=200)
+
+
+class _SavedInputs:
+    """Saved startup inputs: *waiting* of them are dropped by the first pass."""
+
+    def __init__(self, waiting):
+        self.waiting = waiting
+        self.notes: list[str] = []
+
+    async def drop_unclaimed(self, session_id, dropped, *, note_id, note):
+        count, self.waiting = self.waiting, 0
+        if count:
+            self.notes.append(note(count))
+        return count
+
+
+def _closing_room(store, features=COLLABORATION, *, waiting=2, fail=False):
+    conv = _folder_room(store)
+    service = _LaneRoom(store, features=features)
+    runner = _RoomRunner(fail)
+
+    async def room_runner(session):
+        return runner if session == conv.id else None
+
+    service._runner = room_runner  # type: ignore[method-assign]
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    app.state.session_inputs = _SavedInputs(waiting)
+    return conv, service, runner, app
+
+
+def _add_two(service, conv, app):
+    agents = app.state.agent_store
+
+    async def scenario():
+        await service.add(conv, "leila", "claude-native", agent_store=agents, app=app)
+        await service.add(conv, "leila", "codex-native", agent_store=agents, app=app)
+
+    asyncio.run(scenario())
+
+
+def test_first_member_stops_the_rooms_own_runner_once(store):
+    conv, service, runner, app = _closing_room(store)
+    _add_two(service, conv, app)
+    # Its open turn is interrupted, once, and nothing else is sent to it.
+    assert runner.posts == [(f"/v1/sessions/{conv.id}/events", {"type": "interrupt"})]
+    # The two saved inputs are dropped with one note that says so.
+    assert app.state.session_inputs.notes == [
+        "2 messages sent before another agent joined weren't run. Send them again."
+    ]
+
+
+def test_one_dropped_input_gets_a_singular_note():
+    from zof_neutral.server.neutral_rooms import unsent_note
+
+    assert unsent_note(1) == (
+        "A message sent before another agent joined wasn't run. Send it again."
+    )
+
+
+def test_unreachable_room_runner_still_lets_the_agent_join(store):
+    conv, service, _, app = _closing_room(store, waiting=0, fail=True)
+    _add_two(service, conv, app)
+    assert len(room_members(store.get_conversation(conv.id).labels)) == 2
+    assert app.state.session_inputs.notes == []
+
+
+def test_flag_off_first_member_leaves_the_rooms_runner_alone(store):
+    conv, service, runner, app = _closing_room(store, FeatureFlags())
+    _add_two(service, conv, app)
+    assert runner.posts == []
+    assert app.state.session_inputs.waiting == 2
+
+
 def test_combined_check_uses_main_lane_runner(store, monkeypatch):
     _bind(monkeypatch)
     monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
