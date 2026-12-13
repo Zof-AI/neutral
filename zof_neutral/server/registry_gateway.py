@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import Request
@@ -10,9 +13,19 @@ from fastapi import Request
 from zof_neutral.entities import Conversation
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, local_single_user_enabled
 from zof_neutral.server.mcp_gateway import gateway_backend
-from zof_neutral.server.mcp_registry import McpRegistry, McpUpstreamError
+from zof_neutral.server.mcp_registry import McpRegistry, McpService, McpUpstreamError
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig
+from zof_neutral.tools.connectors.catalog import ConnectorCatalog
+from zof_neutral.tools.connectors.policy import PolicyDecision, PolicyInput, resolve_tool_policy
+from zof_neutral.tools.connectors.types import (
+    Connector,
+    ConnectorKind,
+    ConnectorSource,
+    ConnectorTool,
+    RuleRow,
+    ToolRule,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -24,6 +37,97 @@ def registry_user(actor: dict[str, str] | None) -> str:
     if local_single_user_enabled():
         return RESERVED_USER_LOCAL
     raise ConnectionError("An authenticated user is required for registry MCP services")
+
+
+type ToolPolicy = Callable[[str], PolicyDecision]
+
+_ConnectorRows = tuple[Connector, list[ConnectorTool], list[RuleRow]]
+
+
+def _connector_rows(catalog: ConnectorCatalog, connector_id: str, user_id: str) -> _ConnectorRows:
+    store = catalog.store
+    if store is None:
+        raise LookupError("no connector store")
+    connector = store.get(connector_id)
+    if connector is None:
+        raise LookupError("connector not found")
+    return connector, store.tools(connector_id), store.rules(connector_id, user_id)
+
+
+def _blocked(reason: str) -> ToolPolicy:
+    return lambda _tool: PolicyDecision(ToolRule.BLOCK, reason)
+
+
+async def connector_tool_policy(
+    registry: McpRegistry,
+    service: McpService,
+    user_id: str,
+    *,
+    now: int,
+    untrusted_in_turn: bool,
+    for_outside_agent: bool,
+) -> ToolPolicy:
+    """Read one service's rules once, then decide each of its tools with the pure resolver."""
+    catalog = registry.catalog
+    operator = catalog.operator.get(service.id)
+    # Provenance comes from the loaded YAML, never from a field a stored row could set.
+    if operator is not None and operator == service:
+        listed = frozenset(operator.tools)
+
+        def operator_policy(tool: str) -> PolicyDecision:
+            known = tool in listed
+            return resolve_tool_policy(
+                PolicyInput(
+                    connector_id=service.id,
+                    tool=tool,
+                    source=ConnectorSource.OPERATOR,
+                    known_tool=known,
+                    risk=None,
+                    workspace_rule="allow" if known else None,
+                    user_rule=None,
+                    tools_refreshed_at=now,
+                    now=now,
+                    untrusted_in_turn=untrusted_in_turn,
+                    for_outside_agent=for_outside_agent,
+                )
+            )
+
+        return operator_policy
+    try:
+        connector, tools, rules = await asyncio.to_thread(
+            _connector_rows, catalog, service.id, user_id
+        )
+    except Exception:  # noqa: BLE001 — any read failure must block, not allow
+        _logger.warning("Connector policy read failed for service %s", service.id)
+        return _blocked("Connector policy could not be read")
+    if (
+        connector.disabled
+        or connector.kind is not ConnectorKind.MCP
+        or connector.source is ConnectorSource.OPERATOR
+    ):
+        return _blocked("Connector is unavailable")
+    risks = {t.name: t.risk for t in tools if not t.removed}
+    workspace_rules = {r.tool: r.rule for r in rules if r.scope == "workspace"}
+    user_rules = {r.tool: r.rule for r in rules if r.scope == "user" and r.user_id == user_id}
+
+    def connector_policy(tool: str) -> PolicyDecision:
+        return resolve_tool_policy(
+            PolicyInput(
+                connector_id=connector.id,
+                tool=tool,
+                source=connector.source,
+                known_tool=tool in risks,
+                risk=risks.get(tool),
+                workspace_rule=workspace_rules.get(tool),
+                user_rule=user_rules.get(tool),
+                tools_refreshed_at=connector.tools_refreshed_at,
+                now=now,
+                untrusted_in_turn=untrusted_in_turn,
+                for_outside_agent=for_outside_agent,
+            )
+        )
+
+    return connector_policy
 
 
 async def registry_tools(
@@ -39,12 +143,23 @@ async def registry_tools(
             continue
         try:
             service = await registry.aservice(config.name, user)
+            # Untrusted-result tracking arrives with the injection rule (Task 6); False until then.
+            policy = await connector_tool_policy(
+                registry,
+                service,
+                user,
+                now=int(time.time()),
+                untrusted_in_turn=False,
+                for_outside_agent=False,
+            )
             definitions = await gateway_backend(registry, request.app.state).list_tools(
                 service, user
             )
             for tool in definitions:
-                if tool.name in service.tools and (
-                    config.tools is None or tool.name in config.tools
+                if (
+                    tool.name in service.tools
+                    and (config.tools is None or tool.name in config.tools)
+                    and policy(tool.name).rule is not ToolRule.BLOCK
                 ):
                     tools.append(
                         {

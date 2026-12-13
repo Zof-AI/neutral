@@ -52,6 +52,10 @@ class ConnectorCatalog:
     def has_store(self) -> bool:
         return self._store is not None
 
+    @property
+    def store(self) -> ConnectorStore | None:
+        return self._store
+
     def is_operator(self, service_id: str) -> bool:
         return service_id in self.operator
 
