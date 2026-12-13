@@ -21,6 +21,7 @@ import type { FilePosition } from "@/shell/FileViewerContext";
 import { PullRequestPanel } from "@/shell/PullRequestPanel";
 import { PullRequestPageBody } from "@/pullRequestPage/PullRequestPageBody";
 import { usePullRequestsV2 } from "@/lib/workspaceSurfaces";
+import { useTabsSidebar } from "@/shell/useTabsSidebar";
 import { ReviewFilterMemoryScope } from "@/components/diff-review/reviewFilterMemory";
 
 import type { OpenOptions } from "../planOpen";
@@ -28,6 +29,7 @@ import type { TabLanding } from "../workspaceTabsStore";
 import {
   WORKSPACE_SIDEBAR_LAYOUT,
   WorkspaceSidebarLayout,
+  WorkspaceSidebarPinButton,
   WorkspaceSidebarToggle,
   useWorkspaceSidebarWidth,
   useWorkspaceSidebar,
@@ -52,7 +54,7 @@ import {
   type PlaceViewAction,
   type PullRequestPlace,
 } from "./placeViewActions";
-import { FILES_TREE_WIDTH } from "./filesTreeWidth";
+import { FILES_TREE_PINNED_MIN_PAGE_WIDTH, FILES_TREE_WIDTH } from "./filesTreeWidth";
 import { FilesPageTree } from "./FilesPageTree";
 import { useFilesTreeOptionCommands } from "./filesTreeOptions";
 import { type FilesPageLeaveGuard, FilesPageViewer } from "./FilesPageViewer";
@@ -136,6 +138,10 @@ const FILES_TREE_VISIBLE_STORAGE_KEY = "zof-neutral:files-tree-visible";
 /** The same for a file tab, opened on one file, which starts without the tree. */
 const FILE_TAB_TREE_VISIBLE_STORAGE_KEY = "zof-neutral:file-tab-tree-visible";
 
+const FILES_TREE_PIN = { minWidth: FILES_TREE_PINNED_MIN_PAGE_WIDTH };
+const PIN_FILES_TREE_LABEL = "Pin Files tree";
+const UNPIN_FILES_TREE_LABEL = "Unpin Files tree";
+
 /** One position object per line range, so the viewer reveals a citation once. */
 function usePosition(line: LineRange | undefined): FilePosition | undefined {
   const start = line?.start;
@@ -215,10 +221,16 @@ function FilesPlaceView({
   const run = useRunAction(onNavigate, onOpen);
   const placePosition = usePosition(place.line);
   const shownPosition = position ?? placePosition;
+  // Pinning ships with the tabs sidebar; without it the tree docks only on a wide page.
+  const pinnable = useTabsSidebar();
   // With no file open, the tree always shows, and a narrow Files tab is the tree itself.
   const tree = useWorkspaceSidebar(
     filesTab ? FILES_TREE_VISIBLE_STORAGE_KEY : FILE_TAB_TREE_VISIBLE_STORAGE_KEY,
-    { alwaysShown: place.path === undefined, hiddenByDefault: !filesTab },
+    {
+      alwaysShown: place.path === undefined,
+      hiddenByDefault: !filesTab,
+      pin: pinnable ? FILES_TREE_PIN : undefined,
+    },
   );
   const treeWidth = useWorkspaceSidebarWidth(tree, FILES_TREE_WIDTH);
   useFilesTreeToggleCommand(tree, commandsActive && !tree.alwaysShown);
@@ -274,6 +286,13 @@ function FilesPlaceView({
             tree.dismissPopover();
             openPickedFile(path, options);
           }}
+          headerTrailing={
+            <WorkspaceSidebarPinButton
+              state={tree}
+              pinLabel={PIN_FILES_TREE_LABEL}
+              unpinLabel={UNPIN_FILES_TREE_LABEL}
+            />
+          }
         />
       }
     >
