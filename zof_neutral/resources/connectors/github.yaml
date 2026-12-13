@@ -19,3 +19,6 @@ tools:
   pull_request_read: read
   get_file_contents: read
 egress_host: api.githubcopilot.com
+# Verified by probe, sign-in pending: the docs list OAuth and personal tokens; the built-in
+# GitHub connection's token has not been tried against this server yet.
+verified: probe

@@ -32,3 +32,6 @@ tools:
   executeWrite: write
   executeDestructive: destructive
 egress_host: mcp.atlassian.com
+# Verified by probe, sign-in pending: no member sign-in yet, and the server may refuse
+# registration for some redirect domains.
+verified: probe

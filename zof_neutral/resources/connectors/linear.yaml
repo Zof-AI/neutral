@@ -15,3 +15,5 @@ tools:
   list_users: read
   list_customer_needs: read
 egress_host: mcp.linear.app
+# Verified by docs and probe; no member sign-in yet.
+verified: probe

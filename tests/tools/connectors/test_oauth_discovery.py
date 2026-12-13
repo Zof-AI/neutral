@@ -171,6 +171,7 @@ async def test_discovery_does_not_follow_redirects(upstreams: Upstreams) -> None
         {"registration_endpoint": "http://auth.example.com/register"},
         {"issuer": "https://other.example.com"},
         {"code_challenge_methods_supported": ["plain"]},
+        {"code_challenge_methods_supported": None},
         {"token_endpoint": None},
     ],
 )

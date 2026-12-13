@@ -248,7 +248,8 @@ def create_connector_oauth_router(
             workspace_id = claims["ws"]
             connector_id = claims["cid"]
             owner = claims["sub"]
-            if not isinstance(workspace_id, int) or not isinstance(connector_id, str):
+            # ``bool`` is an ``int`` subclass; a state must name a real workspace id.
+            if type(workspace_id) is not int or not isinstance(connector_id, str):
                 raise ValueError
         except (jwt.PyJWTError, KeyError, ValueError):
             _logger.warning("Connector sign-in callback with an invalid state")
@@ -260,15 +261,22 @@ def create_connector_oauth_router(
             user_id = caller(request, auth_provider)
         except ConnectorApiError:
             return land(return_to, connector_id, "unauthenticated")
+        if current_workspace_id() != workspace_id:
+            # The caller was authenticated in the workspace this request is bound to, which is
+            # the membership check: a sign-in finishes only where it was started.
+            _logger.warning("Connector %s sign-in callback from another workspace", connector_id)
+            return land(return_to, connector_id, "wrong_workspace")
         with workspace_scope(workspace_id):
             generation = await asyncio.to_thread(account_generation, user_id)
             if owner != user_id or claims.get("account_generation") != generation:
                 _logger.warning("Connector %s sign-in callback for another user", connector_id)
                 return land(return_to, connector_id, "wrong_user")
-            if error or not code:
-                await asyncio.to_thread(credentials.delete, user_id, f"mcp-pending:{connector_id}")
-                return land(return_to, connector_id, "sign_in_cancelled")
             try:
+                if error or not code:
+                    await asyncio.to_thread(
+                        credentials.delete, user_id, f"mcp-pending:{connector_id}"
+                    )
+                    return land(return_to, connector_id, "sign_in_cancelled")
                 await complete(request, user_id, connector_id, code, claims)
             except ConnectorApiError as exc:
                 return land(return_to, connector_id, exc.reason)

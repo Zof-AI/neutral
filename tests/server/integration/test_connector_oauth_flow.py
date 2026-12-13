@@ -9,14 +9,16 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import jwt
 import pytest
 from fastapi import FastAPI, Request
 
 from tests.server.test_credential_store import _FakeCipher
-from zof_neutral.db.db_models import workspace_scope
+from zof_neutral.db.db_models import current_workspace_id, workspace_scope
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.server.mcp_registry import SHARED_ACCOUNT_USER, McpRegistry, McpRegistryConfig
 from zof_neutral.server.routes.connections_base import ConnectionError
+from zof_neutral.server.routes.connector_oauth import STATE_AUDIENCE
 from zof_neutral.server.routes.connectors import create_connectors_router
 from zof_neutral.stores.connector_store import ConnectorNotFoundError, ConnectorStore
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
@@ -130,8 +132,16 @@ class Upstreams:
 
 
 class _Auth:
+    """Header identity; a (user, workspace) in ``removed`` is no longer a member there."""
+
+    def __init__(self) -> None:
+        self.removed: set[tuple[str, int]] = set()
+
     def get_user_id(self, request: Request) -> str | None:
-        return request.headers.get("x-test-user")
+        user = request.headers.get("x-test-user")
+        if user is not None and (user, current_workspace_id()) in self.removed:
+            return None
+        return user
 
 
 class _Permissions:
@@ -174,10 +184,17 @@ def registry(db_uri: str, monkeypatch: pytest.MonkeyPatch) -> McpRegistry:
 
 
 @pytest.fixture
-async def client(registry: McpRegistry, upstreams: Upstreams) -> AsyncIterator[httpx.AsyncClient]:
+def auth() -> _Auth:
+    return _Auth()
+
+
+@pytest.fixture
+async def client(
+    registry: McpRegistry, upstreams: Upstreams, auth: _Auth
+) -> AsyncIterator[httpx.AsyncClient]:
     app = FastAPI()
     app.state.mcp_registry = registry
-    app.include_router(create_connectors_router(registry, _Auth(), _Permissions()), prefix="/v1")
+    app.include_router(create_connectors_router(registry, auth, _Permissions()), prefix="/v1")
     transport = httpx.ASGITransport(app=_WorkspaceFromHeader(app), raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://neutral.test") as c:
         yield c
@@ -268,11 +285,102 @@ async def test_same_connector_id_in_two_workspaces_callback_lands_in_right_works
 ) -> None:
     await add(client, workspace=1)
     await add(client, workspace=2)
-    result = await sign_in(client, "ws2", workspace=2, callback_workspace=1)
+    # A callback bound to another workspace is refused, so the grant can't land in workspace 1.
+    crossed = await sign_in(client, "ws1", workspace=2, callback_workspace=1)
+    assert landed(crossed) == {
+        "connector": "notes",
+        "connector_oauth": "error",
+        "reason": "wrong_workspace",
+    }
+    result = await sign_in(client, "ws2", workspace=2)
     assert landed(result)["connector_oauth"] == "connected"
     row = stored(registry, MEMBER, "mcp:notes", workspace=2)
     assert row is not None and row.secret["access_token"] == "tok-ws2"
     assert stored(registry, MEMBER, "mcp:notes", workspace=1) is None
+
+
+async def test_callback_refused_after_the_user_leaves_the_workspace(
+    client: httpx.AsyncClient, registry: McpRegistry, auth: _Auth
+) -> None:
+    await add(client, workspace=2)
+    started = await connect(client, workspace=2)
+    state = query(started.json()["authorize_url"])["state"]
+    auth.removed.add((MEMBER, 2))
+    response = await client.get(
+        "/v1/connectors/oauth/callback",
+        params={"code": "late", "state": state},
+        headers=who(MEMBER, 2),
+    )
+    assert landed(response)["connector_oauth"] == "error"
+    assert stored(registry, MEMBER, "mcp:notes", workspace=2) is None
+
+
+async def test_state_with_a_boolean_workspace_is_refused(client: httpx.AsyncClient) -> None:
+    forged = jwt.encode(
+        {
+            "aud": STATE_AUDIENCE,
+            "sub": MEMBER,
+            "ws": True,
+            "cid": "notes",
+            "nonce": "n",
+            "exp": int(time.time()) + 60,
+        },
+        STATE_SECRET,
+        algorithm="HS256",
+    )
+    response = await client.get(
+        "/v1/connectors/oauth/callback",
+        params={"code": "c", "state": forged},
+        headers=who(MEMBER, 1),
+    )
+    assert landed(response) == {"connector_oauth": "error", "reason": "invalid_state"}
+
+
+async def test_cancelled_sign_in_survives_a_store_failure(
+    client: httpx.AsyncClient, registry: McpRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await add(client)
+    started = await connect(client)
+    state = query(started.json()["authorize_url"])["state"]
+
+    def broken(*_args: Any, **_kwargs: Any) -> bool:
+        raise RuntimeError("database is down")
+
+    assert registry.store is not None
+    monkeypatch.setattr(registry.store, "delete", broken)
+    response = await client.get(
+        "/v1/connectors/oauth/callback",
+        params={"error": "access_denied", "state": state},
+        headers=who(MEMBER),
+    )
+    assert landed(response)["reason"] == "store_unavailable"
+
+
+async def test_workspace_admin_client_stays_in_its_workspace(client: httpx.AsyncClient) -> None:
+    await add(client, "desk", workspace=1)
+    await add(client, "desk", workspace=2)
+    body = {"client_id": "ws1-app", "client_secret": ADMIN_APP_SECRET}
+    saved = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN, 1))
+    assert saved.status_code == 200, saved.text
+    mine = await connect(client, workspace=1, connector_id="desk")
+    assert query(mine.json()["authorize_url"])["client_id"] == "ws1-app"
+    other = await connect(client, workspace=2, connector_id="desk")
+    assert other.status_code == 409
+    assert other.json()["reason"] == "oauth_client_required"
+
+
+async def test_workspace_zero_admin_client_serves_every_workspace(
+    client: httpx.AsyncClient,
+) -> None:
+    await add(client, "desk", workspace=0)
+    await add(client, "desk", workspace=2)
+    body = {"client_id": "deployment-app", "client_secret": ADMIN_APP_SECRET}
+    saved = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN, 0))
+    assert saved.status_code == 200, saved.text
+    for workspace in (0, 2):
+        started = await connect(client, workspace=workspace, connector_id="desk")
+        assert started.status_code == 200, started.text
+        assert query(started.json()["authorize_url"])["client_id"] == "deployment-app"
 
 
 async def test_state_for_other_user_refused(
@@ -549,3 +657,12 @@ def test_sign_in_event_and_credential_commit_together(registry: McpRegistry) -> 
         )
     # The failed event rolled the credential back: nothing is stored without its audit row.
     assert credentials.get(SHARED_ACCOUNT_USER, "mcp:ghost#shared") is None
+
+
+async def test_templates_show_how_far_each_entry_was_verified(client: httpx.AsyncClient) -> None:
+    response = await client.get("/v1/connectors/templates", headers=who(MEMBER))
+    assert {t["id"]: t["verified"] for t in response.json()["data"]} == {
+        "desk": "probe",
+        "keyed": "probe",
+        "notes": "probe",
+    }

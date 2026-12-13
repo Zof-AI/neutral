@@ -231,7 +231,9 @@ def _server_info(meta: dict[str, Any], issuer: str, resource: str) -> AuthServer
         or not _https(authorize)
         or not _https(token)
         or (registration is not None and not _https(registration))
-        or (challenge is not None and (not isinstance(challenge, list) or "S256" not in challenge))
+        # PKCE S256 must be advertised; a server that does not say so is refused.
+        or not isinstance(challenge, list)
+        or "S256" not in challenge
         or not isinstance(scopes, list)
         or not isinstance(methods, list)
     ):

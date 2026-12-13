@@ -19,3 +19,5 @@ tools:
   notion-create-comment: write
   notion-delete-pages: destructive
 egress_host: mcp.notion.com
+# Verified by docs and probe; no member sign-in yet.
+verified: probe

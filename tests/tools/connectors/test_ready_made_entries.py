@@ -23,6 +23,8 @@ def test_ready_made_entries_valid() -> None:
         assert template.tools, template.id
         assert template.sign_in in (SignIn.OAUTH, SignIn.GITHUB), template.id
         assert HttpUrl(str(template.url)).host == template.egress_host, template.id
+        # No entry has had a real member sign-in yet; flip to sign_in only after one.
+        assert template.verified == "probe", template.id
         for name, risk in template.tools.items():
             rule = default_rule(ConnectorSource.TEMPLATE, risk)
             if risk in (ToolRisk.WRITE, ToolRisk.DESTRUCTIVE):

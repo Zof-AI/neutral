@@ -595,6 +595,7 @@ def create_connectors_router(
                     "vendor": template.vendor,
                     "docs_url": str(template.official_server_docs),
                     "sign_in": template.sign_in.value,
+                    "verified": template.verified,
                     "tools": [
                         {
                             "name": name,

@@ -24,3 +24,5 @@ tools:
   slack_get_file_upload_url: write
   slack_complete_file_upload: write
 egress_host: mcp.slack.com
+# Verified by docs and probe; no member sign-in yet.
+verified: probe
