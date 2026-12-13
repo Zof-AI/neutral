@@ -166,7 +166,7 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
 class Tree:
     """Tracked files of a commit (``ref``) or of the index plus working tree (``ref=None``)."""
 
-    def __init__(self, repo: Path, ref: str | None) -> None:
+    def __init__(self, repo: Path, ref: str | None, untracked: bool = True) -> None:
         self.repo = repo
         self.ref = ref
         self.files: dict[str, tuple[str, str]] = {}
@@ -177,7 +177,10 @@ class Tree:
                     meta, path = entry.split("\t", 1)
                     mode, sha, _stage = meta.split()
                     self.files[path] = (mode, sha)
-            for path in git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
+            others = (
+                git(repo, "ls-files", "--others", "--exclude-standard", "-z") if untracked else ""
+            )
+            for path in others.split("\0"):
                 if path:
                     self.files[path] = ("120000" if (repo / path).is_symlink() else "100644", "")
             self.files = {p: v for p, v in self.files.items() if os.path.lexists(repo / p)}
@@ -320,61 +323,92 @@ def cmd_map_path(args: argparse.Namespace, rules: list[Rule]) -> int:
     return status
 
 
-def cmd_apply(args: argparse.Namespace, rules: list[Rule]) -> int:
-    repo = args.repo
-    if git(repo, "status", "--porcelain", "--untracked-files=no").strip():
-        return fail("working tree is dirty: commit or stash first")
-    tree = Tree(repo, None)
-    plan = build_plan(rules, tree)
-    if plan.unmapped or plan.collisions:
-        report_problems(plan)
-        return fail("move map does not cover this tree; add rules first")
+def apply_operations(repo: Path, rules: list[Rule], plan: Plan) -> list[tuple[list[str], str]]:
+    """The `git mv` calls, as (sources, destination): whole directories where possible."""
+    ops: list[tuple[list[str], str]] = []
     pending = {p for p, n in plan.moves.items() if p != n}
-    moved = 0
+    dir_dests: list[str] = []
     for rule in rules:
         if rule.dest is None:
             continue
         mine = sorted(p for p in pending if plan.rule_of[p] is rule)
         if not mine:
             continue
-        under = [p for p in pending if rule.is_dir and p.startswith(rule.src_dir + "/")]
-        dest_dir = repo / rule.dest_dir if rule.is_dir else None
+        under = {p for p in pending if rule.is_dir and p.startswith(rule.src_dir + "/")}
         if (
             rule.is_dir
-            and set(under) == set(mine)
-            and dest_dir is not None
-            and not dest_dir.exists()
+            and under == set(mine)
+            and not os.path.lexists(repo / rule.dest_dir)
+            and not any(rule.dest_dir.startswith(d + "/") for d in dir_dests)
         ):
-            dest_dir.parent.mkdir(parents=True, exist_ok=True)
-            git(repo, "mv", rule.src_dir, rule.dest_dir)
+            ops.append(([rule.src_dir], rule.dest_dir))
+            dir_dests.append(rule.dest_dir)
         else:
-            by_dir: dict[tuple[str, str], list[str]] = {}
+            by_dest: dict[str, list[str]] = {}
             for path in mine:
                 new = plan.moves[path]
                 if PurePosixPath(path).name == PurePosixPath(new).name:
-                    by_dir.setdefault(("dir", str(PurePosixPath(new).parent)), []).append(path)
+                    by_dest.setdefault(str(PurePosixPath(new).parent) + "/", []).append(path)
                 else:
-                    by_dir.setdefault(("file", new), []).append(path)
-            for (kind, dest), paths in sorted(by_dir.items()):
-                target = repo / (dest if kind == "dir" else str(PurePosixPath(dest).parent))
-                target.mkdir(parents=True, exist_ok=True)
+                    by_dest.setdefault(new, []).append(path)
+            for dest, paths in sorted(by_dest.items()):
                 for start in range(0, len(paths), 500):
-                    git(
-                        repo,
-                        "mv",
-                        *paths[start : start + 500],
-                        dest if kind == "file" else dest + "/",
-                    )
-        moved += len(mine)
+                    ops.append((paths[start : start + 500], dest))
         pending -= set(mine)
-    for old, (old_target, new_target) in sorted(plan.links.items()):
-        if old_target != new_target:
-            link = repo / plan.moves[old]
-            link.unlink()
-            os.symlink(new_target, link)
-            git(repo, "add", plan.moves[old])
-            print(f"retargeted {plan.moves[old]} -> {new_target}")
-    print(f"moved {moved} files")
+    return ops
+
+
+def blocked_destinations(repo: Path, plan: Plan, ops: list[tuple[list[str], str]]) -> list[str]:
+    """Destinations already on disk (for example ignored files), where a move would fail."""
+    whole = [(sources[0], dest) for sources, dest in ops if sources[0] not in plan.moves]
+    blocked = [dest for _src, dest in whole if os.path.lexists(repo / dest)]
+    for old, new in plan.moves.items():
+        if old == new or any(old.startswith(src + "/") for src, _dest in whole):
+            continue
+        if os.path.lexists(repo / new):
+            blocked.append(new)
+    return sorted(blocked)
+
+
+def cmd_apply(args: argparse.Namespace, rules: list[Rule]) -> int:
+    repo = args.repo
+    if git(repo, "status", "--porcelain", "--untracked-files=no").strip():
+        return fail("working tree is dirty: commit or stash first")
+    untracked = [
+        p for p in git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if p
+    ]
+    if untracked:
+        listing = "\n".join(f"  {p}" for p in untracked[:50])
+        return fail(f"untracked files would block the move; remove or commit them:\n{listing}")
+    plan = build_plan(rules, Tree(repo, None, untracked=False))
+    if plan.unmapped or plan.collisions:
+        report_problems(plan)
+        return fail("move map does not cover this tree; add rules first")
+    ops = apply_operations(repo, rules, plan)
+    blocked = blocked_destinations(repo, plan, ops)
+    if blocked:
+        listing = "\n".join(f"  {p}" for p in blocked[:50])
+        return fail(
+            f"destinations already exist on disk (ignored files?); nothing was moved:\n{listing}"
+        )
+    try:
+        for sources, dest in ops:
+            parent = repo / (dest if dest.endswith("/") else str(PurePosixPath(dest).parent))
+            parent.mkdir(parents=True, exist_ok=True)
+            git(repo, "mv", *sources, dest)
+        moved = len([1 for o, n in plan.moves.items() if o != n])
+        for old, (old_target, new_target) in sorted(plan.links.items()):
+            if old_target != new_target:
+                link = repo / plan.moves[old]
+                link.unlink()
+                os.symlink(new_target, link)
+                git(repo, "add", plan.moves[old])
+                print(f"retargeted {plan.moves[old]} -> {new_target}")
+        print(f"moved {moved} files")
+    except SystemExit as exc:
+        # The tree was clean with no untracked files at the start, so a hard reset restores it.
+        git(repo, "reset", "-q", "--hard", "HEAD")
+        return fail(f"{exc}\nmove failed; the checkout was reset to HEAD")
     return 0
 
 
@@ -944,7 +978,12 @@ def codemod_attr_only(repo: Path, src: str, dest: str, paths: list[str] | None) 
 
 def module_exists(repo: Path, dotted: str) -> bool:
     base = repo / dotted.replace(".", "/")
-    return base.with_suffix(".py").is_file() or (base / "__init__.py").is_file()
+    # The .pyi stub counts: some modules (_build_info.py) are only written at build time.
+    return (
+        base.with_suffix(".py").is_file()
+        or base.with_suffix(".pyi").is_file()
+        or (base / "__init__.py").is_file()
+    )
 
 
 def codemod_root(repo: Path, src: str, dest: str, paths: list[str] | None) -> int:

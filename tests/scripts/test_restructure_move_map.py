@@ -195,6 +195,42 @@ def test_apply_refuses_dirty_tree(repo: Path) -> None:
     assert "dirty" in result.stderr
 
 
+def test_apply_refuses_untracked_files_and_moves_nothing(repo: Path) -> None:
+    """An untracked file under a destination made `git mv` fail after earlier rules had moved."""
+    rules = _RULES.replace(
+        '[[rule]]\nfrom = "examples/**"',
+        '[[rule]]\nfrom = "specs/**"\nto = "docs/specs/**"\n\n[[rule]]\nfrom = "examples/**"',
+    )
+    (repo / "specs").mkdir()
+    (repo / "specs" / "a.md").write_text("spec\n")
+    _git(repo, "add", "specs/a.md")
+    _git(repo, "commit", "-q", "-m", "specs")
+    (repo / "docs" / "specs").mkdir(parents=True)
+    (repo / "docs" / "specs" / "notes.md").write_text("untracked\n")
+    head = _git(repo, "rev-parse", "HEAD")
+
+    result = _run(repo, "apply", rules=rules)
+
+    assert result.returncode == 1
+    assert "untracked" in result.stderr and "docs/specs/notes.md" in result.stderr
+    assert _git(repo, "rev-parse", "HEAD") == head
+    assert _git(repo, "status", "--porcelain", "--untracked-files=no") == ""
+    assert (repo / "zof_neutral" / "cli_auth.py").is_file()
+
+
+def test_apply_refuses_existing_destination_before_moving(repo: Path) -> None:
+    (repo / "apps" / "web" / "src" / "hooks").mkdir(parents=True)
+    (repo / "apps" / "web" / "src" / "hooks" / "a.ts").write_text("ignored copy\n")
+    (repo / ".git" / "info" / "exclude").write_text("apps/\n")
+
+    result = _run(repo, "apply")
+
+    assert result.returncode == 1
+    assert "apps/web/src/hooks/a.ts" in result.stderr
+    assert _git(repo, "status", "--porcelain", "--untracked-files=no") == ""
+    assert (repo / "zof_neutral" / "cli_auth.py").is_file()
+
+
 def test_map_path(repo: Path) -> None:
     result = _run(repo, "map-path", "web/electron/src/main.js", "zof_neutral/server/new_mod.py")
     assert result.stdout.split() == [
