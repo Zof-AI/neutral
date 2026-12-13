@@ -11,6 +11,7 @@ from zof_neutral.runner.neutral_room_git import (
     changed_paths,
     combine,
     diff,
+    local_trial_merge,
     merge_base,
     publish,
     room_folder,
@@ -398,6 +399,146 @@ def test_trial_merge_without_a_remote_is_not_a_clean_result(tmp_path):
 def test_trial_merge_refuses_names_outside_the_room(repo, prefix, keys):
     with pytest.raises(RoomGitError):
         asyncio.run(trial_merge(repo, prefix, keys))
+
+
+def _local_turn(repo: Path, key: str, path: str, text: str) -> str:
+    tree = _worktree(repo, key)
+    (tree / path).write_text(text)
+    return asyncio.run(snapshot(tree, f"refs/neutral/room/{key}"))["commit"]
+
+
+@pytest.fixture
+def solo(tmp_path):
+    work = tmp_path / "solo"
+    _git(tmp_path, "init", "-b", "main", str(work))
+    _git(work, "config", "user.email", "dev@example.com")
+    _git(work, "config", "user.name", "Dev")
+    (work / "payments.py").write_text(_lines(*(f"line {n}" for n in range(1, 11))))
+    _git(work, "add", ".")
+    _git(work, "commit", "-m", "start")
+    return work
+
+
+def test_local_trial_merge_without_remote_finds_overlap(solo):
+    base = [f"line {n}" for n in range(1, 11)]
+    claude = _local_turn(solo, "claude", "payments.py", _lines(*base[:3], "claude 4", *base[4:]))
+    codex = _local_turn(solo, "codex", "payments.py", _lines(*base[:3], "codex 4", *base[4:]))
+
+    result = asyncio.run(local_trial_merge(solo, "room", ["claude", "codex"]))
+
+    assert result == {
+        "checked": True,
+        "local": True,
+        "heads": {"claude": claude, "codex": codex},
+        "missing": [],
+        "pairs": [
+            {"a": "claude", "b": "codex", "paths": [{"path": "payments.py", "lines": [4, 4]}]}
+        ],
+    }
+
+
+def test_local_trial_merge_clean(solo):
+    (solo / "checkout.py").write_text("receipt\n")
+    _git(solo, "add", ".")
+    _git(solo, "commit", "-m", "checkout")
+    _local_turn(solo, "claude", "payments.py", "claude\n")
+    _local_turn(solo, "codex", "checkout.py", "codex\n")
+
+    result = asyncio.run(local_trial_merge(solo, "room", ["claude", "codex"]))
+
+    assert result["checked"] is True and result["local"] is True
+    assert result["pairs"] == [] and result["missing"] == []
+
+
+def test_local_trial_merge_missing_ref_listed(solo):
+    claude = _local_turn(solo, "claude", "payments.py", "claude\n")
+
+    result = asyncio.run(local_trial_merge(solo, "room", ["claude", "codex"]))
+
+    assert result["heads"] == {"claude": claude}
+    assert result["missing"] == ["codex"]
+    assert result["pairs"] == []
+
+
+def test_local_trial_merge_touches_no_worktree(repo):
+    _local_turn(repo, "claude", "checkout.py", "claude\n")
+    _local_turn(repo, "codex", "checkout.py", "codex\n")
+    trees = [repo, repo.parent / "claude", repo.parent / "codex"]
+    before = [(_git(t, "status", "--porcelain"), _git(t, "rev-parse", "HEAD")) for t in trees]
+    refs = _git(repo, "for-each-ref")
+    worktrees = _git(repo, "worktree", "list")
+    remote_heads = _git(repo, "ls-remote", "origin")
+
+    result = asyncio.run(local_trial_merge(repo, "room", ["claude", "codex"]))
+
+    assert result["checked"] is True and [p["a"] for p in result["pairs"]] == ["claude"]
+    after = [(_git(t, "status", "--porcelain"), _git(t, "rev-parse", "HEAD")) for t in trees]
+    assert after == before
+    # No fetch and no new refs: only snapshot refs already on this computer are read.
+    assert _git(repo, "for-each-ref") == refs
+    assert _git(repo, "worktree", "list") == worktrees
+    assert _git(repo, "ls-remote", "origin") == remote_heads
+
+
+def test_local_trial_merge_git_failure_is_not_a_clean_result(solo, monkeypatch):
+    from zof_neutral.runner import neutral_room_git
+
+    _local_turn(solo, "claude", "payments.py", "claude\n")
+    _local_turn(solo, "codex", "payments.py", "codex\n")
+
+    async def cannot_merge(*_args):
+        return None
+
+    monkeypatch.setattr(neutral_room_git, "_pair_conflicts", cannot_merge)
+    result = asyncio.run(local_trial_merge(solo, "room", ["claude", "codex"]))
+
+    assert result["checked"] is False and result["reason"] == "git"
+    assert result["pairs"] == []
+
+
+@pytest.mark.parametrize(
+    ("room", "keys"),
+    [
+        ("", ["claude"]),
+        ("..", ["claude"]),
+        ("room/other", ["claude"]),
+        ("-room", ["claude"]),
+        ("room", ["../main"]),
+        ("room", ["a/b"]),
+        ("room", [f"k{n}" for n in range(13)]),
+    ],
+)
+def test_local_trial_merge_refuses_names_outside_the_room(solo, room, keys):
+    with pytest.raises(RoomGitError):
+        asyncio.run(local_trial_merge(solo, room, keys))
+
+
+def test_the_runner_serves_local_trial_merge(solo):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    claude = _local_turn(solo, "claude", "payments.py", "claude\n")
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(solo) if session_id == "s1" else None
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app)
+    url = "/v1/sessions/s1/neutral/trial_merge_local"
+
+    merged = client.post(url, json={"room": "room", "keys": ["claude", "codex"]})
+    assert merged.json() == {
+        "checked": True,
+        "local": True,
+        "heads": {"claude": claude},
+        "missing": ["codex"],
+        "pairs": [],
+    }
+    assert client.post(url, json={"room": "room", "keys": "claude"}).status_code == 409
+    assert client.post(url, json={"room": "../x", "keys": ["claude"]}).status_code == 409
 
 
 def test_changed_paths_lists_what_the_agent_changed(repo):
