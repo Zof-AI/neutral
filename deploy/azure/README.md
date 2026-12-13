@@ -1,13 +1,13 @@
 # Zof Neutral pilot on Azure
 
-`deploy.sh` builds the committed checkout with the `azure-pilot` target of the shared Dockerfile. It tags the image with the full Git SHA, takes the manifest digest from that build, and creates or updates one dedicated Container App by digest. Each run rebuilds the image. Updates to base images or OS packages can produce a different digest from the same Git SHA. Treat a new digest as a new release. The app serves HTTPS and WebSockets. Its single replica listens on port 8000, mounts Azure Files at `/data`, and uses `GET /health` for startup, readiness and liveness. That endpoint checks the server process. Chat and host connectivity require the separate acceptance checks below.
+`deploy.sh` builds the committed checkout with the `azure-pilot` target of the shared Dockerfile. It tags the image with the full Git SHA, takes the manifest digest from that build, and creates or updates one dedicated Container App by digest. Each run rebuilds the image. Updates to base images or OS packages can produce a different digest from the same Git SHA. Treat a new digest as a new release. The app serves HTTPS and WebSockets. Its single replica runs with 0.5 vCPU and 1 GiB of memory by default, listens on port 8000, mounts Azure Files at `/data`, and uses `GET /health` for startup, readiness and liveness. That endpoint checks the server process. Chat and host connectivity require the separate acceptance checks below.
 
 ## Provisioning
 
 Before a release, the operator provides these resources in the selected subscription and resource group.
 
 - An Azure Container Registry with ACR Tasks build access and managed-identity image pulls enabled (ACR's ARM audience setting). The deployment identity needs permission to submit builds, read the resources below, deploy a Container App and assign its user-assigned identity.
-- A pay-per-use (Consumption) Container Apps environment with public network access. No VNet is needed. The app takes external HTTPS ingress on port 8000, and the script refuses an internal environment. The server calls Copilot at its public HTTPS URL with the service credential in `zof-copilot-service-token`. Confirm the Key Vault, PostgreSQL, file share and registry allow access from the environment under their network policies. Only the operator can confirm the service behind the Copilot URL belongs to the intended tenant.
+- A pay-per-use (Consumption) Container Apps environment with public network access. No VNet is needed. The app takes external HTTPS ingress on port 8000, and the script refuses an internal environment. With Copilot bound, the server calls Copilot at its public HTTPS URL with the service credential in `zof-copilot-service-token`. Confirm the Key Vault, PostgreSQL, file share and registry allow access from the environment under their network policies. Only the operator can confirm the service behind the Copilot URL belongs to the intended tenant.
 - A dedicated user-assigned managed identity with Key Vault Secrets User access to the listed secrets and pull permission on the pilot image (AcrPull, or the equivalent repository reader on an ABAC-enabled registry). Container Apps uses the identity for secret resolution and image pulls, with identity lifecycle `None`.
 - A PostgreSQL Flexible Server with public access disabled, a dedicated database, and an application login that can create and migrate the application schema. Set the `database-url` secret to a PostgreSQL URI with the Azure server FQDN, database name, percent-encoded userinfo, `sslmode=verify-full` and, where needed, `sslrootcert=/etc/ssl/certs/ca-certificates.crt`. These are the supported query parameters. The container checks the host and TLS settings before the Docker entrypoint reads `DATABASE_URL`.
 - An Azure Files share registered as writable storage on the Container Apps environment. Use a dedicated share and database with a known account roster. The share holds artifacts in `/data/artifacts` and operator settings in `/data`. Keep public sharing disabled in the administrator settings. A persisted administrator override takes precedence over the boot default.
@@ -15,12 +15,23 @@ Before a release, the operator provides these resources in the selected subscrip
 
 | Key Vault secret | Server environment variable |
 | --- | --- |
-| `zof-copilot-url` | `ZOF_COPILOT_URL` |
-| `zof-copilot-service-token` | `ZOF_COPILOT_SERVICE_TOKEN` |
-| `zof-tenant-id` | `ZOF_TENANT_ID` |
 | `database-url` | `DATABASE_URL` |
 | `accounts-init-admin-password` | `ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD` |
 | `accounts-cookie-secret` | `ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET` |
+
+### Copilot secrets
+
+The script binds the Copilot secrets only when `ZOF_PILOT_COPILOT=1`. By default (`0`) the app has no reference to them, so the vault does not need them. The server then starts normally and `@Zof` answers that it isn't set up or connected. Set `ZOF_PILOT_COPILOT=1` only after the vault holds all three.
+
+| Key Vault secret | Server environment variable |
+| --- | --- |
+| `zof-copilot-url` | `ZOF_COPILOT_URL` |
+| `zof-copilot-service-token` | `ZOF_COPILOT_SERVICE_TOKEN` |
+| `zof-tenant-id` | `ZOF_TENANT_ID` |
+
+### Size
+
+Set `AZ_APP_CPU` and `AZ_APP_MEMORY` to change the size. The defaults are `0.5` and `1Gi`. The script accepts only the Consumption plan pairs, from `0.25`/`0.5Gi` to `4`/`8Gi`, with memory twice the CPU (for example `0.75`/`1.5Gi` or `1`/`2Gi`). The server is one process that serves external hosts and starts no agent processes itself.
 
 ## Accounts and hosts
 
@@ -84,9 +95,9 @@ deploy/azure/deploy.sh --dry-run
 
 ## Operator release
 
-1. Agree the rollout with the owner and record it in your change-management process. Confirm the Copilot HTTPS origin, tenant, registered host, DNS and access grants. Verify the expected Git revision contains the complete integration and pilot assets.
+1. Agree the rollout with the owner and record it in your change-management process. When binding Copilot, confirm its HTTPS origin and tenant. Confirm the registered host, DNS and access grants. Verify the expected Git revision contains the complete integration and pilot assets.
 2. Set the resource variables above to the approved resources. Use Azure CLI with the Container Apps commands installed. Run `deploy/azure/deploy.sh` from the reviewed checkout. It uploads a Git archive of the commit. ARM updates the dedicated app in incremental mode. An existing app with a different ownership tag is refused.
-3. Sign in as `admin` at the printed HTTPS origin. Check public setup is closed, registration without an invite is refused, and a single-use invite admits its recipient. As the invited editor, open a fresh Zof chat and verify a streamed advisory answer.
+3. Sign in as `admin` at the printed HTTPS origin. Check public setup is closed, registration without an invite is refused, and a single-use invite admits its recipient. As the invited editor, open a fresh Zof chat and verify a streamed advisory answer. Without `ZOF_PILOT_COPILOT=1`, check instead that `@Zof` reports it isn't set up.
 4. Make a distinctive, nonsecret edit to a tracked text file in the selected workspace and leave it unstaged. In the **Claude Agent SDK** chat, ask `@Zof review this diff`. Confirm the advisory tool receives the intended diff and the answer ends with the advisory notice. Repeat in **Codex** using its own submitted review request. Confirm that **Claude Code** supports terminal work with advisory unavailable. The phrase `@Zof, check this` on a change post is reserved for recorded verification.
 5. With two invited editors, check the second account cannot select the first account's host in New Chat or open its private chat. Share only a disposable pilot-managed Claude chat with the second editor using edit access. Submit distinct requests from the two accounts in succession, using harmless markers. Check the advisory calls use the submitting editor and the correct turn for each request in authorized operator diagnostics. After removing edit access, confirm that account cannot submit a further request.
-6. For the planned gate-off check, temporarily remove the `ZOF_COPILOT_URL` binding in an approved revision and confirm an existing chat shows the unconfigured message on its next turn. Record the release with the Git SHA, image digest and acceptance result. For rollback, redeploy the previously recorded working digest against a compatible database. Keep credentials and invite URLs out of the release record.
+6. For the planned gate-off check on a Copilot-bound pilot, redeploy with `ZOF_PILOT_COPILOT=0` and confirm an existing chat shows the unconfigured message on its next turn. Record the release with the Git SHA, image digest and acceptance result. For rollback, redeploy the previously recorded working digest against a compatible database. Keep credentials and invite URLs out of the release record.
