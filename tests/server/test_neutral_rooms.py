@@ -965,6 +965,9 @@ def test_typed_message_reads_the_text_and_its_uploads():
     shot = {"type": "input_image", "file_id": "shot"}
     assert typed_message([shot, _text("@Codex, why?")]) == ("@Codex, why?", [shot])
     assert typed_message([_text("a"), _text("b")]) is None
+    # The composer sends files alone without a text block.
+    assert typed_message([shot]) == ("", [shot])
+    assert typed_message([]) is None
     assert typed_message([{"type": "input_image", "image_url": "data:"}, _text("a")]) is None
 
 
@@ -2634,3 +2637,53 @@ def test_a_broken_runner_answer_on_the_commit_check_names_both_causes(store):
         "The room's base branch main isn't in this repository, or it has no commit yet. "
         "Pick another base branch, or commit once in it."
     )
+
+
+def test_main_lane_turn_of_files_alone_sends_no_empty_text(store, monkeypatch):
+    sent = []
+
+    class _Recording(_Startup):
+        async def enqueue(self, session, event, **kwargs):
+            sent.append(event.data["content"])
+            return SimpleNamespace(id="sent")
+
+    monkeypatch.setattr(
+        "zof_neutral.server.startup_inputs.session_inputs", lambda app: _Recording()
+    )
+    conv = _lane_room_with_member(store)
+    main = _main_lane(store, conv.id)
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    files = _Files(conv.id)
+    service.file_store = cast("FileStore", files)
+    shot = {"type": "input_image", "file_id": "shot", "filename": "failure.png"}
+
+    async def scenario():
+        await service.agent_turn(None, conv.id, main, "", "theo", [shot])
+        await service.shutdown()
+
+    asyncio.run(scenario())
+    ((block,),) = sent
+    assert block["type"] == "input_image" and block["file_id"] != "shot"
+
+
+def test_plan_turns_routes_files_alone_to_main_lane():
+    assert plan_turns("", CODEX, [CLAUDE], main_lane=True) == [Turn("agent", "codex", "")]
+    assert plan_turns("", CODEX, [CLAUDE]) is None
+
+
+def test_main_lane_on_a_waking_host_answers_retry_later(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import WAKING, RetryLater
+
+    conv = _lane_room_with_member(store)
+    service = _LaneRoom(store, answers=[None])
+
+    async def waking(app, room):
+        return True
+
+    monkeypatch.setattr(service, "_start_wake", waking)
+    made: list = []
+    with pytest.raises(RetryLater) as later:
+        _accept(service, store, conv, _lane_app(store, made, []), "add payment retries")
+    assert later.value.message == WAKING and later.value.retry_after > 0
+    assert made == [] and service.runs == []
+    assert _room_texts(store, conv.id) == []

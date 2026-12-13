@@ -1225,6 +1225,14 @@ def register_events_routes(
             and default_agent(conv, None) is not None
         )
 
+    def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
+        """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
+        typed = typed_message(body.data.get("content"))
+        default = default_agent(conv, None)
+        if typed is None or default is None:
+            return None
+        return [Turn("agent", default.key, typed[0])]
+
     async def _finish_native_zof_turn(
         conv: Conversation,
         *,
@@ -2092,9 +2100,11 @@ def register_events_routes(
             and _unrouted_room_message(request, conv, body)
         ):
             # The room's folder changes only through Land, so its own runner takes no turns.
-            raise ZofNeutralError(
-                "Send one text message at a time in a room.", code=ErrorCode.CONFLICT
-            )
+            room_turns = _main_lane_turns(conv, body) if user_id is not None else None
+            if room_turns is None:
+                raise ZofNeutralError(
+                    "Send one text message at a time in a room.", code=ErrorCode.CONFLICT
+                )
         if (
             (
                 body.type == _RETRY_SESSION_TYPE

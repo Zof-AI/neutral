@@ -489,8 +489,8 @@ ZOF_NOT_CONNECTED = "Zof isn't connected in this room."
 def typed_message(content: object) -> tuple[str, list[dict[str, Any]]] | None:
     """The text a person typed and the uploaded files sent with it.
 
-    ``None`` unless *content* is one text block and any number of uploaded files,
-    the shape the composer sends.
+    ``None`` unless *content* is at most one text block and any number of uploaded
+    files, the shapes the composer sends; files alone read as ``""``.
     """
     if not isinstance(content, list) or not all(isinstance(block, dict) for block in content):
         return None
@@ -500,10 +500,15 @@ def typed_message(content: object) -> tuple[str, list[dict[str, Any]]] | None:
         for block in content
         if block.get("type") in _FILE_BLOCKS and isinstance(block.get("file_id"), str)
     ]
-    if len(texts) != 1 or len(texts) + len(files) != len(content):
+    if len(texts) > 1 or not content or len(texts) + len(files) != len(content):
         return None
-    text = texts[0].get("text")
+    text = texts[0].get("text") if texts else ""
     return (text, files) if isinstance(text, str) else None
+
+
+def _text_block(text: str) -> list[dict[str, Any]]:
+    # A message of files alone has no text, as the composer sends it.
+    return [{"type": "input_text", "text": text}] if text else []
 
 
 def wants_check(turn: Turn) -> bool:
@@ -1666,7 +1671,7 @@ class RoomService:
             shared = await asyncio.to_thread(self._share_files, room, session, files or [])
             event = SessionEventInput(
                 type="message",
-                data={"role": "user", "content": [*shared, {"type": "input_text", "text": text}]},
+                data={"role": "user", "content": [*shared, *_text_block(text)]},
             )
             # The room's own session gets the turn as the person who sent it; a member
             # runs as the person who added it, and the main lane as the room's owner.

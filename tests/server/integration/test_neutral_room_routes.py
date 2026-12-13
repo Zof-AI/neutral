@@ -554,3 +554,83 @@ async def test_add_agent_answers_a_retryable_reason_when_the_folder_step_breaks(
         assert int(added.headers["Retry-After"]) > 0
         members = (await client.get(f"{base}/members", headers=cookies[leila])).json()
         assert [a["key"] for a in members["agents"]] == ["codex"]
+
+
+SCREENSHOT = {"type": "input_image", "file_id": "f" * 32, "filename": "failure.png"}
+NOTES = {"type": "input_file", "file_id": "e" * 32, "filename": "notes.txt"}
+
+
+def _with_file(event, block):
+    event["data"]["content"].insert(0, block)
+    return event
+
+
+def _room_event(kind):
+    if kind == "text and file":
+        return _with_file(message("why does this fail?"), SCREENSHOT)
+    if kind == "image alone":
+        event = message("x")
+        event["data"]["content"] = [SCREENSHOT]
+        return event
+    if kind == "file alone":
+        event = message("x")
+        event["data"]["content"] = [NOTES]
+        return event
+    return message(kind)
+
+
+MAIN = [("agent", "claude")]
+ZOF = [("zof", "zof")]
+RUNNER = None
+
+
+KINDS = [
+    ("text and file", MAIN, RUNNER),
+    ("image alone", MAIN, RUNNER),
+    ("file alone", MAIN, RUNNER),
+    ("@Zof review this", MAIN, RUNNER),
+    ("@Zof review this diff", MAIN, RUNNER),
+    ("@Zof test this change", ZOF, ZOF),
+    ("@Zof hi", ZOF, ZOF),
+    ("@Cursor, help with this", MAIN, RUNNER),
+]
+
+
+async def _send_room_kind(app, db_uri, monkeypatch, kind, expected):
+    monkeypatch.delenv("ZOF_COPILOT_URL", raising=False)
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(runner_request):
+        native_inputs.append(runner_request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            sent = await client.post(
+                f"{base}/events", headers=cookies[leila], json=_room_event(kind)
+            )
+            # Never refused as several messages: only real multi-block messages are.
+            assert sent.status_code == 202, sent.text
+    if expected is RUNNER:
+        assert runs == []
+        assert len(_messages(native_inputs)) == 1
+    else:
+        assert [turns for turns, _ in runs] == [expected]
+        assert _messages(native_inputs) == []
+
+
+@pytest.mark.parametrize(("kind", "expected", "_"), KINDS)
+async def test_every_kind_of_room_message_keeps_a_route(
+    collaboration, accounts_app, db_uri, monkeypatch, kind, expected, _
+):
+    await _send_room_kind(accounts_app.app, db_uri, monkeypatch, kind, expected)
+
+
+@pytest.mark.parametrize(("kind", "_", "expected"), KINDS)
+async def test_flag_off_every_kind_of_room_message_is_unchanged(
+    accounts_app, db_uri, monkeypatch, kind, _, expected
+):
+    await _send_room_kind(accounts_app.app, db_uri, monkeypatch, kind, expected)
