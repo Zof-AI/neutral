@@ -890,8 +890,9 @@ _TURN_ACTOR_LABEL = "zof_neutral.turn_actor"
 
 # Marks for results whose request named no turn; no later event can prove that turn ended.
 _UNKNOWN_TURN = "*"
-# Kept so a late write from an earlier, still-running turn finds its own mark.
-_MAX_UNTRUSTED_TURNS = 16
+# Kept so a late write from an earlier, still-running turn finds its own mark; large enough
+# that a long session rarely overflows into the sticky unknown mark (64 ids is about 8 KB).
+_MAX_UNTRUSTED_TURNS = 64
 
 
 def _untrusted_turns(value: str | None) -> list[str]:

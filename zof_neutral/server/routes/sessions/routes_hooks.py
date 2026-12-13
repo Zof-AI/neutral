@@ -21,6 +21,7 @@ from fastapi.responses import Response
 from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import Conversation
 from zof_neutral.errors import ElicitationDeclinedError, ErrorCode, ZofNeutralError
+from zof_neutral.harness_aliases import canonicalize_harness, harness_account_key
 from zof_neutral.harnesses.codex_native.elicitation import codex_elicitation_id
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
@@ -208,25 +209,32 @@ _OPENCODE_BUILTIN_TOOLS = frozenset(
 )
 
 
+def _names_every_mcp_tool(harness: str | None) -> bool:
+    # These harnesses' hooks spell every MCP tool mcp__<server>__<tool>; any other gets the broad rule.
+    return harness_account_key(harness) in ("claude", "codex") or canonicalize_harness(
+        harness
+    ) in ("antigravity", "antigravity-native")
+
+
 def _opencode_server_key(server: str) -> str:
     # OpenCode keys a server's tools by its name with unsafe characters replaced.
     return re.sub(r"[^A-Za-z0-9_-]", "_", server)
 
 
 def _is_own_mcp_tool(
-    name: str | None, server_names: Iterable[str] = (), *, opencode: bool = False
+    name: str | None, server_names: Iterable[str] = (), *, broad: bool = False
 ) -> bool:
     """Whether a native tool name is from an MCP server other than Zof Neutral's own.
 
     Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
-    ``<server>_<tool>``. OpenCode also loads servers from project config, so there every
-    tool that is not a built-in counts; a false match only over-asks.
+    ``<server>_<tool>``. OpenCode, or a harness whose naming is unknown, can load servers
+    the session never selected, so under *broad* every non-built-in tool counts.
     """
     if name is None:
         return False
     if name.startswith("mcp__"):
         return not name.startswith("mcp__zof-neutral__")
-    if opencode:
+    if broad:
         return name not in _OPENCODE_BUILTIN_TOOLS and not name.startswith("zof-neutral_")
     return any(
         name.startswith(f"{_opencode_server_key(server)}_")
@@ -1027,7 +1035,7 @@ def register_hooks_routes(
         untrusted_marked = False
 
         async def _mark_untrusted(
-            server_names: Iterable[str] = (), *, opencode: bool = False
+            server_names: Iterable[str] = (), *, broad: bool = False
         ) -> Response | None:
             """Record an own-MCP call or result before the model can act on its content."""
             nonlocal untrusted_marked
@@ -1035,7 +1043,7 @@ def register_hooks_routes(
                 untrusted_marked
                 or is_read_only
                 or phase not in (Phase.TOOL_CALL, Phase.TOOL_RESULT)
-                or not _is_own_mcp_tool(resolved_name, server_names, opencode=opencode)
+                or not _is_own_mcp_tool(resolved_name, server_names, broad=broad)
             ):
                 return None
             from zof_neutral.server.routes._sessions import common as _common
@@ -1096,7 +1104,6 @@ def register_hooks_routes(
             expand_env=agent.operator_authored,
         )
 
-        from zof_neutral.harness_aliases import harness_account_key
         from zof_neutral.mcp_selection import selected_mcp_spec
 
         selected = selected_mcp_spec(loaded.spec, conv.labels)
@@ -1106,7 +1113,7 @@ def register_hooks_routes(
         if (
             refused := await _mark_untrusted(
                 (c.name for c in selected.mcp_servers),
-                opencode=harness_account_key(session_harness) == "opencode",
+                broad=not _names_every_mcp_tool(session_harness),
             )
         ) is not None:
             return refused

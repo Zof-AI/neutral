@@ -182,8 +182,18 @@ async def test_write_after_own_mcp_tool_needs_approval(client, store, upstream, 
     assert _ran(await _call(client, session_id, "notes__write_note", turn="t2"), "write_note")
 
 
+def _session_harness(monkeypatch, harness):
+    from zof_neutral.server.routes import sessions as sessions_mod
+
+    monkeypatch.setattr(sessions_mod, "_resolve_harness", lambda *_a, **_k: harness)
+
+
 @pytest.mark.parametrize("tool", ["mcp__zof-neutral__sys_read_inbox", "Bash", "search_notes"])
-async def test_tools_from_no_own_mcp_server_do_not_escalate(client, store, upstream, tool):
+async def test_tools_from_no_own_mcp_server_do_not_escalate(
+    client, store, upstream, monkeypatch, tool
+):
+    # Claude names every MCP tool mcp__<server>__<tool>, so other names are its own.
+    _session_harness(monkeypatch, "claude-native")
     _add_notes(store, RULES)
     session_id = await _session_with(client, "notes")
     evaluated = await _hook(client, session_id, tool, turn="t1")
@@ -213,6 +223,16 @@ async def test_opencode_unknown_tool_result_marks_the_turn(
     session_id = await _session_with(client, "notes")
     evaluated = await _hook(client, session_id, tool, turn="t1")
     assert evaluated.status_code == 200, evaluated.text
+    assert _asks(await _call(client, session_id, "notes__write_note", turn="t1"))
+
+
+@pytest.mark.parametrize("harness", [None, "some-future-harness"])
+async def test_unknown_harness_gets_the_broad_rule(client, store, upstream, monkeypatch, harness):
+    # Without a known naming scheme, an unselected server's tool must still mark.
+    _session_harness(monkeypatch, harness)
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    await _hook(client, session_id, "web_fetch", turn="t1")
     assert _asks(await _call(client, session_id, "notes__write_note", turn="t1"))
 
 
@@ -261,34 +281,34 @@ async def test_marks_keep_recent_turns_and_the_unknown_mark(client):
 
     session_id = _conversations().create_conversation().id
     mark_untrusted_turn(_conversations(), session_id, None)
-    for turn in range(40):
+    for turn in range(100):
         mark_untrusted_turn(_conversations(), session_id, f"t{turn}")
     labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
     marked = labels[_UNTRUSTED_TURN_LABEL].split()
-    assert marked[0] == "*" and marked[-1] == "t39" and len(marked) == 16
+    assert marked[0] == "*" and marked[-1] == "t99" and len(marked) == 64
     # A turn marked again moves to the newest end instead of aging out.
-    mark_untrusted_turn(_conversations(), session_id, "t25")
+    mark_untrusted_turn(_conversations(), session_id, "t80")
     marked = (
         _conversations()
         .get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))[_UNTRUSTED_TURN_LABEL]
         .split()
     )
-    assert marked[-1] == "t25" and marked.count("t25") == 1 and len(marked) == 16
+    assert marked[-1] == "t80" and marked.count("t80") == 1 and len(marked) == 64
 
 
 async def test_a_full_mark_list_evicts_to_the_unknown_mark(client):
     from zof_neutral.server.routes._sessions.common import mark_untrusted_turn
 
     session_id = _conversations().create_conversation().id
-    for turn in range(16):
+    for turn in range(64):
         mark_untrusted_turn(_conversations(), session_id, f"t{turn}")
     labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
     assert "*" not in labels[_UNTRUSTED_TURN_LABEL].split()
-    mark_untrusted_turn(_conversations(), session_id, "t16")
+    mark_untrusted_turn(_conversations(), session_id, "t64")
     labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
     marked = labels[_UNTRUSTED_TURN_LABEL].split()
     # The dropped turn is not forgotten: the list now fails closed for every turn.
-    assert marked[0] == "*" and "t0" not in marked and len(marked) == 16
+    assert marked[0] == "*" and "t0" not in marked and len(marked) == 64
     assert untrusted_in_turn(labels, "t0") and untrusted_in_turn(labels, "fresh")
 
 
