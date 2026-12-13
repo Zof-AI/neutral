@@ -973,14 +973,9 @@ def _checked_room_folder(workspace: Path, slug: str) -> dict[str, Any]:
         # Lets the server tell an empty repository from a missing base branch. Any branch
         # counts: HEAD may name an unborn branch while others have commits.
         branch = _git_sync(["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads"], top)
-        if branch.code != 0:
-            raise RoomGitError("Git couldn't read the room's workspace.")
-        return {
-            "folder": str(workspace),
-            "toplevel": str(top),
-            "created": False,
-            "has_commit": bool(branch.stdout.strip()),
-        }
+        # The hint is optional: if git can't list branches the folder still works.
+        hint = {"has_commit": bool(branch.stdout.strip())} if branch.code == 0 else {}
+        return {"folder": str(workspace), "toplevel": str(top), "created": False, **hint}
     # Only a plain "no repository here" means not git; other errors must not nest a new repo.
     if "not a git repository (or any" not in inside.stderr:
         raise RoomGitError("Git couldn't read the room's workspace.")

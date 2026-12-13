@@ -795,7 +795,7 @@ def test_room_folder_counts_a_commit_on_another_branch(tmp_path):
     assert (result["created"], result["has_commit"]) == (False, True)
 
 
-def test_room_folder_refuses_when_git_cannot_list_branches(tmp_path, monkeypatch):
+def test_room_folder_still_answers_when_git_cannot_list_branches(tmp_path, monkeypatch):
     repo = tmp_path / "broken"
     repo.mkdir()
     _git(repo, "init", "-b", "main")
@@ -808,8 +808,11 @@ def test_room_folder_refuses_when_git_cannot_list_branches(tmp_path, monkeypatch
 
     monkeypatch.setattr(neutral_room_git, "_git_sync", no_listing)
 
-    with pytest.raises(RoomGitError, match="couldn't read the room's workspace"):
-        asyncio.run(room_folder(repo, "r1"))
+    answer = asyncio.run(room_folder(repo, "r1"))
+
+    # The folder still works; only the commit hint is left out, so the server says both causes.
+    assert answer["folder"] == str(repo.resolve())
+    assert "has_commit" not in answer
 
 
 @pytest.mark.parametrize("file", [False, True])
