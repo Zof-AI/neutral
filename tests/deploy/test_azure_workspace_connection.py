@@ -84,13 +84,17 @@ def test_invalid_workspace_settings_refused_before_build(pilot_env, origin, ciph
         text=True,
     )
     assert result.returncode != 0
-    assert "az acr build" not in result.stderr
+    assert "az acr run" not in result.stderr
     assert "private-marker" not in result.stderr
 
 
 def test_public_https_ingress_without_vnet(pilot_env):
     result = subprocess.run(
-        ["bash", str(SCRIPT), "--dry-run"], env=pilot_env, check=True, capture_output=True, text=True
+        ["bash", str(SCRIPT), "--dry-run"],
+        env=pilot_env,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     manifest, _ = json.JSONDecoder().raw_decode(result.stdout)
     ingress = manifest["resources"][0]["properties"]["configuration"]["ingress"]

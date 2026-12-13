@@ -67,7 +67,7 @@ def test_display_name_matches_short_name(tmp_path: Path, reported: str):
     assert REGION_CHECK not in result.stderr
     # The check passed: the script went on to the first write, which the stub refused.
     assert "stub az: write refused" in result.stderr
-    assert any(line.startswith("acr build") for line in calls.splitlines())
+    assert any(line.startswith("acr run") for line in calls.splitlines())
 
 
 @pytest.mark.parametrize("reported", ["West US 2", "East US", ""])
@@ -75,4 +75,4 @@ def test_other_region_stops_before_build(tmp_path: Path, reported: str):
     result, calls = deploy(tmp_path, reported, "westus")
     assert result.returncode != 0
     assert REGION_CHECK in result.stderr
-    assert "acr build" not in calls
+    assert "acr run" not in calls

@@ -111,10 +111,21 @@ if [[ $dry == false ]]; then
         agents/zof/config.yaml agents/claude-advisory/config.yaml; do
         [[ -s "$tmp/source/deploy/azure/$packaged" ]] || die "Missing from committed image source: deploy/azure/$packaged"
     done
+    [[ ! -e "$tmp/source/acr-task.yaml" ]] || die 'The committed tree already has acr-task.yaml'
+    # az acr build scans the Dockerfile first and cannot parse FROM --platform=$BUILDPLATFORM.
+    # A cmd step runs docker build on the agent without that scan.
+    cat > "$tmp/source/acr-task.yaml" <<'YAML'
+version: v1.1.0
+steps:
+  - cmd: docker build --platform linux/amd64 --target azure-pilot --build-arg ZOF_NEUTRAL_EXTRAS={{.Values.ZOF_NEUTRAL_EXTRAS}} --file deploy/docker/Dockerfile --tag $Registry/{{.Values.repo}}:{{.Values.tag}} .
+    env: ["DOCKER_BUILDKIT=1"]
+  - push: ["$Registry/{{.Values.repo}}:{{.Values.tag}}"]
+YAML
 fi
-digest=$(lookup "sha256:$(printf '%064d' 0)" acr build "${acr_group[@]}" --registry "$AZ_ACR_NAME" --file "$tmp/source/deploy/docker/Dockerfile" \
-    --target azure-pilot --platform linux/amd64 --build-arg "ZOF_NEUTRAL_EXTRAS=$cipher" --image "$AZ_APP_NAME:$sha" --no-logs \
-    --query "(outputImages || properties.outputImages)[?repository=='$AZ_APP_NAME' && tag=='$sha'].digest | [0]" "$tmp/source")
+# A failed run exits non-zero. Its run record lists no output images, so read the pushed digest back.
+azure acr run "${acr_group[@]}" --registry "$AZ_ACR_NAME" --platform linux/amd64 --set "ZOF_NEUTRAL_EXTRAS=$cipher" \
+    --set "repo=$AZ_APP_NAME" --set "tag=$sha" --file acr-task.yaml --no-logs --output none "$tmp/source"
+digest=$(lookup "sha256:$(printf '%064d' 0)" acr repository show --name "$AZ_ACR_NAME" --image "$AZ_APP_NAME:$sha" --query digest)
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || die 'ACR build returned no matching image digest'
 image="$registry/$AZ_APP_NAME@$digest"
 
