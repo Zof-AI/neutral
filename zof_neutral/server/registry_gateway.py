@@ -75,15 +75,17 @@ async def connector_tool_policy(
         listed = frozenset(operator.tools)
 
         def operator_policy(tool: str) -> PolicyDecision:
-            known = tool in listed
+            if tool not in listed:
+                # The operator allowlist's own wording, unchanged for YAML services.
+                return PolicyDecision(ToolRule.BLOCK, "Tool is not allowed by the MCP registry")
             return resolve_tool_policy(
                 PolicyInput(
                     connector_id=service.id,
                     tool=tool,
                     source=ConnectorSource.OPERATOR,
-                    known_tool=known,
+                    known_tool=True,
                     risk=None,
-                    workspace_rule="allow" if known else None,
+                    workspace_rule="allow",
                     user_rule=None,
                     tools_refreshed_at=now,
                     now=now,
