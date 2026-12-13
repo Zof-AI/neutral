@@ -98,7 +98,7 @@ async def test_turn_id_is_not_forwarded_to_the_runner_or_a_tool(
     await _handle_mcp_tools_call(
         rpc_id=1,
         session_id=_SESSION_ID,
-        params={"name": "deployment__deploy", "arguments": {"a": 1}, TURN_ID_PARAM: "resp_1"},
+        params={"name": "sys_os_shell", "arguments": {"a": 1}, TURN_ID_PARAM: "resp_1"},
         conversation_store=_ConversationStore(),  # type: ignore[arg-type]
         agent_store=object(),  # type: ignore[arg-type]
         runner_router=object(),  # type: ignore[arg-type]
