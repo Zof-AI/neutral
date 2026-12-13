@@ -105,10 +105,34 @@ async def _top_level(workspace: Path) -> Path:
     return Path((await _git(["rev-parse", "--show-toplevel"], workspace)).strip())
 
 
-async def snapshot(workspace: Path, ref: str) -> dict[str, str]:
+_AUTHOR_EMAIL = re.compile(r"[A-Za-z0-9._-]{1,80}@neutral\.invalid")
+
+
+def _author_env(author: object) -> dict[str, str]:
+    """Git author settings for a snapshot; only the author changes, the committer stays Zof."""
+    if author is None:
+        return {}
+    name = author.get("name") if isinstance(author, dict) else None
+    email = author.get("email") if isinstance(author, dict) else None
+    if (
+        not isinstance(name, str)
+        or not isinstance(email, str)
+        or not name.strip()
+        or len(name) > 80
+        or not name.isprintable()
+        or "<" in name
+        or ">" in name
+        or not _AUTHOR_EMAIL.fullmatch(email)
+    ):
+        raise RoomGitError("Invalid snapshot author.")
+    return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email}
+
+
+async def snapshot(workspace: Path, ref: str, author: object = None) -> dict[str, str]:
     """Record the working tree, untracked files included, as a commit under *ref*."""
     if not _REF.fullmatch(ref) or ".." in ref:
         raise RoomGitError("Invalid snapshot name.")
+    identity = _author_env(author)
     top = await _top_level(workspace)
     head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
     with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
@@ -120,7 +144,11 @@ async def snapshot(workspace: Path, ref: str) -> dict[str, str]:
     commit = head
     if tree != head_tree:
         commit = (
-            await _git(["commit-tree", tree, "-p", head, "-m", "Neutral room snapshot"], top)
+            await _git(
+                ["commit-tree", tree, "-p", head, "-m", "Neutral room snapshot"],
+                top,
+                env=identity,
+            )
         ).strip()
     await _git(["update-ref", ref, commit], top)
     return {"commit": commit, "head": head}
@@ -558,7 +586,7 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         data = await body(request)
         try:
             path = await workspace(session_id)
-            result = await snapshot(path, str(data.get("ref", "")))
+            result = await snapshot(path, str(data.get("ref", "")), data.get("author"))
             base = data.get("base")
             if isinstance(base, str):
                 result["base"] = await merge_base(path, base)
