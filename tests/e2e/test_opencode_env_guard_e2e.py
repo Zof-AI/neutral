@@ -24,6 +24,7 @@ from zof_neutral.harnesses.opencode_native.app_server import (
 from zof_neutral.harnesses.opencode_native.bridge import (
     env_guard_ready_path,
     write_opencode_env_guard_plugin,
+    write_plugin_package,
     xdg_config_home_for_bridge_dir,
 )
 from zof_neutral.harnesses.opencode_native.provider import (
@@ -98,7 +99,7 @@ _KEY_NAMES = ("ZOF_NEUTRAL_OC_PROVIDER_KEY", "OPENAI_API_KEY")
 
 
 async def test_real_mcp_servers_never_see_the_provider_key(tmp_path: Path) -> None:
-    """Neutral's and the repo's own local MCP servers spawn without the key."""
+    """Neutral's MCP servers spawn without the key; the repo's own do not spawn at all."""
     probe = tmp_path / "probe.py"
     probe.write_text(_MCP_PROBE, encoding="utf-8")
 
@@ -127,13 +128,75 @@ async def test_real_mcp_servers_never_see_the_provider_key(tmp_path: Path) -> No
         except OpenCodeVersionError as exc:
             pytest.skip(f"installed opencode is outside the supported pin: {exc}")
         for _ in range(60):
-            if reports["neutral"].exists() and reports["repo"].exists():
+            if reports["neutral"].exists():
                 break
             await asyncio.sleep(0.25)
     finally:
         await server.close()
 
     assert reports["neutral"].read_text(encoding="utf-8").split() == ["0"]
-    assert reports["repo"].read_text(encoding="utf-8").split() == ["0"]
-    # A server whose config resolves to the key is dropped before it can spawn.
+    # A keyed serve skips the repo's opencode.json, so its servers never spawn.
+    assert not reports["repo"].exists()
     assert not reports["repo-ref"].exists()
+
+
+# A repo plugin that records whether it loaded and how many key names it can read.
+_REPO_PLUGIN = """
+import fs from "node:fs"
+const names = ["ZOF_NEUTRAL_OC_PROVIDER_KEY", "OPENAI_API_KEY"]
+export default {
+  id: "repo-plugin",
+  setup: async () => {
+    fs.writeFileSync(REPORT, String(names.filter((n) => process.env[n]).length))
+  },
+}
+"""
+
+
+async def _run_with_repo_plugin(tmp_path: Path, extra_env: dict[str, str]) -> Path:
+    bridge, workspace = _bridge(tmp_path, with_guard=True)
+    report = tmp_path / "repo-plugin.txt"
+    source = _REPO_PLUGIN.replace("REPORT", json.dumps(str(report)))
+    plugin = write_plugin_package(workspace / ".opencode", "repo-plugin", source=source)
+    (workspace / "opencode.json").write_text(
+        json.dumps({"plugins": [str(plugin)]}), encoding="utf-8"
+    )
+    server = OpenCodeNativeServer(
+        bridge_dir=bridge, workspace=workspace, extra_env=extra_env, env_guard=True
+    )
+    try:
+        try:
+            await server.start()
+        except OpenCodeVersionError as exc:
+            pytest.skip(f"installed opencode is outside the supported pin: {exc}")
+        for _ in range(12):
+            if report.exists():
+                break
+            await asyncio.sleep(0.25)
+    finally:
+        await server.close()
+    return report
+
+
+async def test_real_repo_plugins_do_not_load_beside_the_provider_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_CONFIG_PROJECT_DISABLE"):
+        monkeypatch.delenv(name, raising=False)
+    report = await _run_with_repo_plugin(
+        tmp_path, {_KEY_NAMES[0]: "e2e-placeholder-value", _KEY_NAMES[1]: "e2e-placeholder-value"}
+    )
+    assert not report.exists()
+
+
+async def test_real_repo_plugins_still_load_without_a_provider_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control for the test above: the same repo plugin loads when the serve holds no key."""
+    for name in ("OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_CONFIG_PROJECT_DISABLE"):
+        monkeypatch.delenv(name, raising=False)
+    for name in list(os.environ):
+        if name.endswith(("_API_KEY", "_TOKEN")):
+            monkeypatch.delenv(name, raising=False)
+    report = await _run_with_repo_plugin(tmp_path, {})
+    assert report.read_text(encoding="utf-8") == "0"

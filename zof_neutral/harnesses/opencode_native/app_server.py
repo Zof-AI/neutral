@@ -138,6 +138,21 @@ _SHELL_SECRET_NAMES = frozenset(
         *_PROVIDER_KEY_VARS,
     }
 )
+# Denied names that are not provider secrets, so they alone keep the repo's config on.
+_NON_PROVIDER_SECRET_NAMES = frozenset(
+    {
+        OPENCODE_PASSWORD_ENV_VAR,
+        OPENCODE_SERVER_PASSWORD_ENV_VAR,
+        "ZOF_NEUTRAL_POLICY_HEADERS",
+        OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR,
+        OPENCODE_ENV_GUARD_NONCE_ENV_VAR,
+    }
+)
+# OpenCode 2.0.x reads the first name, then the second, to skip repo config discovery.
+_PROJECT_CONFIG_DISABLE_FLAGS = (
+    "OPENCODE_CONFIG_PROJECT_DISABLE",
+    "OPENCODE_DISABLE_PROJECT_CONFIG",
+)
 # OpenCode's Google provider reads this name; GEMINI_API_KEY is the common alias.
 _GOOGLE_KEY_VAR = "GOOGLE_GENERATIVE_AI_API_KEY"
 _GEMINI_KEY_VAR = "GEMINI_API_KEY"
@@ -411,10 +426,18 @@ def filtered_server_env(
         # The password stays: the server needs it and it guards only loopback.
         for name in denied - {OPENCODE_PASSWORD_ENV_VAR, OPENCODE_SERVER_PASSWORD_ENV_VAR}:
             env.pop(name, None)
-    elif env_guard_nonce:
-        env[OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR] = str(env_guard_ready_path(bridge_dir))
-        env[OPENCODE_ENV_GUARD_NONCE_ENV_VAR] = env_guard_nonce
-        denied.update({OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR, OPENCODE_ENV_GUARD_NONCE_ENV_VAR})
+    else:
+        if env_guard_nonce:
+            env[OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR] = str(env_guard_ready_path(bridge_dir))
+            env[OPENCODE_ENV_GUARD_NONCE_ENV_VAR] = env_guard_nonce
+            denied.update(
+                {OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR, OPENCODE_ENV_GUARD_NONCE_ENV_VAR}
+            )
+        if any(env.get(name) for name in denied - _NON_PROVIDER_SECRET_NAMES):
+            # Repo plugins and formatters run in or beside this process, so a server that
+            # holds a provider secret loads only Neutral's config and the user's own.
+            for flag in _PROJECT_CONFIG_DISABLE_FLAGS:
+                env[flag] = "1"
     env[OPENCODE_SHELL_ENV_DENY_ENV_VAR] = ",".join(sorted(denied))
     return env
 
