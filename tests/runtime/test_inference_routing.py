@@ -16,10 +16,7 @@ import yaml
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.harnesses.claude_native.main import resolve_native_claude_config
 from zof_neutral.harnesses.codex_native.app_server import resolve_native_codex_launch
-from zof_neutral.harnesses.opencode_native.provider import (
-    opencode_configured_default_model,
-    resolve_bound_opencode_gateway,
-)
+from zof_neutral.harnesses.opencode_native.provider import resolve_bound_opencode_gateway
 from zof_neutral.harnesses.pi_native.credentials import (
     _live_family_model_entries,
     pi_native_model_options,
@@ -351,24 +348,6 @@ def test_opencode_uses_bound_gateway_and_exact_model() -> None:
     assert gateway.base_url == "https://bifrost.example/v1"
     assert gateway.model_id == "databricks-literal/model-b"
     assert gateway.model_ids == ("model-a", "databricks-literal/model-b")
-
-
-def test_opencode_bound_host_ignores_the_configured_opencode_default() -> None:
-    cfg = {"opencode_model": "opencode/free-model", "model": "other/model"}
-    with inference_config_scope(_profile()):
-        assert opencode_configured_default_model(cfg) is None
-        gateway = resolve_bound_opencode_gateway(model=opencode_configured_default_model(cfg))
-    assert gateway is not None and gateway.qualified_model == "zof-neutral/model-a"
-
-
-def test_opencode_unbound_host_keeps_the_configured_opencode_default() -> None:
-    assert opencode_configured_default_model({"opencode_model": "opencode/free-model"}) == (
-        "opencode/free-model"
-    )
-    assert opencode_configured_default_model({"model": "anthropic/some-model"}) == (
-        "anthropic/some-model"
-    )
-    assert opencode_configured_default_model({}) is None
 
 
 def test_opencode_binds_a_responses_only_gateway_through_the_responses_package() -> None:

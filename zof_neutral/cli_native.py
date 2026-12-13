@@ -531,14 +531,10 @@ def register_native_commands(cli: click.Group) -> None:
         cfg = _load_effective_config()
         if server is None:
             server = cfg.get("server")
-        if model is None:
-            from zof_neutral.harnesses.opencode_native.provider import (
-                opencode_configured_default_model,
-            )
-
-            # `zof-neutral setup` → OpenCode → "Set default model", else the shared `model` key;
-            # a bound Zof Neutral provider keeps its own default instead.
-            model = opencode_configured_default_model(cfg)
+        # `zof-neutral setup` → OpenCode → "Set default model", else the shared `model` key.
+        # Only the host knows its binding, so the runner applies this only when unbound.
+        configured_model = cfg.get("opencode_model") or cfg.get("model")
+        fallback_model = configured_model if isinstance(configured_model, str) else None
         auto_open_conversation = _resolve_auto_open_conversation_from_config(cfg)
 
         # Validate option combinations before any side effects (see the codex
@@ -565,6 +561,7 @@ def register_native_commands(cli: click.Group) -> None:
             resume_picker=choice.picker,
             extra_args=_resolve_harness_startup_args(cfg, "opencode-native", opencode_args),
             model=model,
+            fallback_model=fallback_model,
             auto_open_conversation=auto_open_conversation,
         )
 

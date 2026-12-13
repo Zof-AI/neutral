@@ -14,7 +14,7 @@ import zof_neutral.harnesses.opencode_native.provider as provider
 import zof_neutral.runner._entry as runner_entry
 import zof_neutral.runner.native.orchestration as orchestration
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
-from zof_neutral.spec import AgentSpec, MCPServerConfig
+from zof_neutral.spec import AgentSpec, ExecutorSpec, MCPServerConfig
 
 
 class _StopBeforeBoot(Exception):
@@ -156,6 +156,90 @@ async def test_launch_keeps_the_bound_provider_key_out_of_the_config_file(
     (server,) = servers
     assert server.kwargs["extra_env"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key-xyz"
     assert "ZOF_NEUTRAL_OC_PROVIDER_KEY" in server.kwargs["secret_env_names"]
+
+
+def _spec_with_fallback(model: str) -> AgentSpec:
+    return AgentSpec(
+        spec_version=1,
+        name="opencode-native-ui",
+        executor=ExecutorSpec(
+            type="zof-neutral",
+            config={"harness": "opencode-native", "fallback_model": model},
+        ),
+    )
+
+
+def _launch_without_explicit_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    async def _launch_config(**kwargs: Any) -> Any:
+        return orchestration._OpenCodeNativeLaunchConfig(
+            workspace=tmp_path,
+            policy_server_url="http://zof-neutral.test",
+            terminal_launch_args=[],
+            model_override=None,
+            external_session_id=None,
+            fork_carry_history=False,
+        )
+
+    monkeypatch.setattr(orchestration, "_opencode_native_launch_config", _launch_config)
+
+
+async def test_unbound_host_launches_on_the_configured_fallback_model(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _launch_without_explicit_model(monkeypatch, tmp_path)
+    bridge_dir = await _launch_until_boot(agent_spec=_spec_with_fallback("opencode/free-model"))
+    written = json.loads(
+        (bridge_dir / "xdg-config" / "opencode" / "opencode.json").read_text(encoding="utf-8")
+    )
+    assert written["model"] == "opencode/free-model"
+
+
+async def test_bound_host_ignores_the_fallback_for_the_binding_default(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    profile = tmp_path / "session-inference.json"
+    profile.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "team": {
+                        "kind": "gateway",
+                        "openai": {
+                            "base_url": "https://gateway.example/v1",
+                            "api_key_ref": "env:TEAM_TEST_KEY",
+                            "models": {"default": "team-model"},
+                        },
+                    }
+                },
+                "inference": {
+                    "harnesses": {
+                        "opencode-native": {"provider": "team", "default_model": "team-model"}
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ZOF_NEUTRAL_INFERENCE_CONFIG", str(profile))
+    _launch_without_explicit_model(monkeypatch, tmp_path)
+    requested: list[str | None] = []
+
+    def _bound(**kwargs: Any) -> provider.OpenCodeGatewayResolution:
+        requested.append(kwargs["model"])
+        return provider.OpenCodeGatewayResolution(
+            base_url="https://gateway.example/v1",
+            api_key="",
+            model_id="team-model",
+            provider_id="zof-neutral",
+        )
+
+    monkeypatch.setattr(provider, "resolve_bound_opencode_gateway", _bound)
+    bridge_dir = await _launch_until_boot(agent_spec=_spec_with_fallback("opencode/free-model"))
+    written = json.loads(
+        (bridge_dir / "xdg-config" / "opencode" / "opencode.json").read_text(encoding="utf-8")
+    )
+    assert requested == [None]
+    assert written["model"] == "zof-neutral/team-model"
 
 
 @pytest.mark.parametrize("declared_server", [False, True], ids=["minimal", "declared-tool"])
