@@ -951,7 +951,15 @@ def _git_top(path: Path) -> Path | None:
 def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
     if not _ROOM_SLUG.fullmatch(slug) or slug.startswith("-"):
         raise RoomGitError("Invalid room name.")
-    workspace = workspace.resolve()
+    try:
+        return _checked_room_folder(workspace, slug)
+    except (OSError, RuntimeError, ValueError) as exc:
+        # A link loop or a path the disk can't stat (too long, no permission) is refused.
+        raise RoomGitError("Zof couldn't read the room's folder on its host.") from exc
+
+
+def _checked_room_folder(workspace: Path, slug: str) -> dict[str, Any]:
+    workspace = _resolved(workspace, "The room's workspace is not available on its host.")
     if not workspace.is_dir():
         raise RoomGitError("The room's workspace is not available on its host.")
     inside = _git_sync(["rev-parse", "--is-inside-work-tree"], workspace)
@@ -965,7 +973,8 @@ def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
         raise RoomGitError("Git couldn't read the room's workspace.")
     folder = workspace / "rooms" / slug
     # A link must not carry the room folder outside the workspace.
-    if folder.resolve().parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
+    inside_rooms = _resolved(folder, f"rooms/{slug} must be a folder inside the room's workspace.")
+    if inside_rooms.parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
         raise RoomGitError(f"rooms/{slug} must be a folder inside the room's workspace.")
     taken = f"A folder named rooms/{slug} already exists and isn't a room folder."
     created = not folder.exists()
