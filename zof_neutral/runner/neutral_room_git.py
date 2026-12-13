@@ -81,10 +81,26 @@ _DRIVER_OFF = {
     "merge": ("driver",),
 }
 _REPO_SCOPES = {"local", "worktree"}
-_RUNS_PROGRAMS = (
-    "The room folder's Git settings run programs; Zof won't run them. "
-    "Remove the filter, driver or command settings first."
-)
+# Git LFS's own install lines are allowed verbatim; "git-lfs" resolves only from absolute PATH.
+_LFS_FILTER = {
+    "filter.lfs.process": "git-lfs filter-process",
+    "filter.lfs.smudge": "git-lfs smudge -- %f",
+    "filter.lfs.clean": "git-lfs clean -- %f",
+}
+# git-lfs itself runs these; while any is set, its filter is never trusted.
+_LFS_PROGRAM_KEY = re.compile(r"lfs\.(customtransfer\..+\.path|extension\..+\.(clean|smudge))")
+
+
+def _runs_program(key: str) -> RoomGitError:
+    shown = (
+        key
+        if len(key) <= 120 and key.isprintable()
+        else key[:120].encode("unicode_escape").decode()
+    )
+    return RoomGitError(
+        f"The room folder's Git setting {shown} runs a program; Zof won't run it. "
+        "Remove it, then try again."
+    )
 
 
 class RoomGitError(Exception):
@@ -119,19 +135,31 @@ def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -
         raise RoomGitError("Git couldn't read the room folder's settings.")
     fields = listed.stdout.decode("utf-8", "replace").split("\x00")
     drivers: dict[tuple[str, str], None] = {}
+    lfs_trusted = True
     for scope, entry in zip(fields[0::2], fields[1::2], strict=False):
-        key = entry.partition("\n")[0]
+        key, _, value = entry.partition("\n")
         lowered = key.lower()
-        if scope in _REPO_SCOPES and _REPO_PROGRAM_KEY.fullmatch(lowered):
-            raise RoomGitError(_RUNS_PROGRAMS)
+        repo = scope in _REPO_SCOPES
+        lfs_value = _LFS_FILTER.get(key)
+        if lfs_value is not None and value.strip() == lfs_value:
+            continue
+        if _LFS_PROGRAM_KEY.fullmatch(lowered):
+            if repo:
+                raise _runs_program(key)
+            lfs_trusted = False
+            continue
+        if repo and _REPO_PROGRAM_KEY.fullmatch(lowered):
+            raise _runs_program(key)
         driver = _DRIVER_KEY.fullmatch(key)
         if driver is None:
             continue
         section, name = driver.group(1).lower(), driver.group(2)
         # "-c" splits at the first "=", so such a name can't be switched off.
         if "=" in name or "\n" in name:
-            raise RoomGitError(_RUNS_PROGRAMS)
+            raise _runs_program(key)
         drivers[(section, name)] = None
+    if not lfs_trusted:
+        drivers[("filter", "lfs")] = None
     overrides: list[str] = []
     for section, name in drivers:
         for setting in _DRIVER_OFF[section]:
@@ -153,6 +181,10 @@ def _run_git(
         "LC_ALL": "C",
     }
     environment.update(env or {})
+    # Only absolute PATH entries: a bare program name must never resolve inside the repo.
+    environment["PATH"] = os.pathsep.join(
+        part for part in environment.get("PATH", "").split(os.pathsep) if os.path.isabs(part)
+    )
     overrides = _program_overrides(cwd, environment, timeout)
     try:
         return subprocess.run(
