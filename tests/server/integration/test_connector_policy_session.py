@@ -375,10 +375,17 @@ async def test_decisions_block_without_a_registry_or_service():
     from zof_neutral.tools.connectors.types import ToolRule
 
     bare = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
-    service = McpService(id="notes", title="Notes", url="https://notes.example.com/mcp", tools=["s"])
+    service = McpService(
+        id="notes", title="Notes", url="https://notes.example.com/mcp", tools=["s"]
+    )
     for decision in (
         await connector_decision(
-            bare, service, "s", "user@example.com", untrusted_in_turn=False, for_outside_agent=False
+            bare,
+            service,
+            "s",
+            "user@example.com",
+            untrusted_in_turn=False,
+            for_outside_agent=False,
         ),
         await registry_connector_decision(bare, "notes", "s", "user@example.com"),
     ):
@@ -389,7 +396,12 @@ async def test_decisions_block_without_a_registry_or_service():
         raise RuntimeError("lookup failed")
 
     failing = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(mcp_registry=SimpleNamespace(aservice=lookup_fails)))
+        app=SimpleNamespace(
+            state=SimpleNamespace(mcp_registry=SimpleNamespace(aservice=lookup_fails))
+        )
     )
     decision = await registry_connector_decision(failing, "notes", "s", "user@example.com")
-    assert (decision.rule, decision.reason) == (ToolRule.BLOCK, "Connector policy could not be read")
+    assert (decision.rule, decision.reason) == (
+        ToolRule.BLOCK,
+        "Connector policy could not be read",
+    )
