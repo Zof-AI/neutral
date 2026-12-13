@@ -38,17 +38,27 @@ _TEST_SUBCOMMAND_TOOLS = frozenset(
 )
 
 
-def activity_line(tool_name: object, arguments: object, harness: object) -> str:
+def activity_line(
+    tool_name: object, arguments: object, harness: object, *, workspace_root: str | None = None
+) -> str:
     """One short line such as "editing web/a.ts"; only the category and first path show."""
     del harness  # Tool names are distinct across harnesses.
+    try:
+        return _activity_line(tool_name, arguments, workspace_root)
+    except (AttributeError, LookupError, RuntimeError, TypeError, ValueError):
+        # Odd tool arguments must never break the room feed.
+        return _GENERIC
+
+
+def _activity_line(tool_name: object, arguments: object, workspace_root: str | None) -> str:
     if not isinstance(tool_name, str):
         return _GENERIC
     args: Mapping[object, object] = arguments if isinstance(arguments, Mapping) else {}
     if tool_name in _EDIT_TOOLS:
-        path = _first_path(tool_name, args)
+        path = _first_path(tool_name, args, workspace_root)
         return f"editing {path}" if path else "editing a file"
     if tool_name in _READ_TOOLS:
-        path = _first_path(tool_name, args)
+        path = _first_path(tool_name, args, workspace_root)
         return f"reading {path}" if path else "reading a file"
     if tool_name in _SEARCH_TOOLS:
         return "searching the code"
@@ -58,21 +68,25 @@ def activity_line(tool_name: object, arguments: object, harness: object) -> str:
     return _GENERIC
 
 
-def fold_paths(paths: Iterable[object]) -> list[str]:
+def fold_paths(paths: Iterable[object], *, workspace_root: str | None = None) -> list[str]:
     """At most three globs covering the paths, folding shared folders first."""
     if paths is None or isinstance(paths, str):
         return []
     clean: list[str] = []
     try:
         for path in paths:
-            if isinstance(path, str) and _usable_path(path) and path not in clean:
-                clean.append(path)
+            shown = _shown_path(path, workspace_root)
+            if shown and shown not in clean:
+                clean.append(shown)
     except TypeError:
         return []
     folded = _fold_by(clean, _parent, "*")
     if len(folded) > _MAX_GLOBS:
         folded = _fold_by(clean, _top, "**")
-    return folded[:_MAX_GLOBS]
+    if len(folded) > _MAX_GLOBS:
+        # The last glob covers the rest, so no path is silently dropped.
+        folded = [*folded[: _MAX_GLOBS - 1], "**"]
+    return folded
 
 
 def _fold_by(paths: list[str], key: Callable[[str], str], wildcard: str) -> list[str]:
@@ -96,16 +110,31 @@ def _top(path: str) -> str:
     return path.split("/", 1)[0] if "/" in path else ""
 
 
-def _first_path(tool_name: str, args: Mapping[object, object]) -> str | None:
+def _first_path(
+    tool_name: str, args: Mapping[object, object], workspace_root: str | None
+) -> str | None:
     if tool_name == "apply_patch":
         changes = args.get("changes")
         first = changes[0] if isinstance(changes, list) and changes else None
         candidate = first.get("path") if isinstance(first, Mapping) else None
     else:
         candidate = next((args[key] for key in _PATH_KEYS if key in args), None)
-    if isinstance(candidate, str) and _usable_path(candidate):
-        return candidate.removeprefix("./")
-    return None
+    return _shown_path(candidate, workspace_root)
+
+
+def _shown_path(path: object, workspace_root: str | None) -> str | None:
+    """The path relative to the workspace; a path outside it never shows."""
+    if not isinstance(path, str) or not _usable_path(path) or path.startswith("~"):
+        return None
+    if path.startswith("/"):
+        root = (workspace_root or "").rstrip("/")
+        if not root.startswith("/") or not path.startswith(root + "/"):
+            return None
+        path = path[len(root) + 1 :]
+    path = path.removeprefix("./")
+    if not path or any(part in ("", ".", "..") for part in path.split("/")):
+        return None
+    return path
 
 
 def _usable_path(path: str) -> bool:

@@ -102,7 +102,8 @@ def test_line_is_short() -> None:
 def test_fold_paths_at_most_three() -> None:
     paths = [f"{top}/sub/{name}.py" for top in "abcdef" for name in ("x", "y")]
     folded = fold_paths(paths)
-    assert folded == ["a/**", "b/**", "c/**"]
+    # The last glob covers whatever didn't fit, so no path is silently dropped.
+    assert folded == ["a/**", "b/**", "**"]
 
 
 def test_fold_paths_folds_to_top_folders_when_needed() -> None:
@@ -115,3 +116,56 @@ def test_fold_paths_ignores_junk_and_duplicates() -> None:
     assert fold_paths([]) == []
     assert fold_paths(None) == []  # type: ignore[arg-type]  # callers may pass bad data
     assert fold_paths(["only.py"]) == ["only.py"]
+
+
+ROOT = "/home/dev/work/shop"
+
+
+@pytest.mark.parametrize("tool", ["Edit", "Read", "Write"])
+def test_absolute_path_inside_the_workspace_shows_relative(tool: str) -> None:
+    line = activity_line(
+        tool, {"file_path": f"{ROOT}/web/a.ts"}, "claude-native", workspace_root=ROOT
+    )
+    assert line.endswith(" web/a.ts")
+    assert "/home" not in line
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/home/dev/.env",
+        "/home/dev/work/shop-other/a.ts",
+        "~/notes.md",
+        "../outside.py",
+        "web/../../etc/passwd",
+        ROOT,
+    ],
+)
+def test_paths_outside_the_workspace_never_show(path: str) -> None:
+    for root in (ROOT, None):
+        line = activity_line("Edit", {"file_path": path}, "claude-native", workspace_root=root)
+        assert line == "editing a file"
+
+
+def test_absolute_path_without_a_root_never_shows() -> None:
+    assert activity_line("Read", {"file_path": "/Users/dev/x.py"}, "claude-native") == (
+        "reading a file"
+    )
+
+
+def test_fold_paths_on_absolute_input() -> None:
+    paths = [f"{ROOT}/web/a.ts", f"{ROOT}/web/b.ts", "/home/dev/.env", f"{ROOT}/api/x.py"]
+    assert fold_paths(paths, workspace_root=ROOT) == ["web/*", "api/x.py"]
+    assert fold_paths(paths) == []
+
+
+def test_a_mapping_that_raises_gives_the_generic_line() -> None:
+    class Broken(dict):  # type: ignore[type-arg]  # a hostile mapping for the test
+        def get(self, *args: object, **kwargs: object) -> object:
+            raise RuntimeError("boom")
+
+        def __contains__(self, key: object) -> bool:
+            raise RuntimeError("boom")
+
+    assert activity_line("Edit", Broken(), "claude-native") == "working"
+    assert activity_line("Bash", Broken(), "claude-native") == "working"
