@@ -20,6 +20,7 @@ from zof_neutral.db.utils import get_or_create_engine
 from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server import mcp_registry as mcp_registry_module
 from zof_neutral.server.mcp_registry import (
+    SHARED_ACCOUNT_USER,
     McpRegistry,
     McpRegistryConfig,
     McpService,
@@ -611,6 +612,22 @@ async def test_listing_shows_the_callers_token_expiry(
         ADMIN, "mcp:notes", secret={"access_token": "t"}, metadata={"expires_at": "soon"}
     )
     assert await expiry_for(ADMIN) is None
+
+    # A shared-account connector reads the shared connection, never the caller's own row.
+    enabled = await client.put(
+        "/v1/connectors/notes/shared-account",
+        json={"enabled": True, "key": "shared-key-value-3"},
+        headers=as_user(ADMIN),
+    )
+    assert enabled.status_code == 200, enabled.text
+    assert await expiry_for(MEMBER) is None
+    registry.store.upsert(
+        SHARED_ACCOUNT_USER,
+        "mcp:notes#shared",
+        secret={"access_token": "s"},
+        metadata={"expires_at": 1_800_000_000},
+    )
+    assert await expiry_for(MEMBER) == 1_800_000_000
 
 
 async def test_shared_account_key_is_write_only(

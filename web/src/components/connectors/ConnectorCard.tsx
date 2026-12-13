@@ -230,7 +230,7 @@ function AccountControls({
             Connect
           </Button>
         )}
-        {connected && connector.token_expires_at && (
+        {connected && connector.token_expires_at != null && (
           <p className="text-xs text-muted-foreground">
             Token expires {when(connector.token_expires_at)}
           </p>
