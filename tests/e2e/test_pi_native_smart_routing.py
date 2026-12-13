@@ -41,6 +41,7 @@ import pytest
 
 from tests._helpers.live_server import isolated_process_env
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests
 from tests.e2e.zof_neutral._pexpect_harness import strip_ansi
@@ -53,7 +54,7 @@ pytestmark = pytest.mark.skipif(
     reason=f"pi-native smart-routing e2e requires a runnable 'pi' CLI; {_reason}.",
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 # Two OpenAI-family models served over the same chat wire (no cross-family
 # misroute): the session's spawn default, and the model the judge routes to.
 _DEFAULT_MODEL = "gpt-fake-5-1"

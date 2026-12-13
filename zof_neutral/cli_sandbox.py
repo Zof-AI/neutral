@@ -24,40 +24,36 @@ from zof_neutral.onboarding.sandboxes import (
     available_providers,
     get_launcher,
 )
+from zof_neutral.util.checkout import PACKAGE_DIRS, checkout_path, source_checkout_root
 
 
 def _zof_neutral_repo_root() -> Path:
     """
     Locate the zof-neutral checkout that hosts the three packages
-    we build wheels for (``sdks/python-client``, ``sdks/ui``, ``.``).
+    we build wheels for (the python client SDK, the UI SDK and ``.``).
 
     Strategy:
 
-    1. Walk up from the current working directory looking for a parent
-       that contains both ``sdks/python-client`` and ``zof-neutral``.
-       This succeeds when the user runs ``zof-neutral sandbox …`` from
-       inside a checkout.
-    2. Fall back to ``Path(__file__).resolve().parents[1]`` so an
-       editable install (``pip install -e .``) still works when the
-       user invokes from outside the checkout.
+    1. Walk up from the current working directory looking for a checkout
+       that holds both the python client SDK and the ``zof_neutral``
+       package, in either repository layout.
+    2. Fall back to the checkout this package runs from, so an editable
+       install still works when invoked from outside the checkout.
 
     :returns: Absolute path to the repo root.
     :raises click.ClickException: If neither strategy finds the expected
-        ``sdks/python-client`` directory.
+        python client SDK directory.
     """
     cwd = Path.cwd().resolve()
     candidates: list[Path] = [cwd, *cwd.parents]
-    # ``cli_sandbox.py`` lives at ``<repo>/zof_neutral/cli_sandbox.py``;
-    # parents[1] is the repo root that hosts ``sdks/`` and
-    # ``zof_neutral/``. Editable installs (``pip install -e .``) point
-    # ``__file__`` into the checkout, so this branch covers the "invoke
-    # from outside cwd" case. Wheel installs land in site-packages where
-    # the parent check below will (correctly) miss and we raise.
-    candidates.append(Path(__file__).resolve().parents[1])
+    # A wheel install has no source checkout, so this adds nothing and we raise.
+    source_root = source_checkout_root()
+    if source_root is not None:
+        candidates.append(source_root)
     for candidate in candidates:
-        if (candidate / "sdks" / "python-client").is_dir() and (
-            candidate / "zof_neutral"
-        ).is_dir():
+        if checkout_path("sdk-python", root=candidate) is not None and any(
+            (candidate / rel).is_dir() for rel in PACKAGE_DIRS
+        ):
             return candidate
     raise click.ClickException(
         "Could not locate the zof-neutral repo root from "

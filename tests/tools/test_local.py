@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.runner.identity import RUNNER_TUNNEL_BINDING_TOKEN_ENV_VAR
 from zof_neutral.spec.types import LocalToolInfo, SandboxConfig, ToolRuntime
 from zof_neutral.tools.base import ToolContext
@@ -719,7 +720,7 @@ def _run_runner_with_request(tool_path: Path, tool_name: str, arguments: dict) -
     Uses fd 3 protocol so the test mirrors the real production
     invocation path, not the Docker fallback.
     """
-    runner = Path(__file__).parent.parent.parent / "zof_neutral" / "tools" / "_runner.py"
+    runner = REPO_ROOT / "zof_neutral" / "tools" / "_runner.py"
     request = json.dumps(
         {
             "module_path": str(tool_path),

@@ -2,7 +2,6 @@
 
 import json
 import os
-from pathlib import Path
 
 import httpx
 import pytest
@@ -10,11 +9,12 @@ import yaml
 
 from dev.repro_env.runtime import write_model_config
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests, set_fallback_mock_llm
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _PARENT_MODEL = "mock-parent"
 _BUNDLE_MODEL = "mock-bundle-default"
 _REQUESTED_MODEL = "mock-requested"

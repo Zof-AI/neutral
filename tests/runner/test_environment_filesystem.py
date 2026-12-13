@@ -23,6 +23,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from tests._helpers.polling import poll_until_async
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.budgets import budget
 from tests.runner.helpers import NullServerClient
 from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
@@ -1131,7 +1132,7 @@ async def test_download_rejects_directory_and_missing_path(
     assert resp.json()["error"]["code"] == code
 
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _SANDBOX_BACKENDS = [
     pytest.param(
         "linux_bwrap",
@@ -2468,9 +2469,7 @@ async def test_content_search_live_workspace(
 @pytest.mark.parametrize(
     "case",
     json.loads(
-        (
-            Path(__file__).resolve().parents[2] / "web/src/lib/__fixtures__/globLists.json"
-        ).read_text(encoding="utf-8")
+        (REPO_ROOT / "web/src/lib/__fixtures__/globLists.json").read_text(encoding="utf-8")
     )["cases"],
     ids=lambda case: repr(case["raw"]),
 )
@@ -2484,9 +2483,7 @@ def test_split_glob_list_matches_the_web_client(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "case",
     json.loads(
-        (
-            Path(__file__).resolve().parents[2] / "web/src/lib/__fixtures__/globMatches.json"
-        ).read_text(encoding="utf-8")
+        (REPO_ROOT / "web/src/lib/__fixtures__/globMatches.json").read_text(encoding="utf-8")
     )["cases"],
     ids=lambda case: f"{case['pattern']} {case['path']}",
 )
@@ -2502,10 +2499,9 @@ def test_glob_to_regex_matches_the_web_client(case: dict[str, Any]) -> None:
 
 # The web panel's Whole word cases, shared with its unit test, run through real ripgrep.
 _WHOLE_WORD_FIXTURE = json.loads(
-    (
-        Path(__file__).resolve().parents[2]
-        / "web/src/lib/__fixtures__/contentSearchWholeWord.json"
-    ).read_text(encoding="utf-8")
+    (REPO_ROOT / "web/src/lib/__fixtures__/contentSearchWholeWord.json").read_text(
+        encoding="utf-8"
+    )
 )
 
 

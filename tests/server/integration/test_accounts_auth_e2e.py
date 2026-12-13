@@ -362,7 +362,8 @@ async def test_only_browser_authored_chat_inputs_survive_queued_delivery(
     from zof_neutral.server.startup_inputs import ManagedStartupInputs
 
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     credentials = {"username": _ADMIN_USERNAME, "password": _ADMIN_PASSWORD}
 
     async def hold_launch(**_):

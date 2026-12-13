@@ -26,6 +26,7 @@ import yaml
 
 from dev.repro_env.runtime import write_model_config
 from tests._helpers.mock_llm import advertised_tool_names
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests.e2e.conftest import (
@@ -40,7 +41,7 @@ from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 from zof_neutral.onboarding.ambient import CLAUDE_CODE_MANAGED_SETTINGS_PATHS
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _FILE_TOOLS = {"sys_files_upload", "sys_files_list", "sys_files_download"}
 _OLD_NAMES = {"upload_file", "list_files", "download_file"}
 _FILES_ON = {"files": True}

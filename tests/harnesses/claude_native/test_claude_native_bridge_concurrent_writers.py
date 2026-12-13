@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.claude_native.bridge import (
     prepare_bridge_dir,
     read_active_session_id,
@@ -27,7 +28,7 @@ from zof_neutral.harnesses.claude_native.bridge import (
     record_model_vocabulary,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 _WRITER_TIMEOUT_S = 30.0
 # Expected to elapse under correct locking: the competing writer stays blocked
 # until the paused process resumes. The window only lets an unlocked write land.

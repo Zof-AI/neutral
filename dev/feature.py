@@ -23,7 +23,11 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+_REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+)
 _AGENT_REL = "dev/feature-agent"
 
 

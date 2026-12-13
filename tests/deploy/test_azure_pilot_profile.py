@@ -7,12 +7,15 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "azure" / "deploy.sh"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / "deploy" / "azure" / "deploy.sh"
 COPILOT = {
     "ZOF_COPILOT_URL": "zof-copilot-url",
-    "ZOF_COPILOT_SERVICE_TOKEN": "zof-copilot-service-token",
-    "ZOF_TENANT_ID": "zof-tenant-id",
+    "ZOF_CONTROL_PLANE_URL": "zof-control-plane-url",
+    "ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL": "zof-control-plane-instance-credential",
 }
+RETIRED = {"ZOF_COPILOT_SERVICE_TOKEN", "ZOF_TENANT_ID"}
 STUB = r"""#!/usr/bin/env bash
 echo "stub az: called" >&2
 exit 97
@@ -73,6 +76,9 @@ def test_copilot_secrets_bound_on_opt_in(pilot_env):
     for name, secret in COPILOT.items():
         assert env[name] == {"name": name, "secretRef": secret}
         assert secret in secrets
+    # Copilot takes the company from the workspace token: no shared secret or tenant is bound.
+    assert not env.keys() & RETIRED
+    assert not secrets & {"zof-copilot-service-token", "zof-tenant-id"}
 
 
 @pytest.mark.parametrize("opt_in", ["yes", "true", "2", " 1"])

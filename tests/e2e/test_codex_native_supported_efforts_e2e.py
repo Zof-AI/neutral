@@ -33,6 +33,7 @@ import pytest
 
 from tests._helpers.live_server import terminate_process
 from tests._helpers.native_session import create_native_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import ServerRunner, server_runner
 from zof_neutral.harnesses.codex_native.app_server import client_for_transport
 from zof_neutral.harnesses.codex_native.bridge import (
@@ -46,7 +47,7 @@ _STANDARD_MODEL = os.environ.get("ZOF_NEUTRAL_TEST_CODEX_STANDARD_MODEL", "gpt-5
 _EXTENDED_MODEL = os.environ.get("ZOF_NEUTRAL_TEST_CODEX_EXTENDED_MODEL", "gpt-6-sol")
 _SWITCH_MODEL = os.environ.get("ZOF_NEUTRAL_TEST_CODEX_SWITCH_MODEL", "gpt-5.6-sol")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 @pytest.mark.parametrize("codex_effort_rig", [30], indirect=True)

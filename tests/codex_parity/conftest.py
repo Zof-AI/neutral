@@ -16,13 +16,14 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.codex_parity.sidecar_harness import (
     CodexResponsesSidecar,
     build_sidecar_bin,
     start_codex_responses_sidecar,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 PARITY_ROOT = ROOT / "tests" / "codex_parity"
 
 

@@ -17,10 +17,11 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import find_free_port
 from zof_neutral.runner.identity import token_bound_runner_id
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _AGENT = r"""
 import json, sys
 from pathlib import Path

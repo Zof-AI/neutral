@@ -31,6 +31,7 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests.e2e_ui.conftest import (
     _ensure_runner_online,
@@ -47,7 +48,7 @@ from zof_neutral._wrapper_labels import (
     WRAPPER_LABEL_KEY,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 # An OpenRouter-style id that no configured provider serves.
 _UNAVAILABLE_MODEL = "anthropic/claude-opus-4-8"
 # Must match the mock anthropic provider the runner is configured with.

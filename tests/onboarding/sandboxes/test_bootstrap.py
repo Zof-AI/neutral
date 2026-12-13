@@ -697,6 +697,26 @@ def test_build_wheels_invokes_uv_for_each_package(
     assert tgz.exists()
 
 
+def test_build_wheels_finds_packages_in_new_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """After the layout move the SDKs live under ``packages/`` and are built from there."""
+    monkeypatch.setattr(bootstrap_mod.shutil, "which", lambda name: f"/fake/{name}")
+    for rel in ("packages/sdk-python", "packages/sdk-ui"):
+        (tmp_path / rel).mkdir(parents=True)
+    cwds: list[str] = []
+
+    def _fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        cwds.append(Path(str(kwargs.get("cwd"))).relative_to(tmp_path).as_posix())
+        out_dir = Path(argv[argv.index("--out-dir") + 1])
+        (out_dir / f"pkg{len(cwds)}-1.0-py3-none-any.whl").write_bytes(b"fake")
+        return subprocess.CompletedProcess(args=argv, returncode=0)
+
+    monkeypatch.setattr(bootstrap_mod.subprocess, "run", _fake_run)
+    build_wheels(repo_root=tmp_path, tgz_path=tmp_path / "wheels.tgz", pypi_proxy=None)
+    assert cwds == ["packages/sdk-python", "packages/sdk-ui", "."]
+
+
 def test_build_wheels_raises_when_uv_missing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -49,6 +49,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from zof_neutral.util.checkout import source_checkout_root
+
 if TYPE_CHECKING:
     # Imported only for type hints; the heavy/optional imports remain lazy
     # at runtime so importing this module stays cheap.
@@ -701,38 +703,18 @@ def _spawn_background_refresh() -> None:
 # ------------------------------------------------------------------
 
 
-def _find_repo_root() -> Path | None:
+def _find_repo_root(module_file: Path | None = None) -> Path | None:
     """Locate the dev clone's repo root, or ``None`` for installed wheels.
 
-    The check is deliberately narrow: the candidate must be the
-    DIRECT parent of the ``zof_neutral/`` package, and must contain
-    both ``.git/`` AND a ``pyproject.toml``. The layout we accept
-    is exactly what a dev clone of this repo looks like::
+    The root is found by its marker files (``.git``, ``NOTICE``, ``pnpm-workspace.yaml``),
+    and this package must sit at a known place inside it, so a ``uv tool install`` under a
+    dotfiles ``~/.git`` or a wheel in another repo's venv is never taken for a dev clone.
 
-        <repo>/.git/
-        <repo>/pyproject.toml
-        <repo>/zof_neutral/update_check.py    ← this file
-
-    We do NOT walk further up the filesystem tree. The previous
-    implementation did, which caused a real bug: when ``zof-neutral``
-    is installed via ``uv tool install`` at
-    ``~/.local/share/uv/tools/zof_neutral/…``, the unbounded walk-up
-    matched ``~/.git/`` (a dotfiles repo, or any other unrelated
-    git repo between $HOME and the install dir) and misclassified
-    the install as a dev clone. The dispatcher then ran
-    ``git fetch`` against the wrong repo and wrote
-    ``kind: "clone"`` to the cache.
-
-    :returns: The repo root ``Path`` for a dev clone, or ``None``
-        for any installed-wheel scenario.
+    :param module_file: This module's path; tests pass a fake one.
+    :returns: The repo root ``Path`` for a dev clone, or ``None`` for any installed wheel.
     """
-    package_dir = Path(__file__).resolve().parent  # <candidate>/zof_neutral/
-    candidate = package_dir.parent
-    # ``.git`` may be a directory (a normal clone) or a file (a git
-    # worktree), so check for existence rather than requiring a dir.
-    if (candidate / ".git").exists() and (candidate / "pyproject.toml").is_file():
-        return candidate
-    return None
+    start = module_file if module_file is not None else Path(__file__)
+    return source_checkout_root(start.resolve().parent)
 
 
 def _read_cache() -> _CacheEntry | None:
@@ -928,7 +910,11 @@ def _print_notice(commits_behind: int) -> None:
         (f"{commits_behind}", "bold"),
         " commit(s) ahead.\nRun ",
         ("git pull", "bold"),
-        " to update.",
+        ", then ",
+        ("uv sync --extra all --group dev", "bold"),
+        " (or ",
+        ("pip install -e .", "bold"),
+        " for a pip install), to update.",
     )
     console.print(Panel(body, border_style="yellow", expand=False))
 

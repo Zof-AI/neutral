@@ -56,13 +56,14 @@ from pathlib import Path
 
 import httpx
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.entities.session_resources import terminal_resource_id
 
 # Worktree root: tests/e2e/<this file> -> parents[2]. Threaded onto the CLI
 # and server subprocesses' PYTHONPATH so they import THIS worktree's code
 # (with the fix), not the editable install in the shared .venv.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Generous PTY width so the CLI's "Zof Neutral: <url>/c/<conv_id>" and
 # "Resume with: … --resume <conv_id>" lines (which carry the full id) are not

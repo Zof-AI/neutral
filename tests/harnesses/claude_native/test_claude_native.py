@@ -37,6 +37,7 @@ from websockets.exceptions import ConnectionClosedError
 from websockets.frames import Close
 
 from tests._helpers.managed_mcp import expand_entry_value
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._image_fixtures import (
     _TINY_CMYK_JPEG_BASE64,
     _TINY_GIF_BASE64,
@@ -360,7 +361,7 @@ def test_documented_managed_relay_entry_matches_the_one_zof_neutral_reads() -> N
     """Operators copy the entry from the docs, so it must be the shape the relay expands."""
     from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 
-    doc = (Path(__file__).parents[3] / "docs" / "CLAUDE_MANAGED_MCP.md").read_text()
+    doc = (REPO_ROOT / "docs" / "CLAUDE_MANAGED_MCP.md").read_text()
     documented = json.loads(doc.split("```json\n", 1)[1].split("```", 1)[0])
     assert documented == {
         "mcpServers": {"zof-neutral": claude_native_bridge.managed_mcp_relay_entry()}
@@ -14345,7 +14346,7 @@ assert workflow.default_provider_for_harness is original
 """
     result = subprocess.run(
         [sys.executable, "-c", program],
-        cwd=Path(__file__).resolve().parents[3],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=30,

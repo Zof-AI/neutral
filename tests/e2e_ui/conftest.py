@@ -71,6 +71,7 @@ from tests._helpers.compat import (
 from tests._helpers.mock_llm import mock_llm_answers, mock_llm_url
 from tests._helpers.native_session import create_native_session
 from tests._helpers.operator_agents import operator_agent_store, post_operator_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests._helpers.workspace_geometry import (
     workspace_bar_needs_collapse as workspace_bar_needs_collapse,
@@ -111,7 +112,7 @@ from tests.helpers.ui_server_compat import (
 )
 from tests.helpers.ui_url_safety import DEV_PORTS
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _RECORD_DIR_ENV = "ZOF_NEUTRAL_E2E_RECORD_DIR"
 _CODEX_GOAL_MIN_VERSION = (0, 139, 0)
 _PUBLIC_LOOPBACK_HOST = "zof-neutral-e2e-public.test"

@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.native import native_policy_hook
 from zof_neutral.native.native_policy_hook import (
     TOOL_FAILED_PAYLOAD_KEY,
@@ -907,7 +908,7 @@ def test_policy_hook_import_does_not_load_the_sdk() -> None:
     )
     result = subprocess.run(
         [sys.executable, "-c", probe],
-        cwd=Path(__file__).resolve().parents[1],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         check=False,

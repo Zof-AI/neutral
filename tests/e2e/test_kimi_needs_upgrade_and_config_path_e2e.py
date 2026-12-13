@@ -45,9 +45,11 @@ from pathlib import Path
 import pytest
 from packaging.version import Version
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pexpect = pytest.importorskip("pexpect")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The Kimi Code CLI version from the bug report — a current, shipping 0.x
 # build that the (buggy) 1.47.0 floor rejected.

@@ -21,6 +21,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from tests._helpers.native_session import create_native_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bind_session_runner
 from tests.e2e.conftest import isolated_mock_llm_server_url as isolated_mock_llm_server_url
@@ -39,7 +40,7 @@ from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 from zof_neutral.server.routes.sessions import RUNNER_DISCONNECT_GRACE_S
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
-_REPO = Path(__file__).resolve().parents[3]
+_REPO = REPO_ROOT
 _MODEL = "claude-sonnet-4-20250514"
 _PARENT_PROMPT = "NATIVE_IDLE_HANDOFF_PARENT: delegate the check to a general-purpose agent."
 _CHILD_PROMPT = "NATIVE_IDLE_HANDOFF_CHILD: finish the delegated check and report the result."

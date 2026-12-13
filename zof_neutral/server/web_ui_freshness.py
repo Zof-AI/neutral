@@ -11,6 +11,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from zof_neutral.util.checkout import checkout_path
+
 BUILD_INFO_FILE = "build-info.json"
 _GIT_TIMEOUT_S = 2.0
 _REBUILD_HINT = (
@@ -53,12 +55,14 @@ def stale_web_ui_warning(dist: Path, repo_root: Path) -> str | None:
     try:
         if not (dist / "index.html").is_file():
             return None
-        if not (repo_root / ".git").exists() or not (repo_root / "web").is_dir():
+        web_dir = checkout_path("web", root=repo_root)
+        if not (repo_root / ".git").exists() or web_dir is None or not web_dir.is_dir():
             return None
+        web_rel = web_dir.relative_to(repo_root).as_posix()
         present, built = _stamped_commit(dist)
         if present and built is None:
             return None
-        log = _git(repo_root, "log", "-1", "--format=%H", "--", "web")
+        log = _git(repo_root, "log", "-1", "--format=%H", "--", web_rel)
         web_commit = log.stdout.strip() if log is not None and log.returncode == 0 else ""
         if not web_commit:
             return None

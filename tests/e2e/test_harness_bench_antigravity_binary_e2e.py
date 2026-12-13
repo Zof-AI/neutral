@@ -27,7 +27,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # The binary zof-neutral installs and drives for the Antigravity native harness
 # (see agy_binary_path() in zof_neutral/antigravity_native_launch.py and the

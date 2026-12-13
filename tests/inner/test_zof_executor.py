@@ -57,7 +57,8 @@ async def test_executor_keeps_partial_text_then_errors():
 
 async def test_unbound_harness_makes_no_request_even_if_host_has_settings(monkeypatch):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://invalid.example")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     assert await collect(ZofExecutor(), [{"role": "user", "content": "hello"}]) == [
         ExecutorError(
             message=ZofCopilotError("not_configured").user_message,

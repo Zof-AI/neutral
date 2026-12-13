@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 
 @pytest.mark.parametrize(
     ("skip_web_ui", "expected_pnpm_calls", "expected_uv_calls", "expected_build_hook_setting"),
@@ -27,7 +29,7 @@ def test_build_script_propagates_api_only_mode_to_wheel_builds(
     script = repo / "deploy" / "databricks" / "build.sh"
     script.parent.mkdir(parents=True)
     shutil.copyfile(
-        Path(__file__).parents[2] / "deploy" / "databricks" / "build.sh",
+        REPO_ROOT / "deploy" / "databricks" / "build.sh",
         script,
     )
 

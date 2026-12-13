@@ -114,7 +114,8 @@ async def test_saved_answer_is_only_released_to_original_browser(
         )
 
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://generic.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         sid, cookies, headers = await _shared_advisory_room(client, db_uri, harness, [actor])

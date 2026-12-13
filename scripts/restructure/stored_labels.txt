@@ -1,6 +1,9 @@
 zof_neutral.Session
 zof_neutral.__file__
 zof_neutral.__path__
+zof_neutral.a
+zof_neutral.a.b
+zof_neutral.a.b.c
 zof_neutral.accent
 zof_neutral.account_identity
 zof_neutral.account_store
@@ -139,6 +142,9 @@ zof_neutral.message.append
 zof_neutral.message.payload
 zof_neutral.muted
 zof_neutral.nonexistent_module.broken_policy
+zof_neutral.old_mod
+zof_neutral.old_mod.find_checkout_root
+zof_neutral.old_module
 zof_neutral.open
 zof_neutral.open_responses_sdk
 zof_neutral.opencode_native.bridge_id
@@ -224,6 +230,8 @@ zof_neutral.wrapper
 zof_neutral.x
 zof_neutral.x._sleep
 zof_neutral.x.asyncio.sleep
+zof_neutral.y
+zof_neutral.y.c
 zof_neutral.zof_human_turns
 zof_neutral.zof_neutral_daniel
 zof_neutral.zof_neutral_daniel.zof_neutral_debug_logs

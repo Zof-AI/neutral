@@ -45,11 +45,12 @@ import yaml
 
 from tests._helpers.compat import apply_runner_env, apply_server_env
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests.e2e.conftest import configure_mock_llm, reset_mock_llm
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN, token_bound_runner_id
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The auto-wake notice is emitted ONLY by the runner's auto-wake path
 # (``_format_subagent_wake_notice``); the sys_read_inbox drain message does not

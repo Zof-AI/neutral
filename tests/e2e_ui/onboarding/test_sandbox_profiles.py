@@ -19,6 +19,7 @@ import pytest
 from playwright.sync_api import Page, Route, expect
 
 from tests._helpers.live_server import isolated_local_server
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 
@@ -51,7 +52,7 @@ def provider_profile_server(
     built_spa: None, tmp_path: Path, request: pytest.FixtureRequest
 ) -> Iterator[tuple[str, Path]]:
     default_profile_id = getattr(request, "param", None)
-    repo = Path(__file__).resolve().parents[3]
+    repo = REPO_ROOT
     example = repo / "examples/sandbox-profile-provider"
     plugin_dir = tmp_path / "plugin"
     subprocess.run(
