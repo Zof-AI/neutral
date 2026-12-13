@@ -5,7 +5,7 @@ from __future__ import annotations
 import builtins
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, cast
 
 from sqlalchemy import delete as sql_delete
@@ -513,6 +513,17 @@ class ConnectorStore:
             )
 
         self._write("record_connector_health", work)
+
+    def event_writer(
+        self, connector_id: str, kind: str, *, actor: str, detail: dict[str, Any]
+    ) -> Callable[[Session], None]:
+        """An audit event to add inside another store's transaction on this database."""
+
+        def write(session: Session) -> None:
+            self._row(session, connector_id)
+            self._event(session, connector_id, kind, actor, detail)
+
+        return write
 
     def disable(self, connector_id: str, *, actor: str) -> None:
         def work(session: Session) -> None:

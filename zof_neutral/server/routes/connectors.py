@@ -295,6 +295,31 @@ def _view(
     }
 
 
+def caller(request: Request, auth_provider: AuthProvider | None) -> str:
+    if auth_provider is None:
+        return RESERVED_USER_LOCAL
+    user_id = auth_provider.get_user_id(request)
+    if not user_id:
+        raise ConnectorApiError(401, "unauthenticated", "Sign in to use connectors.")
+    return user_id
+
+
+async def require_admin(
+    request: Request,
+    auth_provider: AuthProvider | None,
+    permission_store: PermissionChecker | None,
+) -> str:
+    user_id = caller(request, auth_provider)
+    if permission_store is None:
+        return user_id
+    is_admin = await asyncio.to_thread(permission_store.is_admin, user_id)
+    if not effective_admin(is_admin):
+        raise ConnectorApiError(
+            403, "admin_required", "Only workspace admins can change connectors."
+        )
+    return user_id
+
+
 def create_connectors_router(
     registry: McpRegistry,
     auth_provider: AuthProvider | None,
@@ -310,23 +335,10 @@ def create_connectors_router(
     router = APIRouter()
 
     def user_of(request: Request) -> str:
-        if auth_provider is None:
-            return RESERVED_USER_LOCAL
-        user_id = auth_provider.get_user_id(request)
-        if not user_id:
-            raise ConnectorApiError(401, "unauthenticated", "Sign in to use connectors.")
-        return user_id
+        return caller(request, auth_provider)
 
     async def admin_of(request: Request) -> str:
-        user_id = user_of(request)
-        if permission_store is None:
-            return user_id
-        is_admin = await asyncio.to_thread(permission_store.is_admin, user_id)
-        if not effective_admin(is_admin):
-            raise ConnectorApiError(
-                403, "admin_required", "Only workspace admins can change connectors."
-            )
-        return user_id
+        return await require_admin(request, auth_provider, permission_store)
 
     def row_exists(connector_id: str) -> bool:
         try:
@@ -583,6 +595,7 @@ def create_connectors_router(
                     "vendor": template.vendor,
                     "docs_url": str(template.official_server_docs),
                     "sign_in": template.sign_in.value,
+                    "verified": template.verified,
                     "tools": [
                         {
                             "name": name,
@@ -750,11 +763,18 @@ def create_connectors_router(
 
         def write() -> dict[str, Any]:
             connector = load(connector_id)
-            if connector.sign_in not in (SignIn.API_KEY, SignIn.BEARER):
+            if connector.sign_in not in (SignIn.API_KEY, SignIn.BEARER, SignIn.OAUTH):
                 raise ConnectorApiError(
                     400,
                     "shared_account_not_applicable",
-                    "Only connectors that sign in with a key can share one account.",
+                    "Only connectors that sign in with a key or OAuth can share one account.",
+                )
+            oauth = connector.sign_in is SignIn.OAUTH
+            if oauth and body.key is not None:
+                raise ConnectorApiError(
+                    400,
+                    "invalid_request",
+                    "Sign in as the shared account instead of sending a key.",
                 )
             if not body.enabled:
                 if body.key is not None:
@@ -770,6 +790,12 @@ def create_connectors_router(
                     SHARED_ACCOUNT_USER, provider, secret={"access_token": body.key}, metadata={}
                 )
             elif credentials.get(SHARED_ACCOUNT_USER, provider) is None:
+                if oauth:
+                    raise ConnectorApiError(
+                        400,
+                        "shared_sign_in_required",
+                        "Sign in once as the account members will share, then turn this on.",
+                    )
                 raise ConnectorApiError(400, "key_required", "Add the key members will share.")
             store.set_shared_account(connector_id, True, actor=admin)
             return {"shared_account": True, "warning": SHARED_ACCOUNT_WARNING}
@@ -818,6 +844,9 @@ def create_connectors_router(
 
         return {"data": await asyncio.to_thread(read)}
 
+    from zof_neutral.server.routes.connector_oauth import create_connector_oauth_router
+
+    router.include_router(create_connector_oauth_router(registry, auth_provider, permission_store))
     return router
 
 

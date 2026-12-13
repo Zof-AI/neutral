@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from typing import Any, Literal, cast
 
 from sqlalchemy import delete, select
@@ -141,6 +142,7 @@ class CredentialStore:
         metadata: dict[str, Any],
         account_id: str = "",
         expected: ProviderConnection | Literal["any"] | None = "any",
+        also: Callable[[Session], None] | None = None,
     ) -> ProviderConnection:
         """Create or replace a user's connection for *provider*.
 
@@ -150,7 +152,8 @@ class CredentialStore:
         "Connect") don't 500 on a primary-key violation; the loser retries as an
         update. To bind a write to a previous read, pass that entity as
         ``expected`` (or ``None`` for a missing row). A metadata change
-        under the account lock raises ``CredentialChanged``.
+        under the account lock raises ``CredentialChanged``. ``also`` writes a
+        companion row (an audit event) in the same transaction.
         """
         now = now_epoch()
         workspace_id = current_workspace_id()
@@ -195,6 +198,8 @@ class CredentialStore:
             require_active_account(session, user_id)
             row = _apply(session, session.get(SqlConnection, pk))
             session.flush()
+            if also is not None:
+                also(session)
             return self._build_entity(row, secret)
 
         try:
@@ -208,6 +213,8 @@ class CredentialStore:
             require_active_account(session, user_id)
             row = _apply(session, session.get(SqlConnection, pk))
             session.flush()
+            if also is not None:
+                also(session)
             return self._build_entity(row, secret)
 
         return run_write_transaction(self._session_immediate, "upsert_retry", conflict_write)
