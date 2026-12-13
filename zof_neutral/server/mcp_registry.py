@@ -14,7 +14,7 @@ import ssl
 import time
 from builtins import ExceptionGroup
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlencode, urlsplit
 from weakref import WeakValueDictionary
 
@@ -31,6 +31,10 @@ from zof_neutral.stores.credential_store.secret_cipher import (
     build_secret_cipher,
 )
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
+from zof_neutral.tools.connectors.types import ConnectorSource
+
+if TYPE_CHECKING:
+    from zof_neutral.stores.connector_store import ConnectorStore
 
 _logger = logging.getLogger(__name__)
 
@@ -104,19 +108,24 @@ class OAuthConfig(BaseModel):
 
 
 class McpService(BaseModel):
-    """A catalog entry. Only the server operator can choose upstream destinations."""
+    """A catalog entry. The operator sets the boundary; workspace admins pick destinations in it.
+
+    ``tools`` is the operator allowlist for YAML entries and every current tool for a connector.
+    """
 
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")
     title: str
     description: str = ""
     url: str
-    auth: Literal["none", "bearer", "oauth", "github", "databricks"] = "bearer"
+    auth: Literal["none", "bearer", "api_key", "oauth", "github", "databricks"] = "bearer"
     oauth: OAuthConfig | None = None
     allowed_users: list[str] | None = None
     tools: list[str] = Field(min_length=1)
     allow_http: bool = False
     timeout: int = Field(default=60, ge=1, le=300)
+    connector_source: ConnectorSource = ConnectorSource.OPERATOR
+    api_key_header: str = Field(default="Authorization", pattern=r"^[A-Za-z0-9-]{1,64}$")
 
     @model_validator(mode="after")
     def validate_service(self) -> McpService:
@@ -158,6 +167,8 @@ class McpRegistryConfig(BaseModel):
 
         if any(s.id == FACTORY_MCP_SERVICE for s in self.services):
             raise ValueError(f"MCP service id {FACTORY_MCP_SERVICE!r} is reserved")
+        if any(s.connector_source is not ConnectorSource.OPERATOR for s in self.services):
+            raise ValueError("registry YAML services are always operator services")
         if any(s.oauth for s in self.services) and not self.public_url:
             raise ValueError("public_url is required for OAuth callbacks")
         if self.public_url:
@@ -197,14 +208,25 @@ class McpConnectionStore:
 class McpRegistry:
     """Resolve credentials and execute approved catalog tools on the server."""
 
-    def __init__(self, config: McpRegistryConfig, store: CredentialStore | None) -> None:
+    def __init__(
+        self,
+        config: McpRegistryConfig,
+        store: CredentialStore | None,
+        *,
+        connectors: ConnectorStore | None = None,
+    ) -> None:
+        from zof_neutral.tools.connectors.catalog import ConnectorCatalog
+
         self.config = config
-        self.services = {service.id: service for service in config.services}
+        self.catalog = ConnectorCatalog(connectors, config)
         self.store = store
         self._locks: WeakValueDictionary[tuple[int, str, str], asyncio.Lock] = (
             WeakValueDictionary()
         )
-        if any(s.auth in {"oauth", "bearer"} for s in config.services) and store is None:
+        needs_store = connectors is not None or any(
+            s.auth in {"oauth", "bearer", "api_key"} for s in config.services
+        )
+        if needs_store and store is None:
             raise ValueError("MCP account connections require the existing KMS or Vault cipher")
         self.state_secret = os.environ.get("ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET", "")
         if any(s.oauth for s in config.services) and len(self.state_secret) < 32:
@@ -212,18 +234,33 @@ class McpRegistry:
                 "Set ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET to at least 32 random characters"
             )
 
+    @property
+    def services(self) -> dict[str, McpService]:
+        """Operator services, then this workspace's connectors (a database read when enabled)."""
+        return self.catalog.services()
+
+    @property
+    def operator_services(self) -> dict[str, McpService]:
+        return self.catalog.operator
+
     def service(self, service_id: str, user_id: str) -> McpService:
-        service = self.services.get(service_id)
+        service = self.catalog.service(service_id)
         if service is None or not service.permits(user_id):
             raise ConnectionError("MCP service is unavailable for this user")
         return service
+
+    async def aservice(self, service_id: str, user_id: str) -> McpService:
+        """``service`` for async callers: a workspace connector lookup runs off the event loop."""
+        if service_id in self.catalog.operator or not self.catalog.has_store:
+            return self.service(service_id, user_id)
+        return await asyncio.to_thread(self.service, service_id, user_id)
 
     def connected(self, service: McpService, user_id: str, app_state: Any) -> bool:
         """Whether *user_id* has the account *service* needs; blocking store read."""
         if service.auth in {"github", "databricks"}:
             store = getattr(app_state, f"{service.auth}_store", None)
             return store is not None and store.get(user_id) is not None
-        if service.auth in {"oauth", "bearer"}:
+        if service.auth in {"oauth", "bearer", "api_key"}:
             return (
                 self.store is not None and self.store.get(user_id, f"mcp:{service.id}") is not None
             )
@@ -348,11 +385,16 @@ class McpRegistry:
         tool: str | None = None,
         arguments: dict[str, Any] | None = None,
     ) -> Any:
-        service = self.service(service_id, user_id)
+        service = await self.aservice(service_id, user_id)
         if tool is not None and tool not in service.tools:
             raise ConnectionError("Tool is not allowed by the MCP registry")
         token = await self.token(service, user_id, app_state)
-        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        if not token:
+            headers = {}
+        elif service.auth == "api_key":
+            headers = {service.api_key_header: token}
+        else:
+            headers = {"Authorization": f"Bearer {token}"}
         try:
             async with asyncio.timeout(service.timeout):
                 tls = await _tls_context()
@@ -397,15 +439,21 @@ class McpRegistry:
 
 
 def build_mcp_registry_from_env(db_uri: str) -> McpRegistry | None:
-    """Build the operator catalog named by ``ZOF_NEUTRAL_MCP_REGISTRY``, or ``None`` when unset.
+    """Build the operator YAML catalog plus workspace connectors, or ``None`` with neither.
 
-    Invalid catalogs and missing ciphers raise so every server entrypoint fails at startup.
+    Workspace connectors need the credential cipher; invalid catalogs raise at startup.
     """
     config = McpRegistryConfig.from_env()
-    if config is None:
-        return None
     cipher = build_secret_cipher()
-    return McpRegistry(config, CredentialStore(db_uri, cipher) if cipher else None)
+    if cipher is None:
+        return None if config is None else McpRegistry(config, None)
+    from zof_neutral.stores.connector_store import ConnectorStore
+
+    return McpRegistry(
+        config or McpRegistryConfig(services=[]),
+        CredentialStore(db_uri, cipher),
+        connectors=ConnectorStore(db_uri),
+    )
 
 
 class McpOAuthHooks:

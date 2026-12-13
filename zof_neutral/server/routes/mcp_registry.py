@@ -28,9 +28,9 @@ def create_mcp_registry_router(
     def user(request: Request) -> str:
         return require_user(request, auth_provider) or RESERVED_USER_LOCAL
 
-    def service(request: Request, service_id: str):
+    async def service(request: Request, service_id: str):
         try:
-            return registry.service(service_id, user(request))
+            return await registry.aservice(service_id, user(request))
         except ConnectionError as exc:
             raise HTTPException(404, str(exc)) from exc
 
@@ -44,11 +44,12 @@ def create_mcp_registry_router(
         response.headers["Cache-Control"] = "no-store"
         user_id = user(request)
         data = []
-        ids = sorted(entry.id for entry in registry.services.values() if entry.permits(user_id))
+        services = await asyncio.to_thread(lambda: registry.services)
+        ids = sorted(entry.id for entry in services.values() if entry.permits(user_id))
         start = bisect_right(ids, after)
         page = ids[start : start + limit]
         for service_id in page:
-            entry = registry.services[service_id]
+            entry = services[service_id]
             connected = await asyncio.to_thread(
                 registry.connected, entry, user_id, request.app.state
             )
@@ -72,11 +73,11 @@ def create_mcp_registry_router(
     async def connect_token(
         request: Request, service_id: str, body: ConnectMcpToken
     ) -> dict[str, bool]:
-        entry = service(request, service_id)
-        if entry.auth != "bearer" or registry.store is None:
-            raise HTTPException(400, "This service does not accept a personal bearer token")
+        entry = await service(request, service_id)
+        if entry.auth not in {"bearer", "api_key"} or registry.store is None:
+            raise HTTPException(400, "This service does not accept a personal token or key")
         if any(c.isspace() for c in body.token):
-            raise HTTPException(400, "Bearer tokens must not contain whitespace")
+            raise HTTPException(400, "Tokens and keys must not contain whitespace")
         try:
             await asyncio.to_thread(
                 registry.store.upsert,
@@ -91,8 +92,8 @@ def create_mcp_registry_router(
 
     @router.delete("/mcp-registry/services/{service_id}/connection")
     async def disconnect(request: Request, service_id: str) -> dict[str, bool]:
-        entry = service(request, service_id)
-        if entry.auth not in {"oauth", "bearer"} or registry.store is None:
+        entry = await service(request, service_id)
+        if entry.auth not in {"oauth", "bearer", "api_key"} or registry.store is None:
             raise HTTPException(
                 400, "Manage the shared provider connection in Sandbox Integrations"
             )
@@ -103,7 +104,7 @@ def create_mcp_registry_router(
 
     @router.post("/mcp-registry/services/{service_id}/test")
     async def test_connection(request: Request, service_id: str) -> dict[str, Any]:
-        entry = service(request, service_id)
+        entry = await service(request, service_id)
         try:
             tools = await registry.execute(entry.id, user(request), request.app.state)
         except McpUpstreamError as exc:
@@ -116,7 +117,7 @@ def create_mcp_registry_router(
             ) from exc
         return {"tools": [t.name for t in tools]}
 
-    for entry in registry.services.values():
+    for entry in registry.operator_services.values():
         if entry.oauth:
             router.include_router(
                 create_connection_router(
