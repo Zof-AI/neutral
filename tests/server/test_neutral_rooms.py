@@ -3,6 +3,7 @@
 import asyncio
 from types import SimpleNamespace
 from typing import cast
+from uuid import uuid4
 
 import pytest
 
@@ -596,9 +597,11 @@ def test_a_room_without_members_keeps_todays_path_for_several_tags():
 
 def test_clients_cannot_write_room_labels():
     from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
     from zof_neutral.server.routes._sessions.helpers import _reject_server_reserved_label_seed
 
-    for label in (MEMBER_ROOM_LABEL, MEMBER_KEY_LABEL, member_label("x"), "neutral.seen.x"):
+    labels = (MEMBER_ROOM_LABEL, MEMBER_KEY_LABEL, member_label("x"), "neutral.seen.x", MAIN_LABEL)
+    for label in labels:
         with pytest.raises(ZofNeutralError):
             _reject_server_reserved_label_seed({label: "v"})
         with pytest.raises(ZofNeutralError):
@@ -2058,3 +2061,344 @@ def test_folder_label_refuses_long_or_relative_paths():
         with pytest.raises(ZofNeutralError):
             encode_folder(bad)
         assert stored_folder({FOLDER_LABEL: bad}) is None
+
+
+# ---------------------------------------------------------------------------
+# The main agent works in its own copy
+# ---------------------------------------------------------------------------
+
+
+COLLABORATION = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+MAIN_NOTICE = (
+    "From now on each agent works in its own copy. "
+    "The room folder changes only when someone lands work."
+)
+
+
+class _LaneRoom(_FolderRoom):
+    """A collaboration room owned by leila, whose runs are recorded instead of run."""
+
+    def __init__(self, store, answers=(_FOLDER,), features=COLLABORATION):
+        super().__init__(store, list(answers))
+        self.collaboration = features.enabled(Feature.ROOM_COLLABORATION)
+        self.runs: list[tuple[list[Turn], RoomAgent | None]] = []
+
+    def owner(self, room):  # type: ignore[override]
+        return "leila"
+
+    async def _run(self, app, room, turns, actor, source, default, members, files=None):
+        self.runs.append((turns, default))
+
+
+def _lane_app(store, made, adders):
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+    create = app.state.session_create
+
+    async def recording(request, adder, body):
+        adders.append(adder)
+        return await create(request, adder, body)
+
+    app.state.session_create = recording
+    return app
+
+
+def _lane_room_with_member(store):
+    conv = _folder_room(store)
+    # Not started yet, so the room isn't known to be git without asking its runner.
+    member = RoomAgent("claude", "claude-native", "leila", None, added_at=1)
+    store.set_labels(conv.id, {member_label("claude"): encode_member(member)})
+    return store.get_conversation(conv.id)
+
+
+def _typed(text):
+    return SessionEventInput(
+        type="message",
+        data={"role": "user", "stable_id": uuid4().hex, "content": [_text(text)]},
+    )
+
+
+def _accept(service, store, conv, app, text, *, main_lane=True):
+    from zof_neutral.server.neutral_rooms import default_agent
+
+    turns = plan_turns(
+        text, default_agent(conv, None), room_members(conv.labels), main_lane=main_lane
+    )
+    assert turns is not None
+    request = SimpleNamespace(app=app)
+    return asyncio.run(service.accept(request, conv, _typed(text), "theo", turns))
+
+
+def test_untagged_message_in_room_routes_to_main_lane():
+    assert plan_turns("add payment retries", CODEX, [CLAUDE], main_lane=True) == [
+        Turn("agent", "codex", "add payment retries")
+    ]
+    assert plan_turns("@Codex, add retries", CODEX, [CLAUDE], main_lane=True) == [
+        Turn("agent", "codex", "@Codex, add retries")
+    ]
+    # Zof and absent agents keep their own paths.
+    assert plan_turns("@Zof, hi", CODEX, [CLAUDE], main_lane=True) is None
+    assert plan_turns("@Cursor, hi", CODEX, [CLAUDE], main_lane=True) is None
+
+
+def test_flag_off_untagged_and_default_messages_keep_todays_path():
+    assert plan_turns("add payment retries", CODEX, [CLAUDE]) is None
+    assert plan_turns("@Codex, add retries", CODEX, [CLAUDE]) is None
+
+
+def test_session_without_members_unchanged():
+    assert plan_turns("add payment retries", CODEX, [], main_lane=True) is None
+    assert plan_turns("@Codex, add retries", CODEX, [], main_lane=True) is None
+
+
+def test_main_lane_created_once_as_owner_in_room_folder(store):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    conv = _lane_room_with_member(store)
+    service = _LaneRoom(store)
+    made: list = []
+    adders: list[str] = []
+    app = _lane_app(store, made, adders)
+    _accept(service, store, conv, app, "add payment retries")
+    _accept(service, store, store.get_conversation(conv.id), app, "@Codex, now the receipt")
+
+    assert adders == ["leila"]
+    (body,) = made
+    assert (body.workspace, body.host_id) == ("/work/shop", ROOM_HOST)
+    assert body.git.branch_name == f"neutral/{conv.id}/codex"
+    main = store.get_conversation(conv.id).labels[MAIN_LABEL]
+    labels = store.get_conversation(main).labels
+    assert (labels[MEMBER_ROOM_LABEL], labels[MEMBER_KEY_LABEL]) == (conv.id, "codex")
+    defaults = [default for _, default in service.runs]
+    assert [(d.key, d.session_id, d.main_lane, d.default) for d in defaults] == [
+        ("codex", main, True, True)
+    ] * 2
+
+
+def test_main_lane_not_listed_as_member(store):
+    conv = _lane_room_with_member(store)
+    service = _LaneRoom(store)
+    _accept(service, store, conv, _lane_app(store, [], []), "add payment retries")
+    fresh = store.get_conversation(conv.id)
+    assert [agent.key for agent in room_members(fresh.labels)] == ["claude"]
+    agents = service.members(fresh, "leila")["agents"]
+    assert [(agent["key"], agent["default"]) for agent in agents] == [
+        ("codex", True),
+        ("claude", False),
+    ]
+
+
+def test_flag_off_creates_no_main_lane(store):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    conv = _lane_room_with_member(store)
+    service = _LaneRoom(store, features=FeatureFlags())
+    made: list = []
+    _accept(
+        service,
+        store,
+        conv,
+        _lane_app(store, made, []),
+        "@Codex, review it. @Claude Code, fix it.",
+        main_lane=False,
+    )
+    # Only the tagged member gets a copy; the room's own agent stays in the room's folder.
+    assert [body.git.branch_name for body in made] == [f"neutral/{conv.id}/claude"]
+    assert MAIN_LABEL not in store.get_conversation(conv.id).labels
+    ((_, default),) = service.runs
+    assert default is not None
+    assert (default.session_id, default.main_lane) == (conv.id, False)
+
+
+def test_flag_off_ignores_a_main_lane_label(store):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    conv = _lane_room_with_member(store)
+    store.set_labels(conv.id, {MAIN_LABEL: "main-session"})
+    fresh = store.get_conversation(conv.id)
+    off = _LaneRoom(store, features=FeatureFlags())
+    first = off.room_agents(fresh)[0]
+    assert (first.key, first.session_id) == ("codex", conv.id)
+    on = _LaneRoom(store)
+    first = on.room_agents(fresh)[0]
+    assert (first.key, first.session_id) == ("codex", "main-session")
+
+
+def test_main_lane_that_cannot_start_refuses_and_runs_nothing(store):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+    from zof_neutral.server.neutral_room_folder import NOT_CONNECTED
+
+    conv = _lane_room_with_member(store)
+    service = _LaneRoom(store, answers=[None])
+    made: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _accept(service, store, conv, _lane_app(store, made, []), "add payment retries")
+    assert (refused.value.message, refused.value.code) == (NOT_CONNECTED, ErrorCode.CONFLICT)
+    assert made == [] and service.runs == []
+    # The message wasn't kept, so sending it again isn't refused as a duplicate.
+    assert _room_texts(store, conv.id) == []
+
+
+def _main_lane(store, room):
+    """A started main lane for *room*, as ``_create_main_lane`` leaves it."""
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    session = store.create_conversation(title="Codex in Payment retries").id
+    store.set_labels(session, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "codex"})
+    store.set_labels(room, {MAIN_LABEL: session})
+    return RoomAgent("codex", "codex-native", "leila", session, default=True, main_lane=True)
+
+
+class _Senders(_Startup):
+    def __init__(self):
+        self.sent: list[tuple[str, str]] = []
+
+    async def enqueue(self, session, event, **kwargs):
+        self.sent.append((session, kwargs["user_id"]))
+        return SimpleNamespace(id="sent")
+
+
+def test_main_lane_reply_mirrored(store, monkeypatch):
+    startup = _Senders()
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
+    conv = _lane_room_with_member(store)
+    main = _main_lane(store, conv.id)
+    _say(store, main.session_id, "assistant", "Retries are in.", agent="codex-native-ui")
+    service = _TurnRoom(store, _snapshots("a" * 40))
+
+    async def replied(session, cursor, sent=None):
+        return store.list_items(session, order="asc").data
+
+    monkeypatch.setattr(service, "_wait_turn", replied)
+
+    async def scenario():
+        result = await service.agent_turn(None, conv.id, main, "add retries", "theo")
+        await service.shutdown()
+        return result
+
+    assert asyncio.run(scenario()) is None
+    # It runs as the room's owner, in its own session, and its reply shows in the room.
+    assert startup.sent == [(main.session_id, "leila")]
+    assert _room_texts(store, conv.id) == ["Retries are in."]
+
+
+def test_main_lane_idle_stop_scheduled(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    conv = _lane_room_with_member(store)
+    main = _main_lane(store, conv.id)
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    scheduled: list[str | None] = []
+
+    async def scenario():
+        monkeypatch.setattr(
+            service, "_schedule_idle_stop", lambda app, agent: scheduled.append(agent.session_id)
+        )
+        await service.agent_turn(None, conv.id, main, "add retries", "theo")
+        await service.shutdown()
+
+    asyncio.run(scenario())
+    assert scheduled == [main.session_id]
+
+
+def test_main_lane_turn_refused_when_the_room_points_elsewhere(store, monkeypatch):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    startup = _Senders()
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
+    conv = _lane_room_with_member(store)
+    main = _main_lane(store, conv.id)
+    store.set_labels(conv.id, {MAIN_LABEL: "another-session"})
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    stopped = asyncio.run(service.agent_turn(None, conv.id, main, "add retries", "theo"))
+    assert stopped == "Codex couldn't take its turn"
+    assert startup.sent == []
+
+
+def _lane_service(store):
+    service = RoomService(store, None, features=COLLABORATION)
+    service.owner = lambda room: "leila"  # type: ignore[method-assign]
+    return service
+
+
+def test_main_lane_gets_room_context_every_turn(store):
+    conv = _lane_room_with_member(store)
+    main = _main_lane(store, conv.id)
+    service = _lane_service(store)
+    lane = store.get_conversation(main.session_id)
+    for said in ("First ask.", "Second ask."):
+        _say(store, conv.id, "user", said, by="theo")
+        body = _typed("go")
+        sent = asyncio.run(service.with_room_context(lane, body))
+        block = take_room_context(lane.id, sent.data["stable_id"])
+        assert block is not None
+        assert f"theo: {said}" in block["source_metadata"]["room_context"]
+    # With the flag off, the room doesn't count it as its agent.
+    off = RoomService(store, None)
+    off.owner = lambda room: "leila"  # type: ignore[method-assign]
+    body = _typed("go")
+    assert asyncio.run(off.with_room_context(lane, body)) is body
+
+
+def test_main_lane_first_turn_gets_last_20_messages_even_if_room_had_seen_marker(store):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL, SEEN_LABEL_PREFIX
+
+    conv = _lane_room_with_member(store)
+    for number in range(25):
+        last = _say(store, conv.id, "user", f"Note {number}.", by="theo")
+    # The room's own agent had seen everything before it moved to its own copy.
+    store.set_labels(conv.id, {SEEN_LABEL_PREFIX + "codex": last.id})
+    service = _LaneRoom(store)
+    _accept(service, store, conv, _lane_app(store, [], []), "add payment retries")
+    fresh = store.get_conversation(conv.id)
+    assert SEEN_LABEL_PREFIX + "codex" not in fresh.labels
+    lane = store.get_conversation(fresh.labels[MAIN_LABEL])
+    sent = asyncio.run(_lane_service(store).with_room_context(lane, _typed("go")))
+    block = take_room_context(lane.id, sent.data["stable_id"])
+    assert block is not None
+    context = block["source_metadata"]["room_context"]
+    assert "Note 24." in context and "Note 6." in context and "Note 4." not in context
+
+
+def test_first_member_posts_isolation_notice_once(store):
+    conv = _folder_room(store)
+    service = _LaneRoom(store)
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    agents = app.state.agent_store
+
+    async def scenario():
+        await service.add(conv, "leila", "claude-native", agent_store=agents, app=app)
+        await service.add(conv, "leila", "codex-native", agent_store=agents, app=app)
+
+    asyncio.run(scenario())
+    assert getattr(service, "posted", []).count(MAIN_NOTICE) == 1
+
+
+def test_flag_off_posts_no_isolation_notice(store):
+    conv = _folder_room(store)
+    service = _LaneRoom(store, features=FeatureFlags())
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    asyncio.run(
+        service.add(conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app)
+    )
+    assert MAIN_NOTICE not in getattr(service, "posted", [])
+
+
+def test_combined_check_uses_main_lane_runner(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = store.create_conversation(title="Payment retries").id
+
+    def runner(session, step, payload):
+        if step == "snapshot":
+            return {"commit": ("a" if session == "main" else "b") * 40, "head": "0" * 40}
+        return {"commit": "c" * 40, "conflicts": [], "pushed": True}
+
+    service = _CheckRoom(store, runner, ["passed"])
+    main = RoomAgent("codex", "codex-native", "leila", "main", default=True, main_lane=True)
+    member = RoomAgent("claude", "claude-native", "theo", "member-session")
+    asyncio.run(service.combined_check(None, room, [main, member]))
+    assert [(session, step) for session, step, _ in service.calls] == [
+        ("main", "snapshot"),
+        ("member-session", "snapshot"),
+        ("main", "combine"),
+    ]
+    assert all(session != room for session, _, _ in service.calls)

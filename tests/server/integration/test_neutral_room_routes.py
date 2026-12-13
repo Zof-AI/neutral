@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
+import pytest
 
 from tests.server.helpers import install_recording_runner
 from tests.server.integration.test_mcp_proxy import _shared_advisory_room
@@ -359,3 +360,170 @@ async def test_add_agent_with_name(accounts_app, db_uri, monkeypatch):
             assert sent.status_code == 202, sent.text
     assert runs == [[("agent", "frontend"), ("agent", "frontend")]]
     assert native_inputs == []
+
+
+@pytest.fixture
+def collaboration(monkeypatch):
+    """Turn room collaboration on for the app the next fixture builds."""
+    monkeypatch.setenv("ZOF_NEUTRAL_FEATURES", "room_collaboration")
+
+
+def _messages(requests):
+    """The messages the room's own runner was sent."""
+    return [request for request in requests if request.url.path.endswith("/events")]
+
+
+def _two_blocks():
+    event = message("first part")
+    event["data"]["content"].append({"type": "input_text", "text": "second part"})
+    return event
+
+
+async def _room_with_codex(client, db_uri, monkeypatch, leila, *, add=True):
+    """A Claude Code room where leila added Codex; turns and main lanes are recorded."""
+    runs = []
+
+    async def created(self, request, conv, agent):
+        return RoomAgent(
+            agent.key, agent.harness, leila, "member-session", added_at=agent.added_at
+        )
+
+    async def main_lane(self, request, conv):
+        return RoomAgent(
+            "claude", "claude-native", "admin", "main-session", default=True, main_lane=True
+        )
+
+    async def run(self, app, room, turns, actor, source, default, members, files=None):
+        runs.append(([(turn.kind, turn.target) for turn in turns], default))
+
+    monkeypatch.setattr(RoomService, "_create_member", created)
+    monkeypatch.setattr(RoomService, "_create_main_lane", main_lane, raising=False)
+    monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
+    )
+    sid, cookies, _ = await _shared_advisory_room(client, db_uri, "claude-native", [leila])
+    base = f"/v1/sessions/{sid}"
+    if add:
+        added = await client.post(
+            f"{base}/agents", headers=cookies[leila], json={"harness": "codex-native"}
+        )
+        assert added.status_code == 201, added.text
+    return base, cookies, runs
+
+
+async def test_room_message_with_members_is_routed(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            sent = await client.post(
+                f"{base}/events", headers=cookies[leila], json=message("add payment retries")
+            )
+            assert sent.status_code == 202, sent.text
+    ((turns, default),) = runs
+    assert turns == [("agent", "claude")]
+    assert (default.session_id, default.main_lane) == ("main-session", True)
+    assert _messages(native_inputs) == []
+
+
+async def test_room_session_runner_gets_no_input_once_room_has_members(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            for text in ("add payment retries", "@Claude Code, hi", "@Codex, review it."):
+                sent = await client.post(
+                    f"{base}/events", headers=cookies[leila], json=message(text)
+                )
+                assert sent.status_code == 202, sent.text
+            refused = await client.post(
+                f"{base}/events", headers=cookies[leila], json=_two_blocks()
+            )
+            assert refused.status_code == 409
+    assert [turns for turns, _ in runs] == [
+        [("agent", "claude")],
+        [("agent", "claude")],
+        [("agent", "codex")],
+    ]
+    assert _messages(native_inputs) == []
+
+
+async def test_unrouted_human_message_in_room_refused(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila = "leila@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        async with install_recording_runner(monkeypatch).client:
+            refused = await client.post(
+                f"{base}/events", headers=cookies[leila], json=_two_blocks()
+            )
+            assert refused.status_code == 409, refused.text
+            assert "Send one text message at a time in a room." in refused.text
+            items = (await client.get(f"{base}/items", headers=cookies[leila])).json()["data"]
+    assert runs == []
+    assert [item for item in items if item.get("role") == "user"] == []
+
+
+async def test_a_room_without_members_still_reaches_its_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila, add=False)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            for event in (message("add payment retries"), _two_blocks()):
+                sent = await client.post(f"{base}/events", headers=cookies[leila], json=event)
+                assert sent.status_code == 202, sent.text
+    assert runs == []
+    assert len(_messages(native_inputs)) == 2
+
+
+async def test_flag_off_room_messages_keep_todays_path(accounts_app, db_uri, monkeypatch):
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            for event in (message("add payment retries"), _two_blocks()):
+                sent = await client.post(f"{base}/events", headers=cookies[leila], json=event)
+                assert sent.status_code == 202, sent.text
+            items = (await client.get(f"{base}/items", headers=cookies[leila])).json()["data"]
+    # The room's own agent takes both, and nobody is told about copies.
+    assert runs == []
+    assert len(_messages(native_inputs)) == 2
+    texts = [block.get("text") for item in items for block in item.get("content", [])]
+    assert not any("its own copy" in (text or "") for text in texts)

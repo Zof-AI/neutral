@@ -1196,7 +1196,8 @@ def register_events_routes(
             return None
         text = typed[0]
         default, members = default_agent(conv, None), room_members(conv.labels)
-        turns = plan_turns(text, default, members)
+        main_lane = rooms is not None and rooms.collaboration
+        turns = plan_turns(text, default, members, main_lane=main_lane)
         if (
             turns is not None
             or harness == "zof"
@@ -1206,6 +1207,23 @@ def register_events_routes(
             return turns
         tagged = split_turns(text, ([default] if default else []) + members)
         return tagged if tagged and tagged[0].kind == "zof" else [Turn("zof", "zof", text)]
+
+    def _unrouted_room_message(
+        request: Request | _RunnerEventContext | StartupInputContext,
+        conv: Conversation,
+        body: SessionEventInput,
+    ) -> bool:
+        """A person's message the room can't route, once its agents each work in a copy."""
+        return (
+            rooms is not None
+            and rooms.collaboration
+            and isinstance(request, Request)
+            and not is_agent_connection(request)
+            and not conv.labels.get(MEMBER_ROOM_LABEL)
+            and not body.data.get("is_meta")
+            and bool(room_members(conv.labels))
+            and default_agent(conv, None) is not None
+        )
 
     async def _finish_native_zof_turn(
         conv: Conversation,
@@ -2067,6 +2085,16 @@ def register_events_routes(
         if room_turns:
             # The room routes this message itself, to its agents and Zof in order.
             addressed_question = None
+        elif (
+            human_input
+            and body.type == "message"
+            and addressed_question is None
+            and _unrouted_room_message(request, conv, body)
+        ):
+            # The room's folder changes only through Land, so its own runner takes no turns.
+            raise ZofNeutralError(
+                "Send one text message at a time in a room.", code=ErrorCode.CONFLICT
+            )
         if (
             (
                 body.type == _RETRY_SESSION_TYPE

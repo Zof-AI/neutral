@@ -72,6 +72,14 @@ CHANGES_EVENT = "neutral.room_agent.changes"
 CHANGES_RESOURCE = "room_agent_changes"
 STATUS_EVENT = "room.agent_status"
 MEMBERS_EVENT = "room.members_changed"
+# On the room: the session its own agent works in, a worktree of the room folder.
+MAIN_LABEL = "neutral.room.main"
+# On the room: set once its agents were told each works in its own copy.
+ISOLATED_LABEL = "neutral.room.isolated"
+ISOLATION_NOTICE = (
+    "From now on each agent works in its own copy. "
+    "The room folder changes only when someone lands work."
+)
 # Room settings the room's owner or managers set, e.g. sharing through the remote.
 SETTINGS_LABEL = "neutral.room.settings"
 # On an agent's session: the last commit it pushed, the lease for its next push.
@@ -136,6 +144,7 @@ class RoomAgent:
     :param session_id: Its session; the room itself for the default agent, ``None``
         for a member that hasn't been tagged yet.
     :param label: The name the person gave it, e.g. ``"frontend"``; also its key.
+    :param main_lane: The default agent, working in its own session and worktree.
     """
 
     key: str
@@ -146,6 +155,7 @@ class RoomAgent:
     added_at: int = 0
     model: str | None = None
     label: str | None = None
+    main_lane: bool = False
 
     @property
     def kind_name(self) -> str:
@@ -253,12 +263,18 @@ def room_members(labels: dict[str, str]) -> list[RoomAgent]:
     return sorted(agents, key=lambda agent: (agent.added_at, agent.key))
 
 
-def default_agent(conv: Conversation, owner: str | None) -> RoomAgent | None:
+def default_agent(
+    conv: Conversation, owner: str | None, *, main_lane: bool = False
+) -> RoomAgent | None:
+    """The room's own agent; in its main-lane session once it has one and *main_lane* is on."""
     from zof_neutral.server.routes._sessions.helpers import _native_coding_agent_for_session
 
     native = _native_coding_agent_for_session(conv)
     if native is None:
         return None
+    lane = conv.labels.get(MAIN_LABEL) if main_lane else None
+    if lane:
+        return RoomAgent(native.key, native.harness, owner, lane, default=True, main_lane=True)
     return RoomAgent(native.key, native.harness, owner, conv.id, default=True)
 
 
@@ -491,26 +507,27 @@ def wants_check(turn: Turn) -> bool:
 
 
 def plan_turns(
-    text: str, default: RoomAgent | None, members: list[RoomAgent]
+    text: str, default: RoomAgent | None, members: list[RoomAgent], *, main_lane: bool = False
 ) -> list[Turn] | None:
     """The ordered turns for a message the room routes itself, or ``None``.
 
     ``None`` keeps today's path: an untagged message or a lone tag for the default
     agent goes to the default agent, and a lone ``@Zof`` or a tag for an agent that
     isn't in the room takes the #45/#51 paths, unless Zof is asked to test a room
-    whose agents have changes to combine.
+    whose agents have changes to combine. With *main_lane*, the default agent's
+    messages are routed too, so they reach its own copy and not the room's folder.
     """
     if not members:
         return None
     agents = ([default] if default else []) + members
     turns = split_turns(text, agents)
     if not turns:
-        return None
+        return [Turn("agent", default.key, text)] if main_lane and default else None
     if len(turns) == 1:
         only = turns[0]
-        if only.kind == "absent" or (
-            only.kind == "agent" and default and only.target == default.key
-        ):
+        if only.kind == "agent" and default and only.target == default.key:
+            return turns if main_lane else None
+        if only.kind == "absent":
             return None
         if only.kind == "zof" and not (members and wants_check(only)):
             return None
@@ -813,7 +830,7 @@ class RoomService:
         from zof_neutral.zof.copilot_client import load_settings
 
         owner = self.owner(conv.id)
-        default = default_agent(conv, owner)
+        default = default_agent(conv, owner, main_lane=self.collaboration)
         agents = ([default] if default else []) + room_members(conv.labels)
         settings = room_settings(conv.labels)
         return {
@@ -841,7 +858,7 @@ class RoomService:
 
     def room_agents(self, conv: Conversation) -> list[RoomAgent]:
         """The room's default agent, then its members in the order they were added."""
-        default = default_agent(conv, self.owner(conv.id))
+        default = default_agent(conv, self.owner(conv.id), main_lane=self.collaboration)
         return ([default] if default else []) + room_members(conv.labels)
 
     async def update_settings(
@@ -976,6 +993,8 @@ class RoomService:
                 # Early, so the room's first turn doesn't wait for it; a turn says why if it fails.
                 with contextlib.suppress(ZofNeutralError):
                     await self.room_folder(app, fresh)
+            if self.collaboration:
+                await self._say_once(conv.id, ISOLATED_LABEL, "1", ISOLATION_NOTICE)
             return agent
 
     def _other_host(self, app: Any, conv: Conversation, adder: str) -> str | None:
@@ -1246,11 +1265,11 @@ class RoomService:
                     if now.session_id is None:
                         created = await self._create_member(request, conv, now)
                 members = [created if a.key == created.key else a for a in members]
+        default = await self._main_lane_for(request, conv, owner, turns)
         (stored,) = await asyncio.to_thread(self.store.append, room, [user])
         if not stored.deduplicated:
             _publish_input_consumed(room, stored, cleared_pending_id=source)
         app = request.app
-        default = default_agent(conv, owner)
         typed = typed_message(body.data.get("content"))
         files = typed[1] if typed else []
         task = asyncio.create_task(
@@ -1261,16 +1280,65 @@ class RoomService:
         task.add_done_callback(self._tasks.discard)
         return {"queued": False, "item_id": stored.id}
 
+    async def _main_lane_for(
+        self, request: Any, conv: Conversation, owner: str | None, turns: list[Turn]
+    ) -> RoomAgent | None:
+        """The default agent for *turns*, its main lane started first if a turn needs it."""
+        default = default_agent(conv, owner, main_lane=self.collaboration)
+        if (
+            not self.collaboration
+            or default is None
+            or default.main_lane
+            or not any(turn.kind == "agent" and turn.target == default.key for turn in turns)
+        ):
+            return default
+        async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
+            fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
+            now = default_agent(fresh, owner, main_lane=True)
+            if now is None or now.main_lane:
+                return now
+            return await self._create_main_lane(request, fresh)
+
+    async def _create_main_lane(self, request: Any, conv: Conversation) -> RoomAgent:
+        """Start the default agent's own session, as the room's owner, in the room folder.
+
+        Not a member: it gets no member label, so it is never listed or merged twice.
+        """
+        owner = await asyncio.to_thread(self.owner, conv.id)
+        default = default_agent(conv, owner)
+        if default is None or owner is None:
+            raise ZofNeutralError("This room has no owner.", code=ErrorCode.CONFLICT)
+        session = await self._create_session(
+            request, conv, replace(default, model=conv.model_override)
+        )
+        await asyncio.to_thread(self.store.set_labels, conv.id, {MAIN_LABEL: session})
+        # Its first turn gets the room's last messages, not only those since the room's own.
+        await asyncio.to_thread(self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + default.key)
+        publish_members_changed(conv.id)
+        return replace(default, session_id=session, main_lane=True)
+
     async def _create_member(
         self, request: Any, conv: Conversation, agent: RoomAgent
     ) -> RoomAgent:
+        adder = agent.added_by
+        if adder is None:
+            raise ZofNeutralError("This agent has no owner.", code=ErrorCode.CONFLICT)
+        session = await self._create_session(request, conv, agent)
+        created = replace(agent, added_by=adder, session_id=session)
+        await asyncio.to_thread(
+            self.store.set_labels, conv.id, {member_label(agent.key): encode_member(created)}
+        )
+        publish_members_changed(conv.id)
+        return created
+
+    async def _create_session(self, request: Any, conv: Conversation, agent: RoomAgent) -> str:
+        """Start *agent*'s session as its adder, in a worktree of the room folder; its id."""
         from zof_neutral.server.schemas import SessionCreateRequest
         from zof_neutral.stores.host_store import host_is_live
 
         app = request.app
         adder = agent.added_by
-        if adder is None:
-            raise ZofNeutralError("This agent has no owner.", code=ErrorCode.CONFLICT)
+        assert adder is not None
         agents = getattr(app.state, "agent_store", None)
         registered = agents.get_by_name(agent.agent_name) if agents is not None else None
         native = native_coding_agent_for_harness(agent.harness)
@@ -1323,12 +1391,7 @@ class RoomService:
             session.id,
             {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key},
         )
-        created = replace(agent, added_by=adder, session_id=session.id)
-        await asyncio.to_thread(
-            self.store.set_labels, conv.id, {member_label(agent.key): encode_member(created)}
-        )
-        publish_members_changed(conv.id)
-        return created
+        return str(session.id)
 
     # -- running turns ----------------------------------------------------
 
@@ -1423,7 +1486,11 @@ class RoomService:
         conv = await asyncio.to_thread(self.store.get_conversation, room)
         if conv is None:
             return False
-        agent = next((a for a in room_members(conv.labels) if a.key == key), None)
+        agents = room_members(conv.labels)
+        if self.collaboration and conv.labels.get(MAIN_LABEL) == session:
+            owner = await asyncio.to_thread(self.owner, room)
+            agents = [a for a in [default_agent(conv, owner, main_lane=True)] if a is not None]
+        agent = next((a for a in agents if a.key == key), None)
         return (
             agent is not None
             and agent.session_id == session
@@ -1440,6 +1507,10 @@ class RoomService:
         )
         if labels.get(MEMBER_ROOM_LABEL) != room or labels.get(MEMBER_KEY_LABEL) != agent.key:
             return False
+        if agent.main_lane:
+            main = await asyncio.to_thread(self.store.get_labels, room, (MAIN_LABEL,))
+            if main.get(MAIN_LABEL) != agent.session_id:
+                return False
         if self.permissions is None:
             return True
         return await asyncio.to_thread(self.owner, agent.session_id) == agent.added_by
@@ -1472,7 +1543,8 @@ class RoomService:
 
         if agent.session_id is None:
             raise ZofNeutralError(f"{agent.name} has no session", code=ErrorCode.CONFLICT)
-        if not agent.default:
+        own_session = not agent.default or agent.main_lane
+        if own_session:
             # It runs as its adder, so both the session and the adder's access must hold.
             if not await self._genuine(room, agent) or not await asyncio.to_thread(
                 self._still_allowed, agent.added_by or "", room
@@ -1501,9 +1573,9 @@ class RoomService:
                 type="message",
                 data={"role": "user", "content": [*shared, {"type": "input_text", "text": text}]},
             )
-            # The default agent's own session gets the turn as the person who sent it;
-            # a member runs as the person who added it, on their host.
-            sender = actor if agent.default else agent.added_by
+            # The room's own session gets the turn as the person who sent it; a member
+            # runs as the person who added it, and the main lane as the room's owner.
+            sender = agent.added_by if own_session else actor
             sent = await startup.enqueue(
                 session, event, user_id=sender, headers=Headers({}), first=False
             )
@@ -1531,7 +1603,7 @@ class RoomService:
                     "Its reply will stay in its own session.",
                 )
                 return f"{agent.name} is still working"
-            if not agent.default:
+            if own_session:
                 await self._mirror_reply(room, agent, items)
             snap = await self._post_changes(room, agent, before)
             if snap is not None:
@@ -1550,7 +1622,7 @@ class RoomService:
             else:
                 self._working.pop((room, agent.key), None)
                 _publish_agent_status(room, agent, "idle")
-            if not agent.default:
+            if own_session:
                 self._schedule_idle_stop(app, agent)
 
     def _share_files(
@@ -2025,7 +2097,7 @@ class RoomService:
             if time.monotonic() > deadline:
                 return {"error": f"{agent.name} didn't start. Check that its computer is online."}
             await asyncio.sleep(1)
-        if not agent.default:
+        if not agent.default or agent.main_lane:
             self._schedule_idle_stop(app, agent)
         return snap
 
