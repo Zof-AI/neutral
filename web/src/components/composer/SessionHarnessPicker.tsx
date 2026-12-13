@@ -15,7 +15,7 @@ import { MODEL_PICKER_KEYS } from "@/hooks/useModelPickerHotkey";
 import { codexEffortLevelsForModel, findNativeModelOption } from "@/lib/codexNativeModels";
 import { modelConfigurationSourceRows } from "@/lib/modelConfigurationSource";
 import { useChatStore } from "@/store/chatStore";
-import { nativeCodingAgentForHarness } from "@/lib/nativeCodingAgents";
+import { hostedModelNote, nativeCodingAgentForHarness } from "@/lib/nativeCodingAgents";
 import { nativeModelLabel } from "@/components/HarnessConfigControls";
 import {
   ComposerConfigSections,
@@ -31,6 +31,7 @@ import { fusionOption, isFusionModelUid } from "@/lib/devinFusion";
 import {
   compactModelTriggerLabel,
   formatStatusEffortLabel,
+  type NativeModelLabelFields,
   nativeModelTooltip,
 } from "@/lib/composerModelLabel";
 import { ComposerAgentIcon } from "@/components/ComposerAgentIcon";
@@ -41,6 +42,17 @@ import {
 } from "@/lib/composerCapabilities";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { useSessionField } from "@/components/composer/sessionPickerInputs";
+
+/** A model row's label, with a quiet note when the harness vendor hosts the model. */
+function modelChoiceLabel(model: NativeModelLabelFields, note: string | null): ReactNode {
+  if (note === null) return nativeModelLabel(model);
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="min-w-0">{nativeModelLabel(model)}</span>
+      <span className="text-xs text-muted-foreground">{note}</span>
+    </span>
+  );
+}
 
 /** The conversation a picker targets: *sessionId*, else whichever is active now. */
 function useTargetConversationId(sessionId: string | undefined): string | null {
@@ -307,7 +319,7 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
             : []),
           ...modelOptions.map((model) => ({
             key: model.id,
-            label: nativeModelLabel(model),
+            label: modelChoiceLabel(model, hostedModelNote(nativeAgent?.harness, model)),
             checked:
               !routingOn &&
               (composerFusion !== undefined && model.id === composerFusionOption?.id
@@ -726,6 +738,7 @@ function useResolvedComposerModel(
     model?: string;
     label?: string;
     displayName?: string;
+    providerID?: string;
     isDefault?: boolean;
   }[] = usesServerModelOptions ? codexModelOptions : [];
   const isNativeModelPicker = modelPickerKind !== null;

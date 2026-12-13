@@ -74,18 +74,22 @@ def _materialize_opencode_agent_spec(
     tmpdir: Path,
     *,
     model: str | None = None,
+    fallback_model: str | None = None,
 ) -> Path:
     """
     Write the terminal-first agent spec used by the OpenCode native UI.
 
     :param tmpdir: Temporary directory for the generated YAML file.
     :param model: Optional model id, e.g. ``"anthropic/claude-opus-4"``.
+    :param fallback_model: Configured default the runner uses only when unbound.
     :returns: Path to the generated YAML spec.
     """
     yaml_path = tmpdir / "opencode-native-ui.yaml"
     executor: dict[str, str] = {"harness": "opencode-native"}
     if model is not None:
         executor["model"] = model
+    if fallback_model:
+        executor["fallback_model"] = fallback_model
     raw: _JsonObject = {
         "name": _AGENT_NAME,
         "prompt": (
@@ -164,6 +168,7 @@ def run_opencode_native(  # pragma: no cover
     opencode_args: tuple[str, ...] | None = None,
     resume_picker: bool = False,
     model: str | None = None,
+    fallback_model: str | None = None,
     auto_open_conversation: bool = False,
 ) -> None:
     """
@@ -180,6 +185,7 @@ def run_opencode_native(  # pragma: no cover
     :param opencode_args: Raw ``opencode`` CLI args to persist for the TUI.
     :param resume_picker: When ``True``, run the opencode-native resume picker.
     :param model: Optional model id pinned on the materialized wrapper spec.
+    :param fallback_model: Configured default the runner uses only when no binding applies.
     :param auto_open_conversation: Open the browser conversation URL on launch.
     :returns: None after the terminal attach session ends.
     """
@@ -193,7 +199,9 @@ def run_opencode_native(  # pragma: no cover
             "a backend before run_opencode_native."
         )
     with TemporaryDirectory(prefix="zof-neutral-opencode-native-") as tmpdir:
-        spec_path = _materialize_opencode_agent_spec(Path(tmpdir), model=model)
+        spec_path = _materialize_opencode_agent_spec(
+            Path(tmpdir), model=model, fallback_model=fallback_model
+        )
         _run_with_remote_server(
             server.rstrip("/"),
             spec_path,

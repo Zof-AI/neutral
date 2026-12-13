@@ -1120,11 +1120,21 @@ async def restore(workspace: Path, paths: object) -> dict[str, list[str]]:
     return await asyncio.to_thread(_restore_sync, workspace, chosen)
 
 
+async def _json_body(request: Request) -> dict[str, Any]:
+    try:
+        data = await request.json()
+    except (ValueError, RecursionError):
+        # A body nested too deep to parse is bad input like any other.
+        data = None
+    return data if isinstance(data, dict) else {}
+
+
 def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
     """Serve the room Git steps for a session's own workspace on this runner.
 
     :param workspace_for: ``async (session_id) -> str | None``, the session's workspace.
     """
+    _register_ask_tree_routes(app, workspace_for)
 
     async def workspace(session_id: str) -> Path:
         value = await workspace_for(session_id)
@@ -1134,13 +1144,7 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             Path(value), "The agent's workspace is not available on its host.", home=True
         )
 
-    async def body(request: Request) -> dict[str, Any]:
-        try:
-            data = await request.json()
-        except (ValueError, RecursionError):
-            # A body nested too deep to parse is bad input like any other.
-            data = None
-        return data if isinstance(data, dict) else {}
+    body = _json_body
 
     def failed(exc: RoomGitError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "room_git", "detail": str(exc)})
@@ -1343,6 +1347,173 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(restored)
+
+
+# Ask copies: a detached checkout of a snapshot that a read-only question turn runs in.
+_ASK_MARKER = ".zof-ask-tree"
+_ASK_SCRATCH = re.compile(r"ask-[A-Za-z0-9_]{1,64}")
+# Filesystem surprises (link loops, bad bytes, a full disk) answer 409, never 500.
+_ASK_ERRORS = (OSError, RuntimeError, ValueError)
+_NOT_ASK_TREE = "That folder isn't a question copy Zof made."
+
+
+def _ask_root() -> Path:
+    return Path(tempfile.gettempdir()) / "zof-neutral-ask"
+
+
+def _ensure_ask_root() -> Path:
+    root = _ask_root()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _check_ask_root(root)
+    return root
+
+
+def _check_ask_root(root: Path) -> None:
+    # lstat: a link here could point the copies, and later their removal, anywhere.
+    info = root.lstat()
+    import stat
+
+    owner = getattr(os, "getuid", None)
+    if not stat.S_ISDIR(info.st_mode) or (owner is not None and info.st_uid != owner()):
+        raise RoomGitError("Zof's folder for question copies isn't safe to use.")
+
+
+def _check_ask_commit(commit: str) -> None:
+    if commit.startswith("-") or not (
+        _SHA.fullmatch(commit) or (_REF.fullmatch(commit) and ".." not in commit)
+    ):
+        raise RoomGitError("Invalid snapshot.")
+
+
+def _ask_commit(top: Path, commit: str) -> str:
+    found = _git_sync(["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"], top)
+    sha = found.stdout.strip()
+    if found.code != 0 or not _SHA.fullmatch(sha):
+        raise RoomGitError("That snapshot is not in this repository.")
+    return sha
+
+
+def _prune_worktrees(top: Path) -> None:
+    import contextlib
+
+    # The copy is already gone; a stale worktree entry is only bookkeeping.
+    with contextlib.suppress(RoomGitError):
+        _git_sync(["worktree", "prune"], top)
+
+
+def _forget_tree(scratch: Path, top: Path) -> None:
+    import shutil
+
+    shutil.rmtree(scratch, ignore_errors=True)
+    _prune_worktrees(top)
+
+
+def _ask_tree_sync(workspace: Path, commit: str) -> dict[str, str]:
+    _check_ask_commit(commit)
+    workspace = workspace.resolve()
+    if not workspace.is_dir():
+        raise RoomGitError("The agent's workspace is not available on its host.")
+    found = _git_sync(["rev-parse", "--show-toplevel"], workspace)
+    if found.code != 0 or not found.stdout.strip():
+        raise RoomGitError("The agent's workspace is not a Git folder.")
+    top = Path(found.stdout.strip())
+    sha = _ask_commit(top, commit)
+    scratch = Path(tempfile.mkdtemp(prefix="ask-", dir=_ensure_ask_root()))
+    tree = scratch / "tree"
+    try:
+        (scratch / _ASK_MARKER).write_text(str(top))
+        # Links check out as small text files, so reading one never leaves the copy.
+        added = _git_sync(
+            ["-c", "core.symlinks=false", "worktree", "add", "--detach", str(tree), sha], top
+        )
+        if added.code != 0:
+            raise RoomGitError("Git couldn't make a copy of that snapshot.")
+    except BaseException:
+        _forget_tree(scratch, top)
+        raise
+    return {"path": str(tree)}
+
+
+def _drop_tree_sync(path: str) -> dict[str, bool]:
+    if not path or "\x00" in path or not os.path.isabs(path):
+        raise RoomGitError(_NOT_ASK_TREE)
+    tree = Path(path)
+    scratch = tree.parent
+    root = _ask_root()
+    if (
+        ".." in tree.parts
+        or tree.name != "tree"
+        or scratch.parent != root
+        or not _ASK_SCRATCH.fullmatch(scratch.name)
+        or root.is_symlink()
+    ):
+        raise RoomGitError(_NOT_ASK_TREE)
+    if not os.path.lexists(scratch):
+        return {"dropped": False}
+    # Another user could have made the shared temp folder first; only ours is trusted.
+    _check_ask_root(root)
+    marker = scratch / _ASK_MARKER
+    if scratch.is_symlink() or not scratch.is_dir() or marker.is_symlink() or not marker.is_file():
+        raise RoomGitError(_NOT_ASK_TREE)
+    top = Path(marker.read_text()[:4096].strip())
+    import shutil
+
+    shutil.rmtree(scratch)
+    if top.is_absolute() and top.is_dir():
+        _prune_worktrees(top)
+    return {"dropped": True}
+
+
+async def ask_tree(workspace: Path, commit: str) -> dict[str, str]:
+    """Check out *commit* (a full id or a room snapshot ref) detached, in a folder Zof owns."""
+    try:
+        return await asyncio.to_thread(_ask_tree_sync, workspace, commit)
+    except _ASK_ERRORS as exc:
+        raise RoomGitError("Zof couldn't make a copy of that snapshot on this host.") from exc
+
+
+async def drop_tree(path: str) -> dict[str, bool]:
+    """Remove a copy :func:`ask_tree` made; any other folder is refused."""
+    try:
+        return await asyncio.to_thread(_drop_tree_sync, path)
+    except _ASK_ERRORS as exc:
+        raise RoomGitError("Zof couldn't remove that question copy on this host.") from exc
+
+
+def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
+    body = _json_body
+
+    def failed(detail: str) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": "room_git", "detail": detail})
+
+    @app.post("/v1/sessions/{session_id}/neutral/ask_tree")
+    async def neutral_ask_tree(session_id: str, request: Request) -> JSONResponse:
+        commit = (await body(request)).get("commit")
+        try:
+            if not isinstance(commit, str):
+                raise RoomGitError("Invalid snapshot.")
+            value = await workspace_for(session_id)
+            if not value:
+                raise RoomGitError("The agent's workspace is not known on its host.")
+            result = await ask_tree(Path(value).expanduser(), commit)
+        except RoomGitError as exc:
+            return failed(str(exc))
+        except _ASK_ERRORS:
+            return failed("Zof couldn't make a copy of that snapshot on this host.")
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/drop_tree")
+    async def neutral_drop_tree(session_id: str, request: Request) -> JSONResponse:
+        path = (await body(request)).get("path")
+        try:
+            if not isinstance(path, str):
+                raise RoomGitError(_NOT_ASK_TREE)
+            if not await workspace_for(session_id):
+                raise RoomGitError("The agent's workspace is not known on its host.")
+            result = await drop_tree(path)
+        except RoomGitError as exc:
+            return failed(str(exc))
+        return JSONResponse(result)
 
 
 # A user's own settings must not stash, sign, squash or move other branches during this rebase.

@@ -106,6 +106,11 @@ export interface NativeCodingAgentSpec {
    * into the "More" group regardless of whether it is configured on the host.
    */
   fullySupported?: boolean;
+  /**
+   * Provider id of the vendor's own hosted model service (OpenCode's `opencode`), so the
+   * picker can mark those models as served outside the workspace's configured provider.
+   */
+  hostedProviderId?: string;
 }
 
 export const NATIVE_CODING_AGENTS = [
@@ -142,6 +147,7 @@ export const NATIVE_CODING_AGENTS = [
     displayName: "OpenCode",
     iconKind: "opencode",
     sortRank: 25,
+    hostedProviderId: "opencode",
     // No capabilities → no permission picker. OpenCode's native modes are the
     // `build` and `plan` primary agents, switched via Tab inside the TUI, and
     // `opencode --server <url>` (how the runner launches it) has no `--agent`
@@ -393,6 +399,22 @@ export function nativeCodingAgentForHarness(
 ): NativeCodingAgentSpec | undefined {
   if (harness == null) return undefined;
   return BY_HARNESS.get(HARNESS_ALIASES[harness] ?? harness);
+}
+
+/**
+ * Note for a model served by the harness vendor's own hosted provider.
+ *
+ * @param harness Session harness id, e.g. `opencode-native`.
+ * @param option Model row; `providerID` is the native catalog's provider.
+ * @returns `Hosted by <vendor>`, or null when another provider serves the model.
+ */
+export function hostedModelNote(
+  harness: string | null | undefined,
+  option: { providerID?: string },
+): string | null {
+  const agent = nativeCodingAgentForHarness(harness);
+  if (!agent?.hostedProviderId || option.providerID !== agent.hostedProviderId) return null;
+  return `Hosted by ${agent.displayName}`;
 }
 
 export function nativeCodingAgentForWrapper(
