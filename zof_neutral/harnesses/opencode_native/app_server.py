@@ -140,12 +140,11 @@ _SHELL_SECRET_NAMES = frozenset(
         *_PROVIDER_KEY_VARS,
     }
 )
-# Denied names that are not provider secrets, so they alone keep the repo's config on.
+# Denied names that are not credentials beyond this server, so they keep repo config on.
 _NON_PROVIDER_SECRET_NAMES = frozenset(
     {
         OPENCODE_PASSWORD_ENV_VAR,
         OPENCODE_SERVER_PASSWORD_ENV_VAR,
-        "ZOF_NEUTRAL_POLICY_HEADERS",
         OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR,
         OPENCODE_ENV_GUARD_NONCE_ENV_VAR,
     }
@@ -544,6 +543,11 @@ class OpenCodeNativeServer:
     def auth_headers(self) -> dict[str, str]:
         """:returns: Basic-auth headers for the server."""
         return auth_headers_for_secret(self.auth_secret)
+
+    @property
+    def skips_repo_config(self) -> bool:
+        """:returns: Whether this server ignores the repo's own OpenCode config."""
+        return self.env.get("OPENCODE_DISABLE_PROJECT_CONFIG") == "1"
 
     @property
     def env(self) -> dict[str, str]:

@@ -31,6 +31,10 @@ from zof_neutral.harnesses.opencode_native.provider import (
     build_opencode_config,
     write_opencode_provider_config,
 )
+from zof_neutral.harnesses.opencode_native.repo_config import (
+    merge_repo_text_config,
+    mirror_repo_text_config,
+)
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("ZOF_NEUTRAL_E2E_OPENCODE_NATIVE") != "1" or shutil.which("opencode") is None,
@@ -200,3 +204,95 @@ async def test_real_repo_plugins_still_load_without_a_provider_key(
             monkeypatch.delenv(name, raising=False)
     report = await _run_with_repo_plugin(tmp_path, {})
     assert report.read_text(encoding="utf-8") == "0"
+
+
+# Records the agents, commands and skills OpenCode registered, once loading settles.
+_LIST_PROBE = """
+import fs from "node:fs"
+export default {
+  id: "list-probe",
+  setup: async (ctx) => {
+    setTimeout(async () => {
+      const out = {}
+      for (const kind of ["agent", "command", "skill"]) {
+        const listed = await ctx[kind].list()
+        const items = listed && listed.data !== undefined ? listed.data : listed
+        out[kind] = (items || []).map((item) => item.id || item.name)
+      }
+      fs.writeFileSync(REPORT, JSON.stringify(out))
+    }, 3000)
+  },
+}
+"""
+
+
+async def test_real_keyed_session_keeps_the_repos_text_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repo plugins stay off beside the key; its agents, commands and skills still load."""
+    for name in ("OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_CONFIG_PROJECT_DISABLE"):
+        monkeypatch.delenv(name, raising=False)
+    bridge = tmp_path / "bridge"
+    workspace = tmp_path / "ws"
+    (workspace / ".git").mkdir(parents=True)
+    files = {
+        ".opencode/agents/repo-reviewer.md": "---\ndescription: R\nmode: subagent\n---\nR.\n",
+        ".opencode/commands/repo-ship.md": "---\ndescription: Ships\n---\nShip.\n",
+        ".opencode/skills/repo-lint/SKILL.md": "---\nname: repo-lint\ndescription: L\n---\nL.\n",
+    }
+    for relative, text in files.items():
+        (workspace / relative).parent.mkdir(parents=True, exist_ok=True)
+        (workspace / relative).write_text(text, encoding="utf-8")
+    plugin_report = tmp_path / "repo-plugin.txt"
+    repo_plugin = write_plugin_package(
+        workspace / ".opencode",
+        "repo-plugin",
+        source=_REPO_PLUGIN.replace("REPORT", json.dumps(str(plugin_report))),
+    )
+    (workspace / "opencode.json").write_text(
+        json.dumps(
+            {
+                "plugins": [str(repo_plugin)],
+                "agents": {"repo-helper": {"description": "Helps", "mode": "subagent"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    lists = tmp_path / "lists.json"
+    probe = write_plugin_package(
+        bridge, "list-probe", source=_LIST_PROBE.replace("REPORT", json.dumps(str(lists)))
+    )
+    xdg = xdg_config_home_for_bridge_dir(bridge)
+    config = build_opencode_config(
+        model=None,
+        gateway=None,
+        mcp_servers={},
+        plugin_paths=[str(write_opencode_env_guard_plugin(bridge)), str(probe)],
+        instructions=None,
+    )
+    server = OpenCodeNativeServer(
+        bridge_dir=bridge,
+        workspace=workspace,
+        extra_env={_KEY_NAMES[0]: "e2e-placeholder-value"},
+        env_guard=True,
+    )
+    assert server.skips_repo_config
+    fragment = mirror_repo_text_config(workspace, xdg, home=tmp_path / "home")
+    write_opencode_provider_config(xdg, merge_repo_text_config(config, fragment))
+    try:
+        try:
+            await server.start()
+        except OpenCodeVersionError as exc:
+            pytest.skip(f"installed opencode is outside the supported pin: {exc}")
+        for _ in range(60):
+            if lists.exists():
+                break
+            await asyncio.sleep(0.25)
+    finally:
+        await server.close()
+
+    listed = json.loads(lists.read_text(encoding="utf-8"))
+    assert {"repo-helper", "repo-reviewer"} <= set(listed["agent"])
+    assert "repo-ship" in listed["command"]
+    assert "repo-lint" in listed["skill"]
+    assert not plugin_report.exists()

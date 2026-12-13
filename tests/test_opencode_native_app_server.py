@@ -426,11 +426,28 @@ def test_filtered_server_env_keeps_repo_config_without_a_provider_key(
     env = filtered_server_env(
         bridge_dir=tmp_path,
         auth_secret="pw",
-        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": "", "ZOF_NEUTRAL_POLICY_HEADERS": "{}"},
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": ""},
         env_guard=True,
     )
 
     assert not set(_PROJECT_CONFIG_FLAGS) & set(env)
+
+
+def test_filtered_server_env_ignores_repo_config_beside_the_policy_bearer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The runner's own bearer is a credential too, so repo plugins must not load beside it."""
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_POLICY_HEADERS": '{"Authorization": "Bearer x"}'},
+        env_guard=True,
+    )
+
+    assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
 
 
 def test_filtered_server_env_extra_env_may_set_opencode_config(tmp_path: Path) -> None:
