@@ -1,0 +1,19 @@
+{
+  "input": {
+    "connector_id": "c1",
+    "tool": "search",
+    "source": "template",
+    "known_tool": true,
+    "risk": "read",
+    "workspace_rule": "ask",
+    "user_rule": "allow",
+    "tools_refreshed_at": 1799999940,
+    "now": 1800000000,
+    "untrusted_in_turn": false,
+    "for_outside_agent": false
+  },
+  "expected": {
+    "rule": "ask",
+    "reason": "Workspace rule: ask"
+  }
+}
