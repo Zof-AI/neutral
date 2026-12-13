@@ -46,6 +46,7 @@ from zof_neutral.server.neutral_room_folder import (
     UNREACHABLE,
     WAKING,
     RetryLater,
+    blames_base,
     created_notice,
     encode_folder,
     other_host_sentence,
@@ -735,6 +736,8 @@ class RoomService:
         self._member_locks: dict[str, asyncio.Lock] = {}
         # A room runner's wake, run outside the member lock so adds answer at once.
         self._wakes: dict[str, asyncio.Task[bool | str]] = {}
+        # When a room runner's relaunch was accepted; it boots without a pending startup.
+        self._woke_at: dict[str, float] = {}
         self._turn_locks: dict[str, asyncio.Lock] = {}
         # Sharing and trial merges after turns, one at a time per room.
         self._share_locks: dict[str, asyncio.Lock] = {}
@@ -1041,9 +1044,7 @@ class RoomService:
         if fresh.workspace and (older or self._git_backed(fresh)):
             if answer is not None and not older:
                 _logger.warning(
-                    "room folder step failed, using the room's workspace room=%s session=%s "
-                    "status=%s",
-                    conv.id,
+                    "room folder step failed, using the room's workspace room=%s status=%s",
                     conv.id,
                     answer.get("status"),
                 )
@@ -1062,6 +1063,7 @@ class RoomService:
         answer = await self._runner_call(room, "room_folder", {"slug": room_slug(room)})
         if answer is not None or app is None:
             self._wakes.pop(room, None)
+            self._woke_at.pop(room, None)
             return answer
         if await self._start_wake(app, room):
             raise RetryLater(WAKING)
@@ -1081,6 +1083,14 @@ class RoomService:
                 or running.result() is not True
             ):
                 return False
+            self._woke_at[room] = time.monotonic()
+        woke = self._woke_at.get(room)
+        if woke is not None:
+            # Relaunching again would replace the runner that is still booting.
+            if time.monotonic() - woke < _LAUNCH_TIMEOUT_S:
+                return True
+            self._woke_at.pop(room)
+            return False
         target = await self._relaunchable(app, room)
         if target == "starting":
             return True
@@ -1090,6 +1100,12 @@ class RoomService:
         task.add_done_callback(_log_wake_failure)
         self._wakes[room] = task
         return True
+
+    async def _has_commit(self, room: str) -> bool | None:
+        """Whether the room's repository has a commit; ``None`` when its runner doesn't say."""
+        answer = await self._runner_call(room, "room_folder", {"slug": room_slug(room)})
+        value = answer.get("has_commit") if answer is not None else None
+        return value if isinstance(value, bool) else None
 
     def _new_agent(
         self,
@@ -1383,7 +1399,9 @@ class RoomService:
         try:
             session = await create(request, adder, body)
         except ZofNeutralError as exc:
-            sentence = worktree_sentence(exc.message, agent.name, room_settings(conv.labels).base)
+            base = room_settings(conv.labels).base
+            has_commit = await self._has_commit(conv.id) if blames_base(exc.message, base) else None
+            sentence = worktree_sentence(exc.message, agent.name, base, has_commit)
             if sentence is None:
                 raise
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc

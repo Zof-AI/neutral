@@ -81,25 +81,43 @@ def _names_base(message: str, base: str) -> bool:
     return re.search(rf"(?<![\w./-]){re.escape(base)}(?![\w./-])", message) is not None
 
 
-def worktree_sentence(message: str, agent: str, base: str | None = None) -> str | None:
-    """A readable reason for a host's worktree failure, or ``None`` for any other error."""
+def blames_base(message: str, base: str | None) -> bool:
+    """Whether a worktree failure may be the room's base branch rather than the folder."""
+    text = message.lower()
+    if not base or "does not have any commits" in text or any(m in text for m in _NOT_GIT):
+        return False
+    return _NO_BASE in text or (
+        any(marker in text for marker in _NO_COMMIT) and _names_base(message, base)
+    )
+
+
+def worktree_sentence(
+    message: str, agent: str, base: str | None = None, has_commit: bool | None = None
+) -> str | None:
+    """A readable reason for a host's worktree failure, or ``None`` for any other error.
+
+    *has_commit* is the runner's word on the room's repository; ``None`` when it didn't say.
+    """
     text = message.lower()
     if any(marker in text for marker in _NOT_GIT):
         return (
             f"{agent} couldn't get its own copy: the room's folder isn't a git folder "
             "on this computer."
         )
-    # A bad base fails with the same git words as an empty repository, but names the base.
-    if (
-        base
-        and "does not have any commits" not in text
-        and (
-            _NO_BASE in text
-            or (any(marker in text for marker in _NO_COMMIT) and _names_base(message, base))
+    # A bad base fails with the same git words as an empty repository.
+    if blames_base(message, base) and has_commit is not False:
+        if has_commit:
+            return (
+                f"The room's base branch {base} isn't in this repository. "
+                "Pick another base branch."
+            )
+        return (
+            f"The room's base branch {base} isn't in this repository, or it has no commit yet. "
+            "Pick another base branch, or commit once in it."
         )
+    if any(marker in text for marker in _NO_COMMIT) or (
+        has_commit is False and blames_base(message, base)
     ):
-        return f"The room's base branch {base} isn't in this repository. Pick another base branch."
-    if any(marker in text for marker in _NO_COMMIT):
         return (
             f"{agent} couldn't get its own copy: the room's folder has no git commit yet. "
             "Commit once in it, then try again."

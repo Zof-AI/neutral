@@ -959,7 +959,14 @@ def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
         top = _git_top(workspace)
         if inside.stdout.strip() != "true" or top is None:
             raise RoomGitError("The room's workspace is inside a Git folder agents can't use.")
-        return {"folder": str(workspace), "toplevel": str(top), "created": False}
+        # Lets the server tell an empty repository from a missing base branch.
+        head = _git_sync(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], workspace)
+        return {
+            "folder": str(workspace),
+            "toplevel": str(top),
+            "created": False,
+            "has_commit": head.code == 0,
+        }
     # Only a plain "no repository here" means not git; other errors must not nest a new repo.
     if "not a git repository (or any" not in inside.stderr:
         raise RoomGitError("Git couldn't read the room's workspace.")
@@ -984,7 +991,7 @@ def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
         baseline = ["-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Room folder"]
         if _git_sync(baseline, folder).code != 0:
             raise RoomGitError("Git couldn't make the room's folder.")
-    return {"folder": str(folder), "toplevel": str(folder), "created": created}
+    return {"folder": str(folder), "toplevel": str(folder), "created": created, "has_commit": True}
 
 
 async def room_folder(workspace: Path, slug: str) -> dict[str, Any]:

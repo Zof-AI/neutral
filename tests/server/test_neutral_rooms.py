@@ -1927,7 +1927,7 @@ def test_a_missing_base_branch_is_not_read_as_no_commit(store, error):
     conv = _folder_room(store)
     store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "release/9"}'})
     conv = store.get_conversation(conv.id)
-    service = _FolderRoom(store, [_FOLDER])
+    service = _FolderRoom(store, [_FOLDER, {**_FOLDER, "has_commit": True}])
     app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
     with pytest.raises(ZofNeutralError) as refused:
         asyncio.run(_start_member(service, store, conv, app))
@@ -1935,6 +1935,38 @@ def test_a_missing_base_branch_is_not_read_as_no_commit(store, error):
         "The room's base branch release/9 isn't in this repository. Pick another base branch."
     )
     assert refused.value.code == ErrorCode.CONFLICT
+
+
+@pytest.mark.parametrize(
+    ("has_commit", "expected"),
+    [
+        (
+            False,
+            "Claude Code couldn't get its own copy: the room's folder has no git commit yet. "
+            "Commit once in it, then try again.",
+        ),
+        # An older runner doesn't say, so both causes are named.
+        (
+            None,
+            "The room's base branch main isn't in this repository, or it has no commit yet. "
+            "Pick another base branch, or commit once in it.",
+        ),
+    ],
+)
+def test_empty_repo_with_a_base_branch_is_said_right(store, has_commit, expected):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL
+
+    conv = _folder_room(store)
+    store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "main"}'})
+    conv = store.get_conversation(conv.id)
+    error = "worktree creation failed: base branch does not exist: main"
+    later = _FOLDER if has_commit is None else {**_FOLDER, "has_commit": has_commit}
+    service = _FolderRoom(store, [_FOLDER, later])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == expected
 
 
 def test_no_commit_with_a_base_branch_set_still_says_no_commit(store):
@@ -2068,6 +2100,39 @@ def test_add_with_a_sleeping_runner_answers_waking_without_holding_the_lock(stor
     assert room_members(labels) == [] and FOLDER_LABEL not in labels
 
 
+def test_a_booting_runner_is_not_relaunched_on_retry(store, monkeypatch):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_room_folder import NOT_CONNECTED, WAKING, RetryLater
+
+    conv = _folder_room(store, workspace="/work/notes")
+    service = _FolderRoom(store, [None])
+    launches: list[str] = []
+
+    async def wake(app, session):
+        launches.append(session)  # The host took the launch; the runner is still booting.
+        return True
+
+    monkeypatch.setattr(service, "_wake", wake)
+    app = _sleeping_app(store)
+
+    async def scenario():
+        for _ in range(3):
+            with pytest.raises(RetryLater) as waking:
+                await service.room_folder(app, conv)
+            assert waking.value.message == WAKING
+            await asyncio.sleep(0)
+        assert launches == [conv.id]
+        # Past the launch timeout it stops saying "waking".
+        service._woke_at[conv.id] -= 10_000
+        with pytest.raises(ZofNeutralError) as gone:
+            await service.room_folder(app, conv)
+        assert not isinstance(gone.value, RetryLater)
+        assert gone.value.message == NOT_CONNECTED
+        assert launches == [conv.id]
+
+    asyncio.run(scenario())
+
+
 def test_unexpected_folder_failure_has_a_reason_code(store):
     from zof_neutral.errors import ErrorCode
     from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, UNREACHABLE, RetryLater
@@ -2103,7 +2168,7 @@ def test_runner_error_fallback_to_the_workspace_is_logged(store, caplog):
         )
     assert [body.workspace for body in made] == ["/work/shop"]
     (line,) = [r.getMessage() for r in caplog.records if "room folder" in r.getMessage()]
-    assert f"room={conv.id}" in line and f"session={conv.id}" in line and "status=500" in line
+    assert f"room={conv.id}" in line and "status=500" in line and "session=" not in line
 
 
 def test_an_older_runner_without_the_step_is_marked_missing(store, monkeypatch):
