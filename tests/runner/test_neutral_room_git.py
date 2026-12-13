@@ -447,3 +447,83 @@ def test_the_runner_serves_share_trial_merge_and_paths_for_its_session(repo):
     assert bad_keys.status_code == 409
     unknown = client.post("/v1/sessions/s2/neutral/paths", json={"from": base, "to": snap})
     assert unknown.status_code == 409
+
+
+def _author_of(repo: Path, commit: str) -> str:
+    return _git(repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>", commit)
+
+
+def test_snapshot_uses_given_author(repo):
+    (repo / "checkout.py").write_text("changed\n")
+    author = {"name": "Builder (added by Sam)", "email": "builder-2@neutral.invalid"}
+
+    snap = asyncio.run(snapshot(repo, "refs/neutral/room/builder-2", author=author))
+
+    assert _author_of(repo, snap["commit"]) == (
+        "Builder (added by Sam) <builder-2@neutral.invalid>|Zof Neutral <neutral@zof.invalid>"
+    )
+
+
+@pytest.mark.parametrize(
+    "author",
+    [
+        {"name": "x" * 81, "email": "builder@neutral.invalid"},
+        {"name": "", "email": "builder@neutral.invalid"},
+        {"name": "Builder\nEvil", "email": "builder@neutral.invalid"},
+        {"name": "Builder <x@y>", "email": "builder@neutral.invalid"},
+        {"name": "Builder", "email": "builder@example.com"},
+        {"name": "Builder", "email": "bad key@neutral.invalid"},
+        {"name": "Builder", "email": "a@b@neutral.invalid"},
+        {"name": "Builder", "email": "@neutral.invalid"},
+        {"name": "Builder", "email": "x" * 81 + "@neutral.invalid"},
+        {"name": 5, "email": "builder@neutral.invalid"},
+        {"name": "Builder"},
+        "Builder",
+    ],
+)
+def test_snapshot_rejects_bad_author(repo, author):
+    (repo / "checkout.py").write_text("changed\n")
+    with pytest.raises(RoomGitError):
+        asyncio.run(snapshot(repo, "refs/neutral/room/builder", author=author))
+    assert _git(repo, "for-each-ref", "refs/neutral/") == ""
+
+
+def test_snapshot_default_author_unchanged(repo):
+    (repo / "checkout.py").write_text("changed\n")
+
+    snap = asyncio.run(snapshot(repo, "refs/neutral/room/codex"))
+
+    assert _author_of(repo, snap["commit"]) == (
+        "Zof Neutral <neutral@zof.invalid>|Zof Neutral <neutral@zof.invalid>"
+    )
+
+
+def test_the_snapshot_route_passes_the_author_and_refuses_a_bad_one(repo):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    (repo / "checkout.py").write_text("changed\n")
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(repo)
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app)
+    url = "/v1/sessions/s1/neutral/snapshot"
+    author = {"name": "Reviewer (added by Lee)", "email": "reviewer@neutral.invalid"}
+
+    done = client.post(url, json={"ref": "refs/neutral/room/reviewer", "author": author})
+    assert done.status_code == 200
+    assert _author_of(repo, done.json()["commit"]).startswith(
+        "Reviewer (added by Lee) <reviewer@neutral.invalid>|"
+    )
+    for bad in ({"name": "Reviewer", "email": "reviewer@example.com"}, "Reviewer", 7):
+        refused = client.post(url, json={"ref": "refs/neutral/room/other", "author": bad})
+        assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+    plain = client.post(url, json={"ref": "refs/neutral/room/plain"})
+    assert _author_of(repo, plain.json()["commit"]).startswith(
+        "Zof Neutral <neutral@zof.invalid>|"
+    )
