@@ -666,3 +666,15 @@ async def test_templates_show_how_far_each_entry_was_verified(client: httpx.Asyn
         "keyed": "probe",
         "notes": "probe",
     }
+
+
+async def test_personal_sign_in_records_the_member_for_refresh(
+    client: httpx.AsyncClient, registry: McpRegistry
+) -> None:
+    await add(client)
+    assert landed(await sign_in(client, "a", user=OTHER))["connector_oauth"] == "connected"
+    assert landed(await sign_in(client, "b", user=MEMBER))["connector_oauth"] == "connected"
+    store = registry.catalog.store
+    assert store is not None
+    # The scheduled refresh lists tools as the latest member who connected.
+    assert store.connected_members("notes") == [MEMBER, OTHER]

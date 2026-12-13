@@ -76,6 +76,22 @@ def tool_risk(annotations: ToolAnnotations | None) -> ToolRisk:
 
 
 def tool_schema_sha256(tool: Tool) -> str:
+    """Covers what the model reads too, so a reworded description sends the tool back to review."""
+    annotations = None if tool.annotations is None else tool.annotations.model_dump(mode="json")
+    canonical = json.dumps(
+        {
+            "annotations": annotations,
+            "description": tool.description,
+            "inputSchema": tool.inputSchema,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def legacy_tool_schema_sha256(tool: Tool) -> str:
+    """The input-schema-only digest older builds stored; matching it is not a change."""
     canonical = json.dumps(tool.inputSchema, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
 

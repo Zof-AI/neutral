@@ -135,7 +135,7 @@ class McpService(BaseModel):
     auth: Literal["none", "bearer", "api_key", "oauth", "github", "databricks"] = "bearer"
     oauth: OAuthConfig | None = None
     allowed_users: list[str] | None = None
-    tools: list[str] = Field(min_length=1)
+    tools: list[str]
     allow_http: bool = False
     timeout: int = Field(default=60, ge=1, le=300)
     connector_source: ConnectorSource = ConnectorSource.OPERATOR
@@ -147,6 +147,9 @@ class McpService(BaseModel):
     def validate_service(self) -> McpService:
         if "__" in self.id:
             raise ValueError("MCP service ids cannot contain the tool namespace separator '__'")
+        if not self.tools and self.connector_source is ConnectorSource.OPERATOR:
+            # Only a workspace connector's listing view may be empty, until its first refresh.
+            raise ValueError("MCP services must list at least one tool")
         if self.oauth is not None and self.auth != "oauth":
             raise ValueError("oauth configuration is required only for auth=oauth")
         if (
@@ -320,6 +323,18 @@ class McpRegistry:
         if service is None or not service.permits(user_id):
             raise ConnectionError("MCP service is unavailable for this user")
         return service
+
+    def listing_service(self, service_id: str, user_id: str) -> McpService:
+        """Like ``service``, but a connector with no tools yet can still be listed."""
+        service = self.catalog.service(service_id, listing=True)
+        if service is None or not service.permits(user_id):
+            raise ConnectionError("MCP service is unavailable for this user")
+        return service
+
+    async def alisting_service(self, service_id: str, user_id: str) -> McpService:
+        if service_id in self.catalog.operator or not self.catalog.has_store:
+            return self.listing_service(service_id, user_id)
+        return await asyncio.to_thread(self.listing_service, service_id, user_id)
 
     async def aservice(self, service_id: str, user_id: str) -> McpService:
         """``service`` for async callers: a workspace connector lookup runs off the event loop."""
@@ -576,7 +591,12 @@ class McpRegistry:
         all_tools: bool = False,
     ) -> Any:
         """Call *tool*, or list tools: the catalog's own, or every tool when *all_tools*."""
-        service = await self.aservice(service_id, user_id)
+        listing = tool is None and all_tools
+        service = await (
+            self.alisting_service(service_id, user_id)
+            if listing
+            else self.aservice(service_id, user_id)
+        )
         if tool is not None and tool not in service.tools:
             raise ConnectionError("Tool is not allowed by the MCP registry")
         token = await self.token(service, user_id, app_state)
