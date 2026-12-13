@@ -1,0 +1,59 @@
+# Model relay
+
+The model relay keeps the real model credential away from agents. It runs outside the agent
+sandbox, holds the upstream key or Entra token, and forwards model calls for sessions the runner
+registered. Agents only get a relay URL and a short-lived `zrt_` session token.
+
+The relay reads its config only from its own read-only file (`relay.example.yaml` shows every
+key; the limits listed are the defaults). It serves two unix sockets: `control.sock` (health,
+register, revoke) and `data.sock` (model calls).
+
+## Install as a VM unit
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin zof-relay
+sudo python3 -m venv /opt/zof-relay
+sudo /opt/zof-relay/bin/pip install ./zof_neutral-*.whl   # from `uv build --wheel`
+sudo install -d -m 0755 /etc/zof-relay
+sudo install -m 0644 relay.example.yaml /etc/zof-relay/relay.yaml   # then edit it
+sudo install -m 0644 zof-model-relay.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now zof-model-relay
+```
+
+`zof-neutral model-relay --config <path>` runs the same entry point.
+
+Set `Group=` in the unit before starting it. Socket access is by group: the directory is `0750`
+and the sockets `0660`, owned `zof-relay:<group>`, so only processes with that gid can connect.
+gVisor checks mode bits, not host ACLs. Under Docker userns-remap, pick the host group whose gid
+is the subgid start (in `/etc/subgid`) plus the runner's gid inside the container; with plain
+`runc`, use the runner's own gid.
+
+## Host container under gVisor
+
+gVisor blocks host unix sockets unless asked. Add a named runtime to `/etc/docker/daemon.json`
+(the default runtime is unchanged) and restart Docker:
+
+```json
+{"runtimes": {"runsc-uds": {"path": "/usr/bin/runsc", "runtimeArgs": ["--host-uds=open"]}}}
+```
+
+Run the host container with `--runtime=runsc-uds -v /run/zof-relay:/run/zof-relay`, as a user
+in the relay's group. With plain `runc`, only the bind mount is needed.
+
+## Docker compose and Kubernetes
+
+- Compose: `docker compose --profile model-relay up -d` in `deploy/docker` starts the relay with
+  `./relay` (your `relay.yaml` and key file) mounted only into it, and a `relay-sockets` volume for
+  host containers.
+- Kubernetes: `deploy/kubernetes/model-relay-sidecar.yaml` runs the relay as a sidecar with its
+  own uid, the key mounted only into it, data on loopback TCP and control on a socket.
+
+## Check health
+
+```bash
+sudo curl --unix-socket /run/zof-relay/control.sock http://relay/health
+```
+
+`{"ok": true, "credential": "ready"}` means the relay can reach its credential.
+`"unavailable"` means model calls get `503 credential_unavailable` until it can; see
+`journalctl -u zof-model-relay`.
