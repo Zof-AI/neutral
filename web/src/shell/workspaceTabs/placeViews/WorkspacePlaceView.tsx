@@ -228,7 +228,8 @@ function FilesPlaceView({
     filesTab ? FILES_TREE_VISIBLE_STORAGE_KEY : FILE_TAB_TREE_VISIBLE_STORAGE_KEY,
     {
       alwaysShown: place.path === undefined,
-      hiddenByDefault: !filesTab,
+      // With the tabs sidebar a file tab keeps the tree beside it until the person hides it.
+      hiddenByDefault: !filesTab && !pinnable,
       pin: pinnable ? FILES_TREE_PIN : undefined,
     },
   );

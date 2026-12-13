@@ -16,7 +16,11 @@ import {
   type PaneWidthSpec,
   type RememberedPaneWidth,
 } from "@/hooks/useRememberedPaneWidth";
-import { readSidebarVisible, writeSidebarVisible } from "@/lib/sidebarVisibility";
+import {
+  readSidebarVisible,
+  readStoredSidebarVisible,
+  writeSidebarVisible,
+} from "@/lib/sidebarVisibility";
 import { cn } from "@/lib/utils";
 
 /**
@@ -100,13 +104,15 @@ export function useWorkspaceSidebar(
   const pinDocks = pinFits && pinned;
   // A filled page docks its sidebar, so it shows and toggles as a wide one does.
   const wide = measuredWide || fills || pinDocks;
-  const [docked, setDocked] = useState(() => readSidebarVisible(storageKey, !hiddenByDefault));
+  // Until the person chooses, the default can still change (feature flags load after the first paint).
+  const [stored, setStored] = useState(() => readStoredSidebarVisible(storageKey));
+  const docked = stored ?? !hiddenByDefault;
   const [popoverOpen, setPopoverOpen] = useState(false);
   const pin = useCallback(() => {
     writeSidebarVisible(pinStorageKey, true);
     setPinned(true);
     writeSidebarVisible(storageKey, true);
-    setDocked(true);
+    setStored(true);
     setPopoverOpen(false);
   }, [pinStorageKey, storageKey]);
   // The docked sidebar, and the button that unpinned it, leave; the popover keeps it in view.
@@ -121,11 +127,9 @@ export function useWorkspaceSidebar(
       setPopoverOpen((open) => !open);
       return;
     }
-    setDocked((open) => {
-      writeSidebarVisible(storageKey, !open);
-      return !open;
-    });
-  }, [alwaysShown, storageKey, wide]);
+    writeSidebarVisible(storageKey, !docked);
+    setStored(!docked);
+  }, [alwaysShown, docked, storageKey, wide]);
   const show = useCallback(() => {
     if (alwaysShown) return;
     if (!wide) {
@@ -133,7 +137,7 @@ export function useWorkspaceSidebar(
       return;
     }
     writeSidebarVisible(storageKey, true);
-    setDocked(true);
+    setStored(true);
   }, [alwaysShown, storageKey, wide]);
   const dismissPopover = useCallback(() => setPopoverOpen(false), []);
   return {
