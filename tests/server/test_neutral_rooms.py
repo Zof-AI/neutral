@@ -8,6 +8,7 @@ import pytest
 
 from zof_neutral.entities.conversation import MessageData
 from zof_neutral.inner.native_attachments import FRAMEWORK_NOTICE_BLOCK_TYPE
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_rooms import (
     MEMBER_KEY_LABEL,
     MEMBER_ROOM_LABEL,
@@ -1978,6 +1979,71 @@ def test_an_older_runner_without_the_step_is_marked_missing(store, monkeypatch):
     monkeypatch.setattr(service, "_runner", runner)
     answer = asyncio.run(service._runner_call("room", "room_folder", {"slug": "abc"}))
     assert answer is not None and answer.get("missing_step") is True
+
+
+def _recording_runner(service, monkeypatch, posted):
+    import httpx
+
+    class _Client:
+        async def post(self, url, json, timeout):
+            posted.append(url)
+            return httpx.Response(200, json={"ok": True})
+
+    async def runner(session):
+        return _Client()
+
+    monkeypatch.setattr(service, "_runner", runner)
+
+
+@pytest.mark.parametrize("features", [None, FeatureFlags()])
+@pytest.mark.parametrize(
+    "step",
+    [
+        "land",
+        "checkpoint",
+        "push_branch",
+        "fetch_branch",
+        "branch_from",
+        "rebase_onto",
+        "restore",
+        "ask_tree",
+        "drop_tree",
+    ],
+)
+def test_collaboration_steps_are_refused_while_the_flag_is_off(store, monkeypatch, features, step):
+    posted: list[str] = []
+    service = RoomService(store, None, features=features)
+    _recording_runner(service, monkeypatch, posted)
+
+    answer = asyncio.run(service._runner_call("room", step, {}))
+
+    assert answer == {"error": "Room collaboration is turned off on this server.", "refused": True}
+    assert posted == []
+
+
+def test_collaboration_steps_reach_the_runner_while_the_flag_is_on(store, monkeypatch):
+    posted: list[str] = []
+    service = RoomService(
+        store, None, features=FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    )
+    _recording_runner(service, monkeypatch, posted)
+
+    answer = asyncio.run(service._runner_call("room", "checkpoint", {}))
+
+    assert answer == {"ok": True}
+    assert posted == ["/v1/sessions/room/neutral/checkpoint"]
+
+
+@pytest.mark.parametrize(
+    "step", ["snapshot", "diff", "paths", "publish", "trial_merge", "combine", "room_folder"]
+)
+def test_the_steps_rooms_use_today_ignore_the_flag(store, monkeypatch, step):
+    posted: list[str] = []
+    service = RoomService(store, None, features=FeatureFlags())
+    _recording_runner(service, monkeypatch, posted)
+
+    assert asyncio.run(service._runner_call("room", step, {})) == {"ok": True}
+    assert posted == [f"/v1/sessions/room/neutral/{step}"]
 
 
 def test_folder_label_refuses_long_or_relative_paths():

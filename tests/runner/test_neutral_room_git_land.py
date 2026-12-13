@@ -8,6 +8,9 @@ import pytest
 
 from zof_neutral.runner import neutral_room_git
 from zof_neutral.runner.neutral_room_git import RoomGitError, land, room_folder
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -258,7 +261,7 @@ def test_the_runner_serves_land(repo):
     async def workspace_for(session_id):
         return str(repo) if session_id == "s1" else None
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app)
     url = "/v1/sessions/s1/neutral/land"
     body = {"folder": str(repo), "commit": commit, "expected_head": head}
@@ -308,7 +311,7 @@ def test_the_runner_refuses_unreadable_folders(repo, where):
     async def workspace_for(session_id):
         return str(repo)
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app, raise_server_exceptions=False)
     raw = "\\ud800" if where == "surrogate" else folder.replace("\u0000", "\\u0000")
     payload = f'{{"folder": "{raw}", "commit": "{commit}", "expected_head": "{head}"}}'
@@ -336,7 +339,7 @@ def test_the_runner_refuses_a_workspace_link_loop(tmp_path):
     async def workspace_for(session_id):
         return str(loop)
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app, raise_server_exceptions=False)
     body = {"folder": str(loop), "commit": "a" * 40, "expected_head": "b" * 40}
 
@@ -366,7 +369,7 @@ def test_the_runner_refuses_folders_it_cannot_stat(repo, where):
     async def workspace_for(session_id):
         return str(repo)
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app, raise_server_exceptions=False)
     body = {"folder": folder, "commit": commit, "expected_head": head}
 
@@ -404,7 +407,7 @@ def test_the_runner_refuses_a_deeply_nested_body(repo):
     async def workspace_for(session_id):
         return str(repo)
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
     client = TestClient(app, raise_server_exceptions=False)
 
     refused = client.post(

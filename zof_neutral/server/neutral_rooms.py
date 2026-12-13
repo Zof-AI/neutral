@@ -36,8 +36,10 @@ from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
     native_coding_agent_for_harness,
 )
+from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, COLLABORATION_STEPS
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_folder import (
     FOLDER_LABEL,
     NOT_CONNECTED,
@@ -709,8 +711,11 @@ class RoomService:
         *,
         start_posted_check: PostedCheckStarter | None = None,
         file_store: FileStore | None = None,
+        features: FeatureFlags | None = None,
     ) -> None:
         self.store = store
+        # No flags given means the default set, where collaboration is off.
+        self.collaboration = (features or FeatureFlags()).enabled(Feature.ROOM_COLLABORATION)
         self.file_store = file_store
         self.permissions = permissions
         self.start_posted_check = start_posted_check
@@ -1713,6 +1718,8 @@ class RoomService:
     async def _runner_call(
         self, session: str, step: str, payload: dict[str, Any]
     ) -> dict[str, Any] | None:
+        if step in COLLABORATION_STEPS and not self.collaboration:
+            return {"error": COLLABORATION_OFF, "refused": True}
         client = await self._runner(session)
         if client is None:
             return None
