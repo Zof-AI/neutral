@@ -96,7 +96,11 @@ def render_brief(
         _section("Decisions", _decision_lines(brief.decisions), _DECISION_CHARS),
         _section("Open items", _open_lines(brief.decisions), _OPEN_CHARS, tail=True),
         _section("Files changed", _file_lines(brief.files), _FILES_CHARS),
-        _section("Last check", _lines(brief.last_check or "No check has run."), _CHECK_CHARS),
+        _section(
+            "Last check",
+            _quoted(brief.last_check) if brief.last_check else ["No check has run."],
+            _CHECK_CHARS,
+        ),
     ]
     if with_diff:
         used = len("\n\n".join([_HEADER, *sections, CLOSING_LINE])) + 2
@@ -130,14 +134,18 @@ def _fit(lines: list[str], budget: int, *, tail: bool = False) -> list[str]:
     if not kept and room > 0:
         # A single over-long line still says something.
         first = ordered[0]
-        kept = [first[-room:] if tail else first[:room]]
+        quote = "> " if first.startswith("> ") else ""
+        body, span = first[len(quote) :], max(room - len(quote), 0)
+        # A cut line keeps its quote, so its tail can't become a heading.
+        kept = [quote + (body[len(body) - span :] if tail else body[:span])]
     if tail:
         return [CUT, *reversed(kept)]
     return [*kept, CUT]
 
 
 def _lines(text: str) -> list[str]:
-    return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    # Every break a reader may honour (form feed, U+2028 and the rest), not only "\n".
+    return text.splitlines() or [""]
 
 
 def _quoted(text: str) -> list[str]:
