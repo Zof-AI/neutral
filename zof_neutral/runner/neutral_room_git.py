@@ -61,9 +61,9 @@ class _Result:
     stderr: str
 
 
-def _git_sync(
-    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
-) -> _Result:
+def _run_git(
+    args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
+) -> subprocess.CompletedProcess[bytes]:
     environment = {
         **os.environ,
         **_IDENTITY,
@@ -74,7 +74,7 @@ def _git_sync(
     }
     environment.update(env or {})
     try:
-        done = subprocess.run(
+        return subprocess.run(
             ["git", *_SAFE_CONFIG, *args],
             cwd=cwd,
             env=environment,
@@ -85,6 +85,12 @@ def _git_sync(
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RoomGitError("Git could not run on the agent's host.") from exc
+
+
+def _git_sync(
+    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
+) -> _Result:
+    done = _run_git(args, cwd, env, timeout)
     return _Result(
         done.returncode,
         done.stdout[:_MAX_DIFF_BYTES].decode("utf-8", "replace"),
@@ -501,6 +507,61 @@ async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
     return [line for line in names.splitlines() if line][:MAX_PATHS]
 
 
+MAX_FILE_BYTES = 1024 * 1024
+_MAX_PATH_CHARS = 4096
+
+
+def _valid_file_path(path: str) -> bool:
+    if not path or len(path) > _MAX_PATH_CHARS or path.startswith(("/", "-")):
+        return False
+    if "\x00" in path or "\\" in path:
+        return False
+    # Git reads "<commit>:./x" relative to the working folder; only plain segments are allowed.
+    return all(part not in ("", ".", "..") for part in path.split("/"))
+
+
+async def file_at(workspace: Path, commit: str, path: str) -> dict[str, Any]:
+    """*path* as *commit* has it; a link gives its target text and is never followed."""
+    if not _SHA.fullmatch(commit):
+        raise RoomGitError("Invalid revision.")
+    if not _valid_file_path(path):
+        raise RoomGitError("Invalid file path.")
+    top = await _top_level(workspace)
+    known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if known.code != 0:
+        raise RoomGitError("That snapshot is not in this repository.")
+    # Literal paths and no replace objects: the bytes shown are exactly the snapshot's.
+    plain = {"GIT_LITERAL_PATHSPECS": "1", "GIT_NO_REPLACE_OBJECTS": "1"}
+    listed = await asyncio.to_thread(
+        _git_sync, ["ls-tree", "-l", "-z", commit, "--", path], top, env=plain
+    )
+    if listed.code != 0:
+        raise RoomGitError("git ls-tree failed")
+    entry = next(
+        (line for line in listed.stdout.split("\x00") if line.partition("\t")[2] == path), None
+    )
+    if entry is None:
+        return {"text": None, "binary": False, "missing": True}
+    mode, kind, sha, size = entry.partition("\t")[0].split()
+    if mode == "160000":
+        raise RoomGitError("That path is a submodule, not a file.")
+    if kind != "blob" or not _SHA.fullmatch(sha):
+        raise RoomGitError("That path is a folder, not a file.")
+    if not size.isdigit() or int(size) > MAX_FILE_BYTES:
+        raise RoomGitError("This file is too large to show.")
+    read = await asyncio.to_thread(_run_git, ["cat-file", "blob", sha], top, plain, _TIMEOUT_S)
+    if read.returncode != 0:
+        raise RoomGitError("git cat-file failed")
+    data = read.stdout
+    if b"\x00" in data:
+        return {"text": None, "binary": True, "missing": False}
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"text": None, "binary": True, "missing": False}
+    return {"text": text, "binary": False, "missing": False}
+
+
 _ROOM_SLUG = re.compile(r"[a-z0-9-]{1,40}")
 
 
@@ -678,6 +739,18 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse({"paths": paths})
+
+    @app.post("/v1/sessions/{session_id}/neutral/file_at")
+    async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        commit, path = data.get("commit"), data.get("path")
+        try:
+            if not isinstance(commit, str) or not isinstance(path, str):
+                raise RoomGitError("Invalid file path.")
+            result = await file_at(await workspace(session_id), commit, path)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
 
     @app.post("/v1/sessions/{session_id}/neutral/room_folder")
     async def neutral_room_folder(session_id: str, request: Request) -> JSONResponse:
