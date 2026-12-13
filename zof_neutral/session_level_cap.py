@@ -12,8 +12,7 @@ FORWARDED_INPUT_CAP_LABEL = "zof_neutral.factory_forwarded_caps"
 FORWARDED_INPUTS_CLOSED_LABEL = "zof_neutral.factory_inputs_closed"
 ZOF_TURNS_LABEL = "zof_neutral.zof_human_turns"
 ZOF_SPEAKER_CLAIM = "zof_neutral.zof_speaker_claim"
-# The runner turn now open, and the turn an untrusted tool result was seen in.
-TURN_ID_LABEL = "zof_neutral.turn_id"
+# The runner turns an untrusted tool result was seen in.
 UNTRUSTED_TURN_LABEL = "zof_neutral.untrusted_turn"
 
 
@@ -21,7 +20,7 @@ def is_zof_turn_label(key: str) -> bool:
     """Recognize reserved server turn keys, including case, accent and padding variants."""
     folded = unicodedata.normalize("NFKD", key).casefold().rstrip(" ")
     key = "".join(char for char in folded if not unicodedata.combining(char))
-    return key in (ZOF_TURNS_LABEL, ZOF_SPEAKER_CLAIM, TURN_ID_LABEL, UNTRUSTED_TURN_LABEL)
+    return key in (ZOF_TURNS_LABEL, ZOF_SPEAKER_CLAIM, UNTRUSTED_TURN_LABEL)
 
 
 def reject_level_cap_labels(keys: Iterable[str]) -> None:

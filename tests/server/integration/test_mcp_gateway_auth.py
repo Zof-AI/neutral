@@ -96,6 +96,23 @@ async def test_gateway_checks_session_permissions_before_backend(
             backend.list_tools.assert_not_awaited()
 
 
+async def _post_approving(client: httpx.AsyncClient, path: str, headers: dict[str, str], body):
+    """Post a tools/call and approve the ask a call from no known runner turn gets."""
+    import json
+
+    response = await client.post(path, headers=headers, json=body)
+    state = response.json().get("result", {}).get("requestState")
+    if response.status_code != 200 or state is None:
+        return response
+    elicitation_id = json.loads(state)["elicitation_id"]
+    params = {
+        **body["params"],
+        "requestState": state,
+        "inputResponses": {elicitation_id: {"action": "accept"}},
+    }
+    return await client.post(path, headers=headers, json={**body, "params": params})
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("entitled", [False, True])
@@ -106,7 +123,7 @@ async def test_shared_editor_uses_own_registry_identity(
 
     from tests.server.integration.test_session_agent_owner import _share_editor
     from zof_neutral.server.routes import sessions as sessions_mod
-    from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL, open_turn
+    from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL
 
     alice, bob = "alice@example.test", "bob@example.test"
     service = McpService(
@@ -134,8 +151,6 @@ async def test_shared_editor_uses_own_registry_identity(
     from zof_neutral.runtime import get_conversation_store
 
     get_conversation_store().set_labels(sid, {_TURN_ACTOR_LABEL: alice})
-    # The runner reported a turn start; with no open turn every write would ask.
-    open_turn(get_conversation_store(), sid)
     runner = AsyncMock()
     runner.post.return_value = httpx.Response(
         200,
@@ -148,10 +163,12 @@ async def test_shared_editor_uses_own_registry_identity(
     listed = await auth_client.post(
         path, headers=headers, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     )
-    called = await auth_client.post(
+    # Bob calls directly, not through the runner, so the call asks before it runs.
+    called = await _post_approving(
+        auth_client,
         path,
-        headers=headers,
-        json={
+        headers,
+        {
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
@@ -236,14 +253,11 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
     from mcp.types import CallToolResult, TextContent
 
     from tests.server.integration.test_session_agent_owner import _share_editor
+    from zof_neutral.native.turn_identity import TURN_ID_PARAM
     from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
     from zof_neutral.runtime import get_conversation_store
     from zof_neutral.server.routes import sessions as sessions_mod
-    from zof_neutral.server.routes._sessions.common import (
-        _TURN_ACTOR_LABEL,
-        close_turn,
-        open_turn,
-    )
+    from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL
 
     owner, editor = "alice@example.test", "bob@example.test"
     expression = (
@@ -322,7 +336,6 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
         )
         assert event.status_code == 202, event.text
         assert store.get_conversation(sid).labels[_TURN_ACTOR_LABEL] == editor
-        open_turn(store, sid)
         path = "/v1/mcp/tracker" if route == "general" else f"/v1/sessions/{sid}/mcp"
         name = {
             "general": "read_ticket",
@@ -340,7 +353,7 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": name, "arguments": {}},
+                "params": {"name": name, "arguments": {}, TURN_ID_PARAM: "turn-editor"},
             },
         )
     assert "owner-only-result" not in response.text, response.text
@@ -361,17 +374,16 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
     for proof in () if route == "ordinary" else ("", "a-different-runner-token"):
         backend.call_tool.reset_mock()
         executions.clear()
-        # A fresh runner turn, so the earlier tool result does not make this call ask.
-        close_turn(store, sid)
-        open_turn(store, sid)
-        direct = await auth_client.post(
+        # Not the runner, so the call asks first; approved, it must still be the editor's.
+        direct = await _post_approving(
+            auth_client,
             path,
-            headers={
+            {
                 "X-Forwarded-Email": editor,
                 "X-Zof-Neutral-Session-Id": sid,
                 RUNNER_TUNNEL_TOKEN_HEADER: proof,
             },
-            json={
+            {
                 "jsonrpc": "2.0",
                 "id": 2,
                 "method": "tools/call",

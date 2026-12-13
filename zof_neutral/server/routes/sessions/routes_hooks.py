@@ -6,7 +6,7 @@ import asyncio
 import json
 import math
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
 
 from fastapi import (
@@ -175,11 +175,17 @@ async def _build_policy_engine_serialized(
     return await asyncio.shield(task)
 
 
-def _is_own_mcp_tool(name: str | None) -> bool:
-    """Whether a native tool name is from an MCP server other than Zof Neutral's own."""
-    return (
-        name is not None and name.startswith("mcp__") and not name.startswith("mcp__zof-neutral__")
-    )
+def _is_own_mcp_tool(name: str | None, server_names: Iterable[str] = ()) -> bool:
+    """Whether a native tool name is from an MCP server other than Zof Neutral's own.
+
+    Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
+    ``<server>_<tool>``; a false match only over-asks.
+    """
+    if name is None:
+        return False
+    if name.startswith("mcp__"):
+        return not name.startswith("mcp__zof-neutral__")
+    return any(name.startswith(f"{server}_") for server in server_names if server != "zof-neutral")
 
 
 def _no_policy_allow_body(
@@ -967,14 +973,29 @@ def register_hooks_routes(
                 f"Session {session_id!r} not found.",
                 code=ErrorCode.NOT_FOUND,
             )
-        if phase == Phase.TOOL_RESULT and not is_read_only and _is_own_mcp_tool(resolved_name):
+        from zof_neutral.server.mcp_identity import request_turn_id
+
+        # Only the session's runner may name the turn; anything else is from no known turn.
+        hook_turn_id = request_turn_id(request, conv, (raw_event_context or {}).get("turn_id"))
+        untrusted_marked = False
+
+        async def _mark_untrusted(server_names: Iterable[str] = ()) -> Response | None:
+            """Record an own-MCP call or result before the model can act on its content."""
+            nonlocal untrusted_marked
+            if (
+                untrusted_marked
+                or is_read_only
+                or phase not in (Phase.TOOL_CALL, Phase.TOOL_RESULT)
+                or not _is_own_mcp_tool(resolved_name, server_names)
+            ):
+                return None
             from zof_neutral.server.routes._sessions import common as _common
 
-            # A user's own MCP result is untrusted; it must be recorded before the model sees it.
             try:
                 await asyncio.to_thread(
-                    _common.mark_untrusted_turn, conversation_store, session_id
+                    _common.mark_untrusted_turn, conversation_store, session_id, hook_turn_id
                 )
+            # Any store failure must deny: an unrecorded result would let later writes skip ask.
             except Exception:
                 _logger.warning("Untrusted-turn flag write failed for session %s", session_id)
                 return Response(
@@ -986,6 +1007,11 @@ def register_hooks_routes(
                     ),
                     media_type="application/json",
                 )
+            untrusted_marked = True
+            return None
+
+        if (refused := await _mark_untrusted()) is not None:
+            return refused
         # Dedup the native request-phase gate. A native session's
         # ``UserPromptSubmit`` hook posts ``PHASE_REQUEST`` here for *every*
         # prompt, but a web-UI prompt was already gated server-side by
@@ -1021,6 +1047,12 @@ def register_hooks_routes(
             expand_env=agent.operator_authored,
         )
 
+        from zof_neutral.mcp_selection import selected_mcp_spec
+
+        selected = selected_mcp_spec(loaded.spec, conv.labels)
+        if (refused := await _mark_untrusted(c.name for c in selected.mcp_servers)) is not None:
+            return refused
+
         _caps = _sf.get_caps()
 
         # Fast path: if no policies would fire (no agent guardrails, no
@@ -1048,12 +1080,9 @@ def register_hooks_routes(
             body = _no_policy_allow_body(
                 _caps, session_id, policy_store, conv.root_conversation_id
             )
+            # A cached ALLOW would skip the hooks that flag untrusted turns.
             if ALLOW_CACHE_FIELD in body:
-                from zof_neutral.mcp_selection import selected_mcp_spec
-
-                # A cached ALLOW would skip the result hooks that flag untrusted turns.
-                selected = selected_mcp_spec(loaded.spec, conv.labels)
-                if any(c.transport == "registry" for c in selected.mcp_servers):
+                if selected.mcp_servers:
                     body = {"result": "POLICY_ACTION_ALLOW"}
             return Response(content=json.dumps(body), media_type="application/json")
 

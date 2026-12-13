@@ -241,7 +241,6 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _SUBAGENT_FORWARD_RECONNECT_WAIT_S,
     _TERMINAL_RESPONSE_EVENT_TYPES,
     _TURN_ACTOR_LABEL,
-    _TURN_ID_LABEL,
     _TURN_LEVEL_CAP_LABEL,
     _UNTRUSTED_TURN_LABEL,
     _deferred_elicitation_clear_tasks,
@@ -11319,23 +11318,6 @@ async def _relay_runner_stream_once(
                         or bool(event.get("blocked_on"))
                         or (status == "idle" and event.get("turn_completed") is True)
                     )
-                    if terminal_turn or evt_type == "response.in_progress":
-                        # The turn id moves only on runner-reported boundaries, never at forward
-                        # time, so a queued message or sub-agent forward cannot clear the flag.
-                        from zof_neutral.server.routes._sessions import common as _common
-
-                        try:
-                            await asyncio.to_thread(
-                                _common.close_turn if terminal_turn else _common.open_turn,
-                                conversation_store,
-                                session_id,
-                            )
-                        except Exception:  # noqa: BLE001 — a stale turn only over-asks
-                            _logger.warning(
-                                "Relay: turn boundary write failed for session=%s",
-                                session_id,
-                                extra={"session_id": session_id},
-                            )
                     if terminal_turn or blocked_turn or evt_type == "response.in_progress":
                         await asyncio.to_thread(
                             session_live_state.record_recovery_turn,
@@ -15348,6 +15330,7 @@ async def _handle_mcp_tools_call(
 
     from zof_neutral.native.turn_identity import TURN_ID_PARAM
 
+    raw_turn_id = params.get(TURN_ID_PARAM)
     # The runner's turn id is for the server alone; nothing below may pass it to a tool.
     params = {key: value for key, value in params.items() if key != TURN_ID_PARAM}
     namespaced_name = params.get("name", "")
@@ -15393,6 +15376,10 @@ async def _handle_mcp_tools_call(
         return _mcp_error_response(
             rpc_id, -32000, f"Session not found or has no agent: {session_id!r}"
         )
+    from zof_neutral.server.mcp_identity import request_turn_id
+
+    # Only the session's runner may name the turn; any other caller's call is from no known turn.
+    turn_id = request_turn_id(request, conv, raw_turn_id) if request is not None else None
 
     spec = await asyncio.to_thread(_load_agent_spec_for_session, conv, agent_store)
     if spec is None:
@@ -15438,12 +15425,13 @@ async def _handle_mcp_tools_call(
 
         try:
             labels = await asyncio.to_thread(
-                conversation_store.get_labels, session_id, (_TURN_ID_LABEL, _UNTRUSTED_TURN_LABEL)
+                conversation_store.get_labels, session_id, (_UNTRUSTED_TURN_LABEL,)
             )
+            untrusted = untrusted_in_turn(labels, turn_id)
         except Exception:  # noqa: BLE001 — unreadable turn state counts as untrusted
             _logger.warning("Turn labels unreadable for session %s", session_id)
-            labels = {}
-        decision = await connector_policy(untrusted_in_turn(labels))
+            untrusted = True
+        decision = await connector_policy(untrusted)
         return to_policy_action(decision.rule), decision.reason
 
     # Connector results and the user's own MCP servers' results are untrusted content.
@@ -15661,7 +15649,9 @@ async def _handle_mcp_tools_call(
 
         # Recorded before the call: a result that cannot be marked must never reach the model.
         try:
-            await asyncio.to_thread(_common.mark_untrusted_turn, conversation_store, session_id)
+            await asyncio.to_thread(
+                _common.mark_untrusted_turn, conversation_store, session_id, turn_id
+            )
         except Exception:  # noqa: BLE001 — refuse rather than lose the flag
             _logger.warning("Untrusted-turn flag write failed for session %s", session_id)
             return _mcp_error_response(

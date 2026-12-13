@@ -12,7 +12,6 @@ import logging
 import math
 import re
 import time
-import uuid
 import weakref
 from collections import deque
 from collections.abc import Mapping
@@ -58,7 +57,6 @@ from zof_neutral.server.schemas import (
     SandboxStatus,
     ServerStreamEvent,
 )
-from zof_neutral.session_level_cap import TURN_ID_LABEL as _TURN_ID_LABEL
 from zof_neutral.session_level_cap import TURN_LEVEL_CAP_LABEL as _TURN_LEVEL_CAP_LABEL
 from zof_neutral.session_level_cap import UNTRUSTED_TURN_LABEL as _UNTRUSTED_TURN_LABEL
 from zof_neutral.spec.types import (
@@ -890,46 +888,47 @@ _pending_policy_ask_writes: WorkspaceScopedCache[str, _PendingPolicyAskWrites] =
 
 _TURN_ACTOR_LABEL = "zof_neutral.turn_actor"
 
-# An untrusted result seen while no turn is open belongs to the turn about to open.
-_UNTRUSTED_PENDING = "pending"
+# Marks for results whose request named no turn; no later event can prove that turn ended.
+_UNKNOWN_TURN = "*"
+# Kept so a late write from an earlier, still-running turn finds its own mark.
+_MAX_UNTRUSTED_TURNS = 16
 
 
-def untrusted_in_turn(labels: Mapping[str, str]) -> bool:
-    """Whether writes in the current turn must ask; no open turn counts as untrusted."""
-    turn = labels.get(_TURN_ID_LABEL)
-    if not turn:
+def _untrusted_turns(value: str | None) -> list[str]:
+    return value.split() if value else []
+
+
+def untrusted_in_turn(labels: Mapping[str, str], turn_id: str | None) -> bool:
+    """Whether a write from *turn_id* must ask; a request naming no turn always must."""
+    if turn_id is None:
         return True
-    return labels.get(_UNTRUSTED_TURN_LABEL) in (turn, _UNTRUSTED_PENDING)
+    marked = _untrusted_turns(labels.get(_UNTRUSTED_TURN_LABEL))
+    return turn_id in marked or _UNKNOWN_TURN in marked
 
 
-def open_turn(conversation_store: ConversationStore, session_id: str) -> None:
-    """Start a turn id at a runner-reported turn start unless one is already open."""
-    turn = uuid.uuid4().hex
-    if not conversation_store.replace_label_if(
-        session_id, _TURN_ID_LABEL, expected=None, value=turn
-    ):
-        return
-    conversation_store.replace_label_if(
-        session_id, _UNTRUSTED_TURN_LABEL, expected=_UNTRUSTED_PENDING, value=turn
-    )
-
-
-def close_turn(conversation_store: ConversationStore, session_id: str) -> None:
-    """End the open turn at a runner-reported terminal event."""
-    conversation_store.delete_label(session_id, _TURN_ID_LABEL)
-
-
-def mark_untrusted_turn(conversation_store: ConversationStore, session_id: str) -> None:
-    """Record that an untrusted tool result reached the model in the current turn."""
-    turn = conversation_store.get_labels(session_id, (_TURN_ID_LABEL,)).get(_TURN_ID_LABEL)
-    conversation_store.set_labels(session_id, {_UNTRUSTED_TURN_LABEL: turn or _UNTRUSTED_PENDING})
-    if turn is None:
-        # A turn opened between the read and the write must still carry the flag.
-        opened = conversation_store.get_labels(session_id, (_TURN_ID_LABEL,)).get(_TURN_ID_LABEL)
-        if opened:
-            conversation_store.replace_label_if(
-                session_id, _UNTRUSTED_TURN_LABEL, expected=_UNTRUSTED_PENDING, value=opened
-            )
+def mark_untrusted_turn(
+    conversation_store: ConversationStore, session_id: str, turn_id: str | None
+) -> None:
+    """Record that an untrusted tool result reached the model in the request's turn."""
+    mark = turn_id or _UNKNOWN_TURN
+    for _ in range(8):
+        current = conversation_store.get_labels(session_id, (_UNTRUSTED_TURN_LABEL,)).get(
+            _UNTRUSTED_TURN_LABEL
+        )
+        marked = _untrusted_turns(current)
+        if marked[-1:] == [mark] or (mark == _UNKNOWN_TURN and mark in marked):
+            return
+        unknown = [_UNKNOWN_TURN] if _UNKNOWN_TURN in (mark, *marked) else []
+        # A re-marked turn moves to the newest end, so a long-running turn is trimmed last.
+        known = [turn for turn in marked if turn not in (_UNKNOWN_TURN, mark)]
+        kept = unknown + known[-(_MAX_UNTRUSTED_TURNS - len(unknown) - 1) :]
+        if mark != _UNKNOWN_TURN:
+            kept.append(mark)
+        if conversation_store.replace_label_if(
+            session_id, _UNTRUSTED_TURN_LABEL, expected=current, value=" ".join(kept)
+        ):
+            return
+    raise RuntimeError("Untrusted-turn mark kept losing a concurrent update")
 
 
 # Sessions whose in-flight turn's assistant output a PHASE_LLM_RESPONSE
@@ -1356,7 +1355,6 @@ __all__ = [
     "_SUBAGENT_STATUS_TYPE",
     "_TERMINAL_RESPONSE_EVENT_TYPES",
     "_TURN_ACTOR_LABEL",
-    "_TURN_ID_LABEL",
     "_TURN_LEVEL_CAP_LABEL",
     "_UI_ADDED_AGENT_TITLE_PREFIX",
     "_UNTRUSTED_TURN_LABEL",
@@ -1407,13 +1405,11 @@ __all__ = [
     "_session_terminal_pending_cache",
     "_session_turn_end_notifications",
     "_unbound_managed_launch_tasks",
-    "close_turn",
     "deny_sentinel",
     "get_server_host_registry",
     "get_server_runner_router",
     "host_interactive_shells_for_request",
     "mark_untrusted_turn",
-    "open_turn",
     "running_session_ids",
     "set_server_host_registry",
     "set_server_runner_router",

@@ -12,7 +12,12 @@ import pytest
 import sqlalchemy as sa
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import create_test_session
+from tests.server.helpers import (
+    TEST_RUNNER_HEADERS,
+    TEST_RUNNER_TOKEN,
+    create_test_session,
+    in_runner_turn,
+)
 from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import SqlConnectorRule
 from zof_neutral.db.utils import get_or_create_engine
@@ -54,6 +59,7 @@ def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
         artifact_store=LocalArtifactStore(str(tmp_path / "artifacts")),
         file_store=SqlAlchemyFileStore(db_uri),
         mcp_registry=mcp_registry.build_mcp_registry_from_env(db_uri),
+        runner_tunnel_tokens=frozenset({TEST_RUNNER_TOKEN}),
     )
 
 
@@ -126,50 +132,36 @@ async def _session_with(client, service: str) -> str:
     return session_id
 
 
-async def _call(client, session_id: str, name: str, **extra: Any) -> dict[str, Any]:
+async def _call(
+    client, session_id: str, name: str, *, turn: str | None = None, **extra: Any
+) -> dict[str, Any]:
     response = await client.post(
         f"/v1/sessions/{session_id}/mcp",
+        headers=TEST_RUNNER_HEADERS,
         json={
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
-            "params": {"name": name, "arguments": {"q": "x"}, **extra},
+            # From the session's runner; each call is its own turn unless a test names one.
+            "params": in_runner_turn({"name": name, "arguments": {"q": "x"}, **extra}, turn),
         },
     )
     assert response.status_code == 200, response.text
     return response.json()
 
 
-async def _accept(client, session_id: str, name: str, asked: dict[str, Any]) -> dict[str, Any]:
+async def _accept(
+    client, session_id: str, name: str, asked: dict[str, Any], *, turn: str | None = None
+) -> dict[str, Any]:
     state = asked["result"]["requestState"]
     elicitation_id = json.loads(state)["elicitation_id"]
     return await _call(
         client,
         session_id,
         name,
+        turn=turn,
         requestState=state,
         inputResponses={elicitation_id: {"action": "accept"}},
-    )
-
-
-async def _runner_turn(session_id: str, response_id: str) -> None:
-    """Close any open turn and open a new one through the real relay."""
-    import asyncio
-
-    from tests.server.routes.test_sessions_runner_relay import _ScriptedRunnerClient
-    from zof_neutral.runtime import get_conversation_store
-    from zof_neutral.server.routes._sessions.orchestration import _relay_runner_stream_once
-
-    release = asyncio.Event()
-    release.set()
-    events = [
-        {"type": "response.completed", "response": {"id": "previous"}},
-        {"type": "response.in_progress", "response": {"id": response_id}},
-    ]
-    await _relay_runner_stream_once(
-        session_id,
-        _ScriptedRunnerClient(release, events),  # type: ignore[arg-type]
-        get_conversation_store(),
     )
 
 
@@ -295,9 +287,7 @@ async def test_operator_yaml_service_unchanged(client, upstream):
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
     )
     assert [t["name"] for t in listed.json()["result"]["tools"]] == ["whoami", "read_ticket"]
-    for turn, tool in enumerate(("whoami", "read_ticket")):
-        # Each call in its own runner turn; a second call in one turn asks (untrusted result).
-        await _runner_turn(session_id, f"turn-{turn}")
+    for tool in ("whoami", "read_ticket"):
         called = await _call(client, session_id, f"tracker__{tool}")
         assert called["result"]["content"][0]["text"] == f"{tool} ran", called
     assert upstream == [("tracker", "whoami"), ("tracker", "read_ticket")]

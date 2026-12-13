@@ -1452,15 +1452,15 @@ def install_recording_runner(
     return runner
 
 
-def start_runner_turn(session_id: str) -> None:
-    """Begin a fresh runner turn, as the relay does on ``response.in_progress``.
+TEST_RUNNER_TOKEN = "runner-token-for-tests"
+# Headers of a request from the session's runner, for an app created with TEST_RUNNER_TOKEN.
+TEST_RUNNER_HEADERS = {"X-Zof-Neutral-Runner-Tunnel-Token": TEST_RUNNER_TOKEN}
 
-    Connector writes ask outside an open turn and after an untrusted result in one,
-    so a call that should run as before needs its own turn.
-    """
-    from zof_neutral.runtime import get_conversation_store
-    from zof_neutral.server.routes._sessions.common import close_turn, open_turn
 
-    store = get_conversation_store()
-    close_turn(store, session_id)
-    open_turn(store, session_id)
+def in_runner_turn(params: dict[str, Any], turn: str | None = None) -> dict[str, Any]:
+    """Name the runner turn on tools/call *params*; a fresh turn unless one is given."""
+    import uuid
+
+    from zof_neutral.native.turn_identity import TURN_ID_PARAM
+
+    return {**params, TURN_ID_PARAM: turn or uuid.uuid4().hex}
