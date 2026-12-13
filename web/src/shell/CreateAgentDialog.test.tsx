@@ -4,6 +4,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
 import { CreateAgentDialog } from "./CreateAgentDialog";
+import type * as IdentityModule from "@/lib/identity";
+
+const { authenticatedFetchMock } = vi.hoisted(() => ({
+  authenticatedFetchMock: vi.fn(async (_url: string) => Response.json({})),
+}));
+vi.mock("@/lib/identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof IdentityModule>()),
+  authenticatedFetch: authenticatedFetchMock,
+}));
 
 function renderDialog(props: Partial<Parameters<typeof CreateAgentDialog>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -143,5 +152,54 @@ describe("CreateAgentDialog", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     await waitFor(() => expect(screen.getByTestId("create-agent-import")).not.toBeDisabled());
     expect(screen.getByTestId("create-agent-name")).toHaveValue("");
+  });
+
+  describe("model field", () => {
+    it("starts on the host's default model for the chosen harness", async () => {
+      authenticatedFetchMock.mockImplementation(async (url: string) =>
+        url.endsWith("/harnesses/claude-sdk/model-options")
+          ? Response.json({
+              models: [
+                { id: "small", model: "small-model" },
+                { id: "house", model: "house-model", isDefault: true },
+              ],
+            })
+          : Response.json({}),
+      );
+      const onCreate = vi.fn();
+      renderDialog({ onCreate, hostId: "host-1" });
+
+      await waitFor(() =>
+        expect(screen.getByTestId("create-agent-model")).toHaveValue("house-model"),
+      );
+      expect(authenticatedFetchMock).toHaveBeenCalledWith(
+        "/v1/hosts/host-1/harnesses/claude-sdk/model-options",
+      );
+      fireEvent.change(screen.getByTestId("create-agent-name"), { target: { value: "helper" } });
+      fireEvent.click(screen.getByTestId("create-agent-submit"));
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ model: "house-model" }));
+    });
+
+    it("keeps what the person typed over the default", async () => {
+      authenticatedFetchMock.mockImplementation(async () =>
+        Response.json({ models: [{ id: "house", isDefault: true }] }),
+      );
+      renderDialog({ hostId: "host-1" });
+      await waitFor(() => expect(screen.getByTestId("create-agent-model")).toHaveValue("house"));
+
+      fireEvent.change(screen.getByTestId("create-agent-model"), { target: { value: "mine" } });
+      expect(screen.getByTestId("create-agent-model")).toHaveValue("mine");
+    });
+
+    it("stays empty with a hint when no default is known", () => {
+      renderDialog();
+
+      const model = screen.getByTestId("create-agent-model");
+      expect(model).toHaveValue("");
+      expect(model).not.toHaveAttribute("placeholder", expect.stringContaining("claude"));
+      expect(screen.getByTestId("create-agent-model-hint")).toHaveTextContent(
+        "Enter a model id this harness supports.",
+      );
+    });
   });
 });

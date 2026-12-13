@@ -407,6 +407,38 @@ RUN set -eu; \
     fi; \
     echo "gh ${GH_VERSION} pinned (sha256 verified)"
 
+# OpenCode (`opencode`) for the opencode-native harness: a read-only host rootfs
+# can't take the UI's `npm install -g`, so the image carries it. The npm package's
+# bin is a placeholder its postinstall swaps for a per-platform package, so fetch
+# that tarball directly and verify its sha256, like gh above. OPENCODE_CLI_* names
+# stay clear of OpenCode's own OPENCODE_* env. Keep the version equal to
+# _OPENCODE_PACKAGE in zof_neutral/onboarding/harness_install.py; to bump, take
+# both SHA256s of the `@opencode/cli-linux-{x64,arm64}` tarballs on npm.
+ARG OPENCODE_CLI_VERSION=2.0.32
+ARG OPENCODE_CLI_SHA256_AMD64=64a1f4b381c2d2efc18c8d76b2ce399141778b421b54c98b94be8e80803606dc
+ARG OPENCODE_CLI_SHA256_ARM64=b849232ec61d9b624d1c489e56959f539566eb14f8e5b2af5c54ef237118cf63
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) pkg="cli-linux-x64";   sha="$OPENCODE_CLI_SHA256_AMD64" ;; \
+      arm64) pkg="cli-linux-arm64"; sha="$OPENCODE_CLI_SHA256_ARM64" ;; \
+      *) echo "ERROR: unsupported arch '$arch' for opencode" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/opencode.tgz \
+      "https://registry.npmjs.org/@opencode/${pkg}/-/${pkg}-${OPENCODE_CLI_VERSION}.tgz"; \
+    echo "${sha}  /tmp/opencode.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode; \
+    install -m 0755 /tmp/package/bin/opencode /usr/local/bin/opencode; \
+    rm -rf /tmp/opencode.tgz /tmp/package; \
+    scratch="$(mktemp -d)"; \
+    installed="$(HOME="$scratch" /usr/local/bin/opencode --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"; \
+    rm -rf "$scratch"; \
+    if [ "$installed" != "$OPENCODE_CLI_VERSION" ]; then \
+      echo "ERROR: opencode reports '${installed:-<unparseable>}', expected '$OPENCODE_CLI_VERSION'." >&2; \
+      exit 1; \
+    fi; \
+    echo "opencode ${OPENCODE_CLI_VERSION} pinned (sha256 verified)"
+
 # Copy the venv and source tree. The editable install's .pth files reference
 # /build/zof-neutral and /build/sdks/* -- both denied by the k8s Landlock LSM
 # policy. Re-install without -e so the package bytes land in the venv's

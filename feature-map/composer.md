@@ -737,8 +737,9 @@ and opens the composer with its prompt`).
   selects the agent, which stays listed after a reload. A rejected bundle (for
   example a server agent's name) keeps the dialog open with the server's reason.
   Under picker curation (`restrict_to_agent_names`, see
-  `native-harnesses.md`) this New Chat entry point is absent: a curated
-  deployment offers no bundle import from New Chat.
+  `native-harnesses.md`) Create custom agent sits under "Your agents" and
+  appears only when `agent_install` is on. The Model field starts on the
+  selected host's default model for the harness, or stays empty with a hint.
 
 - With `quick_pick_palette` on, open a session, press Cmd/Ctrl+K and type
   "attach", "side chat", "goal" or "plan mode", then press Enter to run the

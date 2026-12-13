@@ -61,9 +61,9 @@ class _Result:
     stderr: str
 
 
-def _git_sync(
-    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
-) -> _Result:
+def _run_git(
+    args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
+) -> subprocess.CompletedProcess[bytes]:
     environment = {
         **os.environ,
         **_IDENTITY,
@@ -74,7 +74,7 @@ def _git_sync(
     }
     environment.update(env or {})
     try:
-        done = subprocess.run(
+        return subprocess.run(
             ["git", *_SAFE_CONFIG, *args],
             cwd=cwd,
             env=environment,
@@ -85,6 +85,12 @@ def _git_sync(
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RoomGitError("Git could not run on the agent's host.") from exc
+
+
+def _git_sync(
+    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
+) -> _Result:
+    done = _run_git(args, cwd, env, timeout)
     return _Result(
         done.returncode,
         done.stdout[:_MAX_DIFF_BYTES].decode("utf-8", "replace"),
@@ -105,10 +111,34 @@ async def _top_level(workspace: Path) -> Path:
     return Path((await _git(["rev-parse", "--show-toplevel"], workspace)).strip())
 
 
-async def snapshot(workspace: Path, ref: str) -> dict[str, str]:
+_AUTHOR_EMAIL = re.compile(r"[A-Za-z0-9._-]{1,80}@neutral\.invalid")
+
+
+def _author_env(author: object) -> dict[str, str]:
+    """Git author settings for a snapshot; only the author changes, the committer stays Zof."""
+    if author is None:
+        return {}
+    name = author.get("name") if isinstance(author, dict) else None
+    email = author.get("email") if isinstance(author, dict) else None
+    if (
+        not isinstance(name, str)
+        or not isinstance(email, str)
+        or not name.strip()
+        or len(name) > 80
+        or not name.isprintable()
+        or "<" in name
+        or ">" in name
+        or not _AUTHOR_EMAIL.fullmatch(email)
+    ):
+        raise RoomGitError("Invalid snapshot author.")
+    return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email}
+
+
+async def snapshot(workspace: Path, ref: str, author: object = None) -> dict[str, str]:
     """Record the working tree, untracked files included, as a commit under *ref*."""
     if not _REF.fullmatch(ref) or ".." in ref:
         raise RoomGitError("Invalid snapshot name.")
+    identity = _author_env(author)
     top = await _top_level(workspace)
     head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
     with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
@@ -120,7 +150,11 @@ async def snapshot(workspace: Path, ref: str) -> dict[str, str]:
     commit = head
     if tree != head_tree:
         commit = (
-            await _git(["commit-tree", tree, "-p", head, "-m", "Neutral room snapshot"], top)
+            await _git(
+                ["commit-tree", tree, "-p", head, "-m", "Neutral room snapshot"],
+                top,
+                env=identity,
+            )
         ).strip()
     await _git(["update-ref", ref, commit], top)
     return {"commit": commit, "head": head}
@@ -423,6 +457,47 @@ async def trial_merge(workspace: Path, prefix: str, keys: list[str]) -> dict[str
     return {"checked": True, "heads": heads, "missing": missing, "pairs": pairs}
 
 
+async def local_trial_merge(workspace: Path, room: str, keys: list[str]) -> dict[str, Any]:
+    """Merge each pair of agents' last snapshots in memory, with no remote and no fetch.
+
+    Snapshot refs ``refs/neutral/<room>/<key>`` are shared by every worktree of the
+    repository, so agents on this computer are checked even when push is off.
+    """
+    if not _room_name(room, _AGENT_KEY):
+        raise RoomGitError("Invalid room name.")
+    if len(keys) > MAX_TRIAL_AGENTS or not all(_room_name(key, _AGENT_KEY) for key in keys):
+        raise RoomGitError("Invalid agent name.")
+    top = await _top_level(workspace)
+    heads: dict[str, str] = {}
+    for key in keys:
+        found = await asyncio.to_thread(
+            _git_sync,
+            ["rev-parse", "--verify", "--quiet", f"refs/neutral/{room}/{key}^{{commit}}"],
+            top,
+        )
+        if found.code == 0 and _SHA.fullmatch(found.stdout.strip()):
+            heads[key] = found.stdout.strip()
+    pairs = []
+    ordered = list(heads.items())
+    for index, (first, first_sha) in enumerate(ordered):
+        for second, second_sha in ordered[index + 1 :]:
+            files = await _pair_conflicts(top, first_sha, second_sha)
+            if files is None:
+                # Git couldn't merge this way: never read that as "no conflicts".
+                return {
+                    "checked": False,
+                    "local": True,
+                    "reason": "git",
+                    "heads": {},
+                    "missing": [],
+                    "pairs": [],
+                }
+            if files:
+                pairs.append({"a": first, "b": second, "paths": files})
+    missing = [key for key in keys if key not in heads]
+    return {"checked": True, "local": True, "heads": heads, "missing": missing, "pairs": pairs}
+
+
 async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
     """The paths *after* changed relative to *before*, at most :data:`MAX_PATHS`."""
     if not (_SHA.fullmatch(before) and _SHA.fullmatch(after)):
@@ -432,10 +507,243 @@ async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
     return [line for line in names.splitlines() if line][:MAX_PATHS]
 
 
+MAX_FILE_BYTES = 1024 * 1024
+_MAX_PATH_CHARS = 4096
+
+
+def _valid_file_path(path: str) -> bool:
+    if not path or len(path) > _MAX_PATH_CHARS or path.startswith(("/", "-")):
+        return False
+    if "\x00" in path or "\\" in path:
+        return False
+    # Git reads "<commit>:./x" relative to the working folder; only plain segments are allowed.
+    return all(part not in ("", ".", "..") for part in path.split("/"))
+
+
+async def file_at(workspace: Path, commit: str, path: str) -> dict[str, Any]:
+    """*path* as *commit* has it; a link gives its target text and is never followed."""
+    if not _SHA.fullmatch(commit):
+        raise RoomGitError("Invalid revision.")
+    if not _valid_file_path(path):
+        raise RoomGitError("Invalid file path.")
+    top = await _top_level(workspace)
+    known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if known.code != 0:
+        raise RoomGitError("That snapshot is not in this repository.")
+    # Literal paths and no replace objects: the bytes shown are exactly the snapshot's.
+    plain = {"GIT_LITERAL_PATHSPECS": "1", "GIT_NO_REPLACE_OBJECTS": "1"}
+    listed = await asyncio.to_thread(
+        _git_sync, ["ls-tree", "-l", "-z", commit, "--", path], top, env=plain
+    )
+    if listed.code != 0:
+        raise RoomGitError("git ls-tree failed")
+    entry = next(
+        (line for line in listed.stdout.split("\x00") if line.partition("\t")[2] == path), None
+    )
+    if entry is None:
+        return {"text": None, "binary": False, "missing": True}
+    mode, kind, sha, size = entry.partition("\t")[0].split()
+    if mode == "160000":
+        raise RoomGitError("That path is a submodule, not a file.")
+    if kind != "blob" or not _SHA.fullmatch(sha):
+        raise RoomGitError("That path is a folder, not a file.")
+    if not size.isdigit() or int(size) > MAX_FILE_BYTES:
+        raise RoomGitError("This file is too large to show.")
+    read = await asyncio.to_thread(_run_git, ["cat-file", "blob", sha], top, plain, _TIMEOUT_S)
+    if read.returncode != 0:
+        raise RoomGitError("git cat-file failed")
+    data = read.stdout
+    if b"\x00" in data:
+        return {"text": None, "binary": True, "missing": False}
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"text": None, "binary": True, "missing": False}
+    return {"text": text, "binary": False, "missing": False}
+
+
+_ROOM_SLUG = re.compile(r"[a-z0-9-]{1,40}")
+
+
+def _git_top(path: Path) -> Path | None:
+    result = _git_sync(["rev-parse", "--show-toplevel"], path)
+    return Path(result.stdout.strip()).resolve() if result.code == 0 else None
+
+
+def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
+    if not _ROOM_SLUG.fullmatch(slug) or slug.startswith("-"):
+        raise RoomGitError("Invalid room name.")
+    workspace = workspace.resolve()
+    if not workspace.is_dir():
+        raise RoomGitError("The room's workspace is not available on its host.")
+    inside = _git_sync(["rev-parse", "--is-inside-work-tree"], workspace)
+    if inside.code == 0:
+        top = _git_top(workspace)
+        if inside.stdout.strip() != "true" or top is None:
+            raise RoomGitError("The room's workspace is inside a Git folder agents can't use.")
+        return {"folder": str(workspace), "toplevel": str(top), "created": False}
+    # Only a plain "no repository here" means not git; other errors must not nest a new repo.
+    if "not a git repository (or any" not in inside.stderr:
+        raise RoomGitError("Git couldn't read the room's workspace.")
+    folder = workspace / "rooms" / slug
+    # A link must not carry the room folder outside the workspace.
+    if folder.resolve().parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
+        raise RoomGitError(f"rooms/{slug} must be a folder inside the room's workspace.")
+    taken = f"A folder named rooms/{slug} already exists and isn't a room folder."
+    created = not folder.exists()
+    if created:
+        try:
+            folder.mkdir(parents=True)
+        except OSError as exc:
+            raise RoomGitError("Zof couldn't make the room's folder on its host.") from exc
+        # An empty template copies no hooks into the new repository.
+        if _git_sync(["init", "--template=", "-b", "main"], folder).code != 0:
+            raise RoomGitError("Git couldn't make the room's folder.")
+    elif not folder.is_dir() or _git_top(folder) != folder:
+        raise RoomGitError(taken)
+    if _git_sync(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], folder).code != 0:
+        # Also finishes a folder an interrupted earlier call left without its first commit.
+        baseline = ["-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Room folder"]
+        if _git_sync(baseline, folder).code != 0:
+            raise RoomGitError("Git couldn't make the room's folder.")
+    return {"folder": str(folder), "toplevel": str(folder), "created": created}
+
+
+async def room_folder(workspace: Path, slug: str) -> dict[str, Any]:
+    """The git folder a room's agents branch from: the workspace if git, else ``rooms/<slug>``."""
+    return await asyncio.to_thread(_room_folder_sync, workspace, slug)
+
+
 def _remove_tree(path: Path) -> None:
     import shutil
 
     shutil.rmtree(path, ignore_errors=True)
+
+
+_MAX_PATH_CHARS = 4096
+_MAX_NAME_BYTES = 255
+# Pathspec magic and wildcards must never widen a restore beyond the named files.
+_LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}
+
+
+def _restore_paths(paths: object) -> list[str]:
+    if not isinstance(paths, list) or not paths or len(paths) > MAX_PATHS:
+        raise RoomGitError(f"Choose between 1 and {MAX_PATHS} files to restore.")
+    chosen: list[str] = []
+    for path in paths:
+        if (
+            not isinstance(path, str)
+            or not path
+            or len(path) > _MAX_PATH_CHARS
+            or path.startswith(("/", "-"))
+            or "\x00" in path
+            or "\\" in path
+            or any(part in ("", ".", "..") or part.lower() == ".git" for part in path.split("/"))
+            or not _encodable_name(path)
+        ):
+            raise RoomGitError("Each file must be a path inside the agent's copy.")
+        if path not in chosen:
+            chosen.append(path)
+    return chosen
+
+
+def _encodable_name(path: str) -> bool:
+    # Names the disk can't hold would crash the file checks instead of refusing.
+    try:
+        return all(len(part.encode("utf-8")) <= _MAX_NAME_BYTES for part in path.split("/"))
+    except UnicodeEncodeError:
+        return False
+
+
+def _exact_name(top: Path, path: str) -> bool:
+    folder = top
+    for part in path.split("/"):
+        try:
+            if part not in os.listdir(folder):
+                return False
+        except OSError:
+            return False
+        folder = folder / part
+    return True
+
+
+def _sort_restore_path(
+    top: Path,
+    path: str,
+    in_head: dict[str, str],
+    in_index: dict[str, str],
+    tracked: list[str],
+    untracked: list[Path],
+    missing: list[str],
+) -> None:
+    target = top / path
+    # Every folder on the way must be a real folder inside the copy, never a link out.
+    if target.parent.resolve() != top / Path(path).parent:
+        raise RoomGitError(f"{path} is not inside the agent's copy.")
+    if in_head.get(path) == "tree" or (target.is_dir() and not target.is_symlink()):
+        raise RoomGitError(f"{path} is a folder; choose the files in it.")
+    if path in in_head or path in in_index:
+        tracked.append(path)
+    elif os.path.lexists(target):
+        # On a case-blind disk another spelling can reach a tracked file; never delete it.
+        if not _exact_name(top, path):
+            raise RoomGitError(f"{path} doesn't match a file's exact name.")
+        untracked.append(target)
+    else:
+        missing.append(path)
+
+
+def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
+    if not workspace.is_dir():
+        raise RoomGitError("The agent's workspace is not available on its host.")
+    top_result = _git_sync(["rev-parse", "--show-toplevel"], workspace)
+    if top_result.code != 0:
+        raise RoomGitError("git rev-parse failed")
+    top = Path(top_result.stdout.strip()).resolve()
+
+    def names(args: list[str]) -> dict[str, str]:
+        # Literal pathspecs, so a name never widens into a wildcard match.
+        result = _git_sync([*args, "--", *paths], top, env=_LITERAL)
+        if result.code != 0:
+            raise RoomGitError(f"git {args[0]} failed")
+        found: dict[str, str] = {}
+        for entry in result.stdout.split("\x00"):
+            meta, _, name = entry.partition("\t")
+            if name:
+                found[name] = meta.split()[1]
+        return found
+
+    in_head = names(["ls-tree", "-z", "HEAD"])
+    in_index = names(["ls-files", "-z", "--stage"])
+    tracked: list[str] = []
+    untracked: list[Path] = []
+    missing: list[str] = []
+    for path in paths:
+        try:
+            _sort_restore_path(top, path, in_head, in_index, tracked, untracked, missing)
+        except (OSError, RuntimeError) as exc:
+            # A path the disk refuses, or a link loop, is a bad choice, not a runner crash.
+            raise RoomGitError("A chosen file can't be read in the agent's copy.") from exc
+    if tracked:
+        result = _git_sync(
+            ["restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked],
+            top,
+            env=_LITERAL,
+        )
+        if result.code != 0:
+            raise RoomGitError("Git couldn't restore the files.")
+    for target in untracked:
+        try:
+            target.unlink()
+        except OSError as exc:
+            raise RoomGitError("Zof couldn't remove a new file in the agent's copy.") from exc
+    return {"restored": [path for path in paths if path not in missing], "missing": missing}
+
+
+async def restore(workspace: Path, paths: object) -> dict[str, list[str]]:
+    """Put the named files back as the last commit has them; new files are removed."""
+    chosen = _restore_paths(paths)
+    return await asyncio.to_thread(_restore_sync, workspace, chosen)
 
 
 def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
@@ -465,7 +773,7 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         data = await body(request)
         try:
             path = await workspace(session_id)
-            result = await snapshot(path, str(data.get("ref", "")))
+            result = await snapshot(path, str(data.get("ref", "")), data.get("author"))
             base = data.get("base")
             if isinstance(base, str):
                 result["base"] = await merge_base(path, base)
@@ -532,6 +840,21 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             return failed(exc)
         return JSONResponse(result)
 
+    # Its own route, so an older runner answers 404 instead of merging stale remote heads.
+    @app.post("/v1/sessions/{session_id}/neutral/trial_merge_local")
+    async def neutral_trial_merge_local(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        keys = data.get("keys")
+        try:
+            if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                raise RoomGitError("Invalid agent name.")
+            result = await local_trial_merge(
+                await workspace(session_id), str(data.get("room", "")), keys
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
     @app.post("/v1/sessions/{session_id}/neutral/paths")
     async def neutral_paths(session_id: str, request: Request) -> JSONResponse:
         data = await body(request)
@@ -542,3 +865,36 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse({"paths": paths})
+
+    @app.post("/v1/sessions/{session_id}/neutral/file_at")
+    async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        commit, path = data.get("commit"), data.get("path")
+        try:
+            if not isinstance(commit, str) or not isinstance(path, str):
+                raise RoomGitError("Invalid file path.")
+            result = await file_at(await workspace(session_id), commit, path)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/room_folder")
+    async def neutral_room_folder(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        slug = data.get("slug")
+        try:
+            if not isinstance(slug, str):
+                raise RoomGitError("Invalid room name.")
+            result = await room_folder(await workspace(session_id), slug)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/restore")
+    async def neutral_restore(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            restored = await restore(await workspace(session_id), data.get("paths"))
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(restored)

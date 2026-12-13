@@ -5,14 +5,17 @@ from __future__ import annotations
 import builtins
 import json
 import logging
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, cast
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from zof_neutral.db.db_models import (
+    SqlConnection,
     SqlConnector,
     SqlConnectorEvent,
     SqlConnectorRule,
@@ -51,6 +54,16 @@ _logger = logging.getLogger(__name__)
 
 # Another writer took the same row id; the loser retries with a fresh one.
 _ID_RETRIES = 3
+
+#: Written when a member stores their own account; refresh lists tools as the latest one.
+MEMBER_CONNECTED = "connector.member_connected"
+_MEMBER_CANDIDATES = 20
+
+# (tools, rule resets, event summary) for a re-list, or None to leave the connector alone.
+type RefreshPlanner = Callable[
+    [Connector, builtins.list[ConnectorTool]],
+    tuple[builtins.list[ConnectorTool], builtins.list[RuleRow], dict[str, Any]] | None,
+]
 
 
 class ConnectorExistsError(Exception):
@@ -199,6 +212,62 @@ class ConnectorStore:
         with self._session("list_connectors") as session:
             return [_to_connector(row) for row in session.execute(stmt).scalars()]
 
+    def list_readable(self) -> tuple[builtins.list[Connector], builtins.list[str]]:
+        """Enabled connectors, plus the ids of rows this build cannot decode."""
+        stmt = (
+            select(SqlConnector)
+            .where(
+                SqlConnector.workspace_id == current_workspace_id(),
+                SqlConnector.disabled.is_(False),
+            )
+            .order_by(SqlConnector.id)
+        )
+        found: builtins.list[Connector] = []
+        unreadable: builtins.list[str] = []
+        with self._session("list_readable_connectors") as session:
+            for row in session.execute(stmt).scalars():
+                try:
+                    found.append(_to_connector(row))
+                except ValueError:
+                    unreadable.append(row.id)
+        return found, unreadable
+
+    def catalog_rows(
+        self, user_id: str | None
+    ) -> tuple[
+        dict[str, builtins.list[ConnectorTool]], dict[str, builtins.list[RuleRow]], set[str]
+    ]:
+        """All tools and newest rules in two queries; an undecodable tool marks its connector."""
+        workspace = current_workspace_id()
+        tools: dict[str, builtins.list[ConnectorTool]] = {}
+        unreadable: set[str] = set()
+        tools_stmt = (
+            select(SqlConnectorTool)
+            .where(SqlConnectorTool.workspace_id == workspace)
+            .order_by(SqlConnectorTool.connector_id, SqlConnectorTool.name)
+        )
+        rules_stmt = (
+            select(SqlConnectorRule)
+            .where(SqlConnectorRule.workspace_id == workspace)
+            .order_by(SqlConnectorRule.set_at, SqlConnectorRule.id)
+        )
+        latest: dict[tuple[str, str, str, str | None], RuleRow] = {}
+        with self._session("list_connector_catalog_rows") as session:
+            for row in session.execute(tools_stmt).scalars():
+                try:
+                    tools.setdefault(row.connector_id, []).append(_to_tool(row))
+                except ValueError:
+                    unreadable.add(row.connector_id)
+            for stored in session.execute(rules_stmt).scalars():
+                if stored.scope == "user" and stored.user_id != user_id:
+                    continue
+                key = (stored.connector_id, stored.tool, stored.scope, stored.user_id)
+                latest[key] = _to_rule(stored)
+        rules: dict[str, builtins.list[RuleRow]] = {}
+        for key in sorted(latest, key=lambda k: (k[0], k[1], k[2], k[3] or "")):
+            rules.setdefault(key[0], []).append(latest[key])
+        return tools, rules, unreadable
+
     def enabled_mcp(
         self, connector_id: str | None = None
     ) -> builtins.list[tuple[Connector, builtins.list[str]]]:
@@ -236,16 +305,8 @@ class ConnectorStore:
             return found
 
     def tools(self, connector_id: str) -> builtins.list[ConnectorTool]:
-        stmt = (
-            select(SqlConnectorTool)
-            .where(
-                SqlConnectorTool.workspace_id == current_workspace_id(),
-                SqlConnectorTool.connector_id == connector_id,
-            )
-            .order_by(SqlConnectorTool.name)
-        )
         with self._session("list_connector_tools") as session:
-            return [_to_tool(row) for row in session.execute(stmt).scalars()]
+            return self._tools_in(session, connector_id)
 
     def create(
         self,
@@ -254,10 +315,21 @@ class ConnectorStore:
         rules: builtins.list[RuleRow],
         *,
         actor: str,
+        purge_credentials: Sequence[str] = (),
     ) -> Connector:
+        """Create the connector; *purge_credentials* providers are cleared only if this wins."""
+
         def work(session: Session) -> Connector:
             if session.get(SqlConnector, (current_workspace_id(), c.id)) is not None:
                 raise ConnectorExistsError(c.id)
+            if purge_credentials:
+                # Same transaction as the insert: a losing create rolls its purge back.
+                session.execute(
+                    sql_delete(SqlConnection).where(
+                        SqlConnection.workspace_id == current_workspace_id(),
+                        SqlConnection.provider.in_(list(purge_credentials)),
+                    )
+                )
             session.add(
                 SqlConnector(
                     id=c.id,
@@ -294,6 +366,35 @@ class ConnectorStore:
         created: Connector = self._write("create_connector", work)
         return created
 
+    def _apply_tools(
+        self, session: Session, connector_id: str, tools: builtins.list[ConnectorTool]
+    ) -> builtins.list[str]:
+        """Upsert *tools* and mark every other current tool removed; returns the removed names."""
+        existing = {
+            row.name: row
+            for row in session.execute(
+                select(SqlConnectorTool).where(
+                    SqlConnectorTool.workspace_id == current_workspace_id(),
+                    SqlConnectorTool.connector_id == connector_id,
+                )
+            ).scalars()
+        }
+        listed = {t.name for t in tools}
+        for tool in tools:
+            new = _tool_row(tool)
+            row = existing.get(tool.name)
+            if row is None:
+                session.add(new)
+                continue
+            row.risk = new.risk
+            row.schema_sha256 = new.schema_sha256
+            row.needs_review = new.needs_review
+            row.removed = new.removed
+        gone = sorted(name for name in existing if name not in listed)
+        for name in gone:
+            existing[name].removed = True
+        return gone
+
     def replace_tools(
         self, connector_id: str, tools: builtins.list[ConnectorTool], *, actor: str
     ) -> None:
@@ -301,29 +402,7 @@ class ConnectorStore:
 
         def work(session: Session) -> None:
             self._row(session, connector_id)
-            existing = {
-                row.name: row
-                for row in session.execute(
-                    select(SqlConnectorTool).where(
-                        SqlConnectorTool.workspace_id == current_workspace_id(),
-                        SqlConnectorTool.connector_id == connector_id,
-                    )
-                ).scalars()
-            }
-            listed = {t.name for t in tools}
-            for tool in tools:
-                new = _tool_row(tool)
-                row = existing.get(tool.name)
-                if row is None:
-                    session.add(new)
-                    continue
-                row.risk = new.risk
-                row.schema_sha256 = new.schema_sha256
-                row.needs_review = new.needs_review
-                row.removed = new.removed
-            gone = sorted(name for name in existing if name not in listed)
-            for name in gone:
-                existing[name].removed = True
+            gone = self._apply_tools(session, connector_id, tools)
             self._event(
                 session,
                 connector_id,
@@ -333,6 +412,97 @@ class ConnectorStore:
             )
 
         self._write("replace_connector_tools", work)
+
+    def apply_refresh(
+        self,
+        connector_id: str,
+        planner: RefreshPlanner,
+        *,
+        at: int,
+        actor: str,
+        seen_refreshed_at: int | None,
+    ) -> dict[str, Any] | None:
+        """Plan and write a re-list under a row lock; skip it if anyone refreshed since *seen*.
+
+        Replicas may list the same connector at once; only the first write lands.
+        """
+
+        def work(session: Session) -> dict[str, Any] | None:
+            row = session.get(
+                SqlConnector, (current_workspace_id(), connector_id), with_for_update=True
+            )
+            if row is None or row.disabled or row.tools_refreshed_at != seen_refreshed_at:
+                return None
+            planned = planner(_to_connector(row), self._tools_in(session, connector_id))
+            if planned is None:
+                return None
+            tools, resets, summary = planned
+            self._apply_tools(session, connector_id, tools)
+            next_id = _next_id(session, SqlConnectorRule.id)
+            session.add_all(_rule_row(r, next_id + i) for i, r in enumerate(resets))
+            row.tools_refreshed_at = at
+            row.last_ok_at = at
+            row.last_error_kind = None
+            self._event(session, connector_id, "connector.tools_refreshed", actor, summary)
+            return summary
+
+        result: dict[str, Any] | None = self._write("apply_connector_refresh", work)
+        return result
+
+    def _tools_in(self, session: Session, connector_id: str) -> builtins.list[ConnectorTool]:
+        stmt = (
+            select(SqlConnectorTool)
+            .where(
+                SqlConnectorTool.workspace_id == current_workspace_id(),
+                SqlConnectorTool.connector_id == connector_id,
+            )
+            .order_by(SqlConnectorTool.name)
+        )
+        return [_to_tool(row) for row in session.execute(stmt).scalars()]
+
+    def workspace_ids(self) -> builtins.list[int]:
+        """Every workspace with an enabled connector; the one read that spans workspaces."""
+        stmt = (
+            select(SqlConnector.workspace_id)
+            .where(SqlConnector.disabled.is_(False))
+            .distinct()
+            .order_by(SqlConnector.workspace_id)
+        )
+        with self._session("list_connector_workspaces") as session:
+            return [int(w) for w in session.execute(stmt).scalars()]
+
+    def record_member_connected(self, connector_id: str, user_id: str) -> None:
+        def work(session: Session) -> None:
+            self._row(session, connector_id)
+            self._event(session, connector_id, MEMBER_CONNECTED, user_id, {})
+
+        self._write("record_connector_member", work)
+
+    def connected_members(self, connector_id: str) -> builtins.list[str]:
+        """Members who stored their own account, most recent first, each once."""
+        stmt = (
+            select(SqlConnectorEvent.actor)
+            .where(
+                SqlConnectorEvent.workspace_id == current_workspace_id(),
+                SqlConnectorEvent.connector_id == connector_id,
+                SqlConnectorEvent.kind == MEMBER_CONNECTED,
+            )
+            .order_by(SqlConnectorEvent.id.desc())
+            .limit(_MEMBER_CANDIDATES * 5)
+        )
+        with self._session("list_connector_members") as session:
+            members = list(dict.fromkeys(session.execute(stmt).scalars()))
+        return members[:_MEMBER_CANDIDATES]
+
+    def set_shared_account(self, connector_id: str, enabled: bool, *, actor: str) -> None:
+        def work(session: Session) -> None:
+            row = self._row(session, connector_id)
+            row.shared_account = enabled
+            self._event(
+                session, connector_id, "connector.shared_account", actor, {"enabled": enabled}
+            )
+
+        self._write("set_connector_shared_account", work)
 
     def set_rule(self, row: RuleRow) -> None:
         if (row.scope == "user") != (row.user_id is not None) or row.scope not in (
@@ -344,6 +514,17 @@ class ConnectorStore:
         def work(session: Session) -> None:
             self._row(session, row.connector_id)
             session.add(_rule_row(row, _next_id(session, SqlConnectorRule.id)))
+            if row.scope == "workspace":
+                # An admin's rule is the review a new or changed tool was waiting for.
+                session.execute(
+                    sql_update(SqlConnectorTool)
+                    .where(
+                        SqlConnectorTool.workspace_id == current_workspace_id(),
+                        SqlConnectorTool.connector_id == row.connector_id,
+                        SqlConnectorTool.name == row.tool,
+                    )
+                    .values(needs_review=False)
+                )
             self._event(
                 session,
                 row.connector_id,
@@ -391,6 +572,17 @@ class ConnectorStore:
             )
 
         self._write("record_connector_health", work)
+
+    def event_writer(
+        self, connector_id: str, kind: str, *, actor: str, detail: dict[str, Any]
+    ) -> Callable[[Session], None]:
+        """An audit event to add inside another store's transaction on this database."""
+
+        def write(session: Session) -> None:
+            self._row(session, connector_id)
+            self._event(session, connector_id, kind, actor, detail)
+
+        return write
 
     def disable(self, connector_id: str, *, actor: str) -> None:
         def work(session: Session) -> None:

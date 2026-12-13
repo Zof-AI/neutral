@@ -21,7 +21,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
@@ -38,6 +38,16 @@ from zof_neutral.native.native_coding_agents import (
 )
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
+from zof_neutral.server.neutral_room_folder import (
+    FOLDER_LABEL,
+    NOT_CONNECTED,
+    created_notice,
+    encode_folder,
+    other_host_sentence,
+    room_slug,
+    stored_folder,
+    worktree_sentence,
+)
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import (
@@ -83,8 +93,14 @@ MAX_CONFLICT_PATHS = 10
 SHARE_SPACE = "neutral-wip"
 _BASE_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 
-# Agents a person can add, with the names the room shows (the #48 logos use them).
+# Names the room shows instead of an agent's own display name (the web logos use them).
 ROOM_AGENT_NAMES = {"claude-native": "Claude Code", "codex-native": "Codex"}
+# A named agent's name is its key and branch segment, so it must stay a safe slug.
+_AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
+# Names the room or its git branches already use.
+_RESERVED_NAMES = frozenset({"zof", "combined", "main", "remote"})
+_RESERVED_NAME_PREFIXES = ("side-", "import-")
+MAX_LABEL_CHARS = 256
 _ZOF_NAMES = ("Zof",)
 # A Zof turn that asks for a test runs Zof's check on the combined change.
 _CHECK_INTENT = re.compile(
@@ -117,6 +133,7 @@ class RoomAgent:
     :param added_by: The person whose host and login run it.
     :param session_id: Its session; the room itself for the default agent, ``None``
         for a member that hasn't been tagged yet.
+    :param label: The name the person gave it, e.g. ``"frontend"``; also its key.
     """
 
     key: str
@@ -126,11 +143,17 @@ class RoomAgent:
     default: bool = False
     added_at: int = 0
     model: str | None = None
+    label: str | None = None
+
+    @property
+    def kind_name(self) -> str:
+        return room_agent_title(self.harness)
 
     @property
     def name(self) -> str:
-        native = native_coding_agent_for_harness(self.harness)
-        base = ROOM_AGENT_NAMES.get(self.harness, native.display_name if native else self.harness)
+        base = self.kind_name
+        if self.label:
+            return f"{base} · {self.label}"
         suffix = self.key.rpartition("-")[2]
         return f"{base} {suffix}" if suffix.isdigit() and "-" in self.key else base
 
@@ -138,6 +161,42 @@ class RoomAgent:
     def agent_name(self) -> str:
         native = native_coding_agent_for_harness(self.harness)
         return native.agent_name if native else self.harness
+
+
+def room_agent_title(harness: str) -> str:
+    """What the room calls an agent kind, e.g. ``"Claude Code"``."""
+    native = native_coding_agent_for_harness(harness)
+    return ROOM_AGENT_NAMES.get(harness, native.display_name if native else harness)
+
+
+def addable_agents(agent_store: Any) -> list[Any]:
+    """Native agent kinds this server has registered and serves; none without a store."""
+    from zof_neutral.server.seeded_agents import seeded_agent_allowed, seeded_agent_allowlist
+
+    if agent_store is None:
+        return []
+    allowlist = seeded_agent_allowlist()
+    return [
+        native
+        for native in NATIVE_CODING_AGENTS
+        if seeded_agent_allowed(native.agent_name, allowlist)
+        and agent_store.get_by_name(native.agent_name) is not None
+    ]
+
+
+def _reserved_name(name: str) -> bool:
+    if name in _RESERVED_NAMES or name.startswith(_RESERVED_NAME_PREFIXES):
+        return True
+    for native in NATIVE_CODING_AGENTS:
+        kinds = {native.key, native.terminal_name, native.display_name.split()[0].lower()}
+        kinds |= {room_agent_title(native.harness).split()[0].lower()}
+        if name in kinds | {f"{kind}-code" for kind in kinds} | {f"{kind}code" for kind in kinds}:
+            return True
+        # Unnamed agents are keyed "<kind>-<n>", so a name can't take one of those.
+        stem, _, number = name.rpartition("-")
+        if stem in kinds and number.isdigit():
+            return True
+    return False
 
 
 def member_label(key: str) -> str:
@@ -153,7 +212,12 @@ def encode_member(agent: RoomAgent) -> str:
     }
     if agent.model:
         data["m"] = agent.model
-    return json.dumps(data, separators=(",", ":"))
+    if agent.label:
+        data["n"] = agent.label
+    encoded = json.dumps(data, separators=(",", ":"))
+    if len(encoded) > MAX_LABEL_CHARS:
+        raise ZofNeutralError("This agent's details are too long.", code=ErrorCode.INVALID_INPUT)
+    return encoded
 
 
 def room_members(labels: dict[str, str]) -> list[RoomAgent]:
@@ -170,6 +234,7 @@ def room_members(labels: dict[str, str]) -> list[RoomAgent]:
             continue
         session = data.get("s")
         added_by = data.get("by")
+        label_name = data.get("n")
         agents.append(
             RoomAgent(
                 key=label[len(AGENT_LABEL_PREFIX) :],
@@ -178,6 +243,9 @@ def room_members(labels: dict[str, str]) -> list[RoomAgent]:
                 session_id=session if isinstance(session, str) and session else None,
                 added_at=data["at"] if type(data.get("at")) is int else 0,
                 model=data["m"] if isinstance(data.get("m"), str) else None,
+                label=label_name
+                if isinstance(label_name, str) and _AGENT_NAME.fullmatch(label_name)
+                else None,
             )
         )
     return sorted(agents, key=lambda agent: (agent.added_at, agent.key))
@@ -318,7 +386,10 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
     for agent in agents:
         target = Turn("agent", agent.key, "")
         names = {agent.name, agent.key}
-        if not agent.key.rpartition("-")[2].isdigit():
+        if agent.label:
+            # A named agent answers only to its own name, never to its kind's tags.
+            names.add(f"{agent.kind_name.split()[0]}-{agent.label}")
+        elif not agent.key.rpartition("-")[2].isdigit():
             native = native_coding_agent_for_harness(agent.harness)
             if native is not None:
                 names |= {native.key, native.terminal_name, native.display_name.split()[0]}
@@ -327,12 +398,24 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
     for native in NATIVE_CODING_AGENTS:
         if native.harness in present:
             continue
-        name = ROOM_AGENT_NAMES.get(native.harness, native.display_name)
+        name = room_agent_title(native.harness)
         target = Turn("absent", name, "")
         names = {name, native.key, native.terminal_name, native.display_name.split()[0]}
         names |= {f"{native.key}-code", f"{native.key}code"}
         aliases += [(alias, target) for alias in names]
     return sorted(aliases, key=lambda pair: -len(pair[0]))
+
+
+def _tags_clash(agents: list[RoomAgent]) -> bool:
+    """Whether one tag would name two different agents in the room."""
+    targets: dict[str, str] = {}
+    for alias, turn in _aliases(agents):
+        if (
+            turn.kind == "agent"
+            and targets.setdefault(alias.casefold(), turn.target) != turn.target
+        ):
+            return True
+    return False
 
 
 def _tag_at(text: str, at: int, aliases: list[tuple[str, Turn]]) -> tuple[Turn, int] | None:
@@ -457,7 +540,7 @@ def _speaker(item: ConversationItem, names: dict[str, str]) -> str:
         return "Zof"
     native = next((n for n in NATIVE_CODING_AGENTS if n.agent_name == data.agent), None)
     if native is not None:
-        return ROOM_AGENT_NAMES.get(native.harness, native.display_name)
+        return room_agent_title(native.harness)
     return "An agent"
 
 
@@ -719,7 +802,9 @@ class RoomService:
             and viewer in {agent.added_by, owner},
         }
 
-    def members(self, conv: Conversation, viewer: str | None) -> dict[str, Any]:
+    def members(
+        self, conv: Conversation, viewer: str | None, *, agent_store: Any = None
+    ) -> dict[str, Any]:
         from zof_neutral.zof.copilot_client import load_settings
 
         owner = self.owner(conv.id)
@@ -731,10 +816,12 @@ class RoomService:
             "agents": [self.describe(conv.id, agent, viewer, owner) for agent in agents],
             "zof": load_settings() is not None or _verification_configured(),
             "addable": [
-                {"harness": harness, "name": name} for harness, name in ROOM_AGENT_NAMES.items()
+                {"harness": native.harness, "name": room_agent_title(native.harness)}
+                for native in addable_agents(agent_store)
             ],
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
+            "folder": stored_folder(conv.labels),
         }
 
     def can_manage(self, conv: Conversation, viewer: str | None) -> bool:
@@ -861,16 +948,108 @@ class RoomService:
         )
 
     async def add(
-        self, conv: Conversation, actor: str, harness: str, model: str | None = None
+        self,
+        conv: Conversation,
+        actor: str,
+        harness: str,
+        model: str | None = None,
+        *,
+        name: str | None = None,
+        agent_store: Any = None,
+        app: Any = None,
     ) -> RoomAgent:
         async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
-            fresh = await asyncio.to_thread(self.store.get_conversation, conv.id)
-            return await asyncio.to_thread(self._add, fresh or conv, actor, harness, model)
+            fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
+            if app is not None:
+                refusal = await asyncio.to_thread(self._other_host, app, fresh, actor)
+                if refusal is not None:
+                    raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
+            agent = await asyncio.to_thread(
+                self._add, fresh, actor, harness, model, name=name, agent_store=agent_store
+            )
+            if app is not None:
+                # Early, so the room's first turn doesn't wait for it; a turn says why if it fails.
+                with contextlib.suppress(ZofNeutralError):
+                    await self.room_folder(app, fresh)
+            return agent
 
-    def _add(self, conv: Conversation, actor: str, harness: str, model: str | None) -> RoomAgent:
-        if harness not in ROOM_AGENT_NAMES:
+    def _other_host(self, app: Any, conv: Conversation, adder: str) -> str | None:
+        """Why *adder*'s agent can't use the room's folder, which is only on the room's host."""
+        hosts = getattr(getattr(app, "state", None), "host_store", None)
+        if hosts is None or conv.host_id is None:
+            return None
+        room_host = hosts.get_host(conv.host_id)
+        if room_host is None:
+            return NOT_CONNECTED
+        if room_host.user_id == adder:
+            return None
+        names = _display_names(self.permissions, [adder, room_host.user_id])
+        return other_host_sentence(
+            names.get(adder, adder), names.get(room_host.user_id, room_host.user_id)
+        )
+
+    async def room_folder(self, app: Any, conv: Conversation) -> str:
+        """The git folder the room's agents branch from, resolved once; hold the member lock."""
+        fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
+        kept = stored_folder(fresh.labels)
+        if kept is not None:
+            return kept
+        answer = await self._folder_answer(app, conv.id)
+        folder = answer.get("folder") if answer is not None else None
+        if isinstance(folder, str):
+            value = encode_folder(folder)
+            await asyncio.to_thread(self.store.set_labels, conv.id, {FOLDER_LABEL: value})
+            if answer is not None and answer.get("created") is True:
+                await self.post_zof(conv.id, created_notice(room_slug(conv.id)))
+            return value
+        if answer is not None and answer.get("refused"):
+            raise ZofNeutralError(str(answer.get("error")), code=ErrorCode.CONFLICT)
+        # An older runner: its worktree create still refuses a folder that isn't git.
+        older = answer is not None and answer.get("missing_step") is True
+        if fresh.workspace and (older or self._git_backed(fresh)):
+            return fresh.workspace
+        raise ZofNeutralError(NOT_CONNECTED, code=ErrorCode.CONFLICT)
+
+    @staticmethod
+    def _git_backed(conv: Conversation) -> bool:
+        """Whether the room's workspace is known to be git without asking its runner."""
+        return conv.git_branch is not None or any(
+            agent.session_id is not None for agent in room_members(conv.labels)
+        )
+
+    async def _folder_answer(self, app: Any, room: str) -> dict[str, Any] | None:
+        """The room runner's folder answer, waking that runner first if it stopped."""
+        payload = {"slug": room_slug(room)}
+        answer = await self._runner_call(room, "room_folder", payload)
+        if answer is not None or app is None:
+            return answer
+        if await self._wake(app, room) is not True:
+            return None
+        deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
+        while (answer := await self._runner_call(room, "room_folder", payload)) is None:
+            if time.monotonic() > deadline:
+                return None
+            await asyncio.sleep(1)
+        return answer
+
+    def _add(
+        self,
+        conv: Conversation,
+        actor: str,
+        harness: str,
+        model: str | None,
+        *,
+        name: str | None = None,
+        agent_store: Any = None,
+    ) -> RoomAgent:
+        if harness not in {native.harness for native in addable_agents(agent_store)}:
             raise ZofNeutralError(
                 "This agent can't join a room yet.", code=ErrorCode.INVALID_INPUT
+            )
+        if name is not None and not _AGENT_NAME.fullmatch(name):
+            raise ZofNeutralError(
+                "Use up to 24 lowercase letters, numbers or dashes for the name.",
+                code=ErrorCode.INVALID_INPUT,
             )
         if default_agent(conv, None) is None:
             raise ZofNeutralError(
@@ -879,14 +1058,26 @@ class RoomService:
             )
         owner = self.owner(conv.id)
         default = default_agent(conv, owner)
-        taken = {agent.key for agent in room_members(conv.labels)} | (
-            {default.key} if default else set()
-        )
+        members = room_members(conv.labels)
+        taken = {agent.key for agent in members} | ({default.key} if default else set())
         if model is None and default is not None and default.harness == harness:
             model = conv.model_override
         agent = RoomAgent(
-            next_key(harness, taken), harness, actor, None, added_at=int(time.time()), model=model
+            name or next_key(harness, taken),
+            harness,
+            actor,
+            None,
+            added_at=int(time.time()),
+            model=model,
+            label=name,
         )
+        room = [*([default] if default else []), *members, agent]
+        if name is not None and (name in taken or _reserved_name(name) or _tags_clash(room)):
+            raise ZofNeutralError(
+                f"Pick another name: {name} is taken.", code=ErrorCode.INVALID_INPUT
+            )
+        # Its session id comes later; refuse now if the label won't fit with one.
+        encode_member(replace(agent, session_id="0" * 36))
         self.store.set_labels(conv.id, {member_label(agent.key): encode_member(agent)})
         publish_members_changed(conv.id)
         return agent
@@ -1085,9 +1276,13 @@ class RoomService:
         hosts = getattr(app.state, "host_store", None)
         host_id = None
         if hosts is not None:
+            refusal = self._other_host(app, conv, adder)
+            if refusal is not None:
+                raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
             room_host = hosts.get_host(conv.host_id) if conv.host_id else None
-            if room_host is not None and room_host.user_id == adder and host_is_live(room_host):
-                host_id = room_host.host_id
+            if room_host is not None:
+                # The room's folder is only on its own host.
+                host_id = room_host.host_id if host_is_live(room_host) else None
             else:
                 live = [host for host in hosts.list_hosts(adder) if host_is_live(host)]
                 host_id = live[0].host_id if live else None
@@ -1100,25 +1295,30 @@ class RoomService:
         create = getattr(app.state, "session_create", None)
         if create is None:
             raise ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)
+        folder = await self.room_folder(app, conv)
         body = SessionCreateRequest(
             agent_id=registered.id,
             title=f"{agent.name} in {conv.title or 'a room'}",
             host_id=host_id,
-            workspace=conv.workspace,
+            workspace=folder,
             git=self.member_git(conv, agent.key),
             model_override=agent.model,
             labels=dict(native.presentation_labels),
         )
-        session = await create(request, adder, body)
+        try:
+            session = await create(request, adder, body)
+        except ZofNeutralError as exc:
+            sentence = worktree_sentence(exc.message, agent.name)
+            if sentence is None:
+                raise
+            raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
         await asyncio.to_thread(
             self.store.set_labels,
             session.id,
             {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key},
         )
-        created = RoomAgent(
-            agent.key, agent.harness, adder, session.id, added_at=agent.added_at, model=agent.model
-        )
+        created = replace(agent, added_by=adder, session_id=session.id)
         await asyncio.to_thread(
             self.store.set_labels, conv.id, {member_label(agent.key): encode_member(created)}
         )
@@ -1532,10 +1732,12 @@ class RoomService:
             return None
         if response.status_code != 200:
             detail = data.get("detail") if data.get("error") == "room_git" else None
+            if isinstance(detail, str):
+                return {"error": detail, "refused": True}
+            # An older runner doesn't know the step.
             return {
-                "error": detail
-                if isinstance(detail, str)
-                else "The agent's computer couldn't do this."
+                "error": "The agent's computer couldn't do this.",
+                "missing_step": response.status_code == 404,
             }
         return data
 

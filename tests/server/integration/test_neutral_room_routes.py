@@ -61,10 +61,17 @@ async def test_people_add_tag_and_remove_agents_in_a_room(accounts_app, db_uri, 
             body = members.json()
             assert {person["id"] for person in body["people"]} >= {"admin", leila, theo, reader}
             assert body["people"][0]["role"] == "owner"
+            # No agent has needed a copy yet, so no folder is resolved.
+            assert body["folder"] is None
             assert [(a["name"], a["default"], a["removable"]) for a in body["agents"]] == [
                 ("Codex", True, False)
             ]
-            assert {a["harness"] for a in body["addable"]} == {"claude-native", "codex-native"}
+            # Every native agent kind the server has registered can join.
+            assert {a["harness"] for a in body["addable"]} >= {
+                "claude-native",
+                "codex-native",
+                "cursor-native",
+            }
 
             # Reading the room isn't enough to add an agent.
             denied = await client.post(
@@ -84,7 +91,7 @@ async def test_people_add_tag_and_remove_agents_in_a_room(accounts_app, db_uri, 
             )
             assert agent["removable"] is True
             unknown = await client.post(
-                f"{base}/agents", headers=cookies[theo], json={"harness": "cursor-native"}
+                f"{base}/agents", headers=cookies[theo], json={"harness": "not-a-harness"}
             )
             assert unknown.status_code == 400
 
@@ -294,3 +301,61 @@ async def test_only_owners_and_managers_turn_on_sharing_through_the_remote(
         work = await client.get(f"{base}/agents/work", headers=cookies[reader])
         assert work.status_code == 200, work.text
         assert work.json() == {"paths": {}, "conflicts": None}
+
+
+async def test_add_agent_with_name(accounts_app, db_uri, monkeypatch):
+    from dataclasses import replace
+
+    app = accounts_app.app
+    transport = httpx.ASGITransport(app=app)
+    leila = "leila@example.test"
+
+    async def created(self, request, conv, agent):
+        return replace(agent, session_id=f"session-{agent.key}")
+
+    runs, native_inputs = [], []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(202, json={"queued": True})
+
+    async def run(self, app, room, turns, actor, source, default, members, files=None):
+        runs.append([(turn.kind, turn.target) for turn in turns])
+
+    monkeypatch.setattr(RoomService, "_create_member", created)
+    monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        sid, cookies, _ = await _shared_advisory_room(client, db_uri, "codex-native", [leila])
+        base = f"/v1/sessions/{sid}"
+        async with install_recording_runner(monkeypatch, on_native).client:
+            added = await client.post(
+                f"{base}/agents",
+                headers=cookies[leila],
+                json={"harness": "claude-native", "name": "frontend"},
+            )
+            assert added.status_code == 201, added.text
+            assert (added.json()["key"], added.json()["name"]) == (
+                "frontend",
+                "Claude Code · frontend",
+            )
+            taken = await client.post(
+                f"{base}/agents",
+                headers=cookies[leila],
+                json={"harness": "cursor-native", "name": "frontend"},
+            )
+            assert taken.status_code == 400
+            assert "Pick another name: frontend is taken." in taken.text
+            members = (await client.get(f"{base}/members", headers=cookies[leila])).json()
+            assert [a["key"] for a in members["agents"]] == ["codex", "frontend"]
+
+            sent = await client.post(
+                f"{base}/events",
+                headers=cookies[leila],
+                json=message("@frontend, fix the receipt. @Claude-frontend, add a test."),
+            )
+            assert sent.status_code == 202, sent.text
+    assert runs == [[("agent", "frontend"), ("agent", "frontend")]]
+    assert native_inputs == []

@@ -1528,3 +1528,465 @@ def test_the_local_check_is_kept_once_per_change(store, monkeypatch):
     ]
     assert [event["pairs"] for event in kept] == [LOCAL_PAIR]
     assert isinstance(kept[0]["checked_at"], str) and kept[0]["checked_at"]
+
+
+def _registered(*harnesses):
+    """An agent store that knows only the native agents of *harnesses*."""
+    from zof_neutral.native.native_coding_agents import native_coding_agent_for_harness
+
+    names = {native_coding_agent_for_harness(harness).agent_name for harness in harnesses}
+    return SimpleNamespace(
+        get_by_name=lambda name: SimpleNamespace(id=f"ag_{name}") if name in names else None
+    )
+
+
+def _codex_room(store):
+    from zof_neutral.harness_plugins import CODEX_NATIVE_CODING_AGENT
+
+    room = store.create_conversation(title="Payment retries").id
+    store.set_labels(room, dict(CODEX_NATIVE_CODING_AGENT.presentation_labels))
+    return store.get_conversation(room)
+
+
+def _add_named(service, store, room, harness, name=None):
+    conv = store.get_conversation(room.id)
+    agent_store = _registered("claude-native", "codex-native", "cursor-native")
+    return service._add(conv, "theo", harness, None, name=name, agent_store=agent_store)
+
+
+def test_addable_lists_every_registered_native_agent(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent_store = _registered("cursor-native", "claude-native", "codex-native")
+    assert service.members(room, "leila", agent_store=agent_store)["addable"] == [
+        {"harness": "claude-native", "name": "Claude Code"},
+        {"harness": "codex-native", "name": "Codex"},
+        {"harness": "cursor-native", "name": "Cursor"},
+    ]
+    # Without the agent list, nothing can be offered.
+    assert service.members(room, "leila", agent_store=None)["addable"] == []
+
+
+def test_add_any_registered_native_harness(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent = _add_named(service, store, room, "cursor-native")
+    assert (agent.key, agent.name) == ("cursor", "Cursor")
+    assert [member.key for member in room_members(store.get_conversation(room.id).labels)] == [
+        "cursor"
+    ]
+
+
+@pytest.mark.parametrize("harness", ["kiro-native", "not-a-harness"])
+def test_add_unregistered_harness_refused(store, harness):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    with pytest.raises(ZofNeutralError) as refused:
+        _add_named(service, store, room, harness)
+    assert refused.value.code == ErrorCode.INVALID_INPUT
+    with pytest.raises(ZofNeutralError):
+        service._add(room, "theo", "claude-native", None, agent_store=None)
+
+
+def test_named_agent_key_is_its_name(store):
+    import json
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent = _add_named(service, store, room, "claude-native", name="frontend")
+    assert (agent.key, agent.label) == ("frontend", "frontend")
+    labels = store.get_conversation(room.id).labels
+    assert json.loads(labels[member_label("frontend")])["n"] == "frontend"
+    assert room_members(labels) == [agent]
+    assert service.member_git(room, agent.key).branch_name == f"neutral/{room.id}/frontend"
+
+
+def test_named_agent_display_name():
+    named = RoomAgent("frontend", "claude-native", "theo", None, label="frontend")
+    assert named.name == "Claude Code · frontend"
+    assert RoomAgent("cursor", "cursor-native", "theo", None).name == "Cursor"
+
+
+def test_tag_by_name_and_kind_dash_name_routes():
+    claude = RoomAgent("claude", "claude-native", "leila", "room", default=True)
+    named = RoomAgent("frontend", "claude-native", "theo", "s2", label="frontend")
+    assert plan_turns("@frontend, fix it. @Claude-frontend, again.", claude, [named]) == [
+        Turn("agent", "frontend", "@frontend, fix it."),
+        Turn("agent", "frontend", "@Claude-frontend, again."),
+    ]
+    # The default agent keeps the kind's own tags; the named agent never takes them.
+    assert plan_turns("@Claude, go. @frontend, review.", claude, [named]) == [
+        Turn("agent", "claude", "@Claude, go."),
+        Turn("agent", "frontend", "@frontend, review."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "sentence"),
+    [
+        ("frontend", "Pick another name: frontend is taken."),
+        ("codex", "Pick another name: codex is taken."),
+        ("zof", "Pick another name: zof is taken."),
+        ("combined", "Pick another name: combined is taken."),
+        ("main", "Pick another name: main is taken."),
+        ("remote", "Pick another name: remote is taken."),
+        ("side-notes", "Pick another name: side-notes is taken."),
+        ("import-1", "Pick another name: import-1 is taken."),
+        ("cursor", "Pick another name: cursor is taken."),
+        ("claude-code", "Pick another name: claude-code is taken."),
+        ("claude-2", "Pick another name: claude-2 is taken."),
+        # Would share the "@Claude-frontend" tag of the agent named frontend.
+        ("claude-frontend", "Pick another name: claude-frontend is taken."),
+        ("Front End", None),
+        ("-front", None),
+        ("a" * 25, None),
+    ],
+)
+def test_name_taken_or_reserved_refused(store, name, sentence):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    _add_named(service, store, room, "claude-native", name="frontend")
+    with pytest.raises(ZofNeutralError) as refused:
+        _add_named(service, store, room, "cursor-native", name=name)
+    assert refused.value.code == ErrorCode.INVALID_INPUT
+    if sentence is not None:
+        assert str(refused.value) == sentence
+
+
+def test_unnamed_second_agent_keeps_numbered_key(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    first = _add_named(service, store, room, "claude-native")
+    _add_named(service, store, room, "claude-native", name="frontend")
+    second = _add_named(service, store, room, "claude-native")
+    assert [(a.key, a.name) for a in (first, second)] == [
+        ("claude", "Claude Code"),
+        ("claude-2", "Claude Code 2"),
+    ]
+
+
+def test_member_label_with_name_under_256_chars():
+    from zof_neutral.errors import ZofNeutralError
+
+    named = RoomAgent(
+        "n" * 24,
+        "antigravity-native",
+        "someone.with.a.long.name@example.test",
+        "s" * 36,
+        added_at=2**40,
+        model="m" * 40,
+        label="n" * 24,
+    )
+    encoded = encode_member(named)
+    assert len(encoded) <= 256
+    assert room_members({member_label(named.key): encoded}) == [named]
+    with pytest.raises(ZofNeutralError):
+        encode_member(RoomAgent("k", "claude-native", "x" * 300, None))
+
+
+# ---------------------------------------------------------------------------
+# The room's git folder
+# ---------------------------------------------------------------------------
+
+
+ROOM_HOST = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+OTHER_HOST = "1a2b3c4d5e6f708192a3b4c5d6e7f809"
+
+
+class _FolderRoom(RoomService):
+    """A room whose runner answers the folder step with *answers*, in order."""
+
+    def __init__(self, store, answers):
+        super().__init__(store, None)
+        self.answers = list(answers)
+        self.calls: list[tuple[str, str, dict]] = []
+
+    async def _runner_call(self, session, step, payload):
+        self.calls.append((session, step, payload))
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+    async def post_zof(self, room, text):  # type: ignore[override]
+        self.posted = [*getattr(self, "posted", []), text]
+        return SimpleNamespace(id="x")
+
+
+def _host(host_id, user_id, *, live=True):
+    import time
+
+    return SimpleNamespace(
+        host_id=host_id,
+        user_id=user_id,
+        status="online" if live else "offline",
+        updated_at=int(time.time()),
+    )
+
+
+def _folder_app(store, hosts=(), created=None, *, create_error=None):
+    """An app with *hosts* and a session create that records each body."""
+    from zof_neutral.errors import ZofNeutralError
+
+    made = [] if created is None else created
+
+    async def create(request, adder, body):
+        made.append(body)
+        if create_error is not None:
+            raise ZofNeutralError(create_error, code="invalid_input")
+        return store.create_conversation(title="Member")
+
+    by_id = {host.host_id: host for host in hosts}
+    host_store = SimpleNamespace(
+        get_host=by_id.get,
+        list_hosts=lambda user: [host for host in hosts if host.user_id == user],
+    )
+    return SimpleNamespace(
+        state=SimpleNamespace(
+            agent_store=_registered("claude-native", "codex-native"),
+            host_store=host_store,
+            session_create=create,
+            host_registry=None,
+            tunnel_registry=None,
+        )
+    )
+
+
+def _folder_room(store, *, workspace="/work/shop", git_branch=None, host_id=ROOM_HOST):
+    from zof_neutral.harness_plugins import CODEX_NATIVE_CODING_AGENT
+
+    room = store.create_conversation(
+        title="Payment retries", host_id=host_id, workspace=workspace, git_branch=git_branch
+    ).id
+    store.set_labels(room, dict(CODEX_NATIVE_CODING_AGENT.presentation_labels))
+    return store.get_conversation(room)
+
+
+async def _start_member(service, store, conv, app, adder="leila"):
+    agent = RoomAgent("claude", "claude-native", adder, None, added_at=1)
+    store.set_labels(conv.id, {member_label("claude"): encode_member(agent)})
+    return await service._create_member(SimpleNamespace(app=app), conv, agent)
+
+
+_FOLDER = {"folder": "/work/shop", "toplevel": "/work/shop", "created": False}
+
+
+def test_first_add_resolves_room_folder_once(store):
+    from zof_neutral.server.neutral_room_folder import FOLDER_LABEL
+
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    agents = app.state.agent_store
+
+    async def scenario():
+        await service.add(conv, "leila", "claude-native", agent_store=agents, app=app)
+        await service.add(conv, "leila", "codex-native", agent_store=agents, app=app)
+
+    asyncio.run(scenario())
+    slug = conv.id.replace("-", "")[:12]
+    assert service.calls == [(conv.id, "room_folder", {"slug": slug})]
+    assert store.get_conversation(conv.id).labels[FOLDER_LABEL] == "/work/shop"
+    members = service.members(store.get_conversation(conv.id), "leila")
+    assert members["folder"] == "/work/shop"
+
+
+def test_created_folder_posts_notice_once(store):
+    conv = _folder_room(store, workspace="/work/notes")
+    slug = conv.id.replace("-", "")[:12]
+    made = {"folder": f"/work/notes/rooms/{slug}", "toplevel": "x", "created": True}
+    service = _FolderRoom(store, [made])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    agents = app.state.agent_store
+
+    async def scenario():
+        await service.add(conv, "leila", "claude-native", agent_store=agents, app=app)
+        await service.add(conv, "leila", "codex-native", agent_store=agents, app=app)
+
+    asyncio.run(scenario())
+    assert service.posted == [
+        f"This room works in a new git folder, rooms/{slug}. Agents get their own copies of it."
+    ]
+
+
+def test_member_created_in_room_folder(store):
+    conv = _folder_room(store, workspace="/work/notes")
+    folder = "/work/notes/rooms/abc"
+    service = _FolderRoom(store, [{"folder": folder, "toplevel": folder, "created": True}])
+    made: list = []
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+    created = asyncio.run(_start_member(service, store, conv, app))
+    assert created.session_id is not None
+    assert [(body.workspace, body.host_id) for body in made] == [(folder, ROOM_HOST)]
+
+
+def test_no_folder_refuses_with_sentence(store):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_room_folder import NOT_CONNECTED
+
+    conv = _folder_room(store, workspace="/work/notes")
+    service = _FolderRoom(store, [None])
+    made: list = []
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == NOT_CONNECTED
+    assert made == []
+
+
+def test_a_folder_the_runner_refuses_is_said(store):
+    from zof_neutral.errors import ZofNeutralError
+
+    conv = _folder_room(store, workspace="/work/notes")
+    taken = "A folder named rooms/abc already exists and isn't a room folder."
+    service = _FolderRoom(store, [{"error": taken, "refused": True}])
+    made: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(
+            _start_member(
+                service, store, conv, _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+            )
+        )
+    assert refused.value.message == taken
+    assert made == []
+
+
+def test_add_from_other_host_refused(store):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_room_folder import FOLDER_LABEL
+
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila"), _host(OTHER_HOST, "theo")])
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(
+            service.add(conv, "theo", "claude-native", agent_store=app.state.agent_store, app=app)
+        )
+    assert refused.value.message == (
+        "theo's agent would run on another computer, "
+        "and this room's folder is only on leila's computer."
+    )
+    labels = store.get_conversation(conv.id).labels
+    assert room_members(labels) == [] and FOLDER_LABEL not in labels
+    # One added before this rule is refused when it would start.
+    with pytest.raises(ZofNeutralError) as later:
+        asyncio.run(_start_member(service, store, conv, app, adder="theo"))
+    assert "only on leila's computer" in later.value.message
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (
+            "worktree creation failed: not a git repository: /work/notes",
+            "Claude Code couldn't get its own copy: the room's folder isn't a git folder "
+            "on this computer.",
+        ),
+        (
+            "worktree creation failed: could not resolve worktree revision (exit 128): "
+            "fatal: Needed a single revision",
+            "Claude Code couldn't get its own copy: the room's folder has no git commit yet. "
+            "Commit once in it, then try again.",
+        ),
+        (
+            "worktree creation failed: git worktree add failed (exit 128): "
+            "fatal: invalid reference: HEAD",
+            "Claude Code couldn't get its own copy: the room's folder has no git commit yet. "
+            "Commit once in it, then try again.",
+        ),
+    ],
+)
+def test_worktree_not_git_error_is_readable(store, error, expected):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == expected
+    assert refused.value.code == ErrorCode.CONFLICT
+
+
+def test_other_worktree_errors_pass_through(store):
+    from zof_neutral.errors import ZofNeutralError
+
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    error = "worktree creation failed: a branch named 'x' already exists"
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == error
+
+
+@pytest.mark.parametrize(
+    ("answer", "git_branch"),
+    [
+        # An older runner doesn't know the step; its worktree create still checks git.
+        ({"error": "The agent's computer couldn't do this.", "missing_step": True}, None),
+        # No runner answers, but the room already works in a git worktree.
+        (None, "feature/retries"),
+    ],
+)
+def test_older_runner_keeps_git_backed_room_workspace(store, answer, git_branch):
+    from zof_neutral.server.neutral_room_folder import FOLDER_LABEL
+
+    conv = _folder_room(store, workspace="/work/shop", git_branch=git_branch)
+    service = _FolderRoom(store, [answer])
+    made: list = []
+    asyncio.run(
+        _start_member(service, store, conv, _folder_app(store, [_host(ROOM_HOST, "leila")], made))
+    )
+    assert [body.workspace for body in made] == ["/work/shop"]
+    # Not kept: an updated runner resolves the folder next time.
+    assert FOLDER_LABEL not in store.get_conversation(conv.id).labels
+
+
+def test_sleeping_room_runner_woken_for_folder(store, monkeypatch):
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [None])
+    woken: list[str] = []
+
+    async def wake(app, session):
+        woken.append(session)
+        service.answers = [_FOLDER]
+        return True
+
+    monkeypatch.setattr(service, "_wake", wake)
+    made: list = []
+    asyncio.run(
+        _start_member(service, store, conv, _folder_app(store, [_host(ROOM_HOST, "leila")], made))
+    )
+    assert woken == [conv.id]
+    assert [body.workspace for body in made] == ["/work/shop"]
+
+
+def test_an_older_runner_without_the_step_is_marked_missing(store, monkeypatch):
+    import httpx
+
+    service = RoomService(store, None)
+
+    class _Client:
+        async def post(self, url, json, timeout):
+            return httpx.Response(404, json={"detail": "Not Found"})
+
+    async def runner(session):
+        return _Client()
+
+    monkeypatch.setattr(service, "_runner", runner)
+    answer = asyncio.run(service._runner_call("room", "room_folder", {"slug": "abc"}))
+    assert answer is not None and answer.get("missing_step") is True
+
+
+def test_folder_label_refuses_long_or_relative_paths():
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, encode_folder, stored_folder
+
+    assert encode_folder("/work/shop") == "/work/shop"
+    assert encode_folder("C:\\work\\shop") == "C:\\work\\shop"
+    for bad in ("", "work/shop", "/" + "a" * 300):
+        with pytest.raises(ZofNeutralError):
+            encode_folder(bad)
+        assert stored_folder({FOLDER_LABEL: bad}) is None
