@@ -4999,6 +4999,61 @@ async def test_session_compact_tool_waits_for_native_turn_and_cleans_up(
 
 
 @pytest.mark.asyncio
+async def test_codex_relay_call_names_the_turn_its_hooks_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A Codex relay call carries the turn Codex's hooks wrote to the session's bridge dir."""
+    from tests._helpers.polling import poll_until_async
+    from zof_neutral.native.turn_identity import record_thread_turn_id
+    from zof_neutral.runner import app as runner_app
+
+    monkeypatch.setattr(codex_native_bridge, "_BRIDGE_ROOT", tmp_path / "codex-bridge")
+    monkeypatch.setattr(claude_native_bridge, "post_tools_changed", lambda *_a, **_k: None)
+    executors: list[Any] = []
+    start_relay = claude_native_bridge.start_tool_relay
+
+    def capture_relay(**kwargs: Any) -> Any:
+        executors.append(kwargs["tool_executor"])
+        return start_relay(**kwargs)
+
+    class TurnProbe:
+        """Stand in for the server call and report the turn the relay named."""
+
+        def __init__(self, *_args: Any, turn_id: str | None = None, **_kw: Any):
+            self.turn_id = turn_id
+
+        async def call_tool(self, *_args: Any) -> str:
+            return json.dumps({"turn_id": self.turn_id})
+
+    monkeypatch.setattr(claude_native_bridge, "start_tool_relay", capture_relay)
+    monkeypatch.setattr(runner_app, "ProxyMcpManager", TurnProbe)
+    monkeypatch.setattr(runner_app, "_launch_native_terminal", AsyncMock(return_value=True))
+    app, _ = await _build_app_for_spec(_harness_spec("codex-native"))
+    session_id = uuid.uuid4().hex
+
+    async with _runner_client(app) as client:
+        created = await client.post(
+            "/v1/sessions", json={"session_id": session_id, "agent_id": uuid.uuid4().hex}
+        )
+        assert created.status_code == 201, created.text
+        # A turn's setup starts the Codex relay on the session's own Codex bridge dir.
+        await client.post(
+            f"/v1/sessions/{session_id}/events",
+            json={"type": "message", "content": [{"type": "input_text", "text": "hi"}]},
+        )
+        await poll_until_async(lambda: bool(executors))
+        executor = executors[0]
+        bridge_dir = codex_native_bridge.bridge_dir_for_bridge_id(session_id)
+
+        assert await executor("list_comments", {}) == {"turn_id": None}
+        record_thread_turn_id(bridge_dir, "thread-main", "turn-7")
+        assert await executor("list_comments", {}) == {"turn_id": "turn-7"}
+        # A sub-agent thread running beside it makes the relay caller ambiguous.
+        record_thread_turn_id(bridge_dir, "thread-child", "turn-c1")
+        assert await executor("list_comments", {}) == {"turn_id": None}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("running_first", [True, False])
 async def test_terminal_typed_turn_after_stop_can_request_compaction(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, running_first: bool

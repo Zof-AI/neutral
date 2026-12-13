@@ -134,14 +134,14 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     hook_event = payload.get("hook_event_name", "")
     from zof_neutral.native.turn_identity import (
         TURN_ID_CONTEXT_KEY,
+        record_thread_turn_id,
         valid_turn_id,
-        write_native_turn_id,
     )
 
-    # Codex names the turn on every hook. Recording it before the relay call that
-    # follows this PreToolUse stamps that call with the same turn.
+    # Codex names the thread and turn on every hook; recorded before the relay call that
+    # follows this PreToolUse, so that call can name the turn while one thread is live.
     turn_id = valid_turn_id(payload.get("turn_id"))
-    write_native_turn_id(bridge_dir, turn_id)
+    record_thread_turn_id(bridge_dir, payload.get("session_id"), turn_id)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:
         # Unrecognized hook event or an mcp__zof-neutral__* tool (relay-enforced).

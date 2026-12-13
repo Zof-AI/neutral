@@ -9460,10 +9460,14 @@ def _tool_relay_handler_factory(
             from zof_neutral.native.turn_identity import (
                 TURN_ID_CONTEXT_KEY,
                 ensure_native_turn_id,
+                note_native_hook_event,
             )
 
-            # Started before any relay call of the turn reads it; the Stop hook rotates it.
-            turn_id = ensure_native_turn_id(bridge_dir) if bridge_dir is not None else None
+            # Started before any relay call of the turn reads it; a prompt after Stop moves it.
+            turn_id: str | None = None
+            if bridge_dir is not None:
+                note_native_hook_event(bridge_dir, hook_event)
+                turn_id = ensure_native_turn_id(bridge_dir)
             eval_request = hook_payload_to_evaluation_request(hook_event, payload)
             if eval_request is None:
                 self._respond_hook_output(None)
