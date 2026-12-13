@@ -442,12 +442,17 @@ await mod.default.setup({
 })
 const invocation = { env: { PATH: "/bin", ZOF_NEUTRAL_OC_PROVIDER_KEY: "k" } }
 await shellHook(invocation)
+// OpenCode leaves env unset for workspace shells, which then inherit process.env.
+const bare = {}
+await shellHook(bare)
 console.log(JSON.stringify({
   transforms,
   threw,
   servers: Object.fromEntries(servers),
   serveHoldsKey: Boolean(process.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
   shellEnv: invocation.env,
+  bareShellHoldsKey: Boolean(bare.env && bare.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  bareShellHasEnv: Boolean(bare.env),
 }))
 """
 
@@ -569,6 +574,9 @@ def test_env_guard_mcp_transform_drops_a_server_it_cannot_mask(
     )
     assert out["threw"] is False
     assert out["servers"] == {}
+    # A shell with no env of its own gets the serve env minus the secrets, not the key.
+    assert out["bareShellHasEnv"] is True
+    assert out["bareShellHoldsKey"] is False
     assert out["serveHoldsKey"] is True
     assert out["shellEnv"] == {"PATH": "/bin"}
 

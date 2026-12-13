@@ -386,7 +386,13 @@ def test_filtered_server_env_ignores_repo_config_when_it_holds_a_provider_key(
 
 @pytest.mark.parametrize(
     ("name", "secret_env_names"),
-    [("GROQ_API_KEY", ()), ("DATABRICKS_TOKEN", ()), ("GW_TOKEN", ("GW_TOKEN",))],
+    [
+        ("GROQ_API_KEY", ()),
+        ("DATABRICKS_TOKEN", ()),
+        ("GW_TOKEN", ("GW_TOKEN",)),
+        # OpenCode's own Zen key, which arrives through the OPENCODE_ passthrough prefix.
+        ("OPENCODE_API_KEY", ()),
+    ],
 )
 def test_filtered_server_env_ignores_repo_config_for_any_provider_secret(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, secret_env_names: tuple[str, ...]
@@ -404,6 +410,7 @@ def test_filtered_server_env_ignores_repo_config_for_any_provider_secret(
     )
 
     assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
+    assert name in env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(",")
 
 
 def test_filtered_server_env_keeps_repo_config_without_a_provider_key(

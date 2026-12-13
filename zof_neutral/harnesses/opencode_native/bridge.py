@@ -356,7 +356,9 @@ export default {
   setup: async (ctx) => {
     await ctx.shell.hook("create.before", async (invocation) => {
       try {
-        if (!invocation || !invocation.env) return
+        if (!invocation) return
+        // Without an env of its own the shell would inherit process.env, key included.
+        if (!invocation.env) invocation.env = { ...process.env }
         for (const name of DENY) delete invocation.env[name]
       } catch {
         scrubServeEnv()

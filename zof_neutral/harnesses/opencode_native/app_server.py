@@ -135,6 +135,8 @@ _SHELL_SECRET_NAMES = frozenset(
         OPENCODE_PASSWORD_ENV_VAR,
         OPENCODE_SERVER_PASSWORD_ENV_VAR,
         "ZOF_NEUTRAL_POLICY_HEADERS",
+        # OpenCode's own Zen key; it arrives through the OPENCODE_ passthrough prefix.
+        "OPENCODE_API_KEY",
         *_PROVIDER_KEY_VARS,
     }
 )
