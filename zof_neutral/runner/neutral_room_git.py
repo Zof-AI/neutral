@@ -37,16 +37,53 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "Zof Neutral",
     "GIT_COMMITTER_EMAIL": "neutral@zof.invalid",
 }
-# No hooks, pager, external diff or editor may run for these commands.
+# No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
     "-c",
     "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
     "-c",
     "core.pager=cat",
     "-c",
     "diff.external=",
     "-c",
     "core.editor=true",
+    # Nor gpg, nor a remote URL that is itself a command.
+    "-c",
+    "protocol.ext.allow=never",
+    "-c",
+    "commit.gpgSign=false",
+    "-c",
+    "tag.gpgSign=false",
+    "-c",
+    "push.gpgSign=false",
+    "-c",
+    "merge.verifySignatures=false",
+)
+# Repo settings an agent can write that name a program; a step refuses rather than run one.
+_REPO_PROGRAM_KEY = re.compile(
+    r"(filter\..+\.(clean|smudge|process)"
+    r"|diff\..+\.(textconv|command)"
+    r"|merge\..+\.driver"
+    r"|core\.(sshcommand|askpass|gitproxy|alternaterefscommand)"
+    r"|credential\.(.+\.)?helper"
+    r"|remote\..+\.(uploadpack|receivepack)"
+    r"|uploadpack\.packobjectshook)"
+)
+# Drivers in the user's own config are switched off per call, since agents may write it too.
+_DRIVER_KEY = re.compile(
+    r"(filter|diff|merge)\.(.+)\.(clean|smudge|process|textconv|command|driver)"
+)
+_DRIVER_OFF = {
+    "filter": ("clean", "smudge", "process"),
+    "diff": ("textconv", "command"),
+    "merge": ("driver",),
+}
+_REPO_SCOPES = {"local", "worktree"}
+_RUNS_PROGRAMS = (
+    "The room folder's Git settings run programs; Zof won't run them. "
+    "Remove the filter, driver or command settings first."
 )
 
 
@@ -61,6 +98,49 @@ class _Result:
     stderr: str
 
 
+def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -> list[str]:
+    """Refuse repo settings that run programs; switch off drivers from any other config.
+
+    Read fresh before every call, so names that only exist at run time are still covered.
+    """
+    try:
+        listed = subprocess.run(
+            ["git", "config", "--list", "-z", "--show-scope"],
+            cwd=cwd,
+            env=environment,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RoomGitError("Git could not run on the agent's host.") from exc
+    if listed.returncode != 0:
+        raise RoomGitError("Git couldn't read the room folder's settings.")
+    fields = listed.stdout.decode("utf-8", "replace").split("\x00")
+    drivers: dict[tuple[str, str], None] = {}
+    for scope, entry in zip(fields[0::2], fields[1::2], strict=False):
+        key = entry.partition("\n")[0]
+        lowered = key.lower()
+        if scope in _REPO_SCOPES and _REPO_PROGRAM_KEY.fullmatch(lowered):
+            raise RoomGitError(_RUNS_PROGRAMS)
+        driver = _DRIVER_KEY.fullmatch(key)
+        if driver is None:
+            continue
+        section, name = driver.group(1).lower(), driver.group(2)
+        # "-c" splits at the first "=", so such a name can't be switched off.
+        if "=" in name or "\n" in name:
+            raise RoomGitError(_RUNS_PROGRAMS)
+        drivers[(section, name)] = None
+    overrides: list[str] = []
+    for section, name in drivers:
+        for setting in _DRIVER_OFF[section]:
+            overrides += ["-c", f"{section}.{name}.{setting}="]
+        if section == "filter":
+            overrides += ["-c", f"filter.{name}.required=false"]
+    return overrides
+
+
 def _run_git(
     args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
 ) -> subprocess.CompletedProcess[bytes]:
@@ -73,9 +153,10 @@ def _run_git(
         "LC_ALL": "C",
     }
     environment.update(env or {})
+    overrides = _program_overrides(cwd, environment, timeout)
     try:
         return subprocess.run(
-            ["git", *_SAFE_CONFIG, *args],
+            ["git", *_SAFE_CONFIG, *overrides, *args],
             cwd=cwd,
             env=environment,
             capture_output=True,
@@ -215,7 +296,18 @@ async def diff(workspace: Path, before: str, after: str) -> list[dict[str, Any]]
         raise RoomGitError("Invalid revision.")
     top = await _top_level(workspace)
     patch = await _git(
-        ["diff", "--no-color", "--no-renames", "--no-ext-diff", "-U2", before, after, "--"], top
+        [
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-U2",
+            before,
+            after,
+            "--",
+        ],
+        top,
     )
     return _split_patch(patch)[:MAX_FILES]
 
@@ -306,6 +398,9 @@ async def combine(
                 conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
                 conflicting = commit
                 await asyncio.to_thread(_git_sync, ["merge", "--abort"], tree)
+                if not conflicts:
+                    # A merge that failed with nothing unmerged is never a clean result.
+                    raise RoomGitError("Git couldn't combine the agents' changes.")
                 break
         combined = (await _git(["rev-parse", "HEAD"], tree)).strip()
     finally:
