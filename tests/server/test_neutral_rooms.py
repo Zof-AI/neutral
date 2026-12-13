@@ -2008,6 +2008,8 @@ def _recording_runner(service, monkeypatch, posted):
         "restore",
         "ask_tree",
         "drop_tree",
+        "trial_merge_local",
+        "file_at",
     ],
 )
 def test_collaboration_steps_are_refused_while_the_flag_is_off(store, monkeypatch, features, step):

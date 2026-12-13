@@ -159,6 +159,8 @@ COLLABORATION_STEPS = frozenset(
         "restore",
         "ask_tree",
         "drop_tree",
+        "trial_merge_local",
+        "file_at",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
@@ -1369,6 +1371,8 @@ def register_neutral_room_routes(
     # Its own route, so an older runner answers 404 instead of merging stale remote heads.
     @app.post("/v1/sessions/{session_id}/neutral/trial_merge_local")
     async def neutral_trial_merge_local(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         keys = data.get("keys")
         try:
@@ -1394,6 +1398,8 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/file_at")
     async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         commit, path = data.get("commit"), data.get("path")
         try:
