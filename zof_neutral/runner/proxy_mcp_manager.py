@@ -34,6 +34,7 @@ import httpx
 
 from zof_neutral.debug_logging import debug_event
 from zof_neutral.mcp_selection import mcp_service_path
+from zof_neutral.native.turn_identity import TURN_ID_PARAM
 from zof_neutral.runner import pending_approvals
 from zof_neutral.runner.mcp_execution_registry import (
     MCP_OPERATION_ID_PARAM,
@@ -166,6 +167,7 @@ class ProxyMcpManager:
         zof_input_item_id: str | None = None,
         zof_delivery_attempt: str | None = None,
         zof_workspace_diff: Callable[[], Awaitable[tuple[str, str]]] | None = None,
+        turn_id: str | None = None,
     ) -> None:
         """Create a proxy manager bound to one session.
 
@@ -183,6 +185,8 @@ class ProxyMcpManager:
             reattachment without disturbing requests on the shared client.
         :param compaction_admission_guard: Check the originating request after policy
             evaluation, before a deferred self-compaction request is admitted.
+        :param turn_id: The runner turn these calls belong to, sent as
+            ``_zof_neutral_turn_id``; ``None`` sends nothing (an unknown turn).
         """
         self._session_id = session_id
         self._zof_neutral_client = ap_client
@@ -193,6 +197,7 @@ class ProxyMcpManager:
         self._zof_input_item_id = zof_input_item_id
         self._zof_delivery_attempt = zof_delivery_attempt
         self._zof_workspace_diff = zof_workspace_diff
+        self._turn_param = {TURN_ID_PARAM: turn_id} if turn_id is not None else {}
         self._registry_services: set[str] = set()
 
     @property
@@ -443,6 +448,7 @@ class ProxyMcpManager:
                     "name": wire_name,
                     "arguments": arguments,
                     MCP_OPERATION_ID_PARAM: operation_id,
+                    **self._turn_param,
                 },
             }
 
@@ -659,6 +665,7 @@ class ProxyMcpManager:
                         "name": wire_name,
                         "arguments": arguments,
                         MCP_OPERATION_ID_PARAM: operation_id,
+                        **self._turn_param,
                         "requestState": request_state,
                         "inputResponses": {
                             elicitation_id: _input_response(

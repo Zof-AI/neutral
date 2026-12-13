@@ -1,0 +1,322 @@
+"""The runner turn id rides every server-bound tool request, and only harness turn ends move it."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.harnesses.claude_native.test_claude_native_hook import _async_policy_client
+from tests.runner.test_proxy_mcp_manager import _json_resp, _make_spec, _StubTransport
+from zof_neutral.native import native_policy_hook
+from zof_neutral.native.turn_identity import (
+    TURN_ID_PARAM,
+    ensure_native_turn_id,
+    read_native_turn_id,
+    rotate_native_turn_id,
+    valid_turn_id,
+    write_native_turn_id,
+)
+from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
+
+
+@pytest.mark.parametrize("raw", [None, "", 7, "a b", "x" * 129, "turn/1", ["t"]])
+def test_malformed_turn_ids_are_unknown(raw: object) -> None:
+    assert valid_turn_id(raw) is None
+
+
+def test_well_formed_turn_ids_pass() -> None:
+    assert valid_turn_id("resp_0123abcd") == "resp_0123abcd"
+    assert valid_turn_id("019a-turn:2.1") == "019a-turn:2.1"
+
+
+def test_native_turn_id_starts_once_and_rotates(tmp_path: Path) -> None:
+    assert read_native_turn_id(tmp_path) is None
+    first = ensure_native_turn_id(tmp_path)
+    assert first is not None
+    assert ensure_native_turn_id(tmp_path) == first
+    rotate_native_turn_id(tmp_path)
+    assert read_native_turn_id(tmp_path) not in (None, first)
+
+
+def test_damaged_or_cleared_native_turn_id_is_unknown(tmp_path: Path) -> None:
+    write_native_turn_id(tmp_path, "turn_1")
+    assert read_native_turn_id(tmp_path) == "turn_1"
+    write_native_turn_id(tmp_path, None)
+    assert read_native_turn_id(tmp_path) is None
+    (tmp_path / "native_turn_id").write_text("not a turn id\n")
+    assert read_native_turn_id(tmp_path) is None
+
+
+# ── Claude: the Stop hook is the turn end; queued prompts and injection do not move it ──
+
+
+def _claude_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    from zof_neutral.harnesses.claude_native.bridge import (
+        build_hook_settings,
+        prepare_bridge_dir,
+        write_active_session_id,
+    )
+
+    monkeypatch.setattr("zof_neutral.harnesses.claude_native.bridge._TRUSTED_PARENT", tmp_path)
+    monkeypatch.setattr(
+        "zof_neutral.harnesses.claude_native.bridge._BRIDGE_ROOT", tmp_path / "root"
+    )
+    bridge_dir = prepare_bridge_dir("conv_abc", bridge_id="bridge_turns", workspace=tmp_path)
+    write_active_session_id(bridge_dir, "conv_active")
+    build_hook_settings(bridge_dir, ap_server_url="http://127.0.0.1:8787")
+    return bridge_dir
+
+
+def _claude_evaluate(
+    bridge_dir: Path, payload: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    from zof_neutral.harnesses.claude_native import hook as claude_native_hook
+
+    posted: dict[str, Any] = {}
+
+    class _Client:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            del args
+
+        def post(self, url: str, *, json: dict[str, object]) -> httpx.Response:
+            posted.update(json)
+            return httpx.Response(
+                200, text='{"result":"POLICY_ACTION_ALLOW"}', request=httpx.Request("POST", url)
+            )
+
+    monkeypatch.setattr(native_policy_hook.httpx, "AsyncClient", _async_policy_client(_Client))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert claude_native_hook.main(["evaluate-policy", "--bridge-dir", str(bridge_dir)]) == 0
+    return posted
+
+
+def _claude_record(bridge_dir: Path, payload: dict[str, object]) -> None:
+    from zof_neutral.harnesses.claude_native.hook import record_hook_payload
+
+    record_hook_payload(bridge_dir, payload, env={}, diagnostics=io.StringIO())
+
+
+def test_claude_turn_id_holds_until_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    read = {"hook_event_name": "PostToolUse", "tool_name": "mcp__github__get_issue"}
+    first = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    # A message queued mid-turn submits a prompt but does not end the turn.
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "also this"})
+    assert read_native_turn_id(bridge_dir) == first
+    later = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    assert later == first
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "session_id": "claude-1"})
+    after_stop = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    assert after_stop not in (None, first)
+
+
+def test_claude_relay_tool_hook_starts_the_turn_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    # Zof Neutral's own tools are not evaluated here, but the relay call after them reads the id.
+    posted = _claude_evaluate(
+        bridge_dir,
+        {"hook_event_name": "PreToolUse", "tool_name": "mcp__zof-neutral__notes__write"},
+        monkeypatch,
+    )
+    assert posted == {}
+    assert read_native_turn_id(bridge_dir) is not None
+
+
+# ── Codex: the hook payload names the turn ──
+
+
+def _codex_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    from zof_neutral.harnesses.codex_native.bridge import (
+        CodexNativeBridgeState,
+        prepare_bridge_dir,
+        write_bridge_state,
+        write_policy_hook_config,
+    )
+
+    monkeypatch.setattr(
+        "zof_neutral.harnesses.codex_native.bridge._BRIDGE_ROOT", tmp_path / "codex-native"
+    )
+    bridge_dir = prepare_bridge_dir("bridge_turns")
+    write_bridge_state(
+        bridge_dir,
+        CodexNativeBridgeState(
+            session_id="conv_active",
+            socket_path=str(bridge_dir / "app-server.sock"),
+            thread_id="thread_abc",
+            codex_home=str(bridge_dir / "codex-home"),
+        ),
+    )
+    write_policy_hook_config(
+        bridge_dir,
+        ap_server_url="http://127.0.0.1:8787",
+        ap_auth_headers={"Authorization": "Bearer test-token"},
+    )
+    return bridge_dir
+
+
+def _codex_evaluate(
+    bridge_dir: Path, payload: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    from zof_neutral.harnesses.codex_native import hook as codex_native_hook
+
+    posted: dict[str, Any] = {}
+
+    class _Client:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            del args
+
+        def post(self, url: str, *, json: dict[str, object]) -> httpx.Response:
+            posted.update(json)
+            return httpx.Response(
+                200, text='{"result":"POLICY_ACTION_ALLOW"}', request=httpx.Request("POST", url)
+            )
+
+    monkeypatch.setattr(native_policy_hook.httpx, "Client", _Client)
+    monkeypatch.setattr(native_policy_hook.httpx, "AsyncClient", _async_policy_client(_Client))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert codex_native_hook.main(["evaluate-policy", "--bridge-dir", str(bridge_dir)]) == 0
+    return posted
+
+
+def test_codex_hook_stamps_and_records_the_payload_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _codex_bridge(tmp_path, monkeypatch)
+    posted = _codex_evaluate(
+        bridge_dir,
+        {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__github__get_issue",
+            "tool_response": "issue text",
+            "turn_id": "turn_7",
+        },
+        monkeypatch,
+    )
+    assert posted["event"]["context"]["turn_id"] == "turn_7"
+    # The relay call that follows a Zof Neutral tool's PreToolUse reads the same turn.
+    _codex_evaluate(
+        bridge_dir,
+        {"hook_event_name": "PreToolUse", "tool_name": "mcp__zof-neutral__x", "turn_id": "turn_8"},
+        monkeypatch,
+    )
+    assert read_native_turn_id(bridge_dir) == "turn_8"
+
+
+def test_codex_hook_without_a_turn_forgets_the_old_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _codex_bridge(tmp_path, monkeypatch)
+    write_native_turn_id(bridge_dir, "turn_old")
+    posted = _codex_evaluate(
+        bridge_dir,
+        {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}},
+        monkeypatch,
+    )
+    assert "turn_id" not in posted["event"]["context"]
+    assert read_native_turn_id(bridge_dir) is None
+
+
+# ── Runner proxy: every tools/call, including an approval retry, names the turn ──
+
+
+def _manager(transport: _StubTransport, turn_id: str | None) -> ProxyMcpManager:
+    client = httpx.AsyncClient(transport=transport, base_url="http://ap-server")
+    return ProxyMcpManager(session_id="conv_test", ap_client=client, turn_id=turn_id)
+
+
+def _ok(rpc_id: int) -> httpx.Response:
+    return _json_resp(
+        {
+            "jsonrpc": "2.0",
+            "id": rpc_id,
+            "result": {"content": [{"type": "text", "text": "ok"}], "isError": False},
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_names_the_turn() -> None:
+    transport = _StubTransport([_ok(1)])
+    await _manager(transport, "resp_abc").call_tool(_make_spec("github"), "github__search", {})
+    params = transport.calls[0].body["params"]
+    assert params[TURN_ID_PARAM] == "resp_abc"
+    assert TURN_ID_PARAM not in params["arguments"]
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_from_an_unknown_turn_sends_none() -> None:
+    transport = _StubTransport([_ok(1)])
+    await _manager(transport, None).call_tool(_make_spec("github"), "github__search", {})
+    assert TURN_ID_PARAM not in transport.calls[0].body["params"]
+
+
+@pytest.mark.asyncio
+async def test_approval_retry_names_the_same_turn() -> None:
+    import asyncio
+
+    from zof_neutral.runner import pending_approvals
+
+    elicitation = "elicit_turn"
+    asked = _json_resp(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "resultType": "input_required",
+                "inputRequests": {
+                    elicitation: {
+                        "method": "elicitation/create",
+                        "params": {
+                            "message": "Approve?",
+                            "requestedSchema": {
+                                "type": "object",
+                                "properties": {"approved": {"type": "boolean"}},
+                                "required": ["approved"],
+                            },
+                        },
+                    }
+                },
+                "requestState": "state",
+            },
+        }
+    )
+    transport = _StubTransport([asked, _ok(2)])
+    pending_approvals.reset_for_tests()
+    task = asyncio.create_task(
+        _manager(transport, "resp_abc").call_tool(_make_spec("github"), "github__write", {})
+    )
+    try:
+        for _ in range(1000):
+            if elicitation in pending_approvals._pending:
+                break
+            await asyncio.sleep(0.001)
+        assert pending_approvals.resolve(elicitation, approved=True)
+        assert await task == "ok"
+    finally:
+        if not task.done():
+            task.cancel()
+        pending_approvals.reset_for_tests()
+    assert [call.body["params"][TURN_ID_PARAM] for call in transport.calls] == [
+        "resp_abc",
+        "resp_abc",
+    ]

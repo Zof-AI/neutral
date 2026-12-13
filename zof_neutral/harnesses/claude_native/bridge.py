@@ -9457,12 +9457,21 @@ def _tool_relay_handler_factory(
             if policy_client is None or session_id is None:
                 self._respond_hook_output(None)
                 return
+            from zof_neutral.native.turn_identity import (
+                TURN_ID_CONTEXT_KEY,
+                ensure_native_turn_id,
+            )
+
+            # Started before any relay call of the turn reads it; the Stop hook rotates it.
+            turn_id = ensure_native_turn_id(bridge_dir) if bridge_dir is not None else None
             eval_request = hook_payload_to_evaluation_request(hook_event, payload)
             if eval_request is None:
                 self._respond_hook_output(None)
                 return
             context = eval_request["event"]["context"]
             context["harness"] = "claude-native"
+            if turn_id is not None:
+                context[TURN_ID_CONTEXT_KEY] = turn_id
             if bridge_dir is not None:
                 status_model = read_claude_status_model(bridge_dir)
                 if status_model:
