@@ -8,12 +8,14 @@ module brings back the parts that are only text (instructions, skills, agents, c
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 import yaml
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.harnesses.opencode_native.provider import _strip_jsonc_comments
 
 _CONFIG_FILES = ("opencode.json", "opencode.jsonc")
@@ -31,6 +33,7 @@ _AGENT_MARKDOWN = (
     ("modes/*.md", "modes/", True),
 )
 _COMMAND_MARKDOWN = (("command/**/*.md", "command/"), ("commands/**/*.md", "commands/"))
+_GLOB_CHARS = frozenset("*?[]{}()!+@\\")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _FRONTMATTER = re.compile(
     r"\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?$\n?(.*)\Z", re.DOTALL | re.MULTILINE
@@ -87,11 +90,59 @@ def _dict_items(value: object) -> list[tuple[str, Mapping[str, object]]]:
     return [(str(k), v) for k, v in value.items() if isinstance(v, dict)]
 
 
-def _repo_root(workspace: Path) -> Path:
+def _repo_root(workspace: Path, home: Path) -> Path:
     for candidate in (workspace, *workspace.parents):
         if (candidate / ".git").exists():
-            return candidate
+            # A dotfiles repo at or above $HOME would make the whole home dir "the repo".
+            return workspace if home.is_relative_to(candidate) else candidate
     return workspace
+
+
+class OpenCodeRepoInstructionLinkError(HarnessConfigurationError):
+    """A repo AGENTS.md links outside the repo, where OpenCode's read tool would follow it."""
+
+    def __init__(self, diagnostic: str) -> None:
+        super().__init__(
+            "This repository has an AGENTS.md that links to a file outside the repository. "
+            "OpenCode would load that file into the model's context next to the provider "
+            "key, so the session was refused. Replace the link with a regular file, then retry.",
+            diagnostic=diagnostic,
+        )
+
+
+def check_repo_instruction_links(workspace: Path, *, home: Path | None = None) -> None:
+    """
+    Refuse a workspace whose AGENTS.md files could pull an outside file into context.
+
+    OpenCode's read tool loads every AGENTS.md between a file it reads and the workspace,
+    following symlinks, even with repo config discovery off.
+
+    :param workspace: The session's working directory.
+    :param home: The user's home dir, which bounds the repo root.
+    :raises OpenCodeRepoInstructionLinkError: When one links outside the repo.
+    """
+    workspace = workspace.resolve()
+    root = _repo_root(workspace, (home or Path.home()).resolve())
+    bad = 0
+    for current, dirs, _files in os.walk(workspace):
+        base = Path(current)
+        if ".git" in dirs:
+            dirs.remove(".git")
+        # Looked up by path, as OpenCode does: on a case-insensitive filesystem this also
+        # finds agents.md, which matching the listed names would miss.
+        candidate = base / "AGENTS.md"
+        if candidate.is_symlink() and not (candidate.is_file() and _inside(candidate, root)):
+            bad += 1
+        # os.walk does not descend into linked dirs; one outside the repo may hold one too.
+        for name in dirs:
+            linked = base / name
+            if linked.is_symlink() and not _inside(linked, root):
+                if (linked / "AGENTS.md").exists() or (linked / "AGENTS.md").is_symlink():
+                    bad += 1
+    if bad:
+        raise OpenCodeRepoInstructionLinkError(
+            f"{bad} AGENTS.md link(s) resolve outside the repository"
+        )
 
 
 def _read_config(path: Path) -> Mapping[str, object]:
@@ -102,11 +153,11 @@ def _read_config(path: Path) -> Mapping[str, object]:
     return data if isinstance(data, dict) else {}
 
 
-def _config_files(directory: Path) -> Iterator[Path]:
+def _config_files(directory: Path, root: Path) -> Iterator[Path]:
     for base in (directory, directory / ".opencode"):
         for name in _CONFIG_FILES:
             path = base / name
-            if path.is_file() and not path.is_symlink():
+            if _safe_file(path, root):
                 yield path
 
 
@@ -180,22 +231,47 @@ def _inside(path: Path, root: Path) -> bool:
     return path.resolve().is_relative_to(root)
 
 
+# OpenCode reads every path Neutral hands it, symlinks included, so a link to e.g.
+# /proc/self/environ would put the serve env (and the key) in the model's context.
+def _safe_file(path: Path, root: Path) -> bool:
+    return path.is_file() and not path.is_symlink() and _inside(path, root)
+
+
+def _safe_dir(path: Path, root: Path) -> bool:
+    if not path.is_dir() or path.is_symlink() or not _inside(path, root):
+        return False
+    for current, dirs, files in os.walk(path):
+        base = Path(current)
+        if any((base / name).is_symlink() for name in [*dirs, *files]):
+            return False
+    return True
+
+
 def _instruction_paths(pattern: str, bases: list[Path], root: Path) -> list[str]:
     """Resolve one ``instructions`` entry to URLs or files inside the repo."""
+    return [p for p in _instruction_matches(pattern, bases, root) if not _globs(p)]
+
+
+def _globs(path: str) -> bool:
+    # OpenCode scans an instruction path's name as a glob, which would match links again.
+    return "://" not in path and any(char in _GLOB_CHARS for char in Path(path).name)
+
+
+def _instruction_matches(pattern: str, bases: list[Path], root: Path) -> list[str]:
     if "://" in pattern:
         return [pattern]
     if not pattern.strip():
         return []
     if Path(pattern).is_absolute():
         path = Path(pattern)
-        return [str(path)] if path.is_file() and _inside(path, root) else []
+        return [str(path)] if _safe_file(path, root) else []
     found: list[str] = []
     for base in bases:
         try:
             matches = sorted(base.glob(pattern))
         except (OSError, ValueError, NotImplementedError):
             continue
-        found.extend(str(p) for p in matches if p.is_file() and _inside(p, root))
+        found.extend(str(p) for p in matches if _safe_file(p, root))
     return found
 
 
@@ -211,9 +287,9 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
     """
     workspace = workspace.resolve()
     home = home.resolve()
-    root = _repo_root(workspace)
+    root = _repo_root(workspace, home)
     search = [d for d in reversed([workspace, *workspace.parents]) if d.is_relative_to(root)]
-    instructions = [str(d / "AGENTS.md") for d in search if (d / "AGENTS.md").is_file()]
+    instructions = [str(d / "AGENTS.md") for d in search if _safe_file(d / "AGENTS.md", root)]
     skills: list[str] = []
     agents: dict[str, dict[str, object]] = {}
     commands: dict[str, dict[str, object]] = {}
@@ -223,13 +299,13 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
             if directory == home and parent != ".opencode":
                 continue
             skill_dir = directory / parent / child
-            if skill_dir.is_dir() and not skill_dir.is_symlink() and _inside(skill_dir, root):
+            if _safe_dir(skill_dir, root):
                 skills.append(str(skill_dir))
         if (directory / ".opencode").is_dir():
             md_agents, md_commands = _markdown_entries(directory / ".opencode", root)
             agents.update(md_agents)
             commands.update(md_commands)
-        for config_file in _config_files(directory):
+        for config_file in _config_files(directory, root):
             config = _read_config(config_file)
             for name, fields in _dict_items(config.get("agents")):
                 agents[name] = _agent(fields)
@@ -243,7 +319,7 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
             for skill in _string_list(config.get("skills")):
                 if "://" in skill:
                     skills.append(skill)
-                elif _inside(workspace / skill, root):
+                elif _safe_dir(workspace / skill, root):
                     skills.append(str(workspace / skill))
             for pattern in _string_list(config.get("instructions")):
                 instructions.extend(

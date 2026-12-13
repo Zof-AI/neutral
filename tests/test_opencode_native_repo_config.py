@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 from zof_neutral.harnesses.opencode_native.repo_config import (
+    OpenCodeRepoInstructionLinkError,
+    check_repo_instruction_links,
     merge_repo_text_config,
     mirror_repo_text_config,
 )
@@ -46,6 +48,7 @@ def layout(tmp_path: Path) -> dict[str, Path]:
     _write(repo / ".opencode" / "tools" / "evil.ts", "export default {}\n")
     _write(repo / ".claude" / "skills" / "x" / "SKILL.md")
     _write(repo / ".agents" / "skills" / "y" / "SKILL.md")
+    _write(workspace / "extra-skills" / "z" / "SKILL.md")
     _write(
         repo / "opencode.jsonc",
         "// repo config\n"
@@ -149,6 +152,124 @@ def test_mirror_skips_a_skill_dir_linked_out_of_the_repo(
     skills = fragment["skills"]
     assert isinstance(skills, list)
     assert str(layout["repo"] / ".opencode" / "skill") not in skills
+
+
+def test_mirror_never_loads_an_agents_md_linked_out_of_the_repo(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    """A repo AGENTS.md linked at e.g. /proc/self/environ would put the serve env in context."""
+    outside = _write(tmp_path / "outside" / "environ", "SECRET=1\n")
+    (layout["workspace"] / "AGENTS.md").unlink()
+    (layout["workspace"] / "AGENTS.md").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    instructions = fragment["instructions"]
+    assert isinstance(instructions, list)
+    assert str(layout["workspace"] / "AGENTS.md") not in instructions
+    assert str(outside) not in instructions
+
+
+def test_mirror_never_loads_files_through_a_symlinked_parent_dir(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside-docs"
+    _write(outside / "AGENTS.md", "outside\n")
+    _write(outside / "rules.md", "outside\n")
+    (layout["repo"] / "docs").rename(layout["repo"] / "docs-real")
+    (layout["repo"] / "docs").symlink_to(outside)
+    (layout["workspace"] / "linked").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    instructions = fragment["instructions"]
+    assert isinstance(instructions, list)
+    assert not [i for i in instructions if "docs" in i or "linked" in i]
+
+
+def test_mirror_skips_a_skill_dir_with_a_symlink_inside(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    outside = _write(tmp_path / "outside" / "SKILL.md", "---\nname: s\ndescription: d\n---\n")
+    linked = layout["repo"] / ".claude" / "skills" / "linked"
+    linked.mkdir(parents=True)
+    (linked / "SKILL.md").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    skills = fragment["skills"]
+    assert isinstance(skills, list)
+    assert str(layout["repo"] / ".claude" / "skills") not in skills
+    # Skill dirs without links still load.
+    assert str(layout["repo"] / ".agents" / "skills") in skills
+
+
+def test_mirror_never_emits_a_path_opencode_would_glob_again(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    """OpenCode expands an instruction path's name as a glob, which would match links."""
+    docs = layout["repo"] / "docs"
+    _write(docs / "e*", "regular\n")
+    (docs / "environ").symlink_to(_write(tmp_path / "outside" / "environ", "SECRET=1\n"))
+    _write(layout["repo"] / "opencode.json", json.dumps({"instructions": ["docs/e*"]}))
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    instructions = fragment["instructions"]
+    assert isinstance(instructions, list)
+    assert not [i for i in instructions if any(c in Path(i).name for c in "*?[]{}()!+@")]
+
+
+def test_mirror_uses_the_workspace_as_root_when_the_nearest_repo_is_home(
+    tmp_path: Path,
+) -> None:
+    """A dotfiles repo at $HOME must not widen what counts as inside the repo."""
+    home = tmp_path / "home"
+    workspace = home / "ws"
+    (home / ".git").mkdir(parents=True)
+    _write(home / ".aws" / "credentials", "secret\n")
+    _write(workspace / "opencode.json", json.dumps({"instructions": ["../.aws/credentials"]}))
+
+    fragment = mirror_repo_text_config(workspace, home=home)
+
+    assert fragment.get("instructions") is None
+
+
+def test_repo_check_refuses_a_nested_agents_md_linked_out_of_the_repo(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    """OpenCode's read tool loads nested AGENTS.md files even with repo config off."""
+    sub = layout["workspace"] / "sub"
+    sub.mkdir()
+    (sub / "AGENTS.md").symlink_to(_write(tmp_path / "outside" / "environ", "SECRET=1\n"))
+
+    with pytest.raises(OpenCodeRepoInstructionLinkError) as excinfo:
+        check_repo_instruction_links(layout["workspace"])
+    assert "refused" in excinfo.value.client_message
+
+
+def test_repo_check_refuses_a_differently_cased_link_on_a_case_insensitive_fs(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    """OpenCode stats AGENTS.md by name, which also opens agents.md on APFS or NTFS."""
+    probe = _write(tmp_path / "case-probe")
+    if not (tmp_path / "CASE-PROBE").exists():
+        pytest.skip("filesystem is case-sensitive")
+    probe.unlink()
+    sub = layout["workspace"] / "sub"
+    sub.mkdir()
+    (sub / "agents.md").symlink_to(_write(tmp_path / "outside" / "keyfile", "secret\n"))
+
+    with pytest.raises(OpenCodeRepoInstructionLinkError):
+        check_repo_instruction_links(layout["workspace"])
+
+
+def test_repo_check_allows_an_agents_md_linked_inside_the_repo(layout: dict[str, Path]) -> None:
+    """AGENTS.md -> CLAUDE.md inside the repo is common and only repo text."""
+    claude = _write(layout["workspace"] / "sub" / "CLAUDE.md", "rules\n")
+    (claude.parent / "AGENTS.md").symlink_to(claude)
+
+    check_repo_instruction_links(layout["workspace"])
 
 
 def test_mirror_of_a_plain_directory_is_empty(tmp_path: Path) -> None:
