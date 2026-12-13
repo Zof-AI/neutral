@@ -472,6 +472,20 @@ describe("a curated New Chat picker", () => {
       expect(row(polly.id)).toBeNull();
     });
 
+    it("draws no divider above Your agents when no curated built-in is listed", async () => {
+      renderPicker({
+        harnessEntries: [],
+        agentEntries: [mineAgent],
+        curatedEntries: [mineAgent],
+        info: installInfo,
+      });
+      await openPicker();
+
+      expect(yourAgents()).toContainElement(row(mineAgent.id));
+      expect(screen.queryByTestId("new-chat-landing-no-agents")).toBeNull();
+      expect(screen.getByRole("menu").querySelector('[role="separator"]')).toBeNull();
+    });
+
     it("offers creating an agent only when the server installs custom agents", async () => {
       renderPicker({
         harnessEntries: [codex],

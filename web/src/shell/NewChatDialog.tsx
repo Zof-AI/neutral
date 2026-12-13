@@ -1801,6 +1801,8 @@ export function AgentHarnessPicker({
   // A curated menu offers creating only where the server installs custom agents.
   const canCreateCuratedAgent = canCreateAgent && customAgentsSettingsEnabled(info);
   const hasOwnCuratedRows = curatedOwnEntries.length > 0 || pendingAgent != null;
+  // With no built-in rows and no empty-state note above it, the divider would float at the top.
+  const curatedListEmpty = visibleCuratedEntries?.length === 0 && hasOwnCuratedRows;
   // Shared body for the custom-agents submenu (desktop flyout + mobile page):
   // the custom agents, the pending upload, and the create action.
   const customAgentsBody = (
@@ -2014,7 +2016,7 @@ export function AgentHarnessPicker({
           </div>
           {(hasOwnCuratedRows || canCreateCuratedAgent) && (
             <>
-              <DropdownMenuSeparator />
+              {!curatedListEmpty && <DropdownMenuSeparator />}
               <PickerSectionHeader>Your agents</PickerSectionHeader>
               <div data-testid="new-chat-landing-your-agents">
                 {curatedOwnEntries.map(renderEntry)}
