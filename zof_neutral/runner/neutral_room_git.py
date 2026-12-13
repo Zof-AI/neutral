@@ -202,7 +202,8 @@ def _scan_config(
     """Refuse repo-level program settings here; name the drivers to switch off."""
     listed = _probe(["config", "--list", "-z", "--show-scope"], cwd, env, timeout)
     if listed.code != 0:
-        raise RoomGitError("Git couldn't read the room folder's settings.")
+        where = f" in submodule {_shown(submodule)}" if submodule else ""
+        raise RoomGitError(f"Git couldn't read the room folder's settings{where}.")
     fields = listed.stdout.split("\x00")
     drivers: dict[tuple[str, str], None] = {}
     lfs_trusted = True
@@ -1088,7 +1089,6 @@ async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -
     return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
 
 
-_MAX_PATH_CHARS = 4096
 _MAX_NAME_BYTES = 255
 # Pathspec magic and wildcards must never widen a restore beyond the named files.
 _LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}

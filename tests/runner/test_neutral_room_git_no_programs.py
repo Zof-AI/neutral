@@ -769,3 +769,12 @@ def test_a_clean_submodule_repo_still_snapshots_and_lands(repo, tmp_path):
 
     assert shot["commit"] != shot["head"]
     assert asyncio.run(land(top, top, commit, head)) == {"landed": commit, "branch": "main"}
+
+
+def test_an_unreadable_submodule_setting_names_the_submodule(repo, tmp_path):
+    _submodule_setup(tmp_path, repo)
+    with (_module_dir(repo) / "config").open("a") as config:
+        config.write("[broken\n")
+
+    with pytest.raises(RoomGitError, match="settings in submodule sub"):
+        asyncio.run(snapshot(repo, "refs/neutral/room/one"))
