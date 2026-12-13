@@ -283,8 +283,10 @@ async def test_operator_yaml_service_unchanged(client, upstream):
 class _CountingEngine:
     """An ALLOW session policy that INCREMENTs a counter, applying it like the real engine."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, deny: bool = False) -> None:
         self.count = 0
+        self.evaluations = 0
+        self.deny = deny
 
     def _updates(self) -> list[Any]:
         from zof_neutral.spec.types import StateUpdate, StateUpdateAction
@@ -297,9 +299,14 @@ class _CountingEngine:
 
         if ctx.phase != Phase.TOOL_CALL:
             return PolicyResult(action=PolicyAction.ALLOW)
+        self.evaluations += 1
         updates = self._updates()
         if not read_only:
             self.apply_state_updates(updates)
+        if self.deny:
+            return PolicyResult(
+                action=PolicyAction.DENY, reason="Session denies", state_updates=updates
+            )
         return PolicyResult(action=PolicyAction.ALLOW, state_updates=updates)
 
     def apply_label_writes(self, set_labels: dict[str, str]) -> None:
@@ -405,3 +412,23 @@ async def test_decisions_block_without_a_registry_or_service():
         ToolRule.BLOCK,
         "Connector policy could not be read",
     )
+
+
+async def test_connector_ask_with_session_deny_evaluates_once(
+    client, store, upstream, monkeypatch
+):
+    from tests.server.routes.test_sessions_mcp_proxy_policy_retry import (
+        _engine_factory_expecting_preload,
+    )
+    from zof_neutral.server.routes import sessions as sessions_mod
+
+    engine = _CountingEngine(deny=True)
+    monkeypatch.setattr(
+        sessions_mod, "_build_policy_engine_from_spec", _engine_factory_expecting_preload(engine)
+    )
+    _add_notes(store, {"search": "allow", "write_note": "ask", "purge": "block"})
+    session_id = await _session_with(client, "notes")
+    denied = await _call(client, session_id, "notes__write_note")
+    assert "Session denies" in denied["error"]["message"], denied
+    assert (engine.evaluations, engine.count) == (1, 1)
+    assert upstream == []

@@ -15515,11 +15515,16 @@ async def _handle_mcp_tools_call(
             call_ctx,
             **({"read_only": True} if connector_asks else preview),
         )
-        if connector_asks and call_result.action == PolicyAction.DENY and not preview:
-            # Keep today's DENY side effects, which the read-only pass withheld.
-            engine, call_result = await _evaluate_policy_with_fresh_engine(
-                session_id, spec, conversation_store, conv, call_ctx
-            )
+        if (
+            connector_asks
+            and call_result.action == PolicyAction.DENY
+            and call_result.state_updates
+            and not preview
+        ):
+            # Apply the DENY's withheld state once; re-evaluating could change the answer.
+            # Its labels go through the DENY branch below, as on every other path.
+            with contextlib.suppress(ConversationNotFoundError):
+                await asyncio.to_thread(engine.apply_state_updates, call_result.state_updates)
 
         _logger.debug(
             "MCP tools/call TOOL_CALL policy: session=%r tool=%r action=%r reason=%r",
