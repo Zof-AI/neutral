@@ -37,7 +37,19 @@ def codex_home_staging_root() -> Path:
         plain unpredictable temp-dir home. Skills use a separate directory,
         so this fallback does not change their sandbox visibility.
     """
-    root = _staging_root_path()
+    return private_user_dir(_staging_root_path(), what="codex home staging root")
+
+
+def private_user_dir(root: Path, *, what: str) -> Path:
+    """Create *root* if needed and prove it is a real ``0o700`` directory we own.
+
+    :param root: A per-user path, possibly under a shared directory such as
+        ``/var/tmp``, e.g. ``Path("/var/tmp/zof-neutral-codex-homes-501")``.
+    :param what: Name for the error message.
+    :returns: *root*.
+    :raises OSError: When *root* cannot be created, or is not a directory
+        owned by the current user.
+    """
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not hasattr(os, "getuid"):
         # Windows temp dirs are already per-user; POSIX ownership semantics
@@ -50,9 +62,7 @@ def codex_home_staging_root() -> Path:
     # pathname, so refuse anything that is not a real directory we own.
     root_stat = os.lstat(root)
     if not stat.S_ISDIR(root_stat.st_mode) or root_stat.st_uid != os.getuid():
-        raise OSError(
-            f"codex home staging root {root} is not a directory owned by the current user"
-        )
+        raise OSError(f"{what} {root} is not a directory owned by the current user")
     if root_stat.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         # A pre-existing root may carry a permissive umask-derived mode;
         # tighten it — failing loud when we cannot — so no other principal

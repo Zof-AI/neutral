@@ -1090,17 +1090,17 @@ def _is_zof_neutral_private_codex_home(path: Path) -> bool:
     nested launches must not treat them as the real login directory.
 
     :param path: Candidate ``CODEX_HOME`` path, e.g.
-        ``"/home/user/.zof-neutral/codex-native/<hash>/codex-home"``.
+        ``"/var/tmp/zof-neutral-501/codex-native-<hash>/<hash>/codex-home"``.
     :returns: ``True`` when *path* matches a native bridge home or the
         wrapped executor's temporary ``zof-neutral-codex-home-*`` naming.
     """
+    from zof_neutral.harnesses.codex_native.bridge import bridge_root
+
     expanded = path.expanduser()
     parts = expanded.parts
-    if (
-        expanded.name == "codex-home"
-        and len(parts) >= 4
-        and parts[-3] == "codex-native"
-        and parts[-4] == ".zof-neutral"
+    if expanded.name == "codex-home" and (
+        (len(parts) >= 4 and parts[-3] == "codex-native" and parts[-4] == ".zof-neutral")
+        or expanded.parent.parent == bridge_root()
     ):
         return True
     return expanded.name.startswith(CODEX_HOME_PREFIX)

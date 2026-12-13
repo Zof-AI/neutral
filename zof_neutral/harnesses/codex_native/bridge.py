@@ -101,7 +101,39 @@ _MCP_CONFIG_FILE = "bridge.json"
 # prep time (the Zof Neutral URL + auth do not change across thread rotations),
 # whereas ``state.json`` mutates on every turn/thread change.
 _POLICY_HOOK_FILE = "policy_hook.json"
-_BRIDGE_ROOT = native_bridge_common.native_bridge_data_dir() / "codex-native"
+#: Overrides the bridge root, e.g. ``"/srv/zof-neutral/codex-native"``.
+CODEX_NATIVE_BRIDGE_ROOT_ENV_VAR = "ZOF_NEUTRAL_CODEX_NATIVE_BRIDGE_ROOT"
+# Per-user parent of the default bridge roots, shared by every data dir.
+_SHARED_BRIDGE_PARENT = Path("/var/tmp") / (
+    f"zof-neutral-{os.getuid()}" if hasattr(os, "getuid") else "zof-neutral"
+)
+
+
+def _default_bridge_root() -> Path:
+    """
+    Return where Codex-native bridge directories live.
+
+    Each bridge holds the session's ``CODEX_HOME``, whose ``config.toml``,
+    ``hooks.json`` and rules Codex reads as its user layer, and the files its
+    hooks and MCP relay read. The agent's sandboxed commands must not write
+    any of them. Under ``workspace-write`` they can write the working
+    directory, ``/tmp`` and ``$TMPDIR``, and a hosted host's workspace is
+    ``$HOME``, which holds the data dir. So bridges live under ``/var/tmp``,
+    outside all of them, one root per data dir.
+
+    :returns: Absolute root, e.g. ``Path("/var/tmp/zof-neutral-501/codex-native-1a2b3c4d5e6f")``.
+    """
+    override = os.environ.get(CODEX_NATIVE_BRIDGE_ROOT_ENV_VAR)
+    if override:
+        return Path(os.path.abspath(os.path.expanduser(override)))
+    data = native_bridge_common.native_bridge_data_dir()
+    if not hasattr(os, "getuid"):
+        return data / "codex-native"
+    digest = hashlib.sha256(os.fsencode(data)).hexdigest()[:12]
+    return _SHARED_BRIDGE_PARENT / f"codex-native-{digest}"
+
+
+_BRIDGE_ROOT = _default_bridge_root()
 _ORPHAN_RETENTION_SECONDS = 7 * 24 * 60 * 60
 
 
@@ -146,7 +178,7 @@ def bridge_root() -> Path:
     Tests may monkeypatch :data:`_BRIDGE_ROOT` to isolate bridge files.
 
     :returns: Absolute root for Codex-native bridge directories, e.g.
-        ``Path("~/.zof-neutral/codex-native")``.
+        ``Path("/var/tmp/zof-neutral-501/codex-native-1a2b3c4d5e6f")``.
     """
     return _BRIDGE_ROOT
 
@@ -240,8 +272,7 @@ def bridge_dir_for_bridge_id(bridge_id: str) -> Path:
     Return the bridge directory for a native Codex bridge id.
 
     :param bridge_id: Opaque bridge id, e.g. ``"bridge_abc123"``.
-    :returns: Absolute bridge directory under
-        ``~/.zof-neutral/codex-native``.
+    :returns: Absolute bridge directory under :func:`bridge_root`.
     """
     digest = hashlib.sha256(bridge_id.encode("utf-8")).hexdigest()[:32]
     return _BRIDGE_ROOT / digest
@@ -278,6 +309,7 @@ def prepare_bridge_dir(bridge_id: str) -> Path:
     :returns: Prepared absolute bridge directory.
     """
     bridge_dir = bridge_dir_for_bridge_id(bridge_id)
+    _ensure_private_bridge_root()
     with native_bridge_common.bridge_dir_preparation_lock(bridge_dir):
         bridge_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(bridge_dir, 0o700)
@@ -285,6 +317,20 @@ def prepare_bridge_dir(bridge_id: str) -> Path:
         # turn so it always names the current runner. See native_bridge_common.
         native_bridge_common.write_owner_pid_marker(bridge_dir)
     return bridge_dir
+
+
+def _ensure_private_bridge_root() -> None:
+    """Create the bridge root, refusing one another user owns.
+
+    :raises OSError: When the root or its shared per-user parent is not a
+        directory owned by the current user.
+    """
+    from zof_neutral.inner.codex_staging import private_user_dir
+
+    root = bridge_root()
+    if root.parent == _SHARED_BRIDGE_PARENT:
+        private_user_dir(root.parent, what="Codex bridge parent")
+    private_user_dir(root, what="Codex bridge root")
 
 
 def prune_orphaned_bridge_dirs() -> int:

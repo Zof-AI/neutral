@@ -34,6 +34,10 @@ try:
 except OSError:
     _TEST_HARNESS_TMP_PARENT = Path(tempfile.mkdtemp(prefix="zof-neutral-h-"))
 os.environ["ZOF_NEUTRAL_HARNESS_TMP_PARENT"] = str(_TEST_HARNESS_TMP_PARENT)
+# Codex-native bridges otherwise land under the shared /var/tmp root.
+os.environ["ZOF_NEUTRAL_CODEX_NATIVE_BRIDGE_ROOT"] = str(
+    _TEST_ZOF_NEUTRAL_DATA_DIR / "codex-native"
+)
 
 # Tests and their subprocesses must not ship logs through the caller's sink.
 # Sink tests configure their own credentials or sender explicitly.

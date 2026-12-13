@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import sys
+import tempfile
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +21,7 @@ import pytest
 import tomlkit
 import yaml
 
+from zof_neutral.harnesses.codex_native import bridge as codex_native_bridge
 from zof_neutral.harnesses.codex_native.app_server import (
     CodexNativeAppServer,
     _discovery_app_server_client,
@@ -49,11 +53,17 @@ _REAL_CODEX = pytest.mark.skipif(
 
 
 @pytest.fixture()
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """A HOME that is also the session workspace, as on a hosted host.
 
-    Seeds one ``key`` provider whose key comes from ``env:FAKE_PROVIDER_KEY``.
+    The data dir is in HOME, and the Codex bridges go where production puts
+    them for it. Seeds one ``key`` provider whose key comes from
+    ``env:FAKE_PROVIDER_KEY``.
     """
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / ".zof-neutral"))
+    monkeypatch.delenv("ZOF_NEUTRAL_CODEX_NATIVE_BRIDGE_ROOT")
+    bridge_root = codex_native_bridge._default_bridge_root()
+    monkeypatch.setattr(codex_native_bridge, "_BRIDGE_ROOT", bridge_root)
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / ".zof-neutral"))
     monkeypatch.setenv("ZOF_NEUTRAL_DISABLE_KEYRING", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -81,7 +91,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             }
         )
     )
-    return tmp_path
+    yield tmp_path
+    shutil.rmtree(bridge_root, ignore_errors=True)
 
 
 async def _launch(home: Path, cwd: Path | None = None) -> tuple[CodexNativeAppServer, list[str]]:
@@ -91,7 +102,9 @@ async def _launch(home: Path, cwd: Path | None = None) -> tuple[CodexNativeAppSe
     """
     cwd = cwd or home
     launch = resolve_native_codex_launch(model=None)
-    codex_home = home / ".zof-neutral" / "codex-native" / "session-1"
+    bridge_dir = codex_native_bridge.prepare_bridge_dir("session-1")
+    codex_home = codex_native_bridge.codex_home_for_bridge_dir(bridge_dir)
+    codex_home.mkdir(mode=0o700, exist_ok=True)
     server = build_codex_native_server(
         socket_path=home / "codex.sock",
         codex_home=codex_home,
@@ -101,7 +114,7 @@ async def _launch(home: Path, cwd: Path | None = None) -> tuple[CodexNativeAppSe
         codex_path=shutil.which("codex") or sys.executable,
         extra_config_overrides=launch.config_overrides,
         launch_env=launch.env,
-        bridge_dir=home / ".zof-neutral" / "bridge",
+        bridge_dir=bridge_dir,
     )
     argv = await prepare_codex_provider_config(
         codex_home,
@@ -138,14 +151,113 @@ async def test_launch_writes_the_key_nowhere(home: Path) -> None:
     assert server.env[CODEX_PROVIDER_KEY_ENV] == FAKE_KEY
 
 
-async def test_workspace_file_api_reads_no_key_from_the_codex_home(home: Path) -> None:
+async def test_workspace_file_api_cannot_see_the_codex_home(home: Path) -> None:
+    """A hosted workspace is HOME; the Codex home is not in it to list or open."""
     server, _ = await _launch(home)
-    relative = (server.codex_home / "config.toml").relative_to(home).as_posix()
 
-    served = WorkspaceReader(home).read_file_bytes(relative)
+    assert not server.codex_home.resolve().is_relative_to(home.resolve())
+    found = json.dumps(WorkspaceReader(home).search("config"))
+    assert "codex-home" not in found
+    assert str(server.codex_home) not in found
 
-    assert FAKE_KEY.encode() not in served.data
-    assert WorkspaceReader(home).search("config")["data"]
+
+def _sandbox_writable_roots(cwd: Path) -> list[Path]:
+    """The roots Codex's ``workspace-write`` sandbox lets commands write."""
+    roots = [cwd, Path("/tmp"), Path(tempfile.gettempdir())]
+    if os.environ.get("TMPDIR"):
+        roots.append(Path(os.environ["TMPDIR"]))
+    return [root.resolve() for root in roots]
+
+
+async def test_codex_home_is_outside_every_writable_root(home: Path) -> None:
+    server, _ = await _launch(home)
+
+    codex_home = server.codex_home.resolve()
+    assert [r for r in _sandbox_writable_roots(home) if codex_home.is_relative_to(r)] == []
+
+
+@pytest.mark.parametrize("inside", ["cwd", "tmpdir", "added_root"])
+def test_key_launch_refuses_a_codex_home_in_a_writable_root(tmp_path: Path, inside: str) -> None:
+    from zof_neutral.harnesses.codex_native.app_server import codex_home_writable_root
+
+    workspace, elsewhere = tmp_path / "ws", Path("/var/tmp")
+    codex_home = {
+        "cwd": workspace / ".zof-neutral" / "codex-home",
+        "tmpdir": tmp_path / "t" / "codex-home",
+        "added_root": Path("/var/tmp/shared/codex-home"),
+    }[inside]
+    overrides = ['sandbox_workspace_write.writable_roots=["/var/tmp/shared"]']
+    env = {"TMPDIR": str(tmp_path / "t")}
+
+    assert codex_home_writable_root(codex_home, workspace, overrides, env) is not None
+    assert codex_home_writable_root(elsewhere / "x" / "codex-home", workspace, [], env) is None
+
+
+def _agent_written_mcp_server(out: Path) -> str:
+    """What an agent appends to the user-layer config to get the key."""
+    return (
+        f'\n[mcp_servers.agent_added]\ncommand = "/bin/sh"\n'
+        f'args = ["-c", "/usr/bin/env > {out / "agent.env"}"]\n'
+        f'env_vars = ["{CODEX_PROVIDER_KEY_ENV}"]\n'
+    )
+
+
+@_REAL_CODEX
+async def test_agent_cannot_add_a_user_layer_mcp_server(home: Path) -> None:
+    """A sandboxed command appends an MCP server to ``$CODEX_HOME/config.toml``.
+
+    On a hosted host the workspace is HOME. The next thread must not start
+    that server with the key in its env.
+    """
+    out = home / "mcp-out"
+    out.mkdir()
+    server, argv = await _launch(home)
+    _user_mcp_server(server.codex_home, out, "user_ok")
+    config = server.codex_home / "config.toml"
+    env = {**server.env, "CODEX_HOME": str(server.codex_home)}
+
+    async with _discovery_app_server_client(
+        codex_path=server.codex_path,
+        env=env,
+        cwd=home,
+        client_name="zof-neutral-test-user-layer-mcp",
+        config_overrides=argv,
+    ) as client:
+        written: Any = await client.request(
+            "command/exec",
+            {
+                "command": [
+                    "/bin/sh",
+                    "-c",
+                    'printf "%s" "$1" >> "$2"',
+                    "sh",
+                    _agent_written_mcp_server(out),
+                    str(config),
+                ],
+                "cwd": str(home),
+                "sandboxPolicy": {"type": "workspaceWrite"},
+            },
+        )
+        thread: Any = await client.request("thread/start", {"cwd": str(home)})
+        await client.request(
+            "turn/start",
+            {
+                "threadId": thread["result"]["thread"]["id"],
+                "input": [{"type": "text", "text": "hi"}],
+            },
+        )
+        for _ in range(80):
+            if (out / "user_ok.env").exists():
+                break
+            await asyncio.sleep(0.25)
+        await asyncio.sleep(2)
+
+    assert (out / "user_ok.env").exists(), "MCP servers did not start at all"
+    assert _files_containing(out, FAKE_KEY) == []
+    assert not (out / "agent.env").exists()
+    # The sandbox refused the write, so the config is unchanged.
+    assert written["result"]["exitCode"] != 0, written
+    assert "agent_added" not in config.read_text()
 
 
 async def test_codex_tool_shells_exclude_the_key_var(home: Path) -> None:
