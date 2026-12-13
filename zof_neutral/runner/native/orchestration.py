@@ -1951,12 +1951,15 @@ def _sync_opencode_repo_text_config(
     """
     from zof_neutral.harnesses.opencode_native.provider import write_opencode_provider_config
     from zof_neutral.harnesses.opencode_native.repo_config import (
+        check_repo_instruction_links,
         merge_repo_text_config,
         mirror_repo_text_config,
     )
 
     if not skips_repo_config:
         return
+    # Raises to refuse the session: no repo text is worth the key reaching the model.
+    check_repo_instruction_links(Path(workspace), home=Path(os.path.expanduser("~")))
     try:
         fragment = mirror_repo_text_config(Path(workspace), home=Path(os.path.expanduser("~")))
     except (OSError, ValueError, NotImplementedError):

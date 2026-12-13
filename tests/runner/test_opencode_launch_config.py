@@ -256,6 +256,35 @@ async def test_launch_loads_the_repos_text_config_when_the_server_skips_it(
     assert written["plugins"] == [str(bridge_dir / "zof-neutral-env-guard")]
 
 
+async def test_launch_refuses_a_keyed_session_with_an_agents_md_linked_outside(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from zof_neutral.harnesses.opencode_native.repo_config import (
+        OpenCodeRepoInstructionLinkError,
+    )
+
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.txt"
+    outside.write_text("not repo text\n", encoding="utf-8")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "AGENTS.md").symlink_to(outside)
+    started: list[str] = []
+
+    class _KeyedServer(_FakeServer):
+        skips_repo_config = True
+
+        async def start(self) -> None:
+            started.append("start")
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _KeyedServer)
+
+    with pytest.raises(OpenCodeRepoInstructionLinkError):
+        await orchestration._auto_create_opencode_terminal(
+            "conv_launch", SessionResourceRegistry(), lambda *a: None
+        )
+    assert started == []
+
+
 def _spec_with_fallback(model: str) -> AgentSpec:
     return AgentSpec(
         spec_version=1,
