@@ -1910,6 +1910,83 @@ def test_worktree_not_git_error_is_readable(store, error, expected):
     assert refused.value.code == ErrorCode.CONFLICT
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        "worktree creation failed: base branch does not exist: release/9",
+        "worktree creation failed: git worktree add failed (exit 128): "
+        "fatal: invalid reference: release/9",
+        "worktree creation failed: could not resolve worktree revision (exit 128): "
+        "fatal: ambiguous argument 'release/9': unknown revision or path not in the working tree.",
+    ],
+)
+def test_a_missing_base_branch_is_not_read_as_no_commit(store, error):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL
+
+    conv = _folder_room(store)
+    store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "release/9"}'})
+    conv = store.get_conversation(conv.id)
+    service = _FolderRoom(store, [_FOLDER, {**_FOLDER, "has_commit": True}])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == (
+        "The room's base branch release/9 isn't in this repository. Pick another base branch."
+    )
+    assert refused.value.code == ErrorCode.CONFLICT
+
+
+@pytest.mark.parametrize(
+    ("has_commit", "expected"),
+    [
+        (
+            False,
+            "Claude Code couldn't get its own copy: the room's folder has no git commit yet. "
+            "Commit once in it, then try again.",
+        ),
+        # An older runner doesn't say, so both causes are named.
+        (
+            None,
+            "The room's base branch main isn't in this repository, or it has no commit yet. "
+            "Pick another base branch, or commit once in it.",
+        ),
+    ],
+)
+def test_empty_repo_with_a_base_branch_is_said_right(store, has_commit, expected):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL
+
+    conv = _folder_room(store)
+    store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "main"}'})
+    conv = store.get_conversation(conv.id)
+    error = "worktree creation failed: base branch does not exist: main"
+    later = _FOLDER if has_commit is None else {**_FOLDER, "has_commit": has_commit}
+    service = _FolderRoom(store, [_FOLDER, later])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == expected
+
+
+def test_no_commit_with_a_base_branch_set_still_says_no_commit(store):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL
+
+    conv = _folder_room(store)
+    store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "main"}'})
+    conv = store.get_conversation(conv.id)
+    error = (
+        "worktree creation failed: git worktree add failed (exit 128): "
+        "fatal: invalid reference: HEAD"
+    )
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert "has no git commit yet" in refused.value.message
+
+
 def test_other_worktree_errors_pass_through(store):
     from zof_neutral.errors import ZofNeutralError
 
@@ -1945,7 +2022,16 @@ def test_older_runner_keeps_git_backed_room_workspace(store, answer, git_branch)
     assert FOLDER_LABEL not in store.get_conversation(conv.id).labels
 
 
+def _sleeping_app(store, made=None):
+    """A room host that is connected while the room's own runner is asleep."""
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+    app.state.host_registry = SimpleNamespace(get=lambda host_id: object())
+    return app
+
+
 def test_sleeping_room_runner_woken_for_folder(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import WAKING, RetryLater
+
     conv = _folder_room(store)
     service = _FolderRoom(store, [None])
     woken: list[str] = []
@@ -1957,11 +2043,132 @@ def test_sleeping_room_runner_woken_for_folder(store, monkeypatch):
 
     monkeypatch.setattr(service, "_wake", wake)
     made: list = []
-    asyncio.run(
-        _start_member(service, store, conv, _folder_app(store, [_host(ROOM_HOST, "leila")], made))
-    )
+    app = _sleeping_app(store, made)
+
+    async def scenario():
+        # The first ask starts the wake and says so; the retry finds the runner up.
+        with pytest.raises(RetryLater) as waking:
+            await _start_member(service, store, conv, app)
+        assert waking.value.message == WAKING
+        await asyncio.sleep(0)
+        await _start_member(service, store, conv, app)
+
+    asyncio.run(scenario())
     assert woken == [conv.id]
     assert [body.workspace for body in made] == ["/work/shop"]
+
+
+def test_add_with_a_sleeping_runner_answers_waking_without_holding_the_lock(store, monkeypatch):
+    from zof_neutral.errors import ErrorCode
+    from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, WAKING, RetryLater
+
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [None])
+    started: list[str] = []
+
+    async def slow_wake(app, session):
+        started.append(session)
+        await asyncio.Event().wait()  # A host that takes minutes to start the runner.
+        return True
+
+    monkeypatch.setattr(service, "_wake", slow_wake)
+    app = _sleeping_app(store)
+
+    async def scenario():
+        add = service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        with pytest.raises(RetryLater) as waking:
+            await asyncio.wait_for(add, timeout=2)
+        assert not service._member_locks[conv.id].locked()
+        # A second try while it wakes doesn't start another wake.
+        with pytest.raises(RetryLater):
+            await asyncio.wait_for(
+                service.add(
+                    conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+                ),
+                timeout=2,
+            )
+        return waking.value
+
+    error = asyncio.run(scenario())
+    assert error.message == WAKING
+    assert error.code == ErrorCode.RUNNER_UNAVAILABLE and error.retry_after > 0
+    assert started == [conv.id]
+    labels = store.get_conversation(conv.id).labels
+    # Nothing was saved, so retrying the add can't make a second agent.
+    assert room_members(labels) == [] and FOLDER_LABEL not in labels
+
+
+def test_a_booting_runner_is_not_relaunched_on_retry(store, monkeypatch):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_room_folder import NOT_CONNECTED, WAKING, RetryLater
+
+    conv = _folder_room(store, workspace="/work/notes")
+    service = _FolderRoom(store, [None])
+    launches: list[str] = []
+
+    async def wake(app, session):
+        launches.append(session)  # The host took the launch; the runner is still booting.
+        return True
+
+    monkeypatch.setattr(service, "_wake", wake)
+    app = _sleeping_app(store)
+
+    async def scenario():
+        for _ in range(3):
+            with pytest.raises(RetryLater) as waking:
+                await service.room_folder(app, conv)
+            assert waking.value.message == WAKING
+            await asyncio.sleep(0)
+        assert launches == [conv.id]
+        # Past the launch timeout it stops saying "waking".
+        service._woke_at[conv.id] -= 10_000
+        with pytest.raises(ZofNeutralError) as gone:
+            await service.room_folder(app, conv)
+        assert not isinstance(gone.value, RetryLater)
+        assert gone.value.message == NOT_CONNECTED
+        assert launches == [conv.id]
+
+    asyncio.run(scenario())
+
+
+def test_unexpected_folder_failure_has_a_reason_code(store):
+    from zof_neutral.errors import ErrorCode
+    from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, UNREACHABLE, RetryLater
+
+    conv = _folder_room(store)
+
+    class _Broken(_FolderRoom):
+        async def _runner_call(self, session, step, payload):
+            raise RuntimeError("tunnel closed mid-call")
+
+    service = _Broken(store, [None])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    with pytest.raises(RetryLater) as failed:
+        asyncio.run(
+            service.add(conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app)
+        )
+    assert failed.value.message == UNREACHABLE
+    assert failed.value.code == ErrorCode.RUNNER_UNAVAILABLE
+    labels = store.get_conversation(conv.id).labels
+    assert room_members(labels) == [] and FOLDER_LABEL not in labels
+
+
+def test_runner_error_fallback_to_the_workspace_is_logged(store, caplog):
+    conv = _folder_room(store, workspace="/work/shop", git_branch="feature/retries")
+    answer = {"error": "The agent's computer couldn't do this.", "missing_step": False}
+    service = _FolderRoom(store, [{**answer, "status": 500}])
+    made: list = []
+    with caplog.at_level("WARNING", logger="zof_neutral.server.neutral_rooms"):
+        asyncio.run(
+            _start_member(
+                service, store, conv, _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+            )
+        )
+    assert [body.workspace for body in made] == ["/work/shop"]
+    (line,) = [r.getMessage() for r in caplog.records if "room folder" in r.getMessage()]
+    assert f"room={conv.id}" in line and "status=500" in line and "session=" not in line
 
 
 def test_an_older_runner_without_the_step_is_marked_missing(store, monkeypatch):
@@ -2058,3 +2265,28 @@ def test_folder_label_refuses_long_or_relative_paths():
         with pytest.raises(ZofNeutralError):
             encode_folder(bad)
         assert stored_folder({FOLDER_LABEL: bad}) is None
+
+
+def test_a_broken_runner_answer_on_the_commit_check_names_both_causes(store):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.neutral_rooms import SETTINGS_LABEL
+
+    class _BrokenSecondAnswer(_FolderRoom):
+        async def _runner_call(self, session, step, payload):
+            self.calls.append((session, step, payload))
+            if len(self.calls) > 1:
+                raise ValueError("runner sent a body that isn't JSON")
+            return _FOLDER
+
+    conv = _folder_room(store)
+    store.set_labels(conv.id, {SETTINGS_LABEL: '{"base": "main"}'})
+    conv = store.get_conversation(conv.id)
+    service = _BrokenSecondAnswer(store, [_FOLDER])
+    error = "worktree creation failed: base branch does not exist: main"
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], create_error=error)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(_start_member(service, store, conv, app))
+    assert refused.value.message == (
+        "The room's base branch main isn't in this repository, or it has no commit yet. "
+        "Pick another base branch, or commit once in it."
+    )

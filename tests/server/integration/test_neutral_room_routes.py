@@ -359,3 +359,30 @@ async def test_add_agent_with_name(accounts_app, db_uri, monkeypatch):
             assert sent.status_code == 202, sent.text
     assert runs == [[("agent", "frontend"), ("agent", "frontend")]]
     assert native_inputs == []
+
+
+async def test_add_agent_answers_a_retryable_reason_when_the_folder_step_breaks(
+    accounts_app, db_uri, monkeypatch
+):
+    app = accounts_app.app
+    transport = httpx.ASGITransport(app=app)
+    leila = "leila@example.test"
+
+    async def broken(self, session, step, payload):
+        raise RuntimeError("tunnel closed mid-call")
+
+    monkeypatch.setattr(RoomService, "_runner_call", broken)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        sid, cookies, _ = await _shared_advisory_room(client, db_uri, "codex-native", [leila])
+        base = f"/v1/sessions/{sid}"
+        added = await client.post(
+            f"{base}/agents", headers=cookies[leila], json={"harness": "claude-native"}
+        )
+        assert added.status_code == 503, added.text
+        assert added.json()["error"] == {
+            "code": "runner_unavailable",
+            "message": "Zof couldn't reach the room's computer. Try again in a moment.",
+        }
+        assert int(added.headers["Retry-After"]) > 0
+        members = (await client.get(f"{base}/members", headers=cookies[leila])).json()
+        assert [a["key"] for a in members["agents"]] == ["codex"]
