@@ -970,14 +970,12 @@ def _checked_room_folder(workspace: Path, slug: str) -> dict[str, Any]:
         top = _git_top(workspace)
         if inside.stdout.strip() != "true" or top is None:
             raise RoomGitError("The room's workspace is inside a Git folder agents can't use.")
-        # Lets the server tell an empty repository from a missing base branch.
-        head = _git_sync(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], workspace)
-        return {
-            "folder": str(workspace),
-            "toplevel": str(top),
-            "created": False,
-            "has_commit": head.code == 0,
-        }
+        # Lets the server tell an empty repository from a missing base branch. Any branch
+        # counts: HEAD may name an unborn branch while others have commits.
+        branch = _git_sync(["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads"], top)
+        # The hint is optional: if git can't list branches the folder still works.
+        hint = {"has_commit": bool(branch.stdout.strip())} if branch.code == 0 else {}
+        return {"folder": str(workspace), "toplevel": str(top), "created": False, **hint}
     # Only a plain "no repository here" means not git; other errors must not nest a new repo.
     if "not a git repository (or any" not in inside.stderr:
         raise RoomGitError("Git couldn't read the room's workspace.")
@@ -1687,10 +1685,22 @@ def _ignored_in_the_way(top: Path, head: str, target: str, onto: str) -> list[st
         ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top, onto
     )
     tracked: set[bytes] | None = None
+    fold = False
+
+    def is_tracked(path: bytes) -> bool:
+        # Read once and only when needed: a tracked file here is the rebase's own change.
+        nonlocal tracked, fold
+        if tracked is None:
+            names = _names(["ls-tree", "-r", "-z", "--name-only", "--full-tree", head], top, onto)
+            # On a case-insensitive disk a tracked ``readme`` is what's found at ``README``.
+            fold = _ignores_case(top)
+            tracked = {_folded(name) for name in names} if fold else set(names)
+        return (_folded(path) if fold else path) in tracked
+
     root = os.fsencode(top)
     found: dict[bytes, None] = {}
     for path in added:
-        if os.path.lexists(os.path.join(root, path)):
+        if os.path.lexists(os.path.join(root, path)) and not is_tracked(path):
             found[path] = None
         parts = path.split(b"/")
         # A file (or link) where the room adds a folder is replaced too.
@@ -1699,12 +1709,20 @@ def _ignored_in_the_way(top: Path, head: str, target: str, onto: str) -> list[st
             full = os.path.join(root, parent)
             if not os.path.lexists(full) or (os.path.isdir(full) and not os.path.islink(full)):
                 continue
-            # Read once and only when needed: a tracked file here is the rebase's own change.
-            if tracked is None:
-                tracked = set(_names(["ls-files", "-z"], top, onto))
-            if parent not in tracked:
+            if not is_tracked(parent):
                 found[parent] = None
     return [_shown(name.decode("utf-8", "replace")) for name in found]
+
+
+def _ignores_case(top: Path) -> bool:
+    # Git records at init whether the disk ignores case; unset means it doesn't.
+    found = _git_sync(["config", "--bool", "core.ignorecase"], top)
+    return found.code == 0 and found.stdout.strip() == "true"
+
+
+def _folded(name: bytes) -> bytes:
+    # ASCII only: a wider fold could match a name the disk keeps apart and skip a refusal.
+    return name.lower()
 
 
 def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:

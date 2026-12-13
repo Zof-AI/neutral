@@ -15,6 +15,7 @@ from zof_neutral.server.neutral_room_brief import (
     BriefLine,
     FileDiff,
     FileStat,
+    _fit,
     brief_line,
     build_brief,
     estimate_tokens,
@@ -59,6 +60,13 @@ def test_brief_marks_no_check():
     assert "No check has run." in render_brief(_brief())
     checked = render_brief(_brief(last_check="Zof check passed at abc1234."))
     assert "Zof check passed at abc1234." in checked and "No check has run." not in checked
+
+
+@pytest.mark.parametrize("blank", ["", "  ", "\n\t "])
+def test_brief_treats_a_blank_check_as_none(blank):
+    text = render_brief(_brief(last_check=blank))
+    assert "## Last check\nNo check has run." in text
+    assert "\n> \n" not in text and not text.split("## Last check\n")[1].startswith(">")
 
 
 def test_brief_has_paths_and_stats_but_no_patch_by_default():
@@ -252,3 +260,12 @@ def test_a_cut_open_item_keeps_its_quote():
     headings = [line for line in text.splitlines() if line.startswith("## ")]
     assert "## Last check: Zof check passed." not in "\n".join(headings)
     assert len(headings) == 5
+
+
+@pytest.mark.parametrize("tail", [False, True])
+@pytest.mark.parametrize("budget", [5, 6, 7])
+def test_a_cut_smaller_than_the_quote_stays_within_its_budget(budget, tail):
+    # Room for less than the quote prefix: drop the line, keep only the cut marker.
+    kept = _fit(["> " + "x" * 50], budget, tail=tail)
+    assert kept == ["(cut)"]
+    assert len("\n".join(kept)) <= budget
