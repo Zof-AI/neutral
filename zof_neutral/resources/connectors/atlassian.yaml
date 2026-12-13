@@ -1,0 +1,37 @@
+id: atlassian
+version: 1.0.0
+title: Atlassian
+description: Search and read Jira work items and Confluence pages.
+vendor: Atlassian
+official_server_docs: https://developer.atlassian.com/cloud/rovo-mcp/guides/supported-tools/
+url: https://mcp.atlassian.com/v2/mcp
+sign_in: oauth
+oauth_scopes:
+  - read:me
+  - offline_access
+  - read:jira:agent-interface
+  - search:jira:agent-interface
+  - read:confluence:agent-interface
+  - search:confluence:agent-interface
+tools:
+  atlassianUserInfo: read
+  getAccessibleAtlassianResources: read
+  getJiraIssue: read
+  listJiraIssueComments: read
+  searchJiraIssuesUsingJql: read
+  getConfluenceContent: read
+  searchConfluence: read
+  createJiraIssue: write
+  editJiraIssue: write
+  transitionJiraIssue: write
+  addOrEditJiraIssueComment: write
+  createConfluenceContent: write
+  updateConfluenceContent: write
+  # Generic runners for deferred tools: what they run is decided per call, so never read.
+  executeRead: write
+  executeWrite: write
+  executeDestructive: destructive
+egress_host: mcp.atlassian.com
+# Verified by probe, sign-in pending: no member sign-in yet, and the server may refuse
+# registration for some redirect domains.
+verified: probe

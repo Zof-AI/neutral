@@ -38,6 +38,16 @@ from zof_neutral.native.native_coding_agents import (
 )
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
+from zof_neutral.server.neutral_room_folder import (
+    FOLDER_LABEL,
+    NOT_CONNECTED,
+    created_notice,
+    encode_folder,
+    other_host_sentence,
+    room_slug,
+    stored_folder,
+    worktree_sentence,
+)
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import (
@@ -811,6 +821,7 @@ class RoomService:
             ],
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
+            "folder": stored_folder(conv.labels),
         }
 
     def can_manage(self, conv: Conversation, viewer: str | None) -> bool:
@@ -945,12 +956,81 @@ class RoomService:
         *,
         name: str | None = None,
         agent_store: Any = None,
+        app: Any = None,
     ) -> RoomAgent:
         async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
-            fresh = await asyncio.to_thread(self.store.get_conversation, conv.id)
-            return await asyncio.to_thread(
-                self._add, fresh or conv, actor, harness, model, name=name, agent_store=agent_store
+            fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
+            if app is not None:
+                refusal = await asyncio.to_thread(self._other_host, app, fresh, actor)
+                if refusal is not None:
+                    raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
+            agent = await asyncio.to_thread(
+                self._add, fresh, actor, harness, model, name=name, agent_store=agent_store
             )
+            if app is not None:
+                # Early, so the room's first turn doesn't wait for it; a turn says why if it fails.
+                with contextlib.suppress(ZofNeutralError):
+                    await self.room_folder(app, fresh)
+            return agent
+
+    def _other_host(self, app: Any, conv: Conversation, adder: str) -> str | None:
+        """Why *adder*'s agent can't use the room's folder, which is only on the room's host."""
+        hosts = getattr(getattr(app, "state", None), "host_store", None)
+        if hosts is None or conv.host_id is None:
+            return None
+        room_host = hosts.get_host(conv.host_id)
+        if room_host is None:
+            return NOT_CONNECTED
+        if room_host.user_id == adder:
+            return None
+        names = _display_names(self.permissions, [adder, room_host.user_id])
+        return other_host_sentence(
+            names.get(adder, adder), names.get(room_host.user_id, room_host.user_id)
+        )
+
+    async def room_folder(self, app: Any, conv: Conversation) -> str:
+        """The git folder the room's agents branch from, resolved once; hold the member lock."""
+        fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
+        kept = stored_folder(fresh.labels)
+        if kept is not None:
+            return kept
+        answer = await self._folder_answer(app, conv.id)
+        folder = answer.get("folder") if answer is not None else None
+        if isinstance(folder, str):
+            value = encode_folder(folder)
+            await asyncio.to_thread(self.store.set_labels, conv.id, {FOLDER_LABEL: value})
+            if answer is not None and answer.get("created") is True:
+                await self.post_zof(conv.id, created_notice(room_slug(conv.id)))
+            return value
+        if answer is not None and answer.get("refused"):
+            raise ZofNeutralError(str(answer.get("error")), code=ErrorCode.CONFLICT)
+        # An older runner: its worktree create still refuses a folder that isn't git.
+        older = answer is not None and answer.get("missing_step") is True
+        if fresh.workspace and (older or self._git_backed(fresh)):
+            return fresh.workspace
+        raise ZofNeutralError(NOT_CONNECTED, code=ErrorCode.CONFLICT)
+
+    @staticmethod
+    def _git_backed(conv: Conversation) -> bool:
+        """Whether the room's workspace is known to be git without asking its runner."""
+        return conv.git_branch is not None or any(
+            agent.session_id is not None for agent in room_members(conv.labels)
+        )
+
+    async def _folder_answer(self, app: Any, room: str) -> dict[str, Any] | None:
+        """The room runner's folder answer, waking that runner first if it stopped."""
+        payload = {"slug": room_slug(room)}
+        answer = await self._runner_call(room, "room_folder", payload)
+        if answer is not None or app is None:
+            return answer
+        if await self._wake(app, room) is not True:
+            return None
+        deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
+        while (answer := await self._runner_call(room, "room_folder", payload)) is None:
+            if time.monotonic() > deadline:
+                return None
+            await asyncio.sleep(1)
+        return answer
 
     def _add(
         self,
@@ -1196,9 +1276,13 @@ class RoomService:
         hosts = getattr(app.state, "host_store", None)
         host_id = None
         if hosts is not None:
+            refusal = self._other_host(app, conv, adder)
+            if refusal is not None:
+                raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
             room_host = hosts.get_host(conv.host_id) if conv.host_id else None
-            if room_host is not None and room_host.user_id == adder and host_is_live(room_host):
-                host_id = room_host.host_id
+            if room_host is not None:
+                # The room's folder is only on its own host.
+                host_id = room_host.host_id if host_is_live(room_host) else None
             else:
                 live = [host for host in hosts.list_hosts(adder) if host_is_live(host)]
                 host_id = live[0].host_id if live else None
@@ -1211,16 +1295,23 @@ class RoomService:
         create = getattr(app.state, "session_create", None)
         if create is None:
             raise ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)
+        folder = await self.room_folder(app, conv)
         body = SessionCreateRequest(
             agent_id=registered.id,
             title=f"{agent.name} in {conv.title or 'a room'}",
             host_id=host_id,
-            workspace=conv.workspace,
+            workspace=folder,
             git=self.member_git(conv, agent.key),
             model_override=agent.model,
             labels=dict(native.presentation_labels),
         )
-        session = await create(request, adder, body)
+        try:
+            session = await create(request, adder, body)
+        except ZofNeutralError as exc:
+            sentence = worktree_sentence(exc.message, agent.name)
+            if sentence is None:
+                raise
+            raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
         await asyncio.to_thread(
             self.store.set_labels,
@@ -1641,10 +1732,12 @@ class RoomService:
             return None
         if response.status_code != 200:
             detail = data.get("detail") if data.get("error") == "room_git" else None
+            if isinstance(detail, str):
+                return {"error": detail, "refused": True}
+            # An older runner doesn't know the step.
             return {
-                "error": detail
-                if isinstance(detail, str)
-                else "The agent's computer couldn't do this."
+                "error": "The agent's computer couldn't do this.",
+                "missing_step": response.status_code == 404,
             }
         return data
 

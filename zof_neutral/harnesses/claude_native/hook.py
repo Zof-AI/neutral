@@ -244,6 +244,10 @@ def record_hook_payload(
             anchor = None
         if anchor is not None:
             payload["zof_neutral_completion_anchor"] = anchor
+    from zof_neutral.harnesses.claude_native.bridge import note_claude_turn_event
+
+    # Before the lifecycle write, so a child's event is judged against the parent's pin.
+    note_claude_turn_event(bridge_dir, payload)
     record_hook_lifecycle(bridge_dir, payload, time.time(), env, diagnostics)
     if payload.get("hook_event_name") == "SessionEnd":
         # SessionEnd is diagnostic evidence, not a status or transcript change.
@@ -1185,8 +1189,13 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     session_id = read_active_session_id(bridge_dir)
     if not session_id:
         return 0
+    from zof_neutral.harnesses.claude_native.bridge import note_claude_turn_event
+    from zof_neutral.native.turn_identity import ensure_native_turn_id, stamp_native_turn
 
     hook_event = payload.get("hook_event_name", "")
+    # Started before any relay call of the turn reads it; a prompt after Stop moves it.
+    note_claude_turn_event(bridge_dir, payload)
+    ensure_native_turn_id(bridge_dir)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:
         # Unrecognized hook event — no policy to evaluate.
@@ -1195,6 +1204,7 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     # Stamp the live model from this session's statusLine capture.
     context = eval_request["event"]["context"]
     context["harness"] = "claude-native"
+    stamp_native_turn(context, bridge_dir)
     status_model = read_claude_status_model(bridge_dir)
     if status_model:
         context["model"] = status_model

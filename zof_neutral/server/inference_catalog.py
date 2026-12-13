@@ -85,7 +85,11 @@ def _wire(provider: ProviderEntry, harness: str, model: str | None = None) -> Mo
     canonical = canonicalize_harness(normalize_inference_harness(harness))
     if canonical in {"codex", "codex-native"} and protocol == "chat":
         raise _invalid("Codex requires a Responses endpoint; configure wire_api: responses.")
-    if canonical in {"opencode-native", "jcode", "qwen"}:
+    if canonical == "opencode-native":
+        return (
+            ModelWireAPI.OPENAI_RESPONSES if protocol == "responses" else ModelWireAPI.OPENAI_CHAT
+        )
+    if canonical in {"jcode", "qwen"}:
         if protocol == "responses":
             raise _invalid(
                 f"{harness} requires a Chat Completions gateway with wire_api: chat. "

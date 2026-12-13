@@ -3,15 +3,19 @@ import { PlugIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useMcpRegistryCatalog, useRegistrySignIn } from "@/hooks/useMcpRegistry";
 import { withBasePath } from "@/lib/basePath";
+import { isWorkspaceOAuthConnector, startConnectorSignIn } from "@/lib/connectorsApi";
 import { registryRequest, type RegistryService } from "@/lib/mcpRegistry";
 import { cn } from "@/lib/utils";
 import { MCP_SERVICES_ENTRY } from "@/pages/settings/search/catalog/mcp";
+import { settingsControlProps } from "@/pages/settings/search/settingsControl";
 import { SettingsDataRegion } from "@/pages/settings/search/settingsOwnership";
 
 export function McpRegistryConnections() {
   const { services, error, loading, refresh } = useMcpRegistryCatalog();
+  const isAdmin = useIsAdmin();
   const callbackFailed = [...new URLSearchParams(window.location.search)].some(
     ([key, value]) => key.startsWith("mcp-") && value === "error",
   );
@@ -20,6 +24,15 @@ export function McpRegistryConnections() {
       <div>
         <h3 className="text-sm font-medium">{MCP_SERVICES_ENTRY.label}</h3>
         <p className="text-sm text-muted-foreground">{MCP_SERVICES_ENTRY.description}</p>
+        {isAdmin && (
+          <a
+            {...settingsControlProps(MCP_SERVICES_ENTRY, "manageConnectors")}
+            className="text-sm underline"
+            href={withBasePath("/settings/mcp#connectors")}
+          >
+            Manage connectors
+          </a>
+        )}
       </div>
       {callbackFailed && (
         <p role="alert" className="text-sm text-destructive">
@@ -53,7 +66,11 @@ export function McpRegistryConnections() {
 }
 
 /** Connects an OAuth service's account in the server's flow, returning here. */
-function connectAccount(service: RegistryService) {
+async function connectAccount(service: RegistryService) {
+  if (isWorkspaceOAuthConnector(service)) {
+    window.location.assign(await startConnectorSignIn(service.id, window.location.pathname));
+    return;
+  }
   window.location.href = withBasePath(
     `/v1/connections/${service.connect_provider}/connect?return_to=${encodeURIComponent(window.location.pathname)}`,
   );
@@ -126,7 +143,7 @@ function ServiceConnection({
               size="sm"
               variant="outline"
               disabled={busy}
-              onClick={() => connectAccount(service)}
+              onClick={() => void run(() => connectAccount(service))}
             >
               Reconnect
             </Button>
@@ -136,7 +153,7 @@ function ServiceConnection({
               size="sm"
               variant="outline"
               disabled={busy}
-              onClick={() => connectAccount(service)}
+              onClick={() => void run(() => connectAccount(service))}
             >
               Connect
             </Button>

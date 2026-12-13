@@ -14,6 +14,7 @@ from zof_neutral.harnesses.opencode_native.bridge import write_opencode_policy_p
 from zof_neutral.harnesses.opencode_native.provider import (
     ASK_ALL_PERMISSIONS,
     OPENAI_COMPATIBLE_PACKAGE,
+    OPENAI_COMPATIBLE_RESPONSES_PACKAGE,
     OpenCodeGatewayResolution,
     _gateway_endpoint_for_model,
     _strip_jsonc_comments,
@@ -99,6 +100,21 @@ def test_qualified_model_joins_provider_and_endpoint() -> None:
 
 def test_ask_all_permissions_is_single_wildcard_ask_rule() -> None:
     assert ASK_ALL_PERMISSIONS == [{"action": "*", "resource": "*", "effect": "ask"}]
+
+
+@pytest.mark.parametrize(
+    ("wire_api", "package"),
+    [
+        (None, OPENAI_COMPATIBLE_PACKAGE),
+        ("chat", OPENAI_COMPATIBLE_PACKAGE),
+        ("responses", OPENAI_COMPATIBLE_RESPONSES_PACKAGE),
+    ],
+)
+def test_build_provider_block_package_follows_wire_api(wire_api: str | None, package: str) -> None:
+    res = OpenCodeGatewayResolution(
+        base_url="https://gw/v1", api_key="sekret", model_id="m", wire_api=wire_api
+    )
+    assert build_opencode_provider_block(res)["databricks-gateway"]["package"] == package
 
 
 def test_build_provider_block_is_v2_shape() -> None:

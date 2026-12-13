@@ -4803,6 +4803,42 @@ def _is_background_shell(raw: object) -> bool:
     return raw.get("type") not in _BACKGROUND_AGENT_TASK_TYPES
 
 
+def note_claude_turn_event(bridge_dir: Path, payload: _JsonObject) -> None:
+    """Move the native turn id on this hook event, using the forwarder's child filters."""
+    from zof_neutral.native.turn_identity import note_native_hook_event
+
+    transcript_path = payload.get("transcript_path")
+    session_id = payload.get("session_id")
+    state = _read_json_file(bridge_dir / _STATE_FILE)
+    pinned = state.get("claude_session_id") if isinstance(state, dict) else None
+    child = (
+        bool(payload.get("agent_id"))
+        or (isinstance(transcript_path, str) and "subagents" in Path(transcript_path).parts)
+        or (
+            isinstance(pinned, str)
+            and bool(pinned)
+            and isinstance(session_id, str)
+            and bool(session_id)
+            and session_id != pinned
+        )
+    )
+    raw_tasks = payload.get("background_tasks")
+    agents_running = isinstance(raw_tasks, list) and any(
+        isinstance(task, dict)
+        and task.get("type") in _BACKGROUND_AGENT_TASK_TYPES
+        and task.get("status") not in _TERMINAL_BACKGROUND_TASK_STATUSES
+        for task in raw_tasks
+    )
+    note_native_hook_event(
+        bridge_dir,
+        payload.get("hook_event_name"),
+        child=child,
+        agents_running=agents_running,
+        # This Stop ends a turn another Stop hook had continued, so its old carry still applies.
+        stop_hook_active=payload.get("stop_hook_active") is True,
+    )
+
+
 def _background_agent_hold(payload: _JsonObject) -> _JsonObject | None:
     """Where the turn's last reply ends at a ``Stop`` that left an agent running, if one did.
 
@@ -9457,12 +9493,20 @@ def _tool_relay_handler_factory(
             if policy_client is None or session_id is None:
                 self._respond_hook_output(None)
                 return
+            from zof_neutral.native.turn_identity import ensure_native_turn_id, stamp_native_turn
+
+            # Started before any relay call of the turn reads it; a prompt after Stop moves it.
+            if bridge_dir is not None:
+                note_claude_turn_event(bridge_dir, payload)
+                ensure_native_turn_id(bridge_dir)
             eval_request = hook_payload_to_evaluation_request(hook_event, payload)
             if eval_request is None:
                 self._respond_hook_output(None)
                 return
             context = eval_request["event"]["context"]
             context["harness"] = "claude-native"
+            if bridge_dir is not None:
+                stamp_native_turn(context, bridge_dir)
             if bridge_dir is not None:
                 status_model = read_claude_status_model(bridge_dir)
                 if status_model:

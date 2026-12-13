@@ -471,7 +471,7 @@ async def test_conflicting_spec_auth_and_unsupported_transport_fail():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("harness", ["opencode-native", "jcode", "qwen"])
+@pytest.mark.parametrize("harness", ["jcode", "qwen"])
 async def test_chat_only_harnesses_require_a_chat_gateway(harness):
     state = _state(harness=harness)
     service = SandboxInferenceService(state, transport=_transport())
@@ -481,6 +481,19 @@ async def test_chat_only_harnesses_require_a_chat_gateway(harness):
     assert "Chat Completions gateway" in snapshot["catalog"]["error"]
     state.sandbox_config.default.host_config["providers"]["bifrost"]["openai"]["wire_api"] = "chat"
     snapshot = await service.prepare("agent_sandbox", harness, "alice")
+    assert snapshot is not None
+    assert snapshot["catalog"]["status"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_opencode_accepts_a_responses_or_chat_gateway():
+    state = _state(harness="opencode-native")
+    service = SandboxInferenceService(state, transport=_transport())
+    snapshot = await service.prepare("agent_sandbox", "opencode-native", "alice")
+    assert snapshot is not None
+    assert snapshot["catalog"]["status"] == "ready"
+    state.sandbox_config.default.host_config["providers"]["bifrost"]["openai"]["wire_api"] = "chat"
+    snapshot = await service.prepare("agent_sandbox", "opencode-native", "alice")
     assert snapshot is not None
     assert snapshot["catalog"]["status"] == "ready"
 
