@@ -15385,11 +15385,16 @@ async def _handle_mcp_tools_call(
             ),
             None,
         )
-    if connector_policy is None and execute_tool is None and registry_config is not None:
+    if (
+        connector_policy is None
+        and execute_tool is None
+        and registry_config is not None
+        and request is not None
+    ):
         from zof_neutral.server.mcp_policy_adapter import registry_connector_decision
 
         service_id = registry_config.name
-        connector_request = cast("Request", request)
+        connector_request: Request = request
 
         async def _registry_policy() -> PolicyDecision:
             return await registry_connector_decision(
@@ -15478,8 +15483,7 @@ async def _handle_mcp_tools_call(
         # Approval never overrides transforms required by the current policy.
         if retry_result.data is not None:
             arguments = cast("dict[str, object]", retry_result.data)
-        approved_ask = PolicyAction.ASK in (retry_result.action, connector_action)
-        if approved_ask and prepare_input is None:
+        if retry_result.action == PolicyAction.ASK and prepare_input is None:
             # Apply the deciding policy's deferred writes now that the user
             # approved (POLICIES.md §7.2: only on accept).
             if pending.set_labels:
@@ -15501,9 +15505,21 @@ async def _handle_mcp_tools_call(
             tool_name=namespaced_name,
             actor=actor,
         )
+        # A connector ask defers the call, so the session's ALLOW writes wait for the retry.
+        connector_asks = connector_action == PolicyAction.ASK
         engine, call_result = await _evaluate_policy_with_fresh_engine(
-            session_id, spec, conversation_store, conv, call_ctx, **preview
+            session_id,
+            spec,
+            conversation_store,
+            conv,
+            call_ctx,
+            **({"read_only": True} if connector_asks else preview),
         )
+        if connector_asks and call_result.action == PolicyAction.DENY and not preview:
+            # Keep today's DENY side effects, which the read-only pass withheld.
+            engine, call_result = await _evaluate_policy_with_fresh_engine(
+                session_id, spec, conversation_store, conv, call_ctx
+            )
 
         _logger.debug(
             "MCP tools/call TOOL_CALL policy: session=%r tool=%r action=%r reason=%r",
@@ -15523,12 +15539,15 @@ async def _handle_mcp_tools_call(
                 call_result.denial_message,
             )
 
-        if connector_action == PolicyAction.ASK and call_result.action == PolicyAction.ALLOW:
+        if connector_asks and call_result.action == PolicyAction.ALLOW:
+            # No deferred writes: the accepted retry's own ALLOW evaluation applies them once.
             call_result = dataclasses.replace(
                 call_result,
                 action=PolicyAction.ASK,
                 reason=connector_reason,
                 deciding_policies=["connector"],
+                set_labels=None,
+                state_updates=None,
             )
 
         if call_result.action == PolicyAction.ASK:

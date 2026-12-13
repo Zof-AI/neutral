@@ -278,3 +278,118 @@ async def test_operator_yaml_service_unchanged(client, upstream):
         called = await _call(client, session_id, f"tracker__{tool}")
         assert called["result"]["content"][0]["text"] == f"{tool} ran", called
     assert upstream == [("tracker", "whoami"), ("tracker", "read_ticket")]
+
+
+class _CountingEngine:
+    """An ALLOW session policy that INCREMENTs a counter, applying it like the real engine."""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def _updates(self) -> list[Any]:
+        from zof_neutral.spec.types import StateUpdate, StateUpdateAction
+
+        return [StateUpdate(key="calls", action=StateUpdateAction.INCREMENT, value=1)]
+
+    async def evaluate(self, ctx: Any, read_only: bool = False) -> Any:
+        from zof_neutral.policies.types import PolicyResult
+        from zof_neutral.spec.types import Phase, PolicyAction
+
+        if ctx.phase != Phase.TOOL_CALL:
+            return PolicyResult(action=PolicyAction.ALLOW)
+        updates = self._updates()
+        if not read_only:
+            self.apply_state_updates(updates)
+        return PolicyResult(action=PolicyAction.ALLOW, state_updates=updates)
+
+    def apply_label_writes(self, set_labels: dict[str, str]) -> None:
+        pass
+
+    def apply_state_updates(self, updates: list[Any], *, approved: bool = False) -> None:
+        self.count += sum(u.value for u in updates)
+
+
+@pytest.mark.parametrize("approval", ["accept", "decline"])
+async def test_connector_ask_applies_session_state_once(
+    client, store, upstream, monkeypatch, approval
+):
+    from tests.server.routes.test_sessions_mcp_proxy_policy_retry import (
+        _engine_factory_expecting_preload,
+    )
+    from zof_neutral.server.routes import sessions as sessions_mod
+
+    engine = _CountingEngine()
+    monkeypatch.setattr(
+        sessions_mod, "_build_policy_engine_from_spec", _engine_factory_expecting_preload(engine)
+    )
+    _add_notes(store, {"search": "allow", "write_note": "ask", "purge": "block"})
+    session_id = await _session_with(client, "notes")
+    asked = await _call(client, session_id, "notes__write_note")
+    assert "requestState" in asked.get("result", {}), asked
+    assert engine.count == 0
+    state = asked["result"]["requestState"]
+    elicitation_id = json.loads(state)["elicitation_id"]
+    await _call(
+        client,
+        session_id,
+        "notes__write_note",
+        requestState=state,
+        inputResponses={elicitation_id: {"action": approval}},
+    )
+    assert engine.count == (1 if approval == "accept" else 0)
+    assert upstream == ([("notes", "write_note")] if approval == "accept" else [])
+
+
+async def test_unreadable_rules_deny_the_call(client, app, store, upstream, monkeypatch):
+    _add_notes(store, {"search": "allow", "write_note": "ask", "purge": "block"})
+    session_id = await _session_with(client, "notes")
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("database is gone")
+
+    monkeypatch.setattr(app.state.mcp_registry.catalog.store, "rules", broken)
+    denied = await _call(client, session_id, "notes__search")
+    assert denied["error"]["message"] == "Connector policy could not be read", denied
+    assert upstream == []
+
+
+async def test_connector_disabled_during_approval_denies_retry(client, store, upstream):
+    _add_notes(store, {"search": "allow", "write_note": "ask", "purge": "block"})
+    session_id = await _session_with(client, "notes")
+    asked = await _call(client, session_id, "notes__write_note")
+    assert "requestState" in asked.get("result", {}), asked
+    store.disable("notes", actor="user@example.com")
+    retried = await _accept(client, session_id, "notes__write_note", asked)
+    assert retried["error"]["message"] == "MCP service is unavailable for this user", retried
+    assert upstream == []
+
+
+async def test_decisions_block_without_a_registry_or_service():
+    from types import SimpleNamespace
+
+    from zof_neutral.server.mcp_policy_adapter import (
+        connector_decision,
+        registry_connector_decision,
+    )
+    from zof_neutral.server.mcp_registry import McpService
+    from zof_neutral.tools.connectors.types import ToolRule
+
+    bare = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    service = McpService(id="notes", title="Notes", url="https://notes.example.com/mcp", tools=["s"])
+    for decision in (
+        await connector_decision(
+            bare, service, "s", "user@example.com", untrusted_in_turn=False, for_outside_agent=False
+        ),
+        await registry_connector_decision(bare, "notes", "s", "user@example.com"),
+    ):
+        assert decision.rule is ToolRule.BLOCK
+        assert decision.reason == "MCP gateway is not configured"
+
+    async def lookup_fails(*args: Any) -> Any:
+        raise RuntimeError("lookup failed")
+
+    failing = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(mcp_registry=SimpleNamespace(aservice=lookup_fails)))
+    )
+    decision = await registry_connector_decision(failing, "notes", "s", "user@example.com")
+    assert (decision.rule, decision.reason) == (ToolRule.BLOCK, "Connector policy could not be read")
