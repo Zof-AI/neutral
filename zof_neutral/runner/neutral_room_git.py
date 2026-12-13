@@ -1010,8 +1010,15 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         return JSONResponse(restored)
 
 
-# A user's own settings must not stash, sign or squash during a rebase the agent didn't ask for.
-_REBASE_CONFIG = ["-c", "rebase.autoStash=false", "-c", "commit.gpgsign=false"]
+# A user's own settings must not stash, sign, squash or move other branches during this rebase.
+_REBASE_CONFIG = [
+    "-c",
+    "rebase.autoStash=false",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "rebase.updateRefs=false",
+]
 
 
 def _rebase_in_progress(top: Path) -> bool:
@@ -1051,8 +1058,8 @@ def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> 
     if moved.code == 0:
         new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
         return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": snapshot_commit}
-    unmerged = _git_sync(["diff", "--name-only", "--diff-filter=U"], top)
-    conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
+    unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
     # Git may refuse before starting (nothing to abort); only the end state matters.
     _git_sync(["rebase", "--abort"], top)
     if _rebase_in_progress(top) or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != head:

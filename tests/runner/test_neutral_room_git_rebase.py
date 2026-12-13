@@ -167,3 +167,28 @@ def test_rebase_refuses_to_overwrite_ignored_local_files(room):
 
     assert _state(agent) == before
     assert (agent / "build.log").read_text() == "local\n"
+
+
+def test_rebase_moves_no_other_branch(room):
+    folder, agent = room
+    first = _commit(agent, "notes.py", "NOTE = 1\n", "agent one")
+    _commit(agent, "more.py", "MORE = 1\n", "agent two")
+    _git(agent, "branch", "side", first)
+    _git(agent, "config", "rebase.updateRefs", "true")
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+
+    assert asyncio.run(rebase_onto(agent, "main", _REF))["rebased"] is True
+
+    assert _git(agent, "rev-parse", "side") == first
+
+
+def test_rebase_conflict_names_non_ascii_paths_plainly(room):
+    folder, agent = room
+    _commit(folder, "café.py", "A = 1\n", "room adds")
+    _git(agent, "merge", "-q", "main")
+    _commit(agent, "café.py", "A = 2\n", "agent edit")
+    _commit(folder, "café.py", "A = 3\n", "room edit")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["conflicts"] == ["café.py"]
