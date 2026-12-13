@@ -38,6 +38,7 @@ from websockets.exceptions import ConnectionClosed
 
 from zof_neutral.models import model_catalog
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_ENV_VAR
+from zof_neutral.util.env_credentials import static_printf_secret
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 if TYPE_CHECKING:
@@ -96,6 +97,7 @@ from zof_neutral.inner import _proc
 from zof_neutral.inner._subprocess_lifecycle import subprocess_exited
 from zof_neutral.inner.codex_executor import (
     _CODEX_ROUTER_HOOK_MODULE,
+    CODEX_PROVIDER_KEY_ENV,
     _clean_codex_env,
     _codex_cli_version,
     _codex_home_config_source_from_env,
@@ -2089,7 +2091,7 @@ async def probe_codex_model_options(
         raise ImportError("Native Codex model probing requires the 'codex' CLI on PATH.")
     config_overrides = list(launch.config_overrides)
     pinned_model = launch.model
-    env = _clean_codex_env()
+    env = {**_clean_codex_env(), **launch.env}
     if launch.profile is not None:
         databricks = await asyncio.to_thread(
             _databricks_launch_materialization,
@@ -4344,6 +4346,7 @@ def build_codex_native_server(
     reconcile_process_registry: bool = True,
     terminal_launch_args: Sequence[str] = (),
     active_harnesses: Collection[str] | None = None,
+    launch_env: Mapping[str, str] | None = None,
 ) -> CodexNativeAppServer:
     """
     Build a configured native Codex app-server process wrapper.
@@ -4402,6 +4405,8 @@ def build_codex_native_server(
     :param terminal_launch_args: Original CLI options used to select the Codex
         config-file profile (distinct from the Databricks routing profile)
         and the ``--add-dir`` roots the app-server owns.
+    :param launch_env: :attr:`NativeCodexLaunch.env`, added to the app-server's
+        env only.
     :returns: Configured app-server process wrapper.
     :raises ImportError: If no Codex CLI is available.
     :raises OSError: If Databricks routing was requested but no
@@ -4416,7 +4421,7 @@ def build_codex_native_server(
             "installed on a PATH the host daemon didn't inherit (e.g. an "
             "nvm-managed bin dir), set ZOF_NEUTRAL_CODEX_PATH=/path/to/codex."
         )
-    env = _clean_codex_env()
+    env = {**_clean_codex_env(), **(launch_env or {})}
     config_overrides: list[str] = []
     pinned_model = model
     if profile is not None:
@@ -4500,6 +4505,9 @@ class NativeCodexLaunch:
         outcome (provider / profile / model, or the login-fallback state),
         set at resolution time and surfaced in the startup-timeout error so
         hosted users can diagnose without runner-log access (see #2745).
+    :param env: Env vars only the Codex app-server process may get, e.g. a
+        static provider key under :data:`CODEX_PROVIDER_KEY_ENV`. Never part of
+        *config_overrides*, so no config file or argv carries the value.
     :param login_required: ``True`` when the launch defers to Codex's own
         login while no usable stored credential exists — the TUI will park
         on the sign-in screen and never start a thread on its own. Lets a
@@ -4512,6 +4520,7 @@ class NativeCodexLaunch:
     profile: str | None
     summary: str = ""
     login_required: bool = False
+    env: Mapping[str, str] = field(default_factory=dict, repr=False)
 
 
 _MODEL_PROVIDER_OVERRIDE_PREFIX = "model_provider="
@@ -4754,25 +4763,38 @@ def _codex_provider_launch(entry: ProviderEntry, model: str | None) -> NativeCod
         return None
     if family is None:
         return None
-    if family.auth_command:
-        auth_command = family.auth_command
-    elif family.api_key:
-        auth_command = f"printf %s {shlex.quote(family.api_key)}"
+    pinned = model or family.default_model
+    wire_api = family.wire_api or "responses"
+    env: dict[str, str] = {}
+    # An inline spec/global key arrives as Neutral's own ``printf %s <key>``
+    # command; it is a static key too.
+    static_key = family.api_key or static_printf_secret(family.auth_command)
+    if static_key:
+        # The key reaches Codex only through its env: the config Codex keeps
+        # under CODEX_HOME names the variable, never the value.
+        overrides = _provider_codex_config_overrides(
+            model=pinned,
+            base_url=family.base_url,
+            env_key=CODEX_PROVIDER_KEY_ENV,
+            wire_api=wire_api,
+        )
+        env[CODEX_PROVIDER_KEY_ENV] = static_key
+    elif family.auth_command:
+        overrides = _provider_codex_config_overrides(
+            model=pinned,
+            base_url=family.base_url,
+            auth_command=family.auth_command,
+            wire_api=wire_api,
+        )
     else:
         # Serves openai but carries no usable credential.
         return None
-    pinned = model or family.default_model
-    overrides = _provider_codex_config_overrides(
-        model=pinned,
-        base_url=family.base_url,
-        auth_command=auth_command,
-        wire_api=family.wire_api or "responses",
-    )
     return NativeCodexLaunch(
         config_overrides=overrides,
         model=pinned,
         profile=None,
         summary=f"provider {entry.name!r} (model={pinned})",
+        env=env,
     )
 
 
