@@ -22,9 +22,12 @@ allow: [names]}`, globally or under `harness.<id>.mcp`. `zof-neutral` is always 
 ## Tool lists stay current
 
 The server re-lists each connector's tools every 6 hours in a background loop (no external
-cron). It lists as the shared account when sharing is on, otherwise as the member who connected
-most recently; with neither it records `no_account`. A new tool, or one whose input schema,
-description or annotations changed, goes back to its default rule and waits for review. If a
+cron). It lists as the shared account when sharing is on (no fallback if its key is missing).
+Otherwise it lists as the member who connected most recently and still has an account, then the
+admin who added the connector. With none of these it records `no_account` and checks again on
+the next tick. The tool names that account sees are shown to every member; each member's calls
+still use their own account. A new tool, or one whose input schema, title, description or
+annotations changed, goes back to its default rule and waits for review. If a
 list cannot be refreshed, the old list stays, the connector's health shows the error, and once
 the list is older than 72 hours every call to the connector is blocked until a refresh succeeds.
 

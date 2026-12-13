@@ -736,23 +736,36 @@ def create_connectors_router(
             else None
         )
 
-        def write() -> dict[str, Any]:
-            now = int(time.time())
-            plan = plan_refresh(
-                connector, store.tools(connector_id), list(listed), template, now=now, actor=admin
-            )
+        now = int(time.time())
+
+        def planner(
+            current: Connector, existing: list[ConnectorTool]
+        ) -> tuple[list[ConnectorTool], list[RuleRow], dict[str, Any]]:
+            plan = plan_refresh(current, existing, list(listed), template, now=now, actor=admin)
             summary = {
                 "listed": len(plan.tools),
                 "new": plan.new,
                 "changed": plan.changed,
                 "removed": plan.removed,
             }
-            store.refresh_tools(
-                connector_id, plan.tools, plan.resets, at=now, actor=admin, summary=summary
-            )
-            return summary
+            return plan.tools, plan.resets, summary
 
-        return await asyncio.to_thread(write)
+        # Same compare-and-set as the scheduled refresh: a racing write is never overwritten.
+        summary = await asyncio.to_thread(
+            store.apply_refresh,
+            connector_id,
+            planner,
+            at=now,
+            actor=admin,
+            seen_refreshed_at=connector.tools_refreshed_at,
+        )
+        if summary is None:
+            raise ConnectorApiError(
+                409,
+                "refresh_conflict",
+                "The tools were just refreshed or the connector changed. Reload and try again.",
+            )
+        return summary
 
     @router.put("/connectors/{connector_id}/shared-account")
     @_handled

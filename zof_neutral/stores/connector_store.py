@@ -413,30 +413,6 @@ class ConnectorStore:
 
         self._write("replace_connector_tools", work)
 
-    def refresh_tools(
-        self,
-        connector_id: str,
-        tools: builtins.list[ConnectorTool],
-        resets: builtins.list[RuleRow],
-        *,
-        at: int,
-        actor: str,
-        summary: dict[str, Any],
-    ) -> None:
-        """A successful re-list: tools, reset rules, freshness and health in one transaction."""
-
-        def work(session: Session) -> None:
-            row = self._row(session, connector_id)
-            self._apply_tools(session, connector_id, tools)
-            next_id = _next_id(session, SqlConnectorRule.id)
-            session.add_all(_rule_row(r, next_id + i) for i, r in enumerate(resets))
-            row.tools_refreshed_at = at
-            row.last_ok_at = at
-            row.last_error_kind = None
-            self._event(session, connector_id, "connector.tools_refreshed", actor, summary)
-
-        self._write("refresh_connector_tools", work)
-
     def apply_refresh(
         self,
         connector_id: str,

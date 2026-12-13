@@ -75,6 +75,10 @@ def tool_risk(annotations: ToolAnnotations | None) -> ToolRisk:
     return ToolRisk.DESTRUCTIVE
 
 
+# Domain tag: a legacy digest hashes bare JSON (starting "{"), so the two can never be equal.
+_DIGEST_V2 = b"zof-tool-v2\0"
+
+
 def tool_schema_sha256(tool: Tool) -> str:
     """Covers what the model reads too, so a reworded description sends the tool back to review."""
     annotations = None if tool.annotations is None else tool.annotations.model_dump(mode="json")
@@ -83,11 +87,12 @@ def tool_schema_sha256(tool: Tool) -> str:
             "annotations": annotations,
             "description": tool.description,
             "inputSchema": tool.inputSchema,
+            "title": tool.title,
         },
         sort_keys=True,
         separators=(",", ":"),
     )
-    return hashlib.sha256(canonical.encode()).hexdigest()
+    return hashlib.sha256(_DIGEST_V2 + canonical.encode()).hexdigest()
 
 
 def legacy_tool_schema_sha256(tool: Tool) -> str:

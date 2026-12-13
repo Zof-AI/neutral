@@ -886,3 +886,31 @@ def test_operator_services_still_need_a_tool() -> None:
 
     with pytest.raises(ValidationError, match="at least one tool"):
         McpService(id="ops", title="Ops", url="https://ops.example.com/mcp", tools=[])
+
+
+async def test_manual_refresh_racing_another_refresh_does_not_write_twice(
+    client: httpx.AsyncClient, registry: McpRegistry, monkeypatch
+) -> None:
+    assert (await create_custom(client)).status_code == 201
+    store = registry.catalog.store
+    assert store is not None
+
+    async def relist(service_id, user_id, app_state, *, tool=None, arguments=None, **kw):
+        # Another replica's refresh lands while this request is listing.
+        seen = store.get("notes")
+        assert seen is not None
+        store.apply_refresh(
+            "notes",
+            lambda current, existing: (existing, [], {"listed": len(existing)}),
+            at=int(time.time()) + 5,
+            actor="system",
+            seen_refreshed_at=seen.tools_refreshed_at,
+        )
+        return [_tool("archive", read_only=True)]
+
+    monkeypatch.setattr(registry, "execute", relist)
+    response = await client.post("/v1/connectors/notes/refresh", headers=as_user(ADMIN))
+    assert_refusal(response, 409, "refresh_conflict")
+    assert "archive" not in await tools_of(client, "notes", ADMIN)
+    kinds = [e["kind"] for e in store.events("notes", 50)]
+    assert kinds.count("connector.tools_refreshed") == 1

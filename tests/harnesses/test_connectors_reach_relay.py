@@ -219,14 +219,16 @@ def bridge_dirs() -> Iterator[Callable[[str], Path]]:
 
     def prepare(harness: str) -> Path:
         bridge_id = f"relay-check-{uuid.uuid4().hex}"
+        # Recorded before creating, so a half-made dir is still removed.
         if harness == "opencode":
-            path = opencode.prepare_bridge_dir(bridge_id)
-        elif harness == "pi":
-            path = pi.prepare_bridge_dir(bridge_id)
-        else:
-            path = qwen.bridge_dir_for_session_id(bridge_id)
-            qwen.prepare_bridge_files(path)
+            made.append(opencode.bridge_dir_for_bridge_id(bridge_id))
+            return opencode.prepare_bridge_dir(bridge_id)
+        if harness == "pi":
+            made.append(pi.bridge_dir_for_session_id(bridge_id))
+            return pi.prepare_bridge_dir(bridge_id)
+        path = qwen.bridge_dir_for_session_id(bridge_id)
         made.append(path)
+        qwen.prepare_bridge_files(path)
         return path
 
     yield prepare

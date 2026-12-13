@@ -187,6 +187,8 @@ def backoff_s(failures: int, *, base_s: int, cap_s: int) -> int:
 class RefreshReport:
     refreshed: list[str] = field(default_factory=list)
     failed: dict[str, str] = field(default_factory=dict)
+    #: Every enabled connector seen, due or not; backoff for anything else is dropped.
+    present: set[str] = field(default_factory=set)
 
 
 def _due(connector: Connector, now: int, every_s: int) -> bool:
@@ -251,6 +253,7 @@ async def refresh_due(
     connectors, _ = await asyncio.to_thread(store.list_readable)
     report = RefreshReport()
     for connector in connectors:
+        report.present.add(connector.id)
         if (
             connector.kind is not ConnectorKind.MCP
             or connector.source is ConnectorSource.OPERATOR
@@ -337,6 +340,9 @@ class RefreshLoop:
         except Exception as exc:  # retried next tick
             _logger.warning("Connector refresh could not list workspaces: %s", type(exc).__name__)
             return
+        listed = set(workspaces)
+        for key in [k for k in self._backoff if k[0] not in listed]:
+            del self._backoff[key]
         for workspace in workspaces:
             now = self._clock()
             waiting = {
@@ -358,6 +364,9 @@ class RefreshLoop:
                     "Connector refresh failed for workspace %s: %s", workspace, type(exc).__name__
                 )
                 continue
+            for key in [k for k in self._backoff if k[0] == workspace]:
+                if key[1] not in report.present:
+                    del self._backoff[key]
             for connector_id in report.refreshed:
                 self._backoff.pop((workspace, connector_id), None)
             for connector_id, kind in report.failed.items():
@@ -368,6 +377,10 @@ class RefreshLoop:
                 failures = self._backoff.get(key, (0, 0.0))[0] + 1
                 wait = backoff_s(failures, base_s=self._base_backoff_s, cap_s=self._max_backoff_s)
                 self._backoff[key] = (failures, now + wait * (1 + 0.2 * self._jitter()))
+
+    def waiting(self) -> set[tuple[int, str]]:
+        """(workspace, connector) pairs that currently carry a backoff."""
+        return set(self._backoff)
 
     def start(self) -> None:
         async def run() -> None:
