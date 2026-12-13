@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import pytest
+
+from zof_neutral.server.neutral_room_activity import activity_line, fold_paths
+
+
+def test_edit_names_the_file() -> None:
+    line = activity_line("Edit", {"file_path": "web/src/checkout/a.ts"}, "claude-native")
+    assert line == "editing web/src/checkout/a.ts"
+
+
+def test_bash_running_tests() -> None:
+    assert activity_line("Bash", {"command": "pytest -q"}, "claude-native") == "running tests"
+
+
+def test_bash_other_command_hides_the_command() -> None:
+    line = activity_line("Bash", {"command": "curl -H 'Authorization: x'"}, "claude-native")
+    assert line == "running a command"
+
+
+def test_apply_patch_names_the_first_path() -> None:
+    arguments = {
+        "changes": [
+            {"path": "api/orders.py", "kind": {"type": "update"}, "diff": "-a\n+secret"},
+            {"path": "api/other.py", "kind": {"type": "add"}},
+        ]
+    }
+    assert activity_line("apply_patch", arguments, "codex-native") == "editing api/orders.py"
+
+
+def test_unknown_tool_is_generic() -> None:
+    assert activity_line("unknown_tool", {}, "claude-native") == "working"
+
+
+def test_fold_paths_groups_a_folder() -> None:
+    paths = ["web/src/checkout/a.ts", "web/src/checkout/b.ts", "api/x.py"]
+    assert fold_paths(paths) == ["web/src/checkout/*", "api/x.py"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "curl -H 'Authorization: Bearer tok-123' https://example.test",
+        "pytest -q --token=tok-123",
+        ["bash", "-lc", "echo tok-123"],
+        "export KEY=tok-123 && make build",
+    ],
+)
+def test_command_text_never_appears(command: object) -> None:
+    for tool in ("Bash", "shell", "Shell", "sys_os_shell", "bash"):
+        line = activity_line(tool, {"command": command, "description": "tok-123"}, "x")
+        assert "tok-123" not in line
+        assert "curl" not in line and "echo" not in line and "export" not in line
+        assert line in {"running tests", "running a command"}
+
+
+def test_other_argument_values_never_appear() -> None:
+    line = activity_line(
+        "Edit",
+        {"file_path": "a.py", "old_string": "tok-123", "new_string": "tok-456"},
+        "claude-native",
+    )
+    assert line == "editing a.py"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("Edit", {}),
+        ("Edit", {"file_path": 7}),
+        ("Edit", {"file_path": ""}),
+        ("Edit", {"file_path": "a\nb"}),
+        ("Edit", {"file_path": "x" * 400}),
+        ("Edit", None),
+        ("Edit", "not a dict"),
+        ("apply_patch", {"changes": "nope"}),
+        ("apply_patch", {"changes": [None, {"path": 3}]}),
+        ("Read", {"file_path": ["a.py"]}),
+    ],
+)
+def test_odd_arguments_give_a_generic_line(tool: str, arguments: object) -> None:
+    line = activity_line(tool, arguments, "claude-native")
+    assert line in {"editing a file", "reading a file"}
+
+
+@pytest.mark.parametrize("tool", [None, 3, "", "MadeUpTool"])
+def test_odd_tool_names_are_generic(tool: object) -> None:
+    assert activity_line(tool, {"file_path": "a.py"}, None) == "working"
+
+
+def test_read_and_search() -> None:
+    assert activity_line("Read", {"file_path": "a.py"}, "claude-native") == "reading a.py"
+    assert activity_line("Grep", {"pattern": "tok-123"}, "claude-native") == "searching the code"
+
+
+def test_line_is_short() -> None:
+    line = activity_line("Edit", {"file_path": "d/" * 100 + "f.py"}, "claude-native")
+    assert len(line) < 256
+
+
+def test_fold_paths_at_most_three() -> None:
+    paths = [f"{top}/sub/{name}.py" for top in "abcdef" for name in ("x", "y")]
+    folded = fold_paths(paths)
+    assert folded == ["a/**", "b/**", "c/**"]
+
+
+def test_fold_paths_folds_to_top_folders_when_needed() -> None:
+    paths = ["web/a/1.ts", "web/b/2.ts", "web/c/3.ts", "api/d.py"]
+    assert fold_paths(paths) == ["web/**", "api/d.py"]
+
+
+def test_fold_paths_ignores_junk_and_duplicates() -> None:
+    assert fold_paths(["a.py", "a.py", None, 3, "", "b.py"]) == ["*"]
+    assert fold_paths([]) == []
+    assert fold_paths(None) == []  # type: ignore[arg-type]  # callers may pass bad data
+    assert fold_paths(["only.py"]) == ["only.py"]

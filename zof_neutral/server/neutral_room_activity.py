@@ -1,0 +1,142 @@
+"""Describe what a room agent is doing from its tool calls, without a model call."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+
+from zof_neutral.policies.builtins.safety import NATIVE_WRITE_TOOLS
+
+# Native and built-in tool names across harnesses; the sets don't overlap, so the
+# harness isn't needed to pick a category.
+_EDIT_TOOLS = NATIVE_WRITE_TOOLS | {
+    "apply_patch",
+    "edit",
+    "write",
+    "sys_os_edit",
+    "sys_os_write",
+    "write_file",
+}
+_READ_TOOLS = frozenset({"Read", "read", "sys_os_read", "read_file"})
+_SEARCH_TOOLS = frozenset({"Grep", "Glob", "grep", "glob", "search_files"})
+_SHELL_TOOLS = frozenset({"Bash", "bash", "Shell", "shell", "sys_os_shell", "terminal"})
+_PATH_KEYS = ("file_path", "notebook_path", "path")
+_GENERIC = "working"
+# Keeps the line well under the 256-character label limit.
+_MAX_PATH = 200
+_MAX_GLOBS = 3
+
+_RUN_PREFIXES = {
+    ("uv", "run"),
+    ("poetry", "run"),
+    ("pnpm", "exec"),
+    ("python", "-m"),
+    ("python3", "-m"),
+}
+_TEST_RUNNERS = frozenset({"pytest", "vitest", "jest", "tox", "nox", "mocha", "rspec"})
+_TEST_SUBCOMMAND_TOOLS = frozenset(
+    {"npm", "pnpm", "yarn", "bun", "go", "cargo", "make", "just", "dotnet", "mvn", "gradle"}
+)
+
+
+def activity_line(tool_name: object, arguments: object, harness: object) -> str:
+    """One short line such as "editing web/a.ts"; only the category and first path show."""
+    del harness  # Tool names are distinct across harnesses.
+    if not isinstance(tool_name, str):
+        return _GENERIC
+    args: Mapping[object, object] = arguments if isinstance(arguments, Mapping) else {}
+    if tool_name in _EDIT_TOOLS:
+        path = _first_path(tool_name, args)
+        return f"editing {path}" if path else "editing a file"
+    if tool_name in _READ_TOOLS:
+        path = _first_path(tool_name, args)
+        return f"reading {path}" if path else "reading a file"
+    if tool_name in _SEARCH_TOOLS:
+        return "searching the code"
+    if tool_name in _SHELL_TOOLS:
+        # The command is inspected for its kind only; its text never leaves here.
+        return "running tests" if _is_test_command(args.get("command")) else "running a command"
+    return _GENERIC
+
+
+def fold_paths(paths: Iterable[object]) -> list[str]:
+    """At most three globs covering the paths, folding shared folders first."""
+    if paths is None or isinstance(paths, str):
+        return []
+    clean: list[str] = []
+    try:
+        for path in paths:
+            if isinstance(path, str) and _usable_path(path) and path not in clean:
+                clean.append(path)
+    except TypeError:
+        return []
+    folded = _fold_by(clean, _parent, "*")
+    if len(folded) > _MAX_GLOBS:
+        folded = _fold_by(clean, _top, "**")
+    return folded[:_MAX_GLOBS]
+
+
+def _fold_by(paths: list[str], key: Callable[[str], str], wildcard: str) -> list[str]:
+    groups: dict[str, list[str]] = {}
+    for path in paths:
+        groups.setdefault(key(path), []).append(path)
+    folded: list[str] = []
+    for folder, members in groups.items():
+        if len(members) == 1:
+            folded.append(members[0])
+        else:
+            folded.append(f"{folder}/{wildcard}" if folder else wildcard)
+    return folded
+
+
+def _parent(path: str) -> str:
+    return path.rsplit("/", 1)[0] if "/" in path else ""
+
+
+def _top(path: str) -> str:
+    return path.split("/", 1)[0] if "/" in path else ""
+
+
+def _first_path(tool_name: str, args: Mapping[object, object]) -> str | None:
+    if tool_name == "apply_patch":
+        changes = args.get("changes")
+        first = changes[0] if isinstance(changes, list) and changes else None
+        candidate = first.get("path") if isinstance(first, Mapping) else None
+    else:
+        candidate = next((args[key] for key in _PATH_KEYS if key in args), None)
+    if isinstance(candidate, str) and _usable_path(candidate):
+        return candidate.removeprefix("./")
+    return None
+
+
+def _usable_path(path: str) -> bool:
+    return 0 < len(path) <= _MAX_PATH and path.isprintable()
+
+
+def _is_test_command(command: object) -> bool:
+    if isinstance(command, list) and all(isinstance(part, str) for part in command):
+        # ["bash", "-lc", "pytest -q"] carries the real command last.
+        text = (
+            command[-1] if len(command) >= 3 and command[1] in ("-c", "-lc") else " ".join(command)
+        )
+    elif isinstance(command, str):
+        text = command
+    else:
+        return False
+    words = [word for word in text.split() if not _is_env_assignment(word)]
+    while len(words) >= 2 and (words[0], words[1]) in _RUN_PREFIXES:
+        words = words[2:]
+    if words and words[0] == "npx":
+        words = words[1:]
+    if not words:
+        return False
+    if words[0].rsplit("/", 1)[-1] in _TEST_RUNNERS:
+        return True
+    rest = words[1:]
+    if rest and rest[0] == "run":
+        rest = rest[1:]
+    return words[0] in _TEST_SUBCOMMAND_TOOLS and bool(rest) and rest[0] == "test"
+
+
+def _is_env_assignment(word: str) -> bool:
+    name, sep, _ = word.partition("=")
+    return bool(sep) and name.isidentifier()
