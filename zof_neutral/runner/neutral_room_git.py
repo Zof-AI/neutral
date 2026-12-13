@@ -37,10 +37,12 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "Zof Neutral",
     "GIT_COMMITTER_EMAIL": "neutral@zof.invalid",
 }
-# No hooks, pager, external diff or editor may run for these commands.
+# No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
     "-c",
     "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
     "-c",
     "core.pager=cat",
     "-c",
@@ -414,6 +416,8 @@ async def checkpoint(workspace: Path, message: str = "handoff checkpoint") -> di
             top,
         )
         if committed.code != 0:
+            # Unstage what Zof staged so the agent's copy isn't left half-saved.
+            await asyncio.to_thread(_git_sync, ["reset", "-q"], top)
             raise RoomGitError(unsaved)
     head = await asyncio.to_thread(_git_sync, ["rev-parse", "--verify", "HEAD^{commit}"], top)
     if head.code != 0 or not _SHA.fullmatch(head.stdout.strip()):

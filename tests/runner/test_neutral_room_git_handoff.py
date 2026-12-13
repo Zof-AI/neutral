@@ -110,6 +110,19 @@ def test_checkpoint_runs_no_hooks_and_never_signs(repo):
     assert not marker.exists()
 
 
+def test_checkpoint_runs_no_fsmonitor(repo):
+    tree = _agent_tree(repo)
+    marker = repo.parent / "fsmonitor-ran"
+    monitor = repo.parent / "monitor.sh"
+    monitor.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n")
+    monitor.chmod(0o755)
+    _git(repo, "config", "core.fsmonitor", str(monitor))
+    (tree / "checkout.py").write_text("changed\n")
+
+    assert asyncio.run(checkpoint(tree))["created"] is True
+    assert not marker.exists()
+
+
 def test_checkpoint_failure_raises(repo, monkeypatch):
     tree = _agent_tree(repo)
     (tree / "checkout.py").write_text("changed\n")
@@ -124,6 +137,8 @@ def test_checkpoint_failure_raises(repo, monkeypatch):
 
     with pytest.raises(RoomGitError, match="couldn't save"):
         asyncio.run(checkpoint(tree))
+    # A failed checkpoint leaves nothing staged in the agent's copy.
+    assert _git(tree, "diff", "--cached", "--name-only") == ""
 
 
 def test_checkpoint_refuses_a_detached_head(repo):
