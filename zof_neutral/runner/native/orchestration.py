@@ -5342,10 +5342,10 @@ async def _launch_codex_native_tui(
 ) -> _CodexNativeTuiLaunch:
     """Attach a terminal to an app-server without owning its lifecycle."""
     from zof_neutral.harnesses.codex_native.app_server import (
-        _MIN_BYPASS_HOOK_TRUST_CODEX_VERSION,
         _format_codex_version,
         build_codex_remote_args,
         codex_terminal_env,
+        runner_bypasses_hook_trust,
     )
     from zof_neutral.harnesses.codex_native.bridge import (
         CODEX_NATIVE_CONFIGURED_COMMAND_STARTUP_TIMEOUT_SECONDS,
@@ -5376,12 +5376,7 @@ async def _launch_codex_native_tui(
             "check_for_update_on_startup=false",
         ),
         codex_cli_version=terminal_cli.codex_cli_version,
-        # The runner provisions and trusts these hooks. An unknown CLI version
-        # must not strand a headless session behind an interactive trust prompt.
-        bypass_hook_trust=(
-            hook_trust_version is None
-            or hook_trust_version >= _MIN_BYPASS_HOOK_TRUST_CODEX_VERSION
-        ),
+        bypass_hook_trust=runner_bypasses_hook_trust(app_server.env, hook_trust_version),
         configured_codex_args=terminal_cli.codex_args,
     )
     configured_codex_command = terminal_cli.command
