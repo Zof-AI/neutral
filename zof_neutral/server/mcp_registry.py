@@ -337,8 +337,8 @@ class McpRegistry:
     def _transport(
         self, service: McpService, verify: ssl.SSLContext | bool = True
     ) -> GuardedTransport | None:
-        """Workspace connectors stay inside the operator boundary; operator YAML is trusted."""
-        if service.connector_source is ConnectorSource.OPERATOR:
+        """Only services loaded from the operator YAML skip the boundary, judged by provenance."""
+        if self.catalog.operator.get(service.id) == service:
             return None
         return guarded_transport(
             self.egress,
@@ -371,10 +371,13 @@ class McpRegistry:
             data["client_secret"] = secret
         if oauth.resource:
             data["resource"] = oauth.resource
-        transport = self._transport(service)
+        tls = await _tls_context()
+        transport = self._transport(service, tls)
         options: dict[str, Any] = {} if transport is None else {"transport": transport}
         try:
-            async with httpx.AsyncClient(follow_redirects=False, timeout=20, **options) as client:
+            async with httpx.AsyncClient(
+                follow_redirects=False, timeout=20, verify=tls, **options
+            ) as client:
                 response = await client.post(
                     oauth.token_url, data=data, headers={"Accept": "application/json"}
                 )

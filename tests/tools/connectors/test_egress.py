@@ -8,6 +8,7 @@ import httpcore
 import httpx
 import pytest
 
+from zof_neutral.server import mcp_registry
 from zof_neutral.server.mcp_registry import (
     McpRegistry,
     McpRegistryConfig,
@@ -266,7 +267,6 @@ async def test_operator_services_are_not_guarded(monkeypatch) -> None:
         return client_type(transport=httpx.MockTransport(lambda r: httpx.Response(500)), **kwargs)
 
     monkeypatch.setattr(httpx, "AsyncClient", client)
-    registry = McpRegistry(McpRegistryConfig(services=[]), None)
     operator_service = McpService(
         id="demo",
         title="Demo",
@@ -275,7 +275,7 @@ async def test_operator_services_are_not_guarded(monkeypatch) -> None:
         tools=["t"],
         allow_http=True,
     )
-    registry.aservice = AsyncMock(return_value=operator_service)  # type: ignore[method-assign]
+    registry = McpRegistry(McpRegistryConfig(services=[operator_service]), None)
     with pytest.raises(McpUpstreamError) as failure:
         await registry.execute("demo", "user@example.com", SimpleNamespace(), tool="t")
     assert failure.value.kind != "egress"
@@ -300,3 +300,79 @@ async def test_connector_token_exchange_is_guarded() -> None:
         await registry.exchange(service, {"grant_type": "refresh_token", "refresh_token": "r"})
     assert failure.value.kind == "egress"
     assert backend.connects == []
+
+
+@pytest.mark.asyncio
+async def test_operator_source_field_alone_does_not_skip_the_guard() -> None:
+    # A service that claims operator but is not in the operator YAML is still guarded.
+    backend = FakeBackend()
+    registry = McpRegistry(McpRegistryConfig(services=[]), None)
+    claimed = custom_service(connector_source=ConnectorSource.OPERATOR)
+    registry.aservice = AsyncMock(return_value=claimed)  # type: ignore[method-assign]
+    registry._egress_resolver = SequenceResolver(ips("10.0.0.5"))
+    registry._egress_backend = backend
+    with pytest.raises(McpUpstreamError) as failure:
+        await registry.execute("notes", "user@example.com", SimpleNamespace(), tool="search")
+    assert failure.value.kind == "egress"
+    assert backend.connects == []
+
+
+@pytest.mark.asyncio
+async def test_missing_httpx_pool_fails_closed(monkeypatch) -> None:
+    original = httpx.AsyncHTTPTransport.__init__
+
+    def renamed(self, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        self._renamed_pool = self.__dict__.pop("_pool")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "__init__", renamed)
+    backend = FakeBackend()
+    transport = guarded_transport(
+        PUBLIC, resolver=SequenceResolver(ips("93.184.216.34")), network_backend=backend
+    )
+    with pytest.raises(httpx.ConnectError):
+        await fetch(transport, "https://mcp.example.com/mcp")
+    assert transport.refusal is not None
+    assert backend.connects == []
+
+
+@pytest.mark.asyncio
+async def test_exchange_uses_the_operator_tls_context(monkeypatch) -> None:
+    seen: list[Any] = []
+    client_type = httpx.AsyncClient
+    context = object()
+
+    def client(**kwargs: Any) -> httpx.AsyncClient:
+        seen.append(kwargs.get("verify"))
+        kwargs.pop("verify", None)
+        return client_type(
+            transport=httpx.MockTransport(
+                lambda r: httpx.Response(200, json={"access_token": "t", "token_type": "bearer"})
+            ),
+            **kwargs,
+        )
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    monkeypatch.setattr(mcp_registry, "_tls_context", AsyncMock(return_value=context))
+    service = McpService(
+        id="tracker",
+        title="Tracker",
+        url="https://mcp.example.com/mcp",
+        auth="oauth",
+        tools=["t"],
+        oauth=OAuthConfig(
+            authorize_url="https://auth.example.com/authorize",
+            token_url="https://auth.example.com/token",
+            client_id="example-client",
+        ),
+    )
+    monkeypatch.setenv("ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET", "s" * 32)
+    config = McpRegistryConfig(public_url="https://neutral.example.com", services=[service])
+    registry = McpRegistry(config, SimpleNamespace())  # type: ignore[arg-type]
+    await registry.exchange(service, {"grant_type": "refresh_token", "refresh_token": "r"})
+    assert seen == [context]
+
+
+def test_proxy_url_refuses_credentials() -> None:
+    with pytest.raises(ValueError):
+        EgressBoundary(mode="proxy", proxy_url="http://user:pw@proxy.example.com:3128")

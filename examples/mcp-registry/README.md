@@ -398,7 +398,9 @@ to the checked address, so a name that later resolves elsewhere is refused.
 A listed name is admitted only at a public address; private ranges need a CIDR.
 Cloud metadata addresses are always refused. In `proxy` mode the proxy resolves
 names; loopback and metadata names are still refused, and `allow`, if set,
-limits host names. Hosted deployments leave this unset.
+limits host names. The proxy must enforce its own policy for internal ranges,
+and `proxy_url` takes no credentials (a URL with a user or password fails
+startup). Hosted deployments leave this unset.
 
 ## Embedding and downstream compatibility
 

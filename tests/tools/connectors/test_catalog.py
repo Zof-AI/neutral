@@ -166,6 +166,14 @@ def test_hidden_connectors_fail_closed(store: ConnectorStore) -> None:
         assert catalog.service(hidden) is None
 
 
+def test_db_row_claiming_operator_source_is_hidden(store: ConnectorStore) -> None:
+    # Only the YAML may be operator; a stored row saying so would otherwise skip the egress guard.
+    add(store, connector("claims", source=ConnectorSource.OPERATOR))
+    catalog = ConnectorCatalog(store, None)
+    assert "claims" not in catalog.services()
+    assert catalog.service("claims") is None
+
+
 def test_oauth_connector_waits_for_per_user_sign_in(store: ConnectorStore) -> None:
     add(store, connector("notes", sign_in=SignIn.OAUTH))
     assert ConnectorCatalog(store, None).services() == {}

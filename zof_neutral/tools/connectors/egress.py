@@ -89,6 +89,8 @@ class EgressBoundary(BaseModel):
             parsed = urlsplit(self.proxy_url or "")
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                 raise ValueError("proxy mode needs an http(s) proxy_url")
+            if parsed.username or parsed.password:
+                raise ValueError("proxy_url takes no credentials")
         elif self.proxy_url is not None:
             raise ValueError("proxy_url is only used in proxy mode")
         return self
@@ -270,6 +272,8 @@ class GuardedTransport(httpx.AsyncHTTPTransport):
         super().__init__(verify=context, trust_env=False)
         self._boundary = boundary
         self._refusals: list[str] = []
+        # The guard replaces httpx's private pool; if httpx stops having one, refuse everything.
+        self._pool_replaced = hasattr(self, "_pool")
         # httpcore types AnyIOBackend as a stub union for when anyio is absent; it never is here.
         inner = network_backend or cast(httpcore.AsyncNetworkBackend, httpcore.AnyIOBackend())
         limits: dict[str, Any] = {
@@ -292,6 +296,10 @@ class GuardedTransport(httpx.AsyncHTTPTransport):
         return self._refusals[-1] if self._refusals else None
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if not self._pool_replaced:
+            reason = "The connector network guard is unavailable on this server."
+            self._refusals.append(reason)
+            raise httpx.ConnectError(reason, request=request)
         if self._boundary.mode == "proxy":
             # The proxy resolves the name, so the name is all there is to judge here.
             reason = check_destination(self._boundary, request.url.host, [])
