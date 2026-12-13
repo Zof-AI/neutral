@@ -376,6 +376,116 @@ async def publish(
     return {"pushed": True, "sha": commit, "reason": None}
 
 
+_MAX_MESSAGE_CHARS = 200
+_ZERO_SHA = "0" * 40
+
+
+def _check_branch(branch: str) -> None:
+    if not _room_name(branch, _BRANCH) or branch.endswith("/") or "//" in branch:
+        raise RoomGitError("Invalid branch name.")
+
+
+async def _branch_commit(top: Path, branch: str) -> str | None:
+    found = await asyncio.to_thread(
+        _git_sync, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}"], top
+    )
+    sha = found.stdout.strip()
+    return sha if found.code == 0 and _SHA.fullmatch(sha) else None
+
+
+async def checkpoint(workspace: Path, message: str = "handoff checkpoint") -> dict[str, Any]:
+    """Commit everything in the worktree on its current branch so another agent can take over."""
+    if not message or len(message) > _MAX_MESSAGE_CHARS or not message.isprintable():
+        raise RoomGitError("Invalid checkpoint message.")
+    top = await _top_level(workspace)
+    branch = await asyncio.to_thread(_git_sync, ["symbolic-ref", "-q", "HEAD"], top)
+    if branch.code != 0:
+        raise RoomGitError("The agent's copy is not on a branch, so its work can't be saved.")
+    unsaved = "Zof couldn't save the agent's work as a commit. Try again."
+    added = await asyncio.to_thread(_git_sync, ["add", "--all", "--", "."], top)
+    if added.code != 0:
+        raise RoomGitError(unsaved)
+    staged = await asyncio.to_thread(_git_sync, ["diff", "--cached", "--quiet"], top)
+    if staged.code not in (0, 1):
+        raise RoomGitError(unsaved)
+    if staged.code == 1:
+        # Hooks are already off through _SAFE_CONFIG; signing would need a key nobody unlocks.
+        committed = await asyncio.to_thread(
+            _git_sync,
+            ["-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message],
+            top,
+        )
+        if committed.code != 0:
+            # Unstage what Zof staged so the agent's copy isn't left half-saved.
+            await asyncio.to_thread(_git_sync, ["reset", "-q"], top)
+            raise RoomGitError(unsaved)
+    head = await asyncio.to_thread(_git_sync, ["rev-parse", "--verify", "HEAD^{commit}"], top)
+    if head.code != 0 or not _SHA.fullmatch(head.stdout.strip()):
+        raise RoomGitError(unsaved)
+    return {"commit": head.stdout.strip(), "created": staged.code == 1}
+
+
+async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
+    """Push the agent's own branch to ``origin`` as it is, never forcing over others' work."""
+    _check_branch(branch)
+    top = await _top_level(workspace)
+    if await _branch_commit(top, branch) is None:
+        raise RoomGitError("There is no branch with that name here.")
+    if not await _has_origin(top):
+        return {"pushed": False, "reason": "no_remote"}
+    ref = f"refs/heads/{branch}"
+    result = await asyncio.to_thread(_git_sync, ["push", "origin", f"{ref}:{ref}"], top)
+    if result.code == 0:
+        return {"pushed": True, "reason": None}
+    # The remote said no (out of date, or a server rule); anything else means it wasn't reached.
+    refused = "[rejected]" in result.stderr or "[remote rejected]" in result.stderr
+    return {"pushed": False, "reason": "rejected" if refused else "error"}
+
+
+async def fetch_branch(workspace: Path, branch: str) -> dict[str, Any]:
+    """Make the local *branch* match ``origin``'s, unless a worktree has it checked out."""
+    _check_branch(branch)
+    top = await _top_level(workspace)
+    listed = await _git(["worktree", "list", "--porcelain"], top)
+    if f"branch refs/heads/{branch}" in listed.splitlines():
+        raise RoomGitError(
+            "That branch is in use by an agent's copy here, so it can't be replaced."
+        )
+    if not await _has_origin(top):
+        return {"fetched": False, "commit": None, "reason": "no_remote"}
+    ref = f"refs/heads/{branch}"
+    fetched = await asyncio.to_thread(
+        _git_sync, ["fetch", "--no-tags", "origin", f"+{ref}:{ref}"], top
+    )
+    commit = await _branch_commit(top, branch) if fetched.code == 0 else None
+    if commit is None:
+        return {"fetched": False, "commit": None, "reason": "error"}
+    return {"fetched": True, "commit": commit, "reason": None}
+
+
+async def branch_from(workspace: Path, commit: str, branch: str) -> dict[str, Any]:
+    """Create *branch* at *commit* without checking it out anywhere."""
+    if not _SHA.fullmatch(commit):
+        raise RoomGitError("Invalid revision.")
+    _check_branch(branch)
+    top = await _top_level(workspace)
+    known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if known.code != 0:
+        raise RoomGitError("That snapshot is not in this repository.")
+    existing = await _branch_commit(top, branch)
+    if existing == commit:
+        return {"branch": branch, "commit": commit, "created": False}
+    if existing is not None:
+        raise RoomGitError("A branch with that name already exists. Pick another name.")
+    # The zero old value makes the create atomic: it fails if the branch appeared meanwhile.
+    made = await asyncio.to_thread(
+        _git_sync, ["update-ref", f"refs/heads/{branch}", commit, _ZERO_SHA], top
+    )
+    if made.code != 0:
+        raise RoomGitError("Zof couldn't make the branch. Try again.")
+    return {"branch": branch, "commit": commit, "created": True}
+
+
 def _conflict_lines(text: str) -> list[int] | None:
     """Where the first conflict sits in *text*: its first and last line, 1-based."""
     start = middle = None
@@ -914,6 +1024,48 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             return failed(exc)
         return JSONResponse(result)
 
+    @app.post("/v1/sessions/{session_id}/neutral/checkpoint")
+    async def neutral_checkpoint(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        message = data.get("message", "handoff checkpoint")
+        try:
+            if not isinstance(message, str):
+                raise RoomGitError("Invalid checkpoint message.")
+            result = await checkpoint(await workspace(session_id), message)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/push_branch")
+    async def neutral_push_branch(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            result = await push_branch(await workspace(session_id), str(data.get("branch", "")))
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/fetch_branch")
+    async def neutral_fetch_branch(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            result = await fetch_branch(await workspace(session_id), str(data.get("branch", "")))
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/branch_from")
+    async def neutral_branch_from(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        commit, branch = data.get("commit"), data.get("branch")
+        try:
+            if not isinstance(commit, str) or not isinstance(branch, str):
+                raise RoomGitError("Invalid branch name.")
+            result = await branch_from(await workspace(session_id), commit, branch)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
     @app.post("/v1/sessions/{session_id}/neutral/trial_merge")
     async def neutral_trial_merge(session_id: str, request: Request) -> JSONResponse:
         data = await body(request)
@@ -974,6 +1126,18 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             if not isinstance(slug, str):
                 raise RoomGitError("Invalid room name.")
             result = await room_folder(await workspace(session_id), slug)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/rebase_onto")
+    async def neutral_rebase_onto(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        onto, ref = data.get("onto"), data.get("ref")
+        try:
+            if not isinstance(onto, str) or not isinstance(ref, str):
+                raise RoomGitError("Invalid branch name.")
+            result = await rebase_onto(await workspace(session_id), onto, ref)
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
@@ -1167,3 +1331,82 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
         except RoomGitError as exc:
             return failed(str(exc))
         return JSONResponse(result)
+
+
+# A user's own settings must not stash, sign, squash or move other branches during this rebase.
+_REBASE_CONFIG = [
+    "-c",
+    "rebase.autoStash=false",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "rebase.updateRefs=false",
+]
+
+
+def _rebase_in_progress(top: Path) -> bool:
+    for name in ("rebase-merge", "rebase-apply"):
+        found = _git_sync(["rev-parse", "--git-path", name], top)
+        if found.code != 0 or (top / found.stdout.strip()).exists():
+            return True
+    return False
+
+
+def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
+    # A bare name could match a snapshot under refs/neutral/; only a branch or commit id counts.
+    name = onto if _SHA.fullmatch(onto) else f"refs/heads/{onto}"
+    resolved = _git_sync(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], top)
+    if resolved.code != 0 or not _SHA.fullmatch(resolved.stdout.strip()):
+        raise RoomGitError(f"The room branch {onto} isn't in this repository.")
+    target = resolved.stdout.strip()
+    found = _git_sync(["merge-base", head, target], top)
+    if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
+        raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
+    upstream = found.stdout.strip()
+    # Git overwrites ignored files without asking, and the snapshot doesn't hold them.
+    added = _git_sync(
+        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top
+    )
+    if added.code != 0:
+        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
+    local = [path for path in added.stdout.split("\x00") if path and os.path.lexists(top / path)]
+    if local:
+        raise RoomGitError(
+            f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "
+            "Move them, then try again."
+        )
+    moved = _git_sync(
+        [*_REBASE_CONFIG, "rebase", "--no-autosquash", "--onto", target, upstream], top
+    )
+    if moved.code == 0:
+        new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
+        return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": snapshot_commit}
+    unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
+    # Git may refuse before starting (nothing to abort); only the end state matters.
+    _git_sync(["rebase", "--abort"], top)
+    if _rebase_in_progress(top) or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != head:
+        raise RoomGitError(
+            "Git couldn't undo the rebase. The agent's work is in its last snapshot."
+        )
+    if not conflicts:
+        raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
+    return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": snapshot_commit}
+
+
+async def rebase_onto(workspace: Path, onto: str, ref: str) -> dict[str, Any]:
+    """Move the agent's own commits onto *onto*; a conflict is undone and its paths named.
+
+    The working tree is first saved to *ref* so nothing can be lost.
+    """
+    if not _room_name(onto, _BASE):
+        raise RoomGitError("Invalid branch name.")
+    saved = await snapshot(workspace, ref)
+    # Rebase only replays commits; uncommitted work would be left behind on the old base.
+    if saved["commit"] != saved["head"]:
+        raise RoomGitError(
+            "The agent has uncommitted changes. They're saved in its snapshot; "
+            "commit them, then try again."
+        )
+    top = await _top_level(workspace)
+    return await asyncio.to_thread(_rebase_onto_sync, top, onto, saved["head"], saved["commit"])
