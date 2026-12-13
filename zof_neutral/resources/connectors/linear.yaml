@@ -1,0 +1,17 @@
+id: linear
+version: 1.0.0
+title: Linear
+description: Find and read issues, projects, teams and cycles in Linear.
+vendor: Linear
+official_server_docs: https://linear.app/docs/mcp
+url: https://mcp.linear.app/mcp
+sign_in: oauth
+oauth_scopes: [read]
+tools:
+  list_issues: read
+  list_teams: read
+  get_team: read
+  list_cycles: read
+  list_users: read
+  list_customer_needs: read
+egress_host: mcp.linear.app

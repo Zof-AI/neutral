@@ -1,0 +1,26 @@
+id: slack
+version: 1.0.0
+title: Slack
+description: Search and read messages, channels and files in Slack.
+vendor: Slack
+official_server_docs: https://docs.slack.dev/ai/slack-mcp-server/
+url: https://mcp.slack.com/mcp
+# No client registration: an admin enters the Slack app's client id and secret once.
+sign_in: oauth
+oauth_scopes:
+  - search:read.public
+  - search:read.private
+  - search:read.mpim
+  - search:read.im
+  - channels:history
+  - groups:history
+  - mpim:history
+  - im:history
+  - channels:read
+  - groups:read
+  - users:read
+# Slack's docs name only these tools; refresh lists the rest for an admin to review.
+tools:
+  slack_get_file_upload_url: write
+  slack_complete_file_upload: write
+egress_host: mcp.slack.com

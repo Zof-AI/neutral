@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import functools
 import hashlib
 import logging
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
 
     from zof_neutral.stores.connector_store import ConnectorStore
     from zof_neutral.tools.connectors.egress import Resolver
+    from zof_neutral.tools.connectors.oauth_discovery import Upstream
 
 _logger = logging.getLogger(__name__)
 
@@ -145,8 +147,15 @@ class McpService(BaseModel):
     def validate_service(self) -> McpService:
         if "__" in self.id:
             raise ValueError("MCP service ids cannot contain the tool namespace separator '__'")
-        if (self.auth == "oauth") != (self.oauth is not None):
+        if self.oauth is not None and self.auth != "oauth":
             raise ValueError("oauth configuration is required only for auth=oauth")
+        if (
+            self.auth == "oauth"
+            and self.oauth is None
+            and self.connector_source is ConnectorSource.OPERATOR
+        ):
+            # Only workspace connectors discover their endpoints; operator YAML states them.
+            raise ValueError("oauth configuration is required for auth=oauth")
         urls = [self.url]
         if self.oauth:
             urls += [self.oauth.authorize_url, self.oauth.token_url]
@@ -207,6 +216,16 @@ class McpRegistryConfig(BaseModel):
         return cls.model_validate(yaml.safe_load(Path(path).read_text())) if path else None
 
 
+# Non-secret sign-in facts kept on a connector grant so it can be refreshed without discovery.
+_SIGN_IN_METADATA = (
+    "token_url",
+    "client_slot",
+    "client_id",
+    "auth_method",
+    "resource",
+    "issuer",
+)
+
 # The shared key's provider cannot collide with a personal ``mcp:<id>``: ids have no '#'.
 SHARED_ACCOUNT_USER = "workspace"
 
@@ -223,7 +242,13 @@ def credential_providers(service_id: str) -> tuple[str, ...]:
         f"mcp:{service_id}#shared",
         url_query_provider(service_id),
         f"mcp-pending:{service_id}",
+        custom_client_provider(service_id),
     )
+
+
+def custom_client_provider(service_id: str) -> str:
+    """A custom server's OAuth client is the workspace's own, keyed by the never-reused id."""
+    return f"mcp-client:custom:{service_id}"
 
 
 def credential_key(service: McpService, user_id: str) -> tuple[str, str]:
@@ -332,37 +357,39 @@ class McpRegistry:
         from zof_neutral.db.db_models import current_workspace_id
 
         assert self.store is not None
-        if service.shared_account:
-            owner, provider = credential_key(service, user_id)
-            shared = await asyncio.to_thread(self.store.get, owner, provider, with_secret=True)
-            if shared is None or not shared.secret or not shared.secret.get("access_token"):
-                raise ConnectionError("Ask an admin to set this connector's shared key")
-            return str(shared.secret["access_token"])
-        key = (current_workspace_id(), user_id, service.id)
+        owner, provider = credential_key(service, user_id)
+        key = (current_workspace_id(), owner, provider)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
-            conn = await asyncio.to_thread(
-                self.store.get, user_id, f"mcp:{service.id}", with_secret=True
-            )
+            conn = await asyncio.to_thread(self.store.get, owner, provider, with_secret=True)
             if conn is None or not conn.secret or not conn.secret.get("access_token"):
+                if service.shared_account:
+                    raise ConnectionError("Ask an admin to set this connector's shared key")
                 raise ConnectionError("Connect this MCP account in Settings > MCP")
             expiry = conn.metadata.get("expires_at")
-            if service.oauth and expiry is not None and float(expiry) <= time.time() + 30:
+            if (
+                service.auth == "oauth"
+                and expiry is not None
+                and float(expiry) <= time.time() + 30
+            ):
                 refresh = conn.secret.get("refresh_token")
                 if not refresh:
                     raise ConnectionError("Reconnect this MCP account in Settings > MCP")
-                tokens = await self.exchange(
-                    service, {"grant_type": "refresh_token", "refresh_token": refresh}
-                )
+                grant = {"grant_type": "refresh_token", "refresh_token": refresh}
+                if service.oauth:
+                    tokens = await self.exchange(service, grant)
+                    metadata: dict[str, Any] = {}
+                else:
+                    tokens, metadata = await self._refresh_discovered(conn.metadata, grant)
                 if tokens.get("refresh_token") is None:
                     tokens["refresh_token"] = refresh
                 try:
                     updated = await asyncio.to_thread(
                         self.store.update_secret,
-                        user_id,
-                        f"mcp:{service.id}",
+                        owner,
+                        provider,
                         secret=tokens,
-                        metadata=self.metadata(tokens),
+                        metadata={**metadata, **self.metadata(tokens)},
                     )
                 except SecretTooLargeError as exc:
                     raise ConnectionError(str(exc)) from None
@@ -380,6 +407,83 @@ class McpRegistry:
         )
         query = (stored.secret or {}).get("query") if stored is not None else None
         return f"{service.url}?{query}" if isinstance(query, str) and query else service.url
+
+    async def _refresh_discovered(
+        self, stored: dict[str, Any], grant: dict[str, str]
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Refresh a connector grant with the token endpoint and client saved at sign-in."""
+        from zof_neutral.tools.connectors.oauth_discovery import (
+            OAuthFlowError,
+            load_client,
+            token_request,
+        )
+
+        reconnect = ConnectionError("Reconnect this MCP account in Settings > MCP")
+        slot = stored.get("client_slot")
+        token_url = stored.get("token_url")
+        if (
+            not isinstance(slot, list)
+            or len(slot) != 2
+            or not isinstance(slot[0], int)
+            or not isinstance(slot[1], str)
+            or not isinstance(token_url, str)
+        ):
+            raise reconnect
+        assert self.store is not None
+        client = await asyncio.to_thread(load_client, self.store, (slot[0], slot[1]))
+        if client is None or client.client_id != stored.get("client_id"):
+            raise reconnect
+        method = stored.get("auth_method")
+        if method in ("client_secret_post", "client_secret_basic", "none"):
+            client = dataclasses.replace(client, auth_method=method)
+        resource = stored.get("resource")
+        if isinstance(resource, str):
+            grant = {**grant, "resource": resource}
+        try:
+            tokens = await token_request(
+                token_url, client, grant, self.upstream(await _tls_context())
+            )
+        except OAuthFlowError as exc:
+            if exc.reason == "egress_refused":
+                raise McpUpstreamError(_EGRESS_REFUSED, kind="egress") from None
+            if exc.retryable:
+                raise ConnectionError(
+                    "MCP authorization could not reach the provider; try again"
+                ) from None
+            raise reconnect from None
+        kept = {k: stored[k] for k in _SIGN_IN_METADATA if k in stored}
+        return tokens, kept
+
+    def upstream(self, verify: ssl.SSLContext | bool = True) -> Upstream:
+        """Sign-in requests for workspace connectors always pass the egress boundary."""
+        from zof_neutral.tools.connectors.oauth_discovery import Upstream
+
+        return Upstream(
+            self.egress,
+            resolver=self._egress_resolver,
+            network_backend=self._egress_backend,
+            verify=verify,
+        )
+
+    def connector_redirect_uri(self) -> str | None:
+        """The one callback for every connector sign-in, or ``None`` when it cannot be built.
+
+        ``public_url`` from the registry YAML wins, else the server's
+        ``ZOF_NEUTRAL_ACCOUNTS_BASE_URL``; plain HTTP is accepted only on localhost.
+        """
+        base = self.config.public_url or os.environ.get("ZOF_NEUTRAL_ACCOUNTS_BASE_URL", "")
+        parsed = urlsplit(base.strip())
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or (parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1"})
+        ):
+            return None
+        return f"{base.strip().rstrip('/')}/v1/connectors/oauth/callback"
 
     def _transport(
         self, service: McpService, verify: ssl.SSLContext | bool = True

@@ -174,9 +174,17 @@ def test_db_row_claiming_operator_source_is_hidden(store: ConnectorStore) -> Non
     assert catalog.service("claims") is None
 
 
-def test_oauth_connector_waits_for_per_user_sign_in(store: ConnectorStore) -> None:
+def test_oauth_connector_discovers_its_endpoints_at_sign_in(store: ConnectorStore) -> None:
     add(store, connector("notes", sign_in=SignIn.OAUTH))
-    assert ConnectorCatalog(store, None).services() == {}
+    service = ConnectorCatalog(store, None).service("notes")
+    assert service is not None and service.auth == "oauth" and service.oauth is None
+
+
+def test_operator_oauth_service_still_needs_its_endpoints() -> None:
+    with pytest.raises(ValidationError):
+        McpService(
+            id="crm", title="CRM", url="https://crm.example.com/mcp", auth="oauth", tools=["x"]
+        )
 
 
 @pytest.mark.parametrize(

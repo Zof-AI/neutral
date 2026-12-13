@@ -33,5 +33,8 @@ egress_host: mcp.example.com  # the host the server calls go to
 ```
 
 `sign_in: github` reuses the member's built-in GitHub connection instead of a new credential.
+`sign_in: oauth` endpoints are discovered at sign-in from the server's metadata, and the
+server registers one client per deployment when it allows registration; otherwise an admin
+enters the vendor app's client id and secret once in Settings.
 Unknown fields, plain HTTP URLs, a duplicate id or a file name that differs from the id are
 refused.

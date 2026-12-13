@@ -21,11 +21,12 @@ from zof_neutral.tools.connectors.types import (
 
 _logger = logging.getLogger(__name__)
 
-# OAuth connectors stay hidden until per-user OAuth discovery lands; hidden means unusable.
+# OAuth connectors discover their endpoints at sign-in, so they carry no static ``oauth`` block.
 _AUTH: dict[SignIn, str] = {
     SignIn.NONE: "none",
     SignIn.BEARER: "bearer",
     SignIn.API_KEY: "api_key",
+    SignIn.OAUTH: "oauth",
 }
 
 
