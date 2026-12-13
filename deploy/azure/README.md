@@ -86,6 +86,8 @@ With Bash, Git and Python 3, the following command prints the Azure commands and
 export AZ_SUBSCRIPTION_ID=00000000-0000-0000-0000-000000000000
 export AZ_RESOURCE_GROUP=example-group AZ_LOCATION=example-region
 export AZ_ACR_NAME=exampleregistry AZ_CONTAINERAPPS_ENV=example-env AZ_APP_NAME=example-app
+# Optional: the registry's resource group, when it isn't AZ_RESOURCE_GROUP.
+export AZ_ACR_RESOURCE_GROUP=example-group
 export AZ_KEYVAULT_NAME=example-vault AZ_POSTGRES_SERVER=example-postgres
 export AZ_IDENTITY_NAME=example-identity AZ_ENV_STORAGE_NAME=example-files
 bash -n deploy/azure/deploy.sh
