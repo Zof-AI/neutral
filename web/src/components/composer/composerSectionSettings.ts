@@ -6,6 +6,7 @@ import { BoxIcon, GaugeIcon, type LucideIcon } from "lucide-react";
 import { useId, useMemo, useRef } from "react";
 
 import { SMART_ROUTING_LABEL } from "@/lib/agentLabels";
+import { nativeModelLabel } from "@/lib/composerModelLabel";
 import { useQuickPickPaletteCommands } from "@/shell/screenCommands/useQuickPickPaletteCommands";
 import { AVAILABLE, type PaletteCommand, unavailableBecause } from "@/store/paletteCommands";
 import { type PaletteSetting, settingCommand } from "@/store/paletteSettings";
@@ -33,7 +34,8 @@ interface SectionSettingKind {
 }
 
 function choiceLabel(choice: ComposerConfigSection["choices"][number]): string {
-  return typeof choice.label === "string" ? choice.label : choice.key;
+  if (typeof choice.label === "string") return choice.label;
+  return choice.modelOption ? nativeModelLabel(choice.modelOption) : choice.key;
 }
 
 function choiceAvailability(

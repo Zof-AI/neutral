@@ -532,9 +532,13 @@ def register_native_commands(cli: click.Group) -> None:
         if server is None:
             server = cfg.get("server")
         if model is None:
-            # Prefer the OpenCode-specific default (set in `zof-neutral setup` → OpenCode →
-            # "Set default model"); fall back to the shared `model` key for back-compat.
-            model = cfg.get("opencode_model") or cfg.get("model")
+            from zof_neutral.harnesses.opencode_native.provider import (
+                opencode_configured_default_model,
+            )
+
+            # `zof-neutral setup` → OpenCode → "Set default model", else the shared `model` key;
+            # a bound Zof Neutral provider keeps its own default instead.
+            model = opencode_configured_default_model(cfg)
         auto_open_conversation = _resolve_auto_open_conversation_from_config(cfg)
 
         # Validate option combinations before any side effects (see the codex

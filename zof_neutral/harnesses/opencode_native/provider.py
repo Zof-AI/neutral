@@ -130,6 +130,24 @@ def resolve_bound_opencode_gateway(
     )
 
 
+def opencode_configured_default_model(cfg: Mapping[str, object]) -> str | None:
+    """
+    The ``opencode_model``/``model`` config default, unless a binding owns the default.
+
+    A bound Zof Neutral provider resolves its own default at launch; the config value is an
+    OpenCode catalog id (often an OpenCode-hosted model) that would replace it.
+
+    :param cfg: Effective CLI config, e.g. ``{"opencode_model": "opencode/<model>"}``.
+    :returns: The configured model, or ``None`` when bound or unset.
+    """
+    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+
+    if binding_for_harness(load_runtime_inference_config(), "opencode-native") is not None:
+        return None
+    model = cfg.get("opencode_model") or cfg.get("model")
+    return model if isinstance(model, str) and model else None
+
+
 def build_opencode_provider_block(
     resolution: OpenCodeGatewayResolution,
 ) -> dict[str, dict[str, object]]:
