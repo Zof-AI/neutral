@@ -34,7 +34,8 @@ def message(text, stable_id=None):
 
 async def test_codex_room_persists_zof_as_independent_speaker(accounts_app, db_uri, monkeypatch):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     app = accounts_app.app
     transport = httpx.ASGITransport(app=app)
     editor, reader = "editor@example.test", "reader@example.test"
@@ -166,7 +167,8 @@ async def test_codex_room_persists_zof_as_independent_speaker(accounts_app, db_u
 
 async def test_retracted_editor_access_withholds_copilot_reply(accounts_app, db_uri, monkeypatch):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     app = accounts_app.app
     editor = "editor@example.test"
     answer = "Advice that arrived after editor access ended."
@@ -208,7 +210,8 @@ async def test_managed_codex_room_answers_first_address_before_host_connects(
 
     app = accounts_app.app
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.setattr(app.state, "startup_inputs", app.state.session_inputs)
     monkeypatch.setattr(app.state, "managed_launches", ManagedLaunchTracker())
     monkeypatch.setattr(app.state, "sandbox_config", _injected_config(FakeSandboxLauncher()))
@@ -263,7 +266,8 @@ async def test_tag_for_absent_agent_is_not_answered_by_the_room_agent(
     accounts_app, db_uri, monkeypatch
 ):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     app = accounts_app.app
     editor = "editor@example.test"
     copilot = AsyncMock(return_value="unused")
@@ -295,7 +299,8 @@ async def test_tag_for_absent_agent_is_not_answered_by_the_room_agent(
 
 async def test_typed_revision_check_is_not_answered_with_advice(accounts_app, db_uri, monkeypatch):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.delenv("ZOF_VERIFICATION_URL", raising=False)
     app = accounts_app.app
     editor = "editor@example.test"
@@ -328,7 +333,8 @@ async def test_leading_or_trailing_zof_tag_gets_zofs_reply_with_no_invented_run(
 ):
     # "hi @zof" used to reach Codex, which relayed ask_zof under its own byline.
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.delenv("ZOF_VERIFICATION_URL", raising=False)
     app = accounts_app.app
     editor = "editor@example.test"
@@ -371,7 +377,8 @@ async def test_typed_check_asks_which_repository(accounts_app, db_uri, monkeypat
     # With verification set up, the notice once crashed: it read no room repository.
     # A session with no workspace repository is asked which one; the dev repo is no guess.
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.setenv("ZOF_VERIFICATION_URL", "https://verify.example.test")
     monkeypatch.setenv("ZOF_VERIFICATION_TOKEN", "fixture-token")
     monkeypatch.delenv("ZOF_CONTROL_PLANE_URL", raising=False)

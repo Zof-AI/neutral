@@ -577,8 +577,8 @@ def _build_harness_spawn_env(env: dict[str, str] | None) -> dict[str, str]:
     merged = strip_desktop_session_env(os.environ)
     if env:
         merged.update(env)
-    # The API server may also host a local runner. Never hand its advisory service
-    # credential to an agent subprocess, including via explicit spawn overrides.
+    # Deprecated: Copilot now uses workspace tokens, but a server upgraded in place may still
+    # hold the retired shared token. Never hand it to an agent subprocess.
     merged.pop("ZOF_COPILOT_SERVICE_TOKEN", None)
     return strip_runner_auth_secrets(merged)
 
