@@ -169,3 +169,31 @@ def test_a_mapping_that_raises_gives_the_generic_line() -> None:
 
     assert activity_line("Edit", Broken(), "claude-native") == "working"
     assert activity_line("Bash", Broken(), "claude-native") == "working"
+
+
+WIN_ROOT = "C:\\Users\\dev\\work\\shop"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "C:\\Users\\dev\\.env",
+        "C:/Users/dev/.env",
+        "\\\\server\\share\\dev\\x.py",
+        "a\\..\\..\\etc\\passwd",
+        "C:\\Users\\dev\\work\\shop-other\\a.py",
+        "D:\\work\\shop\\a.py",
+    ],
+)
+def test_windows_paths_outside_the_workspace_never_show(path: str) -> None:
+    for root in (WIN_ROOT, None, ROOT):
+        line = activity_line("Edit", {"file_path": path}, "codex-native", workspace_root=root)
+        assert line == "editing a file"
+    assert fold_paths([path], workspace_root=WIN_ROOT) == []
+
+
+def test_windows_path_inside_the_workspace_shows_relative() -> None:
+    path = f"{WIN_ROOT}\\web\\a.ts"
+    line = activity_line("Edit", {"file_path": path}, "codex-native", workspace_root=WIN_ROOT)
+    assert line == "editing web/a.ts"
+    assert activity_line("Edit", {"file_path": "web\\b.ts"}, "codex-native") == "editing web/b.ts"

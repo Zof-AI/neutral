@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import PureWindowsPath
 
 from zof_neutral.policies.builtins.safety import NATIVE_WRITE_TOOLS
 
@@ -20,6 +22,7 @@ _READ_TOOLS = frozenset({"Read", "read", "sys_os_read", "read_file"})
 _SEARCH_TOOLS = frozenset({"Grep", "Glob", "grep", "glob", "search_files"})
 _SHELL_TOOLS = frozenset({"Bash", "bash", "Shell", "shell", "sys_os_shell", "terminal"})
 _PATH_KEYS = ("file_path", "notebook_path", "path")
+_WINDOWS_DRIVE = re.compile(r"[A-Za-z]:")
 _GENERIC = "working"
 # Keeps the line well under the 256-character label limit.
 _MAX_PATH = 200
@@ -126,15 +129,34 @@ def _shown_path(path: object, workspace_root: str | None) -> str | None:
     """The path relative to the workspace; a path outside it never shows."""
     if not isinstance(path, str) or not _usable_path(path) or path.startswith("~"):
         return None
+    if "\\" in path or _WINDOWS_DRIVE.match(path):
+        return _shown_windows_path(path, workspace_root)
     if path.startswith("/"):
         root = (workspace_root or "").rstrip("/")
         if not root.startswith("/") or not path.startswith(root + "/"):
             return None
         path = path[len(root) + 1 :]
-    path = path.removeprefix("./")
-    if not path or any(part in ("", ".", "..") for part in path.split("/")):
+    return _joined(path.removeprefix("./").split("/"))
+
+
+def _shown_windows_path(path: str, workspace_root: str | None) -> str | None:
+    # Windows harnesses send drive and share paths; compare them as Windows paths.
+    native = PureWindowsPath(path)
+    if native.anchor:
+        root = PureWindowsPath(workspace_root or "")
+        if not root.anchor:
+            return None
+        try:
+            native = native.relative_to(root)
+        except ValueError:
+            return None
+    return _joined(list(native.parts))
+
+
+def _joined(parts: list[str]) -> str | None:
+    if not parts or any(part in ("", ".", "..") for part in parts):
         return None
-    return path
+    return "/".join(parts)
 
 
 def _usable_path(path: str) -> bool:
