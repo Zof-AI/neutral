@@ -197,6 +197,8 @@ const calls = []
 globalThis.fetch = async (url, init) => {
   calls.push({ url, body: JSON.parse(init.body) })
   if (mode === "throw") throw new Error("connection refused")
+  if (mode === "timeout") throw new DOMException("This operation was aborted", "AbortError")
+  if (mode === "status") return { ok: false, status: 503, json: async () => ({}) }
   return { ok: true, json: async () => JSON.parse(verdictJson) }
 }
 const modUrl = pathToFileURL(path.join(pluginDir, "server.js")).href
@@ -235,7 +237,9 @@ console.log(JSON.stringify(out))
 """
 
 
-def _run_plugin(tmp_path: Path, plugin_dir: Path, verdict: dict, mode: str) -> dict:
+def _run_plugin(
+    tmp_path: Path, plugin_dir: Path, verdict: object, mode: str, *, wired: bool = True
+) -> dict:
     import shutil
     import subprocess
 
@@ -246,7 +250,7 @@ def _run_plugin(tmp_path: Path, plugin_dir: Path, verdict: dict, mode: str) -> d
     harness.write_text(_PLUGIN_HARNESS, encoding="utf-8")
     env = {
         **os.environ,
-        "ZOF_NEUTRAL_POLICY_URL": "http://srv/",
+        "ZOF_NEUTRAL_POLICY_URL": "http://srv/" if wired else "",
         "ZOF_NEUTRAL_SESSION_ID": "conv_1",
         "ZOF_NEUTRAL_RELAY_FILE": "",
     }
@@ -285,8 +289,36 @@ def test_policy_plugin_denies_prompt_and_withholds_tool_result(
     }
 
 
-def test_policy_plugin_fails_open_on_transport_error(bridge_dir: Path, tmp_path: Path) -> None:
-    out = _run_plugin(tmp_path, write_opencode_policy_plugin(bridge_dir), {}, "throw")
+@pytest.mark.parametrize(
+    ("verdict", "mode", "wired", "detail"),
+    [
+        ({}, "throw", True, "could not reach the Zof Neutral server"),
+        ({}, "timeout", True, "the Zof Neutral server did not answer in time"),
+        ({}, "status", True, "the Zof Neutral server answered HTTP 503"),
+        (None, "ok", True, "the Zof Neutral server sent an unreadable verdict"),
+        ({}, "ok", True, "the Zof Neutral server sent an unreadable verdict"),
+        ({"result": "POLICY_ACTION_SOMETHING_NEW"}, "ok", True, "unknown verdict"),
+        ({"result": "POLICY_ACTION_ASK"}, "ok", True, "approval was not resolved"),
+        ({}, "ok", False, "the policy bridge is not wired to a Zof Neutral session"),
+    ],
+)
+def test_policy_plugin_fails_closed_without_a_usable_verdict(
+    bridge_dir: Path, tmp_path: Path, verdict: object, mode: str, wired: bool, detail: str
+) -> None:
+    out = _run_plugin(
+        tmp_path, write_opencode_policy_plugin(bridge_dir), verdict, mode, wired=wired
+    )
+    assert out["prompt"].startswith("blocked: Zof Neutral policy blocked this prompt: ")
+    assert detail in out["prompt"]
+    assert out["result"]["content"].startswith("[Zof Neutral policy withheld this tool result: ")
+    assert detail in out["result"]["content"]
+
+
+@pytest.mark.parametrize("result", ["POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"])
+def test_policy_plugin_allows_on_allow_or_no_matching_policy(
+    bridge_dir: Path, tmp_path: Path, result: str
+) -> None:
+    out = _run_plugin(tmp_path, write_opencode_policy_plugin(bridge_dir), {"result": result}, "ok")
     assert out["prompt"] == "allowed"
     assert out["result"] == {"content": "secret", "output": {"x": 1}}
 

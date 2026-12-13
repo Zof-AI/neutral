@@ -37,20 +37,28 @@ import json
 import os
 import sys
 
+_ALLOWED = ("POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED")
+
+
+def _block(reason: str) -> None:
+    json.dump({"decision": "block", "reason": reason}, sys.stdout)
+
 
 def main() -> None:
     server_url = os.environ.get("_ZOF_NEUTRAL_SERVER_URL", "")
     session_id = os.environ.get("_ZOF_NEUTRAL_SESSION_ID", "")
 
+    # The wrapper always sets this wiring, so its absence fails closed.
     if not server_url or not session_id:
-        # No server wired -- fail open (allow).
-        json.dump({}, sys.stdout)
+        _block("Tool blocked: the Zof Neutral policy hook is not wired to a session")
         return
 
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, EOFError, ValueError):
-        json.dump({}, sys.stdout)
+        payload = None
+    if not isinstance(payload, dict):
+        _block("Tool blocked: unreadable tool call from Hermes")
         return
 
     tool_name = payload.get("tool_name") or "unknown"
@@ -109,8 +117,8 @@ def main() -> None:
             hook_label="hermes pre_tool_call",
             reauth=reauth,
         )
-    except Exception:  # noqa: BLE001 -- fail open on import / unexpected error
-        json.dump({}, sys.stdout)
+    except Exception:  # noqa: BLE001 -- an unexpected error fails closed
+        _block(f"Tool '{tool_name}' blocked: policy evaluation unavailable")
         return
 
     if resp is None:
@@ -131,13 +139,12 @@ def main() -> None:
     try:
         result = resp.json()
     except Exception:  # noqa: BLE001
-        json.dump(
-            {"decision": "block", "reason": "Malformed policy response"},
-            sys.stdout,
-        )
+        result = None
+    if not isinstance(result, dict) or not isinstance(result.get("result"), str):
+        _block("Malformed policy response")
         return
 
-    action = result.get("result", "POLICY_ACTION_ALLOW")
+    action = result["result"]
     reason = result.get("reason", "")
 
     if action == "POLICY_ACTION_DENY":
@@ -158,9 +165,10 @@ def main() -> None:
         else:
             out["reason"] = f"Tool '{tool_name}' requires approval"
         json.dump(out, sys.stdout)
-    else:
-        # ALLOW or UNSPECIFIED — empty JSON means no objection.
+    elif action in _ALLOWED:
         json.dump({}, sys.stdout)
+    else:
+        _block(f"Tool '{tool_name}' blocked: unknown Zof Neutral policy verdict {action!r}")
 
 
 if __name__ == "__main__":

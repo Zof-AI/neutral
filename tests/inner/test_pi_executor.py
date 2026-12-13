@@ -1653,13 +1653,8 @@ class TestToolServer(unittest.TestCase):
 
         _run(_test())
 
-    def test_policy_eval_gate_exception_fails_open(self):
-        """A gate that raises must not wedge Pi — the verdict is ALLOW.
-
-        Mirrors the runner/scaffold contract: a transient policy-evaluation
-        failure defaults to ALLOW. If this raised instead, every native tool
-        call would error out whenever the verdict round-trip hiccupped.
-        """
+    def test_policy_eval_gate_exception_fails_closed(self):
+        """A gate that raises blocks the tool with a reason rather than allowing it."""
 
         async def _test():
             server = _ToolServer()
@@ -1688,12 +1683,95 @@ class TestToolServer(unittest.TestCase):
 
             response_line = await asyncio.wait_for(reader.readline(), timeout=5.0)
             response = json.loads(response_line)
-            self.assertEqual(response["verdict"], {"block": False, "reason": ""})
+            self.assertEqual(
+                response["verdict"],
+                {
+                    "block": True,
+                    "reason": "Zof Neutral policy evaluation unavailable; tool blocked",
+                },
+            )
 
             writer.close()
             await server.stop()
 
         _run(_test())
+
+    def test_policy_eval_unreadable_gate_answer_fails_closed(self):
+        """A gate answer that is not a verdict object blocks the tool."""
+
+        async def _test():
+            server = _ToolServer()
+            await server.start()
+
+            async def gate(name, args):
+                return None
+
+            server._policy_gate = gate
+
+            reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+            request = (
+                json.dumps(
+                    {
+                        "id": "pe5",
+                        "token": server.token,
+                        "kind": "policy_eval",
+                        "tool": "read",
+                        "args": {},
+                    }
+                )
+                + "\n"
+            )
+            writer.write(request.encode())
+            await writer.drain()
+
+            response_line = await asyncio.wait_for(reader.readline(), timeout=5.0)
+            response = json.loads(response_line)
+            self.assertEqual(
+                response["verdict"],
+                {
+                    "block": True,
+                    "reason": "Zof Neutral policy evaluation unavailable; tool blocked",
+                },
+            )
+
+            writer.close()
+            await server.stop()
+
+        _run(_test())
+
+
+def test_generated_extension_blocks_native_tool_when_policy_server_is_unreachable(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is required for the generated Pi extension")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+    extension = tmp_path / "zof_neutral_tools.js"
+    extension.write_text(_generate_extension_js(closed_port, [], "token"))
+    runner = tmp_path / "run.js"
+    runner.write_text(
+        textwrap.dedent(
+            """
+            const handlers = {};
+            require(process.argv[2])({ on(name, fn) { handlers[name] = fn; }, registerTool() {} });
+            handlers.tool_call({ toolName: "read", input: {} }).then((verdict) => {
+              process.stdout.write(JSON.stringify(verdict));
+            });
+            """
+        )
+    )
+    proc = subprocess.run(
+        [node, str(runner), str(extension)], capture_output=True, text=True, timeout=30, check=True
+    )
+    assert json.loads(proc.stdout) == {
+        "block": True,
+        "reason": "Zof Neutral policy evaluation unavailable; tool blocked",
+    }
 
 
 # ---------------------------------------------------------------------------

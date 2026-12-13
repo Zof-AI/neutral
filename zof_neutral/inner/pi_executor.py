@@ -123,6 +123,8 @@ from .sandbox import harness_sandbox_preparation, validate_harness_sandbox
 
 logger = logging.getLogger(__name__)
 
+_POLICY_UNAVAILABLE_REASON = "Zof Neutral policy evaluation unavailable; tool blocked"
+
 _GATEWAY_AUTH_REFRESH_MS = 900_000
 # Leave time for the bridge round trip within Pi's 10-second command deadline.
 _GATEWAY_AUTH_TIMEOUT_S = 7
@@ -513,27 +515,20 @@ class _ToolServer:
 
         Routes through the :attr:`_policy_gate` wired by
         :meth:`PiExecutor._ensure_tool_server`. Returns ``{"block": bool,
-        "reason": str}``.
-
-        Fail-open (allow) when no gate is wired or the gate raises: this
-        mirrors the runner/scaffold policy-evaluation contract, which also
-        defaults to ALLOW on a stalled or failed verdict so a transient
-        Zof Neutral outage can't wedge the agent mid-turn.
+        "reason": str}``. No gate (single-process paths) allows; a failed or
+        unreadable verdict blocks, matching ``FAIL_CLOSED_PHASES``.
         """
         if self._policy_gate is None:
             return {"block": False, "reason": ""}
         try:
             raw = self._policy_gate(name, args)
             resolved = await raw if asyncio.iscoroutine(raw) or asyncio.isfuture(raw) else raw
-            if isinstance(resolved, dict):
-                return {
-                    "block": bool(resolved.get("block")),
-                    "reason": str(resolved.get("reason") or ""),
-                }
-            return {"block": False, "reason": ""}
-        except Exception as exc:  # noqa: BLE001 — fail-open; the verdict path must never wedge Pi
+        except Exception as exc:  # noqa: BLE001 — answered with a block so Pi never wedges
             logger.warning("Pi native-tool policy eval failed for %r: %s", name, exc)
-            return {"block": False, "reason": ""}
+            return {"block": True, "reason": _POLICY_UNAVAILABLE_REASON}
+        if not isinstance(resolved, dict):
+            return {"block": True, "reason": _POLICY_UNAVAILABLE_REASON}
+        return {"block": bool(resolved.get("block")), "reason": str(resolved.get("reason") or "")}
 
 
 # ---------------------------------------------------------------------------
@@ -681,12 +676,15 @@ function callTool(toolName, args, callId) {{
   }});
 }}
 
+const UNAVAILABLE = {{
+  block: true,
+  reason: "Zof Neutral policy evaluation unavailable; tool blocked",
+}};
+
 /**
  * Ask the Zof Neutral tool server for a TOOL_CALL policy verdict on a native
- * (non-bridged) Pi tool. Resolves to the verdict object {{ block, reason }}
- * or null. Fail-open (null) on any transport error: a wedged native tool
- * would break Pi worse than a missed gate, and bridged tools stay gated
- * server-side regardless.
+ * (non-bridged) Pi tool. Resolves to the verdict object {{ block, reason }}.
+ * Any transport or parse failure blocks the tool (TOOL_CALL fails closed).
  */
 function evalNativePolicy(toolName, args) {{
   return new Promise((resolve) => {{
@@ -702,16 +700,17 @@ function evalNativePolicy(toolName, args) {{
           client.end();
           try {{
             const resp = JSON.parse(buf.slice(0, nl));
-            resolve(resp && resp.verdict ? resp.verdict : null);
+            resolve(resp && resp.verdict ? resp.verdict : UNAVAILABLE);
           }} catch (e) {{
-            resolve(null);
+            resolve(UNAVAILABLE);
           }}
         }}
       }});
-      client.on("error", () => resolve(null));
+      client.on("error", () => resolve(UNAVAILABLE));
       client.write(req);
     }});
-    client.on("error", () => resolve(null));
+    client.on("error", () => resolve(UNAVAILABLE));
+    client.on("close", () => resolve(UNAVAILABLE));
   }});
 }}
 
