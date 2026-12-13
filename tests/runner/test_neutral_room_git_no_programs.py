@@ -9,17 +9,21 @@ from pathlib import Path
 
 import pytest
 
+from zof_neutral.runner import neutral_room_git
 from zof_neutral.runner.neutral_room_git import (
     RoomGitError,
     checkpoint,
     combine,
     diff,
+    fetch_branch,
     land,
     local_trial_merge,
     publish,
+    push_branch,
     rebase_onto,
     restore,
     snapshot,
+    trial_merge,
 )
 
 
@@ -54,6 +58,13 @@ def program(tmp_path, marker):
     )
     script.chmod(0o755)
     return script
+
+
+@pytest.fixture
+def local_origin(monkeypatch):
+    # Test-only: lets a test push to a bare repo on disk, which production refuses.
+    monkeypatch.setattr(neutral_room_git, "_PROTOCOL_CONFIG", ("-c", "protocol.file.allow=always"))
+    monkeypatch.setattr(neutral_room_git, "_remote_allowed", lambda url: True)
 
 
 @pytest.fixture
@@ -240,9 +251,8 @@ def test_an_ext_remote_never_runs(repo, marker, program):
     _git(repo, "remote", "set-url", "origin", f"ext::{program} %S")
     head = _git(repo, "rev-parse", "HEAD")
 
-    result = asyncio.run(publish(repo, head, "neutral-wip/room/one"))
-
-    assert result["pushed"] is False
+    with pytest.raises(RoomGitError, match="isn't a network remote"):
+        asyncio.run(publish(repo, head, "neutral-wip/room/one"))
     assert not _ran(marker)
 
 
@@ -309,7 +319,7 @@ def test_a_driver_name_git_cannot_override_is_refused(repo, home, program, marke
     assert not _ran(marker)
 
 
-def test_harmless_repo_settings_still_work(repo, home):
+def test_harmless_repo_settings_still_work(repo, home, local_origin):
     # Signing off, a local editor and a user-level credential helper are not refused.
     home.write_text("[credential]\n\thelper = store\n")
     _git(repo, "config", "core.editor", "vim")
@@ -503,3 +513,174 @@ def test_real_lfs_round_trips_through_snapshot_and_restore(repo):
     assert stored.startswith("version https://git-lfs.github.com/spec/v1")
     assert restored["restored"] == ["data.bin"]
     assert (repo / "data.bin").read_bytes() == b"large content\n"
+
+
+# --- A local-path origin would run that repository's own hooks: refused.
+
+
+def _hooked_origin(repo: Path, program: Path) -> None:
+    origin = Path(_git(repo, "remote", "get-url", "origin"))
+    for hook in ("pre-receive", "update", "post-receive", "post-update"):
+        (origin / "hooks" / hook).write_text(f"#!/bin/sh\nexec {program} </dev/null\n")
+        (origin / "hooks" / hook).chmod(0o755)
+
+
+def test_a_local_origin_is_refused_and_its_hooks_never_run(repo, program, marker):
+    _hooked_origin(repo, program)
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "neutral/room/agent")
+    first, second = _two_agents(repo)
+    steps = [
+        lambda: publish(repo, head, "neutral-wip/room/one"),
+        lambda: push_branch(repo, "neutral/room/agent"),
+        lambda: combine(repo, [first, second], branch="neutral/room/combined"),
+        lambda: trial_merge(repo, "neutral-wip/room/", ["a", "b"]),
+        lambda: fetch_branch(repo, "neutral/room/other"),
+    ]
+
+    for step in steps:
+        with pytest.raises(RoomGitError, match="isn't a network remote"):
+            asyncio.run(step())
+    assert not _ran(marker)
+
+
+def test_git_itself_refuses_a_local_origin_too(repo, program, marker, monkeypatch):
+    # Even if the URL check were wrong, the protocol settings stop the push.
+    monkeypatch.setattr(neutral_room_git, "_remote_allowed", lambda url: True)
+    _hooked_origin(repo, program)
+    head = _git(repo, "rev-parse", "HEAD")
+
+    result = asyncio.run(publish(repo, head, "neutral-wip/room/one"))
+
+    assert result["pushed"] is False
+    assert not _ran(marker)
+
+
+@pytest.mark.parametrize("scheme", ["file://", "foo::", "../"])
+def test_other_origin_forms_are_refused(repo, scheme):
+    origin = _git(repo, "remote", "get-url", "origin")
+    _git(repo, "remote", "set-url", "origin", f"{scheme}{origin}")
+
+    with pytest.raises(RoomGitError, match="isn't a network remote"):
+        asyncio.run(publish(repo, _git(repo, "rev-parse", "HEAD"), "neutral-wip/room/one"))
+
+
+def test_a_push_url_alone_is_checked(repo):
+    _git(repo, "remote", "set-url", "origin", "https://example.invalid/team/app.git")
+    _git(repo, "remote", "set-url", "--push", "origin", str(repo.parent / "origin.git"))
+
+    with pytest.raises(RoomGitError, match="isn't a network remote"):
+        asyncio.run(publish(repo, _git(repo, "rev-parse", "HEAD"), "neutral-wip/room/one"))
+
+
+# --- Submodules keep their own settings, which the guard never reads: no recursion.
+
+
+def _submodule_setup(tmp_path: Path, repo: Path) -> tuple[Path, str, str]:
+    """A submodule *sub* at commit A on main and at B on a side branch."""
+    source = tmp_path / "source"
+    source.mkdir()
+    _git(source, "init", "-q", "-b", "main")
+    _git(source, "config", "user.email", "dev@example.com")
+    _git(source, "config", "user.name", "Dev")
+    (source / "t.txt").write_text("a\n")
+    _git(source, "add", ".")
+    _git(source, "commit", "-qm", "A")
+    a = _git(source, "rev-parse", "HEAD")
+    (source / "t.txt").write_text("b\n")
+    _git(source, "commit", "-qam", "B")
+    b = _git(source, "rev-parse", "HEAD")
+    _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(source), "sub")
+    _git(repo / "sub", "checkout", "-q", a)
+    _git(repo, "add", "sub")
+    _git(repo, "commit", "-qm", "pin A")
+    return source, a, b
+
+
+def _module_dir(repo: Path) -> Path:
+    return repo / ".git" / "modules" / "sub"
+
+
+def test_land_never_recurses_into_a_submodule(repo, tmp_path, program, marker):
+    _, a, b = _submodule_setup(tmp_path, repo)
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "combined")
+    _git(repo / "sub", "checkout", "-q", b)
+    _git(repo, "add", "sub")
+    _git(repo, "commit", "-qm", "move sub to B")
+    commit = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo / "sub", "checkout", "-q", a)
+    _git(_module_dir(repo), "config", "filter.trap.smudge", str(program))
+    _git(_module_dir(repo), "config", "filter.trap.clean", str(program))
+    (_module_dir(repo) / "info").mkdir(exist_ok=True)
+    (_module_dir(repo) / "info" / "attributes").write_text("*.txt filter=trap\n")
+    _git(repo, "config", "submodule.recurse", "true")
+    top = repo.resolve()
+
+    with contextlib.suppress(RoomGitError):
+        asyncio.run(land(top, top, commit, head))
+    assert not _ran(marker)
+
+
+def test_fetch_never_recurses_into_a_submodule(repo, tmp_path, program, marker, local_origin):
+    source, _, _ = _submodule_setup(tmp_path, repo)
+    _git(repo, "push", "-q", "origin", "main")
+    (source / "t.txt").write_text("c\n")
+    _git(source, "commit", "-qam", "C")
+    missing = _git(source, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "neutral/room/feature")
+    _git(repo, "update-index", "--cacheinfo", f"160000,{missing},sub")
+    _git(repo, "commit", "-qm", "sub to C")
+    _git(repo, "push", "-q", "origin", "neutral/room/feature")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "branch", "-q", "-D", "neutral/room/feature")
+    _git(_module_dir(repo), "config", "remote.origin.url", "ssh://example.invalid/team/sub.git")
+    _git(_module_dir(repo), "config", "core.sshCommand", str(program))
+    _git(repo, "config", "fetch.recurseSubmodules", "true")
+
+    result = asyncio.run(fetch_branch(repo, "neutral/room/feature"))
+
+    assert result["fetched"] is True
+    assert not _ran(marker)
+
+
+def test_canonical_global_lfs_lines_are_allowed(repo, home, tmp_path, marker, monkeypatch):
+    tools = tmp_path / "tools"
+    _fake_lfs(tools, marker)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    home.write_text(
+        '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n'
+        "\trequired = true\n"
+    )
+    _attributes(repo, "*.txt filter=lfs")
+    (repo / "notes.txt").write_text("changed\n")
+
+    shot = asyncio.run(snapshot(repo, "refs/neutral/room/one"))
+    restored = asyncio.run(restore(repo, ["notes.txt"]))
+
+    assert shot["commit"] != shot["head"]
+    assert restored["restored"] == ["notes.txt"]
+    # Allowed, so the global filter really ran, from PATH.
+    assert marker.read_text().startswith(str(tools / "git-lfs"))
+
+
+def test_land_into_a_room_folder_runs_none_of_its_hooks(repo, program, marker):
+    # Our own flows move commits through shared worktrees, never a transport, so this is all of it.
+    head, commit = _landable(repo)
+    hooks = repo / ".git" / "hooks"
+    for hook in (
+        "pre-receive",
+        "update",
+        "post-receive",
+        "post-update",
+        "reference-transaction",
+        "post-merge",
+        "post-checkout",
+    ):
+        (hooks / hook).write_text(f"#!/bin/sh\nexec {program} </dev/null\n")
+        (hooks / hook).chmod(0o755)
+    top = repo.resolve()
+
+    assert asyncio.run(land(top, top, commit, head)) == {"landed": commit, "branch": "main"}
+    assert not _ran(marker)

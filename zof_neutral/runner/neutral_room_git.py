@@ -11,6 +11,7 @@ every worktree of the repository.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 import subprocess
@@ -60,6 +61,37 @@ _SAFE_CONFIG = (
     "push.gpgSign=false",
     "-c",
     "merge.verifySignatures=false",
+    # Nor anything inside a submodule, whose settings the guard below never reads.
+    "-c",
+    "submodule.recurse=false",
+    "-c",
+    "fetch.recurseSubmodules=false",
+    "-c",
+    "push.recurseSubmodules=no",
+    "-c",
+    "diff.ignoreSubmodules=all",
+)
+# Only network remotes: a local-path origin runs that repository's own hooks on this host.
+_PROTOCOL_CONFIG = (
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.file.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "protocol.ssh.allow=always",
+    "-c",
+    "protocol.git.allow=always",
+)
+_REMOTE_URL = re.compile(
+    r"(https|ssh|git|git\+ssh|ssh\+git)://[^/\s]+(/\S*)?"
+    # scp-like "host:path"; a one-letter host would be a Windows drive.
+    r"|([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]+(?<!\.):(?!/)\S+"
+)
+_LOCAL_ORIGIN = (
+    "The room's origin isn't a network remote; Zof only pushes to https, ssh or git remotes. "
+    "Point origin at one, then try again."
 )
 # Repo settings an agent can write that name a program; a step refuses rather than run one.
 _REPO_PROGRAM_KEY = re.compile(
@@ -188,7 +220,7 @@ def _run_git(
     overrides = _program_overrides(cwd, environment, timeout)
     try:
         return subprocess.run(
-            ["git", *_SAFE_CONFIG, *overrides, *args],
+            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *overrides, *args],
             cwd=cwd,
             env=environment,
             capture_output=True,
@@ -348,6 +380,7 @@ def _push_with_lease(top: Path, commit: str, branch: str, expected: str) -> _Res
     return _git_sync(
         [
             "push",
+            "--no-recurse-submodules",
             f"--force-with-lease=refs/heads/{branch}:{expected}",
             "origin",
             f"{commit}:refs/heads/{branch}",
@@ -436,8 +469,10 @@ async def combine(
                 break
         combined = (await _git(["rev-parse", "HEAD"], tree)).strip()
     finally:
-        await asyncio.to_thread(_git_sync, ["worktree", "remove", "--force", str(tree)], top)
-        await asyncio.to_thread(_git_sync, ["worktree", "prune"], top)
+        # Each step runs even if the guard refuses another, so no scratch tree is left.
+        for cleanup in (["worktree", "remove", "--force", str(tree)], ["worktree", "prune"]):
+            with contextlib.suppress(RoomGitError):
+                await asyncio.to_thread(_git_sync, cleanup, top)
         await asyncio.to_thread(_remove_tree, scratch)
     if conflicts:
         return {
@@ -473,8 +508,20 @@ def _room_name(value: str, pattern: re.Pattern[str]) -> bool:
     return bool(pattern.fullmatch(value)) and ".." not in value and not value.startswith("-")
 
 
+def _remote_allowed(url: str) -> bool:
+    return bool(_REMOTE_URL.fullmatch(url)) and "::" not in url
+
+
 async def _has_origin(top: Path) -> bool:
-    return "origin" in (await _git(["remote"], top)).split()
+    """Whether ``origin`` exists; one that isn't a network remote is refused, not used."""
+    if "origin" not in (await _git(["remote"], top)).split():
+        return False
+    fetch = await _git(["remote", "get-url", "--all", "origin"], top)
+    push = await _git(["remote", "get-url", "--push", "--all", "origin"], top)
+    urls = [line for line in (fetch + "\n" + push).splitlines() if line]
+    if not urls or not all(_remote_allowed(url) for url in urls):
+        raise RoomGitError(_LOCAL_ORIGIN)
+    return True
 
 
 async def publish(
@@ -559,7 +606,9 @@ async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
     if not await _has_origin(top):
         return {"pushed": False, "reason": "no_remote"}
     ref = f"refs/heads/{branch}"
-    result = await asyncio.to_thread(_git_sync, ["push", "origin", f"{ref}:{ref}"], top)
+    result = await asyncio.to_thread(
+        _git_sync, ["push", "--no-recurse-submodules", "origin", f"{ref}:{ref}"], top
+    )
     if result.code == 0:
         return {"pushed": True, "reason": None}
     # The remote said no (out of date, or a server rule); anything else means it wasn't reached.
@@ -580,7 +629,9 @@ async def fetch_branch(workspace: Path, branch: str) -> dict[str, Any]:
         return {"fetched": False, "commit": None, "reason": "no_remote"}
     ref = f"refs/heads/{branch}"
     fetched = await asyncio.to_thread(
-        _git_sync, ["fetch", "--no-tags", "origin", f"+{ref}:{ref}"], top
+        _git_sync,
+        ["fetch", "--no-tags", "--no-recurse-submodules", "origin", f"+{ref}:{ref}"],
+        top,
     )
     commit = await _branch_commit(top, branch) if fetched.code == 0 else None
     if commit is None:
@@ -669,7 +720,14 @@ async def trial_merge(workspace: Path, prefix: str, keys: list[str]) -> dict[str
     local = f"refs/neutral/remote/{prefix}"
     fetched = await asyncio.to_thread(
         _git_sync,
-        ["fetch", "--no-tags", "--prune", "origin", f"+refs/heads/{prefix}*:{local}*"],
+        [
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--prune",
+            "origin",
+            f"+refs/heads/{prefix}*:{local}*",
+        ],
         top,
     )
     if fetched.code != 0:
