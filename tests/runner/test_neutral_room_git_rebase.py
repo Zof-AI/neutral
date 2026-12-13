@@ -300,3 +300,33 @@ def test_a_recorded_resolution_never_hides_the_conflict(room):
 
     assert result["rebased"] is False and result["conflicts"] == ["app.py"]
     assert _state(agent) == before
+
+
+def _skip_unless_case_insensitive(agent: Path) -> None:
+    if _git(agent, "config", "--bool", "core.ignorecase") != "true":
+        pytest.skip("needs a case-insensitive filesystem")
+
+
+def test_rebase_takes_a_tracked_file_in_another_case_as_its_own(room):
+    folder, agent = room
+    _skip_unless_case_insensitive(agent)
+    _commit(agent, "readme", "agent\n", "agent adds readme")
+    _commit(folder, "README", "room\n", "room adds README")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    # Git settles the clash itself; the guard only refuses for untracked local files.
+    assert set(result) >= {"rebased", "conflicts"}
+
+
+def test_rebase_still_refuses_an_ignored_file_in_another_case(room):
+    folder, agent = room
+    _skip_unless_case_insensitive(agent)
+    _commit(folder, "README", "room\n", "room adds README")
+    _ignore(agent, "readme")
+    (agent / "readme").write_text("local\n")
+
+    with pytest.raises(RoomGitError, match=r"Git ignores: README"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert (agent / "readme").read_text() == "local\n"

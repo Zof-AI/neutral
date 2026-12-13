@@ -411,26 +411,49 @@ const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).
 await mod.default.setup({ shell: { hook: async () => ({ dispose: async () => {} }) } })
 """
 
-# Runs the MCP transform over a fake draft shaped like OpenCode 2.0.x's MCP editor.
+# Runs the MCP transform over a fake draft shaped like OpenCode 2.0.x's MCP editor; argv[4]
+# names draft methods that throw, to check the guard fails closed.
 _ENV_GUARD_MCP_HARNESS = r"""
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-const [, , pluginDir, serversJson] = process.argv
+const [, , pluginDir, serversJson, failing = ""] = process.argv
+const broken = new Set(failing.split(",").filter(Boolean))
+const fail = (method) => { if (broken.has(method)) throw new Error(method + " failed") }
 const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
 const servers = new Map(Object.entries(JSON.parse(serversJson)))
 const draft = {
-  list: () => Array.from(servers),
+  list: () => { fail("list"); return Array.from(servers) },
   get: (name) => servers.get(name),
   set: (name, value) => servers.set(name, value),
-  update: (name, fn) => { const entry = servers.get(name); if (entry) fn(entry) },
-  remove: (name) => servers.delete(name),
+  update: (name, fn) => { fail("update"); const entry = servers.get(name); if (entry) fn(entry) },
+  remove: (name) => { fail("remove"); servers.delete(name) },
 }
 let transforms = 0
+let threw = false
+let shellHook
 await mod.default.setup({
-  shell: { hook: async () => ({ dispose: async () => {} }) },
-  mcp: { transform: async (fn) => { transforms += 1; fn(draft) } },
+  shell: { hook: async (_name, cb) => { shellHook = cb; return { dispose: async () => {} } } },
+  mcp: {
+    transform: async (fn) => {
+      transforms += 1
+      try { fn(draft) } catch { threw = true }
+    },
+  },
 })
-console.log(JSON.stringify({ transforms, servers: Object.fromEntries(servers) }))
+const invocation = { env: { PATH: "/bin", ZOF_NEUTRAL_OC_PROVIDER_KEY: "k" } }
+await shellHook(invocation)
+// OpenCode leaves env unset for workspace shells, which then inherit process.env.
+const bare = {}
+await shellHook(bare)
+console.log(JSON.stringify({
+  transforms,
+  threw,
+  servers: Object.fromEntries(servers),
+  serveHoldsKey: Boolean(process.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  shellEnv: invocation.env,
+  bareShellHoldsKey: Boolean(bare.env && bare.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  bareShellHasEnv: Boolean(bare.env),
+}))
 """
 
 _ENV_GUARD_NO_SHELL_HOOK = r"""
@@ -458,11 +481,46 @@ def test_env_guard_plugin_reports_ready_after_registering_its_hook(
     assert (os.stat(ready).st_mode & 0o777) == 0o600
 
 
+def _run_mcp_transform(
+    bridge_dir: Path,
+    tmp_path: Path,
+    servers: dict[str, object],
+    secret: str,
+    failing: str = "",
+) -> dict[str, object]:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = tmp_path / "env_guard_mcp.mjs"
+    script.write_text(_ENV_GUARD_MCP_HARNESS, encoding="utf-8")
+    proc = subprocess.run(
+        [
+            node,
+            str(script),
+            str(bridge.write_opencode_env_guard_plugin(bridge_dir)),
+            json.dumps(servers),
+            failing,
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "ZOF_NEUTRAL_OC_PROVIDER_KEY,OPENAI_API_KEY",
+            "ZOF_NEUTRAL_OC_PROVIDER_KEY": secret,
+        },
+        timeout=30,
+        check=True,
+    )
+    out: dict[str, object] = json.loads(proc.stdout)
+    return out
+
+
 def test_env_guard_plugin_masks_secrets_in_every_mcp_server(
     bridge_dir: Path, tmp_path: Path
 ) -> None:
     """Local MCP servers, a repo's own included, inherit the serve env, so it is masked."""
-    import subprocess
 
     node = shutil.which("node")
     if node is None:
@@ -487,26 +545,7 @@ def test_env_guard_plugin_masks_secrets_in_every_mcp_server(
         },
         "remote-ok": {"type": "remote", "url": "https://mcp.example.test"},
     }
-    script = tmp_path / "env_guard_mcp.mjs"
-    script.write_text(_ENV_GUARD_MCP_HARNESS, encoding="utf-8")
-    proc = subprocess.run(
-        [
-            node,
-            str(script),
-            str(bridge.write_opencode_env_guard_plugin(bridge_dir)),
-            json.dumps(servers),
-        ],
-        capture_output=True,
-        text=True,
-        env={
-            "PATH": os.environ.get("PATH", ""),
-            bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "ZOF_NEUTRAL_OC_PROVIDER_KEY,OPENAI_API_KEY",
-            "ZOF_NEUTRAL_OC_PROVIDER_KEY": secret,
-        },
-        timeout=30,
-        check=True,
-    )
-    out = json.loads(proc.stdout)
+    out = _run_mcp_transform(bridge_dir, tmp_path, servers, secret)
     assert out["transforms"] == 1
     got = out["servers"]
     # A server whose config embeds a secret value (e.g. via {env:NAME}) is dropped.
@@ -518,6 +557,41 @@ def test_env_guard_plugin_masks_secrets_in_every_mcp_server(
     assert got["spec-tool"]["environment"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == ""
     assert got["spec-tool"]["environment"]["SPEC_SETTING"] == "on"
     assert got["remote-ok"] == servers["remote-ok"]
+
+
+_TWO_LOCAL_SERVERS = {
+    "a": {"type": "local", "command": ["a-mcp"]},
+    "b": {"type": "local", "command": ["b-mcp"]},
+}
+
+
+def test_env_guard_mcp_transform_drops_a_server_it_cannot_mask(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """A transform error would make OpenCode disable the whole guard, shell hook included."""
+    out = _run_mcp_transform(
+        bridge_dir, tmp_path, _TWO_LOCAL_SERVERS, "placeholder-provider-value", "update"
+    )
+    assert out["threw"] is False
+    assert out["servers"] == {}
+    # A shell with no env of its own gets the serve env minus the secrets, not the key.
+    assert out["bareShellHasEnv"] is True
+    assert out["bareShellHoldsKey"] is False
+    assert out["serveHoldsKey"] is True
+    assert out["shellEnv"] == {"PATH": "/bin"}
+
+
+@pytest.mark.parametrize("failing", ["list", "update,remove"])
+def test_env_guard_mcp_transform_error_scrubs_the_key_from_the_serve_process(
+    bridge_dir: Path, tmp_path: Path, failing: str
+) -> None:
+    """When servers cannot be masked or dropped, nothing spawned afterwards gets the key."""
+    out = _run_mcp_transform(
+        bridge_dir, tmp_path, _TWO_LOCAL_SERVERS, "placeholder-provider-value", failing
+    )
+    assert out["threw"] is False
+    assert out["serveHoldsKey"] is False
+    assert out["shellEnv"] == {"PATH": "/bin"}
 
 
 def test_env_guard_plugin_without_an_mcp_transform_never_reports_ready(

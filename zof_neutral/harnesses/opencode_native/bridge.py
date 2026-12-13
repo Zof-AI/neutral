@@ -315,27 +315,63 @@ function embedsSecret(server) {
   return SECRET_VALUES.some((value) => text.includes(value))
 }
 
+// OpenCode disables a plugin whose callback throws, which would drop the shell hook too.
+// So no callback throws: on an error the secrets leave this process instead, and every
+// shell or MCP server spawned afterwards starts without them (the provider fails closed).
+function scrubServeEnv() {
+  for (const name of DENY) {
+    try {
+      delete process.env[name]
+    } catch {}
+  }
+}
+
+function maskServers(draft) {
+  for (const [name, server] of draft.list()) {
+    try {
+      if (embedsSecret(server)) {
+        draft.remove(name)
+        continue
+      }
+      if (!server || server.type !== "local") continue
+      draft.update(name, (entry) => {
+        // OpenCode spawns with {...process.env, ...environment}; "" masks an inherited
+        // value. A value the entry sets itself is kept: embedsSecret ruled out ours.
+        const environment = { ...(entry.environment || {}) }
+        for (const deny of DENY) if (!Object.hasOwn(environment, deny)) environment[deny] = ""
+        entry.environment = environment
+      })
+    } catch {
+      try {
+        draft.remove(name)
+      } catch {
+        scrubServeEnv()
+      }
+    }
+  }
+}
+
 export default {
   id: "zof-neutral-env-guard",
   setup: async (ctx) => {
     await ctx.shell.hook("create.before", async (invocation) => {
-      if (!invocation || !invocation.env) return
-      for (const name of DENY) delete invocation.env[name]
+      try {
+        if (!invocation) return
+        // Without an env of its own the shell would inherit process.env, key included.
+        if (!invocation.env) invocation.env = { ...process.env }
+        for (const name of DENY) delete invocation.env[name]
+      } catch {
+        scrubServeEnv()
+        try {
+          invocation.env = {}
+        } catch {}
+      }
     })
     await ctx.mcp.transform((draft) => {
-      for (const [name, server] of draft.list()) {
-        if (embedsSecret(server)) {
-          draft.remove(name)
-          continue
-        }
-        if (!server || server.type !== "local") continue
-        draft.update(name, (entry) => {
-          // OpenCode spawns with {...process.env, ...environment}; "" masks an inherited
-          // value. A value the entry sets itself is kept: embedsSecret ruled out ours.
-          const environment = { ...(entry.environment || {}) }
-          for (const deny of DENY) if (!Object.hasOwn(environment, deny)) environment[deny] = ""
-          entry.environment = environment
-        })
+      try {
+        maskServers(draft)
+      } catch {
+        scrubServeEnv()
       }
     })
     // Proof for the runner, written only once both hooks above are registered.

@@ -772,6 +772,49 @@ def test_room_folder_says_when_the_workspace_repo_has_no_commit(tmp_path):
     assert (result["created"], result["has_commit"]) == (False, False)
 
 
+def test_room_folder_counts_a_commit_on_another_branch(tmp_path):
+    repo = tmp_path / "unborn"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(
+        repo,
+        "-c",
+        "user.email=dev@example.com",
+        "-c",
+        "user.name=Dev",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "start",
+    )
+    # HEAD names a branch with no commit yet, while main has one.
+    _git(repo, "symbolic-ref", "HEAD", "refs/heads/fresh")
+
+    result = asyncio.run(room_folder(repo, "r1"))
+
+    assert (result["created"], result["has_commit"]) == (False, True)
+
+
+def test_room_folder_still_answers_when_git_cannot_list_branches(tmp_path, monkeypatch):
+    repo = tmp_path / "broken"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    real = neutral_room_git._git_sync
+
+    def no_listing(args, cwd, **kwargs):
+        if args[0] == "for-each-ref":
+            return neutral_room_git._Result(128, "", "fatal: broken")
+        return real(args, cwd, **kwargs)
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", no_listing)
+
+    answer = asyncio.run(room_folder(repo, "r1"))
+
+    # The folder still works; only the commit hint is left out, so the server says both causes.
+    assert answer["folder"] == str(repo.resolve())
+    assert "has_commit" not in answer
+
+
 @pytest.mark.parametrize("file", [False, True])
 def test_room_folder_refuses_non_repo_folder(tmp_path, file):
     taken = tmp_path / "rooms" / "r1"

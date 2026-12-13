@@ -98,7 +98,9 @@ def render_brief(
         _section("Files changed", _file_lines(brief.files), _FILES_CHARS),
         _section(
             "Last check",
-            _quoted(brief.last_check) if brief.last_check else ["No check has run."],
+            _quoted(brief.last_check)
+            if brief.last_check and brief.last_check.strip()
+            else ["No check has run."],
             _CHECK_CHARS,
         ),
     ]
@@ -131,13 +133,15 @@ def _fit(lines: list[str], budget: int, *, tail: bool = False) -> list[str]:
             break
         kept.append(line)
         used += extra
-    if not kept and room > 0:
-        # A single over-long line still says something.
-        first = ordered[0]
-        quote = "> " if first.startswith("> ") else ""
-        body, span = first[len(quote) :], max(room - len(quote), 0)
+    first = ordered[0] if ordered else ""
+    quote = "> " if first.startswith("> ") else ""
+    # A single over-long line still says something, if more than its quote fits.
+    if not kept and room > len(quote):
+        body, span = first[len(quote) :], room - len(quote)
         # A cut line keeps its quote, so its tail can't become a heading.
         kept = [quote + (body[len(body) - span :] if tail else body[:span])]
+    if not kept:
+        return [CUT]
     if tail:
         return [CUT, *reversed(kept)]
     return [*kept, CUT]
