@@ -218,6 +218,9 @@ class EventContext(TypedDict, total=False):
         e.g. ``"019a3c2e-turn"``, stamped on ``/policies/evaluate`` bodies.
         The server honours it only from the session's own runner; absent
         or ``None`` means an unknown turn, which callers treat as untrusted.
+    :param carried_turn_ids: Earlier runner turns whose untrusted results still
+        apply to this one, e.g. ``["4f2a9c"]``, after a turn that may have been
+        continued. Honoured, like ``turn_id``, only from the session's runner.
     """
 
     actor: ActorContext
@@ -242,6 +245,7 @@ class EventContext(TypedDict, total=False):
     turn_final: bool | None
     # ``None`` or absent: the request named no turn the server could trust.
     turn_id: str | None
+    carried_turn_ids: list[str]
 
 
 class PolicyEvent(TypedDict, total=False):

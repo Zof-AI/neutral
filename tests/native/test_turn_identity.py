@@ -15,9 +15,12 @@ from tests.harnesses.claude_native.test_claude_native_hook import _async_policy_
 from tests.runner.test_proxy_mcp_manager import _json_resp, _make_spec, _StubTransport
 from zof_neutral.native import native_policy_hook
 from zof_neutral.native.turn_identity import (
+    CARRIED_TURN_IDS_PARAM,
+    MAX_CARRIED_TURN_IDS,
     TURN_ID_PARAM,
     ensure_native_turn_id,
     note_native_hook_event,
+    read_native_turn,
     read_native_turn_id,
     valid_turn_id,
     write_native_turn_id,
@@ -66,6 +69,52 @@ def test_prompt_without_a_turn_end_keeps_the_turn(tmp_path: Path) -> None:
     first = ensure_native_turn_id(tmp_path)
     note_native_hook_event(tmp_path, "UserPromptSubmit")
     assert read_native_turn_id(tmp_path) == first
+
+
+def _end_turn(bridge_dir: Path, *, continued: bool = False) -> None:
+    note_native_hook_event(bridge_dir, "Stop", stop_hook_active=continued)
+    note_native_hook_event(bridge_dir, "UserPromptSubmit")
+
+
+def test_a_new_turn_carries_the_one_before_for_one_turn(tmp_path: Path) -> None:
+    # A blocked Stop plus a queued prompt can rotate mid-turn, so turn N still counts in N+1.
+    n0 = ensure_native_turn_id(tmp_path)
+    _end_turn(tmp_path)
+    n1, carried = read_native_turn(tmp_path)
+    assert n1 not in (None, n0) and carried == (n0,)
+    _end_turn(tmp_path)
+    assert read_native_turn(tmp_path)[1] == (n1,)
+
+
+def test_a_continued_turn_keeps_carrying_every_link(tmp_path: Path) -> None:
+    n0 = ensure_native_turn_id(tmp_path)
+    _end_turn(tmp_path)
+    n1, _ = read_native_turn(tmp_path)
+    # That turn's Stop says another Stop hook had continued it: N still applies.
+    _end_turn(tmp_path, continued=True)
+    n2, carried = read_native_turn(tmp_path)
+    assert carried == (n0, n1)
+    _end_turn(tmp_path)
+    assert read_native_turn(tmp_path)[1] == (n2,)
+
+
+def test_too_long_a_chain_names_no_turn_until_a_clean_turn_ends(tmp_path: Path) -> None:
+    ensure_native_turn_id(tmp_path)
+    for _ in range(MAX_CARRIED_TURN_IDS + 1):
+        _end_turn(tmp_path, continued=True)
+    assert read_native_turn(tmp_path) == (None, ())
+    _end_turn(tmp_path, continued=True)
+    assert read_native_turn(tmp_path) == (None, ())
+    last = read_native_turn_id(tmp_path)
+    _end_turn(tmp_path)
+    turn, carried = read_native_turn(tmp_path)
+    assert turn is not None and carried == (last,)
+
+
+def test_a_damaged_carry_names_no_turn(tmp_path: Path) -> None:
+    ensure_native_turn_id(tmp_path)
+    (tmp_path / "native_turn_carry").write_text("not/an id")
+    assert read_native_turn(tmp_path) == (None, ())
 
 
 def test_child_events_never_move_the_turn(tmp_path: Path) -> None:
@@ -196,6 +245,24 @@ def test_claude_stop_leaving_a_background_agent_keeps_the_turn(
     _claude_record(bridge_dir, {"hook_event_name": "Stop", "background_tasks": running})
     _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
     assert read_native_turn_id(bridge_dir) == first
+
+
+def test_claude_stop_from_a_continued_turn_keeps_the_carry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    n0 = ensure_native_turn_id(bridge_dir)
+    # No background_tasks field (older Claude): the old turn is still carried.
+    _claude_record(bridge_dir, {"hook_event_name": "Stop"})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "a"})
+    n1, carried = read_native_turn(bridge_dir)
+    assert carried == (n0,)
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "stop_hook_active": True})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "b"})
+    read = {"hook_event_name": "PostToolUse", "tool_name": "mcp__github__get_issue"}
+    context = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]
+    assert context["carried_turn_ids"] == [n0, n1]
+    assert context["turn_id"] not in (n0, n1)
 
 
 def test_claude_turn_id_moves_at_the_prompt_after_stop(
@@ -341,6 +408,8 @@ def test_codex_threads_all_name_the_root_turn(
         ("turn_root", _codex_result("thread_root", "turn_next")),
         # No root turn is running.
         (None, _codex_result("thread_child", "turn_c1")),
+        # A hook naming no thread is checked as the root's.
+        ("turn_root", {"hook_event_name": "PostToolUse", "tool_name": "Bash", "turn_id": "t2"}),
     ],
 )
 def test_codex_hook_names_no_turn_when_the_root_turn_is_unknown(
@@ -381,6 +450,17 @@ async def test_proxy_call_names_the_turn() -> None:
     params = transport.calls[0].body["params"]
     assert params[TURN_ID_PARAM] == "resp_abc"
     assert TURN_ID_PARAM not in params["arguments"]
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_names_the_carried_turns() -> None:
+    transport = _StubTransport([_ok(1)])
+    client = httpx.AsyncClient(transport=transport, base_url="http://ap-server")
+    manager = ProxyMcpManager(
+        session_id="conv_test", ap_client=client, turn_id="t2", carried_turn_ids=("t1",)
+    )
+    await manager.call_tool(_make_spec("github"), "github__search", {})
+    assert transport.calls[0].body["params"][CARRIED_TURN_IDS_PARAM] == ["t1"]
 
 
 @pytest.mark.asyncio

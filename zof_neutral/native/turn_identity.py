@@ -12,11 +12,22 @@ from pathlib import Path
 TURN_ID_PARAM = "_zof_neutral_turn_id"
 #: Key in a ``/policies/evaluate`` body's ``event.context`` carrying the same id.
 TURN_ID_CONTEXT_KEY = "turn_id"
+#: ``tools/call`` param listing earlier turns whose untrusted results still apply.
+CARRIED_TURN_IDS_PARAM = "_zof_neutral_carried_turn_ids"
+#: Key in ``event.context`` carrying the same list.
+CARRIED_TURN_IDS_CONTEXT_KEY = "carried_turn_ids"
+#: More carried turns than this and the request names no turn at all (fail closed).
+MAX_CARRIED_TURN_IDS = 8
 
 # The native harness's current turn, kept in its bridge directory for hooks and the relay.
 _TURN_ID_FILENAME = "native_turn_id"
 # Written at Stop; the next prompt starts a new turn only if no tool ran since.
 _TURN_ENDED_FILENAME = "native_turn_ended"
+# The ended marker's text when that Stop came from a turn another Stop hook had continued.
+_CONTINUED = "continued"
+# Earlier turns still carried by the current one; the overflow text means name no turn.
+_TURN_CARRY_FILENAME = "native_turn_carry"
+_CARRY_OVERFLOW = "overflow"
 _TURN_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 _TURN_END_EVENTS = frozenset({"Stop", "StopFailure"})
@@ -80,8 +91,57 @@ def ensure_native_turn_id(bridge_dir: Path) -> str | None:
     return read_native_turn_id(bridge_dir)
 
 
+def read_native_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
+    """The current turn and the earlier turns it carries; no turn when the carry overflowed."""
+    turn = read_native_turn_id(bridge_dir)
+    try:
+        text = (bridge_dir / _TURN_CARRY_FILENAME).read_text().strip()
+    except FileNotFoundError:
+        return turn, ()
+    except OSError:
+        return None, ()
+    carried = tuple(text.split())
+    if text == _CARRY_OVERFLOW or any(valid_turn_id(t) is None for t in carried):
+        return None, ()
+    return turn, carried
+
+
+def _rotate(bridge_dir: Path, *, continued: bool) -> None:
+    """Start a new turn that carries the old one, and the old carry if that turn was continued.
+
+    A blocked Stop and a queued prompt can rotate mid-turn, so the old turn's results must
+    still count for one turn; a chain of continued turns keeps every link.
+    """
+    old = read_native_turn_id(bridge_dir)
+    carry = [old] if old else []
+    if continued:
+        try:
+            previous = (bridge_dir / _TURN_CARRY_FILENAME).read_text().split()
+        except FileNotFoundError:
+            previous = []
+        if _CARRY_OVERFLOW in previous:
+            carry = [_CARRY_OVERFLOW]
+        else:
+            carry = [*previous, *carry]
+    if len(carry) > MAX_CARRIED_TURN_IDS:
+        carry = [_CARRY_OVERFLOW]
+    path = bridge_dir / _TURN_CARRY_FILENAME
+    # Written before the new id, so no reader sees the new turn without its carry; a failed
+    # write raises and leaves the old turn in place.
+    if carry:
+        _replace_file(path, " ".join(carry))
+    else:
+        path.unlink(missing_ok=True)
+    write_native_turn_id(bridge_dir, secrets.token_hex(16))
+
+
 def note_native_hook_event(
-    bridge_dir: Path, event: object, *, child: bool = False, agents_running: bool = False
+    bridge_dir: Path,
+    event: object,
+    *,
+    child: bool = False,
+    agents_running: bool = False,
+    stop_hook_active: bool = False,
 ) -> None:
     """Move the native turn on the parent's own hooks, at the prompt after a real turn end.
 
@@ -96,7 +156,17 @@ def note_native_hook_event(
         elif child:
             return
         elif event in _TURN_END_EVENTS:
-            ended.touch()
+            _replace_file(ended, _CONTINUED if stop_hook_active else "")
         elif event == "UserPromptSubmit" and ended.exists():
-            write_native_turn_id(bridge_dir, secrets.token_hex(16))
+            _rotate(bridge_dir, continued=ended.read_text().strip() == _CONTINUED)
             ended.unlink(missing_ok=True)
+
+
+def stamp_native_turn(context: dict[str, object], bridge_dir: Path) -> None:
+    """Name the native turn, starting one if needed, and its carried turns on a hook context."""
+    ensure_native_turn_id(bridge_dir)
+    turn, carried = read_native_turn(bridge_dir)
+    if turn is not None:
+        context[TURN_ID_CONTEXT_KEY] = turn
+    if carried:
+        context[CARRIED_TURN_IDS_CONTEXT_KEY] = list(carried)

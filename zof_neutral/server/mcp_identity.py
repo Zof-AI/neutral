@@ -47,3 +47,20 @@ def request_turn_id(request: Request, conversation: Conversation, raw: object) -
     if not runner_authorized(request, conversation):
         return None
     return valid_turn_id(raw)
+
+
+def request_carried_turn_ids(
+    request: Request, conversation: Conversation, raw: object
+) -> tuple[str, ...] | None:
+    """Earlier turns a runner request carries; ``None`` (untrusted) when the list is malformed.
+
+    A caller other than the session's runner carries nothing, like its turn id.
+    """
+    from zof_neutral.native.turn_identity import MAX_CARRIED_TURN_IDS, valid_turn_id
+
+    if raw is None or not runner_authorized(request, conversation):
+        return ()
+    if not isinstance(raw, list) or len(raw) > MAX_CARRIED_TURN_IDS:
+        return None
+    carried = tuple(valid_turn_id(item) for item in raw)
+    return None if None in carried else tuple(t for t in carried if t is not None)

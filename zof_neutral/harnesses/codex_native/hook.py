@@ -58,7 +58,8 @@ def _root_turn_id(state: CodexNativeBridgeState, payload: dict[str, object]) -> 
     root = valid_turn_id(state.active_turn_id)
     own = valid_turn_id(payload.get("turn_id"))
     # The root thread's own hook naming another turn means the bridge state lags: name none.
-    if payload.get("session_id") == state.thread_id and own is not None and own != root:
+    # A hook naming no thread is checked as the root's, which at worst over-asks.
+    if payload.get("session_id") in (state.thread_id, None) and own is not None and own != root:
         return None
     return root
 
