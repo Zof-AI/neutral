@@ -206,6 +206,12 @@ def _builtin_contribution() -> SandboxProviderContribution:
                 launcher_class="zof_neutral.onboarding.sandboxes.kubernetes:KubernetesSandboxLauncher",
                 managed_token_ttl_s=7 * 24 * 3600,
             ),
+            # One hardened container per managed host on a self-hosted Docker daemon.
+            "docker": SandboxProviderMetadata(
+                name="docker",
+                launcher_class="zof_neutral.onboarding.sandboxes.docker:DockerSandboxLauncher",
+                managed_token_ttl_s=7 * 24 * 3600,
+            ),
             "agent_sandbox": SandboxProviderMetadata(
                 name="agent_sandbox",
                 launcher_class=(
