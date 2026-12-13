@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal, Protocol
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -21,6 +22,8 @@ from zof_neutral.server.mcp_registry import (
     SHARED_ACCOUNT_USER,
     McpRegistry,
     McpUpstreamError,
+    credential_providers,
+    url_query_provider,
 )
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.stores.connector_store import ConnectorExistsError, ConnectorNotFoundError
@@ -114,7 +117,7 @@ def _handled[**P](
             return ConnectorApiError(
                 503,
                 "store_unavailable",
-                "The change could not be saved and nothing was changed. Try again shortly.",
+                "The change could not be saved. Check the connector and try again shortly.",
                 retry_after=_STORE_RETRY_AFTER_S,
             ).response()
 
@@ -189,8 +192,8 @@ def _validate[M: BaseModel](model: type[M], data: dict[str, Any]) -> M:
         ) from None
 
 
-def normalise_url(raw: str) -> str:
-    """Plain HTTPS with a host: no credentials, fragment, control characters or backslashes."""
+def normalise_url(raw: str) -> tuple[str, str]:
+    """Plain HTTPS with a host, split into the shown URL and its query (which may hold a key)."""
     value = raw.strip()
     invalid = ConnectorApiError(
         400,
@@ -211,7 +214,8 @@ def normalise_url(raw: str) -> str:
         raise invalid from None
     if url.scheme != "https" or not url.host or url.username or url.password or url.fragment:
         raise invalid
-    return str(url)
+    shown = urlsplit(str(url))
+    return urlunsplit((shown.scheme, shown.netloc, shown.path, "", "")), shown.query
 
 
 def _slug(text: str) -> str:
@@ -227,6 +231,7 @@ def _view(
     rules: list[RuleRow],
     user_id: str,
     now: int,
+    url_query_set: bool | None = None,
 ) -> dict[str, Any]:
     workspace = {r.tool: r.rule for r in rules if r.scope == "workspace"}
     mine = {r.tool: r.rule for r in rules if r.scope == "user" and r.user_id == user_id}
@@ -285,6 +290,8 @@ def _view(
             or now - refreshed > TOOL_LIST_MAX_AGE_S,
         },
         "tools": entries,
+        # Admins learn only that a key rides in the URL; members do not see the field.
+        **({} if url_query_set is None else {"url_query_set": url_query_set}),
     }
 
 
@@ -372,19 +379,29 @@ def create_connectors_router(
         raise ConnectorApiError(409, "connector_exists", "Choose an id for this connector.")
 
     def purge_credentials(connector_id: str) -> None:
-        for provider in (
-            f"mcp:{connector_id}",
-            f"mcp:{connector_id}#shared",
-            f"mcp-pending:{connector_id}",
-        ):
+        for provider in credential_providers(connector_id):
             for conn in credentials.list_all(provider=provider):
                 credentials.delete(conn.user_id, provider, account_id=conn.account_id)
 
+    def url_query_set(connector_ids: list[str]) -> dict[str, bool]:
+        assert credentials is not None
+        held = {
+            conn.provider
+            for conn in credentials.list_all()
+            if conn.user_id == SHARED_ACCOUNT_USER and conn.provider.endswith("#url-query")
+        }
+        return {cid: url_query_provider(cid) in held for cid in connector_ids}
+
     def create(connector: Connector, tools: list[ConnectorTool], rules: list[RuleRow]) -> None:
-        # Nothing may bind to a new id but credentials made for this connector.
-        purge_credentials(connector.id)
+        # Stray credentials for this id are cleared only by the create that wins the id.
         try:
-            catalog.create(connector, tools, rules, actor=connector.created_by)
+            catalog.create(
+                connector,
+                tools,
+                rules,
+                actor=connector.created_by,
+                purge_credentials=credential_providers(connector.id),
+            )
         except ConnectorExistsError:
             raise ConnectorApiError(
                 409, "connector_exists", "That id is in use or was used before."
@@ -400,6 +417,7 @@ def create_connectors_router(
             store.rules(connector_id, user_id),
             user_id,
             int(time.time()),
+            url_query_set([connector_id])[connector_id],
         )
         return JSONResponse(view, status_code=201)
 
@@ -455,10 +473,10 @@ def create_connectors_router(
                 "github_sign_in_reserved",
                 "GitHub sign-in is only for the ready-made GitHub connector.",
             )
-        url = normalise_url(body.url)
+        url, query = normalise_url(body.url)
         connector_id = await asyncio.to_thread(resolve_id, body.id, _slug(body.title))
         result = await prober(
-            url,
+            f"{url}?{query}" if query else url,
             registry.egress,
             key=body.key,
             resolver=registry._egress_resolver,
@@ -518,11 +536,33 @@ def create_connectors_router(
 
         def write() -> None:
             create(connector, plan.tools, plan.resets)
-            if body.key is not None and result.sign_in is SignIn.BEARER:
-                # The probe key is the creating admin's own account, not a shared one.
-                credentials.upsert(
-                    admin, f"mcp:{connector_id}", secret={"access_token": body.key}, metadata={}
+            try:
+                if query:
+                    credentials.upsert(
+                        SHARED_ACCOUNT_USER,
+                        url_query_provider(connector_id),
+                        secret={"query": query},
+                        metadata={},
+                    )
+                if body.key is not None and result.sign_in is SignIn.BEARER:
+                    # The probe key is the creating admin's own account, not a shared one.
+                    credentials.upsert(
+                        admin,
+                        f"mcp:{connector_id}",
+                        secret={"access_token": body.key},
+                        metadata={},
+                    )
+            except Exception as exc:  # noqa: BLE001 — the connector exists; say so plainly
+                _logger.warning(
+                    "Connector %s key could not be saved: %s", connector_id, type(exc).__name__
                 )
+                raise ConnectorApiError(
+                    503,
+                    "connector_key_not_saved",
+                    "The connector was added, but its key could not be saved. Delete the "
+                    "connector and add it again.",
+                    retry_after=RETRY_AFTER_S,
+                ) from None
 
         await asyncio.to_thread(write)
         return await asyncio.to_thread(created_view, connector_id, admin)
@@ -569,10 +609,16 @@ def create_connectors_router(
     async def list_connectors(request: Request, response: Response) -> Any:
         user_id = user_of(request)
         response.headers["Cache-Control"] = "no-store"
+        try:
+            await admin_of(request)
+            is_admin = True
+        except ConnectorApiError:
+            is_admin = False
 
         def read() -> list[dict[str, Any]]:
             connectors, unreadable = store.list_readable()
             tools, rules, bad_tools = store.catalog_rows(user_id)
+            flags = url_query_set([c.id for c in connectors]) if is_admin else {}
             now = int(time.time())
             entries: dict[str, dict[str, Any]] = {}
             for connector_id in [*unreadable, *bad_tools]:
@@ -590,6 +636,7 @@ def create_connectors_router(
                         rules.get(connector.id, []),
                         user_id,
                         now,
+                        flags.get(connector.id),
                     )
             live = {c.id for c in connectors} | set(unreadable)
             return [entries[k] for k in sorted(entries) if k in live]
@@ -714,8 +761,9 @@ def create_connectors_router(
                     raise ConnectorApiError(
                         400, "invalid_request", "Send a key only when turning sharing on."
                     )
-                store.set_shared_account(connector_id, False, actor=admin)
+                # Key first: if this fails the flag stays on and the key can never be revived.
                 credentials.delete(SHARED_ACCOUNT_USER, provider)
+                store.set_shared_account(connector_id, False, actor=admin)
                 return {"shared_account": False, "warning": None}
             if body.key is not None:
                 credentials.upsert(

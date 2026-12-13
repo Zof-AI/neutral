@@ -5,14 +5,17 @@ from __future__ import annotations
 import builtins
 import json
 import logging
+from collections.abc import Sequence
 from typing import Any, Literal, cast
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from zof_neutral.db.db_models import (
+    SqlConnection,
     SqlConnector,
     SqlConnectorEvent,
     SqlConnectorRule,
@@ -310,10 +313,21 @@ class ConnectorStore:
         rules: builtins.list[RuleRow],
         *,
         actor: str,
+        purge_credentials: Sequence[str] = (),
     ) -> Connector:
+        """Create the connector; *purge_credentials* providers are cleared only if this wins."""
+
         def work(session: Session) -> Connector:
             if session.get(SqlConnector, (current_workspace_id(), c.id)) is not None:
                 raise ConnectorExistsError(c.id)
+            if purge_credentials:
+                # Same transaction as the insert: a losing create rolls its purge back.
+                session.execute(
+                    sql_delete(SqlConnection).where(
+                        SqlConnection.workspace_id == current_workspace_id(),
+                        SqlConnection.provider.in_(list(purge_credentials)),
+                    )
+                )
             session.add(
                 SqlConnector(
                     id=c.id,

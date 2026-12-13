@@ -211,6 +211,21 @@ class McpRegistryConfig(BaseModel):
 SHARED_ACCOUNT_USER = "workspace"
 
 
+def url_query_provider(service_id: str) -> str:
+    """Where a custom URL's query (often a vendor key) is kept, encrypted, out of the row."""
+    return f"mcp:{service_id}#url-query"
+
+
+def credential_providers(service_id: str) -> tuple[str, ...]:
+    """Every credential a connector id can own; cleared when it is created or disabled."""
+    return (
+        f"mcp:{service_id}",
+        f"mcp:{service_id}#shared",
+        url_query_provider(service_id),
+        f"mcp-pending:{service_id}",
+    )
+
+
 def credential_key(service: McpService, user_id: str) -> tuple[str, str]:
     """The credential-store (user, provider) a call to *service* by *user_id* reads."""
     if service.shared_account:
@@ -356,6 +371,16 @@ class McpRegistry:
                 return str(tokens["access_token"])
             return str(conn.secret["access_token"])
 
+    def connector_url(self, service: McpService) -> str:
+        """The URL to call: a workspace connector's stored query is re-attached only here."""
+        if self.catalog.operator.get(service.id) == service or self.store is None:
+            return service.url
+        stored = self.store.get(
+            SHARED_ACCOUNT_USER, url_query_provider(service.id), with_secret=True
+        )
+        query = (stored.secret or {}).get("query") if stored is not None else None
+        return f"{service.url}?{query}" if isinstance(query, str) and query else service.url
+
     def _transport(
         self, service: McpService, verify: ssl.SSLContext | bool = True
     ) -> GuardedTransport | None:
@@ -451,6 +476,7 @@ class McpRegistry:
         if tool is not None and tool not in service.tools:
             raise ConnectionError("Tool is not allowed by the MCP registry")
         token = await self.token(service, user_id, app_state)
+        url = await asyncio.to_thread(self.connector_url, service)
         if not token:
             headers = {}
         elif service.auth == "api_key":
@@ -471,7 +497,7 @@ class McpRegistry:
                         verify=tls,
                         **options,
                     ) as client,
-                    streamable_http_client(service.url, http_client=client) as (
+                    streamable_http_client(url, http_client=client) as (
                         read,
                         write,
                         _,

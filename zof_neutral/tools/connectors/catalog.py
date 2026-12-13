@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 
 from pydantic import HttpUrl, ValidationError
 
@@ -94,12 +95,20 @@ class ConnectorCatalog:
             ) from None
 
     def create(
-        self, connector: Connector, tools: list[ConnectorTool], rules: list[RuleRow], *, actor: str
+        self,
+        connector: Connector,
+        tools: list[ConnectorTool],
+        rules: list[RuleRow],
+        *,
+        actor: str,
+        purge_credentials: Sequence[str] = (),
     ) -> Connector:
         if self._store is None:
             raise ConnectorIdError("workspace connectors need the credential cipher")
         self.check_new_id(connector.id)
-        return self._store.create(connector, tools, rules, actor=actor)
+        return self._store.create(
+            connector, tools, rules, actor=actor, purge_credentials=purge_credentials
+        )
 
     def _as_service(self, connector: Connector, tools: list[str]) -> McpService | None:
         if connector.id in self.operator or connector.id == FACTORY_MCP_SERVICE:

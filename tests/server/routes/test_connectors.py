@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
@@ -16,6 +18,7 @@ from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import SqlConnector, workspace_scope
 from zof_neutral.db.utils import get_or_create_engine
 from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
+from zof_neutral.server import mcp_registry as mcp_registry_module
 from zof_neutral.server.mcp_registry import (
     McpRegistry,
     McpRegistryConfig,
@@ -671,3 +674,139 @@ async def test_registry_catalog_includes_connector_rules_for_the_caller(
     assert services["tracker"]["tool_rules"] == {
         "x": {"rule": "allow", "reason": "Workspace rule: allow"}
     }
+
+
+QUERY_SECRET = "vendor-query-secret-48ab"
+
+
+async def test_url_query_never_leaves_the_credential_store(
+    client: httpx.AsyncClient,
+    registry: McpRegistry,
+    prober: FakeProber,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    prober.result = refused("not_mcp")
+    failed = await create_custom(client, url=f"https://notes.example.com/mcp?key={QUERY_SECRET}")
+    assert_refusal(failed, 400, "not_mcp")
+    assert QUERY_SECRET not in failed.text
+
+    prober.result = listed(_tool("search", read_only=True))
+    created = await create_custom(client, url=f"https://notes.example.com/mcp?key={QUERY_SECRET}")
+    assert created.status_code == 201, created.text
+    assert created.json()["url"] == "https://notes.example.com/mcp"
+    assert created.json()["url_query_set"] is True
+    # The probe needs the real address; nothing else gets it.
+    assert prober.calls[-1][0] == f"https://notes.example.com/mcp?key={QUERY_SECRET}"
+
+    member = await client.get("/v1/connectors", headers=as_user(MEMBER))
+    admin = await client.get("/v1/connectors", headers=as_user(ADMIN))
+    events = await client.get("/v1/connectors/notes/events", headers=as_user(ADMIN))
+    catalog = await client.get("/v1/mcp-registry/services", headers=as_user(MEMBER))
+    for response in (created, member, admin, events, catalog):
+        assert QUERY_SECRET not in response.text
+    assert "url_query_set" not in member.json()["data"][0]
+    assert admin.json()["data"][0]["url_query_set"] is True
+    store = registry.catalog.store
+    assert store is not None
+    stored = store.get("notes")
+    assert stored is not None and stored.url == "https://notes.example.com/mcp"
+
+    called: list[str] = []
+
+    @asynccontextmanager
+    async def upstream(url: str, **kwargs: Any) -> AsyncIterator[Any]:
+        called.append(url)
+        raise RuntimeError("stop before the network")
+        yield
+
+    monkeypatch.setattr(mcp_registry_module, "streamable_http_client", upstream)
+    with pytest.raises(McpUpstreamError):
+        await registry.execute("notes", MEMBER, None)
+    assert called == [f"https://notes.example.com/mcp?key={QUERY_SECRET}"]
+    assert all(QUERY_SECRET not in record.getMessage() for record in caplog.records)
+
+    assert (await client.delete("/v1/connectors/notes", headers=as_user(ADMIN))).status_code == 200
+    assert registry.store is not None
+    assert registry.store.list_all(provider="mcp:notes#url-query") == []
+
+
+async def test_sharing_off_deletes_the_key_before_the_flag(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber, monkeypatch
+) -> None:
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    assert (await create_custom(client, key=KEY)).status_code == 201
+    on = await client.put(
+        "/v1/connectors/notes/shared-account",
+        json={"enabled": True, "key": "shared-key-value-3"},
+        headers=as_user(ADMIN),
+    )
+    assert on.status_code == 200
+    assert registry.store is not None
+
+    def broken_delete(*args: Any, **kwargs: Any) -> bool:
+        raise RuntimeError("delete failed")
+
+    monkeypatch.setattr(registry.store, "delete", broken_delete)
+    off = await client.put(
+        "/v1/connectors/notes/shared-account", json={"enabled": False}, headers=as_user(ADMIN)
+    )
+    assert_refusal(off, 503, "store_unavailable")
+    assert "nothing was changed" not in off.text
+    store = registry.catalog.store
+    assert store is not None
+    connector = store.get("notes")
+    # Still on, with the key it had: nothing half-off that a later enable could revive.
+    assert connector is not None and connector.shared_account is True
+    monkeypatch.undo()
+
+    off = await client.put(
+        "/v1/connectors/notes/shared-account", json={"enabled": False}, headers=as_user(ADMIN)
+    )
+    assert off.status_code == 200
+    again = await client.put(
+        "/v1/connectors/notes/shared-account", json={"enabled": True}, headers=as_user(ADMIN)
+    )
+    assert_refusal(again, 400, "key_required")
+
+
+async def test_losing_create_never_purges_the_winners_credentials(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    raced: list[httpx.Response] = []
+
+    async def racing(url: str, boundary: EgressBoundary, **kwargs: Any) -> ProbeResult:
+        # While this create probes, another create takes the same id and saves its key.
+        raced.append(await create_custom(client, key="winner-key-value", id="notes"))
+        return await prober(url, boundary, **kwargs)
+
+    app = FastAPI()
+    app.include_router(
+        create_connectors_router(registry, _Auth(), _Permissions(), prober=racing), prefix="/v1"
+    )
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as loser:
+        late = await create_custom(loser, key="loser-key-value", id="notes")
+    assert raced[0].status_code == 201, raced[0].text
+    assert_refusal(late, 409, "connector_exists")
+    assert registry.store is not None
+    kept = registry.store.get(ADMIN, "mcp:notes", with_secret=True)
+    assert kept is not None and kept.secret == {"access_token": "winner-key-value"}
+
+
+async def test_key_save_failure_after_create_says_the_connector_exists(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber, monkeypatch
+) -> None:
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    assert registry.store is not None
+
+    def broken_upsert(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("cipher down")
+
+    monkeypatch.setattr(registry.store, "upsert", broken_upsert)
+    response = await create_custom(client, key=KEY)
+    body = assert_refusal(response, 503, "connector_key_not_saved")
+    assert "was added" in body["message"]
+    assert KEY not in response.text
