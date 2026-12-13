@@ -258,13 +258,21 @@ def test_rebase_refuses_an_ignored_file_whose_name_is_not_utf8(room):
     os.write(fd, b"local\n")
     os.close(fd)
     _ignore(agent, "*.log")
-    blob = subprocess.run(
-        ["git", "hash-object", "-w", "--stdin"],
-        cwd=folder, input=b"room\n", capture_output=True, check=True,
-    ).stdout.decode().strip()
+    blob = (
+        subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"],
+            cwd=folder,
+            input=b"room\n",
+            capture_output=True,
+            check=True,
+        )
+        .stdout.decode()
+        .strip()
+    )
     subprocess.run(
         ["git", "update-index", "--add", "--cacheinfo", f"100644,{blob},".encode() + name],
-        cwd=folder, check=True,
+        cwd=folder,
+        check=True,
     )
     _git(folder, "commit", "-qm", "room adds a latin-1 name")
 
