@@ -140,6 +140,11 @@ def _lines(text: str) -> list[str]:
     return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
+def _quoted(text: str) -> list[str]:
+    # Quoted text can't start a line with "## ", so it never forges a section of the brief.
+    return [f"> {line}" for line in _lines(text)]
+
+
 def _one_line(text: str) -> str:
     return " ".join(_lines(text))
 
@@ -161,14 +166,14 @@ def _decision_lines(decisions: tuple[str, ...]) -> list[str]:
     out: list[str] = []
     for number, reply in enumerate(decisions, 1):
         out.append(f"Reply {number} of {len(decisions)}:")
-        out.extend(_fit(_lines(reply.strip()), _REPLY_CHARS))
+        out.extend(_fit(_quoted(reply.strip()), _REPLY_CHARS))
     return out
 
 
 def _open_lines(decisions: tuple[str, ...]) -> list[str]:
     if not decisions:
         return ["None recorded."]
-    return _lines(decisions[-1].strip())
+    return _quoted(decisions[-1].strip())
 
 
 def _file_lines(files: tuple[FileStat, ...]) -> list[str]:
@@ -191,5 +196,5 @@ def _diff_lines(diff_files: Sequence[FileDiff] | None) -> list[str]:
     out: list[str] = []
     for diff in diff_files:
         out.append(f"### {_one_line(diff.path)}")
-        out.extend(_lines(diff.patch))
+        out.extend(_quoted(diff.patch))
     return out
