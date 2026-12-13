@@ -34,7 +34,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from starlette.datastructures import Headers
 
-from tests.server.helpers import build_agent_bundle
+from tests.server.helpers import ROOM_STATES, build_agent_bundle, room_state
 from zof_neutral.db.account_authority import account_checks_scope
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.db.utils import generate_agent_id
@@ -3967,6 +3967,51 @@ async def test_continue_sends_nothing_while_the_session_context_is_full(
     else:
         assert [conv.id for conv in launched] == ["conv_prev"]
         assert run["status"] == "succeeded"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_continue_never_sends_into_a_room_with_agents(state: str) -> None:
+    """Only Land changes a room's folder once agents join, so an automation can't continue it."""
+    from types import SimpleNamespace
+
+    from zof_neutral.server.room_direct_writes import (
+        ROOM_AUTOMATION_CLOSED,
+        ROOM_CLOSED_ERROR_CODE,
+    )
+
+    app_state = SimpleNamespace()
+    labels = room_state(app_state, state)
+    conv_store = _ExistingConversationStore(_continued_session(labels=labels))
+    store = FakeScheduledTaskStore(rows={"task_1": _continuing_task()})
+
+    launched = await _fire_once(_deps(store, conversation_store=conv_store, app_state=app_state))
+
+    [run] = store.runs
+    if state == "closed":
+        assert launched == []
+        assert (run["status"], run["error_code"]) == ("failed", ROOM_CLOSED_ERROR_CODE)
+        assert run["error"] == ROOM_AUTOMATION_CLOSED
+    else:
+        assert [conv.id for conv in launched] == ["conv_prev"]
+        assert run["status"] == "succeeded"
+
+
+@pytest.mark.asyncio
+async def test_a_prompt_is_never_sent_into_a_room_that_gained_agents() -> None:
+    """Agents may join after the run's checks; the send itself refuses then."""
+    from types import SimpleNamespace
+
+    from zof_neutral.server.room_direct_writes import ROOM_AUTOMATION_CLOSED
+
+    app_state = SimpleNamespace()
+    conv = _continued_session(labels=room_state(app_state, "closed"))
+    runner = AsyncMock()
+    deps = _deps(FakeScheduledTaskStore(rows={}), app_state=app_state)
+
+    with pytest.raises(RuntimeError, match=re.escape(ROOM_AUTOMATION_CLOSED)):
+        await fire_mod._send_prompt(deps, conv, runner, _continuing_task())
+    assert runner.mock_calls == []
 
 
 def _running_run(fired_at: int) -> ScheduledTaskRun:

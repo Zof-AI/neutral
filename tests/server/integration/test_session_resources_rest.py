@@ -18,10 +18,13 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
-from tests.server.helpers import create_test_agent
+from tests.server.helpers import ROOM_STATES, create_test_agent, room_state
 from zof_neutral.runner.tool_dispatch import execute_tool
+from zof_neutral.server.room_direct_writes import ROOM_FILES_CLOSED
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, ToolGroupsConfig
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 pytestmark = pytest.mark.asyncio
 
@@ -308,3 +311,44 @@ async def test_resources_nonexistent_session(client: httpx.AsyncClient) -> None:
 
     resp = await client.get("/v1/sessions/conv_bogus/resources/files")
     assert resp.status_code == 404
+
+
+# ── 11. A room with agents changes its folder only through Land ──
+
+_ROOM_WRITES = [
+    ("PUT", "environments/default/filesystem/notes.txt", {"content": "hi"}),
+    ("PATCH", "environments/default/filesystem/notes.txt", {"old_text": "a", "new_text": "b"}),
+    ("DELETE", "environments/default/filesystem/notes.txt", None),
+    ("POST", "environments/default/shell", {"command": "echo hi"}),
+    ("POST", "terminals", {"terminal": "bash", "session_key": "main"}),
+]
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+@pytest.mark.parametrize(("method", "path", "body"), _ROOM_WRITES)
+async def test_a_room_with_agents_refuses_direct_writes_to_its_folder(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db_uri: str,
+    state: str,
+    method: str,
+    path: str,
+    body: dict[str, str] | None,
+) -> None:
+    """Files, shell and new terminals in the room's own folder are refused once agents join."""
+    agent = await create_test_agent(client)
+    sid = (await _create_session(client, agent["id"]))["id"]
+    labels = room_state(app.state, state)
+    if labels:
+        SqlAlchemyConversationStore(db_uri).set_labels(sid, labels)
+
+    resp = await client.request(method, f"/v1/sessions/{sid}/resources/{path}", json=body)
+
+    if state == "closed":
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["error"]["code"] == "conflict"
+        assert ROOM_FILES_CLOSED in resp.text
+    else:
+        # Today's answer: no runner, or an undeclared terminal.
+        assert resp.status_code in {400, 502}, resp.text
+        assert ROOM_FILES_CLOSED not in resp.text
