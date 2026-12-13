@@ -78,3 +78,15 @@ it("shows a member's rule choices with looser ones disabled", () => {
     expect(within(select).getByRole("option", { name })).toBeEnabled();
   }
 });
+
+it("shows when a connected account's token expires", () => {
+  card({ connector: { ...tracker, token_expires_at: 1_900_000_000 } });
+  expect(
+    screen.getByText(`Token expires ${new Date(1_900_000_000 * 1000).toLocaleString()}`),
+  ).toBeInTheDocument();
+});
+
+it("shows no expiry when the server sends none", () => {
+  card({ connector: { ...tracker, token_expires_at: null } });
+  expect(screen.queryByText(/Token expires/)).toBeNull();
+});
