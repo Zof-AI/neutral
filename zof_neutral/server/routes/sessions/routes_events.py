@@ -131,15 +131,18 @@ from zof_neutral.server.failed_status_diagnostics import (
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
 from zof_neutral.server.neutral_rooms import (
     MEMBER_ROOM_LABEL,
+    ROOM_AGENT_STOPPED,
     RoomService,
     Turn,
-    ROOM_AGENT_STOPPED,
     default_agent,
-    own_runner_closed,
     plan_turns,
     room_members,
     split_turns,
     typed_message,
+)
+from zof_neutral.server.room_direct_writes import (
+    has_bound_runner_authority,
+    room_closed_to_direct_writes,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -1166,11 +1169,7 @@ def register_events_routes(
     ) -> bool:
         if isinstance(request, _RunnerEventContext):
             return conv.runner_id == request.runner_id
-        token = (request.headers.get(RUNNER_TUNNEL_TOKEN_HEADER) or "").strip()
-        if not token:
-            return False
-        runner_id = getattr(conv, "runner_id", None)
-        return isinstance(runner_id, str) and token_bound_runner_id(token) == runner_id
+        return has_bound_runner_authority(request.headers, conv)
 
     def _room_turns(
         request: Request | _RunnerEventContext | StartupInputContext,
@@ -1223,7 +1222,8 @@ def register_events_routes(
         return (
             rooms is not None
             and isinstance(request, (Request, StartupInputContext))
-            and own_runner_closed(rooms.collaboration, conv)
+            and room_closed_to_direct_writes(request.app.state, conv.labels)
+            and default_agent(conv, None) is not None
             and not _has_bound_runner_authority(request, conv)
         )
 

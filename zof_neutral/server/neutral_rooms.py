@@ -93,17 +93,9 @@ def has_room_agents(labels: Mapping[str, str]) -> bool:
     return any(key.startswith(AGENT_LABEL_PREFIX) for key in labels)
 
 
-ROOM_AGENT_STOPPED = "The room's agent stopped when other agents joined. Send a message in the room."
-
-
-def own_runner_closed(collaboration: bool, conv: Conversation) -> bool:
-    """Whether only Land may change the room's folder, so its own runner takes no more input."""
-    return (
-        collaboration
-        and not conv.labels.get(MEMBER_ROOM_LABEL)
-        and has_room_agents(conv.labels)
-        and default_agent(conv, None) is not None
-    )
+ROOM_AGENT_STOPPED = (
+    "The room's agent stopped when other agents joined. Send a message in the room."
+)
 
 
 def unsent_note(count: int) -> str:
@@ -1084,7 +1076,7 @@ class RoomService:
                 _logger.exception("Could not drop the saved inputs of room %s", conv.id)
 
     async def _interrupt_room_runner(self, room: str) -> bool:
-        """Whether the room's own runner took an interrupt; with no runner there is nothing to stop."""
+        """Whether the room's own runner took an interrupt; with none, nothing needs stopping."""
         client = await self._runner(room)
         if client is None:
             return True

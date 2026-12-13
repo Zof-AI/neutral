@@ -11,7 +11,6 @@ from fastapi import (
 )
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runner.routing import RunnerRouter
 from zof_neutral.runtime import (
     pending_elicitations,
@@ -29,8 +28,11 @@ from zof_neutral.server.auth import (
     LEVEL_EDIT,
     AuthProvider,
 )
-from zof_neutral.server.feature_flags import Feature, FeatureFlags
-from zof_neutral.server.neutral_rooms import ROOM_AGENT_STOPPED, own_runner_closed
+from zof_neutral.server.neutral_rooms import ROOM_AGENT_STOPPED, default_agent
+from zof_neutral.server.room_direct_writes import (
+    has_bound_runner_authority,
+    room_closed_to_direct_writes,
+)
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
 )
@@ -66,13 +68,11 @@ ELICITATION_RESOLVE_LEVEL: int = LEVEL_EDIT
 
 def _room_runner_closed(request: Request, conv: Any) -> bool:
     """Whether a room's own runner takes no answers: it has members and the caller isn't it."""
-    flags = getattr(request.app.state, "feature_flags", None)
-    collaboration = isinstance(flags, FeatureFlags) and flags.enabled(Feature.ROOM_COLLABORATION)
-    if not own_runner_closed(collaboration, conv):
-        return False
-    token = (request.headers.get(RUNNER_TUNNEL_TOKEN_HEADER) or "").strip()
-    runner_id = getattr(conv, "runner_id", None)
-    return not (token and isinstance(runner_id, str) and token_bound_runner_id(token) == runner_id)
+    return (
+        room_closed_to_direct_writes(request.app.state, conv.labels)
+        and default_agent(conv, None) is not None
+        and not has_bound_runner_authority(request.headers, conv)
+    )
 
 
 def register_elicitations_routes(
