@@ -1657,6 +1657,40 @@ def _rebase_in_progress(top: Path) -> bool:
     return False
 
 
+def _names(args: list[str], top: Path, onto: str) -> list[bytes]:
+    # Raw bytes, so a name that isn't UTF-8 still matches the file on disk.
+    done = _run_git(args, top, None, _TIMEOUT_S)
+    if done.returncode != 0:
+        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
+    return [name for name in done.stdout.split(b"\x00") if name]
+
+
+def _ignored_in_the_way(top: Path, head: str, target: str, onto: str) -> list[str]:
+    """Local ignored paths the rebase would replace; git removes them without asking."""
+    added = _names(
+        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top, onto
+    )
+    tracked: set[bytes] | None = None
+    root = os.fsencode(top)
+    found: dict[bytes, None] = {}
+    for path in added:
+        if os.path.lexists(os.path.join(root, path)):
+            found[path] = None
+        parts = path.split(b"/")
+        # A file (or link) where the room adds a folder is replaced too.
+        for depth in range(1, len(parts)):
+            parent = b"/".join(parts[:depth])
+            full = os.path.join(root, parent)
+            if not os.path.lexists(full) or (os.path.isdir(full) and not os.path.islink(full)):
+                continue
+            # Read once and only when needed: a tracked file here is the rebase's own change.
+            if tracked is None:
+                tracked = set(_names(["ls-files", "-z"], top, onto))
+            if parent not in tracked:
+                found[parent] = None
+    return [_shown(name.decode("utf-8", "replace")) for name in found]
+
+
 def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
     # A bare name could match a snapshot under refs/neutral/; only a branch or commit id counts.
     name = onto if _SHA.fullmatch(onto) else f"refs/heads/{onto}"
@@ -1668,13 +1702,7 @@ def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> 
     if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
         raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
     upstream = found.stdout.strip()
-    # Git overwrites ignored files without asking, and the snapshot doesn't hold them.
-    added = _git_sync(
-        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top
-    )
-    if added.code != 0:
-        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
-    local = [path for path in added.stdout.split("\x00") if path and os.path.lexists(top / path)]
+    local = _ignored_in_the_way(top, head, target, onto)
     if local:
         raise RoomGitError(
             f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "

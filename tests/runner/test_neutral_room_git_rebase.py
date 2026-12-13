@@ -1,6 +1,7 @@
 """Moving an agent's branch onto the room branch after the room moved on."""
 
 import asyncio
+import os
 import subprocess
 from pathlib import Path
 
@@ -195,3 +196,80 @@ def test_rebase_conflict_names_non_ascii_paths_plainly(room):
     result = asyncio.run(rebase_onto(agent, "main", _REF))
 
     assert result["conflicts"] == ["café.py"]
+
+
+def _ignore(agent: Path, pattern: str) -> None:
+    exclude = Path(_git(agent, "rev-parse", "--git-path", "info/exclude"))
+    exclude = exclude if exclude.is_absolute() else agent / exclude
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    exclude.write_text(pattern + "\n")
+
+
+def test_rebase_refuses_to_replace_an_ignored_file_where_the_room_adds_a_folder(room):
+    folder, agent = room
+    (folder / "out").mkdir()
+    _commit(folder, "out/report.txt", "room\n", "room adds a folder")
+    _ignore(agent, "out")
+    (agent / "out").write_text("local\n")
+    before = _state(agent)
+
+    with pytest.raises(RoomGitError, match=r"Git ignores: out\b"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _state(agent) == before
+    assert (agent / "out").read_text() == "local\n"
+
+
+def test_rebase_refuses_to_replace_an_ignored_folder_where_the_room_adds_a_file(room):
+    folder, agent = room
+    _commit(folder, "cache", "room\n", "room adds a file")
+    _ignore(agent, "cache")
+    (agent / "cache").mkdir()
+    (agent / "cache" / "entry").write_text("local\n")
+
+    with pytest.raises(RoomGitError, match=r"Git ignores: cache"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert (agent / "cache" / "entry").read_text() == "local\n"
+
+
+def test_rebase_moves_onto_a_folder_that_replaces_a_tracked_file(room):
+    folder, agent = room
+    _commit(folder, "data", "old\n", "room adds a file")
+    _git(agent, "merge", "-q", "main")
+    _commit(agent, "notes.py", "NOTE = 1\n", "agent work")
+    _git(folder, "rm", "-q", "data")
+    (folder / "data").mkdir()
+    _commit(folder, "data/new.txt", "new\n", "room turns it into a folder")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["rebased"] is True
+    assert (agent / "data" / "new.txt").read_text() == "new\n"
+
+
+def test_rebase_refuses_an_ignored_file_whose_name_is_not_utf8(room):
+    folder, agent = room
+    name = b"caf\xe9.log"
+    try:
+        fd = os.open(bytes(agent) + b"/" + name, os.O_CREAT | os.O_WRONLY)
+    except OSError:
+        pytest.skip("this filesystem only allows UTF-8 names")
+    os.write(fd, b"local\n")
+    os.close(fd)
+    _ignore(agent, "*.log")
+    blob = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=folder, input=b"room\n", capture_output=True, check=True,
+    ).stdout.decode().strip()
+    subprocess.run(
+        ["git", "update-index", "--add", "--cacheinfo", f"100644,{blob},".encode() + name],
+        cwd=folder, check=True,
+    )
+    _git(folder, "commit", "-qm", "room adds a latin-1 name")
+
+    with pytest.raises(RoomGitError, match="Git ignores"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    with open(bytes(agent) + b"/" + name, "rb") as kept:
+        assert kept.read() == b"local\n"
