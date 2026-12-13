@@ -276,3 +276,70 @@ def test_the_runner_serves_land(repo):
     again = client.post(url, json=body)
     assert again.status_code == 409
     assert "Run Land again" in again.json()["detail"]
+
+
+def test_land_runs_no_fsmonitor(repo):
+    head, commit = _checked(repo)
+    marker = repo.parent / "fsmonitor-ran"
+    monitor = repo.parent / "monitor.sh"
+    monitor.write_text(f"#!/bin/sh\ntouch {marker}\n")
+    monitor.chmod(0o755)
+    _git(repo, "config", "core.fsmonitor", str(monitor))
+
+    asyncio.run(land(repo, repo, commit, head))
+
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("where", ["loop", "rooms/loop", "loop/x", "nul", "surrogate"])
+def test_the_runner_refuses_unreadable_folders(repo, where):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    head, commit = _checked(repo)
+    (repo / "rooms").mkdir()
+    for link in (repo / "loop", repo / "rooms" / "loop"):
+        link.symlink_to(link.name)
+    folder = {"nul": "a\u0000b", "surrogate": "\ud800"}.get(where, str(repo / where))
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(repo)
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app, raise_server_exceptions=False)
+    raw = "\\ud800" if where == "surrogate" else folder.replace("\u0000", "\\u0000")
+    payload = f'{{"folder": "{raw}", "commit": "{commit}", "expected_head": "{head}"}}'
+
+    refused = client.post(
+        "/v1/sessions/s1/neutral/land",
+        content=payload,
+        headers={"content-type": "application/json"},
+    )
+
+    assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+    assert _git(repo, "rev-parse", "HEAD") == head
+
+
+def test_the_runner_refuses_a_workspace_link_loop(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    loop = tmp_path / "ws"
+    loop.symlink_to("ws")
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(loop)
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app, raise_server_exceptions=False)
+    body = {"folder": str(loop), "commit": "a" * 40, "expected_head": "b" * 40}
+
+    refused = client.post("/v1/sessions/s1/neutral/land", json=body)
+
+    assert refused.status_code == 409 and refused.json()["error"] == "room_git"

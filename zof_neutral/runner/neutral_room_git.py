@@ -37,10 +37,12 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "Zof Neutral",
     "GIT_COMMITTER_EMAIL": "neutral@zof.invalid",
 }
-# No hooks, pager, external diff or editor may run for these commands.
+# No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
     "-c",
     "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
     "-c",
     "core.pager=cat",
     "-c",
@@ -559,12 +561,20 @@ def _remove_tree(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+def _resolved(path: Path, refusal: str, *, home: bool = False) -> Path:
+    # Link loops, NUL bytes and names that aren't text are bad input, not a runner crash.
+    try:
+        return (path.expanduser() if home else path).resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RoomGitError(refusal) from exc
+
+
 def _land_folder(workspace: Path, folder: Path) -> Path:
     """The folder Land may write: the workspace's toplevel or its own ``rooms/<slug>`` repo."""
-    workspace = workspace.resolve()
+    workspace = _resolved(workspace, "The room's workspace is not available on its host.")
     if not workspace.is_dir():
         raise RoomGitError("The room's workspace is not available on its host.")
-    target = folder.resolve()
+    target = _resolved(folder, "The folder to land into must be the room's folder.")
     if target.is_dir():
         if target == _git_top(workspace):
             return target
@@ -585,10 +595,7 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         raise RoomGitError("Invalid revision.")
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
-    # A configured fsmonitor would run a program; status must not.
-    status = _git_sync(
-        ["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=all"], top
-    )
+    status = _git_sync(["status", "--porcelain", "--untracked-files=all"], top)
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
@@ -635,7 +642,9 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         value = await workspace_for(session_id)
         if not value:
             raise RoomGitError("The agent's workspace is not known on its host.")
-        return Path(value).expanduser().resolve()
+        return _resolved(
+            Path(value), "The agent's workspace is not available on its host.", home=True
+        )
 
     async def body(request: Request) -> dict[str, Any]:
         try:
