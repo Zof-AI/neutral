@@ -13,6 +13,7 @@ from zof_neutral.runner.neutral_room_git import (
     diff,
     merge_base,
     publish,
+    room_folder,
     snapshot,
     trial_merge,
 )
@@ -446,4 +447,161 @@ def test_the_runner_serves_share_trial_merge_and_paths_for_its_session(repo):
     bad_keys = client.post(url + "trial_merge", json={"prefix": "neutral-wip/r/", "keys": "x"})
     assert bad_keys.status_code == 409
     unknown = client.post("/v1/sessions/s2/neutral/paths", json={"from": base, "to": snap})
+    assert unknown.status_code == 409
+
+
+def test_room_folder_in_repo_keeps_the_workspace_and_names_its_toplevel(repo):
+    assert asyncio.run(room_folder(repo, "r1")) == {
+        "folder": str(repo.resolve()),
+        "toplevel": str(repo.resolve()),
+        "created": False,
+    }
+    # A room opened in a monorepo subfolder keeps its members in that subfolder.
+    sub = repo / "payments"
+    assert asyncio.run(room_folder(sub, "r1")) == {
+        "folder": str(sub.resolve()),
+        "toplevel": str(repo.resolve()),
+        "created": False,
+    }
+    assert not (repo / "rooms").exists()
+
+
+def test_room_folder_outside_git_creates_repo_with_baseline_commit(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    (plain / "notes.txt").write_text("hello\n")
+
+    result = asyncio.run(room_folder(plain, "a1b2c3"))
+
+    folder = (plain / "rooms" / "a1b2c3").resolve()
+    assert result == {"folder": str(folder), "toplevel": str(folder), "created": True}
+    assert _git(folder, "rev-parse", "--show-toplevel") == str(folder)
+    assert _git(folder, "branch", "--show-current") == "main"
+    assert (
+        _git(folder, "log", "--format=%s|%an|%ae") == "Room folder|Zof Neutral|neutral@zof.invalid"
+    )
+    assert _git(folder, "status", "--porcelain") == ""
+    assert not (plain / ".git").exists()
+
+
+def test_room_folder_reuses_existing_room_repo(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    first = asyncio.run(room_folder(plain, "r1"))
+    head = _git(Path(first["folder"]), "rev-parse", "HEAD")
+
+    again = asyncio.run(room_folder(plain, "r1"))
+
+    assert again == {**first, "created": False}
+    assert _git(Path(again["folder"]), "rev-parse", "HEAD") == head
+
+
+def test_room_folder_finishes_a_room_repo_left_without_a_commit(tmp_path):
+    plain = tmp_path / "plain"
+    half = plain / "rooms" / "r1"
+    half.mkdir(parents=True)
+    _git(half, "init", "-b", "main")
+
+    result = asyncio.run(room_folder(plain, "r1"))
+
+    assert result["created"] is False
+    assert _git(half, "log", "--format=%s") == "Room folder"
+
+
+@pytest.mark.parametrize("file", [False, True])
+def test_room_folder_refuses_non_repo_folder(tmp_path, file):
+    taken = tmp_path / "rooms" / "r1"
+    taken.parent.mkdir()
+    if file:
+        taken.write_text("not a folder\n")
+    else:
+        taken.mkdir()
+
+    with pytest.raises(RoomGitError, match="rooms/r1 already exists and isn't a room folder"):
+        asyncio.run(room_folder(tmp_path, "r1"))
+    assert not (tmp_path / "rooms" / ".git").exists()
+    assert file or not (taken / ".git").exists()
+
+
+@pytest.mark.parametrize("slug", ["../x", "A", "", "x/y", "-x", "a" * 41, "..", "r1\n"])
+def test_room_folder_rejects_bad_slug(tmp_path, slug):
+    with pytest.raises(RoomGitError, match="Invalid room name"):
+        asyncio.run(room_folder(tmp_path, slug))
+    assert not (tmp_path / "rooms").exists()
+
+
+def test_room_folder_refuses_a_rooms_link_that_leaves_the_workspace(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (plain / "rooms").symlink_to(elsewhere)
+
+    with pytest.raises(RoomGitError):
+        asyncio.run(room_folder(plain, "r1"))
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_room_folder_refuses_a_missing_workspace(tmp_path):
+    with pytest.raises(RoomGitError):
+        asyncio.run(room_folder(tmp_path / "gone", "r1"))
+
+
+def test_room_folder_never_reads_a_git_error_as_not_git(tmp_path, monkeypatch):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    # Any git failure other than "not a git repository" must not create a nested repo.
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "broken"))
+    (tmp_path / "broken").write_text("gitdir: nowhere\n")
+
+    with pytest.raises(RoomGitError):
+        asyncio.run(room_folder(plain, "r1"))
+    assert not (plain / "rooms").exists()
+
+
+def test_room_folder_runs_no_hooks(tmp_path, monkeypatch):
+    marker = tmp_path / "hook-ran"
+    template = tmp_path / "template"
+    (template / "hooks").mkdir(parents=True)
+    for name in ("pre-commit", "post-commit", "commit-msg"):
+        hook = template / "hooks" / name
+        hook.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\n")
+        hook.chmod(0o755)
+    monkeypatch.setenv("GIT_TEMPLATE_DIR", str(template))
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    result = asyncio.run(room_folder(plain, "r1"))
+
+    assert result["created"] is True
+    assert not marker.exists()
+    assert not (Path(result["folder"]) / ".git" / "hooks" / "post-commit").exists()
+
+
+def test_the_runner_serves_room_folder_for_its_session(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(plain) if session_id == "s1" else None
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app)
+    url = "/v1/sessions/s1/neutral/room_folder"
+
+    made = client.post(url, json={"slug": "r1"})
+    folder = str((plain / "rooms" / "r1").resolve())
+    assert made.status_code == 200
+    assert made.json() == {"folder": folder, "toplevel": folder, "created": True}
+    assert client.post(url, json={"slug": "r1"}).json()["created"] is False
+    for bad in ({"slug": "../x"}, {"slug": 7}, {}):
+        refused = client.post(url, json=bad)
+        assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+    unknown = client.post("/v1/sessions/s2/neutral/room_folder", json={"slug": "r1"})
     assert unknown.status_code == 409
