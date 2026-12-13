@@ -235,6 +235,8 @@ export type Bubble =
       /** Free-form error message when `lifecycle === "failed"`. */
       error: string | null;
       items: RenderItem[];
+      /** Agent the turn's items record (agent name, or a live reply's speaker); unset when none does. */
+      agent?: string;
       /**
        * Wall-clock seconds the turn spent working, when derivable —
        * labels the completed turn's "Worked for Xs" process fold.
@@ -1289,6 +1291,7 @@ function walkBubbles(
           v !== undefined && (freshest === undefined || v > freshest) ? v : freshest,
         undefined,
       );
+    const agent = turnAgentOf(workBlocks);
     bubbles.push({
       kind: "assistant",
       responseId: groupResponseId,
@@ -1307,6 +1310,7 @@ function walkBubbles(
         liveTurnId !== null && groupResponseId === liveTurnId,
         workBlocks,
       ),
+      ...(agent !== undefined ? { agent } : {}),
       ...(workedForS !== undefined ? { workedForS } : {}),
       ...(lastActivityAtS !== undefined ? { lastActivityAtS } : {}),
       ...(groupCreatedAtS !== undefined ? { createdAtS: groupCreatedAtS } : {}),
@@ -1319,6 +1323,17 @@ function walkBubbles(
   }
 
   return { bubbles, lastBubbleStart, lastBubbleCount };
+}
+
+/** The agent a turn's reply text records, else any of its items; a live reply only names its speaker. */
+function turnAgentOf(blocks: readonly AnyBlock[]): string | undefined {
+  const text = blocks.find(
+    (bk) => (bk.type === "text_done" || bk.type === "text_chunk") && bk.ctx.agent,
+  );
+  if (text?.ctx.agent) return text.ctx.agent;
+  const spoken = blocks.find((bk) => bk.type === "text_done" && bk.speaker);
+  if (spoken?.type === "text_done" && spoken.speaker) return spoken.speaker;
+  return blocks.find((bk) => bk.ctx.agent)?.ctx.agent ?? undefined;
 }
 
 /** Build the standalone chip bubble for a routing-decision block. */
