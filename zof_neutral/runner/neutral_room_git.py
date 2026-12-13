@@ -970,13 +970,16 @@ def _checked_room_folder(workspace: Path, slug: str) -> dict[str, Any]:
         top = _git_top(workspace)
         if inside.stdout.strip() != "true" or top is None:
             raise RoomGitError("The room's workspace is inside a Git folder agents can't use.")
-        # Lets the server tell an empty repository from a missing base branch.
-        head = _git_sync(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], workspace)
+        # Lets the server tell an empty repository from a missing base branch. Any branch
+        # counts: HEAD may name an unborn branch while others have commits.
+        branch = _git_sync(["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads"], top)
+        if branch.code != 0:
+            raise RoomGitError("Git couldn't read the room's workspace.")
         return {
             "folder": str(workspace),
             "toplevel": str(top),
             "created": False,
-            "has_commit": head.code == 0,
+            "has_commit": bool(branch.stdout.strip()),
         }
     # Only a plain "no repository here" means not git; other errors must not nest a new repo.
     if "not a git repository (or any" not in inside.stderr:
