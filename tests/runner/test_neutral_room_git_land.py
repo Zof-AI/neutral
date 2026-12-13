@@ -343,3 +343,51 @@ def test_the_runner_refuses_a_workspace_link_loop(tmp_path):
     refused = client.post("/v1/sessions/s1/neutral/land", json=body)
 
     assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+
+
+@pytest.mark.parametrize("where", ["long_name", "long_path", "locked"])
+def test_the_runner_refuses_folders_it_cannot_stat(repo, where):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    head, commit = _checked(repo)
+    locked = repo.parent / "locked"
+    (locked / "inner").mkdir(parents=True)
+    locked.chmod(0o000)
+    folder = {
+        "long_name": "x" * 300,
+        "long_path": "/" + "y" * 300 + "/z",
+        "locked": str(locked / "inner"),
+    }[where]
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(repo)
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app, raise_server_exceptions=False)
+    body = {"folder": folder, "commit": commit, "expected_head": head}
+
+    try:
+        refused = client.post("/v1/sessions/s1/neutral/land", json=body)
+    finally:
+        locked.chmod(0o755)
+
+    assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+    assert _git(repo, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("where", ["long_name", "locked"])
+def test_land_refuses_a_workspace_it_cannot_stat(tmp_path, where):
+    locked = tmp_path / "locked"
+    (locked / "inner").mkdir(parents=True)
+    locked.chmod(0o000)
+    workspace = tmp_path / ("x" * 300) if where == "long_name" else locked / "inner"
+
+    try:
+        with pytest.raises(RoomGitError):
+            asyncio.run(land(workspace, workspace, "a" * 40, "b" * 40))
+    finally:
+        locked.chmod(0o755)

@@ -571,6 +571,14 @@ def _resolved(path: Path, refusal: str, *, home: bool = False) -> Path:
 
 def _land_folder(workspace: Path, folder: Path) -> Path:
     """The folder Land may write: the workspace's toplevel or its own ``rooms/<slug>`` repo."""
+    try:
+        return _checked_land_folder(workspace, folder)
+    except (OSError, ValueError) as exc:
+        # A folder the disk can't stat (too long, no permission) is refused, never a crash.
+        raise RoomGitError("The folder to land into must be the room's folder.") from exc
+
+
+def _checked_land_folder(workspace: Path, folder: Path) -> Path:
     workspace = _resolved(workspace, "The room's workspace is not available on its host.")
     if not workspace.is_dir():
         raise RoomGitError("The room's workspace is not available on its host.")
