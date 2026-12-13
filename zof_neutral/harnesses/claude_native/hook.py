@@ -245,11 +245,9 @@ def record_hook_payload(
         if anchor is not None:
             payload["zof_neutral_completion_anchor"] = anchor
     record_hook_lifecycle(bridge_dir, payload, time.time(), env, diagnostics)
-    if payload.get("hook_event_name") == "Stop":
-        from zof_neutral.native.turn_identity import rotate_native_turn_id
+    from zof_neutral.native.turn_identity import note_native_hook_event
 
-        # Stop fires only when the turn finishes, never for a message queued mid-turn.
-        rotate_native_turn_id(bridge_dir)
+    note_native_hook_event(bridge_dir, payload.get("hook_event_name"))
     if payload.get("hook_event_name") == "SessionEnd":
         # SessionEnd is diagnostic evidence, not a status or transcript change.
         return None
@@ -1190,12 +1188,16 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     session_id = read_active_session_id(bridge_dir)
     if not session_id:
         return 0
-    from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, ensure_native_turn_id
-
-    # Started before any relay call of the turn reads it; the Stop hook rotates it.
-    turn_id = ensure_native_turn_id(bridge_dir)
+    from zof_neutral.native.turn_identity import (
+        TURN_ID_CONTEXT_KEY,
+        ensure_native_turn_id,
+        note_native_hook_event,
+    )
 
     hook_event = payload.get("hook_event_name", "")
+    # Started before any relay call of the turn reads it; a prompt after Stop moves it.
+    note_native_hook_event(bridge_dir, hook_event)
+    turn_id = ensure_native_turn_id(bridge_dir)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:
         # Unrecognized hook event — no policy to evaluate.

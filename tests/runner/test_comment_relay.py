@@ -1197,9 +1197,10 @@ async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
             )
             assert injected.status_code == 202, injected.text
             await executor("list_comments", {})
-        record_hook_payload(
-            bridge_dir, {"hook_event_name": "Stop"}, env={}, diagnostics=io.StringIO()
-        )
+        for event in ("Stop", "UserPromptSubmit"):
+            record_hook_payload(
+                bridge_dir, {"hook_event_name": event}, env={}, diagnostics=io.StringIO()
+            )
         await executor("list_comments", {})
         assert turn_ids[:3] == [None, "turn_native_1", "turn_native_1"]
         assert turn_ids[3] not in (None, "turn_native_1")

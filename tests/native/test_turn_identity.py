@@ -17,8 +17,9 @@ from zof_neutral.native import native_policy_hook
 from zof_neutral.native.turn_identity import (
     TURN_ID_PARAM,
     ensure_native_turn_id,
+    note_native_hook_event,
     read_native_turn_id,
-    rotate_native_turn_id,
+    record_thread_turn_id,
     valid_turn_id,
     write_native_turn_id,
 )
@@ -35,13 +36,83 @@ def test_well_formed_turn_ids_pass() -> None:
     assert valid_turn_id("019a-turn:2.1") == "019a-turn:2.1"
 
 
-def test_native_turn_id_starts_once_and_rotates(tmp_path: Path) -> None:
+def test_native_turn_id_starts_once(tmp_path: Path) -> None:
     assert read_native_turn_id(tmp_path) is None
     first = ensure_native_turn_id(tmp_path)
     assert first is not None
     assert ensure_native_turn_id(tmp_path) == first
-    rotate_native_turn_id(tmp_path)
+
+
+@pytest.mark.parametrize("end", ["Stop", "StopFailure"])
+def test_prompt_after_a_turn_end_starts_a_new_turn(tmp_path: Path, end: str) -> None:
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, end)
+    assert read_native_turn_id(tmp_path) == first
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
     assert read_native_turn_id(tmp_path) not in (None, first)
+
+
+def test_tools_after_stop_keep_the_turn(tmp_path: Path) -> None:
+    # Another Stop hook blocked the stop, so the same turn goes on with its context.
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "Stop")
+    note_native_hook_event(tmp_path, "PreToolUse")
+    note_native_hook_event(tmp_path, "PostToolUse")
+    assert read_native_turn_id(tmp_path) == first
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+
+
+def test_prompt_without_a_turn_end_keeps_the_turn(tmp_path: Path) -> None:
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+
+
+def test_one_live_thread_names_its_turn(tmp_path: Path) -> None:
+    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
+    assert read_native_turn_id(tmp_path) == "turn-1"
+    record_thread_turn_id(tmp_path, "thread-main", "turn-2")
+    assert read_native_turn_id(tmp_path) == "turn-2"
+
+
+def test_concurrent_threads_name_no_turn(tmp_path: Path) -> None:
+    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
+    record_thread_turn_id(tmp_path, "thread-child", "turn-c1")
+    assert read_native_turn_id(tmp_path) is None
+
+
+def test_a_quiet_thread_stops_counting(tmp_path: Path) -> None:
+    import os
+    import time
+
+    record_thread_turn_id(tmp_path, "thread-child", "turn-c1")
+    old = time.time() - 3600
+    os.utime(tmp_path / "native_turn_threads" / "thread-child", (old, old))
+    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
+    assert read_native_turn_id(tmp_path) == "turn-1"
+
+
+@pytest.mark.parametrize("thread", [None, "bad thread"])
+def test_thread_hook_without_a_turn_names_no_turn(tmp_path: Path, thread: object) -> None:
+    record_thread_turn_id(tmp_path, thread, None)
+    assert read_native_turn_id(tmp_path) is None
+
+
+def test_failed_replace_leaves_no_temp_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    def fail(*_args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    write_native_turn_id(tmp_path, "turn-1")
+    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
+    assert read_native_turn_id(tmp_path) is None
+    leftovers = [p.name for p in tmp_path.rglob(".*")]
+    assert leftovers == []
 
 
 def test_damaged_or_cleared_native_turn_id_is_unknown(tmp_path: Path) -> None:
@@ -108,7 +179,9 @@ def _claude_record(bridge_dir: Path, payload: dict[str, object]) -> None:
     record_hook_payload(bridge_dir, payload, env={}, diagnostics=io.StringIO())
 
 
-def test_claude_turn_id_holds_until_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_claude_turn_id_moves_at_the_prompt_after_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     bridge_dir = _claude_bridge(tmp_path, monkeypatch)
     read = {"hook_event_name": "PostToolUse", "tool_name": "mcp__github__get_issue"}
     first = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
@@ -119,7 +192,12 @@ def test_claude_turn_id_holds_until_stop(tmp_path: Path, monkeypatch: pytest.Mon
     assert later == first
     _claude_record(bridge_dir, {"hook_event_name": "Stop", "session_id": "claude-1"})
     after_stop = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
-    assert after_stop not in (None, first)
+    # Tool hooks after Stop mean another hook kept the turn going.
+    assert after_stop == first
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "session_id": "claude-1"})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
+    next_turn = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    assert next_turn not in (None, first)
 
 
 def test_claude_relay_tool_hook_starts_the_turn_id(
@@ -208,6 +286,7 @@ def test_codex_hook_stamps_and_records_the_payload_turn(
             "hook_event_name": "PostToolUse",
             "tool_name": "mcp__github__get_issue",
             "tool_response": "issue text",
+            "session_id": "thread-main",
             "turn_id": "turn_7",
         },
         monkeypatch,
@@ -216,7 +295,12 @@ def test_codex_hook_stamps_and_records_the_payload_turn(
     # The relay call that follows a Zof Neutral tool's PreToolUse reads the same turn.
     _codex_evaluate(
         bridge_dir,
-        {"hook_event_name": "PreToolUse", "tool_name": "mcp__zof-neutral__x", "turn_id": "turn_8"},
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "mcp__zof-neutral__x",
+            "session_id": "thread-main",
+            "turn_id": "turn_8",
+        },
         monkeypatch,
     )
     assert read_native_turn_id(bridge_dir) == "turn_8"
@@ -226,10 +310,15 @@ def test_codex_hook_without_a_turn_forgets_the_old_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bridge_dir = _codex_bridge(tmp_path, monkeypatch)
-    write_native_turn_id(bridge_dir, "turn_old")
+    record_thread_turn_id(bridge_dir, "thread-main", "turn_old")
     posted = _codex_evaluate(
         bridge_dir,
-        {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}},
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {},
+            "session_id": "thread-main",
+        },
         monkeypatch,
     )
     assert "turn_id" not in posted["event"]["context"]

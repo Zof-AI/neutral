@@ -214,6 +214,10 @@ class EventContext(TypedDict, total=False):
         policies should skip only explicit ``False`` to preserve those
         callers. The relay skips empty and whitespace-only segments.
         Read via ``event["context"]["turn_final"]``.
+    :param turn_id: The runner turn a native hook's tool event belongs to,
+        e.g. ``"019a3c2e-turn"``, stamped on ``/policies/evaluate`` bodies.
+        The server honours it only from the session's own runner; absent
+        or ``None`` means an unknown turn, which callers treat as untrusted.
     """
 
     actor: ActorContext
@@ -236,6 +240,8 @@ class EventContext(TypedDict, total=False):
     # RESPONSE policies skip only explicit False for completion actions;
     # None preserves callers that do not distinguish segments.
     turn_final: bool | None
+    # ``None`` or absent: the request named no turn the server could trust.
+    turn_id: str | None
 
 
 class PolicyEvent(TypedDict, total=False):
