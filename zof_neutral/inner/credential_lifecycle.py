@@ -11,7 +11,7 @@ import math
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 _BASE64URL_RE = re.compile(rb"[A-Za-z0-9_-]+\Z")
 
@@ -22,7 +22,7 @@ class CredentialUnavailableError(RuntimeError):
 
 @dataclass(frozen=True)
 class _Credential:
-    token: str
+    token: str = field(repr=False)
     expires_at: float
 
 

@@ -21,6 +21,12 @@ def test_model_credential_re_exports_the_same_objects() -> None:
     )
 
 
+def test_credential_repr_never_shows_the_token() -> None:
+    credential = credential_lifecycle._Credential(token="sk-test-NOTREAL-value", expires_at=1.0)
+    assert "NOTREAL" not in repr(credential)
+    assert "NOTREAL" not in str(credential)
+
+
 def test_provider_auth_required_is_a_credential_unavailable_error() -> None:
     assert issubclass(model_auth.ProviderAuthRequired, CredentialUnavailableError)
     assert issubclass(model_auth.ProviderAuthRequired, RuntimeError)

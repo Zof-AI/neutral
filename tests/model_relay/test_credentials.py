@@ -7,6 +7,7 @@ import logging
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -89,6 +90,24 @@ async def test_imds_source_asks_for_the_configured_resource() -> None:
     assert request.url.host == "169.254.169.254"
     assert request.url.scheme == "http"
     assert request.headers["Metadata"] == "true"
+
+
+async def test_imds_client_ignores_proxy_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    created: list[dict[str, Any]] = []
+    real_client = httpx.AsyncClient
+
+    def recording_client(**kwargs: Any) -> httpx.AsyncClient:
+        created.append(kwargs)
+        return real_client(**kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", recording_client)
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example.com:3128")
+    with respx.mock() as router:
+        _imds_route(router).respond(200, json={"access_token": _jwt(_START + 3600)})
+        source = ImdsSource(_RESOURCE)
+        await source.fetch()
+        await source.close()
+    assert [kwargs.get("trust_env") for kwargs in created] == [False]
 
 
 @pytest.mark.parametrize(

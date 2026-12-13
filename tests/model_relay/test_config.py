@@ -95,6 +95,26 @@ token:
     assert core.limits is config.limits
 
 
+@pytest.mark.parametrize(
+    ("value", "host", "port"),
+    [
+        ("127.0.0.1:8765", "127.0.0.1", 8765),
+        ("127.0.0.2:1", "127.0.0.2", 1),
+        ("[::1]:8765", "::1", 8765),
+    ],
+)
+def test_data_tcp_accepts_loopback_literals(value: str, host: str, port: int) -> None:
+    tcp = parse_relay_config(_minimal(sockets={"data_tcp": value})).sockets.data_tcp
+    assert tcp is not None
+    assert (tcp.host, tcp.port) == (host, port)
+
+
+def test_token_max_alone_may_exceed_default_idle() -> None:
+    config = parse_relay_config(_minimal(token={"max_s": 7200}))
+    assert config.limits.token_hard_max_s == 7200
+    assert config.limits.token_idle_s == 7200
+
+
 def test_env_credential_source() -> None:
     config = parse_relay_config(_minimal(credential={"source": "env", "name": "EXAMPLE_KEY"}))
     assert config.credential == EnvCredentialConfig(name="EXAMPLE_KEY")
@@ -149,6 +169,16 @@ def _error_for(raw: dict[str, Any]) -> RelayConfigError:
         (_minimal(token={"idle_s": -1}), "token.idle_s"),
         (_minimal(sockets={"control": "relative.sock"}), "sockets.control"),
         (_minimal(sockets={"data_tcp": "127.0.0.1:99999"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "0.0.0.0:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "192.0.2.10:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "localhost:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "relay.example.com:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "[::]:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "[2001:db8::1]:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "::1:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "[::1%lo]:8765"}), "sockets.data_tcp"),
+        (_minimal(sockets={"data_tcp": "[127.0.0.1]:8765"}), "sockets.data_tcp"),
+        (_minimal(token={"max_s": 3600}), "token.max_s"),
         (_minimal(sockets={"mode": "0777"}), "sockets.mode"),
     ],
 )

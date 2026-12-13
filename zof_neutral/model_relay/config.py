@@ -22,7 +22,6 @@ _TOP_KEYS: Final = frozenset({"upstream", "credential", "models", "limits", "soc
 _TOKEN_LIMIT_FIELDS: Final = frozenset({"token_idle_s", "token_hard_max_s"})
 _ENV_NAME_RE: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _PRINTABLE_RE: Final = re.compile(r"[\x21-\x7e]+\Z")
-_HOSTNAME_RE: Final = re.compile(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
 _DEFAULT_SOCKET_DIR: Final = Path("/run/zof-relay")
 _DEFAULT_SOCKET_MODE: Final = 0o660
 
@@ -271,26 +270,35 @@ def _parse_limits(raw_limits: object, raw_token: object) -> RelayLimits:
             values["token_idle_s"] = _positive_int(token["idle_s"], "token.idle_s")
         if "max_s" in token:
             values["token_hard_max_s"] = _positive_int(token["max_s"], "token.max_s")
-    if values.get("token_idle_s", 0) > values.get(
-        "token_hard_max_s", RelayLimits.token_hard_max_s
-    ):
-        raise RelayConfigError("token.idle_s", "must not exceed token.max_s")
+    idle_s = values.get("token_idle_s", RelayLimits.token_idle_s)
+    max_s = values.get("token_hard_max_s", RelayLimits.token_hard_max_s)
+    if idle_s > max_s:
+        # Blame the key the operator set; with only max_s set, the default idle_s is the clash.
+        key = "token.idle_s" if "token_idle_s" in values else "token.max_s"
+        raise RelayConfigError(key, "token.idle_s must not exceed token.max_s")
     return RelayLimits(**values)
 
 
 def _parse_tcp(value: object) -> TcpAddress:
-    rule = "must be host:port with a loopback or pod-local host"
-    if not isinstance(value, str) or value.count(":") != 1:
+    # Loopback literals only: a hostname can resolve anywhere and 0.0.0.0 exposes the relay.
+    rule = "must be host:port with a loopback IP, such as 127.0.0.1:8765 or [::1]:8765"
+    if not isinstance(value, str):
         raise RelayConfigError("sockets.data_tcp", rule)
-    host, _, port_text = value.partition(":")
-    if not port_text.isdigit() or not 0 < int(port_text) < 65_536:
+    if value.startswith("["):
+        host, separator, port_text = value[1:].partition("]:")
+    else:
+        host, separator, port_text = value.partition(":")
+        if ":" in port_text:
+            separator = ""
+    if not separator or not port_text.isdigit() or not 0 < int(port_text) < 65_536:
         raise RelayConfigError("sockets.data_tcp", rule)
     try:
-        ipaddress.ip_address(host)
+        address = ipaddress.ip_address(host)
     except ValueError:
-        if _HOSTNAME_RE.fullmatch(host) is None:
-            raise RelayConfigError("sockets.data_tcp", rule) from None
-    return TcpAddress(host=host, port=int(port_text))
+        raise RelayConfigError("sockets.data_tcp", rule) from None
+    if "%" in host or not address.is_loopback or (value.startswith("[") != (address.version == 6)):
+        raise RelayConfigError("sockets.data_tcp", rule)
+    return TcpAddress(host=str(address), port=int(port_text))
 
 
 def _parse_mode(value: object) -> int:
