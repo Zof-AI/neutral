@@ -639,6 +639,10 @@ def test_fetch_never_recurses_into_a_submodule(repo, tmp_path, program, marker, 
     _git(_module_dir(repo), "config", "core.sshCommand", str(program))
     _git(repo, "config", "fetch.recurseSubmodules", "true")
 
+    # The submodule's own setting is refused up front; recursion is off as well.
+    with pytest.raises(RoomGitError, match=r"core\.sshcommand in submodule sub"):
+        asyncio.run(fetch_branch(repo, "neutral/room/feature"))
+    _git(_module_dir(repo), "config", "--unset", "core.sshCommand")
     result = asyncio.run(fetch_branch(repo, "neutral/room/feature"))
 
     assert result["fetched"] is True
@@ -684,3 +688,84 @@ def test_land_into_a_room_folder_runs_none_of_its_hooks(repo, program, marker):
 
     assert asyncio.run(land(top, top, commit, head)) == {"landed": commit, "branch": "main"}
     assert not _ran(marker)
+
+
+# --- A checked-out submodule's own settings: git runs commands inside it, so they're checked.
+
+
+def _trap_submodule(repo: Path, program: Path, module: Path) -> None:
+    _git(module, "config", "filter.trap.clean", str(program))
+    _git(module, "config", "filter.trap.smudge", str(program))
+    (module / "info").mkdir(exist_ok=True)
+    (module / "info" / "attributes").write_text("* filter=trap\n")
+
+
+def _touch(path: Path) -> None:
+    stamp = path.stat().st_mtime + 5
+    os.utime(path, (stamp, stamp))
+
+
+def test_snapshot_and_checkpoint_refuse_a_submodule_filter(repo, tmp_path, program, marker):
+    _submodule_setup(tmp_path, repo)
+    _trap_submodule(repo, program, _module_dir(repo))
+    _touch(repo / "sub" / "t.txt")
+
+    with pytest.raises(RoomGitError, match=r"filter\.trap\.clean in submodule sub runs a program"):
+        asyncio.run(snapshot(repo, "refs/neutral/room/one"))
+    with pytest.raises(RoomGitError, match="in submodule sub runs a program"):
+        asyncio.run(checkpoint(repo))
+    assert not _ran(marker)
+
+
+def test_land_refuses_a_submodule_filter_even_when_status_would_enter_it(
+    repo, tmp_path, program, marker
+):
+    _submodule_setup(tmp_path, repo)
+    _git(repo, "config", "-f", ".gitmodules", "submodule.sub.ignore", "none")
+    _git(repo, "commit", "-qam", "watch sub")
+    head, commit = _landable(repo)
+    _trap_submodule(repo, program, _module_dir(repo))
+    _touch(repo / "sub" / "t.txt")
+    top = repo.resolve()
+
+    with pytest.raises(RoomGitError, match="in submodule sub runs a program"):
+        asyncio.run(land(top, top, commit, head))
+    assert _git(repo, "rev-parse", "HEAD") == head
+    assert not _ran(marker)
+
+
+def test_a_nested_submodule_filter_is_refused(repo, tmp_path, program, marker):
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    _git(inner, "init", "-q", "-b", "main")
+    _git(inner, "config", "user.email", "dev@example.com")
+    _git(inner, "config", "user.name", "Dev")
+    (inner / "deep.txt").write_text("deep\n")
+    _git(inner, "add", ".")
+    _git(inner, "commit", "-qm", "deep")
+    _submodule_setup(tmp_path, repo)
+    sub = repo / "sub"
+    _git(sub, "checkout", "-q", "-b", "nest")
+    _git(sub, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "inner")
+    _git(sub, "commit", "-qm", "nest")
+    nested = _module_dir(repo) / "modules" / "inner"
+    _trap_submodule(repo, program, nested)
+    _touch(sub / "inner" / "deep.txt")
+
+    with pytest.raises(RoomGitError, match="in submodule sub/inner runs a program"):
+        asyncio.run(snapshot(repo, "refs/neutral/room/one"))
+    assert not _ran(marker)
+
+
+def test_a_clean_submodule_repo_still_snapshots_and_lands(repo, tmp_path):
+    _submodule_setup(tmp_path, repo)
+    head, commit = _landable(repo)
+    _touch(repo / "sub" / "t.txt")
+    (repo / "other.txt").write_text("changed\n")
+    top = repo.resolve()
+
+    shot = asyncio.run(snapshot(repo, "refs/neutral/room/one"))
+    _git(repo, "checkout", "-q", "--", "other.txt")
+
+    assert shot["commit"] != shot["head"]
+    assert asyncio.run(land(top, top, commit, head)) == {"landed": commit, "branch": "main"}

@@ -123,16 +123,27 @@ _LFS_FILTER = {
 _LFS_PROGRAM_KEY = re.compile(r"lfs\.(customtransfer\..+\.path|extension\..+\.(clean|smudge))")
 
 
-def _runs_program(key: str) -> RoomGitError:
-    shown = (
-        key
-        if len(key) <= 120 and key.isprintable()
-        else key[:120].encode("unicode_escape").decode()
+def _shown(text: str) -> str:
+    return (
+        text
+        if len(text) <= 120 and text.isprintable()
+        else text[:120].encode("unicode_escape").decode()
     )
+
+
+def _runs_program(key: str, submodule: str = "") -> RoomGitError:
+    where = f" in submodule {_shown(submodule)}" if submodule else ""
     return RoomGitError(
-        f"The room folder's Git setting {shown} runs a program; Zof won't run it. "
+        f"The room folder's Git setting {_shown(key)}{where} runs a program; Zof won't run it. "
         "Remove it, then try again."
     )
+
+
+# Submodules are scanned too, since git runs commands inside them; deeper or more is refused.
+_MAX_SUBMODULE_DEPTH = 4
+_MAX_SUBMODULES = 100
+# Variables that point git at the parent's repository or index; a submodule scan drops them.
+_REPO_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX")
 
 
 class RoomGitError(Exception):
@@ -146,16 +157,13 @@ class _Result:
     stderr: str
 
 
-def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -> list[str]:
-    """Refuse repo settings that run programs; switch off drivers from any other config.
-
-    Read fresh before every call, so names that only exist at run time are still covered.
-    """
+def _probe(args: list[str], cwd: Path, env: dict[str, str], timeout: float) -> _Result:
     try:
-        listed = subprocess.run(
-            ["git", "config", "--list", "-z", "--show-scope"],
+        # The same safe settings: reading the index alone can start an fsmonitor.
+        done = subprocess.run(
+            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *args],
             cwd=cwd,
-            env=environment,
+            env=env,
             capture_output=True,
             stdin=subprocess.DEVNULL,
             timeout=timeout,
@@ -163,9 +171,21 @@ def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RoomGitError("Git could not run on the agent's host.") from exc
-    if listed.returncode != 0:
+    return _Result(
+        done.returncode,
+        done.stdout.decode("utf-8", "replace"),
+        done.stderr.decode("utf-8", "replace"),
+    )
+
+
+def _scan_config(
+    cwd: Path, env: dict[str, str], timeout: float, submodule: str
+) -> tuple[dict[tuple[str, str], None], bool]:
+    """Refuse repo-level program settings here; name the drivers to switch off."""
+    listed = _probe(["config", "--list", "-z", "--show-scope"], cwd, env, timeout)
+    if listed.code != 0:
         raise RoomGitError("Git couldn't read the room folder's settings.")
-    fields = listed.stdout.decode("utf-8", "replace").split("\x00")
+    fields = listed.stdout.split("\x00")
     drivers: dict[tuple[str, str], None] = {}
     lfs_trusted = True
     for scope, entry in zip(fields[0::2], fields[1::2], strict=False):
@@ -177,19 +197,64 @@ def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -
             continue
         if _LFS_PROGRAM_KEY.fullmatch(lowered):
             if repo:
-                raise _runs_program(key)
+                raise _runs_program(key, submodule)
             lfs_trusted = False
             continue
         if repo and _REPO_PROGRAM_KEY.fullmatch(lowered):
-            raise _runs_program(key)
+            raise _runs_program(key, submodule)
         driver = _DRIVER_KEY.fullmatch(key)
         if driver is None:
             continue
         section, name = driver.group(1).lower(), driver.group(2)
         # "-c" splits at the first "=", so such a name can't be switched off.
         if "=" in name or "\n" in name:
-            raise _runs_program(key)
+            raise _runs_program(key, submodule)
         drivers[(section, name)] = None
+    return drivers, lfs_trusted
+
+
+def _submodules(cwd: Path, env: dict[str, str], timeout: float) -> tuple[Path, list[str]]:
+    """The work tree's top and its checked-out submodule paths; none outside a work tree."""
+    top = _probe(["rev-parse", "--show-toplevel"], cwd, env, timeout)
+    if top.code != 0:
+        # Not a work tree (a fresh folder, a bare repo): git can't enter submodules from here.
+        return cwd, []
+    root = Path(top.stdout.strip())
+    listed = _probe(["ls-files", "--stage", "-z"], root, env, timeout)
+    if listed.code != 0:
+        raise RoomGitError("Git couldn't read the room folder's files.")
+    paths = []
+    for entry in listed.stdout.split("\x00"):
+        meta, _, path = entry.partition("\t")
+        if meta.startswith("160000 ") and path and os.path.lexists(root / path / ".git"):
+            paths.append(path)
+    return root, list(dict.fromkeys(paths))
+
+
+def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -> list[str]:
+    """Refuse repo settings that run programs, here and in every checked-out submodule.
+
+    Drivers from any other config are switched off. Read fresh before every call, so
+    names that only exist at run time are still covered.
+    """
+    drivers, lfs_trusted = _scan_config(cwd, environment, timeout, "")
+    inner = {k: v for k, v in environment.items() if k not in _REPO_ENV}
+    pending = [(cwd, environment, "", 0)]
+    seen = 0
+    while pending:
+        folder, env, prefix, depth = pending.pop()
+        root, paths = _submodules(folder, env, timeout)
+        for path in paths:
+            seen += 1
+            name = f"{prefix}{path}"
+            if depth >= _MAX_SUBMODULE_DEPTH or seen > _MAX_SUBMODULES:
+                raise RoomGitError(
+                    "The room folder has too many nested submodules for Zof to check."
+                )
+            found, trusted = _scan_config(root / path, inner, timeout, name)
+            drivers.update(found)
+            lfs_trusted = lfs_trusted and trusted
+            pending.append((root / path, inner, f"{name}/", depth + 1))
     if not lfs_trusted:
         drivers[("filter", "lfs")] = None
     overrides: list[str] = []
@@ -957,7 +1022,9 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         raise RoomGitError("Invalid revision.")
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
-    status = _git_sync(["status", "--porcelain", "--untracked-files=all"], top)
+    status = _git_sync(
+        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
+    )
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
