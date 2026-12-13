@@ -70,6 +70,7 @@ lookup() {
     if [[ $dry == true ]]; then printf '%s\n' "$placeholder"; fi
 }
 group=(--resource-group "$AZ_RESOURCE_GROUP")
+acr_group=(--resource-group "${AZ_ACR_RESOURCE_GROUP:-$AZ_RESOURCE_GROUP}")
 env_args=("${group[@]}" --name "$AZ_CONTAINERAPPS_ENV")
 base="/subscriptions/$AZ_SUBSCRIPTION_ID/resourceGroups/$AZ_RESOURCE_GROUP/providers"
 env_id=$(lookup "$base/Microsoft.App/managedEnvironments/$AZ_CONTAINERAPPS_ENV" containerapp env show "${env_args[@]}" --query id)
@@ -88,7 +89,7 @@ if [[ $cipher == azure ]]; then
     [[ $grant_identity == "$expected" && $grant_identity != "$identity" && $grant_client_id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die 'Invalid grant managed identity metadata'
     shopt -u nocasematch
 fi
-registry=$(lookup 'registry.example.invalid' acr show "${group[@]}" --name "$AZ_ACR_NAME" --query loginServer)
+registry=$(lookup 'registry.example.invalid' acr show "${acr_group[@]}" --name "$AZ_ACR_NAME" --query loginServer)
 vault=$(lookup 'https://vault.example.invalid/' keyvault show "${group[@]}" --name "$AZ_KEYVAULT_NAME" --query properties.vaultUri)
 storage=$(lookup ReadWrite containerapp env storage show "${env_args[@]}" --storage-name "$AZ_ENV_STORAGE_NAME" --query properties.azureFile.accessMode)
 db_host=$(lookup 'postgres.example.invalid' postgres flexible-server show "${group[@]}" --name "$AZ_POSTGRES_SERVER" --query fullyQualifiedDomainName)
@@ -111,7 +112,7 @@ if [[ $dry == false ]]; then
         [[ -s "$tmp/source/deploy/azure/$packaged" ]] || die "Missing from committed image source: deploy/azure/$packaged"
     done
 fi
-digest=$(lookup "sha256:$(printf '%064d' 0)" acr build "${group[@]}" --registry "$AZ_ACR_NAME" --file "$tmp/source/deploy/docker/Dockerfile" \
+digest=$(lookup "sha256:$(printf '%064d' 0)" acr build "${acr_group[@]}" --registry "$AZ_ACR_NAME" --file "$tmp/source/deploy/docker/Dockerfile" \
     --target azure-pilot --platform linux/amd64 --build-arg "ZOF_NEUTRAL_EXTRAS=$cipher" --image "$AZ_APP_NAME:$sha" --no-logs \
     --query "(outputImages || properties.outputImages)[?repository=='$AZ_APP_NAME' && tag=='$sha'].digest | [0]" "$tmp/source")
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || die 'ACR build returned no matching image digest'
