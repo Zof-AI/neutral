@@ -277,7 +277,7 @@ async def test_real_keyed_session_keeps_the_repos_text_config(
         env_guard=True,
     )
     assert server.skips_repo_config
-    fragment = mirror_repo_text_config(workspace, xdg, home=tmp_path / "home")
+    fragment = mirror_repo_text_config(workspace, home=tmp_path / "home")
     write_opencode_provider_config(xdg, merge_repo_text_config(config, fragment))
     try:
         try:

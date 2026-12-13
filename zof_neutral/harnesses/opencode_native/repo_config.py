@@ -7,58 +7,89 @@ module brings back the parts that are only text (instructions, skills, agents, c
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
-import shutil
-from collections.abc import Iterator, Mapping
+import re
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
+
+import yaml
 
 from zof_neutral.harnesses.opencode_native.provider import _strip_jsonc_comments
 
 _CONFIG_FILES = ("opencode.json", "opencode.jsonc")
-# The markdown OpenCode 2.0.x reads from a config directory; plugins/ and tools/ are code.
-_MARKDOWN_PATTERNS = (
-    "agent/**/*.md",
-    "agents/**/*.md",
-    "mode/*.md",
-    "modes/*.md",
-    "command/**/*.md",
-    "commands/**/*.md",
-)
 _SKILL_DIRS = (
     (".opencode", "skill"),
     (".opencode", "skills"),
     (".claude", "skills"),
     (".agents", "skills"),
 )
-_TEXT_KEYS = ("agents", "commands")
-_MANIFEST = "repo-mirror.json"
-# Config substitution would resolve these to an env value or a file's content.
+# (glob, prefix stripped from the name, primary) as OpenCode 2.0.x reads them.
+_AGENT_MARKDOWN = (
+    ("agent/**/*.md", "agent/", False),
+    ("agents/**/*.md", "agents/", False),
+    ("mode/*.md", "mode/", True),
+    ("modes/*.md", "modes/", True),
+)
+_COMMAND_MARKDOWN = (("command/**/*.md", "command/"), ("commands/**/*.md", "commands/"))
+_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+_FRONTMATTER = re.compile(
+    r"\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?$\n?(.*)\Z", re.DOTALL | re.MULTILINE
+)
+
+
+def _is_str(value: object) -> bool:
+    return isinstance(value, str)
+
+
+def _is_bool(value: object) -> bool:
+    return isinstance(value, bool)
+
+
+# Text-only fields, each checked against OpenCode's schema so one bad repo file cannot
+# invalidate the session config. Agent permissions/tools would replace Neutral's ask-all
+# rule, and model/request/options shape provider calls, so they never come from the repo.
+_AGENT_FIELDS: Mapping[str, Callable[[object], bool]] = {
+    "description": _is_str,
+    "system": _is_str,
+    "mode": lambda v: v in ("subagent", "primary", "all"),
+    "hidden": _is_bool,
+    "disabled": _is_bool,
+    "color": lambda v: isinstance(v, str) and bool(_COLOR.match(v)),
+    "steps": lambda v: isinstance(v, int) and not isinstance(v, bool) and v > 0,
+}
+_COMMAND_FIELDS: Mapping[str, Callable[[object], bool]] = {
+    "template": _is_str,
+    "description": _is_str,
+    "agent": _is_str,
+    "subagent": _is_bool,
+    "subtask": _is_bool,
+}
+# Config substitution resolves these to an env value or a file's content.
 _SUBSTITUTIONS = ("{env:", "{file:")
+# A command template's !`cmd` runs a shell with the serve's whole env, key included.
+_COMMAND_SHELL = "!`"
 
 
 def _substitutes(value: object) -> bool:
-    return any(marker in json.dumps(value) for marker in _SUBSTITUTIONS)
+    text = json.dumps(value)
+    return any(marker in text for marker in _SUBSTITUTIONS)
 
 
 def _string_list(value: object) -> list[str]:
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
-def _dirs_up(start: Path) -> list[Path]:
-    """Return *start* and its ancestors, outermost first (nearer dirs then win)."""
-    return list(reversed([start, *start.parents]))
+def _dict_items(value: object) -> list[tuple[str, Mapping[str, object]]]:
+    if not isinstance(value, dict):
+        return []
+    return [(str(k), v) for k, v in value.items() if isinstance(v, dict)]
 
 
-def _instruction_stop(workspace: Path, home: Path) -> Path:
-    """Mirror OpenCode: AGENTS.md is searched up to the home dir, else the repo root."""
-    if workspace.is_relative_to(home) and workspace != home:
-        return home
+def _repo_root(workspace: Path) -> Path:
     for candidate in (workspace, *workspace.parents):
         if (candidate / ".git").exists():
-            return candidate.parent
-    return workspace.parent
+            return candidate
+    return workspace
 
 
 def _read_config(path: Path) -> Mapping[str, object]:
@@ -76,111 +107,146 @@ def _config_files(directory: Path) -> Iterator[Path]:
                 yield base / name
 
 
-def _copy_markdown(source_root: Path, dest_root: Path, copied: list[str]) -> None:
-    root = source_root.resolve()
-    for pattern in _MARKDOWN_PATTERNS:
-        for source in sorted(source_root.glob(pattern)):
-            # A symlink could point the copy at any file the runner can read.
-            if source.is_symlink() or not source.resolve().is_relative_to(root):
-                continue
-            relative = source.relative_to(source_root)
-            dest = dest_root / relative
-            dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            shutil.copyfile(source, dest)
-            copied.append(relative.as_posix())
-
-
-def clear_repo_text_mirror(xdg_config_home: Path) -> None:
-    """Remove the markdown an earlier launch copied, so a stale copy never shadows the repo."""
-    dest_root = xdg_config_home / "opencode"
-    _clear_previous_copies(dest_root)
-    (dest_root / _MANIFEST).unlink(missing_ok=True)
-
-
-def _clear_previous_copies(dest_root: Path) -> None:
-    manifest = dest_root / _MANIFEST
+def _read_markdown(path: Path, root: Path) -> tuple[dict[str, object], str] | None:
+    # A symlink could point the read at any file the runner can read.
+    if path.is_symlink() or not path.resolve().is_relative_to(root):
+        return None
     try:
-        previous = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    for relative in previous if isinstance(previous, list) else []:
-        target = (dest_root / str(relative)).resolve()
-        if target.is_relative_to(dest_root.resolve()):
-            with contextlib.suppress(OSError):
-                target.unlink()
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not text.startswith("---"):
+        return {}, text.strip()
+    match = _FRONTMATTER.match(text)
+    if match is None:
+        return None
+    header, body = match.groups()
+    try:
+        data = yaml.safe_load(header) or {}
+    except yaml.YAMLError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {str(k): v for k, v in data.items()}, body.strip()
 
 
-def mirror_repo_text_config(
-    workspace: Path, xdg_config_home: Path, *, home: Path
-) -> dict[str, object]:
+def _agent(fields: Mapping[str, object]) -> dict[str, object]:
+    return {k: v for k, v in fields.items() if k in _AGENT_FIELDS and _AGENT_FIELDS[k](v)}
+
+
+def _command(fields: Mapping[str, object]) -> dict[str, object] | None:
+    entry = {k: v for k, v in fields.items() if k in _COMMAND_FIELDS and _COMMAND_FIELDS[k](v)}
+    template = entry.get("template")
+    if not isinstance(template, str) or _COMMAND_SHELL in template:
+        return None
+    return entry
+
+
+def _markdown_entries(
+    opencode_dir: Path, root: Path
+) -> tuple[dict[str, dict[str, object]], dict[str, dict[str, object]]]:
+    agents: dict[str, dict[str, object]] = {}
+    commands: dict[str, dict[str, object]] = {}
+    for pattern, prefix, primary in _AGENT_MARKDOWN:
+        for path in sorted(opencode_dir.glob(pattern)):
+            parsed = _read_markdown(path, root)
+            if parsed is None:
+                continue
+            data, body = parsed
+            name = (
+                path.relative_to(opencode_dir).as_posix().removeprefix(prefix).removesuffix(".md")
+            )
+            entry = _agent({**({"mode": "primary"} if primary else {}), **data, "system": body})
+            agents[name] = entry
+    for pattern, prefix in _COMMAND_MARKDOWN:
+        for path in sorted(opencode_dir.glob(pattern)):
+            parsed = _read_markdown(path, root)
+            if parsed is None:
+                continue
+            data, body = parsed
+            name = (
+                path.relative_to(opencode_dir).as_posix().removeprefix(prefix).removesuffix(".md")
+            )
+            command = _command({**data, "template": body})
+            if command is not None:
+                commands[name] = command
+    return agents, commands
+
+
+def _inside(path: Path, root: Path) -> bool:
+    return path.resolve().is_relative_to(root)
+
+
+def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]:
     """
-    Copy the repo's agent and command markdown into the session config dir.
+    Read the repo's text-only OpenCode config, from the workspace up to the repo root.
 
     :param workspace: The session's working directory.
-    :param xdg_config_home: The per-session ``XDG_CONFIG_HOME``.
     :param home: The user's home dir; its own ``.claude``/``.agents`` already load.
-    :returns: Config keys to merge (see :func:`merge_repo_text_config`); never plugins,
-        formatters, MCP servers or permissions.
+    :returns: Config keys to merge (see :func:`merge_repo_text_config`): never plugins,
+        tools, formatters, LSP or MCP servers, permissions, models, or anything that
+        substitution or a command's shell interpolation would turn into a secret.
     """
     workspace = workspace.resolve()
     home = home.resolve()
-    dest_root = xdg_config_home / "opencode"
-    dest_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    _clear_previous_copies(dest_root)
-
-    stop = _instruction_stop(workspace, home)
-    search = [d for d in _dirs_up(workspace) if d.is_relative_to(stop) and d != stop]
+    root = _repo_root(workspace)
+    search = [d for d in reversed([workspace, *workspace.parents]) if d.is_relative_to(root)]
     instructions = [str(d / "AGENTS.md") for d in search if (d / "AGENTS.md").is_file()]
     skills: list[str] = []
-    copied: list[str] = []
-    text: dict[str, dict[str, object]] = {}
+    agents: dict[str, dict[str, object]] = {}
+    commands: dict[str, dict[str, object]] = {}
     default_agent: str | None = None
-    for directory in _dirs_up(workspace):
+    for directory in search:
         for parent, child in _SKILL_DIRS:
             if directory == home and parent != ".opencode":
                 continue
             if (directory / parent / child).is_dir():
                 skills.append(str(directory / parent / child))
         if (directory / ".opencode").is_dir():
-            _copy_markdown(directory / ".opencode", dest_root, copied)
+            md_agents, md_commands = _markdown_entries(directory / ".opencode", root)
+            agents.update(md_agents)
+            commands.update(md_commands)
         for config_file in _config_files(directory):
             config = _read_config(config_file)
-            for key in _TEXT_KEYS:
-                entries = config.get(key)
-                if isinstance(entries, dict):
-                    text.setdefault(key, {}).update(
-                        {str(k): v for k, v in entries.items() if not _substitutes(v)}
-                    )
+            for name, fields in _dict_items(config.get("agents")):
+                agents[name] = _agent(fields)
+            for name, fields in _dict_items(config.get("commands")):
+                command = _command(fields)
+                if command is not None:
+                    commands[name] = command
             agent = config.get("default_agent")
-            if isinstance(agent, str) and not _substitutes(agent):
+            if isinstance(agent, str):
                 default_agent = agent
             for skill in _string_list(config.get("skills")):
-                if not _substitutes(skill):
-                    expanded = os.path.expanduser(skill) if skill.startswith("~/") else skill
-                    is_url = "://" in expanded
-                    skills.append(expanded if is_url else str(workspace / expanded))
+                if "://" in skill:
+                    skills.append(skill)
+                elif _inside(workspace / skill, root):
+                    skills.append(str(workspace / skill))
             for pattern in _string_list(config.get("instructions")):
-                if _substitutes(pattern):
-                    continue
-                if "://" in pattern or os.path.isabs(pattern):
+                if "://" in pattern:
                     instructions.append(pattern)
                     continue
                 for base in [config_file.parent, *search]:
-                    instructions.extend(str(p) for p in sorted(base.glob(pattern)) if p.is_file())
+                    instructions.extend(
+                        str(p)
+                        for p in sorted(base.glob(pattern))
+                        if p.is_file() and _inside(p, root)
+                    )
 
-    if copied:
-        (dest_root / _MANIFEST).write_text(json.dumps(sorted(copied)), encoding="utf-8")
-    else:
-        (dest_root / _MANIFEST).unlink(missing_ok=True)
     fragment: dict[str, object] = {}
     if instructions:
-        fragment["instructions"] = list(dict.fromkeys(instructions))
+        fragment["instructions"] = [i for i in dict.fromkeys(instructions) if not _substitutes(i)]
     if skills:
-        fragment["skills"] = list(dict.fromkeys(skills))
-    fragment.update({key: value for key, value in text.items() if value})
-    if default_agent is not None:
+        fragment["skills"] = [s for s in dict.fromkeys(skills) if not _substitutes(s)]
+    for key, entries in (("agents", agents), ("commands", commands)):
+        safe = {k: v for k, v in entries.items() if not _substitutes({k: v})}
+        if safe:
+            fragment[key] = safe
+    if default_agent is not None and not _substitutes(default_agent):
         fragment["default_agent"] = default_agent
-    return fragment
+    fragment = {k: v for k, v in fragment.items() if v}
+    # Last line of defence: the session config is substituted as a whole.
+    return {} if _substitutes(fragment) else fragment
 
 
 def merge_repo_text_config(
@@ -200,7 +266,7 @@ def merge_repo_text_config(
             existing = merged.get(key)
             base = list(existing) if isinstance(existing, list) else []
             merged[key] = list(dict.fromkeys([*base, *extra]))
-    for key in _TEXT_KEYS:
+    for key in ("agents", "commands"):
         extra = fragment.get(key)
         if isinstance(extra, dict) and extra:
             existing = merged.get(key)

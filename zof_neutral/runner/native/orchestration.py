@@ -1951,18 +1951,14 @@ def _sync_opencode_repo_text_config(
     """
     from zof_neutral.harnesses.opencode_native.provider import write_opencode_provider_config
     from zof_neutral.harnesses.opencode_native.repo_config import (
-        clear_repo_text_mirror,
         merge_repo_text_config,
         mirror_repo_text_config,
     )
 
     if not skips_repo_config:
-        clear_repo_text_mirror(xdg_config_home)
         return
     try:
-        fragment = mirror_repo_text_config(
-            Path(workspace), xdg_config_home, home=Path(os.path.expanduser("~"))
-        )
+        fragment = mirror_repo_text_config(Path(workspace), home=Path(os.path.expanduser("~")))
     except OSError:
         # Only text is lost; the session still starts without the repo's code.
         _logger.warning("opencode: could not load the repo's text config", exc_info=True)
