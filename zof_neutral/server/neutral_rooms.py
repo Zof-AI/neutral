@@ -714,7 +714,7 @@ class RoomService:
         features: FeatureFlags | None = None,
     ) -> None:
         self.store = store
-        # No flags given means the default set, where collaboration is off.
+        # No flags given leaves collaboration off, the safe answer for tests and callers.
         self.collaboration = (features or FeatureFlags()).enabled(Feature.ROOM_COLLABORATION)
         self.file_store = file_store
         self.permissions = permissions

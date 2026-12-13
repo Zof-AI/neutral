@@ -518,6 +518,7 @@ def test_the_runner_serves_local_trial_merge(solo):
     from fastapi.testclient import TestClient
 
     from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
 
     claude = _local_turn(solo, "claude", "payments.py", "claude\n")
     app = FastAPI()
@@ -525,7 +526,9 @@ def test_the_runner_serves_local_trial_merge(solo):
     async def workspace_for(session_id):
         return str(solo) if session_id == "s1" else None
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(
+        app, workspace_for, features=FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    )
     client = TestClient(app)
     url = "/v1/sessions/s1/neutral/trial_merge_local"
 

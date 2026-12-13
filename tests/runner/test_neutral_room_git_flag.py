@@ -22,7 +22,10 @@ GATED = [
     "restore",
     "ask_tree",
     "drop_tree",
+    "trial_merge_local",
+    "file_at",
 ]
+UNGATED = ["snapshot", "diff", "paths", "publish", "trial_merge", "combine", "room_folder"]
 
 
 def _client(features: FeatureFlags | None, asked: list[str]) -> TestClient:
@@ -53,6 +56,16 @@ def test_the_gated_steps_are_exactly_the_collaboration_steps():
     assert set(GATED) == COLLABORATION_STEPS
 
 
+def test_every_room_step_is_listed_as_gated_or_not():
+    app = FastAPI()
+    register_neutral_room_routes(app, lambda _: None, features=FeatureFlags())
+    prefix = "/v1/sessions/{session_id}/neutral/"
+    steps = {r.path.removeprefix(prefix) for r in app.routes if r.path.startswith(prefix)}
+
+    assert steps == set(GATED) | set(UNGATED)
+    assert not set(GATED) & set(UNGATED)
+
+
 @pytest.mark.parametrize("features", [None, FeatureFlags()])
 @pytest.mark.parametrize("step", GATED)
 def test_off_refuses_each_collaboration_step_before_any_git(monkeypatch, no_git, features, step):
@@ -66,13 +79,19 @@ def test_off_refuses_each_collaboration_step_before_any_git(monkeypatch, no_git,
     assert asked == [] and no_git == []
 
 
-@pytest.mark.parametrize("step", ["snapshot", "diff", "paths", "room_folder", "file_at"])
+@pytest.mark.parametrize("step", UNGATED)
 def test_off_leaves_the_older_steps_alone(step):
     asked: list[str] = []
 
-    answer = _client(FeatureFlags(), asked).post(f"/v1/sessions/s1/neutral/{step}", json={})
+    answer = _client(FeatureFlags(), asked).post(
+        f"/v1/sessions/s1/neutral/{step}",
+        json={"keys": ["a"], "commits": [], "slug": "a", "ref": "refs/neutral/room/a"},
+    )
 
+    # Each still runs far enough to ask for the agent's workspace, which isn't known here.
+    assert answer.status_code == 409
     assert answer.json()["detail"] != COLLABORATION_OFF
+    assert asked == ["s1"]
 
 
 @pytest.mark.parametrize("step", GATED)
@@ -91,6 +110,8 @@ def test_on_reaches_each_collaboration_step(step):
             "expected_head": "0" * 40,
             "path": "/nowhere",
             "paths": ["a.txt"],
+            "keys": ["a"],
+            "room": "room",
         },
     )
 
