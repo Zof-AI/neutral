@@ -289,6 +289,40 @@ def test_filtered_server_env_drops_inherited_opencode_state(
     assert env["OPENCODE_SERVER_PASSWORD"] == "pw"
 
 
+def test_filtered_server_env_hands_the_shell_a_secret_denylist(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The serve env carries the provider key; tool shells are told to drop it and the rest."""
+    monkeypatch.setenv("ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH", "GH_TOKEN,HOST_MODEL_TOKEN")
+    monkeypatch.setenv("GH_TOKEN", "ghp_example")
+    monkeypatch.setenv("HOST_MODEL_TOKEN", "host-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "ambient-key")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={
+            "ZOF_NEUTRAL_OC_PROVIDER_KEY": "bound-key",
+            "ZOF_NEUTRAL_POLICY_HEADERS": "{}",
+        },
+        secret_env_names={"HOST_MODEL_TOKEN"},
+    )
+
+    assert env["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key"
+    denied = set(env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(","))
+    assert {
+        "ZOF_NEUTRAL_OC_PROVIDER_KEY",
+        "OPENCODE_PASSWORD",
+        "OPENCODE_SERVER_PASSWORD",
+        "ZOF_NEUTRAL_POLICY_HEADERS",
+        "ANTHROPIC_API_KEY",
+        "HOST_MODEL_TOKEN",
+    } <= denied
+    # Operator passthrough the shell is meant to use stays visible.
+    assert not {"GH_TOKEN", "HTTPS_PROXY", "PATH"} & denied
+
+
 def test_filtered_server_env_extra_env_may_set_opencode_config(tmp_path: Path) -> None:
     """Launcher-supplied OpenCode env is applied after the parent filter."""
     env = filtered_server_env(

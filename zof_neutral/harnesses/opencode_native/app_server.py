@@ -36,7 +36,7 @@ import socket
 import subprocess
 import threading
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import IO
 
@@ -53,7 +53,9 @@ from zof_neutral.harnesses.diagnostics import (
 from zof_neutral.harnesses.opencode_native.bridge import (
     OPENCODE_DB_ENV_VAR,
     OPENCODE_PASSWORD_ENV_VAR,
+    OPENCODE_PROVIDER_KEY_ENV_VAR,
     OPENCODE_SERVER_PASSWORD_ENV_VAR,
+    OPENCODE_SHELL_ENV_DENY_ENV_VAR,
     auth_headers_for_secret,
     ensure_auth_secret,
     opencode_db_path_for_bridge_dir,
@@ -68,6 +70,7 @@ from zof_neutral.harnesses.opencode_native.client import (
     opencode_version_check_skipped,
 )
 from zof_neutral.inner.agent_env import forwarded_session_env_names
+from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
 from zof_neutral.process_logging import harness_stderr_capture_enabled
 
 _logger = logging.getLogger(__name__)
@@ -109,6 +112,18 @@ _ENV_OPENCODE_DENYLIST = frozenset(
         "OPENCODE_DB",
         "OPENCODE_PASSWORD",
         "OPENCODE_SERVER_PASSWORD",
+    }
+)
+# Serve-env names tool shells must never inherit: provider keys, the server
+# password (it unlocks the PTY API, whose shells skip the env guard) and the policy bearer.
+_SHELL_SECRET_PREFIXES = ("OPENAI_", "ANTHROPIC_", "DATABRICKS_", "GEMINI_", "GOOGLE_")
+_SHELL_SECRET_NAMES = frozenset(
+    {
+        OPENCODE_PROVIDER_KEY_ENV_VAR,
+        OPENCODE_PASSWORD_ENV_VAR,
+        OPENCODE_SERVER_PASSWORD_ENV_VAR,
+        "ZOF_NEUTRAL_POLICY_HEADERS",
+        *(var for _id, _label, var in _ENV_PROVIDER_VARS if var not in _NON_KEY_PROVIDER_VARS),
     }
 )
 # How long a ``--stdio`` server gets to exit after its stdin closes.
@@ -292,6 +307,7 @@ def filtered_server_env(
     bridge_dir: Path,
     auth_secret: str,
     extra_env: Mapping[str, str] | None = None,
+    secret_env_names: Iterable[str] = (),
 ) -> dict[str, str]:
     """
     Build the launch environment for ``opencode serve``.
@@ -307,7 +323,10 @@ def filtered_server_env(
     :param bridge_dir: Native OpenCode bridge directory.
     :param auth_secret: Server password for basic auth.
     :param extra_env: Additional provider env (e.g. from Zof Neutral setup).
-    :returns: The environment mapping for the server subprocess.
+    :param secret_env_names: Extra names tool shells must not inherit, e.g. the
+        ``{env:NAME}`` references in the session's ``opencode.json``.
+    :returns: The environment mapping for the server subprocess, including the
+        shell denylist the env-guard plugin applies.
     """
     extra_names = {
         name.strip()
@@ -336,6 +355,13 @@ def filtered_server_env(
     env[OPENCODE_DB_ENV_VAR] = str(opencode_db_path_for_bridge_dir(bridge_dir))
     env[OPENCODE_PASSWORD_ENV_VAR] = auth_secret
     env[OPENCODE_SERVER_PASSWORD_ENV_VAR] = auth_secret
+    denied = {
+        name
+        for name in env
+        if name in _SHELL_SECRET_NAMES or name.startswith(_SHELL_SECRET_PREFIXES)
+    }
+    denied.update(name for name in secret_env_names if name)
+    env[OPENCODE_SHELL_ENV_DENY_ENV_VAR] = ",".join(sorted(denied))
     return env
 
 
@@ -382,6 +408,7 @@ class OpenCodeNativeServer:
     :param verify_version: Whether to version-check the CLI on start.
     :param session_id: Zof Neutral conversation id, used to label exported
         diagnostics, e.g. ``"conv_ab12"``; ``None`` leaves them unlabelled.
+    :param secret_env_names: Extra env names kept out of tool shells.
     """
 
     def __init__(
@@ -396,6 +423,7 @@ class OpenCodeNativeServer:
         opencode_args: Sequence[str] = (),
         verify_version: bool = True,
         session_id: str | None = None,
+        secret_env_names: Iterable[str] = (),
     ) -> None:
         self.bridge_dir = bridge_dir
         self.session_id = session_id
@@ -403,6 +431,7 @@ class OpenCodeNativeServer:
         self.hostname = hostname
         self._explicit_port = port
         self._extra_env = dict(extra_env or {})
+        self._secret_env_names = frozenset(secret_env_names)
         self._opencode_args = tuple(opencode_args)
         self._verify_version = verify_version
         self.opencode_path = find_opencode_cli(opencode_path)
@@ -438,6 +467,7 @@ class OpenCodeNativeServer:
             bridge_dir=self.bridge_dir,
             auth_secret=self.auth_secret,
             extra_env=self._extra_env,
+            secret_env_names=self._secret_env_names,
         )
 
     def build_argv(self) -> list[str]:

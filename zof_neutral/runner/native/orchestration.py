@@ -1977,6 +1977,7 @@ async def _auto_create_opencode_terminal(
         seed_opencode_auth,
         seeded_provider_ids,
         write_bridge_state,
+        write_opencode_env_guard_plugin,
         write_opencode_policy_plugin,
         write_relay_bridge_config,
     )
@@ -2014,6 +2015,8 @@ async def _auto_create_opencode_terminal(
         build_opencode_zof_neutral_mcp_server,
         managed_connect_opencode_config,
         maybe_merge_user_provider_config,
+        opencode_config_env_references,
+        opencode_provider_key_env,
         resolve_bound_opencode_gateway,
         resolve_databricks_gateway,
         write_opencode_instructions,
@@ -2091,7 +2094,11 @@ async def _auto_create_opencode_terminal(
 
     # The policy plugin gates REQUEST (TUI-typed prompts) and TOOL_RESULT phases the
     # permission.asked path cannot reach; coordinates come from the ZOF_NEUTRAL_* env.
+    # Tool shells inherit the server env; this plugin strips the key and other secrets.
+    plugin_paths.append(str(write_opencode_env_guard_plugin(bridge_dir)))
     policy_env: dict[str, str] = {}
+    if gateway is not None:
+        policy_env.update(opencode_provider_key_env(gateway))
     if managed_opencode_broker_cmd:
         # The ucode auth plugin runs ``ucode auth-token``, which mints from this command.
         policy_env["DATABRICKS_BEARER_COMMAND"] = managed_opencode_broker_cmd
@@ -2175,6 +2182,7 @@ async def _auto_create_opencode_terminal(
         workspace=launch_config.workspace,
         extra_env=policy_env or None,
         session_id=session_id,
+        secret_env_names=opencode_config_env_references(config),
     )
     await server.start()
     _AUTO_OPENCODE_SERVERS[session_id] = server
@@ -2185,7 +2193,9 @@ async def _auto_create_opencode_terminal(
             # Keys that live only in the runner's environment reach the
             # per-session server through its integration API (best effort).
             try:
-                await connect_env_provider_keys(client, stored=seeded_provider_ids(bridge_dir))
+                await connect_env_provider_keys(
+                    client, stored=seeded_provider_ids(bridge_dir), served_env=server.env
+                )
             except Exception:
                 _logger.warning(
                     "opencode launch: env provider key hand-off failed for %s",

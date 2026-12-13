@@ -63,6 +63,10 @@ OPENCODE_DEFAULT_USERNAME = "opencode"
 # Per-session SQLite store ``opencode serve`` keeps sessions and credentials in.
 OPENCODE_DB_ENV_VAR = "OPENCODE_DB"
 OPENCODE_DB_FILENAME = "opencode.db"
+# The bound provider's key lives only in the serve env; opencode.json names it as {env:...}.
+OPENCODE_PROVIDER_KEY_ENV_VAR = "ZOF_NEUTRAL_OC_PROVIDER_KEY"
+# Comma-separated env names the env-guard plugin removes from every tool shell.
+OPENCODE_SHELL_ENV_DENY_ENV_VAR = "ZOF_NEUTRAL_OC_SHELL_ENV_DENY"
 
 _STATE_FILE = "state.json"
 _AUTH_SECRET_FILE = "auth.secret"
@@ -241,6 +245,44 @@ def write_opencode_policy_plugin(bridge_dir: Path) -> Path:
     bridge_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     return write_plugin_package(
         bridge_dir, OPENCODE_POLICY_PLUGIN_ID, source=_OPENCODE_POLICY_PLUGIN_JS
+    )
+
+
+OPENCODE_ENV_GUARD_PLUGIN_ID = "zof-neutral-env-guard"
+
+# OpenCode's Shell service copies the server's process.env into every tool shell;
+# shell create.before is the hook that can edit that env before the spawn.
+_OPENCODE_ENV_GUARD_PLUGIN_JS = r"""
+// Zof Neutral env guard for opencode-native (generated; do not edit).
+// Keeps the provider key, server password and other secrets out of tool shells.
+const DENY = (process.env.ZOF_NEUTRAL_OC_SHELL_ENV_DENY || "")
+  .split(",")
+  .map((name) => name.trim())
+  .filter(Boolean)
+DENY.push("ZOF_NEUTRAL_OC_SHELL_ENV_DENY")
+
+export default {
+  id: "zof-neutral-env-guard",
+  setup: async (ctx) => {
+    await ctx.shell.hook("create.before", async (invocation) => {
+      if (!invocation || !invocation.env) return
+      for (const name of DENY) delete invocation.env[name]
+    })
+  },
+}
+"""
+
+
+def write_opencode_env_guard_plugin(bridge_dir: Path) -> Path:
+    """
+    Write the plugin that strips secret env names from OpenCode tool shells.
+
+    :param bridge_dir: OpenCode-native bridge directory.
+    :returns: ``<bridge_dir>/zof-neutral-env-guard``.
+    """
+    bridge_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return write_plugin_package(
+        bridge_dir, OPENCODE_ENV_GUARD_PLUGIN_ID, source=_OPENCODE_ENV_GUARD_PLUGIN_JS
     )
 
 
@@ -641,16 +683,20 @@ async def connect_env_provider_keys(
     *,
     stored: Iterable[str] = (),
     environ: Mapping[str, str] | None = None,
+    served_env: Mapping[str, str] | None = None,
 ) -> list[str]:
     """
     Store provider API keys from the environment in the per-session credential DB.
 
     Fallback for providers with no seeded credential: each provider whose API-key
     env var is set is connected with ``POST /api/integration/{id}/connect/key``.
+    Vars already in the server's env are skipped: OpenCode reads those itself, so
+    storing them would only copy the key into the agent-readable DB.
 
     :param client: The per-session OpenCode client.
     :param stored: Provider ids that already have a credential.
     :param environ: Environment to read; ``None`` uses ``os.environ``.
+    :param served_env: The ``opencode serve`` env; ``None`` skips nothing.
     :returns: Provider ids connected.
     """
     from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
@@ -660,6 +706,8 @@ async def connect_env_provider_keys(
     connected: list[str] = []
     for provider_id, _label, var in _ENV_PROVIDER_VARS:
         if provider_id in skip or var in _NON_KEY_PROVIDER_VARS:
+            continue
+        if served_env is not None and served_env.get(var, "").strip():
             continue
         key = env.get(var, "").strip()
         if not key:
