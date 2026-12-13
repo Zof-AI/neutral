@@ -16230,6 +16230,9 @@ async def test_ask_zof_claude_sdk_discovery_and_dispatch_follow_the_turn(
                 assert len(forwarded) == 1
                 assert forwarded[0].kwargs["headers"]["X-Zof-Neutral-Input-Item-Id"] == item_id
                 assert forwarded[0].kwargs["json"]["method"] == "tools/call"
+                # A scaffold turn is one response, so its id names the turn.
+                params = forwarded[0].kwargs["json"]["params"]
+                assert params["_zof_neutral_turn_id"] == response_id["id"]
                 assert gateway.call_tool_invocations == [("ask_zof", arguments)]
                 assert "called ask_zof" in json.dumps(harness.patched_events)
             else:

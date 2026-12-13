@@ -1,0 +1,522 @@
+"""The runner turn id rides every server-bound tool request, and only harness turn ends move it."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.harnesses.claude_native.test_claude_native_hook import _async_policy_client
+from tests.runner.test_proxy_mcp_manager import _json_resp, _make_spec, _StubTransport
+from zof_neutral.native import native_policy_hook
+from zof_neutral.native.turn_identity import (
+    CARRIED_TURN_IDS_PARAM,
+    MAX_CARRIED_TURN_IDS,
+    TURN_ID_PARAM,
+    ensure_native_turn_id,
+    note_native_hook_event,
+    read_native_turn,
+    read_native_turn_id,
+    valid_turn_id,
+    write_native_turn_id,
+)
+from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
+
+
+@pytest.mark.parametrize("raw", [None, "", 7, "a b", "x" * 129, "turn/1", ["t"]])
+def test_malformed_turn_ids_are_unknown(raw: object) -> None:
+    assert valid_turn_id(raw) is None
+
+
+def test_well_formed_turn_ids_pass() -> None:
+    assert valid_turn_id("resp_0123abcd") == "resp_0123abcd"
+    assert valid_turn_id("019a-turn:2.1") == "019a-turn:2.1"
+
+
+def test_native_turn_id_starts_once(tmp_path: Path) -> None:
+    assert read_native_turn_id(tmp_path) is None
+    first = ensure_native_turn_id(tmp_path)
+    assert first is not None
+    assert ensure_native_turn_id(tmp_path) == first
+
+
+@pytest.mark.parametrize("end", ["Stop", "StopFailure"])
+def test_prompt_after_a_turn_end_starts_a_new_turn(tmp_path: Path, end: str) -> None:
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, end)
+    assert read_native_turn_id(tmp_path) == first
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) not in (None, first)
+
+
+def test_tools_after_stop_keep_the_turn(tmp_path: Path) -> None:
+    # Another Stop hook blocked the stop, so the same turn goes on with its context.
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "Stop")
+    note_native_hook_event(tmp_path, "PreToolUse")
+    note_native_hook_event(tmp_path, "PostToolUse")
+    assert read_native_turn_id(tmp_path) == first
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+
+
+def test_prompt_without_a_turn_end_keeps_the_turn(tmp_path: Path) -> None:
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+
+
+def _end_turn(bridge_dir: Path, *, continued: bool = False) -> None:
+    note_native_hook_event(bridge_dir, "Stop", stop_hook_active=continued)
+    note_native_hook_event(bridge_dir, "UserPromptSubmit")
+
+
+def test_a_new_turn_carries_the_one_before_for_one_turn(tmp_path: Path) -> None:
+    # A blocked Stop plus a queued prompt can rotate mid-turn, so turn N still counts in N+1.
+    n0 = ensure_native_turn_id(tmp_path)
+    _end_turn(tmp_path)
+    n1, carried = read_native_turn(tmp_path)
+    assert n1 not in (None, n0) and carried == (n0,)
+    _end_turn(tmp_path)
+    assert read_native_turn(tmp_path)[1] == (n1,)
+
+
+def test_a_continued_turn_keeps_carrying_every_link(tmp_path: Path) -> None:
+    n0 = ensure_native_turn_id(tmp_path)
+    _end_turn(tmp_path)
+    n1, _ = read_native_turn(tmp_path)
+    # That turn's Stop says another Stop hook had continued it: N still applies.
+    _end_turn(tmp_path, continued=True)
+    n2, carried = read_native_turn(tmp_path)
+    assert carried == (n0, n1)
+    _end_turn(tmp_path)
+    assert read_native_turn(tmp_path)[1] == (n2,)
+
+
+def test_too_long_a_chain_names_no_turn_until_a_clean_turn_ends(tmp_path: Path) -> None:
+    ensure_native_turn_id(tmp_path)
+    for _ in range(MAX_CARRIED_TURN_IDS + 1):
+        _end_turn(tmp_path, continued=True)
+    assert read_native_turn(tmp_path) == (None, ())
+    _end_turn(tmp_path, continued=True)
+    assert read_native_turn(tmp_path) == (None, ())
+    last = read_native_turn_id(tmp_path)
+    _end_turn(tmp_path)
+    turn, carried = read_native_turn(tmp_path)
+    assert turn is not None and carried == (last,)
+
+
+def test_a_damaged_carry_names_no_turn(tmp_path: Path) -> None:
+    ensure_native_turn_id(tmp_path)
+    (tmp_path / "native_turn_carry").write_text("not/an id")
+    assert read_native_turn(tmp_path) == (None, ())
+
+
+def test_child_events_never_move_the_turn(tmp_path: Path) -> None:
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "Stop", child=True)
+    note_native_hook_event(tmp_path, "UserPromptSubmit", child=True)
+    assert read_native_turn_id(tmp_path) == first
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+
+
+def test_stop_with_running_background_agents_keeps_the_turn(tmp_path: Path) -> None:
+    # The agent may still be in a long tool call holding untrusted content.
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "Stop", agents_running=True)
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+    # Once a Stop finds them finished, the next prompt starts a new turn.
+    note_native_hook_event(tmp_path, "Stop")
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) not in (None, first)
+
+
+def test_failed_replace_leaves_no_temp_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    def fail(*_args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    write_native_turn_id(tmp_path, "turn-1")
+    assert read_native_turn_id(tmp_path) is None
+    leftovers = [p.name for p in tmp_path.rglob(".*")]
+    assert leftovers == []
+
+
+def test_damaged_or_cleared_native_turn_id_is_unknown(tmp_path: Path) -> None:
+    write_native_turn_id(tmp_path, "turn_1")
+    assert read_native_turn_id(tmp_path) == "turn_1"
+    write_native_turn_id(tmp_path, None)
+    assert read_native_turn_id(tmp_path) is None
+    (tmp_path / "native_turn_id").write_text("not a turn id\n")
+    assert read_native_turn_id(tmp_path) is None
+
+
+# ── Claude: the Stop hook is the turn end; queued prompts and injection do not move it ──
+
+
+def _claude_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    from zof_neutral.harnesses.claude_native.bridge import (
+        build_hook_settings,
+        prepare_bridge_dir,
+        write_active_session_id,
+    )
+
+    monkeypatch.setattr("zof_neutral.harnesses.claude_native.bridge._TRUSTED_PARENT", tmp_path)
+    monkeypatch.setattr(
+        "zof_neutral.harnesses.claude_native.bridge._BRIDGE_ROOT", tmp_path / "root"
+    )
+    bridge_dir = prepare_bridge_dir("conv_abc", bridge_id="bridge_turns", workspace=tmp_path)
+    write_active_session_id(bridge_dir, "conv_active")
+    build_hook_settings(bridge_dir, ap_server_url="http://127.0.0.1:8787")
+    return bridge_dir
+
+
+def _claude_evaluate(
+    bridge_dir: Path, payload: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    from zof_neutral.harnesses.claude_native import hook as claude_native_hook
+
+    posted: dict[str, Any] = {}
+
+    class _Client:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            del args
+
+        def post(self, url: str, *, json: dict[str, object]) -> httpx.Response:
+            posted.update(json)
+            return httpx.Response(
+                200, text='{"result":"POLICY_ACTION_ALLOW"}', request=httpx.Request("POST", url)
+            )
+
+    monkeypatch.setattr(native_policy_hook.httpx, "AsyncClient", _async_policy_client(_Client))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert claude_native_hook.main(["evaluate-policy", "--bridge-dir", str(bridge_dir)]) == 0
+    return posted
+
+
+def _claude_record(bridge_dir: Path, payload: dict[str, object]) -> None:
+    from zof_neutral.harnesses.claude_native.hook import record_hook_payload
+
+    record_hook_payload(bridge_dir, payload, env={}, diagnostics=io.StringIO())
+
+
+@pytest.mark.parametrize(
+    "child",
+    [
+        {"agent_id": "agent-1"},
+        {"transcript_path": "/home/u/.claude/projects/p/s/subagents/agent-1.jsonl"},
+        {"session_id": "another-claude-session"},
+    ],
+)
+def test_claude_child_hooks_never_move_the_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, child: dict[str, object]
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    _claude_record(bridge_dir, {"hook_event_name": "SessionStart", "session_id": "claude-1"})
+    first = ensure_native_turn_id(bridge_dir)
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", **child})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "x", **child})
+    assert read_native_turn_id(bridge_dir) == first
+
+
+def test_claude_stop_leaving_a_background_agent_keeps_the_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    first = ensure_native_turn_id(bridge_dir)
+    running = [{"id": "a1", "type": "local_agent", "status": "running"}]
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "background_tasks": running})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
+    assert read_native_turn_id(bridge_dir) == first
+
+
+def test_claude_stop_from_a_continued_turn_keeps_the_carry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    n0 = ensure_native_turn_id(bridge_dir)
+    # No background_tasks field (older Claude): the old turn is still carried.
+    _claude_record(bridge_dir, {"hook_event_name": "Stop"})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "a"})
+    n1, carried = read_native_turn(bridge_dir)
+    assert carried == (n0,)
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "stop_hook_active": True})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "b"})
+    read = {"hook_event_name": "PostToolUse", "tool_name": "mcp__github__get_issue"}
+    context = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]
+    assert context["carried_turn_ids"] == [n0, n1]
+    assert context["turn_id"] not in (n0, n1)
+
+
+def test_claude_turn_id_moves_at_the_prompt_after_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    read = {"hook_event_name": "PostToolUse", "tool_name": "mcp__github__get_issue"}
+    first = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    # A message queued mid-turn submits a prompt but does not end the turn.
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "also this"})
+    assert read_native_turn_id(bridge_dir) == first
+    later = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    assert later == first
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "session_id": "claude-1"})
+    after_stop = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    # Tool hooks after Stop mean another hook kept the turn going.
+    assert after_stop == first
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "session_id": "claude-1"})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
+    next_turn = _claude_evaluate(bridge_dir, read, monkeypatch)["event"]["context"]["turn_id"]
+    assert next_turn not in (None, first)
+
+
+def test_claude_relay_tool_hook_starts_the_turn_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    # Zof Neutral's own tools are not evaluated here, but the relay call after them reads the id.
+    posted = _claude_evaluate(
+        bridge_dir,
+        {"hook_event_name": "PreToolUse", "tool_name": "mcp__zof-neutral__notes__write"},
+        monkeypatch,
+    )
+    assert posted == {}
+    assert read_native_turn_id(bridge_dir) is not None
+
+
+# ── Codex: the hook payload names the turn ──
+
+
+def _codex_bridge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, active_turn_id: str | None = "turn_root"
+) -> Path:
+    from zof_neutral.harnesses.codex_native.bridge import (
+        CodexNativeBridgeState,
+        prepare_bridge_dir,
+        write_bridge_state,
+        write_policy_hook_config,
+    )
+
+    monkeypatch.setattr(
+        "zof_neutral.harnesses.codex_native.bridge._BRIDGE_ROOT", tmp_path / "codex-native"
+    )
+    bridge_dir = prepare_bridge_dir("bridge_turns")
+    write_bridge_state(
+        bridge_dir,
+        CodexNativeBridgeState(
+            session_id="conv_active",
+            socket_path=str(bridge_dir / "app-server.sock"),
+            thread_id="thread_root",
+            codex_home=str(bridge_dir / "codex-home"),
+            active_turn_id=active_turn_id,
+        ),
+    )
+    write_policy_hook_config(
+        bridge_dir,
+        ap_server_url="http://127.0.0.1:8787",
+        ap_auth_headers={"Authorization": "Bearer test-token"},
+    )
+    return bridge_dir
+
+
+def _codex_evaluate(
+    bridge_dir: Path, payload: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    from zof_neutral.harnesses.codex_native import hook as codex_native_hook
+
+    posted: dict[str, Any] = {}
+
+    class _Client:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            del args
+
+        def post(self, url: str, *, json: dict[str, object]) -> httpx.Response:
+            posted.update(json)
+            return httpx.Response(
+                200, text='{"result":"POLICY_ACTION_ALLOW"}', request=httpx.Request("POST", url)
+            )
+
+    monkeypatch.setattr(native_policy_hook.httpx, "Client", _Client)
+    monkeypatch.setattr(native_policy_hook.httpx, "AsyncClient", _async_policy_client(_Client))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert codex_native_hook.main(["evaluate-policy", "--bridge-dir", str(bridge_dir)]) == 0
+    return posted
+
+
+def _codex_result(thread: str, turn: str | None) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "mcp__github__get_issue",
+        "tool_response": "issue text",
+        "session_id": thread,
+    }
+    if turn is not None:
+        payload["turn_id"] = turn
+    return payload
+
+
+def test_codex_threads_all_name_the_root_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _codex_bridge(tmp_path, monkeypatch)
+    # A sub-agent's untrusted read lands on the root turn, so the parent's later writes ask
+    # however long the sub-agent has been quiet.
+    child = _codex_evaluate(bridge_dir, _codex_result("thread_child", "turn_c1"), monkeypatch)
+    assert child["event"]["context"]["turn_id"] == "turn_root"
+    parent = _codex_evaluate(bridge_dir, _codex_result("thread_root", "turn_root"), monkeypatch)
+    assert parent["event"]["context"]["turn_id"] == "turn_root"
+    # The relay call that follows a Zof Neutral tool's PreToolUse reads the same turn.
+    _codex_evaluate(
+        bridge_dir,
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "mcp__zof-neutral__x",
+            "session_id": "thread_child",
+            "turn_id": "turn_c1",
+        },
+        monkeypatch,
+    )
+    assert read_native_turn_id(bridge_dir) == "turn_root"
+
+
+@pytest.mark.parametrize(
+    ("active", "payload"),
+    [
+        # The forwarder has not seen the root turn start yet: the root hook names another turn.
+        ("turn_root", _codex_result("thread_root", "turn_next")),
+        # No root turn is running.
+        (None, _codex_result("thread_child", "turn_c1")),
+        # A hook naming no thread is checked as the root's.
+        ("turn_root", {"hook_event_name": "PostToolUse", "tool_name": "Bash", "turn_id": "t2"}),
+    ],
+)
+def test_codex_hook_names_no_turn_when_the_root_turn_is_unknown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    active: str | None,
+    payload: dict[str, object],
+) -> None:
+    bridge_dir = _codex_bridge(tmp_path, monkeypatch, active)
+    write_native_turn_id(bridge_dir, "turn_old")
+    posted = _codex_evaluate(bridge_dir, payload, monkeypatch)
+    assert "turn_id" not in posted["event"]["context"]
+    assert read_native_turn_id(bridge_dir) is None
+
+
+# ── Runner proxy: every tools/call, including an approval retry, names the turn ──
+
+
+def _manager(transport: _StubTransport, turn_id: str | None) -> ProxyMcpManager:
+    client = httpx.AsyncClient(transport=transport, base_url="http://ap-server")
+    return ProxyMcpManager(session_id="conv_test", ap_client=client, turn_id=turn_id)
+
+
+def _ok(rpc_id: int) -> httpx.Response:
+    return _json_resp(
+        {
+            "jsonrpc": "2.0",
+            "id": rpc_id,
+            "result": {"content": [{"type": "text", "text": "ok"}], "isError": False},
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_names_the_turn() -> None:
+    transport = _StubTransport([_ok(1)])
+    await _manager(transport, "resp_abc").call_tool(_make_spec("github"), "github__search", {})
+    params = transport.calls[0].body["params"]
+    assert params[TURN_ID_PARAM] == "resp_abc"
+    assert TURN_ID_PARAM not in params["arguments"]
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_names_the_carried_turns() -> None:
+    transport = _StubTransport([_ok(1)])
+    client = httpx.AsyncClient(transport=transport, base_url="http://ap-server")
+    manager = ProxyMcpManager(
+        session_id="conv_test", ap_client=client, turn_id="t2", carried_turn_ids=("t1",)
+    )
+    await manager.call_tool(_make_spec("github"), "github__search", {})
+    assert transport.calls[0].body["params"][CARRIED_TURN_IDS_PARAM] == ["t1"]
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_from_an_unknown_turn_sends_none() -> None:
+    transport = _StubTransport([_ok(1)])
+    await _manager(transport, None).call_tool(_make_spec("github"), "github__search", {})
+    assert TURN_ID_PARAM not in transport.calls[0].body["params"]
+
+
+@pytest.mark.asyncio
+async def test_approval_retry_names_the_same_turn() -> None:
+    import asyncio
+
+    from zof_neutral.runner import pending_approvals
+
+    elicitation = "elicit_turn"
+    asked = _json_resp(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "resultType": "input_required",
+                "inputRequests": {
+                    elicitation: {
+                        "method": "elicitation/create",
+                        "params": {
+                            "message": "Approve?",
+                            "requestedSchema": {
+                                "type": "object",
+                                "properties": {"approved": {"type": "boolean"}},
+                                "required": ["approved"],
+                            },
+                        },
+                    }
+                },
+                "requestState": "state",
+            },
+        }
+    )
+    transport = _StubTransport([asked, _ok(2)])
+    pending_approvals.reset_for_tests()
+    task = asyncio.create_task(
+        _manager(transport, "resp_abc").call_tool(_make_spec("github"), "github__write", {})
+    )
+    try:
+        for _ in range(1000):
+            if elicitation in pending_approvals._pending:
+                break
+            await asyncio.sleep(0.001)
+        assert pending_approvals.resolve(elicitation, approved=True)
+        assert await task == "ok"
+    finally:
+        if not task.done():
+            task.cancel()
+        pending_approvals.reset_for_tests()
+    assert [call.body["params"][TURN_ID_PARAM] for call in transport.calls] == [
+        "resp_abc",
+        "resp_abc",
+    ]
