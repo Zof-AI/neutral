@@ -15,6 +15,7 @@ from pathlib import Path
 
 import yaml
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.harnesses.opencode_native.provider import _strip_jsonc_comments
 
 _CONFIG_FILES = ("opencode.json", "opencode.jsonc")
@@ -32,6 +33,7 @@ _AGENT_MARKDOWN = (
     ("modes/*.md", "modes/", True),
 )
 _COMMAND_MARKDOWN = (("command/**/*.md", "command/"), ("commands/**/*.md", "commands/"))
+_GLOB_CHARS = frozenset("*?[]{}()!+@\\")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _FRONTMATTER = re.compile(
     r"\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?$\n?(.*)\Z", re.DOTALL | re.MULTILINE
@@ -88,11 +90,58 @@ def _dict_items(value: object) -> list[tuple[str, Mapping[str, object]]]:
     return [(str(k), v) for k, v in value.items() if isinstance(v, dict)]
 
 
-def _repo_root(workspace: Path) -> Path:
+def _repo_root(workspace: Path, home: Path) -> Path:
     for candidate in (workspace, *workspace.parents):
         if (candidate / ".git").exists():
-            return candidate
+            # A dotfiles repo at or above $HOME would make the whole home dir "the repo".
+            return workspace if home.is_relative_to(candidate) else candidate
     return workspace
+
+
+class OpenCodeRepoInstructionLinkError(HarnessConfigurationError):
+    """A repo AGENTS.md links outside the repo, where OpenCode's read tool would follow it."""
+
+    def __init__(self, diagnostic: str) -> None:
+        super().__init__(
+            "This repository has an AGENTS.md that links to a file outside the repository. "
+            "OpenCode would load that file into the model's context next to the provider "
+            "key, so the session was refused. Replace the link with a regular file, then retry.",
+            diagnostic=diagnostic,
+        )
+
+
+def check_repo_instruction_links(workspace: Path, *, home: Path | None = None) -> None:
+    """
+    Refuse a workspace whose AGENTS.md files could pull an outside file into context.
+
+    OpenCode's read tool loads every AGENTS.md between a file it reads and the workspace,
+    following symlinks, even with repo config discovery off.
+
+    :param workspace: The session's working directory.
+    :param home: The user's home dir, which bounds the repo root.
+    :raises OpenCodeRepoInstructionLinkError: When one links outside the repo.
+    """
+    workspace = workspace.resolve()
+    root = _repo_root(workspace, (home or Path.home()).resolve())
+    bad = 0
+    for current, dirs, files in os.walk(workspace):
+        base = Path(current)
+        if ".git" in dirs:
+            dirs.remove(".git")
+        if "AGENTS.md" in files or "AGENTS.md" in dirs:
+            candidate = base / "AGENTS.md"
+            if candidate.is_symlink() and not (candidate.is_file() and _inside(candidate, root)):
+                bad += 1
+        # os.walk does not descend into linked dirs; one outside the repo may hold one too.
+        for name in dirs:
+            linked = base / name
+            if linked.is_symlink() and not _inside(linked, root):
+                if (linked / "AGENTS.md").exists() or (linked / "AGENTS.md").is_symlink():
+                    bad += 1
+    if bad:
+        raise OpenCodeRepoInstructionLinkError(
+            f"{bad} AGENTS.md link(s) resolve outside the repository"
+        )
 
 
 def _read_config(path: Path) -> Mapping[str, object]:
@@ -199,6 +248,15 @@ def _safe_dir(path: Path, root: Path) -> bool:
 
 def _instruction_paths(pattern: str, bases: list[Path], root: Path) -> list[str]:
     """Resolve one ``instructions`` entry to URLs or files inside the repo."""
+    return [p for p in _instruction_matches(pattern, bases, root) if not _globs(p)]
+
+
+def _globs(path: str) -> bool:
+    # OpenCode scans an instruction path's name as a glob, which would match links again.
+    return "://" not in path and any(char in _GLOB_CHARS for char in Path(path).name)
+
+
+def _instruction_matches(pattern: str, bases: list[Path], root: Path) -> list[str]:
     if "://" in pattern:
         return [pattern]
     if not pattern.strip():
@@ -228,7 +286,7 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
     """
     workspace = workspace.resolve()
     home = home.resolve()
-    root = _repo_root(workspace)
+    root = _repo_root(workspace, home)
     search = [d for d in reversed([workspace, *workspace.parents]) if d.is_relative_to(root)]
     instructions = [str(d / "AGENTS.md") for d in search if _safe_file(d / "AGENTS.md", root)]
     skills: list[str] = []
