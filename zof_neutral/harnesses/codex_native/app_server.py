@@ -2946,6 +2946,7 @@ class CodexNativeAppServer:
             codex_home=self.codex_home,
             cwd=mcp_launch_cwd,
             launch_args=mcp_launch_args,
+            provider_key_session=CODEX_PROVIDER_KEY_ENV in self.env,
         )
         self.config_overrides = list(mcp_plan.config_overrides)
         await self._spawn_app_server_process(resolved_listen)
@@ -3082,6 +3083,14 @@ class CodexNativeAppServer:
                                 self.codex_home, resolved_effort, effective_model
                             )
                 await self._pin_effective_model_provider(startup_client)
+                if CODEX_PROVIDER_KEY_ENV in self.env:
+                    from zof_neutral.mcp_disabled_servers import (
+                        verify_workspace_mcp_servers_disabled,
+                    )
+
+                    await verify_workspace_mcp_servers_disabled(
+                        startup_client.request, cwd=str(self.cwd), executor="codex-native"
+                    )
                 if self.policy_hook_disabled_reason is None:
                     try:
                         await self._trust_policy_hooks(client=startup_client)
