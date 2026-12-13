@@ -776,8 +776,17 @@ def test_room_folder_counts_a_commit_on_another_branch(tmp_path):
     repo = tmp_path / "unborn"
     repo.mkdir()
     _git(repo, "init", "-b", "main")
-    _git(repo, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "commit",
-         "--allow-empty", "-m", "start")
+    _git(
+        repo,
+        "-c",
+        "user.email=dev@example.com",
+        "-c",
+        "user.name=Dev",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "start",
+    )
     # HEAD names a branch with no commit yet, while main has one.
     _git(repo, "symbolic-ref", "HEAD", "refs/heads/fresh")
 
