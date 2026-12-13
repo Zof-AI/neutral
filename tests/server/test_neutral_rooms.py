@@ -1528,3 +1528,161 @@ def test_the_local_check_is_kept_once_per_change(store, monkeypatch):
     ]
     assert [event["pairs"] for event in kept] == [LOCAL_PAIR]
     assert isinstance(kept[0]["checked_at"], str) and kept[0]["checked_at"]
+
+
+def _registered(*harnesses):
+    """An agent store that knows only the native agents of *harnesses*."""
+    from zof_neutral.native.native_coding_agents import native_coding_agent_for_harness
+
+    names = {native_coding_agent_for_harness(harness).agent_name for harness in harnesses}
+    return SimpleNamespace(
+        get_by_name=lambda name: SimpleNamespace(id=f"ag_{name}") if name in names else None
+    )
+
+
+def _codex_room(store):
+    from zof_neutral.harness_plugins import CODEX_NATIVE_CODING_AGENT
+
+    room = store.create_conversation(title="Payment retries").id
+    store.set_labels(room, dict(CODEX_NATIVE_CODING_AGENT.presentation_labels))
+    return store.get_conversation(room)
+
+
+def _add_named(service, store, room, harness, name=None):
+    conv = store.get_conversation(room.id)
+    agent_store = _registered("claude-native", "codex-native", "cursor-native")
+    return service._add(conv, "theo", harness, None, name=name, agent_store=agent_store)
+
+
+def test_addable_lists_every_registered_native_agent(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent_store = _registered("cursor-native", "claude-native", "codex-native")
+    assert service.members(room, "leila", agent_store=agent_store)["addable"] == [
+        {"harness": "claude-native", "name": "Claude Code"},
+        {"harness": "codex-native", "name": "Codex"},
+        {"harness": "cursor-native", "name": "Cursor"},
+    ]
+    # Without the agent list, nothing can be offered.
+    assert service.members(room, "leila", agent_store=None)["addable"] == []
+
+
+def test_add_any_registered_native_harness(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent = _add_named(service, store, room, "cursor-native")
+    assert (agent.key, agent.name) == ("cursor", "Cursor")
+    assert [member.key for member in room_members(store.get_conversation(room.id).labels)] == [
+        "cursor"
+    ]
+
+
+@pytest.mark.parametrize("harness", ["kiro-native", "not-a-harness"])
+def test_add_unregistered_harness_refused(store, harness):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    with pytest.raises(ZofNeutralError) as refused:
+        _add_named(service, store, room, harness)
+    assert refused.value.code == ErrorCode.INVALID_INPUT
+    with pytest.raises(ZofNeutralError):
+        service._add(room, "theo", "claude-native", None, agent_store=None)
+
+
+def test_named_agent_key_is_its_name(store):
+    import json
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent = _add_named(service, store, room, "claude-native", name="frontend")
+    assert (agent.key, agent.label) == ("frontend", "frontend")
+    labels = store.get_conversation(room.id).labels
+    assert json.loads(labels[member_label("frontend")])["n"] == "frontend"
+    assert room_members(labels) == [agent]
+    assert service.member_git(room, agent.key).branch_name == f"neutral/{room.id}/frontend"
+
+
+def test_named_agent_display_name():
+    named = RoomAgent("frontend", "claude-native", "theo", None, label="frontend")
+    assert named.name == "Claude Code · frontend"
+    assert RoomAgent("cursor", "cursor-native", "theo", None).name == "Cursor"
+
+
+def test_tag_by_name_and_kind_dash_name_routes():
+    claude = RoomAgent("claude", "claude-native", "leila", "room", default=True)
+    named = RoomAgent("frontend", "claude-native", "theo", "s2", label="frontend")
+    assert plan_turns("@frontend, fix it. @Claude-frontend, again.", claude, [named]) == [
+        Turn("agent", "frontend", "@frontend, fix it."),
+        Turn("agent", "frontend", "@Claude-frontend, again."),
+    ]
+    # The default agent keeps the kind's own tags; the named agent never takes them.
+    assert plan_turns("@Claude, go. @frontend, review.", claude, [named]) == [
+        Turn("agent", "claude", "@Claude, go."),
+        Turn("agent", "frontend", "@frontend, review."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "sentence"),
+    [
+        ("frontend", "Pick another name: frontend is taken."),
+        ("codex", "Pick another name: codex is taken."),
+        ("zof", "Pick another name: zof is taken."),
+        ("combined", "Pick another name: combined is taken."),
+        ("main", "Pick another name: main is taken."),
+        ("remote", "Pick another name: remote is taken."),
+        ("side-notes", "Pick another name: side-notes is taken."),
+        ("import-1", "Pick another name: import-1 is taken."),
+        ("cursor", "Pick another name: cursor is taken."),
+        ("claude-code", "Pick another name: claude-code is taken."),
+        ("claude-2", "Pick another name: claude-2 is taken."),
+        # Would share the "@Claude-frontend" tag of the agent named frontend.
+        ("claude-frontend", "Pick another name: claude-frontend is taken."),
+        ("Front End", None),
+        ("-front", None),
+        ("a" * 25, None),
+    ],
+)
+def test_name_taken_or_reserved_refused(store, name, sentence):
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    _add_named(service, store, room, "claude-native", name="frontend")
+    with pytest.raises(ZofNeutralError) as refused:
+        _add_named(service, store, room, "cursor-native", name=name)
+    assert refused.value.code == ErrorCode.INVALID_INPUT
+    if sentence is not None:
+        assert str(refused.value) == sentence
+
+
+def test_unnamed_second_agent_keeps_numbered_key(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    first = _add_named(service, store, room, "claude-native")
+    _add_named(service, store, room, "claude-native", name="frontend")
+    second = _add_named(service, store, room, "claude-native")
+    assert [(a.key, a.name) for a in (first, second)] == [
+        ("claude", "Claude Code"),
+        ("claude-2", "Claude Code 2"),
+    ]
+
+
+def test_member_label_with_name_under_256_chars():
+    from zof_neutral.errors import ZofNeutralError
+
+    named = RoomAgent(
+        "n" * 24,
+        "antigravity-native",
+        "someone.with.a.long.name@example.test",
+        "s" * 36,
+        added_at=2**40,
+        model="m" * 40,
+        label="n" * 24,
+    )
+    encoded = encode_member(named)
+    assert len(encoded) <= 256
+    assert room_members({member_label(named.key): encoded}) == [named]
+    with pytest.raises(ZofNeutralError):
+        encode_member(RoomAgent("k", "claude-native", "x" * 300, None))
