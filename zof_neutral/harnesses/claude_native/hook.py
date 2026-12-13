@@ -244,10 +244,11 @@ def record_hook_payload(
             anchor = None
         if anchor is not None:
             payload["zof_neutral_completion_anchor"] = anchor
-    record_hook_lifecycle(bridge_dir, payload, time.time(), env, diagnostics)
-    from zof_neutral.native.turn_identity import note_native_hook_event
+    from zof_neutral.harnesses.claude_native.bridge import note_claude_turn_event
 
-    note_native_hook_event(bridge_dir, payload.get("hook_event_name"))
+    # Before the lifecycle write, so a child's event is judged against the parent's pin.
+    note_claude_turn_event(bridge_dir, payload)
+    record_hook_lifecycle(bridge_dir, payload, time.time(), env, diagnostics)
     if payload.get("hook_event_name") == "SessionEnd":
         # SessionEnd is diagnostic evidence, not a status or transcript change.
         return None
@@ -1188,15 +1189,12 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     session_id = read_active_session_id(bridge_dir)
     if not session_id:
         return 0
-    from zof_neutral.native.turn_identity import (
-        TURN_ID_CONTEXT_KEY,
-        ensure_native_turn_id,
-        note_native_hook_event,
-    )
+    from zof_neutral.harnesses.claude_native.bridge import note_claude_turn_event
+    from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, ensure_native_turn_id
 
     hook_event = payload.get("hook_event_name", "")
     # Started before any relay call of the turn reads it; a prompt after Stop moves it.
-    note_native_hook_event(bridge_dir, hook_event)
+    note_claude_turn_event(bridge_dir, payload)
     turn_id = ensure_native_turn_id(bridge_dir)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:

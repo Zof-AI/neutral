@@ -19,7 +19,6 @@ from zof_neutral.native.turn_identity import (
     ensure_native_turn_id,
     note_native_hook_event,
     read_native_turn_id,
-    record_thread_turn_id,
     valid_turn_id,
     write_native_turn_id,
 )
@@ -69,34 +68,25 @@ def test_prompt_without_a_turn_end_keeps_the_turn(tmp_path: Path) -> None:
     assert read_native_turn_id(tmp_path) == first
 
 
-def test_one_live_thread_names_its_turn(tmp_path: Path) -> None:
-    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
-    assert read_native_turn_id(tmp_path) == "turn-1"
-    record_thread_turn_id(tmp_path, "thread-main", "turn-2")
-    assert read_native_turn_id(tmp_path) == "turn-2"
+def test_child_events_never_move_the_turn(tmp_path: Path) -> None:
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "Stop", child=True)
+    note_native_hook_event(tmp_path, "UserPromptSubmit", child=True)
+    assert read_native_turn_id(tmp_path) == first
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
 
 
-def test_concurrent_threads_name_no_turn(tmp_path: Path) -> None:
-    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
-    record_thread_turn_id(tmp_path, "thread-child", "turn-c1")
-    assert read_native_turn_id(tmp_path) is None
-
-
-def test_a_quiet_thread_stops_counting(tmp_path: Path) -> None:
-    import os
-    import time
-
-    record_thread_turn_id(tmp_path, "thread-child", "turn-c1")
-    old = time.time() - 3600
-    os.utime(tmp_path / "native_turn_threads" / "thread-child", (old, old))
-    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
-    assert read_native_turn_id(tmp_path) == "turn-1"
-
-
-@pytest.mark.parametrize("thread", [None, "bad thread"])
-def test_thread_hook_without_a_turn_names_no_turn(tmp_path: Path, thread: object) -> None:
-    record_thread_turn_id(tmp_path, thread, None)
-    assert read_native_turn_id(tmp_path) is None
+def test_stop_with_running_background_agents_keeps_the_turn(tmp_path: Path) -> None:
+    # The agent may still be in a long tool call holding untrusted content.
+    first = ensure_native_turn_id(tmp_path)
+    note_native_hook_event(tmp_path, "Stop", agents_running=True)
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) == first
+    # Once a Stop finds them finished, the next prompt starts a new turn.
+    note_native_hook_event(tmp_path, "Stop")
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) not in (None, first)
 
 
 def test_failed_replace_leaves_no_temp_file(
@@ -109,7 +99,6 @@ def test_failed_replace_leaves_no_temp_file(
 
     monkeypatch.setattr(os, "replace", fail)
     write_native_turn_id(tmp_path, "turn-1")
-    record_thread_turn_id(tmp_path, "thread-main", "turn-1")
     assert read_native_turn_id(tmp_path) is None
     leftovers = [p.name for p in tmp_path.rglob(".*")]
     assert leftovers == []
@@ -179,6 +168,36 @@ def _claude_record(bridge_dir: Path, payload: dict[str, object]) -> None:
     record_hook_payload(bridge_dir, payload, env={}, diagnostics=io.StringIO())
 
 
+@pytest.mark.parametrize(
+    "child",
+    [
+        {"agent_id": "agent-1"},
+        {"transcript_path": "/home/u/.claude/projects/p/s/subagents/agent-1.jsonl"},
+        {"session_id": "another-claude-session"},
+    ],
+)
+def test_claude_child_hooks_never_move_the_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, child: dict[str, object]
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    _claude_record(bridge_dir, {"hook_event_name": "SessionStart", "session_id": "claude-1"})
+    first = ensure_native_turn_id(bridge_dir)
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", **child})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "x", **child})
+    assert read_native_turn_id(bridge_dir) == first
+
+
+def test_claude_stop_leaving_a_background_agent_keeps_the_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    first = ensure_native_turn_id(bridge_dir)
+    running = [{"id": "a1", "type": "local_agent", "status": "running"}]
+    _claude_record(bridge_dir, {"hook_event_name": "Stop", "background_tasks": running})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
+    assert read_native_turn_id(bridge_dir) == first
+
+
 def test_claude_turn_id_moves_at_the_prompt_after_stop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -217,7 +236,9 @@ def test_claude_relay_tool_hook_starts_the_turn_id(
 # ── Codex: the hook payload names the turn ──
 
 
-def _codex_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def _codex_bridge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, active_turn_id: str | None = "turn_root"
+) -> Path:
     from zof_neutral.harnesses.codex_native.bridge import (
         CodexNativeBridgeState,
         prepare_bridge_dir,
@@ -234,8 +255,9 @@ def _codex_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         CodexNativeBridgeState(
             session_id="conv_active",
             socket_path=str(bridge_dir / "app-server.sock"),
-            thread_id="thread_abc",
+            thread_id="thread_root",
             codex_home=str(bridge_dir / "codex-home"),
+            active_turn_id=active_turn_id,
         ),
     )
     write_policy_hook_config(
@@ -276,51 +298,60 @@ def _codex_evaluate(
     return posted
 
 
-def test_codex_hook_stamps_and_records_the_payload_turn(
+def _codex_result(thread: str, turn: str | None) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "mcp__github__get_issue",
+        "tool_response": "issue text",
+        "session_id": thread,
+    }
+    if turn is not None:
+        payload["turn_id"] = turn
+    return payload
+
+
+def test_codex_threads_all_name_the_root_turn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bridge_dir = _codex_bridge(tmp_path, monkeypatch)
-    posted = _codex_evaluate(
-        bridge_dir,
-        {
-            "hook_event_name": "PostToolUse",
-            "tool_name": "mcp__github__get_issue",
-            "tool_response": "issue text",
-            "session_id": "thread-main",
-            "turn_id": "turn_7",
-        },
-        monkeypatch,
-    )
-    assert posted["event"]["context"]["turn_id"] == "turn_7"
+    # A sub-agent's untrusted read lands on the root turn, so the parent's later writes ask
+    # however long the sub-agent has been quiet.
+    child = _codex_evaluate(bridge_dir, _codex_result("thread_child", "turn_c1"), monkeypatch)
+    assert child["event"]["context"]["turn_id"] == "turn_root"
+    parent = _codex_evaluate(bridge_dir, _codex_result("thread_root", "turn_root"), monkeypatch)
+    assert parent["event"]["context"]["turn_id"] == "turn_root"
     # The relay call that follows a Zof Neutral tool's PreToolUse reads the same turn.
     _codex_evaluate(
         bridge_dir,
         {
             "hook_event_name": "PreToolUse",
             "tool_name": "mcp__zof-neutral__x",
-            "session_id": "thread-main",
-            "turn_id": "turn_8",
+            "session_id": "thread_child",
+            "turn_id": "turn_c1",
         },
         monkeypatch,
     )
-    assert read_native_turn_id(bridge_dir) == "turn_8"
+    assert read_native_turn_id(bridge_dir) == "turn_root"
 
 
-def test_codex_hook_without_a_turn_forgets_the_old_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("active", "payload"),
+    [
+        # The forwarder has not seen the root turn start yet: the root hook names another turn.
+        ("turn_root", _codex_result("thread_root", "turn_next")),
+        # No root turn is running.
+        (None, _codex_result("thread_child", "turn_c1")),
+    ],
+)
+def test_codex_hook_names_no_turn_when_the_root_turn_is_unknown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    active: str | None,
+    payload: dict[str, object],
 ) -> None:
-    bridge_dir = _codex_bridge(tmp_path, monkeypatch)
-    record_thread_turn_id(bridge_dir, "thread-main", "turn_old")
-    posted = _codex_evaluate(
-        bridge_dir,
-        {
-            "hook_event_name": "PreToolUse",
-            "tool_name": "Bash",
-            "tool_input": {},
-            "session_id": "thread-main",
-        },
-        monkeypatch,
-    )
+    bridge_dir = _codex_bridge(tmp_path, monkeypatch, active)
+    write_native_turn_id(bridge_dir, "turn_old")
+    posted = _codex_evaluate(bridge_dir, payload, monkeypatch)
     assert "turn_id" not in posted["event"]["context"]
     assert read_native_turn_id(bridge_dir) is None
 

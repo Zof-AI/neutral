@@ -4803,6 +4803,40 @@ def _is_background_shell(raw: object) -> bool:
     return raw.get("type") not in _BACKGROUND_AGENT_TASK_TYPES
 
 
+def note_claude_turn_event(bridge_dir: Path, payload: _JsonObject) -> None:
+    """Move the native turn id on this hook event, using the forwarder's child filters."""
+    from zof_neutral.native.turn_identity import note_native_hook_event
+
+    transcript_path = payload.get("transcript_path")
+    session_id = payload.get("session_id")
+    state = _read_json_file(bridge_dir / _STATE_FILE)
+    pinned = state.get("claude_session_id") if isinstance(state, dict) else None
+    child = (
+        bool(payload.get("agent_id"))
+        or (isinstance(transcript_path, str) and "subagents" in Path(transcript_path).parts)
+        or (
+            isinstance(pinned, str)
+            and bool(pinned)
+            and isinstance(session_id, str)
+            and bool(session_id)
+            and session_id != pinned
+        )
+    )
+    raw_tasks = payload.get("background_tasks")
+    agents_running = isinstance(raw_tasks, list) and any(
+        isinstance(task, dict)
+        and task.get("type") in _BACKGROUND_AGENT_TASK_TYPES
+        and task.get("status") not in _TERMINAL_BACKGROUND_TASK_STATUSES
+        for task in raw_tasks
+    )
+    note_native_hook_event(
+        bridge_dir,
+        payload.get("hook_event_name"),
+        child=child,
+        agents_running=agents_running,
+    )
+
+
 def _background_agent_hold(payload: _JsonObject) -> _JsonObject | None:
     """Where the turn's last reply ends at a ``Stop`` that left an agent running, if one did.
 
@@ -9457,16 +9491,12 @@ def _tool_relay_handler_factory(
             if policy_client is None or session_id is None:
                 self._respond_hook_output(None)
                 return
-            from zof_neutral.native.turn_identity import (
-                TURN_ID_CONTEXT_KEY,
-                ensure_native_turn_id,
-                note_native_hook_event,
-            )
+            from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, ensure_native_turn_id
 
             # Started before any relay call of the turn reads it; a prompt after Stop moves it.
             turn_id: str | None = None
             if bridge_dir is not None:
-                note_native_hook_event(bridge_dir, hook_event)
+                note_claude_turn_event(bridge_dir, payload)
                 turn_id = ensure_native_turn_id(bridge_dir)
             eval_request = hook_payload_to_evaluation_request(hook_event, payload)
             if eval_request is None:
