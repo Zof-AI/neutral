@@ -977,3 +977,93 @@ async def test_an_input_saved_before_members_joined_never_reaches_the_rooms_runn
             with pytest.raises(ZofNeutralError, match="work in their own copies"):
                 await session_inputs(app).dispatch(saved, base.rsplit("/", 1)[1], event)
     assert runs == [] and _messages(native_inputs) == []
+
+
+async def _resolve_in_room(app, db_uri, monkeypatch, *, add=True, member=False):
+    """Answer an elicitation by its URL, on the room or on a member's session."""
+    from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, MEMBER_ROOM_LABEL
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    leila = "leila@example.test"
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila, add=add)
+        target, who = base, leila
+        if member:
+            session = await _private_source(client, db_uri, cookies)
+            room = base.rsplit("/", 1)[1]
+            SqlAlchemyConversationStore(db_uri).set_labels(
+                session,
+                {
+                    # A coding agent with an agent label: only the member label keeps it open.
+                    "zof_neutral.ui": "terminal",
+                    "zof_neutral.wrapper": "claude-code-native-ui",
+                    MEMBER_ROOM_LABEL: room,
+                    AGENT_LABEL_PREFIX + "codex": "{}",
+                },
+            )
+            target, who = f"/v1/sessions/{session}", "admin"
+        async with install_recording_runner(monkeypatch).client:
+            return await client.post(
+                f"{target}/elicitations/elicit_1/resolve",
+                headers=cookies[who],
+                json={"action": "accept", "content": {"answer": "use retries"}},
+            )
+
+
+async def test_answering_by_url_cannot_resume_the_rooms_runner(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent = await _resolve_in_room(accounts_app.app, db_uri, monkeypatch)
+    assert sent.status_code == 409, sent.text
+    assert STOPPED in sent.text
+
+
+@pytest.mark.parametrize(
+    ("flag", "add", "member"),
+    [(False, True, False), (True, False, False), (True, True, True)],
+    ids=["flag off", "no members", "member session"],
+)
+async def test_answering_by_url_elsewhere_is_unchanged(
+    accounts_app, db_uri, monkeypatch, flag, add, member
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    if flag:
+        accounts_app.app.state.feature_flags = FeatureFlags(
+            frozenset({Feature.ROOM_COLLABORATION})
+        )
+    sent = await _resolve_in_room(accounts_app.app, db_uri, monkeypatch, add=add, member=member)
+    assert STOPPED not in sent.text, sent.text
+
+
+CLEAR_REFUSED = "/clear isn't available in a room."
+
+
+async def test_clear_in_a_room_with_members_is_refused(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent, runs, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "leila", {}, _event("clear", {})
+    )
+    assert sent.status_code == 409, sent.text
+    assert CLEAR_REFUSED in sent.text
+    assert runs == [] and native_inputs == []
+
+
+async def test_flag_off_clear_in_a_room_is_unchanged(accounts_app, db_uri, monkeypatch):
+    sent, _, _ = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "leila", {}, _event("clear", {})
+    )
+    assert CLEAR_REFUSED not in sent.text, sent.text
+
+
+async def test_clear_in_a_room_without_members_is_unchanged(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent, _, _ = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "leila", {}, _event("clear", {}), add=False
+    )
+    assert CLEAR_REFUSED not in sent.text, sent.text

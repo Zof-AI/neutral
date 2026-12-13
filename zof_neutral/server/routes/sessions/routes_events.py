@@ -133,7 +133,9 @@ from zof_neutral.server.neutral_rooms import (
     MEMBER_ROOM_LABEL,
     RoomService,
     Turn,
+    ROOM_AGENT_STOPPED,
     default_agent,
+    own_runner_closed,
     plan_turns,
     room_members,
     split_turns,
@@ -1220,12 +1222,9 @@ def register_events_routes(
         """
         return (
             rooms is not None
-            and rooms.collaboration
             and isinstance(request, (Request, StartupInputContext))
+            and own_runner_closed(rooms.collaboration, conv)
             and not _has_bound_runner_authority(request, conv)
-            and not conv.labels.get(MEMBER_ROOM_LABEL)
-            and bool(room_members(conv.labels))
-            and default_agent(conv, None) is not None
         )
 
     def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
@@ -2123,12 +2122,12 @@ def register_events_routes(
                 "This room's agents work in their own copies. Send it as a message in the room.",
                 code=ErrorCode.CONFLICT,
             )
+        elif body.type == _CLEAR_TYPE and _room_runner_closed(request, conv):
+            # A native /clear is typed into the room's own runner, which takes no input now.
+            raise ZofNeutralError("/clear isn't available in a room.", code=ErrorCode.CONFLICT)
         elif body.type in _TURN_CONTINUING_EVENT_TYPES and _room_runner_closed(request, conv):
             # Its open turn was stopped when the first member joined; nothing may resume it.
-            raise ZofNeutralError(
-                "The room's agent stopped when other agents joined. Send a message in the room.",
-                code=ErrorCode.CONFLICT,
-            )
+            raise ZofNeutralError(ROOM_AGENT_STOPPED, code=ErrorCode.CONFLICT)
         if (
             (
                 body.type == _RETRY_SESSION_TYPE
