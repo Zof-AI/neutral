@@ -308,7 +308,7 @@ import {
   SlashCommandMenu,
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
-import { RoomTypingIndicator } from "@/components/RoomMembers";
+import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
 import { composerMentionTargets, roomTagsOf, useRoomMembers } from "@/lib/roomMembers";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
 import { FilePathAwareMessageResponse } from "@/components/blocks/ChatMarkdown";
@@ -5150,6 +5150,7 @@ function ComposerImpl(
           otherwise page background shows and the tray floats detached. */}
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
         <RoomTypingIndicator sessionId={conversationId} />
+        <RoomOverlapWarning sessionId={conversationId} text={fullText} />
         {/* Design tool requests still on their way to this session. */}
         <DesignOutboxStrip conversationId={conversationId} widthClassName="mx-3 w-auto" />
         {/* Queued messages — peeks above the workspace bar like the

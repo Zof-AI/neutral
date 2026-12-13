@@ -80,6 +80,8 @@ import {
   withUncommittedUserBubbles,
 } from "@/components/chat/chatBubbleParts";
 import { TranscriptPaletteCommands } from "@/components/chat/TranscriptPaletteCommands";
+import { AgentTurnHeader, SpeakerHeadersByRun } from "@/components/blocks/ReplySpeakerLogo";
+import { agentRunMarks, sessionTurnAgent, turnAgentResolver } from "@/components/chat/agentTurns";
 import { usePeerSessionMessageDisplay } from "@/lib/peerSessionMessagePreferences";
 import { SCROLL_RESTORE_BUDGET_MS } from "@/shell/useScrollRestore";
 
@@ -964,6 +966,23 @@ export function VirtualBubbleList({
     (s) => sendableQueuedHead(s.queuedMessages, conversationId) !== null,
   );
   const actionsPersist = sessionIdle && !followUpQueued;
+  const boundAgentName = useChatStore((s) => s.boundAgentName);
+  const sessionHarness = useChatStore((s) => s.sessionHarness);
+  const sessionModel = useChatStore((s) => s.sessionModelOverride ?? s.llmModel);
+  const agentRuns = useMemo(
+    () =>
+      agentRunMarks(
+        bubbles,
+        turnAgentResolver(
+          sessionTurnAgent({
+            agentName: boundAgentName,
+            harness: sessionHarness,
+            model: sessionModel,
+          }),
+        ),
+      ),
+    [bubbles, boundAgentName, sessionHarness, sessionModel],
+  );
   const restoringRef = useRef<string | null>(null);
   const latestSnapshotRef = useRef<{
     conversationId: string;
@@ -1588,20 +1607,23 @@ export function VirtualBubbleList({
     // Same wrapper and keyed rows as the virtualized list, so mounted rows keep
     // their DOM nodes and the reader's selection survives into native find.
     return (
-      <div className="flex w-full flex-col" style={{ rowGap: ROW_GAP_PX }}>
-        {bubbles.map((bubble, index) => (
-          <div key={rowKey(bubble)} className="relative">
-            <BubbleView
-              bubble={bubble}
-              isLastAssistant={index === lastAssistantIndex}
-              showsWorking={showsWorking && index === lastAssistantIndex}
-              actionsPersistent={
-                index === lastMessageIndex && bubble.kind === "assistant" && actionsPersist
-              }
-            />
-          </div>
-        ))}
-      </div>
+      <SpeakerHeadersByRun>
+        <div className="flex w-full flex-col" style={{ rowGap: ROW_GAP_PX }}>
+          {bubbles.map((bubble, index) => (
+            <div key={rowKey(bubble)} className="relative">
+              {agentRuns.has(index) && <AgentTurnHeader {...agentRuns.get(index)!} />}
+              <BubbleView
+                bubble={bubble}
+                isLastAssistant={index === lastAssistantIndex}
+                showsWorking={showsWorking && index === lastAssistantIndex}
+                actionsPersistent={
+                  index === lastMessageIndex && bubble.kind === "assistant" && actionsPersist
+                }
+              />
+            </div>
+          ))}
+        </div>
+      </SpeakerHeadersByRun>
     );
   }
 
@@ -1610,38 +1632,41 @@ export function VirtualBubbleList({
   const firstItem = virtualItems[0];
   const lastItem = virtualItems.at(-1);
   return (
-    <div
-      ref={wrapperRef}
-      className="flex w-full flex-col"
-      style={{
-        rowGap: ROW_GAP_PX,
-        paddingTop: firstItem ? firstItem.start - scrollMargin : 0,
-        paddingBottom: lastItem ? totalSize - (lastItem.end - scrollMargin) : totalSize,
-      }}
-    >
-      {virtualItems.map((item) => {
-        const bubble = bubbles[item.index];
-        if (!bubble) return null;
-        return (
-          <div
-            key={rowKey(bubble)}
-            data-index={item.index}
-            data-bubble-key={rowKey(bubble)}
-            ref={measureRow}
-            className="relative"
-          >
-            <BubbleView
-              bubble={bubble}
-              isLastAssistant={item.index === lastAssistantIndex}
-              showsWorking={showsWorking && item.index === lastAssistantIndex}
-              actionsPersistent={
-                item.index === lastMessageIndex && bubble.kind === "assistant" && actionsPersist
-              }
-            />
-          </div>
-        );
-      })}
-    </div>
+    <SpeakerHeadersByRun>
+      <div
+        ref={wrapperRef}
+        className="flex w-full flex-col"
+        style={{
+          rowGap: ROW_GAP_PX,
+          paddingTop: firstItem ? firstItem.start - scrollMargin : 0,
+          paddingBottom: lastItem ? totalSize - (lastItem.end - scrollMargin) : totalSize,
+        }}
+      >
+        {virtualItems.map((item) => {
+          const bubble = bubbles[item.index];
+          if (!bubble) return null;
+          return (
+            <div
+              key={rowKey(bubble)}
+              data-index={item.index}
+              data-bubble-key={rowKey(bubble)}
+              ref={measureRow}
+              className="relative"
+            >
+              {agentRuns.has(item.index) && <AgentTurnHeader {...agentRuns.get(item.index)!} />}
+              <BubbleView
+                bubble={bubble}
+                isLastAssistant={item.index === lastAssistantIndex}
+                showsWorking={showsWorking && item.index === lastAssistantIndex}
+                actionsPersistent={
+                  item.index === lastMessageIndex && bubble.kind === "assistant" && actionsPersist
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+    </SpeakerHeadersByRun>
   );
 }
 

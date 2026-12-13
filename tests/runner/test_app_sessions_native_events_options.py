@@ -4998,6 +4998,95 @@ async def test_session_compact_tool_waits_for_native_turn_and_cleans_up(
             assert any(event["type"] == "response.compaction.failed" for event in events)
 
 
+def _write_codex_state(bridge_dir: Path, session_id: str, *, active_turn_id: str | None) -> None:
+    codex_native_bridge.write_bridge_state(
+        bridge_dir,
+        codex_native_bridge.CodexNativeBridgeState(
+            session_id=session_id,
+            socket_path=str(bridge_dir / "app-server.sock"),
+            thread_id="thread-root",
+            codex_home=str(bridge_dir / "codex-home"),
+            active_turn_id=active_turn_id,
+        ),
+    )
+
+
+def _run_codex_hook(
+    monkeypatch: pytest.MonkeyPatch, bridge_dir: Path, *, thread: str, turn: str
+) -> None:
+    """Run Codex's evaluate hook for a Zof Neutral tool, which posts nothing to the server."""
+    import io
+    import sys
+
+    from zof_neutral.harnesses.codex_native import hook as codex_native_hook
+
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "mcp__zof-neutral__list_comments",
+        "session_id": thread,
+        "turn_id": turn,
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert codex_native_hook.main(["evaluate-policy", "--bridge-dir", str(bridge_dir)]) == 0
+
+
+@pytest.mark.asyncio
+async def test_codex_relay_call_names_the_root_turn_its_hooks_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A Codex relay call carries the root turn Codex's hooks wrote to the session's bridge dir."""
+    from tests._helpers.polling import poll_until_async
+    from zof_neutral.runner import app as runner_app
+
+    monkeypatch.setattr(codex_native_bridge, "_BRIDGE_ROOT", tmp_path / "codex-bridge")
+    monkeypatch.setattr(claude_native_bridge, "post_tools_changed", lambda *_a, **_k: None)
+    executors: list[Any] = []
+    start_relay = claude_native_bridge.start_tool_relay
+
+    def capture_relay(**kwargs: Any) -> Any:
+        executors.append(kwargs["tool_executor"])
+        return start_relay(**kwargs)
+
+    class TurnProbe:
+        """Stand in for the server call and report the turn the relay named."""
+
+        def __init__(self, *_args: Any, turn_id: str | None = None, **_kw: Any):
+            self.turn_id = turn_id
+
+        async def call_tool(self, *_args: Any) -> str:
+            return json.dumps({"turn_id": self.turn_id})
+
+    monkeypatch.setattr(claude_native_bridge, "start_tool_relay", capture_relay)
+    monkeypatch.setattr(runner_app, "ProxyMcpManager", TurnProbe)
+    monkeypatch.setattr(runner_app, "_launch_native_terminal", AsyncMock(return_value=True))
+    app, _ = await _build_app_for_spec(_harness_spec("codex-native"))
+    session_id = uuid.uuid4().hex
+
+    async with _runner_client(app) as client:
+        created = await client.post(
+            "/v1/sessions", json={"session_id": session_id, "agent_id": uuid.uuid4().hex}
+        )
+        assert created.status_code == 201, created.text
+        # A turn's setup starts the Codex relay on the session's own Codex bridge dir.
+        await client.post(
+            f"/v1/sessions/{session_id}/events",
+            json={"type": "message", "content": [{"type": "input_text", "text": "hi"}]},
+        )
+        await poll_until_async(lambda: bool(executors))
+        executor = executors[0]
+        bridge_dir = codex_native_bridge.bridge_dir_for_bridge_id(session_id)
+
+        assert await executor("list_comments", {}) == {"turn_id": None}
+        # A sub-agent's hook before the relay call records the root thread's turn.
+        _write_codex_state(bridge_dir, session_id, active_turn_id="turn-7")
+        _run_codex_hook(monkeypatch, bridge_dir, thread="thread-child", turn="turn-c1")
+        assert await executor("list_comments", {}) == {"turn_id": "turn-7"}
+        # With no root turn running the relay call names none.
+        _write_codex_state(bridge_dir, session_id, active_turn_id=None)
+        _run_codex_hook(monkeypatch, bridge_dir, thread="thread-root", turn="turn-8")
+        assert await executor("list_comments", {}) == {"turn_id": None}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("running_first", [True, False])
 async def test_terminal_typed_turn_after_stop_can_request_compaction(

@@ -6,14 +6,18 @@ import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
+  patchRoomSettings,
   removeRoomAgent,
   roomAgentSpeaker,
   roomMembersKey,
   roomMemberSummary,
   roomTypingText,
   useRoomMembers,
+  useRoomWork,
   type RoomAgent,
   type RoomAgentStatus,
 } from "@/lib/roomMembers";
@@ -218,6 +222,27 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
               Add agent
             </Button>
           ))}
+        {members.canManage && members.settings && (
+          <div className="mt-1 border-t border-border pt-1">
+            <label className={cn(ROW_CLASS, "cursor-pointer")}>
+              <span className="min-w-0 flex-1">
+                <span className="block">Share work through the remote</span>
+                <span className="block text-sm text-muted-foreground">
+                  Push each agent&apos;s work after every turn, new and unsaved files included, and
+                  warn early when it conflicts.
+                </span>
+              </span>
+              <Switch
+                aria-label="Share work through the remote"
+                checked={members.settings.push}
+                disabled={busy}
+                onCheckedChange={(push) =>
+                  void change(() => patchRoomSettings(sessionId, { push }))
+                }
+              />
+            </label>
+          </div>
+        )}
         {error && (
           <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
             {error}
@@ -283,6 +308,34 @@ export function RoomTypingIndicator({ sessionId }: { sessionId: string | null })
       className="mx-3 select-none px-1 pb-1 text-xs text-muted-foreground"
     >
       {text}
+    </div>
+  );
+}
+
+/**
+ * "Claude Code is already changing web/src/pay.ts." above the composer, when the draft
+ * tags an agent into a path another agent in the room is changing. It never blocks sending.
+ */
+export function RoomOverlapWarning({
+  sessionId,
+  text,
+}: {
+  sessionId: string | null;
+  text: string;
+}) {
+  const members = useRoomMembers(sessionId);
+  const agents = members?.agents ?? [];
+  const paths = useRoomWork(sessionId, agents.length > 1 && text.includes("@"));
+  const warning = agents.length > 1 ? overlapWarning(text, agents, paths) : null;
+  if (!warning) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="room-overlap"
+      className="mx-3 select-none px-1 pb-1 text-xs text-muted-foreground"
+    >
+      {warning}
     </div>
   );
 }

@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import create_test_session
+from tests.server.helpers import (
+    TEST_RUNNER_HEADERS,
+    create_test_session,
+    in_runner_turn,
+)
 from tests.server.integration.test_mcp_registry import app as app
 from tests.server.integration.test_mcp_registry import launch_registry as launch_registry
 from tests.server.routes.test_sessions_mcp_proxy_policy_retry import _FixedPolicyEngine
@@ -53,14 +57,16 @@ async def selected_session(client):
 
 
 async def rpc(client, session_id, method="tools/call", params=None, service="tracker"):
+    params = params if params is not None else {"name": "read_ticket", "arguments": {}}
     return await client.post(
         f"/v1/mcp/{service}",
-        headers={"X-Zof-Neutral-Session-Id": session_id},
+        headers={"X-Zof-Neutral-Session-Id": session_id, **TEST_RUNNER_HEADERS},
         json={
             "jsonrpc": "2.0",
             "id": 1,
             "method": method,
-            "params": params if params is not None else {"name": "read_ticket", "arguments": {}},
+            # The session's runner names its turn; each call here is its own turn.
+            "params": in_runner_turn(params) if method == "tools/call" else params,
         },
     )
 

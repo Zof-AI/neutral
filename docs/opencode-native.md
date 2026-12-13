@@ -72,6 +72,8 @@ prompt: |
   qualifies it as `<gateway-provider>/<endpoint>`. `zof-neutral opencode --model`
   and `zof-neutral setup` → OpenCode → "Set default model" (`opencode_model`) set the
   same value. `/model <id>` in the web composer switches the running session.
+- **Wire API:** a bound gateway whose `openai` family sets `wire_api: responses`
+  uses OpenCode's Responses API provider; otherwise Chat Completions.
 - **Instructions:** the agent's `prompt` / `instructions`, plus Zof Neutral's
   framework instructions, are written to the conversation's private `AGENTS.md`
   once per launch. The config's `instructions` key lists that file, but

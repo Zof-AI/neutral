@@ -63,7 +63,8 @@ Zof Neutral lets you:
   [Islo](https://islo.dev), [E2B](https://e2b.dev),
   [Gensee](https://gensee.ai),
   [CoreWeave](https://docs.coreweave.com/products/sandboxes),
-  [Kubernetes](https://kubernetes.io), [OpenShell](https://github.com/NVIDIA/OpenShell),
+  [Kubernetes](https://kubernetes.io), [Docker](#run-each-session-in-a-docker-sandbox),
+  [OpenShell](https://github.com/NVIDIA/OpenShell),
   [Boxlite](https://github.com/boxlite-ai/boxlite),
   [microsandbox](https://github.com/superradcompany/microsandbox), or
   [Databricks](https://www.databricks.com) sandboxes, launched from the
@@ -146,7 +147,7 @@ Zof's answers and checks use Zof's hosted service. It is not open to the public 
 
 With access, an operator sets these on the server:
 
-- **Zof answers:** the Zof service URL, token and tenant ID. The setting names are in [deploy/azure/README.md](deploy/azure/README.md). To show Zof in the agent picker, also set `ZOF_NEUTRAL_BUILTIN_AGENT_DIRS` to the full path of `deploy/azure/agents/zof`.
+- **Zof answers:** the Zof service URL, plus the Zof Control Plane URL and this server's instance credential. The setting names are in [deploy/azure/README.md](deploy/azure/README.md). To show Zof in the agent picker, also set `ZOF_NEUTRAL_BUILTIN_AGENT_DIRS` to the full path of `deploy/azure/agents/zof`.
 - **Personal Zof workspaces:** `ZOF_CONSOLE_ORIGIN`, and `ZOF_NEUTRAL_CREDENTIAL_CIPHER` set to `vault`, `kms` or `azure` to encrypt each sign-in.
 - **Commit checks:** `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN`, plus `ZOF_CONTROL_PLANE_URL` and `ZOF_CONTROL_PLANE_TOKEN`.
 
@@ -666,6 +667,26 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 > [!TIP]
 > On your own network you don't need a deploy. Open your machine's LAN
 > address on your phone (e.g. `http://192.168.x.x:6767`).
+
+### Run each session in a Docker sandbox
+
+If you self-host with Docker, the server can start every managed session in
+its own locked-down container on the same machine: non-root, read-only root
+filesystem, no capabilities, resource limits, an internal network whose only
+way out is a gateway that relays the server port (and, if you allow it,
+proxies public internet addresses only), and gVisor when it is installed. Build the host image, then start the stack with the
+overlay:
+
+```bash
+docker build -t zof-neutral-host:local --target host -f deploy/docker/Dockerfile .
+cd deploy/docker
+ZOF_NEUTRAL_DOCKER_HOST_IMAGE=zof-neutral-host:local \
+  docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
+```
+
+The overlay gives the server the Docker socket, which is root-equivalent on
+that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
+covers the risk, the network modes and every option.
 
 ## Collaborate with your team
 

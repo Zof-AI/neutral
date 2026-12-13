@@ -246,6 +246,9 @@ _CODEX_HOME_SYMLINK_DIRS = (
 _CODEX_MINIMAL_CONFIG_ENV = "HARNESS_CODEX_MINIMAL_CONFIG"
 _CODEX_PROVIDER_CONFIG_PREFIX = "model_providers."
 _BROKERED_CODEX_PROVIDER_NAME = "zof_neutral_brokered"
+# The env var a static provider key reaches Codex through (its ``env_key``).
+# Only the app-server process gets it; its tool shells exclude it.
+CODEX_PROVIDER_KEY_ENV = "ZOF_NEUTRAL_CODEX_PROVIDER_KEY"
 _GATEWAY_CODEX_PROVIDER_NAME = "zof_neutral_databricks"
 
 # Environment variables explicitly excluded from the codex subprocess even
@@ -1571,6 +1574,13 @@ def materialize_codex_provider_config(
                 **attribution_headers,
             }
 
+    if any(
+        isinstance(provider_config, Mapping)
+        and provider_config.get("env_key") == CODEX_PROVIDER_KEY_ENV
+        for provider_config in providers.values()
+    ):
+        _exclude_from_codex_shell_env(document, CODEX_PROVIDER_KEY_ENV)
+
     fd, tmp_name = tempfile.mkstemp(prefix="config.toml.", dir=str(codex_home))
     try:
         os.chmod(tmp_name, 0o600)
@@ -1582,6 +1592,53 @@ def materialize_codex_provider_config(
         with suppress(FileNotFoundError):
             os.unlink(tmp_name)
     return argv_overrides
+
+
+def _exclude_from_codex_shell_env(document: MutableMapping[str, Any], name: str) -> None:
+    """Keep env var *name* out of the commands Codex runs for the model.
+
+    Codex's default ``shell_environment_policy`` inherits its whole env into
+    tool shells, so a key handed to Codex by env would reach the agent. Adds
+    *name* to the user's own exclusions in whichever form they already use,
+    since Codex rejects ``filters`` mixed with the legacy ``exclude`` list.
+
+    :param document: The private ``config.toml`` document, edited in place.
+    :param name: Env var name, e.g. :data:`CODEX_PROVIDER_KEY_ENV`.
+    :raises ValueError: When the policy's shape is not one Codex accepts.
+    """
+    import tomlkit
+
+    policy = document.get("shell_environment_policy")
+    if policy is None:
+        policy = tomlkit.table()
+        document["shell_environment_policy"] = policy
+    if not isinstance(policy, MutableMapping):
+        raise ValueError("Codex shell_environment_policy config must be a TOML table")
+    filters = policy.get("filters")
+    if filters is not None:
+        if not isinstance(filters, MutableMapping):
+            raise ValueError("Codex shell_environment_policy.filters must be a TOML table")
+        # Codex merges filter patterns case-insensitively and rejects duplicates.
+        # Rebuilt rather than edited: tomlkit corrupts an inline table on delete.
+        rebuilt = (
+            tomlkit.inline_table()
+            if isinstance(filters, tomlkit.items.InlineTable)
+            else tomlkit.table()
+        )
+        for pattern, action in filters.items():
+            if str(pattern).lower() != name.lower():
+                rebuilt[pattern] = action
+        rebuilt[name] = "exclude"
+        policy["filters"] = rebuilt
+        return
+    exclude = policy.get("exclude")
+    if exclude is None:
+        policy["exclude"] = [name]
+        return
+    if not isinstance(exclude, list):
+        raise ValueError("Codex shell_environment_policy.exclude must be a list")
+    if name not in exclude:
+        exclude.append(name)
 
 
 # Bridge directory holding the ``subagent_router.json`` advertisement. Its
@@ -2500,7 +2557,8 @@ def _provider_codex_config_overrides(
     *,
     model: str | None,
     base_url: str,
-    auth_command: str,
+    auth_command: str | None = None,
+    env_key: str | None = None,
     wire_api: str,
 ) -> list[str]:
     """Return Codex config overrides routing through a generic provider.
@@ -2509,15 +2567,19 @@ def _provider_codex_config_overrides(
     points Codex at a ``configure harnesses`` provider (key / gateway / local
     serving the ``openai`` surface) by registering a ``zof_neutral_provider``
     ``model_provider`` with the provider's base URL, a bearer-token auth
-    command (``printf`` for a static key, or the provider's ``auth_command``),
-    and the provider's wire protocol — so a native Codex terminal routes
-    exactly like the in-process codex harness.
+    command (the provider's ``auth_command``) or an ``env_key`` naming the
+    env var that carries a static key, and the provider's wire protocol — so
+    a native Codex terminal routes exactly like the in-process codex harness.
 
     :param model: Model id to pin, e.g. ``"qwen/qwen3.7-plus"``. ``None``
         omits the ``model`` override (Codex keeps its own default model name
         while still routing through the provider).
     :param base_url: The provider's openai-family base URL, e.g.
         ``"https://openrouter.ai/api/v1"``.
+    :param auth_command: Shell command that prints a bearer token. Exclusive
+        with *env_key*.
+    :param env_key: Name of the env var holding a static key, e.g.
+        :data:`CODEX_PROVIDER_KEY_ENV`. The value never enters the config.
     :param wire_api: The provider's configured wire protocol —
         ``"responses"`` (OpenAI / LiteLLM) or ``"chat"`` (OpenRouter and
         most OSS-model gateways). codex >= 0.137 no longer accepts ``"chat"``
@@ -2527,8 +2589,19 @@ def _provider_codex_config_overrides(
         emitted. See the inline note for the OpenRouter caveat.
     :returns: Codex TOML-fragment override strings.
     """
+    if (auth_command is None) == (env_key is None):
+        raise ValueError("Pass exactly one of auth_command or env_key")
     provider_name = "zof_neutral_provider"
-    auth_command_json = json.dumps(auth_command)
+    if env_key is not None:
+        credential = f"env_key={json.dumps(env_key)},"
+    else:
+        credential = (
+            'auth={command="sh",'
+            f'args=["-c",{json.dumps(auth_command)}],'
+            f"timeout_ms={_GATEWAY_AUTH_TIMEOUT_MS},"
+            f"refresh_interval_ms={_GATEWAY_AUTH_REFRESH_MS}"
+            "},"
+        )
     # codex >= 0.137 removed the chat/completions wire from its config schema:
     # any provider block carrying wire_api="chat" makes codex hard-fail config
     # load ("wire_api = \"chat\" is no longer supported"), which broke OSS /
@@ -2547,11 +2620,7 @@ def _provider_codex_config_overrides(
         f"model_providers.{provider_name}="
         '{name="Zof Neutral Provider",'
         f"base_url={json.dumps(base_url)},"
-        'auth={command="sh",'
-        f'args=["-c",{auth_command_json}],'
-        f"timeout_ms={_GATEWAY_AUTH_TIMEOUT_MS},"
-        f"refresh_interval_ms={_GATEWAY_AUTH_REFRESH_MS}"
-        "},"
+        f"{credential}"
         f'wire_api="{effective_wire_api}"}}'
     )
     return overrides

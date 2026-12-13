@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import io
 import json
 import logging
 import shutil
@@ -1135,6 +1136,79 @@ async def test_relay_executor_routes_through_zof_neutral_in_zof_neutral_mode(
 
 
 @pytest.mark.asyncio
+async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Relay calls carry the hook-kept native turn; the runner's injection never moves it."""
+    import zof_neutral.harnesses.claude_native.bridge as _bridge_mod
+    from zof_neutral.harnesses.claude_native.hook import record_hook_payload
+    from zof_neutral.native.turn_identity import TURN_ID_PARAM, write_native_turn_id
+
+    turn_ids: list[object] = []
+
+    class _FakeApClient:
+        async def get(self, url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(
+                200, json={"labels": {}}, request=httpx.Request("GET", f"http://ap{url}")
+            )
+
+        async def post(self, url: str, *, json: dict[str, Any], **_kw: object) -> httpx.Response:
+            if json.get("method") == "tools/call":
+                turn_ids.append(json["params"].get(TURN_ID_PARAM))
+            return httpx.Response(
+                200,
+                json={"result": {"content": [{"type": "text", "text": "{}"}], "isError": False}},
+                request=httpx.Request("POST", f"http://ap{url}"),
+            )
+
+    executors: list[Any] = []
+    real_start = _bridge_mod.start_tool_relay
+
+    def _capturing_relay(**kwargs: Any) -> Any:
+        executors.append(kwargs["tool_executor"])
+        return real_start(**kwargs)
+
+    monkeypatch.setattr(_bridge_mod, "start_tool_relay", _capturing_relay)
+    session_id = f"conv_{uuid.uuid4().hex[:12]}"
+    bridge_dir = bridge_dir_for_bridge_id(session_id)
+    prepare_bridge_dir(session_id, workspace=tmp_path)
+    try:
+        app = create_runner_app(
+            resource_registry=_StubResourceRegistry(tmp_path),
+            server_client=_FakeApClient(),  # type: ignore[arg-type]  # duck-typed for test
+            process_manager=_FakeProcessManager(_ScriptedHarnessClient([])),
+        )
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://runner") as c:
+            launched = await c.post(
+                f"/v1/sessions/{session_id}/resources/terminals",
+                json={"terminal": "claude", "session_key": "main", "bridge_inject_dir": True},
+            )
+            assert launched.status_code == 200, launched.text
+            (executor,) = executors
+            await executor("list_comments", {})
+            write_native_turn_id(bridge_dir, "turn_native_1")
+            await executor("list_comments", {})
+            # Injecting a queued message completes a runner response, not the native turn.
+            injected = await c.post(
+                f"/v1/sessions/{session_id}/events",
+                json={"type": "message", "content": [{"type": "input_text", "text": "more"}]},
+            )
+            assert injected.status_code == 202, injected.text
+            await executor("list_comments", {})
+        for event in ("Stop", "UserPromptSubmit"):
+            record_hook_payload(
+                bridge_dir, {"hook_event_name": event}, env={}, diagnostics=io.StringIO()
+            )
+        await executor("list_comments", {})
+        assert turn_ids[:3] == [None, "turn_native_1", "turn_native_1"]
+        assert turn_ids[3] not in (None, "turn_native_1")
+    finally:
+        shutil.rmtree(bridge_dir, ignore_errors=True)
+
+
+@pytest.mark.asyncio
 async def test_terminal_launch_writes_session_id_into_tool_relay_json(
     relay_env: _RelayEnv,
 ) -> None:
@@ -1879,8 +1953,8 @@ async def test_ask_zof_cold_claude_native_relay_requires_a_causal_input_receipt(
     disabled = build_runner_session_init_payload(conv, server_version="test")
     with monkeypatch.context() as server:
         server.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-        server.setenv("ZOF_TENANT_ID", "sample-tenant")
-        server.setenv("ZOF_COPILOT_SERVICE_TOKEN", "test-value")
+        server.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+        server.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
         enabled = build_runner_session_init_payload(conv, server_version="test")
     envelope = disabled["session_init"]
     assert isinstance(envelope, dict) and not envelope.get("ask_zof_available")

@@ -106,6 +106,9 @@ type CardTileContent = {
   description?: React.ReactNode;
   /** A label for the tile's own action, such as "Try"; never a second control. */
   pill?: React.ReactNode;
+  /** A short status beside the pill, such as "Ready"; text only, never a control. */
+  badge?: React.ReactNode;
+  badgeTone?: "positive" | "neutral";
   /** Extra lines under the title, such as a status badge. */
   children?: React.ReactNode;
   className?: string;
@@ -119,19 +122,46 @@ type CardTileProps = CardTileContent &
     | { href?: undefined; onClick?: undefined; target?: never; rel?: never }
   );
 
-function CardTileBody({ icon, title, description, pill, children }: CardTileContent) {
+function CardTileBody({
+  icon,
+  title,
+  description,
+  pill,
+  badge,
+  badgeTone = "neutral",
+  children,
+}: CardTileContent) {
   return (
     <>
       <span className="mb-1.5 flex w-full items-center justify-between gap-3">
         <span className="flex size-[22px] shrink-0 items-center justify-center text-foreground [&_svg]:size-5">
           {icon}
         </span>
-        {pill && (
-          <span
-            data-slot="card-pill"
-            className="rounded-full border border-border px-3.5 py-1.5 text-sm leading-none font-medium text-foreground"
-          >
-            {pill}
+        {(badge || pill) && (
+          <span className="flex shrink-0 items-center gap-2">
+            {badge && (
+              <span
+                data-slot="card-badge"
+                data-tone={badgeTone}
+                // Tinted, not bg-muted: the tile itself turns bg-muted on hover.
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs leading-none font-medium whitespace-nowrap",
+                  badgeTone === "positive"
+                    ? "bg-success/12 text-success"
+                    : "bg-foreground/[0.07] text-muted-foreground",
+                )}
+              >
+                {badge}
+              </span>
+            )}
+            {pill && (
+              <span
+                data-slot="card-pill"
+                className="rounded-full border border-border px-3.5 py-1.5 text-sm leading-none font-medium text-foreground"
+              >
+                {pill}
+              </span>
+            )}
           </span>
         )}
       </span>

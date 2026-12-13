@@ -6,7 +6,7 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 dry=false
 case "$#:${1:-}" in 0:) ;; 1:--dry-run) dry=true ;; *) die "Usage: $0 [--dry-run]" ;; esac
 
-for key in AZ_SUBSCRIPTION_ID AZ_RESOURCE_GROUP AZ_LOCATION AZ_ACR_NAME AZ_CONTAINERAPPS_ENV AZ_APP_NAME AZ_KEYVAULT_NAME AZ_POSTGRES_SERVER AZ_IDENTITY_NAME AZ_ENV_STORAGE_NAME AZ_COPILOT_VNET_ID; do
+for key in AZ_SUBSCRIPTION_ID AZ_RESOURCE_GROUP AZ_LOCATION AZ_ACR_NAME AZ_CONTAINERAPPS_ENV AZ_APP_NAME AZ_KEYVAULT_NAME AZ_POSTGRES_SERVER AZ_IDENTITY_NAME AZ_ENV_STORAGE_NAME; do
     [[ -n "${!key:-}" ]] || die "Missing $key"
 done
 [[ $AZ_APP_NAME =~ ^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$ && $AZ_APP_NAME != *--* ]] || die "Invalid Container App name"
@@ -39,6 +39,15 @@ if [[ $cipher == azure ]]; then
     shopt -u nocasematch
     [[ ${AZ_GRANT_KEY_ID:-} =~ ^https://([a-z][a-z0-9-]{1,22}[a-z0-9])\.vault\.azure\.net/keys/[a-zA-Z0-9-]{1,127}$ && ${BASH_REMATCH[1]} != *--* ]] || die 'Set AZ_GRANT_KEY_ID to a versionless Azure Key Vault key URL'
 fi
+case ${ZOF_PILOT_COPILOT:-0} in 0 | 1) ;; *) die 'Set ZOF_PILOT_COPILOT to 1 to bind the Copilot secrets, or 0 to leave @Zof unconfigured' ;; esac
+# Container Apps on the Consumption plan accepts only these CPU and memory pairs.
+app_cpu=${AZ_APP_CPU:-0.5}
+app_memory=${AZ_APP_MEMORY:-1Gi}
+case "$app_cpu/$app_memory" in
+    0.25/0.5Gi | 0.5/1Gi | 0.75/1.5Gi | 1/2Gi | 1.25/2.5Gi | 1.5/3Gi | 1.75/3.5Gi | 2/4Gi | 2.5/5Gi | 3/6Gi | 3.5/7Gi | 4/8Gi) ;;
+    *) die 'Set AZ_APP_CPU and AZ_APP_MEMORY to a Consumption pair, such as 0.5 and 1Gi' ;;
+esac
+export AZ_APP_CPU=$app_cpu AZ_APP_MEMORY=$app_memory ZOF_PILOT_COPILOT=${ZOF_PILOT_COPILOT:-0}
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 sha=$(git -C "$root" rev-parse HEAD)
 tmp=$(mktemp -d)
@@ -61,11 +70,14 @@ lookup() {
     if [[ $dry == true ]]; then printf '%s\n' "$placeholder"; fi
 }
 group=(--resource-group "$AZ_RESOURCE_GROUP")
+acr_group=(--resource-group "${AZ_ACR_RESOURCE_GROUP:-$AZ_RESOURCE_GROUP}")
 env_args=("${group[@]}" --name "$AZ_CONTAINERAPPS_ENV")
 base="/subscriptions/$AZ_SUBSCRIPTION_ID/resourceGroups/$AZ_RESOURCE_GROUP/providers"
 env_id=$(lookup "$base/Microsoft.App/managedEnvironments/$AZ_CONTAINERAPPS_ENV" containerapp env show "${env_args[@]}" --query id)
-region=$(lookup "$AZ_LOCATION" containerapp env show "${env_args[@]}" --query location)
-subnet=$(lookup "$AZ_COPILOT_VNET_ID/subnets/pilot" containerapp env show "${env_args[@]}" --query properties.vnetConfiguration.infrastructureSubnetId)
+# Azure reports the display name (West US) where AZ_LOCATION holds the short name (westus).
+region_name() { printf '%s' "$1" | tr -d ' ' | tr '[:upper:]' '[:lower:]'; }
+display=$(printf '%s' "$AZ_LOCATION" | sed -E 's/^(east|west|north|south|central)(.)/\1 \2/' | tr '[:lower:]' '[:upper:]')
+region=$(lookup "$display" containerapp env show "${env_args[@]}" --query location)
 exposure=$(lookup public containerapp env show "${env_args[@]}" --query "((properties.vnetConfiguration.internal == \`true\` || properties.publicNetworkAccess == 'Disabled') && 'private') || 'public'")
 domain=$(lookup 'apps.example.invalid' containerapp env show "${env_args[@]}" --query properties.defaultDomain)
 identity=$(lookup "$base/Microsoft.ManagedIdentity/userAssignedIdentities/$AZ_IDENTITY_NAME" identity show "${group[@]}" --name "$AZ_IDENTITY_NAME" --query id)
@@ -77,7 +89,7 @@ if [[ $cipher == azure ]]; then
     [[ $grant_identity == "$expected" && $grant_identity != "$identity" && $grant_client_id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die 'Invalid grant managed identity metadata'
     shopt -u nocasematch
 fi
-registry=$(lookup 'registry.example.invalid' acr show "${group[@]}" --name "$AZ_ACR_NAME" --query loginServer)
+registry=$(lookup 'registry.example.invalid' acr show "${acr_group[@]}" --name "$AZ_ACR_NAME" --query loginServer)
 vault=$(lookup 'https://vault.example.invalid/' keyvault show "${group[@]}" --name "$AZ_KEYVAULT_NAME" --query properties.vaultUri)
 storage=$(lookup ReadWrite containerapp env storage show "${env_args[@]}" --storage-name "$AZ_ENV_STORAGE_NAME" --query properties.azureFile.accessMode)
 db_host=$(lookup 'postgres.example.invalid' postgres flexible-server show "${group[@]}" --name "$AZ_POSTGRES_SERVER" --query fullyQualifiedDomainName)
@@ -89,10 +101,7 @@ if [[ $owner == zof-neutral && -z $cipher ]]; then
     [[ $existing == 0 ]] || die 'This pilot already has workspace sign-in settings; supply its Console origin and cipher to retain them'
 fi
 [[ -n $env_id && -n $identity && -n $registry && $vault == https://* && -n $db_host && -n $domain ]] || die 'Incomplete Azure resource metadata'
-[[ $exposure == public && $region == "$AZ_LOCATION" && $storage == ReadWrite && $db_public == Disabled ]] || die 'Check public environment ingress, location, writable Azure Files mount and private PostgreSQL'
-shopt -s nocasematch
-[[ $subnet == "${AZ_COPILOT_VNET_ID%/}/subnets/"?* ]] || die 'Container Apps environment is outside the supplied Copilot VNet'
-shopt -u nocasematch
+[[ $exposure == public && $(region_name "$region") == "$(region_name "$AZ_LOCATION")" && $storage == ReadWrite && $db_public == Disabled ]] || die 'Check public environment ingress, location, writable Azure Files mount and private PostgreSQL'
 
 # Build only the committed tree. Untracked files, local credentials and ignored files stay off ACR.
 if [[ $dry == false ]]; then
@@ -102,10 +111,21 @@ if [[ $dry == false ]]; then
         agents/zof/config.yaml agents/claude-advisory/config.yaml; do
         [[ -s "$tmp/source/deploy/azure/$packaged" ]] || die "Missing from committed image source: deploy/azure/$packaged"
     done
+    [[ ! -e "$tmp/source/acr-task.yaml" ]] || die 'The committed tree already has acr-task.yaml'
+    # az acr build scans the Dockerfile first and cannot parse FROM --platform=$BUILDPLATFORM.
+    # A cmd step runs docker build on the agent without that scan.
+    cat > "$tmp/source/acr-task.yaml" <<'YAML'
+version: v1.1.0
+steps:
+  - cmd: docker build --platform linux/amd64 --target azure-pilot --build-arg ZOF_NEUTRAL_EXTRAS={{.Values.ZOF_NEUTRAL_EXTRAS}} --file deploy/docker/Dockerfile --tag $Registry/{{.Values.repo}}:{{.Values.tag}} .
+    env: ["DOCKER_BUILDKIT=1"]
+  - push: ["$Registry/{{.Values.repo}}:{{.Values.tag}}"]
+YAML
 fi
-digest=$(lookup "sha256:$(printf '%064d' 0)" acr build "${group[@]}" --registry "$AZ_ACR_NAME" --file "$tmp/source/deploy/docker/Dockerfile" \
-    --target azure-pilot --platform linux/amd64 --build-arg "ZOF_NEUTRAL_EXTRAS=$cipher" --image "$AZ_APP_NAME:$sha" --no-logs \
-    --query "(outputImages || properties.outputImages)[?repository=='$AZ_APP_NAME' && tag=='$sha'].digest | [0]" "$tmp/source")
+# A failed run exits non-zero. Its run record lists no output images, so read the pushed digest back.
+azure acr run "${acr_group[@]}" --registry "$AZ_ACR_NAME" --platform linux/amd64 --set "ZOF_NEUTRAL_EXTRAS=$cipher" \
+    --set "repo=$AZ_APP_NAME" --set "tag=$sha" --file acr-task.yaml --no-logs --output none "$tmp/source"
+digest=$(lookup "sha256:$(printf '%064d' 0)" acr repository show --name "$AZ_ACR_NAME" --image "$AZ_APP_NAME:$sha" --query digest)
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || die 'ACR build returned no matching image digest'
 image="$registry/$AZ_APP_NAME@$digest"
 
@@ -117,13 +137,15 @@ import sys
 environment, identity, registry, vault, domain, db_host, image, grant_identity, grant_client_id = sys.argv[1:]
 name = os.environ["AZ_APP_NAME"]
 secrets = {
-    "ZOF_COPILOT_URL": "zof-copilot-url",
-    "ZOF_COPILOT_SERVICE_TOKEN": "zof-copilot-service-token",
-    "ZOF_TENANT_ID": "zof-tenant-id",
     "DATABASE_URL": "database-url",
     "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD": "accounts-init-admin-password",
     "ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET": "accounts-cookie-secret",
 }
+# Without these the server starts and @Zof stays off. Copilot calls use workspace tokens the
+# Control Plane mints for this server's instance credential, so no Copilot secret is bound.
+if os.environ.get("ZOF_PILOT_COPILOT") == "1":
+    secrets.update(ZOF_COPILOT_URL="zof-copilot-url", ZOF_CONTROL_PLANE_URL="zof-control-plane-url",
+                   ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL="zof-control-plane-instance-credential")
 settings = {
     "ZOF_NEUTRAL_AUTH_ENABLED": "1", "ZOF_NEUTRAL_AUTH_PROVIDER": "accounts",
     "ZOF_NEUTRAL_ACCOUNTS_BASE_URL": f"https://{name}.{domain}", "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_USERNAME": "admin",
@@ -176,7 +198,7 @@ os.execvp("python", ["python", "/app/entrypoint.py"])
 probe = {"path": "/health", "port": 8000, "scheme": "HTTP"}
 container = {
     "name": name, "image": image, "command": ["python", "-c"], "args": [guard],
-    "resources": {"cpu": 1, "memory": "2Gi"},
+    "resources": {"cpu": float(os.environ["AZ_APP_CPU"]), "memory": os.environ["AZ_APP_MEMORY"]},
     "env": ([{"name": k, "secretRef": v} for k, v in secrets.items()]
             + [{"name": k, "value": v} for k, v in settings.items()]),
     "volumeMounts": mounts,

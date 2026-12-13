@@ -5636,6 +5636,35 @@ class RoomMembersChangedEvent(_SSEEventBase):
     conversation_id: str
 
 
+class RoomConflictPath(BaseModel):
+    """A file two agents changed in conflicting ways; ``lines`` is ``[start, end]`` if known."""
+
+    path: str
+    lines: list[int] | None = None
+
+
+class RoomConflictPair(BaseModel):
+    """Two agents in a room, by key, and the files where their work conflicts."""
+
+    a: str
+    b: str
+    paths: list[RoomConflictPath]
+
+
+class RoomConflictsEvent(_SSEEventBase):
+    """
+    The room's agents were checked for conflicts and the result changed.
+
+    :param type: Always ``"room.conflicts"``.
+    :param conversation_id: The room, e.g. ``"conv_abc123"``.
+    :param pairs: The conflicting agent pairs; empty when their work merges cleanly.
+    """
+
+    type: Literal["room.conflicts"]
+    conversation_id: str
+    pairs: list[RoomConflictPair]
+
+
 class ElicitationRequestParams(BaseModel):
     """
     Inner ``params`` block of a :class:`ElicitationRequestEvent`.
@@ -6362,6 +6391,7 @@ ServerStreamEvent = Annotated[
     | SessionPresenceEvent
     | RoomAgentStatusEvent
     | RoomMembersChangedEvent
+    | RoomConflictsEvent
     # ── Transient (SSE-only) — session resource lifecycle ─────
     | SessionResourceCreatedEvent
     | SessionResourceDeletedEvent

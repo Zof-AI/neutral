@@ -75,6 +75,7 @@ class RegistryMcpSelection:
         user_id: str | None,
     ) -> tuple[str, ...]:
         from zof_neutral.server.auth import RESERVED_USER_LOCAL
+        from zof_neutral.server.routes.connections_base import ConnectionError
         from zof_neutral.server.routes.session_mcp_servers import _require_registry_service
 
         unique = _unique_services(services)
@@ -86,7 +87,12 @@ class RegistryMcpSelection:
                 )
             _require_registry_service(request, service, user_id)
             registry = request.app.state.mcp_registry
-            if not registry.connected(registry.services[service], owner, request.app.state):
+            try:
+                # A connector can be disabled between the two lookups; refuse rather than crash.
+                entry = registry.service(service, owner)
+            except ConnectionError as exc:
+                raise ZofNeutralError(str(exc), code=ErrorCode.FORBIDDEN) from exc
+            if not registry.connected(entry, owner, request.app.state):
                 raise ZofNeutralError(
                     f"Connect your {service} account before selecting it",
                     code=ErrorCode.FORBIDDEN,

@@ -513,6 +513,12 @@ def main() -> None:
     non-zero — the orchestrator then restarts us.
     """
     try:
+        # Move the Control Plane bearers out of os.environ before anything can start a child
+        # process that would inherit them.
+        from zof_neutral.server import zof_instance_credential
+
+        zof_instance_credential.take_env_credentials()
+
         resolved_config = _resolve_config()
 
         # ── Migrations ───────────────────────────────────────────

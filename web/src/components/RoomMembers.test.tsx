@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import * as identity from "@/lib/identity";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent, initChatStore } from "@/store/chatStore";
-import { RoomMembersButton, RoomTypingIndicator } from "./RoomMembers";
+import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
 
 const ROOM = "conv_room";
 
@@ -152,6 +152,76 @@ describe("RoomMembersButton", () => {
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "This room already has Codex.",
     );
+  });
+});
+
+describe("sharing work through the remote", () => {
+  it("is shown only to the room's owner or managers", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(members));
+    renderButton();
+    const panel = await openPanel();
+    expect(within(panel).queryByRole("switch")).toBeNull();
+  });
+
+  it("turns sharing on, then reads the members again", async () => {
+    const managed = { ...members, settings: { push: false, base: null }, can_manage: true };
+    const fetch = vi
+      .spyOn(identity, "authenticatedFetch")
+      .mockImplementation(async (_path, init) =>
+        init?.method === "PATCH"
+          ? Response.json({ push: true, base: null })
+          : Response.json(managed),
+      );
+    renderButton();
+    const panel = await openPanel();
+    const toggle = within(panel).getByRole("switch", { name: "Share work through the remote" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(`/v1/sessions/${ROOM}/room-settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ push: true }),
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`),
+      ).toHaveLength(2),
+    );
+  });
+});
+
+describe("RoomOverlapWarning", () => {
+  function renderWarning(text: string, work: unknown) {
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+      String(path).endsWith("/agents/work") ? Response.json(work) : Response.json(members),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <RoomOverlapWarning sessionId={ROOM} text={text} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("warns before a tag sends an agent into another agent's file", async () => {
+    renderWarning("@Codex, fix web/src/pay.ts", {
+      paths: { "claude-code": ["web/src/pay.ts"] },
+      conflicts: null,
+    });
+    expect(await screen.findByTestId("room-overlap")).toHaveTextContent(
+      "Claude Code is already changing web/src/pay.ts.",
+    );
+  });
+
+  it("stays quiet when nothing overlaps", async () => {
+    const { container } = renderWarning("@Codex, fix api/x.py", {
+      paths: { "claude-code": ["web/src/pay.ts"] },
+      conflicts: null,
+    });
+    await waitFor(() => expect(identity.authenticatedFetch).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

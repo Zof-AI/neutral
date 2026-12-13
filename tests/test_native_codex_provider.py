@@ -10,7 +10,6 @@ parser; config + ambient are isolated so resolution is deterministic.
 
 from __future__ import annotations
 
-import shlex
 import sys
 import tomllib
 from pathlib import Path
@@ -24,7 +23,10 @@ from zof_neutral.harnesses.codex_native.app_server import (
     codex_session_meta_model_provider,
     resolve_native_codex_launch,
 )
-from zof_neutral.inner.codex_executor import _provider_codex_config_overrides
+from zof_neutral.inner.codex_executor import (
+    CODEX_PROVIDER_KEY_ENV,
+    _provider_codex_config_overrides,
+)
 from zof_neutral.spec.types import AgentSpec, ApiKeyAuth, ExecutorSpec, ProviderAuth
 
 
@@ -110,8 +112,9 @@ def test_native_codex_inline_api_key_routes_to_declared_endpoint(
     assert launch.profile is None
     assert not launch.login_required
     assert api_key not in launch.summary
-    assert provider["auth"]["command"] == "sh"
-    assert shlex.split(provider["auth"]["args"][-1]) == ["printf", "%s", api_key]
+    assert "auth" not in provider
+    assert provider["env_key"] == CODEX_PROVIDER_KEY_ENV
+    assert launch.env == {CODEX_PROVIDER_KEY_ENV: api_key}
 
 
 @pytest.mark.parametrize("fragment", [None, "wrong-key"])
@@ -136,7 +139,8 @@ def test_native_codex_resolved_api_key_preserves_literal_dollars(
 
     config = tomllib.loads("\n".join(launch.config_overrides))
     provider = config["model_providers"][config["model_provider"]]
-    assert shlex.split(provider["auth"]["args"][-1]) == ["printf", "%s", api_key]
+    assert provider["env_key"] == CODEX_PROVIDER_KEY_ENV
+    assert launch.env == {CODEX_PROVIDER_KEY_ENV: api_key}
     assert not launch.login_required
 
 
@@ -219,7 +223,8 @@ def test_resolve_native_codex_launch_key_default_routes_via_overrides(
     assert launch.model == "gpt-5.5"
     joined = "\n".join(launch.config_overrides)
     assert 'base_url="https://api.openai.com/v1"' in joined
-    assert "printf %s sk-oai-default" in joined
+    assert "sk-oai-default" not in joined
+    assert launch.env == {CODEX_PROVIDER_KEY_ENV: "sk-oai-default"}
 
 
 def test_resolve_native_codex_launch_openrouter_coerces_chat_wire(_isolated: Path) -> None:
@@ -358,7 +363,8 @@ def test_resolve_native_codex_launch_subscription_no_login_falls_through_to_key(
     assert launch.model == "gpt-5.5"
     joined = "\n".join(launch.config_overrides)
     assert 'base_url="https://api.openai.com/v1"' in joined
-    assert "printf %s sk-oai-real" in joined
+    assert "sk-oai-real" not in joined
+    assert launch.env == {CODEX_PROVIDER_KEY_ENV: "sk-oai-real"}
 
 
 def test_resolve_native_codex_launch_subscription_no_login_no_alternative_uses_login(
@@ -429,7 +435,8 @@ def test_resolve_native_codex_launch_ambient_key_routes(
     assert launch.profile is None
     joined = "\n".join(launch.config_overrides)
     assert 'base_url="https://api.openai.com/v1"' in joined
-    assert "printf %s sk-oai-ambient" in joined
+    assert "sk-oai-ambient" not in joined
+    assert launch.env == {CODEX_PROVIDER_KEY_ENV: "sk-oai-ambient"}
 
 
 def test_resolve_native_codex_launch_cli_config_default_pins_provider(
@@ -637,7 +644,8 @@ def test_spec_provider_auth_routes_when_machine_has_nothing(_isolated: Path) -> 
 
     joined = "\n".join(launch.config_overrides)
     assert 'base_url="https://spec.example.com/v1"' in joined
-    assert "printf %s sk-spec" in joined
+    assert "sk-spec" not in joined
+    assert launch.env == {CODEX_PROVIDER_KEY_ENV: "sk-spec"}
     assert launch.model == "spec-model"
     assert "Codex CLI login" not in launch.summary
 

@@ -37,6 +37,20 @@ describe("selectableSessionAgents", () => {
     expect(selectableSessionAgents(agents, new Set())).toEqual(selectableSessionAgents(agents));
   });
 
+  it("keeps the caller's own agents when a deployment restricts the built-ins", () => {
+    // The allowlist curates what the server ships; a person's own agents are theirs.
+    const agents = [
+      agent({ name: "my-reviewer", harness: "claude-sdk", mine: true }),
+      agent({ name: "claude-native-ui", harness: "claude-native" }),
+      agent({ name: "codex-native-ui", harness: "codex-native" }),
+      agent({ name: "zof", harness: "zof" }),
+      agent({ name: "uploaded-once", harness: "codex" }),
+    ];
+    expect(
+      selectableSessionAgents(agents, new Set(["zof", "codex-native-ui"])).map((a) => a.name),
+    ).toEqual(["zof", "codex-native-ui", "my-reviewer"]);
+  });
+
   it("drops the hidden agents every session-creation surface must exclude", () => {
     // Shared by the composer picker AND project settings — filter parity is
     // what stops a project from pinning a default the composer can't show.

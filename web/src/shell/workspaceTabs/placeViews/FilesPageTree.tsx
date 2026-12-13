@@ -94,6 +94,8 @@ export interface FilesPageTreeProps {
    * a ⌘-click (Ctrl-click off macOS) or a middle click, which want it in its own tab.
    */
   onFileSelect: (path: string, options?: { newTab: true }) => void;
+  /** Last in the header, such as the page's Pin button. */
+  headerTrailing?: React.ReactNode;
 }
 
 /** The globs a filter narrows the tree by: only while it has no name, which searches instead. */
@@ -188,6 +190,7 @@ export function FilesPageTree({
   showIgnored,
   onShowIgnoredChange,
   onFileSelect,
+  headerTrailing,
 }: FilesPageTreeProps) {
   const onShowHidden = () => onShowHiddenChange(true);
   const onShowIgnored = () => onShowIgnoredChange(true);
@@ -452,6 +455,7 @@ export function FilesPageTree({
         onFilter={() => (filterOpen ? filterInput.current?.focus() : openFilter())}
         folderActions={folderActions}
       />
+      {headerTrailing}
     </div>
   );
 

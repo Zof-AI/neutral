@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -12,9 +13,11 @@ from typing import Any
 import httpx
 import pytest
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.harnesses.opencode_native import app_server as appsrv
 from zof_neutral.harnesses.opencode_native.app_server import (
     OpenCodeCliNotFoundError,
+    OpenCodeEnvGuardError,
     OpenCodeNativeServer,
     OpenCodeVersionError,
     build_opencode_serve_args,
@@ -24,6 +27,11 @@ from zof_neutral.harnesses.opencode_native.app_server import (
     find_opencode_cli,
     opencode_terminal_env,
     parse_opencode_version,
+)
+from zof_neutral.harnesses.opencode_native.bridge import (
+    OPENCODE_ENV_GUARD_NONCE_ENV_VAR,
+    OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR,
+    env_guard_ready_path,
 )
 from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
 
@@ -141,7 +149,7 @@ def test_filtered_server_env_sets_xdg_and_password(
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret-key")
     monkeypatch.setenv("RANDOM_UNRELATED", "nope")
-    env = filtered_server_env(bridge_dir=tmp_path, auth_secret="pw")
+    env = filtered_server_env(bridge_dir=tmp_path, auth_secret="pw", env_guard=True)
     assert env["XDG_DATA_HOME"] == str(tmp_path / "xdg-data")
     assert env["XDG_CONFIG_HOME"] == str(tmp_path / "xdg-config")
     assert env["OPENCODE_PASSWORD"] == "pw"
@@ -287,6 +295,159 @@ def test_filtered_server_env_drops_inherited_opencode_state(
     assert env["OPENCODE_DB"] == str(tmp_path / "opencode.db")
     assert env["OPENCODE_PASSWORD"] == "pw"
     assert env["OPENCODE_SERVER_PASSWORD"] == "pw"
+
+
+def test_filtered_server_env_hands_the_shell_a_secret_denylist(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The serve env carries the provider key; tool shells are told to drop it and the rest."""
+    monkeypatch.setenv("ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH", "GH_TOKEN,HOST_MODEL_TOKEN")
+    monkeypatch.setenv("GH_TOKEN", "ghp_example")
+    monkeypatch.setenv("HOST_MODEL_TOKEN", "host-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "ambient-key")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={
+            "ZOF_NEUTRAL_OC_PROVIDER_KEY": "bound-key",
+            "ZOF_NEUTRAL_POLICY_HEADERS": "{}",
+        },
+        secret_env_names={"HOST_MODEL_TOKEN"},
+        env_guard=True,
+    )
+
+    assert env["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key"
+    denied = set(env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(","))
+    assert {
+        "ZOF_NEUTRAL_OC_PROVIDER_KEY",
+        "OPENCODE_PASSWORD",
+        "OPENCODE_SERVER_PASSWORD",
+        "ZOF_NEUTRAL_POLICY_HEADERS",
+        "ANTHROPIC_API_KEY",
+        "HOST_MODEL_TOKEN",
+    } <= denied
+    # Operator passthrough the shell is meant to use stays visible.
+    assert not {"GH_TOKEN", "HTTPS_PROXY", "PATH"} & denied
+
+
+def test_filtered_server_env_serves_provider_keys_from_env_and_keeps_shell_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keys reach the server env (not its DB); non-secret provider config stays in shells."""
+    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-key")
+    monkeypatch.delenv("GOOGLE_GENERATIVE_AI_API_KEY", raising=False)
+    monkeypatch.setenv("DATABRICKS_HOST", "https://ws")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "dbx-token")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        secret_env_names={"PATH", "HOME", "GW_TOKEN"},
+        env_guard=True,
+    )
+
+    assert env["GROQ_API_KEY"] == "groq-key"
+    assert env["GOOGLE_GENERATIVE_AI_API_KEY"] == "gemini-key"
+    denied = set(env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(","))
+    assert {
+        "GROQ_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "DATABRICKS_TOKEN",
+        "GW_TOKEN",
+    } <= denied
+    assert not {"DATABRICKS_HOST", "PATH", "HOME"} & denied
+
+
+_PROJECT_CONFIG_FLAGS = ("OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_CONFIG_PROJECT_DISABLE")
+
+
+def test_filtered_server_env_ignores_repo_config_when_it_holds_a_provider_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Repo plugins and formatters run beside the key, so a keyed serve skips project config."""
+    # A parent value must not re-enable it: OpenCode reads this name first.
+    monkeypatch.setenv("OPENCODE_CONFIG_PROJECT_DISABLE", "0")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": "bound-key"},
+        env_guard=True,
+    )
+
+    assert {name: env.get(name) for name in _PROJECT_CONFIG_FLAGS} == dict.fromkeys(
+        _PROJECT_CONFIG_FLAGS, "1"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "secret_env_names"),
+    [
+        ("GROQ_API_KEY", ()),
+        ("DATABRICKS_TOKEN", ()),
+        ("GW_TOKEN", ("GW_TOKEN",)),
+        # OpenCode's own Zen key, which arrives through the OPENCODE_ passthrough prefix.
+        ("OPENCODE_API_KEY", ()),
+    ],
+)
+def test_filtered_server_env_ignores_repo_config_for_any_provider_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, secret_env_names: tuple[str, ...]
+) -> None:
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+    monkeypatch.setenv(name, "a-provider-secret")
+    monkeypatch.setenv("ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH", name)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        secret_env_names=secret_env_names,
+        env_guard=True,
+    )
+
+    assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
+    assert name in env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(",")
+
+
+def test_filtered_server_env_keeps_repo_config_without_a_provider_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Without a key in the serve env, the repo's own OpenCode config still loads."""
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+    for name in list(os.environ):
+        if name.endswith(("_API_KEY", "_TOKEN")):
+            monkeypatch.delenv(name, raising=False)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": ""},
+        env_guard=True,
+    )
+
+    assert not set(_PROJECT_CONFIG_FLAGS) & set(env)
+
+
+def test_filtered_server_env_ignores_repo_config_beside_the_policy_bearer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The runner's own bearer is a credential too, so repo plugins must not load beside it."""
+    for flag in _PROJECT_CONFIG_FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_POLICY_HEADERS": '{"Authorization": "Bearer x"}'},
+        env_guard=True,
+    )
+
+    assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
 
 
 def test_filtered_server_env_extra_env_may_set_opencode_config(tmp_path: Path) -> None:
@@ -680,4 +841,134 @@ async def test_close_terminates_when_stdin_close_is_ignored(
     await server.close()
     assert process.stdin.closed is True
     assert process.terminated is True
+    assert server.process is None
+
+
+def test_filtered_server_env_without_env_guard_starts_without_secrets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """No proven guard means tool shells would inherit the serve env, so keys stay out of it."""
+    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    monkeypatch.setenv("DATABRICKS_HOST", "https://ws")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "dbx-token")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path,
+        auth_secret="pw",
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": "bound-key", "GW_TOKEN": "gw"},
+        secret_env_names={"GW_TOKEN"},
+    )
+
+    assert not {
+        "ZOF_NEUTRAL_OC_PROVIDER_KEY",
+        "GROQ_API_KEY",
+        "DATABRICKS_TOKEN",
+        "GW_TOKEN",
+    } & set(env)
+    assert env["DATABRICKS_HOST"] == "https://ws"
+    assert env["OPENCODE_PASSWORD"] == "pw"
+    assert OPENCODE_ENV_GUARD_NONCE_ENV_VAR not in env
+
+
+def _guarded_server(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, process: _FakeProc
+) -> tuple[OpenCodeNativeServer, dict[str, Any]]:
+    monkeypatch.setattr(appsrv.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(appsrv, "_ENV_GUARD_TIMEOUT_S", 0.3)
+    monkeypatch.setattr(appsrv, "_ENV_GUARD_POLL_S", 0.01)
+    started: dict[str, Any] = {}
+    _capture_popen(monkeypatch, process, started)
+
+    async def ready(self: OpenCodeNativeServer) -> None:
+        return None
+
+    monkeypatch.setattr(OpenCodeNativeServer, "_wait_until_ready", ready)
+    server = OpenCodeNativeServer(
+        bridge_dir=tmp_path,
+        workspace=tmp_path,
+        port=49231,
+        verify_version=False,
+        extra_env={"ZOF_NEUTRAL_OC_PROVIDER_KEY": "bound-key"},
+        env_guard=True,
+    )
+    return server, started
+
+
+async def test_start_with_env_guard_passes_when_the_plugin_reports_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    process = _FakeProc(exits_on_stdin_close=False)
+    server, started = _guarded_server(monkeypatch, tmp_path, process)
+    probes: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        # The instance-scoped request is what makes OpenCode load its plugins.
+        probes.append(request.url.path)
+        env = started["env"]
+        Path(env[OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR]).write_text(
+            env[OPENCODE_ENV_GUARD_NONCE_ENV_VAR], encoding="utf-8"
+        )
+        return httpx.Response(200, json=[])
+
+    _mock_http(monkeypatch, handler)
+    await server.start()
+
+    env = started["env"]
+    assert env["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key"
+    assert env[OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR] == str(env_guard_ready_path(tmp_path))
+    denied = set(env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(","))
+    assert {OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR, OPENCODE_ENV_GUARD_NONCE_ENV_VAR} <= denied
+    assert probes[0] == "/api/agent"
+    assert server.process is process
+
+
+async def test_start_with_env_guard_refuses_when_the_plugin_never_loads(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    process = _FakeProc(exits_on_stdin_close=False)
+    server, _started = _guarded_server(monkeypatch, tmp_path, process)
+    _mock_http(monkeypatch, lambda request: httpx.Response(200, json=[]))
+
+    with pytest.raises(OpenCodeEnvGuardError) as excinfo:
+        await server.start()
+
+    assert isinstance(excinfo.value, HarnessConfigurationError)
+    assert "env guard" in excinfo.value.client_message
+    assert process.terminated is True
+    assert server.process is None
+
+
+async def test_start_with_env_guard_ignores_a_stale_ready_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A marker from an earlier server (or written by a tool shell) is not proof for this one."""
+    process = _FakeProc(exits_on_stdin_close=False)
+    server, started = _guarded_server(monkeypatch, tmp_path, process)
+    env_guard_ready_path(tmp_path).write_text("old-nonce", encoding="utf-8")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        Path(started["env"][OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR]).write_text(
+            "forged", encoding="utf-8"
+        )
+        return httpx.Response(200, json=[])
+
+    _mock_http(monkeypatch, handler)
+    with pytest.raises(OpenCodeEnvGuardError):
+        await server.start()
+    assert process.terminated is True
+
+
+async def test_start_with_env_guard_refuses_when_the_server_exits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    process = _FakeProc(exits_on_stdin_close=False)
+    server, _started = _guarded_server(monkeypatch, tmp_path, process)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        process.returncode = 1
+        raise httpx.ConnectError("gone", request=request)
+
+    _mock_http(monkeypatch, handler)
+    with pytest.raises(OpenCodeEnvGuardError):
+        await server.start()
     assert server.process is None

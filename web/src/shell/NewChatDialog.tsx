@@ -188,6 +188,7 @@ import {
 // Re-exported for tests that import the readiness helpers from this module.
 export { harnessUnavailableReasonOnHost, harnessUnconfiguredOnHost, harnessWarningBadgeText };
 import {
+  customAgentsSettingsEnabled,
   isFeatureEnabled,
   pickerCuration,
   sandboxOptionLabel,
@@ -1384,8 +1385,9 @@ export function AgentHarnessPicker({
   blockedReasons?: ReadonlyMap<string, string>;
   /** Called with the ids of rows the menu is about to show. */
   onPrefetchEntries?: (agentIds: string[]) => void;
-  /** Set when the deployment curates New Chat: exactly these rows, in this
-   *  order, as one flat list. Other embedders leave it unset. */
+  /** Set when the deployment curates New Chat: these rows, in this order, as one
+   *  flat list, with the caller's own agents grouped after them. Other embedders
+   *  leave it unset. */
   curatedEntries?: AvailableAgent[];
   /** Whether the roster could not be loaded, so an empty curated list is a
    *  failed fetch rather than the deployment's doing. */
@@ -1678,10 +1680,19 @@ export function AgentHarnessPicker({
   // A curated list keeps the deployment's order but honours the same per-entry
   // hides and "hide unconfigured harnesses" preference as the grouped menu, with
   // the selected row always kept so the trigger's choice stays in the list.
+  const curatedServerEntries = useMemo(
+    () => curatedEntries?.filter((agent) => !agent.mine),
+    [curatedEntries],
+  );
+  // The allowlist curates the server's agents only; the caller's own stay offered.
+  const curatedOwnEntries = useMemo(
+    () => (curatedEntries ?? []).filter((agent) => agent.mine && !isHiddenEntry(agent)),
+    [curatedEntries, isHiddenEntry],
+  );
   const visibleCuratedEntries = useMemo(() => {
-    if (curatedEntries === undefined) return undefined;
+    if (curatedServerEntries === undefined) return undefined;
     const harnessIds = new Set(harnessEntries.map((agent) => agent.id));
-    return curatedEntries.filter((agent) => {
+    return curatedServerEntries.filter((agent) => {
       if (isHiddenEntry(agent)) return false;
       if (agent.id === effectiveAgentId || !hideUnconfigured || !harnessIds.has(agent.id)) {
         return true;
@@ -1689,12 +1700,19 @@ export function AgentHarnessPicker({
       const readiness = harnessReadinessOnHost(agent.harness, host);
       return readiness.selectable || !readiness.fallbackRelevant;
     });
-  }, [curatedEntries, harnessEntries, hideUnconfigured, isHiddenEntry, effectiveAgentId, host]);
+  }, [
+    curatedServerEntries,
+    harnessEntries,
+    hideUnconfigured,
+    isHiddenEntry,
+    effectiveAgentId,
+    host,
+  ]);
   // Why a curated list is empty, which is not always the deployment's doing:
   // a failed roster fetch and a harness this host lacks read differently.
   const curatedEmptyState = entriesFailed
     ? { title: "Agents could not be loaded.", detail: "Check your connection and try again." }
-    : curatedEntries?.some(isHiddenEntry)
+    : curatedServerEntries?.some(isHiddenEntry)
       ? {
           title: "Every entry is hidden.",
           detail: "Turn some back on in Settings, under Appearance.",
@@ -1702,7 +1720,7 @@ export function AgentHarnessPicker({
       : {
           title: "No agents are available here.",
           detail:
-            curatedEntries?.length === 0
+            curatedServerEntries?.length === 0
               ? "This deployment limits which agents New Chat offers."
               : "The offered harnesses are not set up on this host and are hidden by your settings.",
         };
@@ -1766,25 +1784,31 @@ export function AgentHarnessPicker({
     </DropdownMenuItem>
   ) : null;
   const hasCustomGroup = hasCustomAgents || canCreateAgent;
+  const pendingAgentItem = pendingAgent && (
+    <DropdownMenuItem
+      key={pendingAgentId}
+      data-testid="new-chat-landing-agent-pending"
+      data-active={effectiveAgentId === pendingAgentId ? "true" : undefined}
+      onSelect={onSelectPending}
+      className="mobile-touch-target items-start data-[active=true]:bg-muted data-[active=true]:text-foreground dark:data-[active=true]:bg-muted/50"
+    >
+      <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+        <span className="truncate">{pendingAgent.name}</span>
+        <span className="truncate text-sm text-muted-foreground/70">Custom</span>
+      </div>
+    </DropdownMenuItem>
+  );
+  // A curated menu offers creating only where the server installs custom agents.
+  const canCreateCuratedAgent = canCreateAgent && customAgentsSettingsEnabled(info);
+  const hasOwnCuratedRows = curatedOwnEntries.length > 0 || pendingAgent != null;
+  // With no built-in rows and no empty-state note above it, the divider would float at the top.
+  const curatedListEmpty = visibleCuratedEntries?.length === 0 && hasOwnCuratedRows;
   // Shared body for the custom-agents submenu (desktop flyout + mobile page):
   // the custom agents, the pending upload, and the create action.
   const customAgentsBody = (
     <>
       {customEntries.map(renderEntry)}
-      {pendingAgent && (
-        <DropdownMenuItem
-          key={pendingAgentId}
-          data-testid="new-chat-landing-agent-pending"
-          data-active={effectiveAgentId === pendingAgentId ? "true" : undefined}
-          onSelect={onSelectPending}
-          className="mobile-touch-target items-start data-[active=true]:bg-muted data-[active=true]:text-foreground dark:data-[active=true]:bg-muted/50"
-        >
-          <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
-            <span className="truncate">{pendingAgent.name}</span>
-            <span className="truncate text-sm text-muted-foreground/70">Custom</span>
-          </div>
-        </DropdownMenuItem>
-      )}
+      {pendingAgentItem}
       {canCreateAgent && (
         <>
           {hasCustomAgents && <DropdownMenuSeparator />}
@@ -1973,22 +1997,35 @@ export function AgentHarnessPicker({
           {customAgentsBody}
         </div>
       ) : curated ? (
-        // One flat list: the agents this deployment offers, in its order.
-        <div data-testid="new-chat-landing-curated">
-          {visibleCuratedEntries?.length === 0 ? (
-            <div
-              data-testid="new-chat-landing-no-agents"
-              role="status"
-              // The menu is whitespace-nowrap; this copy is a sentence and has to wrap.
-              className="px-2 py-3 text-ui whitespace-normal text-muted-foreground"
-            >
-              {curatedEmptyState.title}
-              <div className="text-xs leading-4">{curatedEmptyState.detail}</div>
-            </div>
-          ) : (
-            visibleCuratedEntries?.map(renderEntry)
+        <>
+          {/* One flat list: the agents this deployment offers, in its order. */}
+          <div data-testid="new-chat-landing-curated">
+            {visibleCuratedEntries?.length === 0 && !hasOwnCuratedRows ? (
+              <div
+                data-testid="new-chat-landing-no-agents"
+                role="status"
+                // The menu is whitespace-nowrap; this copy is a sentence and has to wrap.
+                className="px-2 py-3 text-ui whitespace-normal text-muted-foreground"
+              >
+                {curatedEmptyState.title}
+                <div className="text-xs leading-4">{curatedEmptyState.detail}</div>
+              </div>
+            ) : (
+              visibleCuratedEntries?.map(renderEntry)
+            )}
+          </div>
+          {(hasOwnCuratedRows || canCreateCuratedAgent) && (
+            <>
+              {!curatedListEmpty && <DropdownMenuSeparator />}
+              <PickerSectionHeader>Your agents</PickerSectionHeader>
+              <div data-testid="new-chat-landing-your-agents">
+                {curatedOwnEntries.map(renderEntry)}
+                {pendingAgentItem}
+                {canCreateCuratedAgent && createAgentItem}
+              </div>
+            </>
           )}
-        </div>
+        </>
       ) : allEntriesHidden ? (
         <>
           <div
@@ -7748,10 +7785,7 @@ function NewChatLandingContent({
                 }
               />
             ) : (
-              <BrandLogo
-                variant={heading ? "eyes" : "icon"}
-                className={cn("h-14 w-auto shrink-0", !heading && "opacity-40")}
-              />
+              <BrandLogo variant="eyes" className="h-14 w-auto shrink-0" />
             )}
             {siblingSourceId || selectedProject || heading ? (
               <h1 className="min-w-0 break-words text-center text-[28px] md:text-[2.15em] font-normal tracking-[-0.05em] text-foreground line-clamp-2 sm:text-left">
@@ -8838,6 +8872,7 @@ function NewChatLandingContent({
       <CreateAgentDialog
         open={createAgentOpen}
         onOpenChange={setCreateAgentOpen}
+        hostId={selectedHostId}
         onCreate={(input) => {
           setPendingAgent(input);
           handleSelectPending();

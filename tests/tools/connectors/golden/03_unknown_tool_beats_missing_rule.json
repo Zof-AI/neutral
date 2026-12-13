@@ -1,0 +1,19 @@
+{
+  "input": {
+    "connector_id": "c1",
+    "tool": "search",
+    "source": "template",
+    "known_tool": false,
+    "risk": "read",
+    "workspace_rule": null,
+    "user_rule": null,
+    "tools_refreshed_at": 1799999940,
+    "now": 1800000000,
+    "untrusted_in_turn": false,
+    "for_outside_agent": false
+  },
+  "expected": {
+    "rule": "block",
+    "reason": "Tool is not in the catalog; refresh tools"
+  }
+}

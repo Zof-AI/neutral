@@ -1,0 +1,35 @@
+# Server config for the Docker sandbox provider, mounted by
+# docker-compose.docker-sandbox.yaml. Every key under `docker:` is optional.
+sandbox:
+  provider: docker
+  # The URL sandboxes dial back to: the server's compose service name. The
+  # server joins each sandbox's network under this host name.
+  server_url: http://zof-neutral:8000
+  docker:
+    # none: the sandbox reaches only the server's port, nothing else.
+    # egress: also public internet addresses through a proxy that refuses
+    # private, link-local (cloud metadata) and loopback addresses. Agents
+    # that call a model provider directly need this.
+    network: none
+    # auto uses gVisor (runsc) when the daemon has it; runsc requires it;
+    # default always uses the daemon's default runtime.
+    runtime: auto
+    # Server env var NAMES whose values each sandbox receives, e.g. model keys.
+    # Each must be set on the server container (see the compose overlay).
+    # env: [ANTHROPIC_API_KEY, OPENAI_API_KEY, GIT_TOKEN]
+    # image: ghcr.io/zof-ai/zof-neutral-host:latest
+    # cpus: 2
+    # memory_mb: 4096
+    # pids_limit: 1024
+    # Label that ties sandboxes to this server. Default: a random id minted
+    # on first start and kept in the server data dir.
+    # instance: my-server
+    # The server's container; detected automatically inside Docker.
+    # server_container: zof-neutral-zof-neutral-1
+    # Engine API endpoint. tcp:// needs TLS (DOCKER_TLS_VERIFY/DOCKER_CERT_PATH)
+    # or allow_insecure_tcp: true for a socket proxy on a private network.
+    # docker_host: unix:///var/run/docker.sock
+    # allow_insecure_tcp: false
+    # Extra addresses or CIDRs the egress proxy refuses. Add the Docker host's
+    # public IP when it sits on the network card (bare metal, most VPSes).
+    # deny_addresses: [203.0.113.10]

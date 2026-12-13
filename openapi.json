@@ -77,6 +77,19 @@
               }
             ],
             "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           }
         },
         "required": [
@@ -8398,6 +8411,107 @@
         "title": "RoomAgentStatusEvent",
         "type": "object"
       },
+      "RoomConflictPair": {
+        "description": "Two agents in a room, by key, and the files where their work conflicts.",
+        "properties": {
+          "a": {
+            "title": "A",
+            "type": "string"
+          },
+          "b": {
+            "title": "B",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/RoomConflictPath"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "paths"
+        ],
+        "title": "RoomConflictPair",
+        "type": "object"
+      },
+      "RoomConflictPath": {
+        "description": "A file two agents changed in conflicting ways; `lines` is `[start, end]` if known.",
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lines"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "RoomConflictPath",
+        "type": "object"
+      },
+      "RoomConflictsEvent": {
+        "description": "The room's agents were checked for conflicts and the result changed.",
+        "properties": {
+          "conversation_id": {
+            "description": "The room, e.g. `\"conv_abc123\"`.",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "pairs": {
+            "description": "The conflicting agent pairs; empty when their work merges cleanly.",
+            "items": {
+              "$ref": "#/components/schemas/RoomConflictPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "sequence_number": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sequence Number"
+          },
+          "type": {
+            "const": "room.conflicts",
+            "description": "Always `\"room.conflicts\"`.",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "conversation_id",
+          "pairs"
+        ],
+        "title": "RoomConflictsEvent",
+        "type": "object"
+      },
       "RoomMembersChangedEvent": {
         "description": "An agent joined or left a shared room; clients read its members again.",
         "properties": {
@@ -8431,6 +8545,38 @@
           "conversation_id"
         ],
         "title": "RoomMembersChangedEvent",
+        "type": "object"
+      },
+      "RoomSettingsPatch": {
+        "additionalProperties": false,
+        "description": "A change to the room's settings; a field left out keeps its value.",
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "push": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Push"
+          }
+        },
+        "title": "RoomSettingsPatch",
         "type": "object"
       },
       "RoutingDecisionData": {
@@ -9570,6 +9716,7 @@
             "response.reasoning_text.delta": "#/components/schemas/ReasoningTextDeltaEvent",
             "response.retry": "#/components/schemas/RetryEvent",
             "room.agent_status": "#/components/schemas/RoomAgentStatusEvent",
+            "room.conflicts": "#/components/schemas/RoomConflictsEvent",
             "room.members_changed": "#/components/schemas/RoomMembersChangedEvent",
             "session.agent_changed": "#/components/schemas/SessionAgentChangedEvent",
             "session.background_tasks": "#/components/schemas/SessionBackgroundTasksEvent",
@@ -9676,6 +9823,9 @@
           },
           {
             "$ref": "#/components/schemas/RoomMembersChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RoomConflictsEvent"
           },
           {
             "$ref": "#/components/schemas/SessionResourceCreatedEvent"
@@ -16814,6 +16964,41 @@
         "title": "TerminalShellState",
         "type": "object"
       },
+      "TestKind": {
+        "enum": [
+          "website",
+          "mobile",
+          "desktop",
+          "security",
+          "agent",
+          "code"
+        ],
+        "type": "string"
+      },
+      "TestReason": {
+        "enum": [
+          "credits",
+          "cap",
+          "overdue",
+          "no_app",
+          "no_installer",
+          "no_target",
+          "no_repo",
+          "switch_off",
+          "staff_only"
+        ],
+        "type": "string"
+      },
+      "TestState": {
+        "enum": [
+          "ready",
+          "needs_setup",
+          "off",
+          "paused",
+          "coming_soon"
+        ],
+        "type": "string"
+      },
       "ToolOutputDeltaEvent": {
         "description": "Incremental output from an in-progress function call.",
         "properties": {
@@ -18839,6 +19024,17 @@
         "title": "WorkflowSummary",
         "type": "object"
       },
+      "ZofState": {
+        "enum": [
+          "not_configured",
+          "not_connected",
+          "connected",
+          "revoked",
+          "expired",
+          "couldnt_check"
+        ],
+        "type": "string"
+      },
       "ZofStatus": {
         "properties": {
           "company_name": {
@@ -18877,12 +19073,84 @@
               }
             ],
             "title": "Reason"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ZofState"
           }
         },
         "required": [
-          "connected"
+          "connected",
+          "state"
         ],
         "title": "ZofStatus",
+        "type": "object"
+      },
+      "ZofTestAvailability": {
+        "properties": {
+          "expires_in": {
+            "default": 0,
+            "format": "int64",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "tests": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ZofTestBadge"
+            },
+            "default": {},
+            "propertyNames": {
+              "$ref": "#/components/schemas/TestKind"
+            },
+            "title": "Tests",
+            "type": "object"
+          }
+        },
+        "title": "ZofTestAvailability",
+        "type": "object"
+      },
+      "ZofTestBadge": {
+        "properties": {
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestState"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ZofTestBadge",
         "type": "object"
       }
     },
@@ -25305,6 +25573,51 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/agents/work": {
+      "get": {
+        "description": "What each agent is changing, and the last conflicts found between them.",
+        "operationId": "room_agents_work_v1_sessions__session_id__agents_work_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Room Agents Work V1 Sessions  Session Id  Agents Work Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Agents Work",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/agents/{key}": {
       "delete": {
         "operationId": "remove_room_agent_v1_sessions__session_id__agents__key__delete",
@@ -30591,6 +30904,102 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/room-settings": {
+      "get": {
+        "operationId": "get_room_settings_v1_sessions__session_id__room_settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Room Settings V1 Sessions  Session Id  Room Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Room Settings",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_room_settings_v1_sessions__session_id__room_settings_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Patch Room Settings V1 Sessions  Session Id  Room Settings Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Room Settings",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/side_chats": {
       "get": {
         "description": "List the side chats available in a session's Workspace rail.\n\nOnly the owner of the session's root starts side chats there, so only\nthat owner gets any, in id order; anyone else, admins included, gets an\nempty page. Opening and closing tabs is local to each device.\n\n**Returns:** A `PaginatedList` of `SideChatSummary`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 403 if the caller lacks READ on `session_id`; 404 if no session exists there.",
@@ -33832,6 +34241,27 @@
           }
         },
         "summary": "Zof Status",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/test-availability": {
+      "get": {
+        "operationId": "zof_test_availability_v1_zof_test_availability_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZofTestAvailability"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Zof Test Availability",
         "tags": [
           "integrations"
         ]

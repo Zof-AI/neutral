@@ -266,7 +266,10 @@ from zof_neutral.runtime.websocket_metrics import (
     websocket_close_reason,
 )
 from zof_neutral.scheduled_context import current_scheduled_run, scheduled_run_scope
-from zof_neutral.util.env_credentials import env_names_with_zof_neutral_prefix
+from zof_neutral.util.env_credentials import (
+    env_names_with_zof_neutral_prefix,
+    is_server_only_credential,
+)
 from zof_neutral.util.suspend_watch import watch_for_resume
 from zof_neutral.util.tls import client_ssl_context
 from zof_neutral.util.tunnel_limits import (
@@ -1149,7 +1152,10 @@ def _build_runner_env(
         )
     if session_env:
         env.update(session_env)
-        env[RUNNER_SESSION_ENV_NAMES_ENV_VAR] = ",".join(sorted(session_env))
+    # The Control Plane bearers stay in the server, even when a passthrough list names them.
+    env = {key: value for key, value in env.items() if not is_server_only_credential(key, value)}
+    if session_env and (forwarded_session := sorted(set(session_env) & env.keys())):
+        env[RUNNER_SESSION_ENV_NAMES_ENV_VAR] = ",".join(forwarded_session)
     env["RUNNER_SERVER_URL"] = server_url
     env[RUNNER_ID_ENV_VAR] = runner_id
     env[RUNNER_TUNNEL_BINDING_TOKEN_ENV_VAR] = binding_token

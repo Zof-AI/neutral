@@ -8689,7 +8689,7 @@ describe("NewChatLandingScreen", () => {
   });
 
   it.each(["wide", "narrow"])(
-    "shows only the muted Zof logo above the composer on a %s screen",
+    "shows only the full-opacity Zof mascot above the composer on a %s screen",
     async (width) => {
       const restore = width === "narrow" ? forceMobileViewport() : undefined;
       try {
@@ -8708,8 +8708,9 @@ describe("NewChatLandingScreen", () => {
         await screen.findByTestId("new-chat-landing-input");
         expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
         const mark = screen.getByRole("img", { name: "Zof" });
-        expect(mark).toHaveAttribute("src", "/v1/branding/logo/loading");
-        expect(mark).toHaveClass("opacity-40");
+        expect(mark).toHaveAttribute("src", "/v1/branding/logo/main");
+        expect(mark).toHaveAttribute("data-zof-logo", "eyes");
+        expect(mark).not.toHaveClass("opacity-40");
         // The upstream credit lives in the repo (README, NOTICE), not the interface.
         expect(screen.queryByText(/Powered by/)).not.toBeInTheDocument();
       } finally {

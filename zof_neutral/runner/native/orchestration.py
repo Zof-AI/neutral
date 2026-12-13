@@ -1935,6 +1935,45 @@ def _sanitize_opencode_tui_args(args: Sequence[str]) -> list[str]:
     return kept
 
 
+def _sync_opencode_repo_text_config(
+    *,
+    skips_repo_config: bool,
+    workspace: Path,
+    config: Mapping[str, object],
+    xdg_config_home: Path,
+    client_surface: str | None,
+) -> None:
+    """
+    Load the repo's text-only OpenCode config when the server skips the repo's own.
+
+    A server holding a provider key ignores repo config so repo plugins, formatters and
+    MCP servers never run beside it; instructions, skills, agents and commands are text.
+    """
+    from zof_neutral.harnesses.opencode_native.provider import write_opencode_provider_config
+    from zof_neutral.harnesses.opencode_native.repo_config import (
+        check_repo_instruction_links,
+        merge_repo_text_config,
+        mirror_repo_text_config,
+    )
+
+    if not skips_repo_config:
+        return
+    # Raises to refuse the session: no repo text is worth the key reaching the model.
+    check_repo_instruction_links(Path(workspace), home=Path(os.path.expanduser("~")))
+    try:
+        fragment = mirror_repo_text_config(Path(workspace), home=Path(os.path.expanduser("~")))
+    except (OSError, ValueError, NotImplementedError):
+        # Only text is lost; the session still starts without the repo's code.
+        _logger.warning("opencode: could not load the repo's text config", exc_info=True)
+        return
+    if fragment:
+        write_opencode_provider_config(
+            xdg_config_home,
+            merge_repo_text_config(config, fragment),
+            client_surface=client_surface,
+        )
+
+
 async def _auto_create_opencode_terminal(
     session_id: str,
     resource_registry: SessionResourceRegistry,
@@ -1972,11 +2011,11 @@ async def _auto_create_opencode_terminal(
     from zof_neutral.harnesses.opencode_native.bridge import (
         OpenCodeNativeBridgeState,
         clear_bridge_state,
-        connect_env_provider_keys,
         prepare_bridge_dir,
+        purge_handoff_provider_keys,
         seed_opencode_auth,
-        seeded_provider_ids,
         write_bridge_state,
+        write_opencode_env_guard_plugin,
         write_opencode_policy_plugin,
         write_relay_bridge_config,
     )
@@ -2005,6 +2044,12 @@ async def _auto_create_opencode_terminal(
     clear_bridge_state(bridge_dir)
 
     model_override = launch_config.model_override or _opencode_native_model_from_spec(agent_spec)
+    if model_override is None:
+        from zof_neutral.harnesses.opencode_native.provider import opencode_unbound_fallback_model
+
+        model_override = await asyncio.to_thread(
+            opencode_unbound_fallback_model, _opencode_native_fallback_model_from_spec(agent_spec)
+        )
     # opencode reads providers, MCP, plugins and permissions only from its config
     # file, so always write the per-session opencode.json before the server boots.
     from zof_neutral.harnesses.opencode_native.bridge import xdg_config_home_for_bridge_dir
@@ -2014,6 +2059,8 @@ async def _auto_create_opencode_terminal(
         build_opencode_zof_neutral_mcp_server,
         managed_connect_opencode_config,
         maybe_merge_user_provider_config,
+        opencode_config_env_references,
+        opencode_provider_key_env,
         resolve_bound_opencode_gateway,
         resolve_databricks_gateway,
         write_opencode_instructions,
@@ -2091,7 +2138,11 @@ async def _auto_create_opencode_terminal(
 
     # The policy plugin gates REQUEST (TUI-typed prompts) and TOOL_RESULT phases the
     # permission.asked path cannot reach; coordinates come from the ZOF_NEUTRAL_* env.
+    # Tool shells inherit the server env; this plugin strips the key and other secrets.
+    plugin_paths.append(str(write_opencode_env_guard_plugin(bridge_dir)))
     policy_env: dict[str, str] = {}
+    if gateway is not None:
+        policy_env.update(opencode_provider_key_env(gateway))
     if managed_opencode_broker_cmd:
         # The ucode auth plugin runs ``ucode auth-token``, which mints from this command.
         policy_env["DATABRICKS_BEARER_COMMAND"] = managed_opencode_broker_cmd
@@ -2104,7 +2155,9 @@ async def _auto_create_opencode_terminal(
         from zof_neutral.harnesses.claude_native.bridge import _TOOL_RELAY_FILE
 
         policy_env["ZOF_NEUTRAL_RELAY_FILE"] = str(bridge_dir / _TOOL_RELAY_FILE)
-        # Fallback routing headers for calls made before the relay starts.
+    if server_client is not None and runner_server_url and ensure_comment_relay is None:
+        # Without a relay the plugin needs the runner's own bearer, which every plugin in
+        # the serve process (a repo's included) could read; with one, it never gets it.
         from zof_neutral.runner._entry import _make_auth_token_factory
 
         _policy_factory = await asyncio.to_thread(_make_auth_token_factory)
@@ -2170,11 +2223,24 @@ async def _auto_create_opencode_terminal(
             workspace=workspace,
         )
     )
+    # Keys an older runner posted into this session's agent-readable credential store.
+    await asyncio.to_thread(purge_handoff_provider_keys, bridge_dir)
     server = OpenCodeNativeServer(
         bridge_dir=bridge_dir,
         workspace=launch_config.workspace,
         extra_env=policy_env or None,
         session_id=session_id,
+        secret_env_names=opencode_config_env_references(config),
+        # start() refuses the session unless the guard plugin proves it loaded.
+        env_guard=True,
+    )
+    await asyncio.to_thread(
+        _sync_opencode_repo_text_config,
+        skips_repo_config=server.skips_repo_config,
+        workspace=launch_config.workspace,
+        config=config,
+        xdg_config_home=xdg_config_home,
+        client_surface=resource_registry.client_surface(session_id),
     )
     await server.start()
     _AUTO_OPENCODE_SERVERS[session_id] = server
@@ -2182,17 +2248,6 @@ async def _auto_create_opencode_terminal(
     try:
         client = server.client()
         try:
-            # Keys that live only in the runner's environment reach the
-            # per-session server through its integration API (best effort).
-            try:
-                await connect_env_provider_keys(client, stored=seeded_provider_ids(bridge_dir))
-            except Exception:
-                _logger.warning(
-                    "opencode launch: env provider key hand-off failed for %s",
-                    session_id,
-                    exc_info=True,
-                    extra={"session_id": session_id},
-                )
             opencode_session_id = await _resolve_opencode_session(
                 client=client,
                 launch_config=launch_config,
@@ -2482,6 +2537,22 @@ def _opencode_native_model_from_spec(
         return _resolve_spec_model(spec)
     except Exception:  # noqa: BLE001 - model resolution is best effort.
         return None
+
+
+def _opencode_native_fallback_model_from_spec(
+    agent_spec: AgentSpec | ResolvedSpec | None,
+) -> str | None:
+    """
+    Return the CLI's configured OpenCode default carried on the wrapper spec.
+
+    :param agent_spec: Optional resolved agent spec.
+    :returns: ``executor.config["fallback_model"]``, or ``None``.
+    """
+    if agent_spec is None:
+        return None
+    spec = agent_spec.spec if isinstance(agent_spec, ResolvedSpec) else agent_spec
+    value = spec.executor.config.get("fallback_model")
+    return value if isinstance(value, str) and value else None
 
 
 def _opencode_model_ref(model: str | None) -> dict[str, str] | None:
@@ -6162,6 +6233,7 @@ async def _auto_create_codex_terminal(
             *mcp_overrides,
             *_codex_memory_overrides,
         ],
+        launch_env=_codex_launch.env,
         bridge_dir=bridge_dir,
         ap_server_url=launch_config.policy_server_url,
         ap_auth_headers=policy_headers,

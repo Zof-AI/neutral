@@ -184,3 +184,46 @@ it("shows and changes the given session, not the active conversation", async () 
   fireEvent.click(screen.getByTestId("composer-agent-effort-high"));
   await waitFor(() => expect(setEffort).toHaveBeenCalledWith("high", "cell"));
 });
+
+it("marks models served by the harness vendor's own hosted provider", () => {
+  useChatStore.setState({ conversationId: "active", sessionHarness: "opencode-native" });
+  const options = [
+    { id: "opencode/free-model", displayName: "opencode/free-model", providerID: "opencode" },
+    {
+      id: "zof-neutral/team-model",
+      displayName: "zof-neutral/team-model",
+      providerID: "zof-neutral",
+    },
+  ];
+  render(
+    <TooltipProvider>
+      <SessionHarnessPicker
+        busy={false}
+        busyRef={{ current: false }}
+        setBusy={() => {}}
+        agentName={null}
+        harnessLabel="OpenCode"
+        showModels
+        showEffort={false}
+        effortLevels={[]}
+        modelPickerKind="opencode"
+        supportsModelReset
+        codexModelOptions={options}
+        modelLabelOptions={options}
+        modelLabelHostId={null}
+        costRoutingEligible={false}
+        modelPickWakesSession={false}
+        disabled={false}
+      />
+    </TooltipProvider>,
+  );
+  fireEvent.keyDown(screen.getByTestId("composer-config-gear"), { key: "ArrowDown" });
+  fireEvent.click(screen.getByTestId("composer-agent-edit"));
+
+  expect(screen.getByTestId("composer-agent-model-opencode/free-model")).toHaveTextContent(
+    "Hosted by OpenCode",
+  );
+  expect(screen.getByTestId("composer-agent-model-zof-neutral/team-model")).not.toHaveTextContent(
+    "Hosted by",
+  );
+});

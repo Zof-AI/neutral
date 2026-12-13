@@ -2914,10 +2914,22 @@ def create_app(
         if stuck_tool_calls is not None and conversation_store is not None:
             conversation_store.stuck_tool_call_cleanup_enabled = factory_background_open
             stuck_tool_calls.start()
+        connector_refresh = None
+        if mcp_registry is not None and mcp_registry.catalog.store is not None:
+            from zof_neutral.tools.connectors.refresh import RefreshLoop, RegistryRefreshBackend
+
+            # Workspaces come from connector rows, so a new one is picked up on the next tick.
+            connector_refresh = RefreshLoop(
+                mcp_registry.catalog.store, RegistryRefreshBackend(mcp_registry, app_inst.state)
+            )
+            app_inst.state.connector_refresh = connector_refresh
+            connector_refresh.start()
         try:
             with monitor_event_loop():
                 yield
         finally:
+            if connector_refresh is not None:
+                await connector_refresh.stop()
             if stuck_tool_calls is not None:
                 if conversation_store is not None:
                     conversation_store.stuck_tool_call_cleanup_enabled = None
@@ -3095,6 +3107,10 @@ def create_app(
     app.state.mcp_gateway_backend = mcp_gateway_backend
     app.state.mcp_registry = mcp_registry
     app.state.mcp_registry_auth = auth_provider
+    from zof_neutral.tools.connectors.templates import load_templates
+
+    # An invalid packaged entry file fails startup instead of shipping a broken catalog.
+    app.state.connector_templates = load_templates()
     app.state.runner_tunnel_tokens = runner_tunnel_tokens
 
     def _admit_host_launch(
@@ -3939,7 +3955,10 @@ def create_app(
             if isinstance(exc, WrongReplicaError)
             else {"code": exc.code, "message": exc.message}
         )
-        return JSONResponse(status_code=exc.http_status, content={"error": error})
+        # An error that knows when a retry can help, e.g. a room whose computer is waking.
+        retry_after = getattr(exc, "retry_after", None)
+        headers = {"Retry-After": str(retry_after)} if isinstance(retry_after, int) else None
+        return JSONResponse(status_code=exc.http_status, content={"error": error}, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(
@@ -4946,6 +4965,7 @@ def create_app(
         create_sessions_router(
             conversation_store,
             agent_store,
+            feature_flags=resolved_feature_flags,
             read_only_code_hosts=read_only_hosts,
             file_store=file_store,
             artifact_store=artifact_store,
@@ -6544,6 +6564,14 @@ def create_app(
             prefix="/v1",
             tags=["mcp_registry"],
         )
+        if mcp_registry.catalog.has_store and mcp_registry.store is not None:
+            from zof_neutral.server.routes.connectors import create_connectors_router
+
+            app.include_router(
+                create_connectors_router(mcp_registry, auth_provider, permission_store),
+                prefix="/v1",
+                tags=["connectors"],
+            )
 
     # Per-user connection routes (/v1/connections/{provider}/*): connect /
     # callback / status / disconnect. One registry entry per provider; each is

@@ -57,6 +57,24 @@ describe("CardTile", () => {
     expect(button.querySelectorAll("a, button")).toHaveLength(0);
   });
 
+  it("shows a badge beside the pill, inside the one link", () => {
+    render(
+      <CardTile
+        icon={icon}
+        title="Website"
+        badge="Ready"
+        pill="Open ↗"
+        href="https://console.example.test/routines/new"
+      />,
+    );
+    const link = screen.getByRole("link", { name: /Website/ });
+    const badge = screen.getByText("Ready");
+    expect(badge.getAttribute("data-slot")).toBe("card-badge");
+    expect(badge.nextElementSibling?.textContent).toBe("Open ↗");
+    expect(link.contains(badge)).toBe(true);
+    expect(link.querySelectorAll("a, button, [tabindex]")).toHaveLength(0);
+  });
+
   it("is static and unfocusable with no action", () => {
     render(<CardTile icon={icon} title="Code checks" data-testid="tile" />);
     expect(screen.queryByRole("button")).toBeNull();

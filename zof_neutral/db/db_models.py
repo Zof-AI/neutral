@@ -2867,3 +2867,99 @@ class SqlScheduledTaskShare(ZofNeutralBase):
             "scheduled_task_id",
         ),
     )
+
+
+class SqlConnector(ZofNeutralBase):
+    """A workspace's external tool server or database. Credentials stay in ``connections``."""
+
+    __tablename__ = "connectors"
+
+    workspace_id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, nullable=False, default=current_workspace_id
+    )
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    # CONNECTOR_KIND, CONNECTOR_SIGN_IN and CONNECTOR_SOURCE codes.
+    kind: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    title: Mapped[str] = mapped_column(String(256), nullable=False)
+    url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    sign_in: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    source: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    template_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    template_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    shared_account: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    egress_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    tools_refreshed_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    last_ok_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    last_error_kind: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    disabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class SqlConnectorTool(ZofNeutralBase):
+    """One tool a connector lists. Rows are kept after a tool disappears (``removed``)."""
+
+    __tablename__ = "connector_tools"
+
+    workspace_id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, nullable=False, default=current_workspace_id
+    )
+    connector_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), primary_key=True)
+    # CONNECTOR_TOOL_RISK code, or NULL while unclassified.
+    risk: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    schema_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    first_seen_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    needs_review: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    removed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class SqlConnectorRule(ZofNeutralBase):
+    """Append-only allow/ask/block rows; the newest per tool, scope and user wins.
+
+    ``rule`` has no CHECK so an unreadable value can be stored and still fail closed.
+    """
+
+    __tablename__ = "connector_rules"
+
+    workspace_id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, nullable=False, default=current_workspace_id
+    )
+    # Increases per workspace, so ties on ``set_at`` still order.
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    connector_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    tool: Mapped[str] = mapped_column(String(256), nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    user_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    rule: Mapped[str] = mapped_column(String(64), nullable=False)
+    set_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    set_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(scope = 'workspace' AND user_id IS NULL) "
+            "OR (scope = 'user' AND user_id IS NOT NULL)",
+            name="ck_connector_rules_scope_user",
+        ),
+        Index("ix_connector_rules_connector", "workspace_id", "connector_id", "tool"),
+    )
+
+
+class SqlConnectorEvent(ZofNeutralBase):
+    """Append-only audit trail of connector changes. ``detail_json`` never holds a secret."""
+
+    __tablename__ = "connector_events"
+
+    workspace_id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, nullable=False, default=current_workspace_id
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    connector_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    detail_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        Index("ix_connector_events_connector", "workspace_id", "connector_id", "id"),
+    )

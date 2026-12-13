@@ -5189,6 +5189,12 @@ def server(
         )
         return
 
+    # This process serves from here on, so move the Control Plane bearers out of os.environ
+    # before anything below can start a child process that would inherit them.
+    from zof_neutral.server import zof_instance_credential
+
+    zof_instance_credential.take_env_credentials()
+
     memory_store = _create_memory_store(memory_backend, db_uri, cfg.get("memory"), **schema_kwargs)
     artifact_store = _create_artifact_store(art_loc)
     from zof_neutral.stores.space_store.local import LocalSpaceStore
@@ -5341,6 +5347,9 @@ def server(
     from zof_neutral.server.zof_console_connection import build_zof_console_connection
 
     mcp_registry = build_mcp_registry_from_env(db_uri)
+    zof_instance_credential.configure(
+        zof_instance_credential.build_instance_credential_store(db_uri)
+    )
 
     # Accounts mode ergonomics: when accounts mode is selected
     # (ZOF_NEUTRAL_AUTH_ENABLED=1 without OIDC config, or an explicit

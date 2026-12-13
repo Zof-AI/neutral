@@ -82,6 +82,7 @@ def test_unset_or_empty_uses_feature_defaults(environ: dict[str, str]) -> None:
         "factory": False,
         "terminal_theme_colors": False,
         "terminal_file_upload": False,
+        "room_collaboration": False,
     }
 
 
@@ -302,6 +303,16 @@ def test_terminal_theme_colors_is_an_opt_in_frontend_feature() -> None:
 
     assert flags.enabled(Feature.TERMINAL_THEME_COLORS)
     assert flags.frontend_dict()["terminal_theme_colors"] is True
+
+
+def test_room_collaboration_is_an_opt_in_frontend_feature() -> None:
+    assert not resolve_feature_flags({}).enabled(Feature.ROOM_COLLABORATION)
+    assert resolve_feature_flags({}).frontend_dict()["room_collaboration"] is False
+
+    flags = resolve_feature_flags({FEATURES_ENV_VAR: "room_collaboration"})
+
+    assert flags.enabled(Feature.ROOM_COLLABORATION)
+    assert flags.frontend_dict()["room_collaboration"] is True
 
 
 def test_terminal_file_upload_is_an_opt_in_frontend_feature() -> None:

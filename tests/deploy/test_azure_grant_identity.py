@@ -34,7 +34,6 @@ def dry_run(settings: dict[str, str]) -> subprocess.CompletedProcess[str]:
             "AZ_POSTGRES_SERVER": "example-postgres",
             "AZ_IDENTITY_NAME": "startup-identity",
             "AZ_ENV_STORAGE_NAME": "example-files",
-            "AZ_COPILOT_VNET_ID": GROUP + "/Microsoft.Network/virtualNetworks/example-vnet",
             **settings,
         },
         capture_output=True,
@@ -94,4 +93,4 @@ def test_only_dedicated_grant_identity_reaches_main_container(use_grants: bool):
 def test_invalid_grant_inputs_stop_before_build(setting: str, value: str):
     result = dry_run({**GRANT_SETTINGS, setting: value})
     assert result.returncode != 0
-    assert "az acr build" not in result.stderr
+    assert "az acr run" not in result.stderr
