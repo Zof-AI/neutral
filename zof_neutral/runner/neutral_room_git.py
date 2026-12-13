@@ -660,9 +660,9 @@ def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
     for path in paths:
         try:
             _sort_restore_path(top, path, in_head, in_index, tracked, untracked, missing)
-        except OSError as exc:
-            # A path the disk refuses is a bad choice, not a runner crash.
-            raise RoomGitError(f"{path} can't be read in the agent's copy.") from exc
+        except (OSError, RuntimeError) as exc:
+            # A path the disk refuses, or a link loop, is a bad choice, not a runner crash.
+            raise RoomGitError("A chosen file can't be read in the agent's copy.") from exc
     if tracked:
         result = _git_sync(
             ["restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked],

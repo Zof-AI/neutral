@@ -175,6 +175,17 @@ def test_restore_rejects_escape(work, path):
     assert (work / "checkout.py").read_text() == "changed\n"
 
 
+@pytest.mark.parametrize("loop", [["l"], ["p", "q"]])
+def test_restore_refuses_link_loop(work, loop):
+    for name, points_to in zip(loop, [*loop[1:], loop[0]], strict=True):
+        os.symlink(points_to, work / name)
+    (work / "checkout.py").write_text("changed\n")
+
+    with pytest.raises(RoomGitError):
+        asyncio.run(restore(work, ["checkout.py", f"{loop[0]}/x.txt"]))
+    assert (work / "checkout.py").read_text() == "changed\n"
+
+
 def test_restore_refuses_a_folder(work):
     (work / "payments" / "retry.py").write_text("changed\n")
     (work / "drafts").mkdir()
