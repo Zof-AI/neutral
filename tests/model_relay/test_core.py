@@ -423,3 +423,37 @@ def test_relay_budget_refusal_reaches_the_caller() -> None:
     result = relay.plan(post("/v1/responses", {"model": DEPLOY_FAST}, token))
     assert _code(result) == RefusalCode.RELAY_BUDGET_REACHED
     assert isinstance(result, Refuse) and result.retry_after_s == 86_400
+
+
+@pytest.mark.parametrize("n", [2, 128, 0, -1, "2", True, 1.0])
+def test_chat_n_other_than_one_is_refused(n: object) -> None:
+    relay = _Relay()
+    token = relay.register()
+    body = {"model": DEPLOY_FAST, "n": n}
+    assert _code(relay.plan(post("/v1/chat/completions", body, token))) == RefusalCode.BODY_INVALID
+
+
+@pytest.mark.parametrize("extra", [{}, {"n": 1}, {"n": None}])
+def test_chat_n_absent_or_one_passes(extra: dict[str, object]) -> None:
+    relay = _Relay()
+    token = relay.register()
+    _forward(relay.plan(post("/v1/chat/completions", {"model": DEPLOY_FAST, **extra}, token)))
+
+
+def test_refused_requests_do_not_keep_the_token_alive() -> None:
+    relay = _Relay()
+    token = relay.register()
+    idle = relay.cfg.limits.token_idle_s
+    refused = relay.plan(post("/v1/responses", {"model": "unknown"}, token), now=_NOW + idle - 1)
+    assert _code(refused) == RefusalCode.MODEL_NOT_ALLOWED
+    late = relay.plan(post("/v1/responses", {"model": DEPLOY_FAST}, token), now=_NOW + idle + 1)
+    assert _code(late) == RefusalCode.RELAY_TOKEN_EXPIRED
+
+
+def test_models_listing_keeps_the_token_alive() -> None:
+    relay = _Relay()
+    token = relay.register()
+    idle = relay.cfg.limits.token_idle_s
+    listing = RelayRequest("GET", "/v1/models", (("authorization", f"Bearer {token}"),), b"")
+    assert isinstance(relay.plan(listing, now=_NOW + idle - 1), LocalModels)
+    _forward(relay.plan(post("/v1/responses", {"model": DEPLOY_FAST}, token), now=_NOW + idle + 1))

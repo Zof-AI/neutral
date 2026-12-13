@@ -207,6 +207,12 @@ def _stream_flag(body: dict[str, object], route: Route) -> bool | None:
     return stream
 
 
+def _single_choice(body: dict[str, object]) -> bool:
+    """Chat ``n`` multiplies output past the reservation, so only one choice is allowed."""
+    choices = body.get("n")
+    return choices is None or (type(choices) is int and choices == 1)
+
+
 def _local_models(entry: SessionEntry, cfg: CoreConfig) -> tuple[str, ...]:
     aliases = {alias for alias, target in cfg.aliases.items() if target in entry.models}
     return tuple(sorted(entry.models | aliases))
@@ -229,9 +235,10 @@ def plan_request(
     entry = table.lookup(token, now)
     if isinstance(entry, RefusalCode):
         return Refuse(entry)
-    table.touch(entry.token_hash, now)
 
     if route is Route.MODELS:
+        # Only answered requests count as use, so a refused retry loop can't keep a token alive.
+        table.touch(entry.token_hash, now)
         return LocalModels(entry.session_id, entry.token_id, _local_models(entry, cfg))
 
     if len(request.body) > cfg.limits.max_body_bytes:
@@ -246,7 +253,7 @@ def plan_request(
 
     capped_output = _bound_output(body, route, cfg.limits.max_output_tokens)
     stream = _stream_flag(body, route)
-    if capped_output is None or stream is None:
+    if capped_output is None or stream is None or not _single_choice(body):
         return Refuse(RefusalCode.BODY_INVALID)
 
     reservation = limits.reserve(
@@ -254,6 +261,7 @@ def plan_request(
     )
     if isinstance(reservation, Refuse):
         return reservation
+    table.touch(entry.token_hash, now)
     return Forward(
         session_id=entry.session_id,
         harness=entry.harness,

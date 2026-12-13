@@ -5,6 +5,7 @@ import pytest
 from zof_neutral.model_relay.codes import (
     RETRY_AFTER_CODES,
     RefusalCode,
+    Refuse,
     error_body,
     status_for,
 )
@@ -64,3 +65,17 @@ def test_retry_after_codes_are_the_throttling_and_unavailable_ones() -> None:
         RefusalCode.CREDENTIAL_UNAVAILABLE,
     } <= RETRY_AFTER_CODES
     assert all(status_for(code) in {429, 503} for code in RETRY_AFTER_CODES)
+
+
+@pytest.mark.parametrize("code", sorted(RETRY_AFTER_CODES))
+@pytest.mark.parametrize("retry_after_s", [None, 0, -5])
+def test_retry_after_codes_need_a_positive_wait(
+    code: RefusalCode, retry_after_s: int | None
+) -> None:
+    with pytest.raises(ValueError, match="retry_after_s"):
+        Refuse(code, retry_after_s)
+
+
+def test_other_codes_take_no_wait_by_default() -> None:
+    assert Refuse(RefusalCode.BODY_INVALID).retry_after_s is None
+    assert Refuse(RefusalCode.RELAY_RATE_LIMITED, 3).retry_after_s == 3
