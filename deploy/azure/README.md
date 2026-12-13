@@ -76,7 +76,7 @@ Sign in to Neutral, open **Settings → Integrations → Zof**, and approve the 
    zof-neutral host --server "$PILOT_HTTPS_URL"
    ```
 
-3. In New Chat, select that online host, its prepared workspace and **Claude Agent SDK** (`claude-advisory`), described as requiring a pilot-managed connection on the assigned host. Host registration belongs to the signed-in Zof user. Each editor sees their own registered hosts. If named session editing is enabled, the chat owner can grant another invited user **Can edit** on that chat. The registering user retains ownership of the host.
+3. In New Chat, select that online host, its prepared workspace and **Zof** or **Codex**. The pilot's `config.yaml` offers only those two built-ins (`restrict_to_agent_names`), because Claude can't run on the hosted pilot without Anthropic credentials; each user's own custom agents still show under "Your agents". Host registration belongs to the signed-in Zof user. Each editor sees their own registered hosts. If named session editing is enabled, the chat owner can grant another invited user **Can edit** on that chat. The registering user retains ownership of the host.
 
 The Claude Agent SDK supports advisory diff review on the registered host. **Claude Code** uses ordinary Claude Native for terminal work with advisory disabled. **Codex** uses Codex Native and supports advisory on a turn bound to the exact submitted user input. Direct Zof also runs on a registered host. The pilot Container App coordinates these sessions. The Azure profile has no managed sandbox provider.
 
