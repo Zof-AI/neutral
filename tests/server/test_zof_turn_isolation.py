@@ -83,7 +83,8 @@ async def test_only_current_forwarded_human_input_authorizes_its_bound_runner(
         assert exc.value.http_status in (403, 404)
 
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -246,7 +247,8 @@ async def test_relay_transport_loss_retires_only_its_uncertain_turns(
         if scenario != "never-enabled":
             with monkeypatch.context() as enabled:
                 enabled.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-                enabled.setenv("ZOF_TENANT_ID", "fixture")
+                enabled.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+                enabled.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
                 event = SessionEventInput(
                     type="message",
                     data={

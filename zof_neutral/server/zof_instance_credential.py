@@ -292,18 +292,28 @@ async def forget_instance_credential() -> bool:
     return removed
 
 
+def _env(environ: Mapping[str, str] | None) -> Mapping[str, str]:
+    if environ is not None:
+        return environ
+    return _taken_env if _taken_env is not None else os.environ
+
+
+def has_instance_credential(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether this server holds a usable ``zni_`` credential now, from the override or the last
+    stored read. The shared token doesn't count: the Control Plane mints it no workspace tokens."""
+    override = _env(environ).get(INSTANCE_CREDENTIAL_ENV, "").strip()
+    if override:
+        return INSTANCE_CREDENTIAL.fullmatch(override) is not None
+    return _state.credential is not None
+
+
 async def control_plane_bearer(environ: Mapping[str, str] | None = None) -> str | None:
     """The bearer for Control Plane calls, or ``None`` when none is configured.
 
     An override that is set but isn't a credential, or a stored row that can't be read, is
     a mistake: it never falls back. Only a confirmed absent row falls back to the shared token.
     """
-    if environ is not None:
-        env: Mapping[str, str] = environ
-    elif _taken_env is not None:
-        env = _taken_env
-    else:
-        env = os.environ
+    env = _env(environ)
     override = env.get(INSTANCE_CREDENTIAL_ENV, "").strip()
     if override:
         if INSTANCE_CREDENTIAL.fullmatch(override):

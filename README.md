@@ -146,7 +146,7 @@ Zof's answers and checks use Zof's hosted service. It is not open to the public 
 
 With access, an operator sets these on the server:
 
-- **Zof answers:** the Zof service URL, token and tenant ID. The setting names are in [deploy/azure/README.md](deploy/azure/README.md). To show Zof in the agent picker, also set `ZOF_NEUTRAL_BUILTIN_AGENT_DIRS` to the full path of `deploy/azure/agents/zof`.
+- **Zof answers:** the Zof service URL, plus the Zof Control Plane URL and this server's instance credential. The setting names are in [deploy/azure/README.md](deploy/azure/README.md). To show Zof in the agent picker, also set `ZOF_NEUTRAL_BUILTIN_AGENT_DIRS` to the full path of `deploy/azure/agents/zof`.
 - **Personal Zof workspaces:** `ZOF_CONSOLE_ORIGIN`, and `ZOF_NEUTRAL_CREDENTIAL_CIPHER` set to `vault`, `kms` or `azure` to encrypt each sign-in.
 - **Commit checks:** `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN`, plus `ZOF_CONTROL_PLANE_URL` and `ZOF_CONTROL_PLANE_TOKEN`.
 
