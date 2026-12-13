@@ -18,7 +18,9 @@ import httpx
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 EXAMPLE = ROOT / "deploy/kubernetes/multi_replica"
 
 

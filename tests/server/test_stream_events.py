@@ -17,12 +17,12 @@ Two flavors live here:
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.server.schemas import (
     PolicyDeniedEvent,
     ServerStreamEvent,
@@ -113,7 +113,7 @@ def test_emit_sites_referenced_by_grep_are_all_in_the_union() -> None:
     # Scope: every file that publishes onto the SSE stream. Each
     # routes its events through the SSE serializer in
     # routes/sessions.py.
-    repo_root = Path(__file__).resolve().parent.parent.parent
+    repo_root = REPO_ROOT
     paths = [
         repo_root / "zof_neutral/runtime/workflow.py",
         repo_root / "zof_neutral/runtime/compaction.py",
@@ -156,7 +156,7 @@ def test_openapi_json_surfaces_sse_routes_with_typed_schema() -> None:
     no longer see the SSE event union, regressing the wire contract
     visibility.
     """
-    repo_root = Path(__file__).resolve().parent.parent.parent
+    repo_root = REPO_ROOT
     openapi_path = repo_root / "openapi.json"
     if not openapi_path.exists():
         pytest.skip(

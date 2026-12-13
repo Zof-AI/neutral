@@ -26,13 +26,13 @@ import time
 from collections.abc import Iterator
 from contextlib import nullcontext
 from dataclasses import dataclass
-from pathlib import Path
 
 import pytest
 
 from tests._helpers.live_server import find_free_port, reserve_port
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # How long the user may reasonably stare at a silent terminal before the
 # CLI says anything (which server it is contacting, that connection is

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.spaces.conftest import READ, Fixture, person
 from zof_neutral.spaces.constraints import ConstraintViolation
 from zof_neutral.spaces.service import SpaceError, SpaceService
@@ -238,7 +239,7 @@ def _previous_release_service():
         capture_output=True,
         text=True,
         check=False,
-        cwd=Path(__file__).resolve().parents[2],
+        cwd=REPO_ROOT,
     )
     if shown.returncode != 0:
         pytest.skip("no main checkout to compare with")

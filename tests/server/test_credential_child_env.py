@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from click.testing import CliRunner
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner import _proc
 from zof_neutral.runner.identity import strip_runner_auth_secrets
 from zof_neutral.server import web_ui_freshness
@@ -29,7 +30,7 @@ BEARER_NAMES = (
     "ZOF_CONTROL_PLANE_TOKEN",
     "ZOF_TEST_STRAY_VALUE",
 )
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _PRINT_ENV = "import json, os; print(json.dumps(dict(os.environ)))"
 
 

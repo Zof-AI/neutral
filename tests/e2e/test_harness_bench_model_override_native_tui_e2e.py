@@ -24,10 +24,11 @@ import pytest
 import yaml
 
 from tests._helpers.mock_llm import mock_llm_answers, mock_llm_url
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.harness_bench.manifest import OFFICIAL_PROFILES
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _MOCK_SERVER = _REPO_ROOT / "tests" / "server" / "integration" / "mock_llm_server.py"
 
 _HARNESS = "pi-native"

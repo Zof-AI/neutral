@@ -24,6 +24,7 @@ import yaml
 
 from tests._helpers.https_server import enable_https
 from tests._helpers.native_session import create_native_session
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.antigravity_native.bridge import (
     bridge_dir_for_bridge_id,
     read_tmux_info,
@@ -36,7 +37,7 @@ pytestmark = [
     ),
     pytest.mark.timeout(240),
 ]
-_ROOT = Path(__file__).resolve().parents[3]
+_ROOT = REPO_ROOT
 
 
 def _wait(check, message: str, timeout: float = 90):

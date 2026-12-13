@@ -34,9 +34,11 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pexpect = pytest.importorskip("pexpect")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 _PROFILE = "e2e-tokenless-prod"
 # Never contacted: credential resolution fails before any network call.

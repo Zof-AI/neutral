@@ -44,12 +44,12 @@ import sys
 import tarfile
 import time
 import uuid
-from pathlib import Path
 
 import httpx
 from playwright.sync_api import Page, expect
 
 from tests._helpers.mock_llm import advertised_tool_names
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests.e2e_ui.conftest import (
     _bind_session_runner,
@@ -61,11 +61,7 @@ from tests.e2e_ui.conftest import (
 # The two-tool stdio MCP fixture: a SAFE ``echo`` and a forbidden
 # ``danger`` that returns a distinctive marker when it runs.
 _ALLOWLIST_MCP_SERVER = (
-    Path(__file__).resolve().parents[3]
-    / "tests"
-    / "tools"
-    / "fixtures"
-    / "allowlist_stdio_mcp_server.py"
+    REPO_ROOT / "tests" / "tools" / "fixtures" / "allowlist_stdio_mcp_server.py"
 )
 
 _PROBE = "sidecar-allowlist-probe"

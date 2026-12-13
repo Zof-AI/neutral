@@ -12,13 +12,14 @@ from pathlib import Path
 
 import httpx
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.server.helpers import build_agent_bundle
 
 
 def test_delete_revokes_cookie_and_refresh_on_another_server(tmp_path: Path) -> None:
     """Exercise CLI configuration, bootstrap, HTTP auth, and shared DB cleanup."""
     processes: list[subprocess.Popen] = []
-    repo = Path(__file__).resolve().parents[3]
+    repo = REPO_ROOT
     env = {k: v for k, v in os.environ.items() if not k.startswith("ZOF_NEUTRAL_")}
     env.update(
         {

@@ -48,6 +48,7 @@ import psutil
 import yaml
 
 from tests._helpers.live_server import reserve_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.resilience.lab.events import EventLog, LabEvent
 from tests.e2e.resilience.lab.model import MockModel
 from tests.e2e.resilience.lab.observe import Observation
@@ -70,7 +71,7 @@ from tests.e2e.resilience.lab.tls import TlsInterceptor
 
 T = TypeVar("T")
 
-_REPO_ROOT = Path(__file__).resolve().parents[4]
+_REPO_ROOT = REPO_ROOT
 _WEB_UI_DIST = _REPO_ROOT / "zof_neutral" / "server" / "static" / "web-ui"
 _MODELS = json.loads(
     (_REPO_ROOT / "tests" / "server" / "integration" / "repro_models.json").read_text()

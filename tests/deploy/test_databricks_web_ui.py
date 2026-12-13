@@ -25,7 +25,9 @@ from types import ModuleType
 
 import pytest
 
-_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_ROOT = REPO_ROOT
 _DEPLOY_DIR = _ROOT / "deploy" / "databricks"
 _DEPLOY_PY = _DEPLOY_DIR / "deploy.py"
 _BUILD_SH = _DEPLOY_DIR / "build.sh"

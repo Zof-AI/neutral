@@ -37,6 +37,7 @@ import pytest
 
 from tests._helpers.live_server import terminate_process
 from tests._helpers.native_bridge import isolated_subprocess_bridge_root, write_dead_owner_marker
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.stdio_jsonrpc import read_json_line, write_json_line
 from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 from zof_neutral.harnesses.claude_native import hook as claude_native_hook
@@ -5723,7 +5724,7 @@ def test_mcp_server_initialize_omits_blocked_channel_capability(
         text=True,
         env={
             **os.environ,
-            "PYTHONPATH": str(Path(__file__).resolve().parents[3]),
+            "PYTHONPATH": str(REPO_ROOT),
             "ZOF_NEUTRAL_DATA_DIR": str(data_dir),
             "ZOF_NEUTRAL_HARNESS_STDERR_ENABLED": str(int(diagnostics_enabled)),
         },

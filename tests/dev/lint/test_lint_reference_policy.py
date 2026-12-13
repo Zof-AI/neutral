@@ -11,6 +11,7 @@ import yaml
 
 from dev.lint import lint_reference_policy as policy
 from dev.lint.lint_reference_policy import check, git, violates
+from tests._helpers.repo_paths import REPO_ROOT
 
 
 @pytest.fixture
@@ -305,7 +306,7 @@ def test_missing_base_fails_closed(repository: Path) -> None:
 def test_cli_uses_push_range_and_does_not_echo_values(
     repository: Path, prohibited_name: str, push_context: str, upstream_state: str
 ) -> None:
-    script = Path(__file__).resolve().parents[3] / "dev/lint/lint_reference_policy.py"
+    script = REPO_ROOT / "dev/lint/lint_reference_policy.py"
     base = git(repository, "rev-parse", "HEAD").decode().strip()
     (repository / "notes.txt").write_text(f"{prohibited_name}\n", encoding="utf-8")
     git(repository, "add", ".")
@@ -383,7 +384,7 @@ def test_cli_uses_push_range_and_does_not_echo_values(
 @pytest.mark.parametrize("base", ["", "0" * 40, "missing-ref", "pull-request"])
 @pytest.mark.skipif(sys.platform == "win32", reason="The CI step runs in Bash on Linux")
 def test_hook_and_ci_enforce_policy(repository: Path, prohibited_name: str, base: str) -> None:
-    root = Path(__file__).resolve().parents[3]
+    root = REPO_ROOT
     hook = (root / ".pre-commit-config.yaml").read_text()
     workflow = (root / ".github/workflows/lint.yml").read_text()
     assert "entry: python3 dev/lint/lint_reference_policy.py" in hook

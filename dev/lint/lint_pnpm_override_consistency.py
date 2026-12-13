@@ -28,7 +28,11 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+)
 WORKSPACE = REPO_ROOT / "pnpm-workspace.yaml"
 
 _DEP_SECTIONS = (

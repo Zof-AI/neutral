@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 from dataclasses import replace
-from pathlib import Path
 from types import ModuleType
 
 import httpx
@@ -10,6 +9,7 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.extensions import (
     ExtensionManifest,
@@ -20,7 +20,7 @@ from zof_neutral.extensions.assets import ASSET_SCRIPT, ExtensionAssetError
 from zof_neutral.server.routes.extension_assets import create_extension_assets_router
 from zof_neutral.server.routes.extensions import create_extensions_router
 
-_REPO_ROOT = Path(__file__).parents[2]
+_REPO_ROOT = REPO_ROOT
 _EXAMPLE_ROOT = _REPO_ROOT / "examples" / "extensions" / "hello-page"
 _PACKAGE_ROOT = _EXAMPLE_ROOT / "src" / "zof_neutral_hello_extension"
 

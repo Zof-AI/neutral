@@ -43,11 +43,12 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
 pexpect = pytest.importorskip("pexpect")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Ceiling for observing the crash. The buggy read happens right after CLI
 # import/dispatch (a few seconds in); a child still alive with no

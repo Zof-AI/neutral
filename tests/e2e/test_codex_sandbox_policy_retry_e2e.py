@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import (
     bind_session_runner,
@@ -25,7 +26,7 @@ from tests._helpers.session import (
 from tests.e2e._harness_probes import bwrap_namespace_unavailable_reason, cli_unavailable_reason
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _MODEL = "gpt-5.4"
 _MARKER = "SANDBOX_POLICY_RETRY_COMPLETE"
 

@@ -22,9 +22,10 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files, post_session_bundle
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Keep CI proxy settings out of loopback calls.
 _http = httpx.Client(trust_env=False)

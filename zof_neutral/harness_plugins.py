@@ -1364,9 +1364,11 @@ def harness_setup_steps_by_spelling() -> dict[str, list[dict[str, str | None]]]:
 
 def load_object(import_path: str) -> object:
     """Load ``module:attribute`` or ``module.attribute``."""
+    from zof_neutral.spec import legacy_names
+
     if ":" in import_path:
         module_name, attr = import_path.split(":", 1)
     else:
         module_name, attr = import_path.rsplit(".", 1)
-    module = importlib.import_module(module_name)
+    module = importlib.import_module(legacy_names.module_path(module_name))
     return getattr(module, attr)

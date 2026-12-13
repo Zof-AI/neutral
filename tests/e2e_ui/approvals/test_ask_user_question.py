@@ -33,13 +33,13 @@ import os
 import subprocess
 import sys
 import threading
-from pathlib import Path
 
 import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 
 _log = logging.getLogger(__name__)
 
@@ -179,7 +179,7 @@ def test_devin_question_hook_round_trip_survives_reload(
         "tool_use_id": "question-web-round-trip",
         "prompt_id": "prompt-web-round-trip",
     }
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = REPO_ROOT
     hook = subprocess.Popen(
         [sys.executable, "-m", "zof_neutral.harnesses.devin_native.hook"],
         stdin=subprocess.PIPE,

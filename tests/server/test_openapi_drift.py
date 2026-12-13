@@ -29,11 +29,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Locate ``scripts/dump_openapi.py`` and import it dynamically.
 # ``scripts/`` is not a package on the Python path, so a normal
 # ``from scripts.dump_openapi import ...`` would not resolve. We
 # load it via ``importlib`` so the test is robust to the layout.
-_REPO_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+_REPO_ROOT: Path = REPO_ROOT
 _DUMP_OPENAPI_PATH: Path = _REPO_ROOT / "scripts" / "dump_openapi.py"
 _OPENAPI_JSON_PATH: Path = _REPO_ROOT / "openapi.json"
 

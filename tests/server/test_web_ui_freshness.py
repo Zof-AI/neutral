@@ -116,3 +116,17 @@ def test_unbuilt_bundle_left_to_not_built_warning(repo: Path, tmp_path: Path) ->
     empty = tmp_path / "empty"
     empty.mkdir()
     assert stale_web_ui_warning(empty, repo) is None
+
+
+def test_stale_stamp_warns_in_new_layout(repo: Path, tmp_path: Path) -> None:
+    (repo / "web").rmdir()
+    web = repo / "apps" / "web"
+    web.mkdir(parents=True)
+    (web / "app.ts").write_text("v1")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "v1")
+    old = _git(repo, "rev-parse", "HEAD")
+    (web / "app.ts").write_text("v2")
+    _git(repo, "commit", "-q", "-am", "v2")
+    msg = stale_web_ui_warning(_dist(tmp_path, old), repo)
+    assert msg is not None and "web UI is out of date" in msg

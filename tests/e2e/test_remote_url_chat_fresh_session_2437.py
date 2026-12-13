@@ -46,6 +46,7 @@ from tests._helpers.live_server import (
     isolated_process_env,
 )
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -538,7 +539,7 @@ def test_runner_adoption_matches_harness_aliases(agent_harness: str, advertised:
 
 _NO_SESSIONS_ERROR = "No sessions found on the server"
 _STALE_HOST_HINT = "stale host processes may be the cause"
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 def _run_cli(home: Path, *args: str, timeout: float = 120.0) -> subprocess.CompletedProcess[str]:

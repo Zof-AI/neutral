@@ -49,6 +49,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import bwrap_namespace_unavailable_reason, cli_unavailable_reason
 from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
 from zof_neutral.inner.bwrap_sandbox import BwrapSandboxBackend
@@ -75,7 +76,7 @@ _SKILL_NAME = "implementation-planning"
 _SKILL_MARKER = "bundle-skill methodology marker 4f8a1c"
 
 # A checkout-wide grant masks its .venv; grant only the Python runtime and source.
-_RUNTIME_READ_PATHS = [str(Path(__file__).resolve().parents[2] / "zof_neutral"), sys.prefix]
+_RUNTIME_READ_PATHS = [str(REPO_ROOT / "zof_neutral"), sys.prefix]
 
 
 def _build_workspace_and_bundle(root: Path) -> tuple[Path, Path]:
