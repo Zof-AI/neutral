@@ -657,7 +657,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
     async def body(request: Request) -> dict[str, Any]:
         try:
             data = await request.json()
-        except ValueError:
+        except (ValueError, RecursionError):
+            # A body nested too deep to parse is bad input like any other.
             data = None
         return data if isinstance(data, dict) else {}
 
