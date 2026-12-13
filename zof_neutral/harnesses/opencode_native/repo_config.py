@@ -67,8 +67,9 @@ _COMMAND_FIELDS: Mapping[str, Callable[[object], bool]] = {
 # Config substitution resolves these to an env value or a file's content.
 _SUBSTITUTIONS = ("{env:", "{file:")
 # A command template's !`cmd` runs a shell with the serve's whole env, key included.
-# Arguments are substituted first, so !$1 or !$ARGUMENTS can become !`cmd` too.
-_COMMAND_SHELL = re.compile(r"!\s*[`$]")
+# Arguments are substituted first, so the ! or the backtick of !`cmd` can come from what
+# the user types: drop a ! before a backtick or placeholder, and a placeholder before one.
+_COMMAND_SHELL = re.compile(r"!\s*[`$]|\$(?:\d+|ARGUMENTS)`")
 
 
 def _substitutes(value: object) -> bool:

@@ -68,6 +68,9 @@ def layout(tmp_path: Path) -> dict[str, Path]:
                     # The user's `npm test` argument would become !`npm test`.
                     "c4": {"template": "Run !$ARGUMENTS"},
                     "c5": {"template": "Run ! $1"},
+                    # A user's trailing "!" would complete !`printenv`.
+                    "c6": {"template": "Deploy $ARGUMENTS`printenv`"},
+                    "c7": {"template": "Check $1`id`"},
                 },
                 "skills": ["extra-skills", "{env:HOME}/s", "../../../outside-skills"],
                 "instructions": [
