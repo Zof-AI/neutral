@@ -1,0 +1,169 @@
+"""Moving an agent's branch onto the room branch after the room moved on."""
+
+import asyncio
+import subprocess
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from zof_neutral.runner.neutral_room_git import (
+    RoomGitError,
+    rebase_onto,
+    register_neutral_room_routes,
+)
+
+_REF = "refs/neutral/room-a/agent-1"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _commit(cwd: Path, path: str, text: str, message: str) -> str:
+    (cwd / path).write_text(text)
+    _git(cwd, "add", path)
+    _git(cwd, "commit", "-m", message)
+    return _git(cwd, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def room(tmp_path):
+    """A room branch ``main`` and an agent worktree on its own branch from the same base."""
+    folder = tmp_path / "room"
+    folder.mkdir()
+    _git(folder, "init", "-b", "main")
+    _git(folder, "config", "user.email", "dev@example.com")
+    _git(folder, "config", "user.name", "Dev")
+    _commit(folder, "app.py", "def run():\n    return 1\n", "start")
+    agent = tmp_path / "agent"
+    _git(folder, "worktree", "add", "-b", "neutral/room-a/agent-1", str(agent))
+    return folder, agent
+
+
+def _state(agent: Path) -> tuple[str, str]:
+    return _git(agent, "rev-parse", "HEAD"), _git(agent, "status", "--porcelain=v1")
+
+
+def test_rebase_moves_agent_commits_onto_new_room_head(room):
+    folder, agent = room
+    _commit(agent, "notes.py", "NOTE = 'agent'\n", "agent work")
+    landed = _commit(folder, "landed.py", "DONE = True\n", "landed work")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["conflicts"] == []
+    assert result["rebased"] is True
+    assert _git(agent, "rev-parse", "HEAD") == result["head"]
+    assert _git(agent, "rev-parse", "HEAD~1") == landed
+    assert _git(agent, "log", "-1", "--format=%s") == "agent work"
+    assert _git(agent, "log", "-1", "--format=%an") == "Dev"
+    assert _git(agent, "symbolic-ref", "HEAD") == "refs/heads/neutral/room-a/agent-1"
+    assert (agent / "landed.py").read_text() == "DONE = True\n"
+    assert _git(agent, "status", "--porcelain=v1") == ""
+    # The snapshot taken first still points at the work as it was.
+    assert _git(agent, "rev-parse", _REF) == result["snapshot"]
+
+
+def test_rebase_conflict_aborts_and_leaves_agent_unchanged(room):
+    folder, agent = room
+    _commit(agent, "app.py", "def run():\n    return 2\n", "agent edit")
+    _commit(folder, "app.py", "def run():\n    return 3\n", "room edit")
+    before = _state(agent)
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result == {
+        "rebased": False,
+        "conflicts": ["app.py"],
+        "head": before[0],
+        "snapshot": before[0],
+    }
+    assert _state(agent) == before
+    assert (agent / "app.py").read_text() == "def run():\n    return 2\n"
+    assert not (Path(_git(agent, "rev-parse", "--git-dir")) / "rebase-merge").exists()
+    assert not (Path(_git(agent, "rev-parse", "--git-dir")) / "rebase-apply").exists()
+
+
+def test_rebase_refuses_unknown_onto(room):
+    _, agent = room
+    before = _state(agent)
+    with pytest.raises(RoomGitError, match="isn't in this repository"):
+        asyncio.run(rebase_onto(agent, "no-such-branch", _REF))
+    # A snapshot ref is not a room branch, even with the same short name.
+    _git(agent, "update-ref", "refs/neutral/main", _git(agent, "rev-parse", "HEAD"))
+    with pytest.raises(RoomGitError, match="isn't in this repository"):
+        asyncio.run(rebase_onto(agent, "neutral/main", _REF))
+    for bad in ("", "-x", "main..other", "a b"):
+        with pytest.raises(RoomGitError, match="Invalid"):
+            asyncio.run(rebase_onto(agent, bad, _REF))
+    assert _state(agent) == before
+
+
+def test_rebase_refuses_uncommitted_changes_and_keeps_them_in_snapshot(room):
+    folder, agent = room
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    (agent / "new.py").write_text("NEW = 1\n")
+    before = _state(agent)
+
+    with pytest.raises(RoomGitError, match="uncommitted changes"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _state(agent) == before
+    snapshot = _git(agent, "rev-parse", _REF)
+    assert _git(agent, "show", f"{snapshot}:new.py") == "NEW = 1"
+
+
+def test_rebase_refuses_bad_snapshot_ref(room):
+    _, agent = room
+    with pytest.raises(RoomGitError, match="Invalid snapshot name"):
+        asyncio.run(rebase_onto(agent, "main", "refs/heads/main"))
+
+
+def test_the_runner_serves_rebase_for_its_session(room):
+    folder, agent = room
+    _commit(agent, "notes.py", "NOTE = 'agent'\n", "agent work")
+    landed = _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(agent) if session_id == "s1" else None
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app)
+    url = "/v1/sessions/s1/neutral/rebase_onto"
+
+    done = client.post(url, json={"onto": "main", "ref": _REF})
+    assert done.status_code == 200
+    assert done.json()["rebased"] is True
+    assert _git(agent, "rev-parse", "HEAD~1") == landed
+
+    for payload in ({"onto": "nope", "ref": _REF}, {"onto": ["main"], "ref": _REF}, {}):
+        refused = client.post(url, json=payload)
+        assert refused.status_code == 409
+        assert refused.json()["error"] == "room_git"
+    unknown = client.post(
+        "/v1/sessions/s2/neutral/rebase_onto", json={"onto": "main", "ref": _REF}
+    )
+    assert unknown.status_code == 409
+
+
+def test_rebase_refuses_to_overwrite_ignored_local_files(room):
+    folder, agent = room
+    _commit(folder, "build.log", "room\n", "room adds a file the agent ignores")
+    exclude = Path(_git(agent, "rev-parse", "--git-path", "info/exclude"))
+    exclude = exclude if exclude.is_absolute() else agent / exclude
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    exclude.write_text("build.log\n")
+    (agent / "build.log").write_text("local\n")
+    before = _state(agent)
+
+    with pytest.raises(RoomGitError, match=r"Git ignores: build\.log"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _state(agent) == before
+    assert (agent / "build.log").read_text() == "local\n"
