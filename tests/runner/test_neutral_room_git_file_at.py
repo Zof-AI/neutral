@@ -84,8 +84,48 @@ def test_file_at_symlink_returns_its_target_not_the_linked_file(repo):
 
 
 def test_file_at_refuses_a_folder(repo):
-    with pytest.raises(RoomGitError):
+    with pytest.raises(RoomGitError, match="folder"):
         asyncio.run(file_at(repo, _head(repo), "payments"))
+
+
+def test_file_at_refuses_a_submodule(repo):
+    head = _head(repo)
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{head},vendor")
+    _git(repo, "commit", "-m", "submodule")
+    with pytest.raises(RoomGitError, match="submodule"):
+        asyncio.run(file_at(repo, _head(repo), "vendor"))
+
+
+def test_file_at_never_reads_a_git_failure_as_missing(repo, monkeypatch):
+    commit = _head(repo)
+    real = neutral_room_git._git_sync
+
+    def failing(args, cwd, **kwargs):
+        if "ls-tree" in args:
+            return neutral_room_git._Result(128, "", "fatal: bad object")
+        return real(args, cwd, **kwargs)
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", failing)
+    with pytest.raises(RoomGitError):
+        asyncio.run(file_at(repo, commit, "payments/retry.py"))
+
+
+def test_file_at_ignores_replace_objects(repo):
+    commit = _head(repo)
+    original = _git(repo, "rev-parse", f"{commit}:payments/retry.py")
+    swapped = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=repo,
+        input="swapped\n",
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    _git(repo, "replace", original, swapped)
+
+    result = asyncio.run(file_at(repo, commit, "payments/retry.py"))
+
+    assert result["text"] == "def charge(order):\n    return bank(order)\n"
 
 
 @pytest.mark.parametrize(

@@ -61,9 +61,9 @@ class _Result:
     stderr: str
 
 
-def _git_sync(
-    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
-) -> _Result:
+def _run_git(
+    args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
+) -> subprocess.CompletedProcess[bytes]:
     environment = {
         **os.environ,
         **_IDENTITY,
@@ -74,7 +74,7 @@ def _git_sync(
     }
     environment.update(env or {})
     try:
-        done = subprocess.run(
+        return subprocess.run(
             ["git", *_SAFE_CONFIG, *args],
             cwd=cwd,
             env=environment,
@@ -85,6 +85,12 @@ def _git_sync(
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RoomGitError("Git could not run on the agent's host.") from exc
+
+
+def _git_sync(
+    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
+) -> _Result:
+    done = _run_git(args, cwd, env, timeout)
     return _Result(
         done.returncode,
         done.stdout[:_MAX_DIFF_BYTES].decode("utf-8", "replace"),
@@ -486,22 +492,6 @@ def _valid_file_path(path: str) -> bool:
     return all(part not in ("", ".", "..") for part in path.split("/"))
 
 
-def _git_bytes_sync(args: list[str], cwd: Path) -> tuple[int, bytes]:
-    try:
-        done = subprocess.run(
-            ["git", *_SAFE_CONFIG, *args],
-            cwd=cwd,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"},
-            capture_output=True,
-            stdin=subprocess.DEVNULL,
-            timeout=_TIMEOUT_S,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RoomGitError("Git could not run on the agent's host.") from exc
-    return done.returncode, done.stdout
-
-
 async def file_at(workspace: Path, commit: str, path: str) -> dict[str, Any]:
     """*path* as *commit* has it; a link gives its target text and is never followed."""
     if not _SHA.fullmatch(commit):
@@ -512,19 +502,29 @@ async def file_at(workspace: Path, commit: str, path: str) -> dict[str, Any]:
     known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
     if known.code != 0:
         raise RoomGitError("That snapshot is not in this repository.")
-    # The object name starts with the commit, so git never reads the path as an option.
-    target = f"{commit}:{path}"
-    kind = await asyncio.to_thread(_git_sync, ["cat-file", "-t", target], top)
-    if kind.code != 0:
+    # Literal paths and no replace objects: the bytes shown are exactly the snapshot's.
+    plain = {"GIT_LITERAL_PATHSPECS": "1", "GIT_NO_REPLACE_OBJECTS": "1"}
+    listed = await asyncio.to_thread(
+        _git_sync, ["ls-tree", "-l", "-z", commit, "--", path], top, env=plain
+    )
+    if listed.code != 0:
+        raise RoomGitError("git ls-tree failed")
+    entry = next(
+        (line for line in listed.stdout.split("\x00") if line.partition("\t")[2] == path), None
+    )
+    if entry is None:
         return {"text": None, "binary": False, "missing": True}
-    if kind.stdout.strip() != "blob":
+    mode, kind, sha, size = entry.partition("\t")[0].split()
+    if mode == "160000":
+        raise RoomGitError("That path is a submodule, not a file.")
+    if kind != "blob" or not _SHA.fullmatch(sha):
         raise RoomGitError("That path is a folder, not a file.")
-    size = (await _git(["cat-file", "-s", target], top)).strip()
     if not size.isdigit() or int(size) > MAX_FILE_BYTES:
         raise RoomGitError("This file is too large to show.")
-    code, data = await asyncio.to_thread(_git_bytes_sync, ["cat-file", "blob", target], top)
-    if code != 0:
+    read = await asyncio.to_thread(_run_git, ["cat-file", "blob", sha], top, plain, _TIMEOUT_S)
+    if read.returncode != 0:
         raise RoomGitError("git cat-file failed")
+    data = read.stdout
     if b"\x00" in data:
         return {"text": None, "binary": True, "missing": False}
     try:
