@@ -13,9 +13,14 @@ ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
-ROOM_REWIND_CLOSED = "Rewind isn't available in a room."
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
+
+
+def collaboration_on(app_state: object) -> bool:
+    """Whether the server's ``room_collaboration`` feature is on."""
+    flags = getattr(app_state, "feature_flags", None)
+    return isinstance(flags, FeatureFlags) and flags.enabled(Feature.ROOM_COLLABORATION)
 
 
 def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -> bool:
@@ -23,8 +28,7 @@ def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -
 
     Any member label counts, even an unreadable one, so a damaged label never reopens the folder.
     """
-    flags = getattr(app_state, "feature_flags", None)
-    if not isinstance(flags, FeatureFlags) or not flags.enabled(Feature.ROOM_COLLABORATION):
+    if not collaboration_on(app_state):
         return False
     if labels.get(MEMBER_ROOM_LABEL):
         return False
@@ -38,6 +42,11 @@ def has_bound_runner_authority(headers: Mapping[str, str], conv: Any) -> bool:
         return False
     runner_id = getattr(conv, "runner_id", None)
     return isinstance(runner_id, str) and token_bound_runner_id(token) == runner_id
+
+
+def room_continuation_closed(command: str) -> str:
+    """The refusal for a command that would continue the room in a new session, e.g. ``/clear``."""
+    return f"{command} isn't available in a room."
 
 
 def room_label_keys(labels: Mapping[str, str]) -> set[str]:

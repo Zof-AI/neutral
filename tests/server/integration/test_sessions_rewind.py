@@ -646,7 +646,6 @@ async def test_rewind_is_refused_in_a_room_with_agents(
     state: str,
 ) -> None:
     """The rewound chat would be a second session writing the room's folder."""
-    from zof_neutral.server.room_direct_writes import ROOM_REWIND_CLOSED
 
     resolve_harness_as(monkeypatch, "claude-sdk")
     store = SqlAlchemyConversationStore(db_uri)
@@ -661,7 +660,10 @@ async def test_rewind_is_refused_in_a_room_with_agents(
 
     if state == "closed":
         assert resp.status_code == 409, resp.text
-        assert resp.json()["error"] == {"code": "conflict", "message": ROOM_REWIND_CLOSED}
+        assert resp.json()["error"] == {
+            "code": "conflict",
+            "message": "/rewind isn't available in a room.",
+        }
         assert live_runner.superseded == []
     else:
         assert resp.status_code == 200, resp.text

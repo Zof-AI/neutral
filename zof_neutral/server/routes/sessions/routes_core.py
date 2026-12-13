@@ -137,9 +137,9 @@ from zof_neutral.server.proactive_agent import (
     start_provisioning as start_proactive_provisioning,
 )
 from zof_neutral.server.room_direct_writes import (
-    ROOM_REWIND_CLOSED,
     ROOM_SIDE_CHAT_CLOSED,
     room_closed_to_direct_writes,
+    room_continuation_closed,
     room_label_keys,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -7084,6 +7084,9 @@ def register_core_routes(
                 f"{command} isn't available in a side chat.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        # The new session would be a second one writing the room's folder.
+        if room_closed_to_direct_writes(request.app.state, source.labels):
+            raise ZofNeutralError(room_continuation_closed(command), code=ErrorCode.CONFLICT)
         if _session_is_moving(source.id):
             raise ZofNeutralError(
                 f"This chat is already moving to a new session; wait before running {command}.",
@@ -7431,9 +7434,6 @@ def register_core_routes(
         )
         if conv is None:
             raise _session_not_found()
-        # The rewound chat would be a second session writing the room's folder.
-        if room_closed_to_direct_writes(request.app.state, conv.labels):
-            raise ZofNeutralError(ROOM_REWIND_CLOSED, code=ErrorCode.CONFLICT)
         harness = await asyncio.to_thread(
             _resolve_harness, conv, agent_store=agent_store, agent_cache=agent_cache
         )

@@ -608,6 +608,39 @@ async def test_attach_terminal_in_a_room_with_agents_is_read_only(state: str) ->
     assert readonly_factory.calls == [f"{url}?read_only=true"]
 
 
+@pytest.mark.parametrize("collaboration", [True, False])
+async def test_attach_terminal_without_room_state_types_only_with_collaboration_off(
+    collaboration: bool,
+) -> None:
+    """With collaboration on, a room state that can't be read never opens typing."""
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    app = FastAPI()
+    app.state.feature_flags = FeatureFlags(
+        frozenset({Feature.ROOM_COLLABORATION}) if collaboration else frozenset()
+    )
+    app.include_router(create_terminal_attach_router(), prefix="/v1")
+    url = "/v1/sessions/conv_room/resources/terminals/terminal_bash_s1/attach"
+
+    factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(factory)
+    if collaboration:
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            with TestClient(app).websocket_connect(url):
+                pass
+        assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+        assert factory.calls == []
+    else:
+        with TestClient(app).websocket_connect(url) as ws:
+            assert ws.receive_bytes() == b"output"
+        assert factory.calls == [f"{url}?read_only=false"]
+
+    readonly_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(readonly_factory)
+    with TestClient(app).websocket_connect(f"{url}?read_only=true") as ws:
+        assert ws.receive_bytes() == b"output"
+
+
 @pytest.mark.parametrize(
     ("runner_id", "host_live_elsewhere", "expected_code", "runtime_failure"),
     [
