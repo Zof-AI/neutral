@@ -21,20 +21,28 @@ import json
 import os
 import sys
 
+_ALLOWED = ("POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED")
+
+
+def _deny(message: str) -> None:
+    json.dump({"permission": "deny", "agent_message": message}, sys.stdout)
+
 
 def main() -> None:
     server_url = os.environ.get("_ZOF_NEUTRAL_SERVER_URL", "")
     session_id = os.environ.get("_ZOF_NEUTRAL_SESSION_ID", "")
 
+    # The hook is installed only with this wiring, so its absence fails closed.
     if not server_url or not session_id:
-        # No server wired -- fail open (allow).
-        json.dump({"permission": "allow"}, sys.stdout)
+        _deny("Tool blocked: the Zof Neutral policy hook is not wired to a session")
         return
 
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, EOFError, ValueError):
-        json.dump({"permission": "allow"}, sys.stdout)
+        payload = None
+    if not isinstance(payload, dict):
+        _deny("Tool blocked: unreadable tool call from Cursor")
         return
 
     tool_name = payload.get("tool_name") or payload.get("toolName") or "unknown"
@@ -86,8 +94,8 @@ def main() -> None:
             hook_label="cursor preToolUse",
             reauth=reauth,
         )
-    except Exception:  # noqa: BLE001 -- fail open on import / unexpected error
-        json.dump({"permission": "allow"}, sys.stdout)
+    except Exception:  # noqa: BLE001 -- an unexpected error fails closed
+        _deny(f"Tool '{tool_name}' blocked: Zof Neutral policy evaluation unavailable")
         return
 
     if resp is None:
@@ -101,18 +109,12 @@ def main() -> None:
     try:
         result = resp.json()
     except Exception:  # noqa: BLE001
-        json.dump(
-            {
-                "permission": "deny",
-                "agent_message": (
-                    f"Tool '{tool_name}' blocked: malformed Zof Neutral policy response"
-                ),
-            },
-            sys.stdout,
-        )
+        result = None
+    if not isinstance(result, dict) or not isinstance(result.get("result"), str):
+        _deny(f"Tool '{tool_name}' blocked: malformed Zof Neutral policy response")
         return
 
-    action = result.get("result", "POLICY_ACTION_ALLOW")
+    action = result["result"]
     reason = result.get("reason", "")
 
     if action == "POLICY_ACTION_DENY":
@@ -130,9 +132,10 @@ def main() -> None:
         if reason:
             out["agent_message"] = f"Tool '{tool_name}' requires approval: {reason}"
         json.dump(out, sys.stdout)
-    else:
-        # ALLOW or UNSPECIFIED
+    elif action in _ALLOWED:
         json.dump({"permission": "allow"}, sys.stdout)
+    else:
+        _deny(f"Tool '{tool_name}' blocked: unknown Zof Neutral policy verdict {action!r}")
 
 
 if __name__ == "__main__":

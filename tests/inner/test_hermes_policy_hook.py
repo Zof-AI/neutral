@@ -76,3 +76,70 @@ def test_native_and_other_mcp_tools_are_still_gated(
     # Hermes' own tools (and non-Zof-Neutral MCP servers) do NOT round-trip the
     # relay, so the hook stays their policy gate.
     assert server_called is True
+
+
+def _hook_output(
+    monkeypatch: pytest.MonkeyPatch, stdin_text: str, evaluate: object
+) -> dict[str, str]:
+    monkeypatch.setattr(
+        "zof_neutral.native.native_policy_hook.post_evaluate_with_retry", evaluate, raising=True
+    )
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin_text))
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdout", out)
+    hermes_policy_hook.main()
+    return json.loads(out.getvalue())
+
+
+def _answering(payload: object) -> object:
+    class _Response:
+        def json(self) -> object:
+            return payload
+
+    return lambda *_args, **_kwargs: (_Response(), None)
+
+
+def _raising(*_args: object, **_kwargs: object) -> object:
+    raise RuntimeError("boom")
+
+
+_TERMINAL_CALL = json.dumps({"tool_name": "terminal", "tool_input": {}})
+
+
+@pytest.mark.parametrize(
+    ("stdin_text", "evaluate", "detail"),
+    [
+        ("not json", _answering({"result": "POLICY_ACTION_ALLOW"}), "unreadable"),
+        (_TERMINAL_CALL, _raising, "unavailable"),
+        (_TERMINAL_CALL, _answering({}), "Malformed"),
+        (_TERMINAL_CALL, _answering(["x"]), "Malformed"),
+        (_TERMINAL_CALL, _answering({"result": "POLICY_ACTION_NEW"}), "unknown"),
+    ],
+)
+def test_hook_blocks_without_a_usable_verdict(
+    monkeypatch: pytest.MonkeyPatch,
+    wired_env: None,
+    stdin_text: str,
+    evaluate: object,
+    detail: str,
+) -> None:
+    result = _hook_output(monkeypatch, stdin_text, evaluate)
+    assert result["decision"] == "block"
+    assert detail in result["reason"]
+
+
+def test_unwired_hook_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("_ZOF_NEUTRAL_SERVER_URL", raising=False)
+    monkeypatch.delenv("_ZOF_NEUTRAL_SESSION_ID", raising=False)
+    result = _hook_output(
+        monkeypatch, _TERMINAL_CALL, _answering({"result": "POLICY_ACTION_ALLOW"})
+    )
+    assert result["decision"] == "block"
+    assert "not wired" in result["reason"]
+
+
+def test_no_matching_policy_allows(monkeypatch: pytest.MonkeyPatch, wired_env: None) -> None:
+    result = _hook_output(
+        monkeypatch, _TERMINAL_CALL, _answering({"result": "POLICY_ACTION_UNSPECIFIED"})
+    )
+    assert result == {}

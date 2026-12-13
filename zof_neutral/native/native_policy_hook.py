@@ -406,6 +406,11 @@ def hook_payload_to_evaluation_request(
     return None
 
 
+_KNOWN_ACTIONS = frozenset(
+    {"POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED", "POLICY_ACTION_DENY", "POLICY_ACTION_ASK"}
+)
+
+
 def evaluation_response_to_hook_output(
     hook_event: str,
     eval_response: dict[str, object],
@@ -455,9 +460,12 @@ def evaluation_response_to_hook_output(
         ``{"result": "POLICY_ACTION_DENY", "reason": "blocked by policy"}``.
     :returns: Hook output dict for the harness to read on stdout, or
         ``None`` when there is no verdict to express (allow with no
-        rewrite on PostToolUse, or an unknown action).
+        rewrite on PostToolUse). A missing or unknown action fails closed.
     """
-    action = eval_response.get("result", "POLICY_ACTION_UNSPECIFIED")
+    action = eval_response.get("result") if isinstance(eval_response, dict) else None
+    if action not in _KNOWN_ACTIONS:
+        # A missing or unknown verdict is unreadable input, never an allow.
+        return fail_closed_hook_output(hook_event, "unreadable policy verdict")
     reason = eval_response.get("reason")
 
     if hook_event == _USER_PROMPT_SUBMIT:

@@ -118,9 +118,15 @@ function relayCredentials() {
   return null
 }
 
+const ALLOWED = new Set(["POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"])
+
+function denied(detail) {
+  return { result: DENY, reason: "policy evaluation unavailable (" + detail + ")" }
+}
+
+// Fails closed: no verdict, an error or a timeout denies rather than allows.
 async function evaluate(type, target, data) {
-  // Unwired (no server/session) or any transport failure allows: fail open.
-  if (!BASE || !SESSION) return { result: "ALLOW" }
+  if (!BASE || !SESSION) return denied("the policy bridge is not wired to a Zof Neutral session")
   const relay = relayCredentials()
   const url = relay
     ? relay.url.replace(/\/+$/, "") + "/policies/evaluate"
@@ -137,14 +143,35 @@ async function evaluate(type, target, data) {
       body: JSON.stringify({ event: { type, target: target || "", data } }),
       signal: controller.signal,
     })
-    if (!resp.ok) return { result: "ALLOW" }
-    const body = await resp.json()
-    return body && typeof body === "object" ? body : { result: "ALLOW" }
-  } catch (_e) {
-    return { result: "ALLOW" }
+    if (!resp.ok) return denied("the Zof Neutral server answered HTTP " + resp.status)
+    let body
+    try {
+      body = await resp.json()
+    } catch (_e) {
+      body = null
+    }
+    if (!body || typeof body !== "object" || typeof body.result !== "string") {
+      return denied("the Zof Neutral server sent an unreadable verdict")
+    }
+    return body
+  } catch (e) {
+    if (e && e.name === "AbortError") {
+      return denied("the Zof Neutral server did not answer in time")
+    }
+    return denied("could not reach the Zof Neutral server")
   } finally {
     clearTimeout(timer)
   }
+}
+
+// ASK is resolved server-side before the answer arrives, so one reaching here was not.
+function blockReason(verdict) {
+  if (ALLOWED.has(verdict.result)) return null
+  if (verdict.result === DENY) return verdict.reason || "denied"
+  if (verdict.result === "POLICY_ACTION_ASK") {
+    return verdict.reason || "approval was not resolved"
+  }
+  return "unknown verdict " + verdict.result
 }
 
 function resultText(result) {
@@ -174,9 +201,8 @@ export default {
       const prompt = event && event.prompt
       const text = prompt && typeof prompt.text === "string" ? prompt.text : ""
       if (!text) return
-      const verdict = await evaluate("PHASE_REQUEST", "", { text })
-      if (verdict.result === DENY) {
-        const reason = verdict.reason || "request denied"
+      const reason = blockReason(await evaluate("PHASE_REQUEST", "", { text }))
+      if (reason !== null) {
         throw new Error("Zof Neutral policy blocked this prompt: " + reason)
       }
     })
@@ -184,9 +210,8 @@ export default {
     await ctx.tool.hook("execute.after", async (event) => {
       if (!event || event.status !== "completed") return
       const data = { result: resultText(event.result) }
-      const verdict = await evaluate("PHASE_TOOL_RESULT", event.tool, data)
-      if (verdict.result === DENY) {
-        const reason = verdict.reason || "denied"
+      const reason = blockReason(await evaluate("PHASE_TOOL_RESULT", event.tool, data))
+      if (reason !== null) {
         event.result = {
           content: "[Zof Neutral policy withheld this tool result: " + reason + "]",
         }
