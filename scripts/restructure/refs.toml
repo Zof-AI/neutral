@@ -1,0 +1,435 @@
+# Path edits for the layout move (Task 3 commit 2). File keys use the pre-move path; `refs --apply`
+# finds the moved file. Order: every [[edit]] first, then every [[rewrite]].
+#
+# [[edit]]    exact text replacement; `refs --check` fails if `old` (or already `new`) is absent.
+# [[rewrite]] maps root-relative path tokens through rules.toml (`web/electron/` -> `apps/desktop/`).
+#             A token is rewritten when it ends in `/`, starts with `./`, or holds a `/` itself;
+#             bare words (`web`, `tests`) and `../` paths are left to [[edit]].
+# [[keep]]    a hit of the residue greps or of `relpaths` that is correct as it stands.
+#
+# Not here, on purpose: web_ui_freshness.py, onboarding/sandboxes/bootstrap.py and cli_sandbox.py
+# find the checkout through the Task 2 marker helper; docs links are fixed by `check-links --fix`.
+
+# --- Python build ---------------------------------------------------------------------------------
+
+[[edit]]
+file = "pyproject.toml"
+old = 'members = [".github/triage_v2"]'
+new = "members = []"
+
+[[edit]]
+file = "pyproject.toml"
+old = 'where = ["."]'
+new = 'where = ["packages/neutral/src"]'
+
+[[edit]]
+file = "pyproject.toml"
+old = 'testpaths = ["tests"]'
+new = 'testpaths = ["packages/neutral/tests"]'
+
+[[edit]]
+file = "pyproject.toml"
+old = 'pythonpath = [".", "sdks/python-client", "sdks/ui"]'
+new = 'pythonpath = [".", "packages/neutral", "packages/sdk-python", "packages/sdk-ui"]'
+
+# Ruff decides first-party by looking on disk from the root; without this every `tests.*` import
+# turns third-party and isort reorders 1,600 files.
+[[edit]]
+file = "pyproject.toml"
+old = 'known-first-party = ["zof_neutral"]'
+new = 'known-first-party = ["zof_neutral", "tests"]'
+
+[[edit]]
+file = "setup.py"
+old = 'web_src = root / "web"'
+new = 'web_src = root / "apps" / "web"'
+
+[[edit]]
+file = "setup.py"
+old = 'bundle = root / "zof_neutral" / "server"'
+new = 'bundle = root / "packages" / "neutral" / "src" / "zof_neutral" / "server"'
+
+[[edit]]
+file = "setup.py"
+old = 'target = Path(__file__).resolve().parent / "zof_neutral" / "_build_info.py"'
+new = 'target = Path(__file__).resolve().parent / "packages" / "neutral" / "src" / "zof_neutral" / "_build_info.py"'
+
+[[edit]]
+file = "pnpm-workspace.yaml"
+old = "  - 'web'\n"
+new = "  - 'apps/web'\n"
+
+# --- Web ------------------------------------------------------------------------------------------
+
+[[edit]]
+file = "web/vite.config.ts"
+old = '"../zof_neutral/server/static/web-ui"'
+new = '"../../packages/neutral/src/zof_neutral/server/static/web-ui"'
+
+[[edit]]
+file = "web/vite.update-overlay.config.ts"
+old = '"./electron/overlay"'
+new = '"../desktop/overlay"'
+
+[[edit]]
+file = "web/vite.server-selector-v2.config.ts"
+old = '"./electron/server-selector-v2"'
+new = '"../desktop/server-selector-v2"'
+
+[[edit]]
+file = "web/.prettierignore"
+old = "../zof_neutral/server/static/web-ui"
+new = "../../packages/neutral/src/zof_neutral/server/static/web-ui"
+
+# --- Desktop --------------------------------------------------------------------------------------
+
+[[edit]]
+file = "web/electron/e2e/desktopHarness.js"
+old = 'path.join(REPO_ROOT, "zof-neutral", "server", "static", "web-ui")'
+new = 'path.join(REPO_ROOT, "packages", "neutral", "src", "zof_neutral", "server", "static", "web-ui")'
+
+[[edit]]
+file = "web/electron/e2e/desktopHarness.js"
+old = "PYTHONPATH: REPO_ROOT"
+new = 'PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src")'
+
+[[edit]]
+file = "web/electron/e2e/desktopDesignPromptHarness.js"
+old = "PYTHONPATH: REPO_ROOT"
+new = 'PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src")'
+
+[[edit]]
+file = "web/electron/e2e/desktopDesignPromptHarness.js"
+old = '"tests/server/integration/mock_llm_server.py"'
+new = '"packages/neutral/tests/server/integration/mock_llm_server.py"'
+
+[[edit]]
+file = "web/electron/e2e/desktop_dictation_availability.e2e.js"
+old = "PYTHONPATH: REPO_ROOT"
+new = 'PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src")'
+
+# --- Mobile ---------------------------------------------------------------------------------------
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = "private val webDir = rootProject.projectDir.parentFile"
+new = 'private val webDir = File(rootProject.projectDir, "../../web")'
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = "File(rootProject.projectDir.parentFile, screenshotAgentSpec)"
+new = 'File(File(rootProject.projectDir, "../../.."), screenshotAgentSpec)'
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = ").directory(rootProject.projectDir.parentFile)"
+new = ").directory(webDir)"
+
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = 'web_dir = File.join(repo_root, "web")'
+new = 'web_dir = File.join(repo_root, "apps/web")'
+
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = '"zof_neutral/server/static/web-ui/index.html"'
+new = '"packages/neutral/src/zof_neutral/server/static/web-ui/index.html"'
+
+# --- pre-commit and justfile ----------------------------------------------------------------------
+
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "cd web && "
+new = "cd apps/web && "
+
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "web/.*\\.xcassets/|web/.*\\.icon/"
+new = "apps/mobile/.*\\.xcassets/|apps/mobile/.*\\.icon/"
+
+# The desktop app leaves web/, so the web prettier hook covers it by name and with web's config.
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "files: ^web/.*\\.(css|html|js|jsx|json|md|mdx|ts|tsx|yaml|yml)$"
+new = "files: ^apps/(web|desktop)/.*\\.(css|html|js|jsx|json|md|mdx|ts|tsx|yaml|yml)$"
+
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "web/node_modules/.bin/prettier --write"
+new = "apps/web/node_modules/.bin/prettier --config apps/web/.prettierrc.json --write"
+
+[[edit]]
+file = "justfile"
+old = "dev/zof-neutral-dev"
+new = "scripts/zof_neutral_dev"
+
+[[edit]]
+file = "justfile"
+old = "cd web && "
+new = "cd apps/web && "
+
+[[edit]]
+file = "web/electron/build/afterPack.js"
+old = "--filter ./web --filter ./web/electron"
+new = "--filter ./apps/web --filter ./apps/desktop"
+
+# --- dev/ -> scripts/dev/ -------------------------------------------------------------------------
+# The Python imports move with `codemod --from-root dev --to-root scripts.dev`.
+
+# --- Docker ---------------------------------------------------------------------------------------
+
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "/web/zof_neutral/server/static/web-ui"
+new = "/web/packages/neutral/src/zof_neutral/server/static/web-ui"
+
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "COPY sdks/ ./sdks/"
+new = "COPY packages/sdk-python/ ./packages/sdk-python/\nCOPY packages/sdk-ui/ ./packages/sdk-ui/"
+
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "/build/sdks/python-client /build/sdks/ui"
+new = "/build/packages/sdk-python /build/packages/sdk-ui"
+
+[[edit]]
+file = "deploy/docker/Dockerfile.ubi"
+old = "/web/zof_neutral/server/static/web-ui"
+new = "/web/packages/neutral/src/zof_neutral/server/static/web-ui"
+
+[[edit]]
+file = "deploy/docker/Dockerfile.ubi"
+old = "COPY sdks/ ./sdks/"
+new = "COPY packages/sdk-python/ ./packages/sdk-python/\nCOPY packages/sdk-ui/ ./packages/sdk-ui/"
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = 'root / "sdks" / "python-client" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-python" / "pyproject.toml"'
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = 'root / "sdks" / "ui" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-ui" / "pyproject.toml"'
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = 'root / "zof_neutral" /'
+new = 'root / "packages" / "neutral" / "src" / "zof_neutral" /'
+
+# --- scripts/ path constants ----------------------------------------------------------------------
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "sdks" / "python-client" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-python" / "pyproject.toml"'
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "sdks" / "ui" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-ui" / "pyproject.toml"'
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "integrations" / "slack" / "pyproject.toml"'
+new = 'root / "packages" / "slack" / "pyproject.toml"'
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "zof_neutral" / "version.py"'
+new = 'root / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"'
+
+[[edit]]
+file = "scripts/sync_version_py.py"
+old = '_REPO_ROOT / "zof_neutral" / "version.py"'
+new = '_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"'
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = '_REPO_ROOT / "web/node_modules/.bin/protoc-gen-es"'
+new = '_REPO_ROOT / "apps/web/node_modules/.bin/protoc-gen-es"'
+
+# --- GitHub ---------------------------------------------------------------------------------------
+
+[[rewrite]]
+files = [".github/dependabot.yml", ".gitignore"]
+leading_slash = true
+
+[[edit]]
+file = ".gitignore"
+old = "!web/.storybook/"
+new = "!apps/web/.storybook/"
+
+# --- Root-relative path tokens (bulk) -------------------------------------------------------------
+
+[[rewrite]]
+files = [
+  ".pre-commit-config.yaml",
+  "justfile",
+  "pyproject.toml",
+  "pyrefly.toml",
+  "pnpm-workspace.yaml",
+  "buf.yaml",
+  "setup.py",
+  ".gitattributes",
+  "AGENTS.md",
+  "CONTRIBUTING.md",
+  "deploy/docker/Dockerfile",
+  "deploy/docker/Dockerfile.ubi",
+  "deploy/docker/Dockerfile.dockerignore",
+  "deploy/databricks/build.sh",
+  ".oss-scanner/Dockerfile",
+  ".oss-scanner/Dockerfile.dockerignore",
+  ".github/workflows/desktop-release.yml",
+  ".github/actions/*/action.yml",
+  ".github/scripts/ci/*",
+  ".github/areas.json",
+  ".github/copilot-instructions.md",
+  ".github/security/TRIAGE.md",
+  ".github/ui-preview/README.md",
+  ".claude/skills/*/SKILL.md",
+  "web/electron/RELEASING.md",
+  "dev/*-agent/**",
+  "dev/zof_neutral_dev/**",
+  "scripts/*.py",
+  "scripts/*.sh",
+]
+
+# Python tests that name repo paths (fixtures, Dockerfile and SPA readers, CI-scope data). Broad on
+# purpose: the Task 3 G-PY run is what confirms it.
+[[rewrite]]
+files = ["tests/**/*.py", "tests/**/*.md", "tests/**/*.json"]
+
+# --- Relative paths (generated by `relpaths`; one per row of its output) ----------------------------
+[[edit]]
+file = "dev/lint/session_list_visibility.mjs"
+old = "\"../../web/package.json\""
+new = "\"../../../apps/web/package.json\""
+
+[[edit]]
+file = "dev/lint/session_list_visibility.test.mjs"
+old = "`../../${filename}`"
+new = "`../../../${filename}`"
+
+[[edit]]
+file = "examples/extensions/hello-page/web/tsconfig.json"
+old = "\"../../../../sdks/web-extension/src/index.ts\""
+new = "\"../../../../packages/web-extension/src/index.ts\""
+
+[[edit]]
+file = "examples/extensions/hello-page/web/vite.config.ts"
+old = "\"../../../../sdks/web-extension/src/index.ts\""
+new = "\"../../../../packages/web-extension/src/index.ts\""
+
+[[edit]]
+file = "tests/e2e/_desktop_ssh_connect_driver.cjs"
+old = "\"..\", \"..\", \"web\", \"electron\", \"src\", \"ssh_connect.js\""
+new = "\"..\", \"..\", \"..\", \"..\", \"apps\", \"desktop\", \"src\", \"ssh_connect.js\""
+
+[[edit]]
+file = "web/electron/e2e/fixtures/designModalFixture.js"
+old = "\"../../..\""
+new = "\"../../../web\""
+
+[[edit]]
+file = "web/electron/scripts/build-icons.js"
+old = "\"..\", \"..\", \"public\", \"favicon.svg\""
+new = "\"..\", \"..\", \"web\", \"public\", \"favicon.svg\""
+
+[[edit]]
+file = "web/electron/test/desktopOpenServer.test.js"
+old = "\"../../src/lib/desktopAppHandoff.ts\""
+new = "\"../../web/src/lib/desktopAppHandoff.ts\""
+
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = "\"../../..\""
+new = "\"../../../..\""
+
+[[edit]]
+file = "web/src/components/scheduled/triggerTemplates.test.ts"
+old = "\"../../../../tests/server/scheduled/fixtures/workflow_trigger_prompts.json\""
+new = "\"../../../../../packages/neutral/tests/server/scheduled/fixtures/workflow_trigger_prompts.json\""
+
+[[edit]]
+file = "web/src/extensions/rpc/host.test.ts"
+old = "\"../sdks/web-extension/src/protocol.ts\""
+new = "\"../../packages/web-extension/src/protocol.ts\""
+
+[[edit]]
+file = "web/src/extensions/sdkSessions.test.ts"
+old = "\"../../../sdks/web-extension/src/sessions\""
+new = "\"../../../../packages/web-extension/src/sessions\""
+
+[[edit]]
+file = "web/src/hooks/useBrowserAgentRelay.test.tsx"
+old = "\"../../electron/test/fixtures/browserActions-v0.18.json\""
+new = "\"../../../desktop/test/fixtures/browserActions-v0.18.json\""
+
+[[edit]]
+file = "web/src/hooks/useBrowserAgentRelay.ts"
+old = "\"../../electron/src/browserActionScript.mjs\""
+new = "\"../../../desktop/src/browserActionScript.mjs\""
+
+[[edit]]
+file = "web/src/lib/browserSnapshotScript.test.ts"
+old = "\"../../electron/src/browserActionScript.mjs\""
+new = "\"../../../desktop/src/browserActionScript.mjs\""
+
+[[edit]]
+file = "web/src/lib/macWriteRetries.test.ts"
+old = "\"../../electron/test/fixtures/runGrantSettlementCases.json\""
+new = "\"../../../desktop/test/fixtures/runGrantSettlementCases.json\""
+
+[[edit]]
+file = "web/src/lib/shortcuts/menuAccelerators.test.ts"
+old = "\"../../../electron/src\""
+new = "\"../../../../desktop/src\""
+
+[[edit]]
+file = "web/src/pages/onboarding/ServerSelectStep.tsx"
+old = "\"../../../electron/src/url.js\""
+new = "\"../../../../desktop/src/url.js\""
+
+[[edit]]
+file = "web/src/shell/markdownSourceMap.test.ts"
+old = "\"../../../tests/e2e_ui/comments/fixtures/call-table.md?raw\""
+new = "\"../../../../packages/neutral/tests/e2e_ui/comments/fixtures/call-table.md?raw\""
+
+[[edit]]
+file = "web/src/shell/markdownSourceMap.test.ts"
+old = "\"../../../tests/e2e_ui/comments/fixtures/mixed-structures.md?raw\""
+new = "\"../../../../packages/neutral/tests/e2e_ui/comments/fixtures/mixed-structures.md?raw\""
+
+[[edit]]
+file = "web/src/shell/markdownSourceMap.test.ts"
+old = "\"../../../tests/e2e_ui/comments/fixtures/escaped-pipe.md?raw\""
+new = "\"../../../../packages/neutral/tests/e2e_ui/comments/fixtures/escaped-pipe.md?raw\""
+
+[[edit]]
+file = "web/src/shell/quickPickShortcuts/quickPickShortcutCoverage.test.ts"
+old = "\"electron/src/main.js\""
+new = "\"../desktop/src/main.js\""
+
+[[edit]]
+file = "web/src/shell/tiptapBoundedTokenizers.test.ts"
+old = "\"../../../tests/browser_ui/files/markdown_editor_journey.md?raw\""
+new = "\"../../../../packages/neutral/tests/browser_ui/files/markdown_editor_journey.md?raw\""
+
+[[edit]]
+file = "web/src/spaces/templates/bugBurndownTemplate.test.ts"
+old = "\"../tests/spaces/bug_burndown_guard_rules.json\""
+new = "\"../../packages/neutral/tests/spaces/bug_burndown_guard_rules.json\""
+
+# --- Keep -----------------------------------------------------------------------------------------
+
+[[keep]]
+file = "zof_neutral/inner/sandbox.py"
+text = '"zof_neutral"'
+why = "import root (parent of the package), correct before and after the src move"
+
+[[keep]]
+file = "zof_neutral/onboarding/providers/__init__.py"
+text = 'root / "zof_neutral" / "model-catalog"'
+why = "package-relative, root is the import root"
