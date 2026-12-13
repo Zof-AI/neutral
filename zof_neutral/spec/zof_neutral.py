@@ -1796,6 +1796,9 @@ def _translate_executor_from_def(
             config["reasoning_item_id_policy"] = raw_executor["reasoning_item_id_policy"]
         if "acp_agent" in raw_executor:
             config["acp_agent"] = raw_executor["acp_agent"]
+        # The CLI's configured default; the runner applies it only when no binding owns the model.
+        if isinstance(raw_executor.get("fallback_model"), str):
+            config["fallback_model"] = raw_executor["fallback_model"]
     # ``auth`` is now parsed by the loader into ZofNeutralExecutorSpec.auth;
     # fall back to raw_executor for the top-level agent path that still
     # goes through _translate_executor_from_def(raw_executor=...).

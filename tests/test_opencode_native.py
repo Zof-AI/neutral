@@ -69,6 +69,20 @@ def test_materialize_spec_pins_model(tmp_path: Path) -> None:
     assert spec["executor"] == {"harness": "opencode-native", "model": "anthropic/claude-opus-4"}
 
 
+def test_materialize_spec_carries_the_config_fallback_to_the_runner(tmp_path: Path) -> None:
+    from zof_neutral.spec import load
+
+    path = _materialize_opencode_agent_spec(tmp_path, fallback_model="opencode/free-model")
+    assert yaml.safe_load(path.read_text())["executor"] == {
+        "harness": "opencode-native",
+        "fallback_model": "opencode/free-model",
+    }
+    loaded = load(path)
+    spec = getattr(loaded, "spec", loaded)
+    assert spec.executor.model is None
+    assert spec.executor.config["fallback_model"] == "opencode/free-model"
+
+
 def test_terminal_resource_id_is_deterministic() -> None:
     assert opencode_terminal_resource_id() == opencode_terminal_resource_id()
 

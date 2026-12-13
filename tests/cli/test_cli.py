@@ -8577,3 +8577,29 @@ def test_runner_online_map_keys_status_by_runner_host(
 
     assert result == {"runner_a": True, "runner_b": True, "runner_c": True}
     assert seen == {"runner_a": "host_1", "runner_b": "host_2", "runner_c": None}
+
+
+@pytest.mark.parametrize(
+    ("args", "expected_model"),
+    [([], None), (["--model", "explicit/model"], "explicit/model")],
+    ids=["config-default", "explicit-flag"],
+)
+def test_opencode_command_sends_the_config_default_as_a_host_side_fallback(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], expected_model: str | None
+) -> None:
+    """Only the host knows its inference binding, so the config default never pins the model."""
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        "zof_neutral.cli._load_effective_config", lambda: {"opencode_model": "opencode/free-model"}
+    )
+    monkeypatch.setattr("zof_neutral.cli._ensure_backend", lambda *_: "http://localhost:0")
+    monkeypatch.setattr(
+        "zof_neutral.harnesses.opencode_native.main.run_opencode_native",
+        lambda **kwargs: captured.update(kwargs),
+    )
+
+    result = CliRunner().invoke(cli, ["opencode", *args])
+
+    assert result.exit_code == 0, result.output
+    assert captured["model"] == expected_model
+    assert captured["fallback_model"] == "opencode/free-model"

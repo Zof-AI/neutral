@@ -2004,6 +2004,12 @@ async def _auto_create_opencode_terminal(
     clear_bridge_state(bridge_dir)
 
     model_override = launch_config.model_override or _opencode_native_model_from_spec(agent_spec)
+    if model_override is None:
+        from zof_neutral.harnesses.opencode_native.provider import opencode_unbound_fallback_model
+
+        model_override = await asyncio.to_thread(
+            opencode_unbound_fallback_model, _opencode_native_fallback_model_from_spec(agent_spec)
+        )
     # opencode reads providers, MCP, plugins and permissions only from its config
     # file, so always write the per-session opencode.json before the server boots.
     from zof_neutral.harnesses.opencode_native.bridge import xdg_config_home_for_bridge_dir
@@ -2477,6 +2483,22 @@ def _opencode_native_model_from_spec(
         return _resolve_spec_model(spec)
     except Exception:  # noqa: BLE001 - model resolution is best effort.
         return None
+
+
+def _opencode_native_fallback_model_from_spec(
+    agent_spec: AgentSpec | ResolvedSpec | None,
+) -> str | None:
+    """
+    Return the CLI's configured OpenCode default carried on the wrapper spec.
+
+    :param agent_spec: Optional resolved agent spec.
+    :returns: ``executor.config["fallback_model"]``, or ``None``.
+    """
+    if agent_spec is None:
+        return None
+    spec = agent_spec.spec if isinstance(agent_spec, ResolvedSpec) else agent_spec
+    value = spec.executor.config.get("fallback_model")
+    return value if isinstance(value, str) and value else None
 
 
 def _opencode_model_ref(model: str | None) -> dict[str, str] | None:

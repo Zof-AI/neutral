@@ -132,6 +132,25 @@ def resolve_bound_opencode_gateway(
     )
 
 
+def opencode_unbound_fallback_model(fallback: str | None) -> str | None:
+    """
+    The configured OpenCode default, used only when no binding owns the default model.
+
+    A bound Zof Neutral provider resolves its own default; the fallback is an OpenCode
+    catalog id (often an OpenCode-hosted model) that would replace it.
+
+    :param fallback: The CLI's ``opencode_model``/``model`` config value, e.g. ``"opencode/<id>"``.
+    :returns: *fallback*, or ``None`` when this host binds ``opencode-native``.
+    """
+    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+
+    if not fallback:
+        return None
+    if binding_for_harness(load_runtime_inference_config(), "opencode-native") is not None:
+        return None
+    return fallback
+
+
 def build_opencode_provider_block(
     resolution: OpenCodeGatewayResolution,
 ) -> dict[str, dict[str, object]]:
