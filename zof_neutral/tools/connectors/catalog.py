@@ -56,6 +56,10 @@ class ConnectorCatalog:
     def store(self) -> ConnectorStore | None:
         return self._store
 
+    @property
+    def templates(self) -> dict[str, ConnectorTemplate]:
+        return self._templates
+
     def is_operator(self, service_id: str) -> bool:
         return service_id in self.operator
 
@@ -117,6 +121,7 @@ class ConnectorCatalog:
                     "auth": auth,
                     "tools": tools,
                     "connector_source": connector.source,
+                    "shared_account": connector.shared_account,
                 }
             )
         except ValidationError:

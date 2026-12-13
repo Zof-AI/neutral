@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from bisect import bisect_right
 from typing import Any
 
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.mcp_registry import McpOAuthHooks, McpRegistry, McpUpstreamError
+from zof_neutral.server.registry_gateway import connector_tool_policy
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes.connections_base import ConnectionError, create_connection_router
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
@@ -53,6 +55,15 @@ def create_mcp_registry_router(
             connected = await asyncio.to_thread(
                 registry.connected, entry, user_id, request.app.state
             )
+            policy = await connector_tool_policy(
+                registry,
+                entry,
+                user_id,
+                now=int(time.time()),
+                untrusted_in_turn=False,
+                for_outside_agent=False,
+            )
+            decisions = {tool: policy(tool) for tool in entry.tools}
             data.append(
                 {
                     "id": entry.id,
@@ -62,6 +73,10 @@ def create_mcp_registry_router(
                     "connected": connected,
                     "tools": entry.tools,
                     "connect_provider": f"mcp-{entry.id}" if entry.oauth else entry.auth,
+                    "tool_rules": {
+                        tool: {"rule": d.rule.value, "reason": d.reason}
+                        for tool, d in sorted(decisions.items())
+                    },
                 }
             )
         return {

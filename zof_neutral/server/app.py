@@ -6548,6 +6548,14 @@ def create_app(
             prefix="/v1",
             tags=["mcp_registry"],
         )
+        if mcp_registry.catalog.has_store and mcp_registry.store is not None:
+            from zof_neutral.server.routes.connectors import create_connectors_router
+
+            app.include_router(
+                create_connectors_router(mcp_registry, auth_provider, permission_store),
+                prefix="/v1",
+                tags=["connectors"],
+            )
 
     # Per-user connection routes (/v1/connections/{provider}/*): connect /
     # callback / status / disconnect. One registry entry per provider; each is
