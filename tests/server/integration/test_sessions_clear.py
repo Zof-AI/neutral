@@ -26,7 +26,7 @@ from fastapi import FastAPI
 from sqlalchemy import select, update
 
 import zof_neutral.runtime
-from tests.server.helpers import create_test_agent
+from tests.server.helpers import ROOM_STATES, create_test_agent, room_state
 from tests.server.integration._session_continuation import (
     _EDITOR,
     _HOST_ID,
@@ -808,3 +808,38 @@ async def test_claude_sdk_clear_refusals_create_no_session(
         assert clear_requests(auth_live_runner) == []
     # A refused clear leaves the session open to messages.
     assert not orchestration._session_is_moving(source_id)
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_claude_sdk_clear_is_refused_in_a_room_with_agents(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db_uri: str,
+    live_runner: LiveRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+) -> None:
+    """The fresh session would be a second one writing the room's folder."""
+    resolve_harness_as(monkeypatch, "claude-sdk")
+    store = SqlAlchemyConversationStore(db_uri)
+    source_id = await create_placed_session(client, store)
+    labels = room_state(app.state, state)
+    if labels:
+        store.set_labels(source_id, labels)
+
+    resp = await client.post(
+        f"/v1/sessions/{source_id}/events", json={"type": "clear", "data": {}}
+    )
+
+    if state == "closed":
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["error"] == {
+            "code": "conflict",
+            "message": "/clear isn't available in a room.",
+        }
+        # Refused before the runner releases the source's client.
+        assert clear_requests(live_runner) == []
+        assert live_runner.superseded == []
+    else:
+        assert resp.status_code == 202, resp.text
+        assert live_runner.superseded == [(source_id, resp.json()["session_id"], "clear")]

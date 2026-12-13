@@ -14,7 +14,9 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
+from tests.server.helpers import ROOM_STATES, room_state
 from tests.server.integration._session_continuation import (
     _EDITOR,
     _HOST_ID,
@@ -632,3 +634,36 @@ async def test_rewind_refusals_create_no_session(
     after = len((await auth_client.get("/v1/sessions", headers=headers)).json()["data"])
     assert after == before
     assert auth_live_runner.superseded == []
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_rewind_is_refused_in_a_room_with_agents(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db_uri: str,
+    live_runner: LiveRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+) -> None:
+    """The rewound chat would be a second session writing the room's folder."""
+
+    resolve_harness_as(monkeypatch, "claude-sdk")
+    store = SqlAlchemyConversationStore(db_uri)
+    source_id = await create_placed_session(client, store)
+    labels = room_state(app.state, state)
+    if labels:
+        store.set_labels(source_id, labels)
+
+    resp = await client.post(
+        f"/v1/sessions/{source_id}/rewind", json={"item_id": item_ids(store, source_id)[2]}
+    )
+
+    if state == "closed":
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["error"] == {
+            "code": "conflict",
+            "message": "/rewind isn't available in a room.",
+        }
+        assert live_runner.superseded == []
+    else:
+        assert resp.status_code == 200, resp.text

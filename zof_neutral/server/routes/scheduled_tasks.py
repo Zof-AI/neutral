@@ -1118,6 +1118,7 @@ def create_scheduled_tasks_router(
     async def _require_continuable(request: Request, task: ScheduledTask) -> Conversation:
         """Return a picked session *task* can continue; reject it otherwise, hiding one
         the owner cannot see."""
+        from zof_neutral.server.room_direct_writes import ROOM_CLOSED_ERROR_CODE
         from zof_neutral.server.scheduled.fire import continued_session_problem
 
         assert task.session_id is not None
@@ -1128,6 +1129,7 @@ def create_scheduled_tasks_router(
             conv,
             host_store=getattr(request.app.state, "host_store", None),
             permission_store=permission_store,
+            app_state=request.app.state,
         )
         if problem is None:
             assert conv is not None
@@ -1135,6 +1137,8 @@ def create_scheduled_tasks_router(
         reason, error_code = problem
         if error_code in ("continued_session_missing", "continued_session_forbidden"):
             raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
+        if error_code == ROOM_CLOSED_ERROR_CODE:
+            raise ZofNeutralError(reason, code=ErrorCode.CONFLICT)
         raise ZofNeutralError(
             f"cannot continue this session: {reason}", code=ErrorCode.INVALID_INPUT
         )
