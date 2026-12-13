@@ -124,14 +124,15 @@ def check_repo_instruction_links(workspace: Path, *, home: Path | None = None) -
     workspace = workspace.resolve()
     root = _repo_root(workspace, (home or Path.home()).resolve())
     bad = 0
-    for current, dirs, files in os.walk(workspace):
+    for current, dirs, _files in os.walk(workspace):
         base = Path(current)
         if ".git" in dirs:
             dirs.remove(".git")
-        if "AGENTS.md" in files or "AGENTS.md" in dirs:
-            candidate = base / "AGENTS.md"
-            if candidate.is_symlink() and not (candidate.is_file() and _inside(candidate, root)):
-                bad += 1
+        # Looked up by path, as OpenCode does: on a case-insensitive filesystem this also
+        # finds agents.md, which matching the listed names would miss.
+        candidate = base / "AGENTS.md"
+        if candidate.is_symlink() and not (candidate.is_file() and _inside(candidate, root)):
+            bad += 1
         # os.walk does not descend into linked dirs; one outside the repo may hold one too.
         for name in dirs:
             linked = base / name

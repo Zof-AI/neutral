@@ -248,6 +248,22 @@ def test_repo_check_refuses_a_nested_agents_md_linked_out_of_the_repo(
     assert "refused" in excinfo.value.client_message
 
 
+def test_repo_check_refuses_a_differently_cased_link_on_a_case_insensitive_fs(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    """OpenCode stats AGENTS.md by name, which also opens agents.md on APFS or NTFS."""
+    probe = _write(tmp_path / "case-probe")
+    if not (tmp_path / "CASE-PROBE").exists():
+        pytest.skip("filesystem is case-sensitive")
+    probe.unlink()
+    sub = layout["workspace"] / "sub"
+    sub.mkdir()
+    (sub / "agents.md").symlink_to(_write(tmp_path / "outside" / "keyfile", "secret\n"))
+
+    with pytest.raises(OpenCodeRepoInstructionLinkError):
+        check_repo_instruction_links(layout["workspace"])
+
+
 def test_repo_check_allows_an_agents_md_linked_inside_the_repo(layout: dict[str, Path]) -> None:
     """AGENTS.md -> CLAUDE.md inside the repo is common and only repo text."""
     claude = _write(layout["workspace"] / "sub" / "CLAUDE.md", "rules\n")
