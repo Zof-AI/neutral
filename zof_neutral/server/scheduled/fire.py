@@ -113,6 +113,11 @@ from zof_neutral.server.managed_hosts import (
 )
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.proactive_agent import fire_skip_reason, is_proactive_task
+from zof_neutral.server.room_direct_writes import (
+    ROOM_AUTOMATION_CLOSED,
+    ROOM_CLOSED_ERROR_CODE,
+    room_closed_to_direct_writes,
+)
 from zof_neutral.server.routes._session_create_validation import (
     validate_existing_host_workspace,
     validate_session_agent,
@@ -1429,7 +1434,11 @@ async def _sandbox_never_started(deps: FireDeps, task: ScheduledTask, conv: Conv
     ):
         return False
     problem = await continued_session_problem(
-        task, conv, host_store=deps.host_store, permission_store=deps.permission_store
+        task,
+        conv,
+        host_store=deps.host_store,
+        permission_store=deps.permission_store,
+        app_state=deps.app_state,
     )
     return problem is None
 
@@ -1454,14 +1463,18 @@ async def _continue_session(
     start_fire_stage("session_validation", session_id=session_id)
     conv = await asyncio.to_thread(deps.conversation_store.get_conversation, session_id)
     problem = await continued_session_problem(
-        task, conv, host_store=deps.host_store, permission_store=deps.permission_store
+        task,
+        conv,
+        host_store=deps.host_store,
+        permission_store=deps.permission_store,
+        app_state=deps.app_state,
     )
     if problem is not None:
         reason, error_code = problem
         _logger.warning("scheduled fire: task %s cannot continue its session: %s", task.id, reason)
-        await recorder.finish(
-            "failed", error=f"{reason}; {_recovery_hint(task)}", error_code=error_code
-        )
+        # A room's sentence already says what to do instead.
+        hint = "" if error_code == ROOM_CLOSED_ERROR_CODE else f"; {_recovery_hint(task)}"
+        await recorder.finish("failed", error=f"{reason}{hint}", error_code=error_code)
         return
     assert conv is not None
     agent = await asyncio.to_thread(deps.agent_store.get, task.agent_id)
@@ -1699,6 +1712,7 @@ async def continued_session_problem(
     *,
     host_store: Any | None,
     permission_store: Any | None,
+    app_state: Any | None = None,
 ) -> tuple[str, str] | None:
     """Why ``conv`` cannot take *task*'s prompts, with an error code, or ``None`` if it can.
 
@@ -1712,6 +1726,7 @@ async def continued_session_problem(
         conv,
         host_store=host_store,
         permission_store=permission_store,
+        app_state=app_state,
     )
 
 
@@ -1721,6 +1736,7 @@ def check_continued_session(
     *,
     host_store: Any | None,
     permission_store: Any | None,
+    app_state: Any | None = None,
 ) -> tuple[str, str] | None:
     """Check a stored continuation from a worker, shared by firing and manager health."""
     if conv is None:
@@ -1732,6 +1748,8 @@ def check_continued_session(
         return "the automation's owner does not own the session", "continued_session_forbidden"
     if conv.archived:
         return "the session is archived", "continued_session_archived"
+    if room_closed_to_direct_writes(app_state, conv.labels):
+        return ROOM_AUTOMATION_CLOSED, ROOM_CLOSED_ERROR_CODE
     if conv.parent_conversation_id is not None:
         return "the session is a sub-agent's session", "continued_session_incompatible"
     if conv.agent_id != task.agent_id:
@@ -3232,6 +3250,10 @@ async def _send_prompt(
         _dispatch_session_event_to_runner,
         _ensure_runner_session_initialized,
     )
+
+    # Agents may have joined since the run's checks; the room's folder is Land's alone then.
+    if room_closed_to_direct_writes(deps.app_state, conv.labels):
+        raise RuntimeError(ROOM_AUTOMATION_CLOSED)
 
     with fire_stage("runner_start", session_id=conv.id):
         await _ensure_runner_session_initialized(

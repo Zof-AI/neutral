@@ -29,6 +29,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from tests.debug_log_helpers import capture_debug_rows
 from tests.runner.helpers import make_test_terminal_instance
+from tests.server.helpers import ROOM_STATES, room_state
 from zof_neutral.entities import Conversation, SessionPermission
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner.routing import RunnerRouter
@@ -51,6 +52,7 @@ from zof_neutral.server.auth import (
     UnifiedAuthProvider,
 )
 from zof_neutral.server.host_registry import HostRegistry
+from zof_neutral.server.room_direct_writes import ROOM_TERMINAL_CLOSED
 from zof_neutral.server.routes.terminal_attach import create_terminal_attach_router
 from zof_neutral.terminals import TerminalRegistry
 from zof_neutral.terminals.ws_common import WS_CLOSE_INTERNAL_ERROR, WS_CLOSE_WRONG_REPLICA
@@ -565,6 +567,45 @@ async def test_attach_terminal_read_grant_only_allows_read_only_proxy() -> None:
 
     assert exc_info.value.code == 1008
     assert interactive_factory.calls == []
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_attach_terminal_in_a_room_with_agents_is_read_only(state: str) -> None:
+    """Typing would change the room's folder, which only Land does once agents join."""
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_room", LEVEL_OWNER)
+    app = FastAPI()
+    conv_store.add("conv_room", labels=room_state(app.state, state))
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_room/resources/terminals/terminal_bash_s1/attach"
+    headers = {"X-Forwarded-Email": "alice@example.com"}
+
+    interactive_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(interactive_factory)
+    if state == "closed":
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            with TestClient(app).websocket_connect(url, headers=headers):
+                pass
+        assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+        assert interactive_factory.calls == []
+    else:
+        with TestClient(app).websocket_connect(url, headers=headers) as ws:
+            assert ws.receive_bytes() == b"output"
+        assert interactive_factory.calls == [f"{url}?read_only=false"]
+
+    readonly_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(readonly_factory)
+    with TestClient(app).websocket_connect(f"{url}?read_only=true", headers=headers) as ws:
+        assert ws.receive_bytes() == b"output"
+    assert readonly_factory.calls == [f"{url}?read_only=true"]
 
 
 @pytest.mark.parametrize(

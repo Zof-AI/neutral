@@ -136,6 +136,12 @@ from zof_neutral.server.proactive_agent import reject_proactive_agent_id
 from zof_neutral.server.proactive_agent import (
     start_provisioning as start_proactive_provisioning,
 )
+from zof_neutral.server.room_direct_writes import (
+    ROOM_REWIND_CLOSED,
+    ROOM_SIDE_CHAT_CLOSED,
+    room_closed_to_direct_writes,
+    room_label_keys,
+)
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import SessionAccess
 from zof_neutral.server.routes._auth_helpers import (
@@ -5912,6 +5918,12 @@ def register_core_routes(
             raise ZofNeutralError(
                 "Only the session's owner can start a side chat", code=ErrorCode.FORBIDDEN
             )
+        # Once a room has agents only Land writes its folder, so no copy may share it.
+        closed_room = not continue_source and room_closed_to_direct_writes(
+            request.app.state, source.labels
+        )
+        if body.side_chat and closed_room:
+            raise ZofNeutralError(ROOM_SIDE_CHAT_CLOSED, code=ErrorCode.CONFLICT)
         if source.agent_id is None:
             raise ZofNeutralError(
                 "Source session has no agent binding — cannot fork.",
@@ -6193,6 +6205,9 @@ def register_core_routes(
         )
 
         dropped_label_keys_set |= {FACTORY_STARTED_BY_LABEL_KEY, FACTORY_STOPPED_BY_LABEL_KEY}
+        if closed_room:
+            # A fork carrying the room's labels would act as a second session on the room.
+            dropped_label_keys_set |= room_label_keys(source.labels)
         if launch_args_set:
             dropped_label_keys_set |= {
                 _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
@@ -7416,6 +7431,9 @@ def register_core_routes(
         )
         if conv is None:
             raise _session_not_found()
+        # The rewound chat would be a second session writing the room's folder.
+        if room_closed_to_direct_writes(request.app.state, conv.labels):
+            raise ZofNeutralError(ROOM_REWIND_CLOSED, code=ErrorCode.CONFLICT)
         harness = await asyncio.to_thread(
             _resolve_harness, conv, agent_store=agent_store, agent_cache=agent_cache
         )

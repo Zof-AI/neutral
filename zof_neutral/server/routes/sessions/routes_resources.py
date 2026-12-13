@@ -86,6 +86,7 @@ from zof_neutral.server.read_only_code_hosts import (
     refuses_change,
     selected_pull_request,
 )
+from zof_neutral.server.room_direct_writes import ROOM_FILES_CLOSED, room_closed_to_direct_writes
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
 )
@@ -1826,6 +1827,7 @@ def register_resources_routes(
         """
         timings = StageTimings()
         conv = await _validate_session(session_id, request, LEVEL_EDIT)
+        _refuse_room_folder_write(request, conv)
         body = await request.json()
         is_native_bootstrap = (
             bool(body.get("ensure_native_terminal") or body.get("bridge_inject_dir"))
@@ -2806,6 +2808,11 @@ def register_resources_routes(
 
     # ── Phase 3: environment filesystem proxy endpoints ──────────
 
+    def _refuse_room_folder_write(request: Request | None, conv: Conversation) -> None:
+        """Once a room has agents, only Land writes its folder; each agent edits its copy."""
+        if request is not None and room_closed_to_direct_writes(request.app.state, conv.labels):
+            raise ZofNeutralError(ROOM_FILES_CLOSED, code=ErrorCode.CONFLICT)
+
     async def _proxy_fs_response(
         session_id: str,
         method: str,
@@ -2840,6 +2847,7 @@ def register_resources_routes(
         conv = await _validate_session(session_id, request, required_level)
         if method == "GET":
             return await _proxy_get_to_runner(session_id, path, conv)
+        _refuse_room_folder_write(request, conv)
         if method == "PUT":
             # Reads can use the host tunnel, but saving needs a runner to
             # enforce the environment's write policy. Reconnect before saving
