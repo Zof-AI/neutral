@@ -100,8 +100,7 @@ async def test_registered_runner_relays_only_the_saved_zof_input(
         }
 
     monkeypatch.delenv("ZOF_COPILOT_URL", raising=False)
-    monkeypatch.delenv("ZOF_COPILOT_SERVICE_TOKEN", raising=False)
-    monkeypatch.delenv("ZOF_TENANT_ID", raising=False)
+    monkeypatch.delenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", raising=False)
     monkeypatch.delenv("ZOF_NEUTRAL_HARNESS_AUTH_TOKEN", raising=False)
     spec = load(Path(__file__).resolve().parents[2] / "deploy/azure/agents/zof")
     host_app = _load_harness_app("zof", harness_modules()["zof"], room)

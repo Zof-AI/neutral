@@ -27,7 +27,8 @@ async def test_browser_issuance_and_queue_require_current_room_authority(
     pilot, db_uri, monkeypatch
 ):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://fixture.invalid")
-    monkeypatch.setenv("ZOF_TENANT_ID", "fixture")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     accounts = SqlAlchemyAccountStore(db_uri)
     people = [
         accounts.create_user_with_password(name, hash_password("fixture-password"))

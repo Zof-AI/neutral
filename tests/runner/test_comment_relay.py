@@ -1879,8 +1879,8 @@ async def test_ask_zof_cold_claude_native_relay_requires_a_causal_input_receipt(
     disabled = build_runner_session_init_payload(conv, server_version="test")
     with monkeypatch.context() as server:
         server.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-        server.setenv("ZOF_TENANT_ID", "sample-tenant")
-        server.setenv("ZOF_COPILOT_SERVICE_TOKEN", "test-value")
+        server.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+        server.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
         enabled = build_runner_session_init_payload(conv, server_version="test")
     envelope = disabled["session_init"]
     assert isinstance(envelope, dict) and not envelope.get("ask_zof_available")

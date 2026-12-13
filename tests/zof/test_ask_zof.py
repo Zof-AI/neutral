@@ -12,7 +12,8 @@ from zof_neutral.zof.copilot_client import ADVISORY_NOTICE, ZofCopilotError
 @pytest.mark.asyncio
 async def test_advisory_uses_bound_identity_and_only_supplied_text(monkeypatch):
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
-    monkeypatch.setenv("ZOF_TENANT_ID", "example-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     sync = AsyncMock(return_value="Looks fine")
     monkeypatch.setattr(tool, "chat_sync", sync)
     result = await tool.ask_zof(
@@ -31,7 +32,8 @@ async def test_advisory_uses_bound_identity_and_only_supplied_text(monkeypatch):
 
     sync.side_effect = ZofCopilotError("unauthorized")
     assert await tool.ask_zof("review", session_id="chat", actor_id="editor") == (
-        "Zof couldn't sign in to the Zof service. An admin needs to check the Zof service token."
+        "Zof couldn't sign in to the Zof service. "
+        "An admin needs to check this server's Zof connection."
     )
     monkeypatch.delenv("ZOF_COPILOT_URL")
     sync.reset_mock()

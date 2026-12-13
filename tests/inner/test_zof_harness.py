@@ -14,7 +14,8 @@ from zof_neutral.harness_plugins import (
 
 
 def test_zof_harness_registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ZOF_TENANT_ID", "test-tenant")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example")
     assert "zof" in valid_harnesses()
     assert harness_modules()["zof"] == "zof_neutral.inner.zof_harness"
