@@ -31,10 +31,19 @@ from zof_neutral.stores.credential_store.secret_cipher import (
     build_secret_cipher,
 )
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
+from zof_neutral.tools.connectors.egress import (
+    EgressBoundary,
+    GuardedTransport,
+    guarded_transport,
+    load_egress_boundary,
+)
 from zof_neutral.tools.connectors.types import ConnectorSource
 
 if TYPE_CHECKING:
+    import httpcore
+
     from zof_neutral.stores.connector_store import ConnectorStore
+    from zof_neutral.tools.connectors.egress import Resolver
 
 _logger = logging.getLogger(__name__)
 
@@ -50,6 +59,9 @@ async def _tls_context() -> ssl.SSLContext:
     if os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR"):
         return await asyncio.to_thread(httpx.create_ssl_context)
     return _bundled_tls_context()
+
+
+_EGRESS_REFUSED = "Destination is outside this server's allowed network."
 
 
 class McpUpstreamError(ConnectionError):
@@ -214,10 +226,15 @@ class McpRegistry:
         store: CredentialStore | None,
         *,
         connectors: ConnectorStore | None = None,
+        egress: EgressBoundary | None = None,
     ) -> None:
         from zof_neutral.tools.connectors.catalog import ConnectorCatalog
 
         self.config = config
+        self.egress = egress or EgressBoundary(mode="public")
+        # Seams for tests; production resolves with the system resolver and real sockets.
+        self._egress_resolver: Resolver | None = None
+        self._egress_backend: httpcore.AsyncNetworkBackend | None = None
         self.catalog = ConnectorCatalog(connectors, config)
         self.store = store
         self._locks: WeakValueDictionary[tuple[int, str, str], asyncio.Lock] = (
@@ -317,6 +334,19 @@ class McpRegistry:
                 return str(tokens["access_token"])
             return str(conn.secret["access_token"])
 
+    def _transport(
+        self, service: McpService, verify: ssl.SSLContext | bool = True
+    ) -> GuardedTransport | None:
+        """Workspace connectors stay inside the operator boundary; operator YAML is trusted."""
+        if service.connector_source is ConnectorSource.OPERATOR:
+            return None
+        return guarded_transport(
+            self.egress,
+            resolver=self._egress_resolver,
+            network_backend=self._egress_backend,
+            verify=verify,
+        )
+
     @staticmethod
     def metadata(tokens: dict[str, Any]) -> dict[str, Any]:
         expiry = tokens.get("expires_in")
@@ -341,12 +371,17 @@ class McpRegistry:
             data["client_secret"] = secret
         if oauth.resource:
             data["resource"] = oauth.resource
+        transport = self._transport(service)
+        options: dict[str, Any] = {} if transport is None else {"transport": transport}
         try:
-            async with httpx.AsyncClient(follow_redirects=False, timeout=20) as client:
+            async with httpx.AsyncClient(follow_redirects=False, timeout=20, **options) as client:
                 response = await client.post(
                     oauth.token_url, data=data, headers={"Accept": "application/json"}
                 )
         except httpx.RequestError:
+            if transport is not None and transport.refusal is not None:
+                _logger.warning("Registry MCP token exchange refused service=%s", service.id)
+                raise McpUpstreamError(_EGRESS_REFUSED, kind="egress") from None
             raise ConnectionError(
                 "MCP authorization could not reach the provider; try again"
             ) from None
@@ -395,15 +430,19 @@ class McpRegistry:
             headers = {service.api_key_header: token}
         else:
             headers = {"Authorization": f"Bearer {token}"}
+        transport: GuardedTransport | None = None
         try:
             async with asyncio.timeout(service.timeout):
                 tls = await _tls_context()
+                transport = self._transport(service, tls)
+                options: dict[str, Any] = {} if transport is None else {"transport": transport}
                 async with (
                     httpx.AsyncClient(
                         headers=headers,
                         follow_redirects=False,
                         timeout=service.timeout,
                         verify=tls,
+                        **options,
                     ) as client,
                     streamable_http_client(service.url, http_client=client) as (
                         read,
@@ -424,10 +463,14 @@ class McpRegistry:
                         if not cursor:
                             return tools
                     raise ConnectionError("MCP tool catalog exceeded the pagination limit")
-        except ConnectionError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — transport errors may contain credentials
-            failure = _upstream_error(exc)
+        except Exception as exc:
+            # The MCP client may swallow the connect error, so the transport's record decides.
+            if transport is not None and transport.refusal is not None:
+                failure = McpUpstreamError(_EGRESS_REFUSED, kind="egress")
+            elif isinstance(exc, ConnectionError):
+                raise
+            else:
+                failure = _upstream_error(exc)
             _logger.warning(
                 "Registry MCP request failed service=%s tool=%s failure=%s http_status=%s",
                 service.id,
@@ -443,16 +486,18 @@ def build_mcp_registry_from_env(db_uri: str) -> McpRegistry | None:
 
     Workspace connectors need the credential cipher; invalid catalogs raise at startup.
     """
+    egress = load_egress_boundary()
     config = McpRegistryConfig.from_env()
     cipher = build_secret_cipher()
     if cipher is None:
-        return None if config is None else McpRegistry(config, None)
+        return None if config is None else McpRegistry(config, None, egress=egress)
     from zof_neutral.stores.connector_store import ConnectorStore
 
     return McpRegistry(
         config or McpRegistryConfig(services=[]),
         CredentialStore(db_uri, cipher),
         connectors=ConnectorStore(db_uri),
+        egress=egress,
     )
 
 

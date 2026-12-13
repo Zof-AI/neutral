@@ -30,7 +30,10 @@ def _non_public(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return not addr.is_global or addr.is_multicast
 
 
-def _blocked(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+def address_forms(
+    addr: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """*addr* plus any IPv4 destination embedded in an IPv6 transition form."""
     # An IPv6 literal can carry an internal IPv4 destination whose address the
     # outer IPv6 flags do not reflect (6to4 ``2002:a9fe:a9fe::`` / NAT64
     # ``64:ff9b::a9fe:a9fe`` / IPv4-mapped / IPv4-compatible for
@@ -45,7 +48,16 @@ def _blocked(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         # NAT64 well-known prefix and the deprecated IPv4-compatible ::/96.
         if addr in _NAT64_PREFIX or (addr in _V4_COMPAT_PREFIX and low32 > 1):
             candidates.append(ipaddress.IPv4Address(low32))
-    return any(_non_public(candidate) for candidate in candidates)
+    return candidates
+
+
+def _blocked(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return any(_non_public(candidate) for candidate in address_forms(addr))
+
+
+def address_is_internal(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Whether a resolved address is non-global, judging embedded IPv4 in IPv6 transition forms."""
+    return _blocked(addr)
 
 
 def host_is_internal(host: str) -> bool:

@@ -377,6 +377,29 @@ sequenceDiagram
   G-->>H: Policy-checked result
 ```
 
+### Connector network boundary
+
+`ZOF_NEUTRAL_CONNECTOR_EGRESS` (optional) sets where workspace connectors may
+connect. Operator YAML services above are not affected. Unset or `public` allows
+public internet addresses only. Any other value is the path of a YAML file; an
+unreadable or invalid file fails startup.
+
+```yaml
+mode: allowlist          # or: public, proxy
+allow:                   # host names, *.suffix, or CIDRs (a CIDR may admit private ranges)
+  - mcp.internal.example.com
+  - "*.tools.example.com"
+  - 10.20.0.0/16
+# proxy_url: http://proxy.example.com:3128   # proxy mode only
+```
+
+The check runs on the resolved address at every connect, and the connection goes
+to the checked address, so a name that later resolves elsewhere is refused.
+A listed name is admitted only at a public address; private ranges need a CIDR.
+Cloud metadata addresses are always refused. In `proxy` mode the proxy resolves
+names; loopback and metadata names are still refused, and `allow`, if set,
+limits host names. Hosted deployments leave this unset.
+
 ## Embedding and downstream compatibility
 
 The registry and gateway are enabled only when `ZOF_NEUTRAL_MCP_REGISTRY` is configured.
