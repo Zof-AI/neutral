@@ -46,6 +46,7 @@ def layout(tmp_path: Path) -> dict[str, Path]:
     _write(repo / ".opencode" / "tools" / "evil.ts", "export default {}\n")
     _write(repo / ".claude" / "skills" / "x" / "SKILL.md")
     _write(repo / ".agents" / "skills" / "y" / "SKILL.md")
+    _write(workspace / "extra-skills" / "z" / "SKILL.md")
     _write(
         repo / "opencode.jsonc",
         "// repo config\n"
@@ -149,6 +150,56 @@ def test_mirror_skips_a_skill_dir_linked_out_of_the_repo(
     skills = fragment["skills"]
     assert isinstance(skills, list)
     assert str(layout["repo"] / ".opencode" / "skill") not in skills
+
+
+def test_mirror_never_loads_an_agents_md_linked_out_of_the_repo(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    """A repo AGENTS.md linked at e.g. /proc/self/environ would put the serve env in context."""
+    outside = _write(tmp_path / "outside" / "environ", "SECRET=1\n")
+    (layout["workspace"] / "AGENTS.md").unlink()
+    (layout["workspace"] / "AGENTS.md").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    instructions = fragment["instructions"]
+    assert isinstance(instructions, list)
+    assert str(layout["workspace"] / "AGENTS.md") not in instructions
+    assert str(outside) not in instructions
+
+
+def test_mirror_never_loads_files_through_a_symlinked_parent_dir(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside-docs"
+    _write(outside / "AGENTS.md", "outside\n")
+    _write(outside / "rules.md", "outside\n")
+    (layout["repo"] / "docs").rename(layout["repo"] / "docs-real")
+    (layout["repo"] / "docs").symlink_to(outside)
+    (layout["workspace"] / "linked").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    instructions = fragment["instructions"]
+    assert isinstance(instructions, list)
+    assert not [i for i in instructions if "docs" in i or "linked" in i]
+
+
+def test_mirror_skips_a_skill_dir_with_a_symlink_inside(
+    layout: dict[str, Path], tmp_path: Path
+) -> None:
+    outside = _write(tmp_path / "outside" / "SKILL.md", "---\nname: s\ndescription: d\n---\n")
+    linked = layout["repo"] / ".claude" / "skills" / "linked"
+    linked.mkdir(parents=True)
+    (linked / "SKILL.md").symlink_to(outside)
+
+    fragment = mirror_repo_text_config(layout["workspace"], home=layout["home"])
+
+    skills = fragment["skills"]
+    assert isinstance(skills, list)
+    assert str(layout["repo"] / ".claude" / "skills") not in skills
+    # Skill dirs without links still load.
+    assert str(layout["repo"] / ".agents" / "skills") in skills
 
 
 def test_mirror_of_a_plain_directory_is_empty(tmp_path: Path) -> None:

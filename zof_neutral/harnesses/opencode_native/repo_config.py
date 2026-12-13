@@ -8,6 +8,7 @@ module brings back the parts that are only text (instructions, skills, agents, c
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
@@ -102,11 +103,11 @@ def _read_config(path: Path) -> Mapping[str, object]:
     return data if isinstance(data, dict) else {}
 
 
-def _config_files(directory: Path) -> Iterator[Path]:
+def _config_files(directory: Path, root: Path) -> Iterator[Path]:
     for base in (directory, directory / ".opencode"):
         for name in _CONFIG_FILES:
             path = base / name
-            if path.is_file() and not path.is_symlink():
+            if _safe_file(path, root):
                 yield path
 
 
@@ -180,6 +181,22 @@ def _inside(path: Path, root: Path) -> bool:
     return path.resolve().is_relative_to(root)
 
 
+# OpenCode reads every path Neutral hands it, symlinks included, so a link to e.g.
+# /proc/self/environ would put the serve env (and the key) in the model's context.
+def _safe_file(path: Path, root: Path) -> bool:
+    return path.is_file() and not path.is_symlink() and _inside(path, root)
+
+
+def _safe_dir(path: Path, root: Path) -> bool:
+    if not path.is_dir() or path.is_symlink() or not _inside(path, root):
+        return False
+    for current, dirs, files in os.walk(path):
+        base = Path(current)
+        if any((base / name).is_symlink() for name in [*dirs, *files]):
+            return False
+    return True
+
+
 def _instruction_paths(pattern: str, bases: list[Path], root: Path) -> list[str]:
     """Resolve one ``instructions`` entry to URLs or files inside the repo."""
     if "://" in pattern:
@@ -188,14 +205,14 @@ def _instruction_paths(pattern: str, bases: list[Path], root: Path) -> list[str]
         return []
     if Path(pattern).is_absolute():
         path = Path(pattern)
-        return [str(path)] if path.is_file() and _inside(path, root) else []
+        return [str(path)] if _safe_file(path, root) else []
     found: list[str] = []
     for base in bases:
         try:
             matches = sorted(base.glob(pattern))
         except (OSError, ValueError, NotImplementedError):
             continue
-        found.extend(str(p) for p in matches if p.is_file() and _inside(p, root))
+        found.extend(str(p) for p in matches if _safe_file(p, root))
     return found
 
 
@@ -213,7 +230,7 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
     home = home.resolve()
     root = _repo_root(workspace)
     search = [d for d in reversed([workspace, *workspace.parents]) if d.is_relative_to(root)]
-    instructions = [str(d / "AGENTS.md") for d in search if (d / "AGENTS.md").is_file()]
+    instructions = [str(d / "AGENTS.md") for d in search if _safe_file(d / "AGENTS.md", root)]
     skills: list[str] = []
     agents: dict[str, dict[str, object]] = {}
     commands: dict[str, dict[str, object]] = {}
@@ -223,13 +240,13 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
             if directory == home and parent != ".opencode":
                 continue
             skill_dir = directory / parent / child
-            if skill_dir.is_dir() and not skill_dir.is_symlink() and _inside(skill_dir, root):
+            if _safe_dir(skill_dir, root):
                 skills.append(str(skill_dir))
         if (directory / ".opencode").is_dir():
             md_agents, md_commands = _markdown_entries(directory / ".opencode", root)
             agents.update(md_agents)
             commands.update(md_commands)
-        for config_file in _config_files(directory):
+        for config_file in _config_files(directory, root):
             config = _read_config(config_file)
             for name, fields in _dict_items(config.get("agents")):
                 agents[name] = _agent(fields)
@@ -243,7 +260,7 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
             for skill in _string_list(config.get("skills")):
                 if "://" in skill:
                     skills.append(skill)
-                elif _inside(workspace / skill, root):
+                elif _safe_dir(workspace / skill, root):
                     skills.append(str(workspace / skill))
             for pattern in _string_list(config.get("instructions")):
                 instructions.extend(
