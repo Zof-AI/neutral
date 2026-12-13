@@ -152,6 +152,27 @@ async def _accept(client, session_id: str, name: str, asked: dict[str, Any]) -> 
     )
 
 
+async def _runner_turn(session_id: str, response_id: str) -> None:
+    """Close any open turn and open a new one through the real relay."""
+    import asyncio
+
+    from tests.server.routes.test_sessions_runner_relay import _ScriptedRunnerClient
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions.orchestration import _relay_runner_stream_once
+
+    release = asyncio.Event()
+    release.set()
+    events = [
+        {"type": "response.completed", "response": {"id": "previous"}},
+        {"type": "response.in_progress", "response": {"id": response_id}},
+    ]
+    await _relay_runner_stream_once(
+        session_id,
+        _ScriptedRunnerClient(release, events),  # type: ignore[arg-type]
+        get_conversation_store(),
+    )
+
+
 def _deny_session(monkeypatch, reason: str = "Operator blocked") -> None:
     from tests.server.routes.test_sessions_mcp_proxy_policy_retry import (
         _engine_factory_expecting_preload,
@@ -274,7 +295,9 @@ async def test_operator_yaml_service_unchanged(client, upstream):
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
     )
     assert [t["name"] for t in listed.json()["result"]["tools"]] == ["whoami", "read_ticket"]
-    for tool in ("whoami", "read_ticket"):
+    for turn, tool in enumerate(("whoami", "read_ticket")):
+        # Each call in its own runner turn; a second call in one turn asks (untrusted result).
+        await _runner_turn(session_id, f"turn-{turn}")
         called = await _call(client, session_id, f"tracker__{tool}")
         assert called["result"]["content"][0]["text"] == f"{tool} ran", called
     assert upstream == [("tracker", "whoami"), ("tracker", "read_ticket")]
@@ -394,7 +417,9 @@ async def test_decisions_block_without_a_registry_or_service():
             untrusted_in_turn=False,
             for_outside_agent=False,
         ),
-        await registry_connector_decision(bare, "notes", "s", "user@example.com"),
+        await registry_connector_decision(
+            bare, "notes", "s", "user@example.com", untrusted_in_turn=False
+        ),
     ):
         assert decision.rule is ToolRule.BLOCK
         assert decision.reason == "MCP gateway is not configured"
@@ -407,7 +432,9 @@ async def test_decisions_block_without_a_registry_or_service():
             state=SimpleNamespace(mcp_registry=SimpleNamespace(aservice=lookup_fails))
         )
     )
-    decision = await registry_connector_decision(failing, "notes", "s", "user@example.com")
+    decision = await registry_connector_decision(
+        failing, "notes", "s", "user@example.com", untrusted_in_turn=False
+    )
     assert (decision.rule, decision.reason) == (
         ToolRule.BLOCK,
         "Connector policy could not be read",

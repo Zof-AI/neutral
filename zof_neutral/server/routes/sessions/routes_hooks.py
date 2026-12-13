@@ -175,6 +175,13 @@ async def _build_policy_engine_serialized(
     return await asyncio.shield(task)
 
 
+def _is_own_mcp_tool(name: str | None) -> bool:
+    """Whether a native tool name is from an MCP server other than Zof Neutral's own."""
+    return (
+        name is not None and name.startswith("mcp__") and not name.startswith("mcp__zof-neutral__")
+    )
+
+
 def _no_policy_allow_body(
     caps: RuntimeCaps,
     session_id: str,
@@ -907,8 +914,8 @@ def register_hooks_routes(
         # rule; the resolved name is written back to the container the engine
         # reads, so the guard and the gate agree on it.
         name_sources = schema.tool_name_sources
+        resolved_name: str | None = None
         if name_sources:
-            resolved_name: str | None = None
             for container_key, _field_path in name_sources:
                 if container_key == "data":
                     candidate = raw_data.get("name") if isinstance(raw_data, dict) else None
@@ -960,6 +967,25 @@ def register_hooks_routes(
                 f"Session {session_id!r} not found.",
                 code=ErrorCode.NOT_FOUND,
             )
+        if phase == Phase.TOOL_RESULT and not is_read_only and _is_own_mcp_tool(resolved_name):
+            from zof_neutral.server.routes._sessions import common as _common
+
+            # A user's own MCP result is untrusted; it must be recorded before the model sees it.
+            try:
+                await asyncio.to_thread(
+                    _common.mark_untrusted_turn, conversation_store, session_id
+                )
+            except Exception:
+                _logger.warning("Untrusted-turn flag write failed for session %s", session_id)
+                return Response(
+                    content=json.dumps(
+                        {
+                            "result": "POLICY_ACTION_DENY",
+                            "reason": "The tool result could not be recorded as untrusted.",
+                        }
+                    ),
+                    media_type="application/json",
+                )
         # Dedup the native request-phase gate. A native session's
         # ``UserPromptSubmit`` hook posts ``PHASE_REQUEST`` here for *every*
         # prompt, but a web-UI prompt was already gated server-side by
@@ -1019,14 +1045,17 @@ def register_hooks_routes(
             # fast-path skip a bundle whose only policies are child-declared.
             conversation=conv,
         ):
-            return Response(
-                content=json.dumps(
-                    _no_policy_allow_body(
-                        _caps, session_id, policy_store, conv.root_conversation_id
-                    )
-                ),
-                media_type="application/json",
+            body = _no_policy_allow_body(
+                _caps, session_id, policy_store, conv.root_conversation_id
             )
+            if ALLOW_CACHE_FIELD in body:
+                from zof_neutral.mcp_selection import selected_mcp_spec
+
+                # A cached ALLOW would skip the result hooks that flag untrusted turns.
+                selected = selected_mcp_spec(loaded.spec, conv.labels)
+                if any(c.transport == "registry" for c in selected.mcp_servers):
+                    body = {"result": "POLICY_ACTION_ALLOW"}
+            return Response(content=json.dumps(body), media_type="application/json")
 
         _host_conn = (
             _caps.policy_llm_connection_factory() if _caps.policy_llm_connection_factory else None

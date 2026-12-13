@@ -1450,3 +1450,17 @@ def install_recording_runner(
 
     monkeypatch.setattr("zof_neutral.server.routes.sessions._get_runner_client", get_runner_client)
     return runner
+
+
+def start_runner_turn(session_id: str) -> None:
+    """Begin a fresh runner turn, as the relay does on ``response.in_progress``.
+
+    Connector writes ask outside an open turn and after an untrusted result in one,
+    so a call that should run as before needs its own turn.
+    """
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions.common import close_turn, open_turn
+
+    store = get_conversation_store()
+    close_turn(store, session_id)
+    open_turn(store, session_id)

@@ -10,7 +10,7 @@ import httpx
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import build_agent_bundle, create_test_session
+from tests.server.helpers import build_agent_bundle, create_test_session, start_runner_turn
 from zof_neutral.server.mcp_registry import (
     McpRegistry,
     McpRegistryConfig,
@@ -86,6 +86,7 @@ async def test_registry_tools_are_attached_discovered_and_executed_on_server(
     assert listed.status_code == 200, listed.text
     assert "result" in listed.json(), listed.text
     assert "read_ticket" in [t["name"] for t in listed.json()["result"]["tools"]]
+    start_runner_turn(session_id)
     called = await client.post(
         f"/v1/sessions/{session_id}/mcp",
         json={
@@ -119,6 +120,7 @@ async def test_registry_tools_are_attached_discovered_and_executed_on_server(
         sessions_mod, "_build_policy_engine_from_spec", _engine_factory_expecting_preload(engine)
     )
     execute.reset_mock()
+    start_runner_turn(session_id)
     denied = await client.post(
         f"/v1/sessions/{session_id}/mcp",
         json={
@@ -382,6 +384,7 @@ async def test_gateway_reports_upstream_permission_failure(
         )
     )
     monkeypatch.setattr(launch_registry, "execute", execute)
+    start_runner_turn(session_id)
     called = await client.post(
         f"/v1/sessions/{session_id}/mcp",
         json={

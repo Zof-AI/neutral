@@ -106,7 +106,7 @@ async def test_shared_editor_uses_own_registry_identity(
 
     from tests.server.integration.test_session_agent_owner import _share_editor
     from zof_neutral.server.routes import sessions as sessions_mod
-    from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL
+    from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL, open_turn
 
     alice, bob = "alice@example.test", "bob@example.test"
     service = McpService(
@@ -134,6 +134,8 @@ async def test_shared_editor_uses_own_registry_identity(
     from zof_neutral.runtime import get_conversation_store
 
     get_conversation_store().set_labels(sid, {_TURN_ACTOR_LABEL: alice})
+    # The runner reported a turn start; with no open turn every write would ask.
+    open_turn(get_conversation_store(), sid)
     runner = AsyncMock()
     runner.post.return_value = httpx.Response(
         200,
@@ -237,7 +239,11 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
     from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
     from zof_neutral.runtime import get_conversation_store
     from zof_neutral.server.routes import sessions as sessions_mod
-    from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL
+    from zof_neutral.server.routes._sessions.common import (
+        _TURN_ACTOR_LABEL,
+        close_turn,
+        open_turn,
+    )
 
     owner, editor = "alice@example.test", "bob@example.test"
     expression = (
@@ -316,6 +322,7 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
         )
         assert event.status_code == 202, event.text
         assert store.get_conversation(sid).labels[_TURN_ACTOR_LABEL] == editor
+        open_turn(store, sid)
         path = "/v1/mcp/tracker" if route == "general" else f"/v1/sessions/{sid}/mcp"
         name = {
             "general": "read_ticket",
@@ -354,6 +361,9 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
     for proof in () if route == "ordinary" else ("", "a-different-runner-token"):
         backend.call_tool.reset_mock()
         executions.clear()
+        # A fresh runner turn, so the earlier tool result does not make this call ask.
+        close_turn(store, sid)
+        open_turn(store, sid)
         direct = await auth_client.post(
             path,
             headers={

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import create_test_session
+from tests.server.helpers import create_test_session, start_runner_turn
 from tests.server.integration.test_mcp_registry import app as app
 from tests.server.integration.test_mcp_registry import launch_registry as launch_registry
 from tests.server.routes.test_sessions_mcp_proxy_policy_retry import _FixedPolicyEngine
@@ -53,6 +53,8 @@ async def selected_session(client):
 
 
 async def rpc(client, session_id, method="tools/call", params=None, service="tracker"):
+    if method == "tools/call":
+        start_runner_turn(session_id)
     return await client.post(
         f"/v1/mcp/{service}",
         headers={"X-Zof-Neutral-Session-Id": session_id},

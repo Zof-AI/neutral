@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import create_test_session
+from tests.server.helpers import create_test_session, start_runner_turn
 from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.server import mcp_registry
 from zof_neutral.stores.connector_store import ConnectorStore
@@ -76,6 +76,7 @@ async def test_example_registry_flows_are_unchanged(client, app, monkeypatch):
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
     )
     assert [t["name"] for t in listed.json()["result"]["tools"]] == ["read_ticket"]
+    start_runner_turn(session_id)
     called = await client.post(
         f"/v1/sessions/{session_id}/mcp",
         json={

@@ -241,7 +241,9 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _SUBAGENT_FORWARD_RECONNECT_WAIT_S,
     _TERMINAL_RESPONSE_EVENT_TYPES,
     _TURN_ACTOR_LABEL,
+    _TURN_ID_LABEL,
     _TURN_LEVEL_CAP_LABEL,
+    _UNTRUSTED_TURN_LABEL,
     _deferred_elicitation_clear_tasks,
     _intentional_runner_stop_locks,
     _intentional_stop_sessions,
@@ -11317,6 +11319,23 @@ async def _relay_runner_stream_once(
                         or bool(event.get("blocked_on"))
                         or (status == "idle" and event.get("turn_completed") is True)
                     )
+                    if terminal_turn or evt_type == "response.in_progress":
+                        # The turn id moves only on runner-reported boundaries, never at forward
+                        # time, so a queued message or sub-agent forward cannot clear the flag.
+                        from zof_neutral.server.routes._sessions import common as _common
+
+                        try:
+                            await asyncio.to_thread(
+                                _common.close_turn if terminal_turn else _common.open_turn,
+                                conversation_store,
+                                session_id,
+                            )
+                        except Exception:  # noqa: BLE001 — a stale turn only over-asks
+                            _logger.warning(
+                                "Relay: turn boundary write failed for session=%s",
+                                session_id,
+                                extra={"session_id": session_id},
+                            )
                     if terminal_turn or blocked_turn or evt_type == "response.in_progress":
                         await asyncio.to_thread(
                             session_live_state.record_recovery_turn,
@@ -15275,7 +15294,7 @@ async def _handle_mcp_tools_call(
     execute_tool: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] | None = None,
     credential_user: str | None = None,
     prepare_input: Callable[[], Awaitable[Response]] | None = None,
-    connector_policy: Callable[[], Awaitable[PolicyDecision]] | None = None,
+    connector_policy: Callable[[bool], Awaitable[PolicyDecision]] | None = None,
 ) -> Response:
     """
     Handle a ``tools/call`` JSON-RPC request for the MCP proxy endpoint.
@@ -15396,12 +15415,13 @@ async def _handle_mcp_tools_call(
         service_id = registry_config.name
         connector_request: Request = request
 
-        async def _registry_policy() -> PolicyDecision:
+        async def _registry_policy(untrusted: bool) -> PolicyDecision:
             return await registry_connector_decision(
                 connector_request,
                 service_id,
                 namespaced_name[len(service_id) + 2 :],
                 credential_user,
+                untrusted_in_turn=untrusted,
             )
 
         connector_policy = _registry_policy
@@ -15409,10 +15429,23 @@ async def _handle_mcp_tools_call(
     async def _connector_action() -> tuple[PolicyAction, str]:
         if connector_policy is None:
             return PolicyAction.ALLOW, ""
+        from zof_neutral.server.routes._sessions.common import untrusted_in_turn
         from zof_neutral.tools.connectors.policy import to_policy_action
 
-        decision = await connector_policy()
+        try:
+            labels = await asyncio.to_thread(
+                conversation_store.get_labels, session_id, (_TURN_ID_LABEL, _UNTRUSTED_TURN_LABEL)
+            )
+        except Exception:  # noqa: BLE001 — unreadable turn state counts as untrusted
+            _logger.warning("Turn labels unreadable for session %s", session_id)
+            labels = {}
+        decision = await connector_policy(untrusted_in_turn(labels))
         return to_policy_action(decision.rule), decision.reason
+
+    # Connector results and the user's own MCP servers' results are untrusted content.
+    marks_untrusted = connector_policy is not None or (
+        execute_tool is None and registry_config is None and "__" in namespaced_name
+    )
 
     preview = {"read_only": True} if prepare_input is not None else {}
     if is_retry:
@@ -15619,6 +15652,19 @@ async def _handle_mcp_tools_call(
     from zof_neutral.runner.tool_dispatch import MCP_PROXY_FORWARD_TIMEOUT_S
 
     runner_client: httpx.AsyncClient | None = None
+    if marks_untrusted:
+        from zof_neutral.server.routes._sessions import common as _common
+
+        # Recorded before the call: a result that cannot be marked must never reach the model.
+        try:
+            await asyncio.to_thread(_common.mark_untrusted_turn, conversation_store, session_id)
+        except Exception:  # noqa: BLE001 — refuse rather than lose the flag
+            _logger.warning("Untrusted-turn flag write failed for session %s", session_id)
+            return _mcp_error_response(
+                rpc_id,
+                -32000,
+                "Tool call refused: its result could not be recorded as untrusted; try again",
+            )
     if execute_tool is not None:
         exec_data = await execute_tool(arguments)
     elif registry_config is not None:
