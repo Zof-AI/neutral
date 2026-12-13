@@ -31,6 +31,7 @@ import contextlib
 import logging
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -43,6 +44,7 @@ from typing import IO
 import httpx
 from packaging.version import InvalidVersion, Version
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.git_providers.github import gh_config_dir
 from zof_neutral.harnesses.diagnostics import (
     MAX_STDERR_RECORD_BYTES,
@@ -52,12 +54,15 @@ from zof_neutral.harnesses.diagnostics import (
 )
 from zof_neutral.harnesses.opencode_native.bridge import (
     OPENCODE_DB_ENV_VAR,
+    OPENCODE_ENV_GUARD_NONCE_ENV_VAR,
+    OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR,
     OPENCODE_PASSWORD_ENV_VAR,
     OPENCODE_PROVIDER_KEY_ENV_VAR,
     OPENCODE_SERVER_PASSWORD_ENV_VAR,
     OPENCODE_SHELL_ENV_DENY_ENV_VAR,
     auth_headers_for_secret,
     ensure_auth_secret,
+    env_guard_ready_path,
     opencode_db_path_for_bridge_dir,
     xdg_config_home_for_bridge_dir,
     xdg_data_home_for_bridge_dir,
@@ -136,6 +141,11 @@ _SHELL_SECRET_NAMES = frozenset(
 # OpenCode's Google provider reads this name; GEMINI_API_KEY is the common alias.
 _GOOGLE_KEY_VAR = "GOOGLE_GENERATIVE_AI_API_KEY"
 _GEMINI_KEY_VAR = "GEMINI_API_KEY"
+# How long a server gets to load the env-guard plugin before the session is refused.
+_ENV_GUARD_TIMEOUT_S = 20.0
+_ENV_GUARD_POLL_S = 0.25
+# Instance-scoped route: OpenCode loads configured plugins on the first such request.
+_ENV_GUARD_PROBE_PATH = "/api/agent"
 # How long a ``--stdio`` server gets to exit after its stdin closes.
 _STDIN_CLOSE_GRACE_S = 3.0
 # Opt-in stderr diagnostics (ZOF_NEUTRAL_HARNESS_STDERR_ENABLED); see docs/harness-diagnostics.md.
@@ -156,6 +166,18 @@ class OpenCodeVersionError(RuntimeError):
 
 class OpenCodeCliNotFoundError(RuntimeError):
     """Raised when no ``opencode`` executable can be resolved on ``PATH``."""
+
+
+class OpenCodeEnvGuardError(HarnessConfigurationError):
+    """The env-guard plugin did not prove it loaded, so tool shells could see the key."""
+
+    def __init__(self, diagnostic: str) -> None:
+        super().__init__(
+            "OpenCode did not load the Zof Neutral env guard, so the session was refused "
+            "rather than expose the provider key to tool shells. Check that the installed "
+            "OpenCode version is supported, then retry.",
+            diagnostic=diagnostic,
+        )
 
 
 def find_opencode_cli(opencode_path: str | None = None) -> str:
@@ -318,6 +340,8 @@ def filtered_server_env(
     auth_secret: str,
     extra_env: Mapping[str, str] | None = None,
     secret_env_names: Iterable[str] = (),
+    env_guard: bool = False,
+    env_guard_nonce: str | None = None,
 ) -> dict[str, str]:
     """
     Build the launch environment for ``opencode serve``.
@@ -335,6 +359,9 @@ def filtered_server_env(
     :param extra_env: Additional provider env (e.g. from Zof Neutral setup).
     :param secret_env_names: Extra names tool shells must not inherit, e.g. the
         ``{env:NAME}`` references in the session's ``opencode.json``.
+    :param env_guard: Whether the env-guard plugin will strip secrets from tool
+        shells. Without it the secrets are left out of the serve env entirely.
+    :param env_guard_nonce: This start's proof nonce for the plugin's ready file.
     :returns: The environment mapping for the server subprocess, including the
         shell denylist the env-guard plugin applies.
     """
@@ -379,6 +406,15 @@ def filtered_server_env(
     }
     # Config {env:NAME} references are secrets, except names every shell needs.
     denied.update(name for name in secret_env_names if name and name not in _ENV_PASSTHROUGH_KEYS)
+    if not env_guard:
+        # Nothing would keep these from tool shells, so the server never gets them.
+        # The password stays: the server needs it and it guards only loopback.
+        for name in denied - {OPENCODE_PASSWORD_ENV_VAR, OPENCODE_SERVER_PASSWORD_ENV_VAR}:
+            env.pop(name, None)
+    elif env_guard_nonce:
+        env[OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR] = str(env_guard_ready_path(bridge_dir))
+        env[OPENCODE_ENV_GUARD_NONCE_ENV_VAR] = env_guard_nonce
+        denied.update({OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR, OPENCODE_ENV_GUARD_NONCE_ENV_VAR})
     env[OPENCODE_SHELL_ENV_DENY_ENV_VAR] = ",".join(sorted(denied))
     return env
 
@@ -427,6 +463,9 @@ class OpenCodeNativeServer:
     :param session_id: Zof Neutral conversation id, used to label exported
         diagnostics, e.g. ``"conv_ab12"``; ``None`` leaves them unlabelled.
     :param secret_env_names: Extra env names kept out of tool shells.
+    :param env_guard: Whether the config loads the env-guard plugin. ``start()``
+        then refuses unless the plugin proves it loaded; without it, secrets are
+        left out of the serve env.
     """
 
     def __init__(
@@ -442,6 +481,7 @@ class OpenCodeNativeServer:
         verify_version: bool = True,
         session_id: str | None = None,
         secret_env_names: Iterable[str] = (),
+        env_guard: bool = False,
     ) -> None:
         self.bridge_dir = bridge_dir
         self.session_id = session_id
@@ -450,6 +490,8 @@ class OpenCodeNativeServer:
         self._explicit_port = port
         self._extra_env = dict(extra_env or {})
         self._secret_env_names = frozenset(secret_env_names)
+        self._env_guard = env_guard
+        self._env_guard_nonce: str | None = None
         self._opencode_args = tuple(opencode_args)
         self._verify_version = verify_version
         self.opencode_path = find_opencode_cli(opencode_path)
@@ -486,6 +528,8 @@ class OpenCodeNativeServer:
             auth_secret=self.auth_secret,
             extra_env=self._extra_env,
             secret_env_names=self._secret_env_names,
+            env_guard=self._env_guard,
+            env_guard_nonce=self._env_guard_nonce,
         )
 
     def build_argv(self) -> list[str]:
@@ -532,6 +576,10 @@ class OpenCodeNativeServer:
         if self.port is None:
             self.port = self._explicit_port or allocate_loopback_port()
         self._stderr_capture = harness_stderr_capture_enabled()
+        if self._env_guard:
+            # A fresh nonce per start: an old ready file is never proof for this server.
+            self._env_guard_nonce = secrets.token_hex(16)
+            env_guard_ready_path(self.bridge_dir).unlink(missing_ok=True)
         argv = self.build_argv()
         _logger.info(
             "Launching opencode serve: port=%s workspace=%s xdg_data=%s",
@@ -553,6 +601,8 @@ class OpenCodeNativeServer:
             self._start_stderr_capture(self.process.stderr, pid=self.process.pid)
         try:
             await self._wait_until_ready()
+            if self._env_guard:
+                await self._wait_for_env_guard()
         except BaseException:
             # No caller owns the child until startup succeeds.
             await self.close()
@@ -691,6 +741,39 @@ class OpenCodeNativeServer:
         raise RuntimeError(
             f"opencode serve did not become ready: {last_error}{self._stderr_excerpt()}"
         )
+
+    async def _wait_for_env_guard(self) -> None:
+        """
+        Wait for the env-guard plugin to write this start's nonce to its ready file.
+
+        :raises OpenCodeEnvGuardError: When the proof does not appear in time or
+            the server exits first.
+        """
+        ready = env_guard_ready_path(self.bridge_dir)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _ENV_GUARD_TIMEOUT_S
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            headers=self.auth_headers,
+            timeout=httpx.Timeout(5.0, connect=2.0),
+        ) as client:
+            while True:
+                with contextlib.suppress(httpx.HTTPError):
+                    await client.get(_ENV_GUARD_PROBE_PATH)
+                with contextlib.suppress(OSError):
+                    if ready.read_text(encoding="utf-8") == self._env_guard_nonce:
+                        return
+                if self.process is not None and self.process.poll() is not None:
+                    raise OpenCodeEnvGuardError(
+                        f"opencode serve exited with code {self.process.returncode} "
+                        f"before the env guard loaded{self._stderr_excerpt()}"
+                    )
+                if loop.time() >= deadline:
+                    raise OpenCodeEnvGuardError(
+                        f"env guard did not report ready within {_ENV_GUARD_TIMEOUT_S:g}s"
+                        f"{self._stderr_excerpt()}"
+                    )
+                await asyncio.sleep(_ENV_GUARD_POLL_S)
 
     def _record_info(self, response: httpx.Response) -> None:
         """

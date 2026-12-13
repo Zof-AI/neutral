@@ -156,6 +156,28 @@ async def test_launch_keeps_the_bound_provider_key_out_of_the_config_file(
     (server,) = servers
     assert server.kwargs["extra_env"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key-xyz"
     assert "ZOF_NEUTRAL_OC_PROVIDER_KEY" in server.kwargs["secret_env_names"]
+    # The key is only served once the env-guard plugin proves it loaded.
+    assert server.kwargs["env_guard"] is True
+
+
+async def test_launch_purges_handed_off_provider_keys_before_boot(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order: list[str] = []
+    monkeypatch.setattr(
+        bridge, "purge_handoff_provider_keys", lambda d: order.append(f"purge:{d.name}")
+    )
+
+    class _OrderedServer(_FakeServer):
+        async def start(self) -> None:
+            order.append("start")
+            raise _StopBeforeBoot
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _OrderedServer)
+
+    bridge_dir = await _launch_until_boot()
+
+    assert order == [f"purge:{bridge_dir.name}", "start"]
 
 
 def _spec_with_fallback(model: str) -> AgentSpec:

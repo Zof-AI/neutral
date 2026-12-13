@@ -376,6 +376,120 @@ def test_env_guard_plugin_strips_denied_names_from_tool_shells(
     assert out["env"] == {"PATH": "/bin", "GH_TOKEN": "gh"}
 
 
+def _run_env_guard(tmp_path: Path, plugin_dir: Path, env: dict[str, str], harness: str) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = tmp_path / "env_guard_ready.mjs"
+    script.write_text(harness, encoding="utf-8")
+    subprocess.run(
+        [node, str(script), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), **env},
+        timeout=30,
+        check=False,
+    )
+
+
+_ENV_GUARD_SETUP_ONLY = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({ shell: { hook: async () => ({ dispose: async () => {} }) } })
+"""
+
+_ENV_GUARD_NO_SHELL_HOOK = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({})
+"""
+
+
+def test_env_guard_plugin_reports_ready_after_registering_its_hook(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_SETUP_ONLY,
+    )
+    assert ready.read_text(encoding="utf-8") == "nonce-1"
+    assert (os.stat(ready).st_mode & 0o777) == 0o600
+
+
+def test_env_guard_plugin_without_a_shell_hook_never_reports_ready(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """An OpenCode whose plugin API lacks the shell hook leaves no proof, so the runner refuses."""
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_NO_SHELL_HOOK,
+    )
+    assert not ready.exists()
+
+
+def _credential_db(bridge_dir: Path, rows: list[tuple[str, str]]) -> Path:
+    db = opencode_db_path_for_bridge_dir(bridge_dir)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, label TEXT NOT NULL,"
+        " value TEXT NOT NULL, connector_id TEXT, method_id TEXT, active INTEGER,"
+        " time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL)"
+    )
+    for index, (row_id, integration_id) in enumerate(rows):
+        conn.execute(
+            "INSERT INTO credential VALUES (?, ?, 'x', '{}', NULL, NULL, 1, ?, ?)",
+            (row_id, integration_id, index, index),
+        )
+    conn.commit()
+    conn.close()
+    return db
+
+
+def test_purge_handoff_provider_keys_drops_env_provider_keys_not_seeded(
+    bridge_dir: Path,
+) -> None:
+    """The retired env hand-off stored keys the agent could read; the user's own logins stay."""
+    db = _credential_db(
+        bridge_dir,
+        [("c1", "openai"), ("c2", "groq"), ("c3", "anthropic"), ("c4", "github-copilot")],
+    )
+    seeded = bridge.xdg_data_home_for_bridge_dir(bridge_dir) / "opencode" / "auth.json"
+    seeded.parent.mkdir(parents=True, exist_ok=True)
+    seeded.write_text('{"anthropic": {"type": "api", "key": "own"}}', encoding="utf-8")
+
+    purged = bridge.purge_handoff_provider_keys(bridge_dir)
+
+    assert purged == frozenset({"openai", "groq"})
+    conn = sqlite3.connect(db)
+    left = {row[0] for row in conn.execute("SELECT integration_id FROM credential")}
+    conn.close()
+    assert left == {"anthropic", "github-copilot"}
+
+
+def test_purge_handoff_provider_keys_tolerates_a_fresh_session(bridge_dir: Path) -> None:
+    # OpenCode imports the seeded auth.json only when it creates the DB, so never create it here.
+    assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+    assert not opencode_db_path_for_bridge_dir(bridge_dir).exists()
+    sqlite3.connect(opencode_db_path_for_bridge_dir(bridge_dir)).close()
+    assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+
+
 def test_update_last_event_id(bridge_dir: Path) -> None:
     write_bridge_state(bridge_dir, _state(bridge_dir))
     update_last_event_id(bridge_dir, "evt_42")
