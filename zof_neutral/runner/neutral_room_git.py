@@ -37,10 +37,12 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "Zof Neutral",
     "GIT_COMMITTER_EMAIL": "neutral@zof.invalid",
 }
-# No hooks, pager, external diff or editor may run for these commands.
+# No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
     "-c",
     "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
     "-c",
     "core.pager=cat",
     "-c",
@@ -620,6 +622,85 @@ def _remove_tree(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+def _resolved(path: Path, refusal: str, *, home: bool = False) -> Path:
+    # Link loops, NUL bytes and names that aren't text are bad input, not a runner crash.
+    try:
+        return (path.expanduser() if home else path).resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RoomGitError(refusal) from exc
+
+
+def _land_folder(workspace: Path, folder: Path) -> Path:
+    """The folder Land may write: the workspace's toplevel or its own ``rooms/<slug>`` repo."""
+    try:
+        return _checked_land_folder(workspace, folder)
+    except (OSError, ValueError) as exc:
+        # A folder the disk can't stat (too long, no permission) is refused, never a crash.
+        raise RoomGitError("The folder to land into must be the room's folder.") from exc
+
+
+def _checked_land_folder(workspace: Path, folder: Path) -> Path:
+    workspace = _resolved(workspace, "The room's workspace is not available on its host.")
+    if not workspace.is_dir():
+        raise RoomGitError("The room's workspace is not available on its host.")
+    target = _resolved(folder, "The folder to land into must be the room's folder.")
+    if target.is_dir():
+        if target == _git_top(workspace):
+            return target
+        rooms = workspace / "rooms"
+        if (
+            target.parent == rooms
+            and not rooms.is_symlink()
+            and _ROOM_SLUG.fullmatch(target.name)
+            and not target.name.startswith("-")
+            and _git_top(target) == target
+        ):
+            return target
+    raise RoomGitError("The folder to land into must be the room's folder.")
+
+
+def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
+    if not (_SHA.fullmatch(commit) and _SHA.fullmatch(expected_head)):
+        raise RoomGitError("Invalid revision.")
+    top = _land_folder(workspace, folder)
+    unreadable = RoomGitError("Git couldn't read the room folder.")
+    status = _git_sync(["status", "--porcelain", "--untracked-files=all"], top)
+    if status.code != 0:
+        raise unreadable
+    if status.stdout.strip():
+        raise RoomGitError(
+            "The room folder has changes that aren't landed work. Commit or clear them first."
+        )
+    head = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
+    if head.code != 0:
+        raise unreadable
+    if head.stdout.strip() != expected_head:
+        raise RoomGitError("The room folder moved since Zof's check. Run Land again.")
+    branch = _git_sync(["symbolic-ref", "--quiet", "--short", "HEAD"], top)
+    name = branch.stdout.strip()
+    if branch.code != 0 or not name:
+        raise RoomGitError("The room folder isn't on a branch. Check out its branch first.")
+    if _git_sync(["cat-file", "-e", f"{commit}^{{commit}}"], top).code != 0:
+        raise RoomGitError("Zof's checked work isn't in the room folder. Run Zof's check again.")
+    descends = _git_sync(["merge-base", "--is-ancestor", expected_head, commit], top)
+    if descends.code == 1:
+        raise RoomGitError(
+            f"The agents' work doesn't start from {name}. Set the room's base branch to {name}."
+        )
+    if descends.code != 0:
+        raise unreadable
+    merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", commit], top)
+    landed = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
+    if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != commit:
+        raise RoomGitError("Git couldn't land the checked work in the room folder.")
+    return {"landed": commit, "branch": name}
+
+
+async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
+    """Fast-forward the room folder's branch to *commit* if nothing moved since Zof's check."""
+    return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
+
+
 _MAX_PATH_CHARS = 4096
 _MAX_NAME_BYTES = 255
 # Pathspec magic and wildcards must never widen a restore beyond the named files.
@@ -756,12 +837,15 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
         value = await workspace_for(session_id)
         if not value:
             raise RoomGitError("The agent's workspace is not known on its host.")
-        return Path(value).expanduser().resolve()
+        return _resolved(
+            Path(value), "The agent's workspace is not available on its host.", home=True
+        )
 
     async def body(request: Request) -> dict[str, Any]:
         try:
             data = await request.json()
-        except ValueError:
+        except (ValueError, RecursionError):
+            # A body nested too deep to parse is bad input like any other.
             data = None
         return data if isinstance(data, dict) else {}
 
@@ -886,6 +970,20 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
             if not isinstance(slug, str):
                 raise RoomGitError("Invalid room name.")
             result = await room_folder(await workspace(session_id), slug)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/land")
+    async def neutral_land(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        folder, commit, head = data.get("folder"), data.get("commit"), data.get("expected_head")
+        try:
+            if not (isinstance(folder, str) and folder):
+                raise RoomGitError("The folder to land into must be the room's folder.")
+            if not (isinstance(commit, str) and isinstance(head, str)):
+                raise RoomGitError("Invalid revision.")
+            result = await land(await workspace(session_id), Path(folder), commit, head)
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
