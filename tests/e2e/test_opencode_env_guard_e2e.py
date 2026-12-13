@@ -6,8 +6,11 @@ Opt-in like the wire-contract e2e: set ``ZOF_NEUTRAL_E2E_OPENCODE_NATIVE=1`` wit
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,13 +37,19 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _bridge(tmp_path: Path, *, with_guard: bool) -> tuple[Path, Path]:
+def _bridge(
+    tmp_path: Path, *, with_guard: bool, mcp_servers: dict[str, dict[str, object]] | None = None
+) -> tuple[Path, Path]:
     bridge = tmp_path / "bridge"
     workspace = tmp_path / "ws"
     workspace.mkdir(parents=True)
     plugins = [str(write_opencode_env_guard_plugin(bridge))] if with_guard else []
     config = build_opencode_config(
-        model=None, gateway=None, mcp_servers={}, plugin_paths=plugins, instructions=None
+        model=None,
+        gateway=None,
+        mcp_servers=mcp_servers or {},
+        plugin_paths=plugins,
+        instructions=None,
     )
     write_opencode_provider_config(xdg_config_home_for_bridge_dir(bridge), config)
     return bridge, workspace
@@ -76,3 +85,55 @@ async def test_real_server_without_the_guard_is_refused(
     except OpenCodeVersionError as exc:
         pytest.skip(f"installed opencode is outside the supported pin: {exc}")
     assert server.process is None
+
+
+# Records how many of the named env vars it sees with a value; names only, never values.
+_MCP_PROBE = """
+import os, sys
+report, names = sys.argv[1], sys.argv[2:]
+with open(report, "a") as fh:
+    fh.write(str(sum(1 for n in names if os.environ.get(n))) + "\\n")
+"""
+_KEY_NAMES = ("ZOF_NEUTRAL_OC_PROVIDER_KEY", "OPENAI_API_KEY")
+
+
+async def test_real_mcp_servers_never_see_the_provider_key(tmp_path: Path) -> None:
+    """Neutral's and the repo's own local MCP servers spawn without the key."""
+    probe = tmp_path / "probe.py"
+    probe.write_text(_MCP_PROBE, encoding="utf-8")
+
+    def _probe(report: Path) -> dict[str, object]:
+        return {"type": "local", "command": [sys.executable, str(probe), str(report), *_KEY_NAMES]}
+
+    reports = {name: tmp_path / f"{name}.txt" for name in ("neutral", "repo", "repo-ref")}
+    bridge, workspace = _bridge(
+        tmp_path, with_guard=True, mcp_servers={"neutral": _probe(reports["neutral"])}
+    )
+    # A repo's opencode.json is code from the repo; one entry asks for the key by reference.
+    repo_ref = {**_probe(reports["repo-ref"]), "environment": {"FOO": "{env:OPENAI_API_KEY}"}}
+    (workspace / "opencode.json").write_text(
+        json.dumps({"mcp": {"servers": {"repo": _probe(reports["repo"]), "repo-ref": repo_ref}}}),
+        encoding="utf-8",
+    )
+    server = OpenCodeNativeServer(
+        bridge_dir=bridge,
+        workspace=workspace,
+        extra_env={_KEY_NAMES[0]: "e2e-placeholder-value", _KEY_NAMES[1]: "e2e-placeholder-value"},
+        env_guard=True,
+    )
+    try:
+        try:
+            await server.start()
+        except OpenCodeVersionError as exc:
+            pytest.skip(f"installed opencode is outside the supported pin: {exc}")
+        for _ in range(60):
+            if reports["neutral"].exists() and reports["repo"].exists():
+                break
+            await asyncio.sleep(0.25)
+    finally:
+        await server.close()
+
+    assert reports["neutral"].read_text(encoding="utf-8").split() == ["0"]
+    assert reports["repo"].read_text(encoding="utf-8").split() == ["0"]
+    # A server whose config resolves to the key is dropped before it can spawn.
+    assert not reports["repo-ref"].exists()
