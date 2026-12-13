@@ -376,6 +376,116 @@ async def publish(
     return {"pushed": True, "sha": commit, "reason": None}
 
 
+_MAX_MESSAGE_CHARS = 200
+_ZERO_SHA = "0" * 40
+
+
+def _check_branch(branch: str) -> None:
+    if not _room_name(branch, _BRANCH) or branch.endswith("/") or "//" in branch:
+        raise RoomGitError("Invalid branch name.")
+
+
+async def _branch_commit(top: Path, branch: str) -> str | None:
+    found = await asyncio.to_thread(
+        _git_sync, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}"], top
+    )
+    sha = found.stdout.strip()
+    return sha if found.code == 0 and _SHA.fullmatch(sha) else None
+
+
+async def checkpoint(workspace: Path, message: str = "handoff checkpoint") -> dict[str, Any]:
+    """Commit everything in the worktree on its current branch so another agent can take over."""
+    if not message or len(message) > _MAX_MESSAGE_CHARS or not message.isprintable():
+        raise RoomGitError("Invalid checkpoint message.")
+    top = await _top_level(workspace)
+    branch = await asyncio.to_thread(_git_sync, ["symbolic-ref", "-q", "HEAD"], top)
+    if branch.code != 0:
+        raise RoomGitError("The agent's copy is not on a branch, so its work can't be saved.")
+    unsaved = "Zof couldn't save the agent's work as a commit. Try again."
+    added = await asyncio.to_thread(_git_sync, ["add", "--all", "--", "."], top)
+    if added.code != 0:
+        raise RoomGitError(unsaved)
+    staged = await asyncio.to_thread(_git_sync, ["diff", "--cached", "--quiet"], top)
+    if staged.code not in (0, 1):
+        raise RoomGitError(unsaved)
+    if staged.code == 1:
+        # Hooks are already off through _SAFE_CONFIG; signing would need a key nobody unlocks.
+        committed = await asyncio.to_thread(
+            _git_sync,
+            ["-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message],
+            top,
+        )
+        if committed.code != 0:
+            # Unstage what Zof staged so the agent's copy isn't left half-saved.
+            await asyncio.to_thread(_git_sync, ["reset", "-q"], top)
+            raise RoomGitError(unsaved)
+    head = await asyncio.to_thread(_git_sync, ["rev-parse", "--verify", "HEAD^{commit}"], top)
+    if head.code != 0 or not _SHA.fullmatch(head.stdout.strip()):
+        raise RoomGitError(unsaved)
+    return {"commit": head.stdout.strip(), "created": staged.code == 1}
+
+
+async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
+    """Push the agent's own branch to ``origin`` as it is, never forcing over others' work."""
+    _check_branch(branch)
+    top = await _top_level(workspace)
+    if await _branch_commit(top, branch) is None:
+        raise RoomGitError("There is no branch with that name here.")
+    if not await _has_origin(top):
+        return {"pushed": False, "reason": "no_remote"}
+    ref = f"refs/heads/{branch}"
+    result = await asyncio.to_thread(_git_sync, ["push", "origin", f"{ref}:{ref}"], top)
+    if result.code == 0:
+        return {"pushed": True, "reason": None}
+    # The remote said no (out of date, or a server rule); anything else means it wasn't reached.
+    refused = "[rejected]" in result.stderr or "[remote rejected]" in result.stderr
+    return {"pushed": False, "reason": "rejected" if refused else "error"}
+
+
+async def fetch_branch(workspace: Path, branch: str) -> dict[str, Any]:
+    """Make the local *branch* match ``origin``'s, unless a worktree has it checked out."""
+    _check_branch(branch)
+    top = await _top_level(workspace)
+    listed = await _git(["worktree", "list", "--porcelain"], top)
+    if f"branch refs/heads/{branch}" in listed.splitlines():
+        raise RoomGitError(
+            "That branch is in use by an agent's copy here, so it can't be replaced."
+        )
+    if not await _has_origin(top):
+        return {"fetched": False, "commit": None, "reason": "no_remote"}
+    ref = f"refs/heads/{branch}"
+    fetched = await asyncio.to_thread(
+        _git_sync, ["fetch", "--no-tags", "origin", f"+{ref}:{ref}"], top
+    )
+    commit = await _branch_commit(top, branch) if fetched.code == 0 else None
+    if commit is None:
+        return {"fetched": False, "commit": None, "reason": "error"}
+    return {"fetched": True, "commit": commit, "reason": None}
+
+
+async def branch_from(workspace: Path, commit: str, branch: str) -> dict[str, Any]:
+    """Create *branch* at *commit* without checking it out anywhere."""
+    if not _SHA.fullmatch(commit):
+        raise RoomGitError("Invalid revision.")
+    _check_branch(branch)
+    top = await _top_level(workspace)
+    known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if known.code != 0:
+        raise RoomGitError("That snapshot is not in this repository.")
+    existing = await _branch_commit(top, branch)
+    if existing == commit:
+        return {"branch": branch, "commit": commit, "created": False}
+    if existing is not None:
+        raise RoomGitError("A branch with that name already exists. Pick another name.")
+    # The zero old value makes the create atomic: it fails if the branch appeared meanwhile.
+    made = await asyncio.to_thread(
+        _git_sync, ["update-ref", f"refs/heads/{branch}", commit, _ZERO_SHA], top
+    )
+    if made.code != 0:
+        raise RoomGitError("Zof couldn't make the branch. Try again.")
+    return {"branch": branch, "commit": commit, "created": True}
+
+
 def _conflict_lines(text: str) -> list[int] | None:
     """Where the first conflict sits in *text*: its first and last line, 1-based."""
     start = middle = None
@@ -906,6 +1016,48 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
                 str(data.get("branch", "")),
                 lease if isinstance(lease, str) else None,
             )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/checkpoint")
+    async def neutral_checkpoint(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        message = data.get("message", "handoff checkpoint")
+        try:
+            if not isinstance(message, str):
+                raise RoomGitError("Invalid checkpoint message.")
+            result = await checkpoint(await workspace(session_id), message)
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/push_branch")
+    async def neutral_push_branch(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            result = await push_branch(await workspace(session_id), str(data.get("branch", "")))
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/fetch_branch")
+    async def neutral_fetch_branch(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        try:
+            result = await fetch_branch(await workspace(session_id), str(data.get("branch", "")))
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/branch_from")
+    async def neutral_branch_from(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        commit, branch = data.get("commit"), data.get("branch")
+        try:
+            if not isinstance(commit, str) or not isinstance(branch, str):
+                raise RoomGitError("Invalid branch name.")
+            result = await branch_from(await workspace(session_id), commit, branch)
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
