@@ -4686,3 +4686,60 @@ describe("zof third eye invites", () => {
     });
   });
 });
+
+describe("assistant bubble agent", () => {
+  const message = (responseId: string, model: string, text: string): ConversationItem => ({
+    id: `item_${responseId}`,
+    response_id: responseId,
+    type: "message",
+    role: "assistant",
+    status: "completed",
+    model,
+    content: [{ type: "output_text", text }],
+  });
+
+  it("records the agent that wrote each turn", () => {
+    const bubbles = buildBubbles(
+      itemsToBlocks([
+        message("r1", "opencode", "one"),
+        {
+          id: "item_u2",
+          response_id: "r2",
+          type: "message",
+          role: "user",
+          status: "completed",
+          content: [{ type: "input_text", text: "next" }],
+        },
+        message("r2", "codex-native-ui", "two"),
+      ]),
+      null,
+    );
+    expect(
+      bubbles.flatMap((bubble) => (bubble.kind === "assistant" ? [bubble.agent] : [])),
+    ).toEqual(["opencode", "codex-native-ui"]);
+  });
+
+  it("leaves the agent unset when the turn records none", () => {
+    const live: AnyBlock = {
+      type: "text_done",
+      ctx: { agent: null, depth: 0, turn: 0, timestamp: 0, responseId: "r1", itemId: "i1" },
+      fullText: "hi",
+      hasCodeBlocks: false,
+    };
+    const [bubble] = buildBubbles([live], null);
+    expect(bubble?.kind).toBe("assistant");
+    expect(bubble?.kind === "assistant" && bubble.agent).toBeUndefined();
+  });
+
+  it("names a live reply by its recorded speaker", () => {
+    const live: AnyBlock = {
+      type: "text_done",
+      ctx: { agent: null, depth: 0, turn: 0, timestamp: 0, responseId: "r1", itemId: "i1" },
+      fullText: "hi",
+      hasCodeBlocks: false,
+      speaker: "Codex",
+    };
+    const [bubble] = buildBubbles([live], null);
+    expect(bubble?.kind === "assistant" && bubble.agent).toBe("Codex");
+  });
+});
