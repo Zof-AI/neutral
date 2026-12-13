@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zof_neutral.harnesses.codex_native.bridge import (
+    CodexNativeBridgeState,
     read_bridge_state,
     read_codex_config_model,
     read_policy_hook_config,
@@ -45,6 +46,22 @@ if TYPE_CHECKING:
 # ``ask_timeout``. Kept in lockstep with the Claude-native hook's
 # ``_EVALUATE_POLICY_TIMEOUT_S``.
 _EVALUATE_POLICY_TIMEOUT_S = 86400.0
+
+
+def _root_turn_id(state: CodexNativeBridgeState, payload: dict[str, object]) -> str | None:
+    """The root thread's current turn, which every Codex thread's requests name.
+
+    Sharing it lets a sub-agent's untrusted read taint the parent's turn, as with Claude.
+    """
+    from zof_neutral.native.turn_identity import valid_turn_id
+
+    root = valid_turn_id(state.active_turn_id)
+    own = valid_turn_id(payload.get("turn_id"))
+    # The root thread's own hook naming another turn means the bridge state lags: name none.
+    # A hook naming no thread is checked as the root's, which at worst over-asks.
+    if payload.get("session_id") in (state.thread_id, None) and own is not None and own != root:
+        return None
+    return root
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -132,6 +149,11 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     session_id = state.session_id
 
     hook_event = payload.get("hook_event_name", "")
+    from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, write_native_turn_id
+
+    # Recorded before the relay call that follows this PreToolUse, so that call names it too.
+    turn_id = _root_turn_id(state, payload)
+    write_native_turn_id(bridge_dir, turn_id)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:
         # Unrecognized hook event or an mcp__zof-neutral__* tool (relay-enforced).
@@ -142,6 +164,8 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     # against the user's CURRENT selection.
     context = eval_request["event"]["context"]
     context["harness"] = "codex-native"
+    if turn_id is not None:
+        context[TURN_ID_CONTEXT_KEY] = turn_id
     model = read_codex_config_model(bridge_dir)
     if model:
         context["model"] = model

@@ -34,3 +34,33 @@ def mcp_policy_actor(
             actor = {**(actor or {}), LEVEL_CAP_ACTOR_KEY: cap}
         return actor
     return _build_actor(caller)
+
+
+def request_turn_id(request: Request, conversation: Conversation, raw: object) -> str | None:
+    """The runner turn a tool request names, or ``None`` (unknown, so untrusted).
+
+    Only the session's server-authorized runner may name a turn: a value from any
+    other caller is ignored, since a chosen turn id could escape a per-turn rule.
+    """
+    from zof_neutral.native.turn_identity import valid_turn_id
+
+    if not runner_authorized(request, conversation):
+        return None
+    return valid_turn_id(raw)
+
+
+def request_carried_turn_ids(
+    request: Request, conversation: Conversation, raw: object
+) -> tuple[str, ...] | None:
+    """Earlier turns a runner request carries; ``None`` (untrusted) when the list is malformed.
+
+    A caller other than the session's runner carries nothing, like its turn id.
+    """
+    from zof_neutral.native.turn_identity import MAX_CARRIED_TURN_IDS, valid_turn_id
+
+    if raw is None or not runner_authorized(request, conversation):
+        return ()
+    if not isinstance(raw, list) or len(raw) > MAX_CARRIED_TURN_IDS:
+        return None
+    carried = tuple(valid_turn_id(item) for item in raw)
+    return None if None in carried else tuple(t for t in carried if t is not None)

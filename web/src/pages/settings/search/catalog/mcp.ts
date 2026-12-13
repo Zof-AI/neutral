@@ -8,6 +8,8 @@ export const MCP_SERVICES_ENTRY = settingsEntry({
   description:
     "Connect once, then add these tools to any session. Your accounts are reused across sessions on local machines, remote hosts, and sandboxes in this workspace.",
   keywords: ["mcp", "tools", "services", "connect", "token", "oauth", "accounts"],
+  parts: { manageConnectors: "Manage connectors" },
+  presence: { manageConnectors: { states: ["admin"] } },
   // The server's services: each card's own actions, by name; none of their data is searchable.
   regions: {
     services: {
@@ -25,4 +27,64 @@ export const MCP_SERVICES_ENTRY = settingsEntry({
   },
 });
 
-export const MCP_SETTINGS = [MCP_SERVICES_ENTRY] as const;
+export const CONNECTORS_ENTRY = settingsEntry({
+  id: "connectors",
+  available: (availability) => availability.mcpServices,
+  section: "mcp",
+  label: "Connectors",
+  description:
+    "Workspace connectors and their tools. Admins add connectors and set each tool to allow, ask or block; members connect their accounts and can make a tool stricter for themselves.",
+  keywords: ["connectors", "mcp", "tools", "allow", "ask", "block", "rules", "oauth", "refresh"],
+  parts: {
+    add: "Add connector",
+    retry: "Retry loading connectors",
+    title: "Name",
+    url: "Server URL",
+    key: "Key (optional)",
+    check: "Check and add",
+  },
+  // Admins add connectors; the URL form lives in the add dialog.
+  presence: {
+    add: { states: ["admin"] },
+    retry: { states: ["load failed"] },
+    title: { overlay: "add" },
+    url: { overlay: "add" },
+    key: { overlay: "add" },
+    check: { overlay: "add" },
+  },
+  nameAlternatives: { check: { busy: "Checking…" } },
+  // Kept by its opener: the add button shows only to admins.
+  overlays: { add: { dialogActions: ["Close"], captured: true } },
+  // Each connector card's own actions, by name; connector data is never searchable.
+  regions: {
+    // The add dialog's ready-made entries, each added by a button named for it.
+    templates: { rowActions: { add: { dataName: true } } },
+    // A connector's tools, each with the workspace rule (admins) or the member's own rule.
+    tools: {
+      rowFields: {
+        workspaceRule: { before: "Workspace rule for " },
+        myRule: { before: "My rule for " },
+      },
+    },
+    connectors: {
+      rowActions: {
+        refreshTools: "Refresh tools",
+        connect: "Connect",
+        reconnect: "Reconnect",
+        addKey: "Add my key",
+        replaceKey: "Replace my key",
+        saveKey: "Save key",
+        setOAuthApp: "Set OAuth app",
+        saveOAuthApp: "Save OAuth app",
+        manageAccount: "Uses your GitHub connection. Manage it in Sandbox Integrations",
+      },
+      rowFields: {
+        key: { before: "Key for " },
+        clientId: { before: "Client ID for " },
+        clientSecret: { before: "Client secret for " },
+      },
+    },
+  },
+});
+
+export const MCP_SETTINGS = [MCP_SERVICES_ENTRY, CONNECTORS_ENTRY] as const;

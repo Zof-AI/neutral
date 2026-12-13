@@ -2914,10 +2914,22 @@ def create_app(
         if stuck_tool_calls is not None and conversation_store is not None:
             conversation_store.stuck_tool_call_cleanup_enabled = factory_background_open
             stuck_tool_calls.start()
+        connector_refresh = None
+        if mcp_registry is not None and mcp_registry.catalog.store is not None:
+            from zof_neutral.tools.connectors.refresh import RefreshLoop, RegistryRefreshBackend
+
+            # Workspaces come from connector rows, so a new one is picked up on the next tick.
+            connector_refresh = RefreshLoop(
+                mcp_registry.catalog.store, RegistryRefreshBackend(mcp_registry, app_inst.state)
+            )
+            app_inst.state.connector_refresh = connector_refresh
+            connector_refresh.start()
         try:
             with monitor_event_loop():
                 yield
         finally:
+            if connector_refresh is not None:
+                await connector_refresh.stop()
             if stuck_tool_calls is not None:
                 if conversation_store is not None:
                     conversation_store.stuck_tool_call_cleanup_enabled = None
@@ -6548,6 +6560,14 @@ def create_app(
             prefix="/v1",
             tags=["mcp_registry"],
         )
+        if mcp_registry.catalog.has_store and mcp_registry.store is not None:
+            from zof_neutral.server.routes.connectors import create_connectors_router
+
+            app.include_router(
+                create_connectors_router(mcp_registry, auth_provider, permission_store),
+                prefix="/v1",
+                tags=["connectors"],
+            )
 
     # Per-user connection routes (/v1/connections/{provider}/*): connect /
     # callback / status / disconnect. One registry entry per provider; each is

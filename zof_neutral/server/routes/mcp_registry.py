@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from bisect import bisect_right
 from typing import Any
 
@@ -11,8 +12,10 @@ from pydantic import BaseModel, Field
 
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.mcp_registry import McpOAuthHooks, McpRegistry, McpUpstreamError
+from zof_neutral.server.registry_gateway import connector_tool_policy
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes.connections_base import ConnectionError, create_connection_router
+from zof_neutral.stores.connector_store import MEMBER_CONNECTED, ConnectorNotFoundError
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
 
 
@@ -53,6 +56,15 @@ def create_mcp_registry_router(
             connected = await asyncio.to_thread(
                 registry.connected, entry, user_id, request.app.state
             )
+            policy = await connector_tool_policy(
+                registry,
+                entry,
+                user_id,
+                now=int(time.time()),
+                untrusted_in_turn=False,
+                for_outside_agent=False,
+            )
+            decisions = {tool: policy(tool) for tool in entry.tools}
             data.append(
                 {
                     "id": entry.id,
@@ -62,6 +74,10 @@ def create_mcp_registry_router(
                     "connected": connected,
                     "tools": entry.tools,
                     "connect_provider": f"mcp-{entry.id}" if entry.oauth else entry.auth,
+                    "tool_rules": {
+                        tool: {"rule": d.rule.value, "reason": d.reason}
+                        for tool, d in sorted(decisions.items())
+                    },
                 }
             )
         return {
@@ -78,16 +94,27 @@ def create_mcp_registry_router(
             raise HTTPException(400, "This service does not accept a personal token or key")
         if any(c.isspace() for c in body.token):
             raise HTTPException(400, "Tokens and keys must not contain whitespace")
+        user_id = user(request)
+        connectors = registry.catalog.store
+        # A workspace connector remembers who connected, so its scheduled refresh has an account.
+        also = (
+            None
+            if connectors is None or registry.catalog.is_operator(entry.id)
+            else connectors.event_writer(entry.id, MEMBER_CONNECTED, actor=user_id, detail={})
+        )
         try:
             await asyncio.to_thread(
                 registry.store.upsert,
-                user(request),
+                user_id,
                 f"mcp:{entry.id}",
                 secret={"access_token": body.token},
                 metadata={},
+                also=also,
             )
         except SecretTooLargeError as exc:
             raise HTTPException(400, str(exc)) from None
+        except ConnectorNotFoundError:
+            raise HTTPException(404, "MCP service is unavailable for this user") from None
         return {"connected": True}
 
     @router.delete("/mcp-registry/services/{service_id}/connection")
