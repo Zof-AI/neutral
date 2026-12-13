@@ -173,6 +173,8 @@ def create_terminal_attach_router(
             permission_store=permission_store,
             conversation_store=conversation_store,
         )
+        if not read_only:
+            await _refuse_room_typing(websocket, session_id, conversation_store)
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
         set_current_user_id(user_id)
@@ -408,6 +410,31 @@ async def _authorize_terminal_attach(
             reason="not authorized",
         ) from exc
     return user_id
+
+
+async def _refuse_room_typing(
+    websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
+) -> None:
+    """Keystrokes land in the room's folder, which only Land changes once agents join.
+
+    With collaboration on, a session whose room state can't be read is refused too.
+    """
+    from zof_neutral.server.room_direct_writes import (
+        ROOM_TERMINAL_CLOSED,
+        collaboration_on,
+        room_closed_to_direct_writes,
+    )
+
+    if not collaboration_on(websocket.app.state):
+        return
+    conv = None
+    if conversation_store is not None:
+        try:
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        except Exception:
+            _logger.warning("Could not read room state for terminal attach", exc_info=True)
+    if conv is None or room_closed_to_direct_writes(websocket.app.state, conv.labels):
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=ROOM_TERMINAL_CLOSED)
 
 
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:

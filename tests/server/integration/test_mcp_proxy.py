@@ -18,9 +18,13 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
-from tests.server.helpers import build_agent_bundle, create_test_session
+from tests.server.helpers import ROOM_STATES, build_agent_bundle, create_test_session, room_state
 from tests.server.test_accounts import _build_accounts_app
+from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
+from zof_neutral.server.room_direct_writes import ROOM_FILES_CLOSED
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 pytestmark = pytest.mark.asyncio
 
@@ -187,6 +191,54 @@ async def test_mcp_tools_call_missing_name_returns_error(
     payload = resp.json()
     assert payload["error"]["code"] == -32000
     assert "Missing tool name" in payload["error"]["message"]
+
+
+# ── Tests: a room with agents ─────────────────────────────
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_mcp_tool_calls_in_a_room_with_agents_are_refused(
+    app: FastAPI, client: httpx.AsyncClient, db_uri: str, state: str
+) -> None:
+    """A tool runs in the room's folder, so only the room's bound runner may call one."""
+    session = await create_test_session(client, name="mcp-room")
+    labels = room_state(app.state, state)
+    if labels:
+        SqlAlchemyConversationStore(db_uri).set_labels(session["id"], labels)
+
+    called = await _post_mcp(
+        client, session["id"], _jsonrpc("tools/call", params={"name": "write_file"})
+    )
+    listed = await _post_mcp(client, session["id"], _jsonrpc("tools/list"))
+
+    if state == "closed":
+        assert called.status_code == 409, called.text
+        assert called.json()["error"]["code"] == "conflict"
+        assert ROOM_FILES_CLOSED in called.text
+    else:
+        assert called.status_code == 200, called.text
+        assert ROOM_FILES_CLOSED not in called.text
+    # Listing tools changes nothing, so it stays open.
+    assert listed.status_code == 200, listed.text
+
+
+async def test_the_rooms_bound_runner_still_calls_its_tools(
+    app: FastAPI, client: httpx.AsyncClient, db_uri: str
+) -> None:
+    session = await create_test_session(client, name="mcp-room-runner")
+    store = SqlAlchemyConversationStore(db_uri)
+    store.set_labels(session["id"], room_state(app.state, "closed"))
+    token = "made-up-tunnel-token"
+    store.replace_runner_id(session["id"], token_bound_runner_id(token))
+
+    resp = await client.post(
+        f"/v1/sessions/{session['id']}/mcp",
+        json=_jsonrpc("tools/call", params={"name": "write_file"}),
+        headers={RUNNER_TUNNEL_TOKEN_HEADER: token},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert ROOM_FILES_CLOSED not in resp.text
 
 
 # ── Tests: nonexistent session ────────────────────────────

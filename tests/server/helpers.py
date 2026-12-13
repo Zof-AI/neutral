@@ -1464,3 +1464,20 @@ def in_runner_turn(params: dict[str, Any], turn: str | None = None) -> dict[str,
     from zof_neutral.native.turn_identity import TURN_ID_PARAM
 
     return {**params, TURN_ID_PARAM: turn or uuid.uuid4().hex}
+
+
+# Each room-write test runs in these three states: closed, no agents yet, collaboration off.
+ROOM_STATES = ("closed", "no_members", "flag_off")
+
+
+def room_state(app_state: Any, state: str) -> dict[str, str]:
+    """Set collaboration on *app_state* for *state*; return the labels that make the room."""
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+    from zof_neutral.server.neutral_rooms import RoomAgent, encode_member, member_label
+
+    on = frozenset() if state == "flag_off" else frozenset({Feature.ROOM_COLLABORATION})
+    app_state.feature_flags = FeatureFlags(on)
+    if state == "no_members":
+        return {}
+    agent = RoomAgent("codex", "codex-native", "adder@example.test", "member-session")
+    return {member_label(agent.key): encode_member(agent)}

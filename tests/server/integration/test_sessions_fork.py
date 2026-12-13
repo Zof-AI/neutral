@@ -17,8 +17,9 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
-from tests.server.helpers import create_test_agent
+from tests.server.helpers import ROOM_STATES, create_test_agent, room_state
 from tests.server.integration.test_sessions_endpoints import (
     _create_session,
     _wait_for_idle,
@@ -515,3 +516,30 @@ async def test_fork_does_not_copy_comments(
 
     assert await _list_comments(client, resp.json()["id"]) == []
     assert len(await _list_comments(client, session["id"])) == 2
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_a_fork_of_a_room_with_agents_is_not_part_of_the_room(
+    app: FastAPI, client: httpx.AsyncClient, db_uri: str, state: str
+) -> None:
+    """A side chat would run in the room's folder; a plain fork drops the room's labels."""
+    from zof_neutral.server.room_direct_writes import ROOM_SIDE_CHAT_CLOSED
+
+    agent = await create_test_agent(client)
+    session = await _create_session(client, agent["id"], labels={"team": "ml"})
+    labels = {**room_state(app.state, state), "neutral.room.no_remote": "1"}
+    SqlAlchemyConversationStore(db_uri).set_labels(session["id"], labels)
+
+    side_chat = await client.post(f"/v1/sessions/{session['id']}/fork", json={"side_chat": True})
+    fork = await _fork_session(client, session["id"])
+
+    assert fork.status_code == 201, fork.text
+    kept = {key: value for key, value in fork.json()["labels"].items() if key in labels}
+    if state == "closed":
+        assert side_chat.status_code == 409, side_chat.text
+        assert side_chat.json()["error"] == {"code": "conflict", "message": ROOM_SIDE_CHAT_CLOSED}
+        assert kept == {}
+    else:
+        assert ROOM_SIDE_CHAT_CLOSED not in side_chat.text
+        assert kept == labels
+    assert fork.json()["labels"]["team"] == "ml"

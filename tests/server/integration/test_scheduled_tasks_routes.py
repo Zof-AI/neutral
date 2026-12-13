@@ -32,7 +32,7 @@ from fastapi import FastAPI
 from tests.budgets import budget
 from tests.debug_log_helpers import capture_debug_rows
 from tests.server.conftest import ControllableMockClient
-from tests.server.helpers import FakeSandboxLauncher
+from tests.server.helpers import ROOM_STATES, FakeSandboxLauncher, room_state
 from zof_neutral.automations_availability import AUTOMATIONS_HEADER
 from zof_neutral.db.utils import builtin_agent_id
 from zof_neutral.native.native_coding_agents import (
@@ -4858,6 +4858,36 @@ async def test_create_can_continue_a_session_the_owner_picked(
         assert picked.status_code == status, (permission_mode, picked.text)
         if status == 400:
             assert "which skips approval" in picked.json()["error"]["message"]
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_an_automation_cannot_continue_a_room_with_agents(
+    auth_app: FastAPI, auth_client: httpx.AsyncClient, db_uri: str, state: str
+) -> None:
+    """Only Land changes a room's folder once agents join; picking the room is refused."""
+    from zof_neutral.server.room_direct_writes import ROOM_AUTOMATION_CLOSED
+
+    room = _owned_session(db_uri, labels=room_state(auth_app.state, state))
+    created = await auth_client.post(
+        "/v1/scheduled-tasks",
+        json=_create_body(session_mode="continue", session_id=room),
+        headers=_headers(),
+    )
+    other = (
+        await auth_client.post(
+            "/v1/scheduled-tasks", json=_create_body(session_mode="continue"), headers=_headers()
+        )
+    ).json()
+    picked = await auth_client.patch(
+        f"/v1/scheduled-tasks/{other['id']}", json={"session_id": room}, headers=_headers()
+    )
+
+    for resp in (created, picked):
+        if state == "closed":
+            assert resp.status_code == 409, resp.text
+            assert resp.json()["error"] == {"code": "conflict", "message": ROOM_AUTOMATION_CLOSED}
+        else:
+            assert resp.status_code == 200, resp.text
 
 
 async def test_only_a_task_without_a_session_inherits_its_agents_mode(
