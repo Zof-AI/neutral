@@ -10,7 +10,13 @@ import httpx
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import build_agent_bundle, create_test_session
+from tests.server.helpers import (
+    TEST_RUNNER_HEADERS,
+    TEST_RUNNER_TOKEN,
+    build_agent_bundle,
+    create_test_session,
+    in_runner_turn,
+)
 from zof_neutral.server.mcp_registry import (
     McpRegistry,
     McpRegistryConfig,
@@ -34,6 +40,7 @@ def app(runtime_init, db_uri, tmp_path):
         agent_cache=get_agent_cache(),
         artifact_store=LocalArtifactStore(str(tmp_path / "artifacts")),
         file_store=SqlAlchemyFileStore(db_uri),
+        runner_tunnel_tokens=frozenset({TEST_RUNNER_TOKEN}),
     )
 
 
@@ -88,11 +95,14 @@ async def test_registry_tools_are_attached_discovered_and_executed_on_server(
     assert "read_ticket" in [t["name"] for t in listed.json()["result"]["tools"]]
     called = await client.post(
         f"/v1/sessions/{session_id}/mcp",
+        headers=TEST_RUNNER_HEADERS,
         json={
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
-            "params": {"name": "tracker__read_ticket", "arguments": {"ticket_id": "TEST-123"}},
+            "params": in_runner_turn(
+                {"name": "tracker__read_ticket", "arguments": {"ticket_id": "TEST-123"}}
+            ),
         },
     )
     assert called.json()["result"]["content"][0]["text"] == "Ticket TEST-123: ready", called.text
@@ -121,11 +131,14 @@ async def test_registry_tools_are_attached_discovered_and_executed_on_server(
     execute.reset_mock()
     denied = await client.post(
         f"/v1/sessions/{session_id}/mcp",
+        headers=TEST_RUNNER_HEADERS,
         json={
             "jsonrpc": "2.0",
             "id": 3,
             "method": "tools/call",
-            "params": {"name": "tracker__read_ticket", "arguments": {"ticket_id": "TEST-123"}},
+            "params": in_runner_turn(
+                {"name": "tracker__read_ticket", "arguments": {"ticket_id": "TEST-123"}}
+            ),
         },
     )
     assert "Operator blocked" in denied.json()["error"]["message"]
@@ -384,11 +397,12 @@ async def test_gateway_reports_upstream_permission_failure(
     monkeypatch.setattr(launch_registry, "execute", execute)
     called = await client.post(
         f"/v1/sessions/{session_id}/mcp",
+        headers=TEST_RUNNER_HEADERS,
         json={
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
-            "params": {"name": "tracker__read_ticket", "arguments": {}},
+            "params": in_runner_turn({"name": "tracker__read_ticket", "arguments": {}}),
         },
     )
     assert "HTTP 403" in called.json()["error"]["message"], called.text

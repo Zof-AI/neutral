@@ -12,7 +12,12 @@ import pytest
 import sqlalchemy as sa
 from mcp.types import CallToolResult, TextContent, Tool
 
-from tests.server.helpers import create_test_session
+from tests.server.helpers import (
+    TEST_RUNNER_HEADERS,
+    TEST_RUNNER_TOKEN,
+    create_test_session,
+    in_runner_turn,
+)
 from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import SqlConnectorRule
 from zof_neutral.db.utils import get_or_create_engine
@@ -54,6 +59,7 @@ def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
         artifact_store=LocalArtifactStore(str(tmp_path / "artifacts")),
         file_store=SqlAlchemyFileStore(db_uri),
         mcp_registry=mcp_registry.build_mcp_registry_from_env(db_uri),
+        runner_tunnel_tokens=frozenset({TEST_RUNNER_TOKEN}),
     )
 
 
@@ -126,27 +132,34 @@ async def _session_with(client, service: str) -> str:
     return session_id
 
 
-async def _call(client, session_id: str, name: str, **extra: Any) -> dict[str, Any]:
+async def _call(
+    client, session_id: str, name: str, *, turn: str | None = None, **extra: Any
+) -> dict[str, Any]:
     response = await client.post(
         f"/v1/sessions/{session_id}/mcp",
+        headers=TEST_RUNNER_HEADERS,
         json={
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
-            "params": {"name": name, "arguments": {"q": "x"}, **extra},
+            # From the session's runner; each call is its own turn unless a test names one.
+            "params": in_runner_turn({"name": name, "arguments": {"q": "x"}, **extra}, turn),
         },
     )
     assert response.status_code == 200, response.text
     return response.json()
 
 
-async def _accept(client, session_id: str, name: str, asked: dict[str, Any]) -> dict[str, Any]:
+async def _accept(
+    client, session_id: str, name: str, asked: dict[str, Any], *, turn: str | None = None
+) -> dict[str, Any]:
     state = asked["result"]["requestState"]
     elicitation_id = json.loads(state)["elicitation_id"]
     return await _call(
         client,
         session_id,
         name,
+        turn=turn,
         requestState=state,
         inputResponses={elicitation_id: {"action": "accept"}},
     )
@@ -394,7 +407,9 @@ async def test_decisions_block_without_a_registry_or_service():
             untrusted_in_turn=False,
             for_outside_agent=False,
         ),
-        await registry_connector_decision(bare, "notes", "s", "user@example.com"),
+        await registry_connector_decision(
+            bare, "notes", "s", "user@example.com", untrusted_in_turn=False
+        ),
     ):
         assert decision.rule is ToolRule.BLOCK
         assert decision.reason == "MCP gateway is not configured"
@@ -407,7 +422,9 @@ async def test_decisions_block_without_a_registry_or_service():
             state=SimpleNamespace(mcp_registry=SimpleNamespace(aservice=lookup_fails))
         )
     )
-    decision = await registry_connector_decision(failing, "notes", "s", "user@example.com")
+    decision = await registry_connector_decision(
+        failing, "notes", "s", "user@example.com", untrusted_in_turn=False
+    )
     assert (decision.rule, decision.reason) == (
         ToolRule.BLOCK,
         "Connector policy could not be read",

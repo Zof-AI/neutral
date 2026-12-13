@@ -67,7 +67,12 @@ async def connector_decision(
 
 
 async def registry_connector_decision(
-    request: Request, service_id: str, tool: str, credential_user: str | None
+    request: Request,
+    service_id: str,
+    tool: str,
+    credential_user: str | None,
+    *,
+    untrusted_in_turn: bool,
 ) -> PolicyDecision:
     """``connector_decision`` for a runner-proxied call that names its service by id."""
     registry: McpRegistry | None = getattr(request.app.state, "mcp_registry", None)
@@ -81,9 +86,13 @@ async def registry_connector_decision(
     except Exception:  # noqa: BLE001 — a failed lookup blocks the call
         _logger.warning("Connector lookup failed for service %s", service_id)
         return PolicyDecision(ToolRule.BLOCK, "Connector policy could not be read")
-    # Untrusted-result tracking arrives with the injection rule (Task 6); False until then.
     return await connector_decision(
-        request, service, tool, user, untrusted_in_turn=False, for_outside_agent=False
+        request,
+        service,
+        tool,
+        user,
+        untrusted_in_turn=untrusted_in_turn,
+        for_outside_agent=False,
     )
 
 
@@ -334,7 +343,11 @@ class McpPolicyAdapter:
             execute_tool=execute,
             connector_policy=None
             if context.service is None
-            else lambda: registry_connector_decision(
-                request, context.config.name, params["name"], context.credential_user
+            else lambda untrusted: registry_connector_decision(
+                request,
+                context.config.name,
+                params["name"],
+                context.credential_user,
+                untrusted_in_turn=untrusted,
             ),
         )
