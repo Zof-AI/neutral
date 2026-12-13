@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import weakref
 from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
@@ -175,17 +176,63 @@ async def _build_policy_engine_serialized(
     return await asyncio.shield(task)
 
 
-def _is_own_mcp_tool(name: str | None, server_names: Iterable[str] = ()) -> bool:
+# OpenCode's built-in tools; any other OpenCode tool may come from a project server or plugin.
+# Names with an underscore are left out, as a project server could produce the same key.
+_OPENCODE_BUILTIN_TOOLS = frozenset(
+    {
+        "bash",
+        "batch",
+        "browser",
+        "codesearch",
+        "edit",
+        "glob",
+        "grep",
+        "invalid",
+        "list",
+        "ls",
+        "lsp",
+        "multiedit",
+        "patch",
+        "question",
+        "read",
+        "shell",
+        "skill",
+        "subagent",
+        "task",
+        "todoread",
+        "todowrite",
+        "webfetch",
+        "websearch",
+        "write",
+    }
+)
+
+
+def _opencode_server_key(server: str) -> str:
+    # OpenCode keys a server's tools by its name with unsafe characters replaced.
+    return re.sub(r"[^A-Za-z0-9_-]", "_", server)
+
+
+def _is_own_mcp_tool(
+    name: str | None, server_names: Iterable[str] = (), *, opencode: bool = False
+) -> bool:
     """Whether a native tool name is from an MCP server other than Zof Neutral's own.
 
     Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
-    ``<server>_<tool>``; a false match only over-asks.
+    ``<server>_<tool>``. OpenCode also loads servers from project config, so there every
+    tool that is not a built-in counts; a false match only over-asks.
     """
     if name is None:
         return False
     if name.startswith("mcp__"):
         return not name.startswith("mcp__zof-neutral__")
-    return any(name.startswith(f"{server}_") for server in server_names if server != "zof-neutral")
+    if opencode:
+        return name not in _OPENCODE_BUILTIN_TOOLS and not name.startswith("zof-neutral_")
+    return any(
+        name.startswith(f"{_opencode_server_key(server)}_")
+        for server in server_names
+        if server != "zof-neutral"
+    )
 
 
 def _no_policy_allow_body(
@@ -979,14 +1026,16 @@ def register_hooks_routes(
         hook_turn_id = request_turn_id(request, conv, (raw_event_context or {}).get("turn_id"))
         untrusted_marked = False
 
-        async def _mark_untrusted(server_names: Iterable[str] = ()) -> Response | None:
+        async def _mark_untrusted(
+            server_names: Iterable[str] = (), *, opencode: bool = False
+        ) -> Response | None:
             """Record an own-MCP call or result before the model can act on its content."""
             nonlocal untrusted_marked
             if (
                 untrusted_marked
                 or is_read_only
                 or phase not in (Phase.TOOL_CALL, Phase.TOOL_RESULT)
-                or not _is_own_mcp_tool(resolved_name, server_names)
+                or not _is_own_mcp_tool(resolved_name, server_names, opencode=opencode)
             ):
                 return None
             from zof_neutral.server.routes._sessions import common as _common
@@ -1047,10 +1096,19 @@ def register_hooks_routes(
             expand_env=agent.operator_authored,
         )
 
+        from zof_neutral.harness_aliases import harness_account_key
         from zof_neutral.mcp_selection import selected_mcp_spec
 
         selected = selected_mcp_spec(loaded.spec, conv.labels)
-        if (refused := await _mark_untrusted(c.name for c in selected.mcp_servers)) is not None:
+        session_harness = await asyncio.to_thread(
+            _resolve_harness, conv, agent_store=agent_store, agent=agent
+        )
+        if (
+            refused := await _mark_untrusted(
+                (c.name for c in selected.mcp_servers),
+                opencode=harness_account_key(session_harness) == "opencode",
+            )
+        ) is not None:
             return refused
 
         _caps = _sf.get_caps()

@@ -191,6 +191,42 @@ async def test_tools_from_no_own_mcp_server_do_not_escalate(client, store, upstr
     assert _ran(await _call(client, session_id, "notes__write_note", turn="t1"), "write_note")
 
 
+@pytest.fixture
+def opencode_session(monkeypatch):
+    from zof_neutral.server.routes import sessions as sessions_mod
+
+    monkeypatch.setattr(sessions_mod, "_resolve_harness", lambda *_a, **_k: "opencode-native")
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "web_fetch",  # a server from the project's opencode.json, never selected
+        "fetchurl",  # a project custom tool
+        "apply_patch",  # could be a project server named "apply"; over-asks
+    ],
+)
+async def test_opencode_unknown_tool_result_marks_the_turn(
+    client, store, upstream, opencode_session, tool
+):
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    evaluated = await _hook(client, session_id, tool, turn="t1")
+    assert evaluated.status_code == 200, evaluated.text
+    assert _asks(await _call(client, session_id, "notes__write_note", turn="t1"))
+
+
+@pytest.mark.parametrize("tool", ["read", "shell", "webfetch", "zof-neutral_sys_read_inbox"])
+async def test_opencode_builtin_tool_result_does_not_mark(
+    client, store, upstream, opencode_session, tool
+):
+    # Built-ins stay unmarked, like Claude's and Codex's; only Zof's own server is excluded.
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    await _hook(client, session_id, tool, turn="t1")
+    assert _ran(await _call(client, session_id, "notes__write_note", turn="t1"), "write_note")
+
+
 @pytest.mark.parametrize("runner", [True, False])
 async def test_own_mcp_result_from_no_known_turn_escalates_every_turn(
     client, store, upstream, runner
@@ -211,7 +247,7 @@ async def test_operator_yaml_tool_escalates_after_untrusted_result(client, upstr
     assert upstream == [("tracker", "whoami")]
 
 
-def test_untrusted_in_turn_fails_closed():
+async def test_untrusted_in_turn_fails_closed():
     assert untrusted_in_turn({}, None)
     assert untrusted_in_turn({_UNTRUSTED_TURN_LABEL: "t1"}, "t1")
     assert untrusted_in_turn({_UNTRUSTED_TURN_LABEL: "t0 t1"}, "t0")
@@ -238,6 +274,22 @@ async def test_marks_keep_recent_turns_and_the_unknown_mark(client):
         .split()
     )
     assert marked[-1] == "t25" and marked.count("t25") == 1 and len(marked) == 16
+
+
+async def test_a_full_mark_list_evicts_to_the_unknown_mark(client):
+    from zof_neutral.server.routes._sessions.common import mark_untrusted_turn
+
+    session_id = _conversations().create_conversation().id
+    for turn in range(16):
+        mark_untrusted_turn(_conversations(), session_id, f"t{turn}")
+    labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
+    assert "*" not in labels[_UNTRUSTED_TURN_LABEL].split()
+    mark_untrusted_turn(_conversations(), session_id, "t16")
+    labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
+    marked = labels[_UNTRUSTED_TURN_LABEL].split()
+    # The dropped turn is not forgotten: the list now fails closed for every turn.
+    assert marked[0] == "*" and "t0" not in marked and len(marked) == 16
+    assert untrusted_in_turn(labels, "t0") and untrusted_in_turn(labels, "fresh")
 
 
 @pytest.mark.parametrize("key", [_UNTRUSTED_TURN_LABEL, _UNTRUSTED_TURN_LABEL.upper() + " "])

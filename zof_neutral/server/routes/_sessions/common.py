@@ -925,10 +925,14 @@ def mark_untrusted_turn(
         marked = _untrusted_turns(current)
         if marked[-1:] == [mark] or (mark == _UNKNOWN_TURN and mark in marked):
             return
-        unknown = [_UNKNOWN_TURN] if _UNKNOWN_TURN in (mark, *marked) else []
         # A re-marked turn moves to the newest end, so a long-running turn is trimmed last.
         known = [turn for turn in marked if turn not in (_UNKNOWN_TURN, mark)]
-        kept = unknown + known[-(_MAX_UNTRUSTED_TURNS - len(unknown) - 1) :]
+        room = _MAX_UNTRUSTED_TURNS - 1
+        # Evicting a flagged turn must not trust it again, so a full list turns sticky.
+        unknown = _UNKNOWN_TURN in (mark, *marked) or len(known) > room
+        if unknown:
+            room -= 1
+        kept = ([_UNKNOWN_TURN] if unknown else []) + known[max(0, len(known) - room) :]
         if mark != _UNKNOWN_TURN:
             kept.append(mark)
         if conversation_store.replace_label_if(
