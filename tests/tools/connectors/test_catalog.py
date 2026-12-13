@@ -21,6 +21,7 @@ from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.stores.connector_store import ConnectorStore
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
 from zof_neutral.tools.connectors.catalog import ConnectorCatalog, ConnectorIdError
+from zof_neutral.tools.connectors.templates import ConnectorTemplate
 from zof_neutral.tools.connectors.types import (
     Connector,
     ConnectorKind,
@@ -29,7 +30,6 @@ from zof_neutral.tools.connectors.types import (
     SignIn,
 )
 
-EXAMPLE = Path(__file__).parents[3] / "examples" / "mcp-registry" / "registry.yaml"
 SECRET_KEY = "example-api-key-value-1234"
 
 
@@ -85,10 +85,11 @@ def add(store: ConnectorStore, c: Connector, listed: list[Any] | None = None) ->
 
 
 def test_today_example_registry_yaml_still_loads(
-    db_uri: str, monkeypatch: pytest.MonkeyPatch
+    db_uri: str, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     monkeypatch.setenv("ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET", "s" * 32)
-    config = McpRegistryConfig.model_validate(yaml.safe_load(EXAMPLE.read_text()))
+    example = request.config.rootpath / "examples" / "mcp-registry" / "registry.yaml"
+    config = McpRegistryConfig.model_validate(yaml.safe_load(example.read_text()))
     registry = McpRegistry(config, CredentialStore(db_uri, _FakeCipher()))
     tracker = registry.services["tracker"]
     assert list(registry.services) == ["tracker"]
@@ -176,7 +177,6 @@ def test_oauth_connector_waits_for_per_user_sign_in(store: ConnectorStore) -> No
         (SignIn.NONE, "none"),
         (SignIn.BEARER, "bearer"),
         (SignIn.API_KEY, "api_key"),
-        (SignIn.GITHUB, "github"),
     ],
 )
 def test_sign_in_maps_to_registry_auth(store: ConnectorStore, sign_in: SignIn, auth: str) -> None:
@@ -184,6 +184,60 @@ def test_sign_in_maps_to_registry_auth(store: ConnectorStore, sign_in: SignIn, a
     service = ConnectorCatalog(store, None).service("notes")
     assert service is not None and service.auth == auth
     assert service.connector_source is ConnectorSource.TEMPLATE
+
+
+def github_template(url: str = "https://code.example.com/mcp") -> dict[str, ConnectorTemplate]:
+    entry = ConnectorTemplate.model_validate(
+        {
+            "id": "code",
+            "version": "1.0.0",
+            "title": "Code",
+            "description": "Read repositories.",
+            "vendor": "Example Inc.",
+            "official_server_docs": "https://docs.example.com/mcp",
+            "url": url,
+            "sign_in": "github",
+            "tools": {"search": "read"},
+            "egress_host": "code.example.com",
+        }
+    )
+    return {entry.id: entry}
+
+
+def test_github_sign_in_maps_only_for_its_packaged_template(store: ConnectorStore) -> None:
+    template = {"source": ConnectorSource.TEMPLATE, "template_id": "code", "sign_in": SignIn.GITHUB}
+    add(store, connector("code", url="https://code.example.com/mcp", **template))
+    service = ConnectorCatalog(store, None, templates=github_template()).service("code")
+    assert service is not None and service.auth == "github"
+
+
+SAME = "https://code.example.com/mcp"
+
+
+@pytest.mark.parametrize(
+    ("source", "template_id", "url", "templates"),
+    [
+        # A custom URL must never receive a member's built-in GitHub token.
+        (ConnectorSource.CUSTOM, "code", SAME, github_template()),
+        (ConnectorSource.TEMPLATE, "code", "https://elsewhere.example.com/mcp", github_template()),
+        (ConnectorSource.TEMPLATE, None, SAME, github_template()),
+        (ConnectorSource.TEMPLATE, "code", SAME, {}),
+    ],
+)
+def test_github_sign_in_is_hidden_unless_it_matches_a_template(
+    store: ConnectorStore,
+    source: ConnectorSource,
+    template_id: str | None,
+    url: str,
+    templates: dict[str, ConnectorTemplate],
+) -> None:
+    add(
+        store,
+        connector("code", url=url, sign_in=SignIn.GITHUB, source=source, template_id=template_id),
+    )
+    catalog = ConnectorCatalog(store, None, templates=templates)
+    assert catalog.service("code") is None
+    assert catalog.services() == {}
 
 
 @pytest.mark.parametrize("column", ["kind", "sign_in", "source"])

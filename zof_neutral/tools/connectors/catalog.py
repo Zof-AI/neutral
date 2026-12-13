@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import ValidationError
+from pydantic import HttpUrl, ValidationError
 
 from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server.mcp_registry import McpRegistryConfig, McpService
 from zof_neutral.stores.connector_store import ConnectorStore
-from zof_neutral.tools.connectors.types import Connector, ConnectorTool, RuleRow, SignIn
+from zof_neutral.tools.connectors.templates import ConnectorTemplate, load_templates
+from zof_neutral.tools.connectors.types import (
+    Connector,
+    ConnectorSource,
+    ConnectorTool,
+    RuleRow,
+    SignIn,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -18,7 +25,6 @@ _AUTH: dict[SignIn, str] = {
     SignIn.NONE: "none",
     SignIn.BEARER: "bearer",
     SignIn.API_KEY: "api_key",
-    SignIn.GITHUB: "github",
 }
 
 
@@ -29,8 +35,15 @@ class ConnectorIdError(ValueError):
 class ConnectorCatalog:
     """Operator services always win; a workspace connector never shadows one."""
 
-    def __init__(self, store: ConnectorStore | None, operator: McpRegistryConfig | None) -> None:
+    def __init__(
+        self,
+        store: ConnectorStore | None,
+        operator: McpRegistryConfig | None,
+        *,
+        templates: dict[str, ConnectorTemplate] | None = None,
+    ) -> None:
         self._store = store
+        self._templates = load_templates() if templates is None else templates
         self.operator: dict[str, McpService] = (
             {s.id: s for s in operator.services} if operator else {}
         )
@@ -84,7 +97,7 @@ class ConnectorCatalog:
         if connector.id in self.operator or connector.id == FACTORY_MCP_SERVICE:
             _logger.warning("Connector %s is hidden by an operator service id", connector.id)
             return None
-        auth = _AUTH.get(connector.sign_in)
+        auth = self._auth(connector)
         if auth is None or not tools:
             return None
         try:
@@ -101,3 +114,25 @@ class ConnectorCatalog:
         except ValidationError:
             _logger.warning("Connector %s has an invalid id or URL and is hidden", connector.id)
             return None
+
+    def _auth(self, connector: Connector) -> str | None:
+        if connector.sign_in is not SignIn.GITHUB:
+            return _AUTH.get(connector.sign_in)
+        # The built-in GitHub token goes only to the packaged entry's reviewed server URL.
+        template = self._templates.get(connector.template_id or "")
+        if (
+            connector.source is ConnectorSource.TEMPLATE
+            and template is not None
+            and template.sign_in is SignIn.GITHUB
+            and _same_url(str(template.url), connector.url)
+        ):
+            return "github"
+        _logger.warning("Connector %s is hidden: GitHub sign-in needs its template", connector.id)
+        return None
+
+
+def _same_url(template_url: str, url: str) -> bool:
+    try:
+        return str(HttpUrl(url)) == template_url
+    except ValidationError:
+        return False

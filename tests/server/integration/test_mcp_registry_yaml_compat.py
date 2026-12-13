@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -22,17 +21,15 @@ from zof_neutral.tools.connectors.types import (
 
 pytestmark = pytest.mark.asyncio
 
-EXAMPLE = Path(__file__).parents[3] / "examples" / "mcp-registry" / "registry.yaml"
-
-
 @pytest.fixture
-def app(runtime_init, db_uri, tmp_path, monkeypatch):
+def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
     from zof_neutral.runtime import get_agent_cache, get_agent_store, get_conversation_store
     from zof_neutral.server.app import create_app
     from zof_neutral.stores.artifact_store.local import LocalArtifactStore
     from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
-    monkeypatch.setenv("ZOF_NEUTRAL_MCP_REGISTRY", str(EXAMPLE))
+    example = request.config.rootpath / "examples" / "mcp-registry" / "registry.yaml"
+    monkeypatch.setenv("ZOF_NEUTRAL_MCP_REGISTRY", str(example))
     monkeypatch.setenv("ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET", "s" * 32)
     monkeypatch.setattr(mcp_registry, "build_secret_cipher", _FakeCipher)
     return create_app(
