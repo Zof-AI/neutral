@@ -138,6 +138,8 @@ class McpService(BaseModel):
     timeout: int = Field(default=60, ge=1, le=300)
     connector_source: ConnectorSource = ConnectorSource.OPERATOR
     api_key_header: str = Field(default="Authorization", pattern=r"^[A-Za-z0-9-]{1,64}$")
+    #: Every member uses the workspace's one stored key (workspace connectors only).
+    shared_account: bool = False
 
     @model_validator(mode="after")
     def validate_service(self) -> McpService:
@@ -181,6 +183,8 @@ class McpRegistryConfig(BaseModel):
             raise ValueError(f"MCP service id {FACTORY_MCP_SERVICE!r} is reserved")
         if any(s.connector_source is not ConnectorSource.OPERATOR for s in self.services):
             raise ValueError("registry YAML services are always operator services")
+        if any(s.shared_account for s in self.services):
+            raise ValueError("shared accounts are set per workspace connector, not in YAML")
         if any(s.oauth for s in self.services) and not self.public_url:
             raise ValueError("public_url is required for OAuth callbacks")
         if self.public_url:
@@ -201,6 +205,32 @@ class McpRegistryConfig(BaseModel):
     def from_env(cls) -> McpRegistryConfig | None:
         path = os.environ.get("ZOF_NEUTRAL_MCP_REGISTRY")
         return cls.model_validate(yaml.safe_load(Path(path).read_text())) if path else None
+
+
+# The shared key's provider cannot collide with a personal ``mcp:<id>``: ids have no '#'.
+SHARED_ACCOUNT_USER = "workspace"
+
+
+def url_query_provider(service_id: str) -> str:
+    """Where a custom URL's query (often a vendor key) is kept, encrypted, out of the row."""
+    return f"mcp:{service_id}#url-query"
+
+
+def credential_providers(service_id: str) -> tuple[str, ...]:
+    """Every credential a connector id can own; cleared when it is created or disabled."""
+    return (
+        f"mcp:{service_id}",
+        f"mcp:{service_id}#shared",
+        url_query_provider(service_id),
+        f"mcp-pending:{service_id}",
+    )
+
+
+def credential_key(service: McpService, user_id: str) -> tuple[str, str]:
+    """The credential-store (user, provider) a call to *service* by *user_id* reads."""
+    if service.shared_account:
+        return SHARED_ACCOUNT_USER, f"mcp:{service.id}#shared"
+    return user_id, f"mcp:{service.id}"
 
 
 class McpConnectionStore:
@@ -279,7 +309,8 @@ class McpRegistry:
             return store is not None and store.get(user_id) is not None
         if service.auth in {"oauth", "bearer", "api_key"}:
             return (
-                self.store is not None and self.store.get(user_id, f"mcp:{service.id}") is not None
+                self.store is not None
+                and self.store.get(*credential_key(service, user_id)) is not None
             )
         return service.auth == "none"
 
@@ -301,6 +332,12 @@ class McpRegistry:
         from zof_neutral.db.db_models import current_workspace_id
 
         assert self.store is not None
+        if service.shared_account:
+            owner, provider = credential_key(service, user_id)
+            shared = await asyncio.to_thread(self.store.get, owner, provider, with_secret=True)
+            if shared is None or not shared.secret or not shared.secret.get("access_token"):
+                raise ConnectionError("Ask an admin to set this connector's shared key")
+            return str(shared.secret["access_token"])
         key = (current_workspace_id(), user_id, service.id)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
@@ -333,6 +370,16 @@ class McpRegistry:
                     raise ConnectionError("MCP account disconnected")
                 return str(tokens["access_token"])
             return str(conn.secret["access_token"])
+
+    def connector_url(self, service: McpService) -> str:
+        """The URL to call: a workspace connector's stored query is re-attached only here."""
+        if self.catalog.operator.get(service.id) == service or self.store is None:
+            return service.url
+        stored = self.store.get(
+            SHARED_ACCOUNT_USER, url_query_provider(service.id), with_secret=True
+        )
+        query = (stored.secret or {}).get("query") if stored is not None else None
+        return f"{service.url}?{query}" if isinstance(query, str) and query else service.url
 
     def _transport(
         self, service: McpService, verify: ssl.SSLContext | bool = True
@@ -422,11 +469,14 @@ class McpRegistry:
         *,
         tool: str | None = None,
         arguments: dict[str, Any] | None = None,
+        all_tools: bool = False,
     ) -> Any:
+        """Call *tool*, or list tools: the catalog's own, or every tool when *all_tools*."""
         service = await self.aservice(service_id, user_id)
         if tool is not None and tool not in service.tools:
             raise ConnectionError("Tool is not allowed by the MCP registry")
         token = await self.token(service, user_id, app_state)
+        url = await asyncio.to_thread(self.connector_url, service)
         if not token:
             headers = {}
         elif service.auth == "api_key":
@@ -447,7 +497,7 @@ class McpRegistry:
                         verify=tls,
                         **options,
                     ) as client,
-                    streamable_http_client(service.url, http_client=client) as (
+                    streamable_http_client(url, http_client=client) as (
                         read,
                         write,
                         _,
@@ -461,7 +511,9 @@ class McpRegistry:
                     cursor = None
                     for _ in range(100):
                         result = await session.list_tools(cursor=cursor)
-                        tools.extend(t for t in result.tools if t.name in service.tools)
+                        tools.extend(
+                            t for t in result.tools if all_tools or t.name in service.tools
+                        )
                         cursor = result.nextCursor
                         if not cursor:
                             return tools

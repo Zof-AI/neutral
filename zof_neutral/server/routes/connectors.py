@@ -1,0 +1,854 @@
+"""Workspace connector catalog API: admins add, rule and refresh connectors; members tighten."""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import json
+import logging
+import re
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, Protocol
+from urllib.parse import urlsplit, urlunsplit
+
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, field_validator
+
+from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
+from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, effective_admin
+from zof_neutral.server.mcp_registry import (
+    SHARED_ACCOUNT_USER,
+    McpRegistry,
+    McpUpstreamError,
+    credential_providers,
+    url_query_provider,
+)
+from zof_neutral.server.routes.connections_base import ConnectionError
+from zof_neutral.stores.connector_store import ConnectorExistsError, ConnectorNotFoundError
+from zof_neutral.tools.connectors.catalog import ConnectorIdError
+from zof_neutral.tools.connectors.policy import (
+    TOOL_LIST_MAX_AGE_S,
+    PolicyInput,
+    default_rule,
+    resolve_tool_policy,
+)
+from zof_neutral.tools.connectors.probe import ProbeResult, probe
+from zof_neutral.tools.connectors.refresh import UNLISTED_SCHEMA, plan_refresh
+from zof_neutral.tools.connectors.types import (
+    Connector,
+    ConnectorKind,
+    ConnectorSource,
+    ConnectorTool,
+    RuleRow,
+    SignIn,
+    ToolRule,
+)
+
+_logger = logging.getLogger(__name__)
+
+RETRY_AFTER_S = 30
+_STORE_RETRY_AFTER_S = 5
+_STRICTNESS = {ToolRule.ALLOW: 0, ToolRule.ASK: 1, ToolRule.BLOCK: 2}
+SHARED_ACCOUNT_WARNING = (
+    "Every member now acts as this one account: their calls run with its access, "
+    "and the server sees them all as the same user."
+)
+_UNREADABLE = (
+    "This connector was saved in a format this server cannot read, so it stays blocked. "
+    "Disable it, or update the server."
+)
+_PROBE_ANSWERS: dict[str, tuple[int, str]] = {
+    "egress_refused": (400, "Destination is outside this server's allowed network."),
+    "https_required": (400, "Connector URLs must use HTTPS."),
+    "invalid_url": (400, "The connector URL is not valid."),
+    "not_mcp": (400, "The URL did not answer as an MCP server. Check the address."),
+    "key_rejected": (400, "The server rejected the key. Check it and try again."),
+    "probe_timeout": (503, "The server did not answer in time. Try again shortly."),
+    "unreachable": (503, "The server could not be reached. Try again shortly."),
+}
+
+
+# ``probe``'s signature; a seam so route tests need no live server.
+type Prober = Callable[..., Awaitable[ProbeResult]]
+
+
+class PermissionChecker(Protocol):
+    def is_admin(self, user_id: str) -> bool: ...
+
+
+class ConnectorApiError(Exception):
+    """A handled refusal; becomes ``{"reason", "message"}`` with its status."""
+
+    def __init__(
+        self, status: int, reason: str, message: str, *, retry_after: int | None = None
+    ) -> None:
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
+        self.message = message
+        self.retry_after = retry_after
+
+    def response(self) -> JSONResponse:
+        headers = {} if self.retry_after is None else {"Retry-After": str(self.retry_after)}
+        return JSONResponse(
+            {"reason": self.reason, "message": self.message},
+            status_code=self.status,
+            headers=headers,
+        )
+
+
+def _handled[**P](
+    handler: Callable[P, Awaitable[Any]],
+) -> Callable[P, Awaitable[Any]]:
+    """Every failure leaves as a reason code; a store failure is retryable, never a 500."""
+
+    @functools.wraps(handler)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
+        try:
+            return await handler(*args, **kwargs)
+        except ConnectorApiError as exc:
+            return exc.response()
+        except ConnectorNotFoundError:
+            return ConnectorApiError(404, "connector_not_found", "No such connector.").response()
+        except Exception as exc:  # noqa: BLE001 — never a 500; the write rolled back
+            _logger.warning("Connector API %s failed: %s", handler.__name__, type(exc).__name__)
+            return ConnectorApiError(
+                503,
+                "store_unavailable",
+                "The change could not be saved. Check the connector and try again shortly.",
+                retry_after=_STORE_RETRY_AFTER_S,
+            ).response()
+
+    return wrapper
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class _Key(_Body):
+    key: str | None = Field(default=None, min_length=1, max_length=16000, repr=False)
+
+    @field_validator("key")
+    @classmethod
+    def _no_whitespace(cls, value: str | None) -> str | None:
+        if value is not None and any(c.isspace() for c in value):
+            raise ValueError("keys must not contain whitespace")
+        return value
+
+
+class CreateFromTemplate(_Body):
+    template_id: str = Field(min_length=1, max_length=64)
+    id: str | None = Field(default=None, max_length=64)
+
+
+class CreateCustom(_Key):
+    url: str = Field(min_length=1, max_length=2048)
+    title: str = Field(min_length=1, max_length=80)
+    id: str | None = Field(default=None, max_length=64)
+    sign_in: SignIn | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _plain_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError("titles are one line of plain text")
+        return value
+
+
+class RuleBody(_Body):
+    rule: Literal["allow", "ask", "block"]
+
+
+class SharedAccountBody(_Key):
+    enabled: bool = Field(strict=True)
+
+
+async def _json_object(request: Request) -> dict[str, Any]:
+    try:
+        data = json.loads(await request.body())
+    except ValueError:
+        raise ConnectorApiError(400, "invalid_request", "The body must be JSON.") from None
+    if not isinstance(data, dict):
+        raise ConnectorApiError(400, "invalid_request", "The body must be a JSON object.")
+    return data
+
+
+async def _parse[M: BaseModel](request: Request, model: type[M]) -> M:
+    return _validate(model, await _json_object(request))
+
+
+def _validate[M: BaseModel](model: type[M], data: dict[str, Any]) -> M:
+    try:
+        return model.model_validate(data)
+    except ValidationError as exc:
+        # Field names only: the input may hold a key.
+        fields = sorted({".".join(map(str, e["loc"])) or "body" for e in exc.errors()})
+        raise ConnectorApiError(
+            400, "invalid_request", f"Check these fields: {', '.join(fields)}."
+        ) from None
+
+
+def normalise_url(raw: str) -> tuple[str, str]:
+    """Plain HTTPS with a host, split into the shown URL and its query (which may hold a key)."""
+    value = raw.strip()
+    invalid = ConnectorApiError(
+        400,
+        "invalid_url",
+        "Use a plain HTTPS address, like https://mcp.example.com/mcp, with no user name, "
+        "password or #fragment.",
+    )
+    if not value or "\\" in value or any(ord(c) < 33 or ord(c) == 127 for c in value):
+        raise invalid
+    if not value.lower().startswith("https://") or "#" in value:
+        raise invalid
+    authority = value[len("https://") :].split("/", 1)[0].split("?", 1)[0]
+    if "@" in authority or not authority:
+        raise invalid
+    try:
+        url = HttpUrl(value)
+    except ValidationError:
+        raise invalid from None
+    if url.scheme != "https" or not url.host or url.username or url.password or url.fragment:
+        raise invalid
+    shown = urlsplit(str(url))
+    return urlunsplit((shown.scheme, shown.netloc, shown.path, "", "")), shown.query
+
+
+def _slug(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:32].strip("-")
+    if not slug or not slug[0].isalpha():
+        slug = f"c-{slug}".strip("-")
+    return slug
+
+
+def _view(
+    connector: Connector,
+    tools: list[ConnectorTool],
+    rules: list[RuleRow],
+    user_id: str,
+    now: int,
+    url_query_set: bool | None = None,
+) -> dict[str, Any]:
+    workspace = {r.tool: r.rule for r in rules if r.scope == "workspace"}
+    mine = {r.tool: r.rule for r in rules if r.scope == "user" and r.user_id == user_id}
+    entries = []
+    for tool in sorted((t for t in tools if not t.removed), key=lambda t: t.name):
+        decision = resolve_tool_policy(
+            PolicyInput(
+                connector_id=connector.id,
+                tool=tool.name,
+                source=connector.source,
+                known_tool=True,
+                risk=tool.risk,
+                workspace_rule=workspace.get(tool.name),
+                user_rule=mine.get(tool.name),
+                tools_refreshed_at=connector.tools_refreshed_at,
+                now=now,
+                untrusted_in_turn=False,
+                for_outside_agent=False,
+            )
+        )
+        entries.append(
+            {
+                "name": tool.name,
+                "risk": None if tool.risk is None else tool.risk.value,
+                "needs_review": tool.needs_review,
+                "workspace_rule": workspace.get(tool.name),
+                "my_rule": mine.get(tool.name),
+                "effective_rule": decision.rule.value,
+                "reason": decision.reason,
+            }
+        )
+    refreshed = connector.tools_refreshed_at
+    if connector.last_error_kind is not None:
+        status = "error"
+    elif connector.last_ok_at is not None:
+        status = "ok"
+    else:
+        status = "unknown"
+    return {
+        "id": connector.id,
+        "title": connector.title,
+        "url": connector.url,
+        "kind": connector.kind.value,
+        "source": connector.source.value,
+        "sign_in": connector.sign_in.value,
+        "template_id": connector.template_id,
+        "template_version": connector.template_version,
+        "shared_account": connector.shared_account,
+        "health": {
+            "status": status,
+            "last_ok_at": connector.last_ok_at,
+            "last_error_kind": connector.last_error_kind,
+            "tools_refreshed_at": refreshed,
+            "tools_stale": refreshed is None
+            or refreshed > now
+            or now - refreshed > TOOL_LIST_MAX_AGE_S,
+        },
+        "tools": entries,
+        # Admins learn only that a key rides in the URL; members do not see the field.
+        **({} if url_query_set is None else {"url_query_set": url_query_set}),
+    }
+
+
+def create_connectors_router(
+    registry: McpRegistry,
+    auth_provider: AuthProvider | None,
+    permission_store: PermissionChecker | None,
+    *,
+    prober: Prober = probe,
+) -> APIRouter:
+    catalog = registry.catalog
+    store = catalog.store
+    credentials = registry.store
+    if store is None or credentials is None:
+        raise ValueError("the connector API needs the connector and credential stores")
+    router = APIRouter()
+
+    def user_of(request: Request) -> str:
+        if auth_provider is None:
+            return RESERVED_USER_LOCAL
+        user_id = auth_provider.get_user_id(request)
+        if not user_id:
+            raise ConnectorApiError(401, "unauthenticated", "Sign in to use connectors.")
+        return user_id
+
+    async def admin_of(request: Request) -> str:
+        user_id = user_of(request)
+        if permission_store is None:
+            return user_id
+        is_admin = await asyncio.to_thread(permission_store.is_admin, user_id)
+        if not effective_admin(is_admin):
+            raise ConnectorApiError(
+                403, "admin_required", "Only workspace admins can change connectors."
+            )
+        return user_id
+
+    def row_exists(connector_id: str) -> bool:
+        try:
+            return store.get(connector_id) is not None
+        except ValueError:
+            return True
+
+    def load(connector_id: str) -> Connector:
+        try:
+            connector = store.get(connector_id)
+        except ValueError:
+            raise ConnectorApiError(409, "connector_unreadable", _UNREADABLE) from None
+        if connector is None or connector.disabled:
+            raise ConnectorApiError(404, "connector_not_found", "No such connector.")
+        return connector
+
+    def current_tool(connector_id: str, tool: str) -> ConnectorTool:
+        for row in store.tools(connector_id):
+            if row.name == tool and not row.removed:
+                return row
+        raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
+
+    def taken(connector_id: str) -> bool:
+        return (
+            connector_id == FACTORY_MCP_SERVICE
+            or catalog.is_operator(connector_id)
+            or row_exists(connector_id)
+        )
+
+    def resolve_id(requested: str | None, base: str) -> str:
+        if requested is not None:
+            if requested == FACTORY_MCP_SERVICE or catalog.is_operator(requested):
+                raise ConnectorApiError(
+                    400, "connector_id_taken", "That id belongs to a server-wide service."
+                )
+            try:
+                catalog.check_new_id(requested)
+            except ConnectorIdError as exc:
+                raise ConnectorApiError(400, "invalid_connector_id", str(exc)) from None
+            if row_exists(requested):
+                # Ids are never reused, so old per-user credentials can never bind again.
+                raise ConnectorApiError(
+                    409, "connector_exists", "That id is in use or was used before."
+                )
+            return requested
+        for n in range(1, 100):
+            candidate = base if n == 1 else f"{base[:36]}-{n}"
+            if not taken(candidate):
+                return candidate
+        raise ConnectorApiError(409, "connector_exists", "Choose an id for this connector.")
+
+    def purge_credentials(connector_id: str) -> None:
+        for provider in credential_providers(connector_id):
+            for conn in credentials.list_all(provider=provider):
+                credentials.delete(conn.user_id, provider, account_id=conn.account_id)
+
+    def url_query_set(connector_ids: list[str]) -> dict[str, bool]:
+        assert credentials is not None
+        held = {
+            conn.provider
+            for conn in credentials.list_all()
+            if conn.user_id == SHARED_ACCOUNT_USER and conn.provider.endswith("#url-query")
+        }
+        return {cid: url_query_provider(cid) in held for cid in connector_ids}
+
+    def create(connector: Connector, tools: list[ConnectorTool], rules: list[RuleRow]) -> None:
+        # Stray credentials for this id are cleared only by the create that wins the id.
+        try:
+            catalog.create(
+                connector,
+                tools,
+                rules,
+                actor=connector.created_by,
+                purge_credentials=credential_providers(connector.id),
+            )
+        except ConnectorExistsError:
+            raise ConnectorApiError(
+                409, "connector_exists", "That id is in use or was used before."
+            ) from None
+        except ConnectorIdError as exc:
+            raise ConnectorApiError(400, "invalid_connector_id", str(exc)) from None
+
+    def created_view(connector_id: str, user_id: str) -> JSONResponse:
+        connector = load(connector_id)
+        view = _view(
+            connector,
+            store.tools(connector_id),
+            store.rules(connector_id, user_id),
+            user_id,
+            int(time.time()),
+            url_query_set([connector_id])[connector_id],
+        )
+        return JSONResponse(view, status_code=201)
+
+    async def from_template(body: CreateFromTemplate, admin: str) -> JSONResponse:
+        template = catalog.templates.get(body.template_id)
+        if template is None:
+            raise ConnectorApiError(404, "template_not_found", "No such ready-made connector.")
+        now = int(time.time())
+        connector_id = await asyncio.to_thread(resolve_id, body.id, template.id)
+        connector = Connector(
+            id=connector_id,
+            workspace_id=0,
+            kind=ConnectorKind.MCP,
+            title=template.title,
+            url=str(template.url),
+            sign_in=template.sign_in,
+            source=ConnectorSource.TEMPLATE,
+            template_id=template.id,
+            template_version=template.version,
+            shared_account=False,
+            egress_host=template.egress_host,
+            created_by=admin,
+            created_at=now,
+            tools_refreshed_at=now,
+            last_ok_at=None,
+            last_error_kind=None,
+            disabled=False,
+        )
+        names = sorted(template.tools)
+        tools = [
+            ConnectorTool(connector_id, n, template.tools[n], UNLISTED_SCHEMA, now, False, False)
+            for n in names
+        ]
+        rules = [
+            RuleRow(
+                connector_id,
+                n,
+                "workspace",
+                None,
+                default_rule(ConnectorSource.TEMPLATE, template.tools[n]).value,
+                admin,
+                now,
+            )
+            for n in names
+        ]
+        await asyncio.to_thread(create, connector, tools, rules)
+        return await asyncio.to_thread(created_view, connector_id, admin)
+
+    async def from_url(body: CreateCustom, admin: str) -> JSONResponse:
+        if body.sign_in is SignIn.GITHUB:
+            raise ConnectorApiError(
+                400,
+                "github_sign_in_reserved",
+                "GitHub sign-in is only for the ready-made GitHub connector.",
+            )
+        url, query = normalise_url(body.url)
+        connector_id = await asyncio.to_thread(resolve_id, body.id, _slug(body.title))
+        result = await prober(
+            f"{url}?{query}" if query else url,
+            registry.egress,
+            key=body.key,
+            resolver=registry._egress_resolver,
+            network_backend=registry._egress_backend,
+        )
+        if result.reason is not None or result.refusal is not None:
+            reason = result.reason or "unreachable"
+            status, message = _PROBE_ANSWERS.get(reason, (503, _PROBE_ANSWERS["unreachable"][1]))
+            if reason == "egress_refused" and result.refusal:
+                message = result.refusal
+            raise ConnectorApiError(
+                status,
+                reason if reason in _PROBE_ANSWERS else "unreachable",
+                message,
+                retry_after=RETRY_AFTER_S if status == 503 else None,
+            )
+        if result.sign_in is SignIn.GITHUB:
+            raise ConnectorApiError(
+                400,
+                "github_sign_in_reserved",
+                "GitHub sign-in is only for the ready-made GitHub connector.",
+            )
+        if body.sign_in is not None and body.sign_in is not result.sign_in:
+            raise ConnectorApiError(
+                400,
+                "sign_in_mismatch",
+                f"The server asks for {result.sign_in.value} sign-in.",
+            )
+        if result.sign_in is SignIn.BEARER and result.tools is None:
+            raise ConnectorApiError(
+                400, "key_required", "This server needs a key. Add one so its tools can be listed."
+            )
+        now = int(time.time())
+        host = HttpUrl(url).host
+        connector = Connector(
+            id=connector_id,
+            workspace_id=0,
+            kind=ConnectorKind.MCP,
+            title=body.title,
+            url=url,
+            sign_in=result.sign_in,
+            source=ConnectorSource.CUSTOM,
+            template_id=None,
+            template_version=None,
+            shared_account=False,
+            egress_host=host,
+            created_by=admin,
+            created_at=now,
+            tools_refreshed_at=None if result.tools is None else now,
+            last_ok_at=now,
+            last_error_kind=None,
+            disabled=False,
+        )
+        plan = plan_refresh(
+            connector, [], result.tools or [], None, now=now, actor=admin, review_new=False
+        )
+
+        def write() -> None:
+            create(connector, plan.tools, plan.resets)
+            try:
+                if query:
+                    credentials.upsert(
+                        SHARED_ACCOUNT_USER,
+                        url_query_provider(connector_id),
+                        secret={"query": query},
+                        metadata={},
+                    )
+                if body.key is not None and result.sign_in is SignIn.BEARER:
+                    # The probe key is the creating admin's own account, not a shared one.
+                    credentials.upsert(
+                        admin,
+                        f"mcp:{connector_id}",
+                        secret={"access_token": body.key},
+                        metadata={},
+                    )
+            except Exception as exc:  # noqa: BLE001 — the connector exists; say so plainly
+                _logger.warning(
+                    "Connector %s key could not be saved: %s", connector_id, type(exc).__name__
+                )
+                raise ConnectorApiError(
+                    503,
+                    "connector_key_not_saved",
+                    "The connector was added, but its key could not be saved. Delete the "
+                    "connector and add it again.",
+                    retry_after=RETRY_AFTER_S,
+                ) from None
+
+        await asyncio.to_thread(write)
+        return await asyncio.to_thread(created_view, connector_id, admin)
+
+    @router.get("/connectors/templates")
+    @_handled
+    async def list_templates(request: Request, response: Response) -> Any:
+        user_of(request)
+        response.headers["Cache-Control"] = "no-store"
+        data = []
+        for template in sorted(catalog.templates.values(), key=lambda t: t.id):
+            data.append(
+                {
+                    "id": template.id,
+                    "version": template.version,
+                    "title": template.title,
+                    "description": template.description,
+                    "vendor": template.vendor,
+                    "docs_url": str(template.official_server_docs),
+                    "sign_in": template.sign_in.value,
+                    "tools": [
+                        {
+                            "name": name,
+                            "risk": risk.value,
+                            "default_rule": default_rule(ConnectorSource.TEMPLATE, risk).value,
+                        }
+                        for name, risk in sorted(template.tools.items())
+                    ],
+                }
+            )
+        return {"data": data}
+
+    @router.post("/connectors", status_code=201)
+    @_handled
+    async def create_connector(request: Request) -> Any:
+        admin = await admin_of(request)
+        data = await _json_object(request)
+        if "template_id" in data:
+            return await from_template(_validate(CreateFromTemplate, data), admin)
+        return await from_url(_validate(CreateCustom, data), admin)
+
+    @router.get("/connectors")
+    @_handled
+    async def list_connectors(request: Request, response: Response) -> Any:
+        user_id = user_of(request)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            await admin_of(request)
+            is_admin = True
+        except ConnectorApiError:
+            is_admin = False
+
+        def read() -> list[dict[str, Any]]:
+            connectors, unreadable = store.list_readable()
+            tools, rules, bad_tools = store.catalog_rows(user_id)
+            flags = url_query_set([c.id for c in connectors]) if is_admin else {}
+            now = int(time.time())
+            entries: dict[str, dict[str, Any]] = {}
+            for connector_id in [*unreadable, *bad_tools]:
+                entries[connector_id] = {
+                    "id": connector_id,
+                    "unreadable": True,
+                    "reason": "connector_unreadable",
+                    "message": _UNREADABLE,
+                }
+            for connector in connectors:
+                if connector.id not in entries:
+                    entries[connector.id] = _view(
+                        connector,
+                        tools.get(connector.id, []),
+                        rules.get(connector.id, []),
+                        user_id,
+                        now,
+                        flags.get(connector.id),
+                    )
+            live = {c.id for c in connectors} | set(unreadable)
+            return [entries[k] for k in sorted(entries) if k in live]
+
+        return {"data": await asyncio.to_thread(read)}
+
+    @router.put("/connectors/{connector_id}/tools/{tool}/rule")
+    @_handled
+    async def set_rule(request: Request, connector_id: str, tool: str) -> Any:
+        admin = await admin_of(request)
+        body = await _parse(request, RuleBody)
+
+        def write() -> None:
+            load(connector_id)
+            current_tool(connector_id, tool)
+            store.set_rule(
+                RuleRow(connector_id, tool, "workspace", None, body.rule, admin, int(time.time()))
+            )
+
+        await asyncio.to_thread(write)
+        return {"connector_id": connector_id, "tool": tool, "rule": body.rule}
+
+    @router.put("/connectors/{connector_id}/tools/{tool}/my-rule")
+    @_handled
+    async def set_my_rule(request: Request, connector_id: str, tool: str) -> Any:
+        user_id = user_of(request)
+        body = await _parse(request, RuleBody)
+
+        def write() -> None:
+            load(connector_id)
+            current_tool(connector_id, tool)
+            workspace = next(
+                (r.rule for r in store.rules(connector_id, None) if r.tool == tool),
+                None,
+            )
+            try:
+                floor = ToolRule(workspace) if workspace is not None else ToolRule.BLOCK
+            except ValueError:
+                floor = ToolRule.BLOCK
+            if _STRICTNESS[ToolRule(body.rule)] < _STRICTNESS[floor]:
+                raise ConnectorApiError(
+                    400,
+                    "rule_would_loosen",
+                    f"The workspace rule is {floor.value}; your rule can only be stricter.",
+                )
+            store.set_rule(
+                RuleRow(connector_id, tool, "user", user_id, body.rule, user_id, int(time.time()))
+            )
+
+        await asyncio.to_thread(write)
+        return {"connector_id": connector_id, "tool": tool, "my_rule": body.rule}
+
+    @router.post("/connectors/{connector_id}/refresh")
+    @_handled
+    async def refresh(request: Request, connector_id: str) -> Any:
+        admin = await admin_of(request)
+        connector = await asyncio.to_thread(load, connector_id)
+        try:
+            await registry.aservice(connector_id, admin)
+        except ConnectionError:
+            raise ConnectorApiError(
+                409,
+                "connector_unavailable",
+                "This connector has no usable tools or needs a sign-in this server cannot do yet.",
+            ) from None
+        try:
+            listed = await registry.execute(connector_id, admin, request.app.state, all_tools=True)
+        except Exception as exc:  # noqa: BLE001 — mapped to a fixed, credential-safe answer
+            failure = _refresh_failure(exc)
+            try:
+                await asyncio.to_thread(
+                    store.record_health,
+                    connector_id,
+                    ok=False,
+                    error_kind=failure.reason,
+                    at=int(time.time()),
+                )
+            except Exception:  # noqa: BLE001 — health is advisory; the refusal still stands
+                _logger.warning("Connector %s health could not be recorded", connector_id)
+            raise failure from None
+        template = (
+            catalog.templates.get(connector.template_id or "")
+            if connector.source is ConnectorSource.TEMPLATE
+            else None
+        )
+
+        def write() -> dict[str, Any]:
+            now = int(time.time())
+            plan = plan_refresh(
+                connector, store.tools(connector_id), list(listed), template, now=now, actor=admin
+            )
+            summary = {
+                "listed": len(plan.tools),
+                "new": plan.new,
+                "changed": plan.changed,
+                "removed": plan.removed,
+            }
+            store.refresh_tools(
+                connector_id, plan.tools, plan.resets, at=now, actor=admin, summary=summary
+            )
+            return summary
+
+        return await asyncio.to_thread(write)
+
+    @router.put("/connectors/{connector_id}/shared-account")
+    @_handled
+    async def shared_account(request: Request, connector_id: str) -> Any:
+        admin = await admin_of(request)
+        body = await _parse(request, SharedAccountBody)
+        provider = f"mcp:{connector_id}#shared"
+
+        def write() -> dict[str, Any]:
+            connector = load(connector_id)
+            if connector.sign_in not in (SignIn.API_KEY, SignIn.BEARER):
+                raise ConnectorApiError(
+                    400,
+                    "shared_account_not_applicable",
+                    "Only connectors that sign in with a key can share one account.",
+                )
+            if not body.enabled:
+                if body.key is not None:
+                    raise ConnectorApiError(
+                        400, "invalid_request", "Send a key only when turning sharing on."
+                    )
+                # Key first: if this fails the flag stays on and the key can never be revived.
+                credentials.delete(SHARED_ACCOUNT_USER, provider)
+                store.set_shared_account(connector_id, False, actor=admin)
+                return {"shared_account": False, "warning": None}
+            if body.key is not None:
+                credentials.upsert(
+                    SHARED_ACCOUNT_USER, provider, secret={"access_token": body.key}, metadata={}
+                )
+            elif credentials.get(SHARED_ACCOUNT_USER, provider) is None:
+                raise ConnectorApiError(400, "key_required", "Add the key members will share.")
+            store.set_shared_account(connector_id, True, actor=admin)
+            return {"shared_account": True, "warning": SHARED_ACCOUNT_WARNING}
+
+        return await asyncio.to_thread(write)
+
+    @router.delete("/connectors/{connector_id}")
+    @_handled
+    async def disable(request: Request, connector_id: str) -> Any:
+        admin = await admin_of(request)
+
+        def write() -> dict[str, Any]:
+            try:
+                connector = store.get(connector_id)
+                already = connector is not None and connector.disabled
+                missing = connector is None
+            except ValueError:
+                already, missing = False, False
+            if missing:
+                raise ConnectorApiError(404, "connector_not_found", "No such connector.")
+            if not already:
+                store.disable(connector_id, actor=admin)
+            try:
+                purge_credentials(connector_id)
+            except Exception:  # noqa: BLE001 — the connector is already unusable
+                _logger.warning("Connector %s credentials could not be purged", connector_id)
+            return {"id": connector_id, "disabled": True}
+
+        return await asyncio.to_thread(write)
+
+    @router.get("/connectors/{connector_id}/events")
+    @_handled
+    async def events(
+        request: Request,
+        response: Response,
+        connector_id: str,
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> Any:
+        await admin_of(request)
+        response.headers["Cache-Control"] = "no-store"
+
+        def read() -> list[dict[str, Any]]:
+            if not row_exists(connector_id):
+                raise ConnectorApiError(404, "connector_not_found", "No such connector.")
+            return store.events(connector_id, limit)
+
+        return {"data": await asyncio.to_thread(read)}
+
+    return router
+
+
+def _refresh_failure(exc: Exception) -> ConnectorApiError:
+    if isinstance(exc, McpUpstreamError):
+        if exc.kind == "egress":
+            return ConnectorApiError(
+                400, "egress_refused", "Destination is outside this server's allowed network."
+            )
+        if exc.kind == "timeout":
+            return ConnectorApiError(
+                503,
+                "upstream_timeout",
+                "The server did not answer in time. Try again shortly.",
+                retry_after=RETRY_AFTER_S,
+            )
+        if exc.status_code in (401, 403):
+            return ConnectorApiError(
+                400,
+                "upstream_auth_failed",
+                "The server refused your account. Reconnect it and try again.",
+            )
+    elif isinstance(exc, ConnectionError):
+        return ConnectorApiError(
+            400,
+            "not_connected",
+            "Connect your account for this connector, or set a shared key, then refresh.",
+        )
+    return ConnectorApiError(
+        503,
+        "upstream_unavailable",
+        "The server could not list its tools. Try again shortly.",
+        retry_after=RETRY_AFTER_S,
+    )
