@@ -291,6 +291,59 @@ def test_policy_plugin_fails_open_on_transport_error(bridge_dir: Path, tmp_path:
     assert out["result"] == {"content": "secret", "output": {"x": 1}}
 
 
+_ENV_GUARD_HARNESS = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const [, , pluginDir] = process.argv
+const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
+const hooks = {}
+const register = (domain) => async (name, cb) => {
+  hooks[domain + "." + name] = cb
+  return { dispose: async () => {} }
+}
+await mod.default.setup({ shell: { hook: register("shell") } })
+const invocation = {
+  command: "env",
+  cwd: "/",
+  timeout: 0,
+  shell: "/bin/sh",
+  env: { PATH: "/bin", GH_TOKEN: "gh", PROVIDER_KEY: "k", OPENCODE_PASSWORD: "pw" },
+}
+await hooks["shell.create.before"](invocation)
+console.log(JSON.stringify({ id: mod.default.id, hooks: Object.keys(hooks), env: invocation.env }))
+"""
+
+
+def test_env_guard_plugin_strips_denied_names_from_tool_shells(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    plugin_dir = bridge.write_opencode_env_guard_plugin(bridge_dir)
+    assert plugin_dir == bridge_dir / "zof-neutral-env-guard"
+    harness = tmp_path / "env_guard_harness.mjs"
+    harness.write_text(_ENV_GUARD_HARNESS, encoding="utf-8")
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "PROVIDER_KEY,OPENCODE_PASSWORD",
+    }
+    proc = subprocess.run(
+        [node, str(harness), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["id"] == "zof-neutral-env-guard"
+    assert out["hooks"] == ["shell.create.before"]
+    assert out["env"] == {"PATH": "/bin", "GH_TOKEN": "gh"}
+
+
 def test_update_last_event_id(bridge_dir: Path) -> None:
     write_bridge_state(bridge_dir, _state(bridge_dir))
     update_last_event_id(bridge_dir, "evt_42")
@@ -595,57 +648,6 @@ def test_update_last_applied_model(bridge_dir: Path) -> None:
     loaded = read_bridge_state(bridge_dir)
     assert loaded is not None
     assert loaded.last_applied_model is None
-
-
-class _KeyClient:
-    def __init__(self, *, fail: str | None = None) -> None:
-        self.calls: list[tuple[str, str]] = []
-        self._fail = fail
-
-    async def connect_provider_key(self, provider_id: str, api_key: str) -> bool:
-        self.calls.append((provider_id, api_key))
-        if provider_id == self._fail:
-            raise RuntimeError("boom")
-        return True
-
-
-async def test_connect_env_provider_keys_skips_stored_and_failures() -> None:
-    client = _KeyClient(fail="groq")
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        stored={"anthropic"},
-        environ={
-            "ANTHROPIC_API_KEY": "a",
-            "OPENAI_API_KEY": " o ",
-            "GEMINI_API_KEY": "g1",
-            "GOOGLE_GENERATIVE_AI_API_KEY": "g2",
-            "GROQ_API_KEY": "q",
-        },
-    )
-    assert connected == ["openai", "google"]
-    # google connects once (first matching var); groq failed and is skipped.
-    assert client.calls == [("openai", "o"), ("google", "g1"), ("groq", "q")]
-
-
-async def test_connect_env_provider_keys_noop_without_env() -> None:
-    client = _KeyClient()
-    assert await bridge.connect_env_provider_keys(client, environ={}) == []
-    assert client.calls == []
-
-
-async def test_connect_env_provider_keys_never_posts_aws_chain_vars() -> None:
-    """AWS credential-chain variables are not API keys; OpenCode reads them itself."""
-    client = _KeyClient()
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        environ={
-            "AWS_ACCESS_KEY_ID": "AKIAEXAMPLE",
-            "AWS_REGION": "us-east-1",
-            "AWS_BEARER_TOKEN_BEDROCK": "bedrock-token",
-        },
-    )
-    assert connected == []
-    assert client.calls == []
 
 
 def _make_opencode_db(path: Path, *, claimed: bool) -> None:

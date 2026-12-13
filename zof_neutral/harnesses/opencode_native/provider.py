@@ -7,11 +7,12 @@ OpenAI-compatible gateway declared with the native
 (``provider/model``), an ask-all ``permissions`` ruleset, ``mcp.servers``,
 ``plugins`` and ``instructions``.
 
-Security: the file carries a bearer token, so it is written ``0600`` into the
-per-session XDG dir (never the user's global ``~/.config/opencode``). The token
-is resolved at spawn; a resumed session re-spawns the server and re-resolves, so
-short-lived gateway tokens refresh on resume (a token that expires mid-session
-is not refreshed in place).
+Security: the agent's shell can read this file, so the gateway key is written as
+``{env:ZOF_NEUTRAL_OC_PROVIDER_KEY}`` and its value is passed only in the
+``opencode serve`` env. The file is still ``0600`` in the per-session XDG dir
+(never the user's global ``~/.config/opencode``). The token is resolved at spawn;
+a resumed session re-spawns the server and re-resolves, so short-lived gateway
+tokens refresh on resume (a token that expires mid-session is not refreshed in place).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from zof_neutral.databricks_ai_gateway import (
     is_databricks_ai_gateway_url,
     with_gateway_attribution,
 )
+from zof_neutral.harnesses.opencode_native.bridge import OPENCODE_PROVIDER_KEY_ENV_VAR
 from zof_neutral.models import model_catalog
 from zof_neutral.onboarding.provider_config import RESPONSES_WIRE_API
 
@@ -149,7 +151,8 @@ def build_opencode_provider_block(
             ),
             "settings": {
                 "baseURL": resolution.base_url,
-                "apiKey": resolution.api_key,
+                # OpenCode expands {env:NAME} at config load; the value never touches disk.
+                "apiKey": "{env:" + OPENCODE_PROVIDER_KEY_ENV_VAR + "}",
                 "provider": resolution.provider_id,
             },
             "models": {
@@ -157,6 +160,33 @@ def build_opencode_provider_block(
             },
         }
     }
+
+
+def opencode_provider_key_env(resolution: OpenCodeGatewayResolution) -> dict[str, str]:
+    """
+    Return the ``opencode serve`` env that carries the gateway key.
+
+    :param resolution: The resolved gateway.
+    :returns: ``{OPENCODE_PROVIDER_KEY_ENV_VAR: key}``, or ``{}`` when there is no key.
+    """
+    return {OPENCODE_PROVIDER_KEY_ENV_VAR: resolution.api_key} if resolution.api_key else {}
+
+
+_ENV_REFERENCE_RE = re.compile(r"\{env:([^}]+)\}")
+
+
+def opencode_config_env_references(config: Mapping[str, object]) -> frozenset[str]:
+    """
+    Return every env name a config reads through ``{env:NAME}``.
+
+    Those names hold what the server needs (keys, tokens), so tool shells must not see them.
+
+    :param config: An ``opencode.json`` dict.
+    :returns: The referenced names, e.g. ``{"ZOF_NEUTRAL_OC_PROVIDER_KEY"}``.
+    """
+    return frozenset(
+        name.strip() for name in _ENV_REFERENCE_RE.findall(json.dumps(config)) if name.strip()
+    )
 
 
 def _permission_rules(extra: Sequence[Mapping[str, str]] | None) -> list[dict[str, str]]:
