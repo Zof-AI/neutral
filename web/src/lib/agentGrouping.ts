@@ -107,7 +107,8 @@ export const NEW_SESSION_HIDDEN_AGENTS = new Set(["nessie", "kimi", "kimi-code"]
  * composer refuses to show (and then silently substitutes another for).
  *
  * @param agents - Raw catalog + discovery output (e.g. useAvailableAgents).
- * @param restrictToAgentNames - Optional deployment allowlist in display order.
+ * @param restrictToAgentNames - Optional deployment allowlist in display order. It
+ *   curates only the server's agents; the caller's own agents always follow them.
  */
 export function selectableSessionAgents<T extends AvailableAgent>(
   agents: readonly T[],
@@ -118,9 +119,10 @@ export function selectableSessionAgents<T extends AvailableAgent>(
   );
   if (!restrictToAgentNames?.size) return selectable;
   const order = [...restrictToAgentNames];
-  return selectable
-    .filter((agent) => restrictToAgentNames.has(agent.name))
+  const curated = selectable
+    .filter((agent) => !agent.mine && restrictToAgentNames.has(agent.name))
     .sort((first, second) => order.indexOf(first.name) - order.indexOf(second.name));
+  return [...curated, ...selectable.filter((agent) => agent.mine)];
 }
 
 /**
