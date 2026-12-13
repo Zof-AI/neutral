@@ -5,6 +5,7 @@ from __future__ import annotations
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 import yaml
@@ -35,6 +36,9 @@ class ConnectorTemplate(BaseModel):
     oauth_scopes: list[str] = Field(default_factory=list)
     tools: dict[str, ToolRisk]
     egress_host: str = Field(max_length=253, pattern=_HOSTNAME)
+    #: How far the entry was checked: ``probe`` (docs plus an unauthenticated probe) until a
+    #: real member sign-in has been done against the vendor, then ``sign_in``.
+    verified: Literal["probe", "sign_in"] = "probe"
 
     @field_validator("id")
     @classmethod

@@ -81,6 +81,7 @@ def register_room_routes(
             body.model,
             name=body.name,
             agent_store=getattr(request.app.state, "agent_store", None),
+            app=request.app,
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)

@@ -187,6 +187,25 @@ const ROUTES: readonly SettingsRoute[] = [
       next_cursor: null,
     },
   },
+  { url: "/v1/connectors", body: { data: [] } },
+  {
+    url: "/v1/connectors/templates",
+    body: {
+      data: [
+        {
+          id: "notes",
+          version: 1,
+          title: "Notes",
+          description: "Team notes",
+          vendor: "Example Vendor",
+          docs_url: "https://docs.example.com/mcp",
+          sign_in: "oauth",
+          verified: "probe",
+          tools: [{ name: "search", risk: "read", default_rule: "allow" }],
+        },
+      ],
+    },
+  },
   {
     url: "/v1/policies",
     body: {
@@ -441,6 +460,42 @@ function service(id: string, title: string, auth: string, connected: boolean) {
     connect_provider: `mcp-${id}`,
   };
 }
+
+/** A workspace connector as `/v1/connectors` lists it to an admin. */
+function connector(id: string, title: string, signIn: string) {
+  return {
+    id,
+    title,
+    url: `https://${id}.example.com/mcp`,
+    kind: "mcp",
+    source: "custom",
+    sign_in: signIn,
+    template_id: null,
+    template_version: null,
+    shared_account: false,
+    health: {
+      status: "ok",
+      last_ok_at: 1_765_000_000,
+      last_error_kind: null,
+      tools_refreshed_at: 1_765_000_000,
+      tools_stale: false,
+    },
+    tools: [
+      {
+        name: `${id}_search`,
+        risk: "read",
+        needs_review: false,
+        workspace_rule: "allow",
+        my_rule: null,
+        effective_rule: "allow",
+        reason: "Workspace rule: allow",
+      },
+    ],
+    url_query_set: false,
+  };
+}
+
+const MCP_ADMIN = { "mcp-services": ["admin"], connectors: ["admin"] } as const;
 
 /** A button in one catalog row, by the row's entry id and the button's name. */
 function rowButton(entryId: string, name: string): HTMLElement {
@@ -870,7 +925,54 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     ready: ["Open Zof Console"],
     states: { "zof-workspace-connection": ["awaiting approval"] },
   },
-  { section: "mcp", scenario: "web", ready: ["Tracker"] },
+  { section: "mcp", scenario: "web", ready: ["Tracker"], states: MCP_ADMIN },
+  {
+    section: "mcp",
+    scenario: "web › connectors listed",
+    states: MCP_ADMIN,
+    routes: [
+      {
+        url: "/v1/connectors",
+        body: { data: [connector("wiki", "Wiki", "oauth"), connector("logs", "Logs", "bearer")] },
+      },
+    ],
+    ready: ["Wiki", "Logs", { label: "Workspace rule for wiki_search" }],
+    actions: [
+      {
+        name: "add connector dialog",
+        origin: "connectors:add",
+        open: () => userEvent.click(screen.getByRole("button", { name: "Add connector" })),
+        witness: { label: "Server URL" },
+      },
+    ],
+    inlineActions: [
+      {
+        name: "Wiki's OAuth app form",
+        open: () => userEvent.click(serviceCard("Wiki", "Set OAuth app")),
+        witness: { label: "Client ID for Wiki" },
+        close: () => userEvent.click(serviceCard("Wiki", "Set OAuth app")),
+      },
+      {
+        name: "Logs' key form",
+        open: () => userEvent.click(serviceCard("Logs", "Add my key")),
+        witness: { label: "Key for Logs" },
+        close: () => userEvent.click(serviceCard("Logs", "Add my key")),
+      },
+    ],
+  },
+  {
+    section: "mcp",
+    scenario: "web › connectors failed to load",
+    states: { "mcp-services": ["admin"], connectors: ["admin", "load failed"] },
+    routes: [
+      {
+        url: "/v1/connectors",
+        status: 503,
+        body: { reason: "store_unavailable", message: "Connectors are unavailable." },
+      },
+    ],
+    ready: ["Tracker", { label: "Retry loading connectors" }],
+  },
   {
     section: "mcp",
     scenario: "web › services not connected",
@@ -887,6 +989,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
       },
     ],
     ready: ["Tracker", "Notes"],
+    states: MCP_ADMIN,
   },
   {
     section: "mcp",
@@ -906,6 +1009,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
       },
     ],
     ready: ["Notes", "Uses your shared GitHub connection."],
+    states: MCP_ADMIN,
     inlineActions: [
       {
         name: "Notes' token form",

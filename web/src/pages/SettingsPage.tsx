@@ -157,7 +157,7 @@ import {
   WORKSPACE_PANEL_DEFAULT_ENTRY,
   WORKSPACE_TABS_ENTRY,
 } from "@/pages/settings/search/catalog/appearance";
-import { MCP_SERVICES_ENTRY } from "@/pages/settings/search/catalog/mcp";
+import { CONNECTORS_ENTRY, MCP_SERVICES_ENTRY } from "@/pages/settings/search/catalog/mcp";
 import {
   ACCOUNT_PASSWORD_ENTRY,
   ACCOUNT_SIGN_OUT_ENTRY,
@@ -173,6 +173,7 @@ import {
 } from "@/pages/settings/search/catalog/integrations";
 import { SessionTitleInstructionsControl } from "@/components/SessionTitleInstructionsControl";
 import { McpRegistryConnections } from "@/components/McpRegistry";
+import { ConnectorsSection } from "@/components/connectors/ConnectorsSettings";
 import { ThemeColorPicker } from "@/components/theme/ThemeColorPicker";
 import { CardRadioGroup } from "@/components/theme/CardRadioGroup";
 import { IconSegmentedControl } from "@/components/theme/IconSegmentedControl";
@@ -537,19 +538,26 @@ export function SettingsPage() {
       {section === "git" && <GitSection />}
       {section === "integrations" && <IntegrationsSection />}
       {section === "mcp" && (
-        <SettingsItem entry={MCP_SERVICES_ENTRY}>
-          <Section title="MCP">
-            {info !== "loading" && info.enabled_connections?.includes("mcp") ? (
-              <McpRegistryConnections />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {info === "loading"
-                  ? "Loading MCP services…"
-                  : "MCP services are not configured on this server."}
-              </p>
-            )}
-          </Section>
-        </SettingsItem>
+        <>
+          <SettingsItem entry={MCP_SERVICES_ENTRY}>
+            <Section title="MCP">
+              {info !== "loading" && info.enabled_connections?.includes("mcp") ? (
+                <McpRegistryConnections />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {info === "loading"
+                    ? "Loading MCP services…"
+                    : "MCP services are not configured on this server."}
+                </p>
+              )}
+            </Section>
+          </SettingsItem>
+          {info !== "loading" && info.enabled_connections?.includes("mcp") && (
+            <SettingsItem entry={CONNECTORS_ENTRY}>
+              <ConnectorsSection />
+            </SettingsItem>
+          )}
+        </>
       )}
       {section === "shortcuts" && <ShortcutsSection />}
       {section === "import" && <ImportSection />}

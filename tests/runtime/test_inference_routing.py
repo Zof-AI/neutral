@@ -350,6 +350,21 @@ def test_opencode_uses_bound_gateway_and_exact_model() -> None:
     assert gateway.model_ids == ("model-a", "databricks-literal/model-b")
 
 
+def test_opencode_binds_a_responses_only_gateway_through_the_responses_package() -> None:
+    from zof_neutral.harnesses.opencode_native.provider import (
+        OPENAI_COMPATIBLE_RESPONSES_PACKAGE,
+        build_opencode_provider_block,
+    )
+
+    profile = _profile()
+    profile["providers"]["bifrost"]["openai"]["wire_api"] = "responses"  # type: ignore[index]
+    with inference_config_scope(profile):
+        gateway = resolve_bound_opencode_gateway(model=None)
+    assert gateway is not None
+    block = build_opencode_provider_block(gateway)
+    assert block["zof-neutral"]["package"] == OPENAI_COMPATIBLE_RESPONSES_PACKAGE
+
+
 def test_bound_qwen_rejects_a_responses_only_endpoint() -> None:
     from zof_neutral.runtime.workflow import _build_qwen_spawn_env
 

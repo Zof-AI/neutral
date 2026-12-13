@@ -37,7 +37,8 @@
 #
 # Supported rows — the CLI-gated harnesses NOT in the default image set (the
 # canonical list is _HARNESS_INSTALL in zof_neutral/onboarding/harness_install.py):
-#   opencode  → npm @opencode/cli (default pin 2.0.32, as harness_install.py)
+#   opencode  → npm @opencode/cli (default pin 2.0.32, as harness_install.py);
+#               the Debian host image already bakes it sha256-pinned, so it skips
 #   qwen      → npm @qwen-code/qwen-code
 #   goose     → vendor installer (aaif-goose/goose download_cli.sh), default
 #               pin 1.38.0 (mirroring _GOOSE_MIN_VERSION)
@@ -244,6 +245,16 @@ for spec in "$@"; do
     esac
     case "$name" in
         opencode)
+            # The Debian host image bakes a sha256-pinned opencode (a plain file,
+            # not an npm bin link); npm would refuse to overwrite it (EEXIST).
+            if [ -f "$BIN_DIR/opencode" ] && [ ! -L "$BIN_DIR/opencode" ]; then
+                baked="$("$BIN_DIR/opencode" --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"
+                [ -z "$version" ] || [ "$version" = "$baked" ] \
+                    || die "opencode $baked ships in the host image, pinned via the OPENCODE_CLI_VERSION build ARG — override with --build-arg instead"
+                echo ">> opencode $baked is already baked into the image; skipping"
+                verify opencode
+                continue
+            fi
             # v1 opencode-ai owns the same global `opencode` bin; npm refuses
             # to overwrite another package's bin (EEXIST). This script does
             # not remove packages, so fail loudly instead of uninstalling it.

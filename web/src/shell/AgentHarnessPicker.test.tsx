@@ -6,7 +6,7 @@ import { AgentHarnessPicker } from "./NewChatDialog";
 import type { AvailableAgent } from "@/hooks/useAvailableAgents";
 import type { Host } from "@/hooks/useHosts";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
-import { FALLBACK_SERVER_INFO } from "@/lib/capabilities";
+import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
 import { StoryQueryRouter } from "@/storybook/StoryProviders";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { writeHideUnconfiguredHarnesses } from "@/lib/harnessVisibilityPreferences";
@@ -102,9 +102,10 @@ function renderPicker(props: {
   hasAgents?: boolean;
   host?: Host;
   onPrefetchEntries?: (ids: string[]) => void;
+  info?: ServerInfo;
 }) {
   const picker = (open = props.open, openNonce = props.openNonce) => (
-    <CapabilitiesProvider info={FALLBACK_SERVER_INFO}>
+    <CapabilitiesProvider info={props.info ?? FALLBACK_SERVER_INFO}>
       <StoryQueryRouter>
         <TooltipProvider>
           <AgentHarnessPicker
@@ -439,6 +440,92 @@ describe("a curated New Chat picker", () => {
 
     // The harness rows the curated list shows, not the grouped menu's inline set.
     expect(prefetched.at(-1)).toEqual([pi.id, codex.id]);
+  });
+
+  describe("with the caller's own agents", () => {
+    const mineAgent = agent({
+      id: "agent-mine",
+      name: "my-reviewer",
+      display_name: "my-reviewer",
+      harness: "claude-sdk",
+      builtin: false,
+      mine: true,
+    });
+    const installInfo: ServerInfo = { ...FALLBACK_SERVER_INFO, agent_install: true };
+    const yourAgents = () => screen.getByTestId("new-chat-landing-your-agents");
+
+    it("lists them under Your agents, after the curated built-ins", async () => {
+      renderPicker({
+        harnessEntries: [claude, codex],
+        agentEntries: [polly, mineAgent],
+        curatedEntries: [codex, mineAgent],
+        info: installInfo,
+      });
+      await openPicker();
+
+      expect(curatedLabels()).toEqual(["Codex"]);
+      expect(screen.getByText("Your agents")).toBeVisible();
+      expect(yourAgents()).toContainElement(row(mineAgent.id));
+      expect(screen.getByTestId("new-chat-landing-create-agent")).toBeVisible();
+      // The allowlist still filters what the server ships.
+      expect(row(claude.id)).toBeNull();
+      expect(row(polly.id)).toBeNull();
+    });
+
+    it("draws no divider above Your agents when no curated built-in is listed", async () => {
+      renderPicker({
+        harnessEntries: [],
+        agentEntries: [mineAgent],
+        curatedEntries: [mineAgent],
+        info: installInfo,
+      });
+      await openPicker();
+
+      expect(yourAgents()).toContainElement(row(mineAgent.id));
+      expect(screen.queryByTestId("new-chat-landing-no-agents")).toBeNull();
+      expect(screen.getByRole("menu").querySelector('[role="separator"]')).toBeNull();
+    });
+
+    it("offers creating an agent only when the server installs custom agents", async () => {
+      renderPicker({
+        harnessEntries: [codex],
+        agentEntries: [mineAgent],
+        curatedEntries: [codex, mineAgent],
+      });
+      await openPicker();
+
+      expect(yourAgents()).toContainElement(row(mineAgent.id));
+      expect(screen.queryByTestId("new-chat-landing-create-agent")).toBeNull();
+    });
+
+    it("shows an agent whose harness is not ready as disabled, with the reason", async () => {
+      const needsAuthHost: Host = {
+        ...readyHost,
+        configured_harnesses: { ...readyHost.configured_harnesses, "codex-native": "needs-auth" },
+      };
+      const codexMine = agent({
+        ...mineAgent,
+        id: "agent-mine-codex",
+        name: "my-codex",
+        display_name: "my-codex",
+        harness: "codex-native",
+      });
+      renderPicker({
+        harnessEntries: [codex],
+        agentEntries: [codexMine],
+        curatedEntries: [codex, codexMine],
+        host: needsAuthHost,
+        info: installInfo,
+      });
+      await openPicker();
+
+      for (const entry of [codex, codexMine]) {
+        expect(row(entry.id)).toHaveAttribute("aria-disabled", "true");
+        expect(
+          screen.getByTestId(`new-chat-landing-agent-warning-${entry.id}`),
+        ).toHaveAccessibleName("needs auth");
+      }
+    });
   });
 
   describe("with entries the user hid", () => {
