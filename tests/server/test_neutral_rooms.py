@@ -2748,6 +2748,8 @@ def test_main_lane_pointing_elsewhere_is_replaced_on_the_next_turn(store):
     _accept_again(store, conv, service, made, [])
     assert len(made) == 1
     assert store.get_conversation(conv.id).labels[MAIN_LABEL] != old.session_id
+    # It says it belongs elsewhere, so it isn't this room's to archive.
+    assert not store.get_conversation(old.session_id).archived
 
 
 def test_main_lane_of_a_former_owner_is_replaced_as_the_new_owner(store, monkeypatch):
@@ -2775,6 +2777,8 @@ def test_main_lane_of_a_former_owner_is_replaced_as_the_new_owner(store, monkeyp
     _accept_again(store, conv, service, made, adders, app)
     assert adders == ["kai"]
     assert store.get_conversation(conv.id).labels[MAIN_LABEL] != old.session_id
+    # The former owner's lane is archived, not left in their list.
+    assert store.get_conversation(old.session_id).archived
 
 
 def test_a_new_session_whose_labels_fail_is_archived(store, monkeypatch):
@@ -2815,3 +2819,36 @@ def test_create_session_without_an_owner_is_refused(store):
     with pytest.raises(ZofNeutralError) as refused:
         asyncio.run(service._create_session(SimpleNamespace(app=app), conv, agent))
     assert refused.value.message == "This agent has no owner."
+
+
+def test_a_new_session_cancelled_while_labelled_is_archived(store, monkeypatch):
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    started: list[str] = []
+    create = app.state.session_create
+
+    async def recording(request, adder, body):
+        session = await create(request, adder, body)
+        started.append(session.id)
+        return session
+
+    app.state.session_create = recording
+
+    write = service._label_new_session
+
+    async def label(session, target, labels):
+        if target == conv.id:
+            monkeypatch.setattr(store, "set_labels", _raise_cancelled)
+        return await write(session, target, labels)
+
+    monkeypatch.setattr(service, "_label_new_session", label)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(_start_member(service, store, conv, app))
+    monkeypatch.undo()
+    (member,) = started
+    assert store.get_conversation(member).archived
+
+
+def _raise_cancelled(target, labels):
+    raise asyncio.CancelledError

@@ -1211,15 +1211,16 @@ def register_events_routes(
     def _room_runner_closed(
         request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
     ) -> bool:
-        """Whether a person's input may no longer reach the room's own runner.
+        """Whether an HTTP caller may no longer start a turn on the room's own runner.
 
-        Once its agents each work in a copy, only Land changes the room's folder.
+        Once its agents each work in a copy, only Land changes the room's folder. Only
+        the room's bound runner keeps its authority; agent headers alone prove nothing.
         """
         return (
             rooms is not None
             and rooms.collaboration
             and isinstance(request, Request)
-            and not is_agent_connection(request)
+            and not _has_bound_runner_authority(request, conv)
             and not conv.labels.get(MEMBER_ROOM_LABEL)
             and bool(room_members(conv.labels))
             and default_agent(conv, None) is not None
@@ -2114,6 +2115,12 @@ def register_events_routes(
                 raise ZofNeutralError(
                     "Send one text message at a time in a room.", code=ErrorCode.CONFLICT
                 )
+        elif starts_turn and addressed_question is None and _room_runner_closed(request, conv):
+            # Any role, workflow or agent header: none may run in the room's folder.
+            raise ZofNeutralError(
+                "This room's agents work in their own copies. Send it as a message in the room.",
+                code=ErrorCode.CONFLICT,
+            )
         if (
             (
                 body.type == _RETRY_SESSION_TYPE

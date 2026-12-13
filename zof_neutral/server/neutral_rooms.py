@@ -1403,7 +1403,24 @@ class RoomService:
                 # Deleted, archived or no longer the owner's: start a new one, not fail every turn.
                 _logger.warning("room main lane replaced room=%s lane=%s", conv.id, now.session_id)
                 await asyncio.to_thread(self.store.delete_label, conv.id, MAIN_LABEL)
+                await self._retire_lane(conv.id, now)
             return await self._create_main_lane(request, fresh)
+
+    async def _retire_lane(self, room: str, lane: RoomAgent) -> None:
+        """Archive a replaced lane, only if it still says it is this room's: never another's."""
+        assert lane.session_id is not None
+        try:
+            labels = await asyncio.to_thread(
+                self.store.get_labels, lane.session_id, (MEMBER_ROOM_LABEL,)
+            )
+            if labels.get(MEMBER_ROOM_LABEL) == room:
+                await asyncio.to_thread(
+                    self.store.update_conversation, lane.session_id, archived=True
+                )
+        except Exception:
+            _logger.warning(
+                "could not archive a replaced main lane %s", lane.session_id, exc_info=True
+            )
 
     async def _lane_usable(self, room: str, lane: RoomAgent) -> bool:
         """Whether the main lane still exists, isn't archived and is still the owner's."""
@@ -1449,7 +1466,8 @@ class RoomService:
         """Write labels for a session just made; archive it if they fail, so it isn't orphaned."""
         try:
             await asyncio.to_thread(self.store.set_labels, target, labels)
-        except Exception:
+        except BaseException:
+            # Cancellation too: a session nothing points at would be orphaned.
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(self.store.update_conversation, session, archived=True)
             raise
