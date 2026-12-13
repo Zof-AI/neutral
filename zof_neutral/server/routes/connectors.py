@@ -6,6 +6,7 @@ import asyncio
 import functools
 import json
 import logging
+import math
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -231,6 +232,7 @@ def _view(
     user_id: str,
     now: int,
     url_query_set: bool | None = None,
+    token_expires_at: int | None = None,
 ) -> dict[str, Any]:
     workspace = {r.tool: r.rule for r in rules if r.scope == "workspace"}
     mine = {r.tool: r.rule for r in rules if r.scope == "user" and r.user_id == user_id}
@@ -279,6 +281,7 @@ def _view(
         "template_id": connector.template_id,
         "template_version": connector.template_version,
         "shared_account": connector.shared_account,
+        "token_expires_at": token_expires_at,
         "health": {
             "status": status,
             "last_ok_at": connector.last_ok_at,
@@ -292,6 +295,13 @@ def _view(
         # Admins learn only that a key rides in the URL; members do not see the field.
         **({} if url_query_set is None else {"url_query_set": url_query_set}),
     }
+
+
+def _expiry(metadata: dict[str, Any]) -> int | None:
+    value = metadata.get("expires_at")
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return int(value)
 
 
 def caller(request: Request, auth_provider: AuthProvider | None) -> str:
@@ -402,6 +412,15 @@ def create_connectors_router(
             if conn.user_id == SHARED_ACCOUNT_USER and conn.provider.endswith("#url-query")
         }
         return {cid: url_query_provider(cid) in held for cid in connector_ids}
+
+    def token_expiries(user_id: str) -> dict[str, int | None]:
+        """Expiry by provider for the caller's own and the shared connections."""
+        assert credentials is not None
+        held = [
+            *credentials.list_for_user(user_id),
+            *credentials.list_for_user(SHARED_ACCOUNT_USER),
+        ]
+        return {conn.provider: _expiry(conn.metadata) for conn in held if conn.account_id == ""}
 
     def create(connector: Connector, tools: list[ConnectorTool], rules: list[RuleRow]) -> None:
         # Stray credentials for this id are cleared only by the create that wins the id.
@@ -631,6 +650,7 @@ def create_connectors_router(
             connectors, unreadable = store.list_readable()
             tools, rules, bad_tools = store.catalog_rows(user_id)
             flags = url_query_set([c.id for c in connectors]) if is_admin else {}
+            expiries = token_expiries(user_id)
             now = int(time.time())
             entries: dict[str, dict[str, Any]] = {}
             for connector_id in [*unreadable, *bad_tools]:
@@ -649,6 +669,11 @@ def create_connectors_router(
                         user_id,
                         now,
                         flags.get(connector.id),
+                        expiries.get(
+                            f"mcp:{connector.id}#shared"
+                            if connector.shared_account
+                            else f"mcp:{connector.id}"
+                        ),
                     )
             live = {c.id for c in connectors} | set(unreadable)
             return [entries[k] for k in sorted(entries) if k in live]

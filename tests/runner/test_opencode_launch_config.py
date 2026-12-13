@@ -112,7 +112,10 @@ async def test_launch_writes_v2_config_with_ask_all_permissions(
     written = json.loads((xdg / "opencode" / "opencode.json").read_text(encoding="utf-8"))
     assert written["permissions"] == [{"action": "*", "resource": "*", "effect": "ask"}]
     assert written["mcp"]["servers"]["zof-neutral"]["codemode"] is False
-    assert written["plugins"] == [str(bridge_dir / "zof-neutral-policy")]
+    assert written["plugins"] == [
+        str(bridge_dir / "zof-neutral-env-guard"),
+        str(bridge_dir / "zof-neutral-policy"),
+    ]
     assert written["instructions"] == [str(xdg / "opencode" / "AGENTS.md")]
     agents_md = (xdg / "opencode" / "AGENTS.md").read_text(encoding="utf-8")
     # Author text first, then the framework-owned instructions.
@@ -121,6 +124,38 @@ async def test_launch_writes_v2_config_with_ask_all_permissions(
     assert written["model"] == "anthropic/claude-sonnet-4-5"
     assert not {"provider", "permission", "plugin"} & set(written)
     assert launch_env["seeded"] == [bridge_dir]
+
+
+async def test_launch_keeps_the_bound_provider_key_out_of_the_config_file(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only ``opencode serve`` gets the key; the agent-readable config names an env var."""
+    gateway = provider.OpenCodeGatewayResolution(
+        base_url="https://gw/v1",
+        api_key="bound-key-xyz",
+        model_id="gpt-x",
+        provider_id="zof-neutral",
+        wire_api="responses",
+    )
+    monkeypatch.setattr(provider, "resolve_bound_opencode_gateway", lambda **k: gateway)
+    servers: list[_FakeServer] = []
+
+    class _RecordingServer(_FakeServer):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            servers.append(self)
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _RecordingServer)
+
+    bridge_dir = await _launch_until_boot()
+
+    text = (bridge_dir / "xdg-config" / "opencode" / "opencode.json").read_text(encoding="utf-8")
+    assert "bound-key-xyz" not in text
+    settings = json.loads(text)["providers"]["zof-neutral"]["settings"]
+    assert settings["apiKey"] == "{env:ZOF_NEUTRAL_OC_PROVIDER_KEY}"
+    (server,) = servers
+    assert server.kwargs["extra_env"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key-xyz"
+    assert "ZOF_NEUTRAL_OC_PROVIDER_KEY" in server.kwargs["secret_env_names"]
 
 
 @pytest.mark.parametrize("declared_server", [False, True], ids=["minimal", "declared-tool"])
@@ -199,7 +234,8 @@ async def test_launch_without_server_still_writes_ask_all_config(
     )
     assert written["permissions"] == [{"action": "*", "resource": "*", "effect": "ask"}]
     assert "mcp" not in written
-    assert "plugins" not in written
+    # The shell env guard loads even without a policy server.
+    assert written["plugins"] == [str(bridge_dir / "zof-neutral-env-guard")]
 
 
 async def test_launch_adopts_managed_connect_providers_plugins_and_model(
@@ -236,65 +272,13 @@ async def test_launch_adopts_managed_connect_providers_plugins_and_model(
         "Databricks-Custom-Coding-Agent": "opencode",
         "Databricks-Custom-Client-Surfaces": "zof-neutral-desktop",
     }
-    assert written["plugins"] == [ucode_plugin, str(bridge_dir / "zof-neutral-policy")]
+    assert written["plugins"] == [
+        *managed["plugins"],
+        str(bridge_dir / "zof-neutral-env-guard"),
+        str(bridge_dir / "zof-neutral-policy"),
+    ]
     assert written["model"] == "databricks-ws/served-model"
     assert written["permissions"] == [{"action": "*", "resource": "*", "effect": "ask"}]
-
-
-async def test_launch_connects_env_provider_keys_before_resolving_session(
-    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _FakeStartedServer)
-    monkeypatch.setattr(bridge, "seeded_provider_ids", lambda bridge_dir: frozenset({"anthropic"}))
-
-    calls: list[tuple[Any, frozenset[str]]] = []
-    resolve_calls: list[str] = []
-
-    async def _fake_connect_env_provider_keys(client: Any, *, stored: Any = ()) -> list[str]:
-        calls.append((client, frozenset(stored)))
-        return []
-
-    async def _fake_resolve(**kwargs: Any) -> str:
-        resolve_calls.append("reached")
-        raise _StopAtSessionResolve
-
-    monkeypatch.setattr(bridge, "connect_env_provider_keys", _fake_connect_env_provider_keys)
-    monkeypatch.setattr(orchestration, "_resolve_opencode_session", _fake_resolve)
-
-    with pytest.raises(_StopAtSessionResolve):
-        await orchestration._auto_create_opencode_terminal(
-            "conv_launch", SessionResourceRegistry(), lambda *a: None
-        )
-
-    assert len(calls) == 1
-    assert calls[0][1] == frozenset({"anthropic"})
-    assert resolve_calls == ["reached"]
-
-
-async def test_launch_survives_env_provider_key_hand_off_failure(
-    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _FakeStartedServer)
-    monkeypatch.setattr(bridge, "seeded_provider_ids", lambda bridge_dir: frozenset())
-
-    resolve_calls: list[str] = []
-
-    async def _fake_connect_env_provider_keys(client: Any, *, stored: Any = ()) -> list[str]:
-        raise RuntimeError("boom")
-
-    async def _fake_resolve(**kwargs: Any) -> str:
-        resolve_calls.append("reached")
-        raise _StopAtSessionResolve
-
-    monkeypatch.setattr(bridge, "connect_env_provider_keys", _fake_connect_env_provider_keys)
-    monkeypatch.setattr(orchestration, "_resolve_opencode_session", _fake_resolve)
-
-    with pytest.raises(_StopAtSessionResolve):
-        await orchestration._auto_create_opencode_terminal(
-            "conv_launch", SessionResourceRegistry(), lambda *a: None
-        )
-
-    assert resolve_calls == ["reached"]
 
 
 @pytest.mark.parametrize(

@@ -123,6 +123,8 @@ from .sandbox import harness_sandbox_preparation, validate_harness_sandbox
 
 logger = logging.getLogger(__name__)
 
+_POLICY_UNAVAILABLE_REASON = "Zof Neutral policy evaluation unavailable; tool blocked"
+
 _GATEWAY_AUTH_REFRESH_MS = 900_000
 # Leave time for the bridge round trip within Pi's 10-second command deadline.
 _GATEWAY_AUTH_TIMEOUT_S = 7
@@ -513,27 +515,20 @@ class _ToolServer:
 
         Routes through the :attr:`_policy_gate` wired by
         :meth:`PiExecutor._ensure_tool_server`. Returns ``{"block": bool,
-        "reason": str}``.
-
-        Fail-open (allow) when no gate is wired or the gate raises: this
-        mirrors the runner/scaffold policy-evaluation contract, which also
-        defaults to ALLOW on a stalled or failed verdict so a transient
-        Zof Neutral outage can't wedge the agent mid-turn.
+        "reason": str}``. No gate (single-process paths) allows; a failed or
+        unreadable verdict blocks, matching ``FAIL_CLOSED_PHASES``.
         """
         if self._policy_gate is None:
             return {"block": False, "reason": ""}
         try:
             raw = self._policy_gate(name, args)
             resolved = await raw if asyncio.iscoroutine(raw) or asyncio.isfuture(raw) else raw
-            if isinstance(resolved, dict):
-                return {
-                    "block": bool(resolved.get("block")),
-                    "reason": str(resolved.get("reason") or ""),
-                }
-            return {"block": False, "reason": ""}
-        except Exception as exc:  # noqa: BLE001 — fail-open; the verdict path must never wedge Pi
+        except Exception as exc:  # noqa: BLE001 — answered with a block so Pi never wedges
             logger.warning("Pi native-tool policy eval failed for %r: %s", name, exc)
-            return {"block": False, "reason": ""}
+            return {"block": True, "reason": _POLICY_UNAVAILABLE_REASON}
+        if not isinstance(resolved, dict):
+            return {"block": True, "reason": _POLICY_UNAVAILABLE_REASON}
+        return {"block": bool(resolved.get("block")), "reason": str(resolved.get("reason") or "")}
 
 
 # ---------------------------------------------------------------------------
@@ -681,12 +676,15 @@ function callTool(toolName, args, callId) {{
   }});
 }}
 
+const UNAVAILABLE = {{
+  block: true,
+  reason: "Zof Neutral policy evaluation unavailable; tool blocked",
+}};
+
 /**
  * Ask the Zof Neutral tool server for a TOOL_CALL policy verdict on a native
- * (non-bridged) Pi tool. Resolves to the verdict object {{ block, reason }}
- * or null. Fail-open (null) on any transport error: a wedged native tool
- * would break Pi worse than a missed gate, and bridged tools stay gated
- * server-side regardless.
+ * (non-bridged) Pi tool. Resolves to the verdict object {{ block, reason }}.
+ * Any transport or parse failure blocks the tool (TOOL_CALL fails closed).
  */
 function evalNativePolicy(toolName, args) {{
   return new Promise((resolve) => {{
@@ -702,16 +700,17 @@ function evalNativePolicy(toolName, args) {{
           client.end();
           try {{
             const resp = JSON.parse(buf.slice(0, nl));
-            resolve(resp && resp.verdict ? resp.verdict : null);
+            resolve(resp && resp.verdict ? resp.verdict : UNAVAILABLE);
           }} catch (e) {{
-            resolve(null);
+            resolve(UNAVAILABLE);
           }}
         }}
       }});
-      client.on("error", () => resolve(null));
+      client.on("error", () => resolve(UNAVAILABLE));
       client.write(req);
     }});
-    client.on("error", () => resolve(null));
+    client.on("error", () => resolve(UNAVAILABLE));
+    client.on("close", () => resolve(UNAVAILABLE));
   }});
 }}
 
@@ -2698,10 +2697,9 @@ class PiExecutor(Executor):
 
         :param name: Native tool name, e.g. ``"read"`` or ``"bash"``.
         :param args: The tool's argument dict.
-        :returns: ``{"block": bool, "reason": str}`` — block on DENY.
+        :returns: ``{"block": bool, "reason": str}`` — block unless ALLOW or UNSPECIFIED.
             Allow when no evaluator is wired (single-process / test paths).
-            TOOL_CALL ASK is collapsed to ALLOW/DENY server-side before the
-            verdict returns, so only DENY blocks here.
+            Only ALLOW and UNSPECIFIED let the tool run.
         """
         # ``_policy_evaluator`` is installed best-effort by the harness
         # scaffold's executor adapter; absent on single-process / pre-turn
@@ -2710,9 +2708,14 @@ class PiExecutor(Executor):
         if evaluator is None:
             return {"block": False, "reason": ""}
         verdict = await evaluator("PHASE_TOOL_CALL", {"name": name, "arguments": args})
+        if verdict.action in ("POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"):
+            return {"block": False, "reason": ""}
         if verdict.action == "POLICY_ACTION_DENY":
             return {"block": True, "reason": verdict.reason or "blocked by policy"}
-        return {"block": False, "reason": ""}
+        # ASK is resolved server-side, so one arriving here was not; unknown verdicts block too.
+        if verdict.action == "POLICY_ACTION_ASK":
+            return {"block": True, "reason": verdict.reason or "approval was not resolved"}
+        return {"block": True, "reason": "unknown policy verdict"}
 
     def _build_env_and_dir(
         self,

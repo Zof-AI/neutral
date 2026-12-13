@@ -20,6 +20,7 @@ from zof_neutral.db.utils import get_or_create_engine
 from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server import mcp_registry as mcp_registry_module
 from zof_neutral.server.mcp_registry import (
+    SHARED_ACCOUNT_USER,
     McpRegistry,
     McpRegistryConfig,
     McpService,
@@ -586,6 +587,47 @@ async def test_disable_revokes_credentials_and_reused_ids_start_clean(
     assert_refusal(explicit, 409, "connector_exists")
     events = await client.get("/v1/connectors/notes/events", headers=as_user(ADMIN))
     assert [e["kind"] for e in events.json()["data"]][-1] == "connector.disabled"
+
+
+async def test_listing_shows_the_callers_token_expiry(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    assert registry.store is not None
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    assert (await create_custom(client, key=KEY)).status_code == 201
+
+    async def expiry_for(user: str) -> object:
+        listing = await client.get("/v1/connectors", headers=as_user(user))
+        assert listing.status_code == 200, listing.text
+        return next(c for c in listing.json()["data"] if c["id"] == "notes")["token_expires_at"]
+
+    registry.store.upsert(
+        MEMBER, "mcp:notes", secret={"access_token": "t"}, metadata={"expires_at": 1_900_000_000.5}
+    )
+    assert await expiry_for(MEMBER) == 1_900_000_000
+    # Another user's connection is not the caller's; no expiry means null.
+    registry.store.upsert(ADMIN, "mcp:notes", secret={"access_token": "t"}, metadata={})
+    assert await expiry_for(ADMIN) is None
+    registry.store.upsert(
+        ADMIN, "mcp:notes", secret={"access_token": "t"}, metadata={"expires_at": "soon"}
+    )
+    assert await expiry_for(ADMIN) is None
+
+    # A shared-account connector reads the shared connection, never the caller's own row.
+    enabled = await client.put(
+        "/v1/connectors/notes/shared-account",
+        json={"enabled": True, "key": "shared-key-value-3"},
+        headers=as_user(ADMIN),
+    )
+    assert enabled.status_code == 200, enabled.text
+    assert await expiry_for(MEMBER) is None
+    registry.store.upsert(
+        SHARED_ACCOUNT_USER,
+        "mcp:notes#shared",
+        secret={"access_token": "s"},
+        metadata={"expires_at": 1_800_000_000},
+    )
+    assert await expiry_for(MEMBER) == 1_800_000_000
 
 
 async def test_shared_account_key_is_write_only(

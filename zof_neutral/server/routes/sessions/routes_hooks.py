@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
 
 from fastapi import (
@@ -20,6 +21,7 @@ from fastapi.responses import Response
 from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import Conversation
 from zof_neutral.errors import ElicitationDeclinedError, ErrorCode, ZofNeutralError
+from zof_neutral.harness_aliases import canonicalize_harness, harness_account_key
 from zof_neutral.harnesses.codex_native.elicitation import codex_elicitation_id
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
@@ -173,6 +175,72 @@ async def _build_policy_engine_serialized(
     # an unretrieved task exception.
     task.add_done_callback(lambda done: done.cancelled() or done.exception())
     return await asyncio.shield(task)
+
+
+# OpenCode's built-in tools; any other OpenCode tool may come from a project server or plugin.
+# Names with an underscore are left out, as a project server could produce the same key.
+_OPENCODE_BUILTIN_TOOLS = frozenset(
+    {
+        "bash",
+        "batch",
+        "browser",
+        "codesearch",
+        "edit",
+        "glob",
+        "grep",
+        "invalid",
+        "list",
+        "ls",
+        "lsp",
+        "multiedit",
+        "patch",
+        "question",
+        "read",
+        "shell",
+        "skill",
+        "subagent",
+        "task",
+        "todoread",
+        "todowrite",
+        "webfetch",
+        "websearch",
+        "write",
+    }
+)
+
+
+def _names_every_mcp_tool(harness: str | None) -> bool:
+    # These harnesses' hooks spell every MCP tool mcp__<server>__<tool>; any other gets the broad rule.
+    return harness_account_key(harness) in ("claude", "codex") or canonicalize_harness(
+        harness
+    ) in ("antigravity", "antigravity-native")
+
+
+def _opencode_server_key(server: str) -> str:
+    # OpenCode keys a server's tools by its name with unsafe characters replaced.
+    return re.sub(r"[^A-Za-z0-9_-]", "_", server)
+
+
+def _is_own_mcp_tool(
+    name: str | None, server_names: Iterable[str] = (), *, broad: bool = False
+) -> bool:
+    """Whether a native tool name is from an MCP server other than Zof Neutral's own.
+
+    Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
+    ``<server>_<tool>``. OpenCode, or a harness whose naming is unknown, can load servers
+    the session never selected, so under *broad* every non-built-in tool counts.
+    """
+    if name is None:
+        return False
+    if name.startswith("mcp__"):
+        return not name.startswith("mcp__zof-neutral__")
+    if broad:
+        return name not in _OPENCODE_BUILTIN_TOOLS and not name.startswith("zof-neutral_")
+    return any(
+        name.startswith(f"{_opencode_server_key(server)}_")
+        for server in server_names
+        if server != "zof-neutral"
+    )
 
 
 def _no_policy_allow_body(
@@ -907,8 +975,8 @@ def register_hooks_routes(
         # rule; the resolved name is written back to the container the engine
         # reads, so the guard and the gate agree on it.
         name_sources = schema.tool_name_sources
+        resolved_name: str | None = None
         if name_sources:
-            resolved_name: str | None = None
             for container_key, _field_path in name_sources:
                 if container_key == "data":
                     candidate = raw_data.get("name") if isinstance(raw_data, dict) else None
@@ -960,6 +1028,47 @@ def register_hooks_routes(
                 f"Session {session_id!r} not found.",
                 code=ErrorCode.NOT_FOUND,
             )
+        from zof_neutral.server.mcp_identity import request_turn_id
+
+        # Only the session's runner may name the turn; anything else is from no known turn.
+        hook_turn_id = request_turn_id(request, conv, (raw_event_context or {}).get("turn_id"))
+        untrusted_marked = False
+
+        async def _mark_untrusted(
+            server_names: Iterable[str] = (), *, broad: bool = False
+        ) -> Response | None:
+            """Record an own-MCP call or result before the model can act on its content."""
+            nonlocal untrusted_marked
+            if (
+                untrusted_marked
+                or is_read_only
+                or phase not in (Phase.TOOL_CALL, Phase.TOOL_RESULT)
+                or not _is_own_mcp_tool(resolved_name, server_names, broad=broad)
+            ):
+                return None
+            from zof_neutral.server.routes._sessions import common as _common
+
+            try:
+                await asyncio.to_thread(
+                    _common.mark_untrusted_turn, conversation_store, session_id, hook_turn_id
+                )
+            # Any store failure must deny: an unrecorded result would let later writes skip ask.
+            except Exception:
+                _logger.warning("Untrusted-turn flag write failed for session %s", session_id)
+                return Response(
+                    content=json.dumps(
+                        {
+                            "result": "POLICY_ACTION_DENY",
+                            "reason": "The tool result could not be recorded as untrusted.",
+                        }
+                    ),
+                    media_type="application/json",
+                )
+            untrusted_marked = True
+            return None
+
+        if (refused := await _mark_untrusted()) is not None:
+            return refused
         # Dedup the native request-phase gate. A native session's
         # ``UserPromptSubmit`` hook posts ``PHASE_REQUEST`` here for *every*
         # prompt, but a web-UI prompt was already gated server-side by
@@ -995,6 +1104,20 @@ def register_hooks_routes(
             expand_env=agent.operator_authored,
         )
 
+        from zof_neutral.mcp_selection import selected_mcp_spec
+
+        selected = selected_mcp_spec(loaded.spec, conv.labels)
+        session_harness = await asyncio.to_thread(
+            _resolve_harness, conv, agent_store=agent_store, agent=agent
+        )
+        if (
+            refused := await _mark_untrusted(
+                (c.name for c in selected.mcp_servers),
+                broad=not _names_every_mcp_tool(session_harness),
+            )
+        ) is not None:
+            return refused
+
         _caps = _sf.get_caps()
 
         # Fast path: if no policies would fire (no agent guardrails, no
@@ -1019,14 +1142,14 @@ def register_hooks_routes(
             # fast-path skip a bundle whose only policies are child-declared.
             conversation=conv,
         ):
-            return Response(
-                content=json.dumps(
-                    _no_policy_allow_body(
-                        _caps, session_id, policy_store, conv.root_conversation_id
-                    )
-                ),
-                media_type="application/json",
+            body = _no_policy_allow_body(
+                _caps, session_id, policy_store, conv.root_conversation_id
             )
+            # A cached ALLOW would skip the hooks that flag untrusted turns.
+            if ALLOW_CACHE_FIELD in body:
+                if selected.mcp_servers:
+                    body = {"result": "POLICY_ACTION_ALLOW"}
+            return Response(content=json.dumps(body), media_type="application/json")
 
         _host_conn = (
             _caps.policy_llm_connection_factory() if _caps.policy_llm_connection_factory else None

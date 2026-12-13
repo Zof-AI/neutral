@@ -159,6 +159,7 @@ def _write_opencode_store(root: Path, mock_url: str) -> tuple[Path, str, Path]:
     from zof_neutral.harnesses.opencode_native.provider import (
         OpenCodeGatewayResolution,
         build_opencode_config,
+        opencode_provider_key_env,
         write_opencode_provider_config,
     )
 
@@ -178,7 +179,9 @@ def _write_opencode_store(root: Path, mock_url: str) -> tuple[Path, str, Path]:
     configure_mock_llm(mock_url, [{"text": "Found one TODO."}], match="inspect TODO.md")
 
     async def _build() -> str:
-        server = OpenCodeNativeServer(bridge_dir=bridge, workspace=workspace)
+        server = OpenCodeNativeServer(
+            bridge_dir=bridge, workspace=workspace, extra_env=opencode_provider_key_env(gateway)
+        )
         await server.start()
         try:
             client = server.client()

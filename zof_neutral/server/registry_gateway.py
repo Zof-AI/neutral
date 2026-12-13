@@ -145,7 +145,7 @@ async def registry_tools(
             continue
         try:
             service = await registry.aservice(config.name, user)
-            # Untrusted-result tracking arrives with the injection rule (Task 6); False until then.
+            # Listing hides only blocked tools; the untrusted flag makes allow ask, never block.
             policy = await connector_tool_policy(
                 registry,
                 service,

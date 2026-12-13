@@ -880,3 +880,37 @@ it("leaves the above-list shift to the observer during normal paging", () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("names the agent once per run and marks a switch", () => {
+  useChatStore.setState({
+    boundAgentName: "opencode-native-ui",
+    sessionHarness: "opencode-native",
+    sessionModelOverride: "opencode/big-pickle",
+  });
+  const reply = (id: string, agent: string, text: string): Bubble => ({
+    ...assistantBubble,
+    responseId: id,
+    stableId: id,
+    agent,
+    items: [{ kind: "text", itemId: `${id}-text`, text, final: true }],
+  });
+  const ask = (id: string): Bubble => ({ ...bubble, itemId: id });
+  render(
+    list(false, document.createElement("div"), vi.fn(), true, [
+      ask("u1"),
+      reply("r1", "opencode", "first"),
+      ask("u2"),
+      reply("r2", "opencode", "second"),
+      ask("u3"),
+      reply("r3", "codex-native-ui", "third"),
+    ]),
+  );
+  const headers = screen.getAllByTestId("agent-turn-header");
+  expect(headers.map((header) => header.textContent)).toEqual([
+    "OpenCode",
+    "Switched to CodexCodex",
+  ]);
+  expect(within(headers[0]!).getByTitle("OpenCode — opencode/big-pickle")).toBeVisible();
+  expect(screen.getAllByText("hello")).toHaveLength(3);
+  useChatStore.setState({ boundAgentName: null, sessionHarness: null, sessionModelOverride: null });
+});

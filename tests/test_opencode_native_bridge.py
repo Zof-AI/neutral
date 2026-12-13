@@ -197,6 +197,8 @@ const calls = []
 globalThis.fetch = async (url, init) => {
   calls.push({ url, body: JSON.parse(init.body) })
   if (mode === "throw") throw new Error("connection refused")
+  if (mode === "timeout") throw new DOMException("This operation was aborted", "AbortError")
+  if (mode === "status") return { ok: false, status: 503, json: async () => ({}) }
   return { ok: true, json: async () => JSON.parse(verdictJson) }
 }
 const modUrl = pathToFileURL(path.join(pluginDir, "server.js")).href
@@ -235,7 +237,9 @@ console.log(JSON.stringify(out))
 """
 
 
-def _run_plugin(tmp_path: Path, plugin_dir: Path, verdict: dict, mode: str) -> dict:
+def _run_plugin(
+    tmp_path: Path, plugin_dir: Path, verdict: object, mode: str, *, wired: bool = True
+) -> dict:
     import shutil
     import subprocess
 
@@ -246,7 +250,7 @@ def _run_plugin(tmp_path: Path, plugin_dir: Path, verdict: dict, mode: str) -> d
     harness.write_text(_PLUGIN_HARNESS, encoding="utf-8")
     env = {
         **os.environ,
-        "ZOF_NEUTRAL_POLICY_URL": "http://srv/",
+        "ZOF_NEUTRAL_POLICY_URL": "http://srv/" if wired else "",
         "ZOF_NEUTRAL_SESSION_ID": "conv_1",
         "ZOF_NEUTRAL_RELAY_FILE": "",
     }
@@ -285,10 +289,91 @@ def test_policy_plugin_denies_prompt_and_withholds_tool_result(
     }
 
 
-def test_policy_plugin_fails_open_on_transport_error(bridge_dir: Path, tmp_path: Path) -> None:
-    out = _run_plugin(tmp_path, write_opencode_policy_plugin(bridge_dir), {}, "throw")
+@pytest.mark.parametrize(
+    ("verdict", "mode", "wired", "detail"),
+    [
+        ({}, "throw", True, "could not reach the Zof Neutral server"),
+        ({}, "timeout", True, "the Zof Neutral server did not answer in time"),
+        ({}, "status", True, "the Zof Neutral server answered HTTP 503"),
+        (None, "ok", True, "the Zof Neutral server sent an unreadable verdict"),
+        ({}, "ok", True, "the Zof Neutral server sent an unreadable verdict"),
+        ({"result": "POLICY_ACTION_SOMETHING_NEW"}, "ok", True, "unknown verdict"),
+        ({"result": "POLICY_ACTION_ASK"}, "ok", True, "approval was not resolved"),
+        ({}, "ok", False, "the policy bridge is not wired to a Zof Neutral session"),
+    ],
+)
+def test_policy_plugin_fails_closed_without_a_usable_verdict(
+    bridge_dir: Path, tmp_path: Path, verdict: object, mode: str, wired: bool, detail: str
+) -> None:
+    out = _run_plugin(
+        tmp_path, write_opencode_policy_plugin(bridge_dir), verdict, mode, wired=wired
+    )
+    assert out["prompt"].startswith("blocked: Zof Neutral policy blocked this prompt: ")
+    assert detail in out["prompt"]
+    assert out["result"]["content"].startswith("[Zof Neutral policy withheld this tool result: ")
+    assert detail in out["result"]["content"]
+
+
+@pytest.mark.parametrize("result", ["POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"])
+def test_policy_plugin_allows_on_allow_or_no_matching_policy(
+    bridge_dir: Path, tmp_path: Path, result: str
+) -> None:
+    out = _run_plugin(tmp_path, write_opencode_policy_plugin(bridge_dir), {"result": result}, "ok")
     assert out["prompt"] == "allowed"
     assert out["result"] == {"content": "secret", "output": {"x": 1}}
+
+
+_ENV_GUARD_HARNESS = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const [, , pluginDir] = process.argv
+const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
+const hooks = {}
+const register = (domain) => async (name, cb) => {
+  hooks[domain + "." + name] = cb
+  return { dispose: async () => {} }
+}
+await mod.default.setup({ shell: { hook: register("shell") } })
+const invocation = {
+  command: "env",
+  cwd: "/",
+  timeout: 0,
+  shell: "/bin/sh",
+  env: { PATH: "/bin", GH_TOKEN: "gh", PROVIDER_KEY: "k", OPENCODE_PASSWORD: "pw" },
+}
+await hooks["shell.create.before"](invocation)
+console.log(JSON.stringify({ id: mod.default.id, hooks: Object.keys(hooks), env: invocation.env }))
+"""
+
+
+def test_env_guard_plugin_strips_denied_names_from_tool_shells(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    plugin_dir = bridge.write_opencode_env_guard_plugin(bridge_dir)
+    assert plugin_dir == bridge_dir / "zof-neutral-env-guard"
+    harness = tmp_path / "env_guard_harness.mjs"
+    harness.write_text(_ENV_GUARD_HARNESS, encoding="utf-8")
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "PROVIDER_KEY,OPENCODE_PASSWORD",
+    }
+    proc = subprocess.run(
+        [node, str(harness), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["id"] == "zof-neutral-env-guard"
+    assert out["hooks"] == ["shell.create.before"]
+    assert out["env"] == {"PATH": "/bin", "GH_TOKEN": "gh"}
 
 
 def test_update_last_event_id(bridge_dir: Path) -> None:
@@ -595,57 +680,6 @@ def test_update_last_applied_model(bridge_dir: Path) -> None:
     loaded = read_bridge_state(bridge_dir)
     assert loaded is not None
     assert loaded.last_applied_model is None
-
-
-class _KeyClient:
-    def __init__(self, *, fail: str | None = None) -> None:
-        self.calls: list[tuple[str, str]] = []
-        self._fail = fail
-
-    async def connect_provider_key(self, provider_id: str, api_key: str) -> bool:
-        self.calls.append((provider_id, api_key))
-        if provider_id == self._fail:
-            raise RuntimeError("boom")
-        return True
-
-
-async def test_connect_env_provider_keys_skips_stored_and_failures() -> None:
-    client = _KeyClient(fail="groq")
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        stored={"anthropic"},
-        environ={
-            "ANTHROPIC_API_KEY": "a",
-            "OPENAI_API_KEY": " o ",
-            "GEMINI_API_KEY": "g1",
-            "GOOGLE_GENERATIVE_AI_API_KEY": "g2",
-            "GROQ_API_KEY": "q",
-        },
-    )
-    assert connected == ["openai", "google"]
-    # google connects once (first matching var); groq failed and is skipped.
-    assert client.calls == [("openai", "o"), ("google", "g1"), ("groq", "q")]
-
-
-async def test_connect_env_provider_keys_noop_without_env() -> None:
-    client = _KeyClient()
-    assert await bridge.connect_env_provider_keys(client, environ={}) == []
-    assert client.calls == []
-
-
-async def test_connect_env_provider_keys_never_posts_aws_chain_vars() -> None:
-    """AWS credential-chain variables are not API keys; OpenCode reads them itself."""
-    client = _KeyClient()
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        environ={
-            "AWS_ACCESS_KEY_ID": "AKIAEXAMPLE",
-            "AWS_REGION": "us-east-1",
-            "AWS_BEARER_TOKEN_BEDROCK": "bedrock-token",
-        },
-    )
-    assert connected == []
-    assert client.calls == []
 
 
 def _make_opencode_db(path: Path, *, claimed: bool) -> None:

@@ -116,7 +116,7 @@ async def test_turn_id_is_not_forwarded_to_the_runner_or_a_tool(
         rpc_id=1,
         session_id=_SESSION_ID,
         params={
-            "name": "deployment__deploy",
+            "name": "sys_os_shell",
             "arguments": {"a": 1},
             TURN_ID_PARAM: "resp_1",
             CARRIED_TURN_IDS_PARAM: ["resp_0"],

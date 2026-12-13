@@ -34,10 +34,9 @@ import secrets
 import sqlite3
 import tempfile
 import urllib.parse
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 from zof_neutral.native import native_bridge_common
 
@@ -63,6 +62,10 @@ OPENCODE_DEFAULT_USERNAME = "opencode"
 # Per-session SQLite store ``opencode serve`` keeps sessions and credentials in.
 OPENCODE_DB_ENV_VAR = "OPENCODE_DB"
 OPENCODE_DB_FILENAME = "opencode.db"
+# The bound provider's key lives only in the serve env; opencode.json names it as {env:...}.
+OPENCODE_PROVIDER_KEY_ENV_VAR = "ZOF_NEUTRAL_OC_PROVIDER_KEY"
+# Comma-separated env names the env-guard plugin removes from every tool shell.
+OPENCODE_SHELL_ENV_DENY_ENV_VAR = "ZOF_NEUTRAL_OC_SHELL_ENV_DENY"
 
 _STATE_FILE = "state.json"
 _AUTH_SECRET_FILE = "auth.secret"
@@ -115,9 +118,15 @@ function relayCredentials() {
   return null
 }
 
+const ALLOWED = new Set(["POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"])
+
+function denied(detail) {
+  return { result: DENY, reason: "policy evaluation unavailable (" + detail + ")" }
+}
+
+// Fails closed: no verdict, an error or a timeout denies rather than allows.
 async function evaluate(type, target, data) {
-  // Unwired (no server/session) or any transport failure allows: fail open.
-  if (!BASE || !SESSION) return { result: "ALLOW" }
+  if (!BASE || !SESSION) return denied("the policy bridge is not wired to a Zof Neutral session")
   const relay = relayCredentials()
   const url = relay
     ? relay.url.replace(/\/+$/, "") + "/policies/evaluate"
@@ -134,14 +143,35 @@ async function evaluate(type, target, data) {
       body: JSON.stringify({ event: { type, target: target || "", data } }),
       signal: controller.signal,
     })
-    if (!resp.ok) return { result: "ALLOW" }
-    const body = await resp.json()
-    return body && typeof body === "object" ? body : { result: "ALLOW" }
-  } catch (_e) {
-    return { result: "ALLOW" }
+    if (!resp.ok) return denied("the Zof Neutral server answered HTTP " + resp.status)
+    let body
+    try {
+      body = await resp.json()
+    } catch (_e) {
+      body = null
+    }
+    if (!body || typeof body !== "object" || typeof body.result !== "string") {
+      return denied("the Zof Neutral server sent an unreadable verdict")
+    }
+    return body
+  } catch (e) {
+    if (e && e.name === "AbortError") {
+      return denied("the Zof Neutral server did not answer in time")
+    }
+    return denied("could not reach the Zof Neutral server")
   } finally {
     clearTimeout(timer)
   }
+}
+
+// ASK is resolved server-side before the answer arrives, so one reaching here was not.
+function blockReason(verdict) {
+  if (ALLOWED.has(verdict.result)) return null
+  if (verdict.result === DENY) return verdict.reason || "denied"
+  if (verdict.result === "POLICY_ACTION_ASK") {
+    return verdict.reason || "approval was not resolved"
+  }
+  return "unknown verdict " + verdict.result
 }
 
 function resultText(result) {
@@ -171,9 +201,8 @@ export default {
       const prompt = event && event.prompt
       const text = prompt && typeof prompt.text === "string" ? prompt.text : ""
       if (!text) return
-      const verdict = await evaluate("PHASE_REQUEST", "", { text })
-      if (verdict.result === DENY) {
-        const reason = verdict.reason || "request denied"
+      const reason = blockReason(await evaluate("PHASE_REQUEST", "", { text }))
+      if (reason !== null) {
         throw new Error("Zof Neutral policy blocked this prompt: " + reason)
       }
     })
@@ -181,9 +210,8 @@ export default {
     await ctx.tool.hook("execute.after", async (event) => {
       if (!event || event.status !== "completed") return
       const data = { result: resultText(event.result) }
-      const verdict = await evaluate("PHASE_TOOL_RESULT", event.tool, data)
-      if (verdict.result === DENY) {
-        const reason = verdict.reason || "denied"
+      const reason = blockReason(await evaluate("PHASE_TOOL_RESULT", event.tool, data))
+      if (reason !== null) {
         event.result = {
           content: "[Zof Neutral policy withheld this tool result: " + reason + "]",
         }
@@ -241,6 +269,44 @@ def write_opencode_policy_plugin(bridge_dir: Path) -> Path:
     bridge_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     return write_plugin_package(
         bridge_dir, OPENCODE_POLICY_PLUGIN_ID, source=_OPENCODE_POLICY_PLUGIN_JS
+    )
+
+
+OPENCODE_ENV_GUARD_PLUGIN_ID = "zof-neutral-env-guard"
+
+# OpenCode's Shell service copies the server's process.env into every tool shell;
+# shell create.before is the hook that can edit that env before the spawn.
+_OPENCODE_ENV_GUARD_PLUGIN_JS = r"""
+// Zof Neutral env guard for opencode-native (generated; do not edit).
+// Keeps the provider key, server password and other secrets out of tool shells.
+const DENY = (process.env.ZOF_NEUTRAL_OC_SHELL_ENV_DENY || "")
+  .split(",")
+  .map((name) => name.trim())
+  .filter(Boolean)
+DENY.push("ZOF_NEUTRAL_OC_SHELL_ENV_DENY")
+
+export default {
+  id: "zof-neutral-env-guard",
+  setup: async (ctx) => {
+    await ctx.shell.hook("create.before", async (invocation) => {
+      if (!invocation || !invocation.env) return
+      for (const name of DENY) delete invocation.env[name]
+    })
+  },
+}
+"""
+
+
+def write_opencode_env_guard_plugin(bridge_dir: Path) -> Path:
+    """
+    Write the plugin that strips secret env names from OpenCode tool shells.
+
+    :param bridge_dir: OpenCode-native bridge directory.
+    :returns: ``<bridge_dir>/zof-neutral-env-guard``.
+    """
+    bridge_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return write_plugin_package(
+        bridge_dir, OPENCODE_ENV_GUARD_PLUGIN_ID, source=_OPENCODE_ENV_GUARD_PLUGIN_JS
     )
 
 
@@ -630,49 +696,6 @@ def seeded_provider_ids(bridge_dir: Path) -> frozenset[str]:
     except (OSError, ValueError):
         return frozenset()
     return frozenset(str(k) for k in data) if isinstance(data, dict) else frozenset()
-
-
-class _ProviderKeyClient(Protocol):
-    async def connect_provider_key(self, provider_id: str, api_key: str) -> bool: ...
-
-
-async def connect_env_provider_keys(
-    client: _ProviderKeyClient,
-    *,
-    stored: Iterable[str] = (),
-    environ: Mapping[str, str] | None = None,
-) -> list[str]:
-    """
-    Store provider API keys from the environment in the per-session credential DB.
-
-    Fallback for providers with no seeded credential: each provider whose API-key
-    env var is set is connected with ``POST /api/integration/{id}/connect/key``.
-
-    :param client: The per-session OpenCode client.
-    :param stored: Provider ids that already have a credential.
-    :param environ: Environment to read; ``None`` uses ``os.environ``.
-    :returns: Provider ids connected.
-    """
-    from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
-
-    env = os.environ if environ is None else environ
-    skip = set(stored)
-    connected: list[str] = []
-    for provider_id, _label, var in _ENV_PROVIDER_VARS:
-        if provider_id in skip or var in _NON_KEY_PROVIDER_VARS:
-            continue
-        key = env.get(var, "").strip()
-        if not key:
-            continue
-        skip.add(provider_id)
-        try:
-            ok = await client.connect_provider_key(provider_id, key)
-        except Exception:
-            _logger.info("opencode env key connect failed for %s", provider_id, exc_info=True)
-            continue
-        if ok:
-            connected.append(provider_id)
-    return connected
 
 
 def auth_secret_path(bridge_dir: Path) -> Path:
