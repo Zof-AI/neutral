@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,7 +19,11 @@ from zof_neutral.server.mcp_identity import mcp_policy_actor, runner_authorized
 from zof_neutral.server.mcp_registry import McpRegistry, McpService
 from zof_neutral.server.mcp_validation import validate_rpc_header, validate_tool_call
 from zof_neutral.server.permissions import session_owner_id
-from zof_neutral.server.registry_gateway import execute_registry_tool, registry_user
+from zof_neutral.server.registry_gateway import (
+    connector_tool_policy,
+    execute_registry_tool,
+    registry_user,
+)
 from zof_neutral.server.routes._auth_helpers import require_access, require_user
 from zof_neutral.server.routes._sessions.helpers import (
     _build_actor,
@@ -30,6 +36,55 @@ from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.spec.types import MCPServerConfig
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.tools.connectors.policy import PolicyDecision
+from zof_neutral.tools.connectors.types import ToolRule
+
+_logger = logging.getLogger(__name__)
+
+
+async def connector_decision(
+    request: Request,
+    service: McpService,
+    tool: str,
+    user_id: str,
+    *,
+    untrusted_in_turn: bool,
+    for_outside_agent: bool,
+) -> PolicyDecision:
+    """The workspace allow/ask/block answer for one tool call; never ALLOW on a failed read."""
+    registry: McpRegistry | None = getattr(request.app.state, "mcp_registry", None)
+    if registry is None:
+        return PolicyDecision(ToolRule.BLOCK, "MCP gateway is not configured")
+    policy = await connector_tool_policy(
+        registry,
+        service,
+        user_id,
+        now=int(time.time()),
+        untrusted_in_turn=untrusted_in_turn,
+        for_outside_agent=for_outside_agent,
+    )
+    return policy(tool)
+
+
+async def registry_connector_decision(
+    request: Request, service_id: str, tool: str, credential_user: str | None
+) -> PolicyDecision:
+    """``connector_decision`` for a runner-proxied call that names its service by id."""
+    registry: McpRegistry | None = getattr(request.app.state, "mcp_registry", None)
+    if registry is None:
+        return PolicyDecision(ToolRule.BLOCK, "MCP gateway is not configured")
+    try:
+        user = registry_user({"run_as": credential_user} if credential_user else None)
+        service = await registry.aservice(service_id, user)
+    except ConnectionError as exc:
+        return PolicyDecision(ToolRule.BLOCK, str(exc))
+    except Exception:  # noqa: BLE001 — a failed lookup blocks the call
+        _logger.warning("Connector lookup failed for service %s", service_id)
+        return PolicyDecision(ToolRule.BLOCK, "Connector policy could not be read")
+    # Untrusted-result tracking arrives with the injection rule (Task 6); False until then.
+    return await connector_decision(
+        request, service, tool, user, untrusted_in_turn=False, for_outside_agent=False
+    )
 
 
 @dataclass(frozen=True)
@@ -205,13 +260,23 @@ class McpPolicyAdapter:
     ) -> list[dict[str, Any]]:
         if context.service is None:
             return request.app.state.factory.tool_schemas()
-        backend = gateway_backend(request.app.state.mcp_registry, request.app.state)
+        registry = request.app.state.mcp_registry
+        policy = await connector_tool_policy(
+            registry,
+            context.service,
+            context.credential_user,
+            now=int(time.time()),
+            untrusted_in_turn=False,
+            for_outside_agent=False,
+        )
+        backend = gateway_backend(registry, request.app.state)
         tools = await backend.list_tools(context.service, context.credential_user)
         return [
             t.model_dump(by_alias=True, exclude_none=True)
             for t in tools
             if t.name in context.service.tools
             and (context.config.tools is None or t.name in context.config.tools)
+            and policy(t.name).rule is not ToolRule.BLOCK
         ]
 
     async def call_tool(
@@ -267,4 +332,9 @@ class McpPolicyAdapter:
             credential_user=context.credential_user,
             request=request,
             execute_tool=execute,
+            connector_policy=None
+            if context.service is None
+            else lambda: registry_connector_decision(
+                request, context.config.name, params["name"], context.credential_user
+            ),
         )

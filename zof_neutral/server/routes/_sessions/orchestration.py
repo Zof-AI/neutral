@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import hashlib
 import json
 import math
@@ -524,6 +525,7 @@ from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
 if TYPE_CHECKING:
     from zof_neutral.entities.workflow import Workflow
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
+    from zof_neutral.tools.connectors.policy import PolicyDecision
 
 
 def _harness_elicitation_request_fingerprint(params: ElicitationRequestParams) -> str:
@@ -15273,6 +15275,7 @@ async def _handle_mcp_tools_call(
     execute_tool: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] | None = None,
     credential_user: str | None = None,
     prepare_input: Callable[[], Awaitable[Response]] | None = None,
+    connector_policy: Callable[[], Awaitable[PolicyDecision]] | None = None,
 ) -> Response:
     """
     Handle a ``tools/call`` JSON-RPC request for the MCP proxy endpoint.
@@ -15316,6 +15319,8 @@ async def _handle_mcp_tools_call(
         the actual result only on the subsequent call carrying the collected input.
     :param credential_user: Authenticated caller whose registry grant is used;
         independent of the initiating policy actor.
+    :param connector_policy: Workspace connector allow/ask/block, asked on the first call and
+        on every retry; defaults to the registry service's rules for registry tools.
     :returns: A JSON-RPC 2.0 response carrying the tool result as MCP
         ``content`` blocks, an ``InputRequiredResult`` on ASK, or an
         error response when the call is denied, the runner is
@@ -15370,6 +15375,45 @@ async def _handle_mcp_tools_call(
     if spec is None:
         return _mcp_error_response(rpc_id, -32000, f"Agent not found: {conv.agent_id!r}")
 
+    registry_config = None
+    if request is not None and getattr(request.app.state, "mcp_registry", None) is not None:
+        registry_config = next(
+            (
+                c
+                for c in spec.mcp_servers
+                if c.transport == "registry" and namespaced_name.startswith(c.name + "__")
+            ),
+            None,
+        )
+    if (
+        connector_policy is None
+        and execute_tool is None
+        and registry_config is not None
+        and request is not None
+    ):
+        from zof_neutral.server.mcp_policy_adapter import registry_connector_decision
+
+        service_id = registry_config.name
+        connector_request: Request = request
+
+        async def _registry_policy() -> PolicyDecision:
+            return await registry_connector_decision(
+                connector_request,
+                service_id,
+                namespaced_name[len(service_id) + 2 :],
+                credential_user,
+            )
+
+        connector_policy = _registry_policy
+
+    async def _connector_action() -> tuple[PolicyAction, str]:
+        if connector_policy is None:
+            return PolicyAction.ALLOW, ""
+        from zof_neutral.tools.connectors.policy import to_policy_action
+
+        decision = await connector_policy()
+        return to_policy_action(decision.rule), decision.reason
+
     preview = {"read_only": True} if prepare_input is not None else {}
     if is_retry:
         # ── Retry path: user has responded to the elicitation ────────
@@ -15400,6 +15444,11 @@ async def _handle_mcp_tools_call(
         approval = input_responses.get(elicitation_id_from_state) or {}
         if approval.get("action") != "accept":
             return _mcp_error_response(rpc_id, -32000, "Tool call denied by user")
+
+        # A connector rule tightened while the card was open still wins over the approval.
+        connector_action, connector_reason = await _connector_action()
+        if connector_action == PolicyAction.DENY:
+            return _mcp_error_response(rpc_id, -32000, connector_reason)
 
         # Re-evaluate policy on every retry; approval cannot override a denial.
         retry_ctx = EvaluationContext(
@@ -15446,16 +15495,36 @@ async def _handle_mcp_tools_call(
                     )
         # Fall through to execution.
     else:
-        # ── First call: evaluate TOOL_CALL policy ────────────────────
+        # ── First call: connector rules, then TOOL_CALL policy; the stricter wins ──
+        connector_action, connector_reason = await _connector_action()
+        if connector_action == PolicyAction.DENY:
+            return _mcp_error_response(rpc_id, -32000, connector_reason)
         call_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
             content={"name": namespaced_name, "arguments": arguments},
             tool_name=namespaced_name,
             actor=actor,
         )
+        # A connector ask defers the call, so the session's ALLOW writes wait for the retry.
+        connector_asks = connector_action == PolicyAction.ASK
         engine, call_result = await _evaluate_policy_with_fresh_engine(
-            session_id, spec, conversation_store, conv, call_ctx, **preview
+            session_id,
+            spec,
+            conversation_store,
+            conv,
+            call_ctx,
+            **({"read_only": True} if connector_asks else preview),
         )
+        if (
+            connector_asks
+            and call_result.action == PolicyAction.DENY
+            and call_result.state_updates
+            and not preview
+        ):
+            # Apply the DENY's withheld state once; re-evaluating could change the answer.
+            # Its labels go through the DENY branch below, as on every other path.
+            with contextlib.suppress(ConversationNotFoundError):
+                await asyncio.to_thread(engine.apply_state_updates, call_result.state_updates)
 
         _logger.debug(
             "MCP tools/call TOOL_CALL policy: session=%r tool=%r action=%r reason=%r",
@@ -15473,6 +15542,17 @@ async def _handle_mcp_tools_call(
                 rpc_id,
                 -32000,
                 call_result.denial_message,
+            )
+
+        if connector_asks and call_result.action == PolicyAction.ALLOW:
+            # No deferred writes: the accepted retry's own ALLOW evaluation applies them once.
+            call_result = dataclasses.replace(
+                call_result,
+                action=PolicyAction.ASK,
+                reason=connector_reason,
+                deciding_policies=["connector"],
+                set_labels=None,
+                state_updates=None,
             )
 
         if call_result.action == PolicyAction.ASK:
@@ -15539,16 +15619,6 @@ async def _handle_mcp_tools_call(
     from zof_neutral.runner.tool_dispatch import MCP_PROXY_FORWARD_TIMEOUT_S
 
     runner_client: httpx.AsyncClient | None = None
-    registry_config = None
-    if request is not None and getattr(request.app.state, "mcp_registry", None) is not None:
-        registry_config = next(
-            (
-                c
-                for c in spec.mcp_servers
-                if c.transport == "registry" and namespaced_name.startswith(c.name + "__")
-            ),
-            None,
-        )
     if execute_tool is not None:
         exec_data = await execute_tool(arguments)
     elif registry_config is not None:
