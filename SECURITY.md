@@ -6,6 +6,17 @@ To report a security vulnerability, use
 Please do not open a public issue for security problems, and do not include live
 credentials, tokens, or customer data in any report.
 
+## Agents on shared or hosted machines
+
+An agent's shell commands run as the same OS user as the agent process. On a
+shared or hosted machine, a determined agent can therefore read the model
+provider key that its agent process holds, for example from the process
+environment. On your own machine this is the same as any local coding agent.
+
+Until credential relaying lands, run each user's agents on their own host or
+under their own OS user, so an agent can only reach keys that belong to the
+same user.
+
 ## Automated dependency CVE scanning
 
 [Trivy CVE Scan](.github/workflows/trivy.yml) scans the repository on every pull
