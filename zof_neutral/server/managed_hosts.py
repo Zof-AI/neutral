@@ -204,6 +204,7 @@ stores into ``create_app``):
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import itertools
 import logging
 import math
@@ -270,6 +271,7 @@ SUPPORTED_SANDBOX_PROVIDERS: frozenset[str] = frozenset(
         "microsandbox",
         "agent_sandbox",
         "lambda_microvm",
+        "docker",
     }
 )
 PROVIDERS_WITH_MANAGED_LAUNCH: frozenset[str] = frozenset(
@@ -288,6 +290,7 @@ PROVIDERS_WITH_MANAGED_LAUNCH: frozenset[str] = frozenset(
         "microsandbox",
         "agent_sandbox",
         "lambda_microvm",
+        "docker",
     }
 )
 
@@ -364,6 +367,10 @@ OPENSHELL_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 # reconnects while still expiring tokens of Pods nobody deleted. A relaunch
 # mints a fresh token (and the per-Pod token Secret is replaced).
 KUBERNETES_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
+
+# Docker sandboxes run until managed-session teardown removes them, so the
+# bound is policy: the same 7-day window as the other self-hosted providers.
+DOCKER_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 
 # The cwsandbox launch-token TTL is NOT a constant: CW Sandbox's lifetime is
 # operator-overridable (ZOF_NEUTRAL_CWSANDBOX_MAX_LIFETIME_S), so the TTL is
@@ -2285,6 +2292,9 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
             home_size_limit=_parse_kubernetes_home_size_limit(raw),
         )
         token_ttl_s = KUBERNETES_MANAGED_TOKEN_TTL_S
+    elif provider == "docker":
+        launcher_factory = _docker_launcher_factory(raw)
+        token_ttl_s = DOCKER_MANAGED_TOKEN_TTL_S
     elif provider == "microsandbox":
         microsandbox_section = _parse_provider_section(raw, "microsandbox")
         if microsandbox_section is not None:
@@ -3122,6 +3132,84 @@ def _openshell_launcher_factory(
             providers=providers,
             node_selector=node_selector,
             runtime_class=runtime_class,
+        )
+
+    return _build
+
+
+def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHostLauncher]:
+    """Validate the ``sandbox.docker`` block and build its launcher factory."""
+    from zof_neutral.onboarding.sandboxes.docker import NETWORK_MODES, RUNTIME_MODES
+
+    section = _parse_provider_section(raw, "docker")
+    if section is not None:
+        _reject_unknown_keys(
+            section,
+            {
+                "image",
+                "env",
+                "network",
+                "runtime",
+                "cpus",
+                "memory_mb",
+                "pids_limit",
+                "instance",
+                "server_container",
+                "docker_host",
+                "allow_insecure_tcp",
+                "deny_addresses",
+            },
+            "sandbox.docker",
+        )
+    network = _parse_provider_string(raw, "docker", "network")
+    if network is not None and network not in NETWORK_MODES:
+        raise ValueError(
+            f"server config 'sandbox.docker.network' must be one of {', '.join(NETWORK_MODES)}"
+        )
+    runtime = _parse_provider_string(raw, "docker", "runtime")
+    if runtime is not None and runtime not in RUNTIME_MODES:
+        raise ValueError(
+            f"server config 'sandbox.docker.runtime' must be one of {', '.join(RUNTIME_MODES)}"
+        )
+    cpus = (section or {}).get("cpus")
+    if cpus is not None and (
+        isinstance(cpus, bool) or not isinstance(cpus, (int, float)) or cpus <= 0
+    ):
+        raise ValueError("server config 'sandbox.docker.cpus' must be a positive number")
+    image = _parse_provider_image(raw, "docker")
+    env = _parse_provider_env(raw, "docker")
+    memory_mb = _parse_provider_positive_int(raw, "docker", "memory_mb")
+    pids_limit = _parse_provider_positive_int(raw, "docker", "pids_limit")
+    instance = _parse_provider_string(raw, "docker", "instance")
+    server_container = _parse_provider_string(raw, "docker", "server_container")
+    docker_host = _parse_provider_string(raw, "docker", "docker_host")
+    allow_insecure_tcp = bool(_parse_provider_bool(raw, "docker", "allow_insecure_tcp"))
+    deny_addresses = _parse_provider_string_list(raw, "docker", "deny_addresses")
+    for item in deny_addresses or ():
+        try:
+            ipaddress.ip_network(item, strict=False)
+        except ValueError:
+            raise ValueError(
+                f"server config 'sandbox.docker.deny_addresses' entry '{item}' is not an "
+                "IP address or CIDR"
+            ) from None
+
+    def _build() -> SandboxHostLauncher:
+        from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
+
+        return DockerSandboxLauncher(
+            image=image,
+            env=env,
+            network=network,
+            runtime=runtime,
+            cpus=float(cpus) if cpus is not None else None,
+            memory_mb=memory_mb,
+            pids_limit=pids_limit,
+            instance=instance,
+            server_container=server_container,
+            docker_host=docker_host,
+            allow_insecure_tcp=allow_insecure_tcp,
+            deny_addresses=deny_addresses,
         )
 
     return _build

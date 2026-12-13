@@ -26,9 +26,14 @@ _PRIMARY_KEYS = {
 
 def _migrate(engine: sa.Engine, revision: str, *, down: bool = False) -> None:
     config = _build_alembic_config(engine.url.render_as_string(hide_password=False))
+    run = command.downgrade if down else command.upgrade
+    if engine.dialect.name != "sqlite":
+        # Older migrations use autocommit blocks, which cannot run inside an outer transaction.
+        run(config, revision)
+        return
     with engine.begin() as conn:
         config.attributes["connection"] = conn
-        (command.downgrade if down else command.upgrade)(config, revision)
+        run(config, revision)
 
 
 def _check_upgrade_downgrade(engine: sa.Engine) -> None:

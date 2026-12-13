@@ -82,3 +82,20 @@ def test_extra_cli_rows_match_harness_install_table() -> None:
 
     # goose's default pin mirrors the runtime's minimum supported goose.
     assert f"${{1:-{hi._GOOSE_MIN_VERSION}}}" in script
+
+
+def test_host_image_installs_ripgrep() -> None:
+    """Workspace content search shells out to ``rg`` on the host, so the host image ships it."""
+    text = (_ROOT / "deploy/docker/Dockerfile").read_text()
+    host_stage = text.split("AS host", 1)[1].split("AS server-runtime", 1)[0]
+    assert " ripgrep " in host_stage
+
+
+def test_host_image_puts_codex_apply_patch_on_system_path() -> None:
+    """Codex's ``apply_patch`` PATH alias is lost to ``bash -lc``, as /etc/profile resets PATH."""
+    text = (_ROOT / "deploy/docker/Dockerfile").read_text()
+    host_stage = text.split("AS host", 1)[1].split("AS server-runtime", 1)[0]
+    assert 'ln -s "$codex_bin" /usr/local/bin/apply_patch' in host_stage
+    assert 'ln -s "$codex_bin" /usr/local/bin/applypatch' in host_stage
+    # The build applies a real patch, so a changed Codex layout fails the build, not a session.
+    assert "*** Add File: apply-patch-check.txt" in host_stage

@@ -132,6 +132,16 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     session_id = state.session_id
 
     hook_event = payload.get("hook_event_name", "")
+    from zof_neutral.native.turn_identity import (
+        TURN_ID_CONTEXT_KEY,
+        valid_turn_id,
+        write_native_turn_id,
+    )
+
+    # Codex names the turn on every hook. Recording it before the relay call that
+    # follows this PreToolUse stamps that call with the same turn.
+    turn_id = valid_turn_id(payload.get("turn_id"))
+    write_native_turn_id(bridge_dir, turn_id)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:
         # Unrecognized hook event or an mcp__zof-neutral__* tool (relay-enforced).
@@ -142,6 +152,8 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     # against the user's CURRENT selection.
     context = eval_request["event"]["context"]
     context["harness"] = "codex-native"
+    if turn_id is not None:
+        context[TURN_ID_CONTEXT_KEY] = turn_id
     model = read_codex_config_model(bridge_dir)
     if model:
         context["model"] = model

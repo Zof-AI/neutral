@@ -34,3 +34,16 @@ def mcp_policy_actor(
             actor = {**(actor or {}), LEVEL_CAP_ACTOR_KEY: cap}
         return actor
     return _build_actor(caller)
+
+
+def request_turn_id(request: Request, conversation: Conversation, raw: object) -> str | None:
+    """The runner turn a tool request names, or ``None`` (unknown, so untrusted).
+
+    Only the session's server-authorized runner may name a turn: a value from any
+    other caller is ignored, since a chosen turn id could escape a per-turn rule.
+    """
+    from zof_neutral.native.turn_identity import valid_turn_id
+
+    if not runner_authorized(request, conversation):
+        return None
+    return valid_turn_id(raw)
