@@ -172,7 +172,8 @@ protocol/capabilities, and the allowlist when present.
 | Codex native / SDK | OpenAI Responses |
 | Pi native / SDK | Configured Anthropic or OpenAI transport |
 | OpenAI Agents SDK | Configured OpenAI transport |
-| Qwen, OpenCode native, Jcode | OpenAI Chat Completions |
+| OpenCode native | Configured OpenAI transport |
+| Qwen, Jcode | OpenAI Chat Completions |
 | `acp` or `acp:<slug>` | Catalog policy; the installed ACP CLI owns its authentication and transport |
 
 Configure native and SDK harnesses separately. Exact `acp:<slug>` bindings take
@@ -182,7 +183,7 @@ the program's existing login/configuration. A namespace in a model ID does not
 select another provider.
 
 Connected Unity providers materialize Anthropic and Responses endpoints.
-Qwen, OpenCode, and Jcode therefore need a separate named Chat-compatible gateway
+Qwen and Jcode therefore need a separate named Chat-compatible gateway
 entry rather than this connection shorthand. OpenCode and Jcode resolve their
 auth commands on process launch; restart/resume obtains a fresh token. They do
 not gain continuous credential refresh from this feature. Pi SDK uses one

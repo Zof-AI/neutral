@@ -33,6 +33,7 @@ from zof_neutral.databricks_ai_gateway import (
     with_gateway_attribution,
 )
 from zof_neutral.models import model_catalog
+from zof_neutral.onboarding.provider_config import RESPONSES_WIRE_API
 
 if TYPE_CHECKING:
     from databricks.sdk.core import Config
@@ -56,6 +57,8 @@ DATABRICKS_GATEWAY_DEFAULT_MODEL_ENV_VAR = "ZOF_NEUTRAL_DATABRICKS_GATEWAY_MODEL
 OPENCODE_CONFIG_SCHEMA = "https://opencode.ai/config.json"
 # Native provider package bundled with opencode 2.x (no npm install at runtime).
 OPENAI_COMPATIBLE_PACKAGE = "@opencode/ai/providers/openai-compatible"
+# The Responses API variant: some models (e.g. Azure gpt-5.x) refuse tools with reasoning on Chat.
+OPENAI_COMPATIBLE_RESPONSES_PACKAGE = "@opencode/ai/providers/openai-compatible-responses"
 # Every tool call raises ``permission.asked`` so the forwarder can apply Zof Neutral policy.
 ASK_ALL_PERMISSIONS: list[dict[str, str]] = [{"action": "*", "resource": "*", "effect": "ask"}]
 
@@ -73,6 +76,7 @@ class OpenCodeGatewayResolution:
         default. Empty falls back to just ``model_id``.
     :param provider_id: opencode provider id, e.g. ``"databricks-gateway"``.
     :param provider_name: Human label for the opencode provider block.
+    :param wire_api: ``"responses"`` selects the Responses API package; anything else is Chat.
     """
 
     base_url: str
@@ -81,6 +85,7 @@ class OpenCodeGatewayResolution:
     model_ids: tuple[str, ...] = ()
     provider_id: str = DATABRICKS_GATEWAY_PROVIDER_ID
     provider_name: str = DATABRICKS_GATEWAY_PROVIDER_NAME
+    wire_api: str | None = None
 
     @property
     def qualified_model(self) -> str:
@@ -108,8 +113,6 @@ def resolve_bound_opencode_gateway(
     selected = resolve_bound_model(config, "opencode-native", model)
     if family is None or not selected:
         raise ValueError("OpenCode requires an OpenAI-compatible provider and a default model.")
-    if family.wire_api == "responses":
-        raise ValueError("OpenCode's configured gateway must support the chat wire API.")
     token = model_catalog._resolve_bearer_token(
         model_catalog.ResolvedModelProvider(
             kind=entry.kind, api_key=family.api_key, auth_command=family.auth_command
@@ -123,6 +126,7 @@ def resolve_bound_opencode_gateway(
         model_ids=binding.model_allowlist or () if binding is not None else (),
         provider_id="zof-neutral",
         provider_name=entry.name,
+        wire_api=family.wire_api,
     )
 
 
@@ -138,7 +142,11 @@ def build_opencode_provider_block(
     return {
         resolution.provider_id: {
             "name": resolution.provider_name,
-            "package": OPENAI_COMPATIBLE_PACKAGE,
+            "package": (
+                OPENAI_COMPATIBLE_RESPONSES_PACKAGE
+                if resolution.wire_api == RESPONSES_WIRE_API
+                else OPENAI_COMPATIBLE_PACKAGE
+            ),
             "settings": {
                 "baseURL": resolution.base_url,
                 "apiKey": resolution.api_key,
