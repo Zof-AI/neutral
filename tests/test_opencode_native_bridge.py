@@ -650,69 +650,6 @@ def test_update_last_applied_model(bridge_dir: Path) -> None:
     assert loaded.last_applied_model is None
 
 
-class _KeyClient:
-    def __init__(self, *, fail: str | None = None) -> None:
-        self.calls: list[tuple[str, str]] = []
-        self._fail = fail
-
-    async def connect_provider_key(self, provider_id: str, api_key: str) -> bool:
-        self.calls.append((provider_id, api_key))
-        if provider_id == self._fail:
-            raise RuntimeError("boom")
-        return True
-
-
-async def test_connect_env_provider_keys_skips_stored_and_failures() -> None:
-    client = _KeyClient(fail="groq")
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        stored={"anthropic"},
-        environ={
-            "ANTHROPIC_API_KEY": "a",
-            "OPENAI_API_KEY": " o ",
-            "GEMINI_API_KEY": "g1",
-            "GOOGLE_GENERATIVE_AI_API_KEY": "g2",
-            "GROQ_API_KEY": "q",
-        },
-    )
-    assert connected == ["openai", "google"]
-    # google connects once (first matching var); groq failed and is skipped.
-    assert client.calls == [("openai", "o"), ("google", "g1"), ("groq", "q")]
-
-
-async def test_connect_env_provider_keys_skips_keys_the_server_already_has() -> None:
-    """A key in the serve env is read from there; storing it would copy it into the DB."""
-    client = _KeyClient()
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        environ={"OPENAI_API_KEY": "o", "GROQ_API_KEY": "q"},
-        served_env={"OPENAI_API_KEY": "o"},
-    )
-    assert connected == ["groq"]
-    assert client.calls == [("groq", "q")]
-
-
-async def test_connect_env_provider_keys_noop_without_env() -> None:
-    client = _KeyClient()
-    assert await bridge.connect_env_provider_keys(client, environ={}) == []
-    assert client.calls == []
-
-
-async def test_connect_env_provider_keys_never_posts_aws_chain_vars() -> None:
-    """AWS credential-chain variables are not API keys; OpenCode reads them itself."""
-    client = _KeyClient()
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        environ={
-            "AWS_ACCESS_KEY_ID": "AKIAEXAMPLE",
-            "AWS_REGION": "us-east-1",
-            "AWS_BEARER_TOKEN_BEDROCK": "bedrock-token",
-        },
-    )
-    assert connected == []
-    assert client.calls == []
-
-
 def _make_opencode_db(path: Path, *, claimed: bool) -> None:
     """Create a minimal v2-shaped OpenCode DB with one session row."""
     path.parent.mkdir(parents=True, exist_ok=True)

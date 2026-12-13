@@ -323,6 +323,33 @@ def test_filtered_server_env_hands_the_shell_a_secret_denylist(
     assert not {"GH_TOKEN", "HTTPS_PROXY", "PATH"} & denied
 
 
+def test_filtered_server_env_serves_provider_keys_from_env_and_keeps_shell_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keys reach the server env (not its DB); non-secret provider config stays in shells."""
+    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-key")
+    monkeypatch.delenv("GOOGLE_GENERATIVE_AI_API_KEY", raising=False)
+    monkeypatch.setenv("DATABRICKS_HOST", "https://ws")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "dbx-token")
+
+    env = filtered_server_env(
+        bridge_dir=tmp_path, auth_secret="pw", secret_env_names={"PATH", "HOME", "GW_TOKEN"}
+    )
+
+    assert env["GROQ_API_KEY"] == "groq-key"
+    assert env["GOOGLE_GENERATIVE_AI_API_KEY"] == "gemini-key"
+    denied = set(env["ZOF_NEUTRAL_OC_SHELL_ENV_DENY"].split(","))
+    assert {
+        "GROQ_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "DATABRICKS_TOKEN",
+        "GW_TOKEN",
+    } <= denied
+    assert not {"DATABRICKS_HOST", "PATH", "HOME"} & denied
+
+
 def test_filtered_server_env_extra_env_may_set_opencode_config(tmp_path: Path) -> None:
     """Launcher-supplied OpenCode env is applied after the parent filter."""
     env = filtered_server_env(

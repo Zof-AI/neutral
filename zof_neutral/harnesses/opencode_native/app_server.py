@@ -116,16 +116,26 @@ _ENV_OPENCODE_DENYLIST = frozenset(
 )
 # Serve-env names tool shells must never inherit: provider keys, the server
 # password (it unlocks the PTY API, whose shells skip the env guard) and the policy bearer.
+# Provider-prefixed names are denied only when they look secret, so shells keep
+# e.g. DATABRICKS_HOST or GOOGLE_CLOUD_PROJECT for their own CLIs.
 _SHELL_SECRET_PREFIXES = ("OPENAI_", "ANTHROPIC_", "DATABRICKS_", "GEMINI_", "GOOGLE_")
+_SHELL_SECRET_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
+# Provider API keys OpenCode reads from its own env (never via its agent-readable DB).
+_PROVIDER_KEY_VARS = frozenset(
+    var for _id, _label, var in _ENV_PROVIDER_VARS if var not in _NON_KEY_PROVIDER_VARS
+)
 _SHELL_SECRET_NAMES = frozenset(
     {
         OPENCODE_PROVIDER_KEY_ENV_VAR,
         OPENCODE_PASSWORD_ENV_VAR,
         OPENCODE_SERVER_PASSWORD_ENV_VAR,
         "ZOF_NEUTRAL_POLICY_HEADERS",
-        *(var for _id, _label, var in _ENV_PROVIDER_VARS if var not in _NON_KEY_PROVIDER_VARS),
+        *_PROVIDER_KEY_VARS,
     }
 )
+# OpenCode's Google provider reads this name; GEMINI_API_KEY is the common alias.
+_GOOGLE_KEY_VAR = "GOOGLE_GENERATIVE_AI_API_KEY"
+_GEMINI_KEY_VAR = "GEMINI_API_KEY"
 # How long a ``--stdio`` server gets to exit after its stdin closes.
 _STDIN_CLOSE_GRACE_S = 3.0
 # Opt-in stderr diagnostics (ZOF_NEUTRAL_HARNESS_STDERR_ENABLED); see docs/harness-diagnostics.md.
@@ -341,6 +351,7 @@ def filtered_server_env(
         if (
             key in _ENV_PASSTHROUGH_KEYS
             or key.startswith(_ENV_PASSTHROUGH_PREFIXES)
+            or key in _PROVIDER_KEY_VARS
             or key in extra_names
         ):
             env[key] = value
@@ -355,12 +366,19 @@ def filtered_server_env(
     env[OPENCODE_DB_ENV_VAR] = str(opencode_db_path_for_bridge_dir(bridge_dir))
     env[OPENCODE_PASSWORD_ENV_VAR] = auth_secret
     env[OPENCODE_SERVER_PASSWORD_ENV_VAR] = auth_secret
+    if env.get(_GEMINI_KEY_VAR, "").strip() and not env.get(_GOOGLE_KEY_VAR, "").strip():
+        env[_GOOGLE_KEY_VAR] = env[_GEMINI_KEY_VAR]
     denied = {
         name
         for name in env
-        if name in _SHELL_SECRET_NAMES or name.startswith(_SHELL_SECRET_PREFIXES)
+        if name in _SHELL_SECRET_NAMES
+        or (
+            name.startswith(_SHELL_SECRET_PREFIXES)
+            and any(marker in name for marker in _SHELL_SECRET_MARKERS)
+        )
     }
-    denied.update(name for name in secret_env_names if name)
+    # Config {env:NAME} references are secrets, except names every shell needs.
+    denied.update(name for name in secret_env_names if name and name not in _ENV_PASSTHROUGH_KEYS)
     env[OPENCODE_SHELL_ENV_DENY_ENV_VAR] = ",".join(sorted(denied))
     return env
 

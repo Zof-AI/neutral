@@ -48,7 +48,6 @@ class _FakeStartedServer:
         self.kwargs = kwargs
         self.closed = False
         self._client = _FakeOpenCodeClient()
-        self.env = {"OPENAI_API_KEY": "served"}
 
     async def start(self) -> None:
         return None
@@ -280,68 +279,6 @@ async def test_launch_adopts_managed_connect_providers_plugins_and_model(
     ]
     assert written["model"] == "databricks-ws/served-model"
     assert written["permissions"] == [{"action": "*", "resource": "*", "effect": "ask"}]
-
-
-async def test_launch_connects_env_provider_keys_before_resolving_session(
-    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _FakeStartedServer)
-    monkeypatch.setattr(bridge, "seeded_provider_ids", lambda bridge_dir: frozenset({"anthropic"}))
-
-    calls: list[tuple[Any, frozenset[str], Any]] = []
-    resolve_calls: list[str] = []
-
-    async def _fake_connect_env_provider_keys(
-        client: Any, *, stored: Any = (), served_env: Any = None
-    ) -> list[str]:
-        calls.append((client, frozenset(stored), served_env))
-        return []
-
-    async def _fake_resolve(**kwargs: Any) -> str:
-        resolve_calls.append("reached")
-        raise _StopAtSessionResolve
-
-    monkeypatch.setattr(bridge, "connect_env_provider_keys", _fake_connect_env_provider_keys)
-    monkeypatch.setattr(orchestration, "_resolve_opencode_session", _fake_resolve)
-
-    with pytest.raises(_StopAtSessionResolve):
-        await orchestration._auto_create_opencode_terminal(
-            "conv_launch", SessionResourceRegistry(), lambda *a: None
-        )
-
-    assert len(calls) == 1
-    assert calls[0][1] == frozenset({"anthropic"})
-    # Keys the server already has in its env are not copied into its credential DB.
-    assert calls[0][2] == {"OPENAI_API_KEY": "served"}
-    assert resolve_calls == ["reached"]
-
-
-async def test_launch_survives_env_provider_key_hand_off_failure(
-    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _FakeStartedServer)
-    monkeypatch.setattr(bridge, "seeded_provider_ids", lambda bridge_dir: frozenset())
-
-    resolve_calls: list[str] = []
-
-    async def _fake_connect_env_provider_keys(
-        client: Any, *, stored: Any = (), served_env: Any = None
-    ) -> list[str]:
-        raise RuntimeError("boom")
-
-    async def _fake_resolve(**kwargs: Any) -> str:
-        resolve_calls.append("reached")
-        raise _StopAtSessionResolve
-
-    monkeypatch.setattr(bridge, "connect_env_provider_keys", _fake_connect_env_provider_keys)
-    monkeypatch.setattr(orchestration, "_resolve_opencode_session", _fake_resolve)
-
-    with pytest.raises(_StopAtSessionResolve):
-        await orchestration._auto_create_opencode_terminal(
-            "conv_launch", SessionResourceRegistry(), lambda *a: None
-        )
-
-    assert resolve_calls == ["reached"]
 
 
 @pytest.mark.parametrize(

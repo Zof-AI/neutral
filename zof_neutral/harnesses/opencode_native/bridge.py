@@ -34,10 +34,9 @@ import secrets
 import sqlite3
 import tempfile
 import urllib.parse
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 from zof_neutral.native import native_bridge_common
 
@@ -672,55 +671,6 @@ def seeded_provider_ids(bridge_dir: Path) -> frozenset[str]:
     except (OSError, ValueError):
         return frozenset()
     return frozenset(str(k) for k in data) if isinstance(data, dict) else frozenset()
-
-
-class _ProviderKeyClient(Protocol):
-    async def connect_provider_key(self, provider_id: str, api_key: str) -> bool: ...
-
-
-async def connect_env_provider_keys(
-    client: _ProviderKeyClient,
-    *,
-    stored: Iterable[str] = (),
-    environ: Mapping[str, str] | None = None,
-    served_env: Mapping[str, str] | None = None,
-) -> list[str]:
-    """
-    Store provider API keys from the environment in the per-session credential DB.
-
-    Fallback for providers with no seeded credential: each provider whose API-key
-    env var is set is connected with ``POST /api/integration/{id}/connect/key``.
-    Vars already in the server's env are skipped: OpenCode reads those itself, so
-    storing them would only copy the key into the agent-readable DB.
-
-    :param client: The per-session OpenCode client.
-    :param stored: Provider ids that already have a credential.
-    :param environ: Environment to read; ``None`` uses ``os.environ``.
-    :param served_env: The ``opencode serve`` env; ``None`` skips nothing.
-    :returns: Provider ids connected.
-    """
-    from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
-
-    env = os.environ if environ is None else environ
-    skip = set(stored)
-    connected: list[str] = []
-    for provider_id, _label, var in _ENV_PROVIDER_VARS:
-        if provider_id in skip or var in _NON_KEY_PROVIDER_VARS:
-            continue
-        if served_env is not None and served_env.get(var, "").strip():
-            continue
-        key = env.get(var, "").strip()
-        if not key:
-            continue
-        skip.add(provider_id)
-        try:
-            ok = await client.connect_provider_key(provider_id, key)
-        except Exception:
-            _logger.info("opencode env key connect failed for %s", provider_id, exc_info=True)
-            continue
-        if ok:
-            connected.append(provider_id)
-    return connected
 
 
 def auth_secret_path(bridge_dir: Path) -> Path:
