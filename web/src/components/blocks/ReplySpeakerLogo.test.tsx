@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrastRatio, parseColor } from "@/lib/colorContrast";
 import type { ReplySpeaker } from "@/lib/conversationItems";
 import { PALETTES } from "@/lib/themePalette";
-import { ReplySpeakerHeader, speakerHue } from "./ReplySpeakerLogo";
+import {
+  AgentTurnHeader,
+  ReplySpeakerHeader,
+  SpeakerHeadersByRun,
+  TextSpeakerHeader,
+  speakerHue,
+} from "./ReplySpeakerLogo";
 
 afterEach(cleanup);
 
@@ -114,5 +120,58 @@ describe("agent hues", () => {
         ).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe("AgentTurnHeader", () => {
+  const codex = {
+    key: "file-reviewer",
+    name: "File-reviewer · Codex",
+    harnessName: "Codex",
+    icon: { name: "file-reviewer", harness: "codex-native" },
+    nativeKey: "codex",
+    model: "gpt-5.2",
+  };
+
+  it("shows the agent's harness logo and name, with the model on hover", () => {
+    const { container } = render(<AgentTurnHeader agent={codex} switched={false} />);
+    const header = screen.getByText("File-reviewer · Codex");
+    expect(header).toBeVisible();
+    expect(container.querySelector('[data-harness-icon="codex"]')).not.toBeNull();
+    expect(screen.getByTitle("File-reviewer · Codex — gpt-5.2")).toBeVisible();
+    expect(screen.getByTestId("speaker-rule")).toHaveStyle({
+      backgroundColor: "var(--agent-codex)",
+    });
+    expect(screen.queryByRole("separator")).toBeNull();
+  });
+
+  it("names the agent alone when the model is unknown", () => {
+    render(<AgentTurnHeader agent={{ ...codex, model: null }} switched={false} />);
+    expect(screen.getByTitle("File-reviewer · Codex")).toBeVisible();
+  });
+
+  it("opens with a divider when the agent changed", () => {
+    render(<AgentTurnHeader agent={codex} switched />);
+    expect(screen.getByRole("separator")).toHaveTextContent("Switched to File-reviewer · Codex");
+  });
+});
+
+describe("TextSpeakerHeader", () => {
+  it("shows every speaker on its reply outside a run-headed transcript", () => {
+    render(<TextSpeakerHeader speaker="Codex" />);
+    expect(screen.getByText("Codex")).toBeVisible();
+  });
+
+  it("leaves a native agent's name to its run header", () => {
+    render(
+      <SpeakerHeadersByRun>
+        <TextSpeakerHeader speaker="Codex" />
+        <TextSpeakerHeader speaker="Zof" />
+        <TextSpeakerHeader speaker="Claude Agent SDK" />
+      </SpeakerHeadersByRun>,
+    );
+    expect(screen.queryByText("Codex")).toBeNull();
+    expect(screen.getByText("Zof")).toBeVisible();
+    expect(screen.getByText("Claude Agent SDK")).toBeVisible();
   });
 });

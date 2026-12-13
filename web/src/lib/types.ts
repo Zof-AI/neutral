@@ -703,6 +703,8 @@ export interface NativeModelOption {
   model?: string;
   /** User-facing model label; provider rows may omit it — fall back to `id`. */
   displayName?: string;
+  /** Native catalog provider serving the model, e.g. OpenCode's `opencode`. */
+  providerID?: string;
   /** Default reasoning effort for this model. */
   defaultReasoningEffort?: string;
   /** Reasoning efforts advertised for this model. */

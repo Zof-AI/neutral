@@ -24,6 +24,7 @@ from zof_neutral.harnesses.pi_native.credentials import (
 )
 from zof_neutral.host.connect import _build_runner_env, _write_runner_inference_config
 from zof_neutral.inference_config import inference_config_scope, validate_inference_credentials
+from zof_neutral.inner.codex_executor import CODEX_PROVIDER_KEY_ENV
 from zof_neutral.models.model_catalog import (
     _acp_launch_model,
     acp_curated_models,
@@ -349,6 +350,21 @@ def test_opencode_uses_bound_gateway_and_exact_model() -> None:
     assert gateway.model_ids == ("model-a", "databricks-literal/model-b")
 
 
+def test_opencode_binds_a_responses_only_gateway_through_the_responses_package() -> None:
+    from zof_neutral.harnesses.opencode_native.provider import (
+        OPENAI_COMPATIBLE_RESPONSES_PACKAGE,
+        build_opencode_provider_block,
+    )
+
+    profile = _profile()
+    profile["providers"]["bifrost"]["openai"]["wire_api"] = "responses"  # type: ignore[index]
+    with inference_config_scope(profile):
+        gateway = resolve_bound_opencode_gateway(model=None)
+    assert gateway is not None
+    block = build_opencode_provider_block(gateway)
+    assert block["zof-neutral"]["package"] == OPENAI_COMPATIBLE_RESPONSES_PACKAGE
+
+
 def test_bound_qwen_rejects_a_responses_only_endpoint() -> None:
     from zof_neutral.runtime.workflow import _build_qwen_spawn_env
 
@@ -456,7 +472,8 @@ def test_saved_credential_references_survive_runner_launch(
         codex = resolve_native_codex_launch(model=None, spec=_spec("codex-native"))
         opencode = resolve_bound_opencode_gateway(model=None)
     assert claude is not None and "saved-test-token" in claude.api_key_helper
-    assert "saved-test-token" in " ".join(codex.config_overrides)
+    assert "saved-test-token" not in " ".join(codex.config_overrides)
+    assert codex.env == {CODEX_PROVIDER_KEY_ENV: "saved-test-token"}
     assert opencode is not None and opencode.api_key == "saved-test-token"
 
 

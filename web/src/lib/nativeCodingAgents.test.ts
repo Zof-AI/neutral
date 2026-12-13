@@ -6,6 +6,7 @@ import {
   UI_MODE_LABEL_KEY,
   UI_MODE_TERMINAL_VALUE,
   WRAPPER_LABEL_KEY,
+  hostedModelNote,
   isFullySupportedNativeCodingAgent,
   isNativePolicyName,
   isNativeTerminalSession,
@@ -288,5 +289,20 @@ describe("isNativePolicyName", () => {
     // `<vendor>_native_` shape counts as provenance.
     expect(isNativePolicyName("codex_review_gate")).toBe(false);
     expect(isNativePolicyName("")).toBe(false);
+  });
+});
+
+describe("hostedModelNote", () => {
+  it("names the harness vendor for a model its own hosted provider serves", () => {
+    expect(hostedModelNote("opencode-native", { providerID: "opencode" })).toBe(
+      "Hosted by OpenCode",
+    );
+  });
+
+  it("is null for other providers, missing provider ids and vendors with no hosted provider", () => {
+    expect(hostedModelNote("opencode-native", { providerID: "zof-neutral" })).toBeNull();
+    expect(hostedModelNote("opencode-native", {})).toBeNull();
+    expect(hostedModelNote("codex-native", { providerID: "opencode" })).toBeNull();
+    expect(hostedModelNote(null, { providerID: "opencode" })).toBeNull();
   });
 });

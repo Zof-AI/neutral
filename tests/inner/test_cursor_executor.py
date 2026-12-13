@@ -1983,25 +1983,67 @@ def test_cursor_policy_hook_malformed_fails_closed(monkeypatch: pytest.MonkeyPat
     assert "Bash" in result["agent_message"]
 
 
-def test_cursor_policy_hook_no_env_fails_open(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without server URL / session ID env vars, the hook allows."""
+def _run_cursor_hook(
+    monkeypatch: pytest.MonkeyPatch, stdin_text: str, evaluate: Any, *, wired: bool = True
+) -> dict[str, str]:
     import io
     from unittest.mock import patch
 
-    monkeypatch.delenv("_ZOF_NEUTRAL_SERVER_URL", raising=False)
-    monkeypatch.delenv("_ZOF_NEUTRAL_SESSION_ID", raising=False)
-
     from zof_neutral.inner import cursor_policy_hook
 
+    if wired:
+        monkeypatch.setenv("_ZOF_NEUTRAL_SERVER_URL", "http://localhost:6767")
+        monkeypatch.setenv("_ZOF_NEUTRAL_SESSION_ID", "conv_test")
+    else:
+        monkeypatch.delenv("_ZOF_NEUTRAL_SERVER_URL", raising=False)
+        monkeypatch.delenv("_ZOF_NEUTRAL_SESSION_ID", raising=False)
     stdout = io.StringIO()
     with (
-        patch.object(sys, "stdin", io.StringIO("{}")),
+        patch.object(sys, "stdin", io.StringIO(stdin_text)),
         patch.object(sys, "stdout", stdout),
+        patch("zof_neutral.native.native_policy_hook.post_evaluate_with_retry", evaluate),
     ):
         cursor_policy_hook.main()
+    return json.loads(stdout.getvalue())
 
-    result = json.loads(stdout.getvalue())
-    assert result["permission"] == "allow"
+
+def _evaluate_returning(payload: object) -> Any:
+    resp = SimpleNamespace(json=lambda: payload)
+    return lambda *_args, **_kwargs: (resp, None)
+
+
+def _evaluate_raising(*_args: object, **_kwargs: object) -> Any:
+    raise RuntimeError("boom")
+
+
+_BASH_CALL = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})
+
+
+@pytest.mark.parametrize(
+    ("stdin_text", "evaluate", "wired", "detail"),
+    [
+        ("{}", _evaluate_returning({"result": "POLICY_ACTION_ALLOW"}), False, "not wired"),
+        ("not json", _evaluate_returning({"result": "POLICY_ACTION_ALLOW"}), True, "unreadable"),
+        (_BASH_CALL, _evaluate_raising, True, "unavailable"),
+        (_BASH_CALL, _evaluate_returning({}), True, "malformed"),
+        (_BASH_CALL, _evaluate_returning(["x"]), True, "malformed"),
+        (_BASH_CALL, _evaluate_returning({"result": "POLICY_ACTION_NEW"}), True, "unknown"),
+    ],
+)
+def test_cursor_policy_hook_fails_closed_without_a_usable_verdict(
+    monkeypatch: pytest.MonkeyPatch, stdin_text: str, evaluate: Any, wired: bool, detail: str
+) -> None:
+    """Missing wiring, input or verdict denies with a reason; it never allows."""
+    result = _run_cursor_hook(monkeypatch, stdin_text, evaluate, wired=wired)
+    assert result["permission"] == "deny"
+    assert detail in result["agent_message"]
+
+
+def test_cursor_policy_hook_allows_when_no_policy_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = _run_cursor_hook(
+        monkeypatch, _BASH_CALL, _evaluate_returning({"result": "POLICY_ACTION_UNSPECIFIED"})
+    )
+    assert result == {"permission": "allow"}
 
 
 def test_cursor_policy_hook_ask_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:

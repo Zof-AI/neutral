@@ -181,6 +181,8 @@ async def test_oauth_exchange_requests_json(registry, monkeypatch, grant_type):
             "client_id": "demo",
         },
     )
+    # An operator YAML entry: only those skip the connector egress guard.
+    registry.catalog.operator[entry.id] = entry
 
     def exchange(request):
         assert request.headers["accept"] == "application/json"

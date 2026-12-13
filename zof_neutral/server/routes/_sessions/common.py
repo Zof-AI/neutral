@@ -14,6 +14,7 @@ import re
 import time
 import weakref
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import count
 from typing import Any
@@ -57,12 +58,14 @@ from zof_neutral.server.schemas import (
     ServerStreamEvent,
 )
 from zof_neutral.session_level_cap import TURN_LEVEL_CAP_LABEL as _TURN_LEVEL_CAP_LABEL
+from zof_neutral.session_level_cap import UNTRUSTED_TURN_LABEL as _UNTRUSTED_TURN_LABEL
 from zof_neutral.spec.types import (
     StateUpdate,
 )
 from zof_neutral.stores.conversation_store import (
     CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY,
     RUNNER_LIVENESS_TTL_S,
+    ConversationStore,
 )
 
 # Pinned to the historical module path so log records keep landing on the
@@ -885,6 +888,60 @@ _pending_policy_ask_writes: WorkspaceScopedCache[str, _PendingPolicyAskWrites] =
 
 _TURN_ACTOR_LABEL = "zof_neutral.turn_actor"
 
+# Marks for results whose request named no turn; no later event can prove that turn ended.
+_UNKNOWN_TURN = "*"
+# Kept so a late write from an earlier, still-running turn finds its own mark; large enough
+# that a long session rarely overflows into the sticky unknown mark (64 ids is about 8 KB).
+_MAX_UNTRUSTED_TURNS = 64
+
+
+def _untrusted_turns(value: str | None) -> list[str]:
+    return value.split() if value else []
+
+
+def untrusted_in_turn(
+    labels: Mapping[str, str],
+    turn_id: str | None,
+    carried_turn_ids: tuple[str, ...] | None = (),
+) -> bool:
+    """Whether a write from *turn_id* must ask: no turn, a malformed carry, or any flagged turn.
+
+    Carried turns are ones this turn may have continued, so their results still count here.
+    """
+    if turn_id is None or carried_turn_ids is None:
+        return True
+    marked = _untrusted_turns(labels.get(_UNTRUSTED_TURN_LABEL))
+    return _UNKNOWN_TURN in marked or any(t in marked for t in (turn_id, *carried_turn_ids))
+
+
+def mark_untrusted_turn(
+    conversation_store: ConversationStore, session_id: str, turn_id: str | None
+) -> None:
+    """Record that an untrusted tool result reached the model in the request's turn."""
+    mark = turn_id or _UNKNOWN_TURN
+    for _ in range(8):
+        current = conversation_store.get_labels(session_id, (_UNTRUSTED_TURN_LABEL,)).get(
+            _UNTRUSTED_TURN_LABEL
+        )
+        marked = _untrusted_turns(current)
+        if marked[-1:] == [mark] or (mark == _UNKNOWN_TURN and mark in marked):
+            return
+        # A re-marked turn moves to the newest end, so a long-running turn is trimmed last.
+        known = [turn for turn in marked if turn not in (_UNKNOWN_TURN, mark)]
+        room = _MAX_UNTRUSTED_TURNS - 1
+        # Evicting a flagged turn must not trust it again, so a full list turns sticky.
+        unknown = _UNKNOWN_TURN in (mark, *marked) or len(known) > room
+        if unknown:
+            room -= 1
+        kept = ([_UNKNOWN_TURN] if unknown else []) + known[max(0, len(known) - room) :]
+        if mark != _UNKNOWN_TURN:
+            kept.append(mark)
+        if conversation_store.replace_label_if(
+            session_id, _UNTRUSTED_TURN_LABEL, expected=current, value=" ".join(kept)
+        ):
+            return
+    raise RuntimeError("Untrusted-turn mark kept losing a concurrent update")
+
 
 # Sessions whose in-flight turn's assistant output a PHASE_LLM_RESPONSE
 # policy denied, mapped to the deny reason. Set by the policy-evaluate
@@ -1312,6 +1369,7 @@ __all__ = [
     "_TURN_ACTOR_LABEL",
     "_TURN_LEVEL_CAP_LABEL",
     "_UI_ADDED_AGENT_TITLE_PREFIX",
+    "_UNTRUSTED_TURN_LABEL",
     "_UPLOAD_READ_CHUNK_BYTES",
     "_WATCHER_TASKS",
     "_MirroredToolCall",
@@ -1363,9 +1421,11 @@ __all__ = [
     "get_server_host_registry",
     "get_server_runner_router",
     "host_interactive_shells_for_request",
+    "mark_untrusted_turn",
     "running_session_ids",
     "set_server_host_registry",
     "set_server_runner_router",
+    "untrusted_in_turn",
 ]
 
 

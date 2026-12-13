@@ -1785,3 +1785,16 @@ async def test_policy_hook_absolute_deadline(
             lock_thread.join(timeout=2.0)
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize(
+    "eval_response", [{}, {"result": None}, {"result": "POLICY_ACTION_NEW"}, ["not", "a", "dict"]]
+)
+@pytest.mark.parametrize("hook_event", ["PreToolUse", "UserPromptSubmit"])
+def test_unreadable_verdict_fails_closed(hook_event: str, eval_response: object) -> None:
+    output = evaluation_response_to_hook_output(hook_event, eval_response)  # type: ignore[arg-type]
+    assert output == fail_closed_hook_output(hook_event, "unreadable policy verdict")
+
+
+def test_unreadable_verdict_on_tool_result_has_no_opinion() -> None:
+    assert evaluation_response_to_hook_output("PostToolUse", {}) is None

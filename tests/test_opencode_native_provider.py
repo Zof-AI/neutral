@@ -10,10 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.harnesses.opencode_native.bridge import write_opencode_policy_plugin
+from zof_neutral.harnesses.opencode_native.bridge import (
+    OPENCODE_PROVIDER_KEY_ENV_VAR,
+    write_opencode_policy_plugin,
+)
 from zof_neutral.harnesses.opencode_native.provider import (
     ASK_ALL_PERMISSIONS,
     OPENAI_COMPATIBLE_PACKAGE,
+    OPENAI_COMPATIBLE_RESPONSES_PACKAGE,
     OpenCodeGatewayResolution,
     _gateway_endpoint_for_model,
     _strip_jsonc_comments,
@@ -24,6 +28,8 @@ from zof_neutral.harnesses.opencode_native.provider import (
     build_opencode_zof_neutral_mcp_server,
     managed_connect_opencode_config,
     maybe_merge_user_provider_config,
+    opencode_config_env_references,
+    opencode_provider_key_env,
     resolve_databricks_gateway,
     write_opencode_instructions,
     write_opencode_provider_config,
@@ -101,6 +107,21 @@ def test_ask_all_permissions_is_single_wildcard_ask_rule() -> None:
     assert ASK_ALL_PERMISSIONS == [{"action": "*", "resource": "*", "effect": "ask"}]
 
 
+@pytest.mark.parametrize(
+    ("wire_api", "package"),
+    [
+        (None, OPENAI_COMPATIBLE_PACKAGE),
+        ("chat", OPENAI_COMPATIBLE_PACKAGE),
+        ("responses", OPENAI_COMPATIBLE_RESPONSES_PACKAGE),
+    ],
+)
+def test_build_provider_block_package_follows_wire_api(wire_api: str | None, package: str) -> None:
+    res = OpenCodeGatewayResolution(
+        base_url="https://gw/v1", api_key="sekret", model_id="m", wire_api=wire_api
+    )
+    assert build_opencode_provider_block(res)["databricks-gateway"]["package"] == package
+
+
 def test_build_provider_block_is_v2_shape() -> None:
     res = OpenCodeGatewayResolution(
         base_url="https://ws/serving-endpoints",
@@ -115,7 +136,7 @@ def test_build_provider_block_is_v2_shape() -> None:
             "package": OPENAI_COMPATIBLE_PACKAGE,
             "settings": {
                 "baseURL": "https://ws/serving-endpoints",
-                "apiKey": "sekret",
+                "apiKey": "{env:ZOF_NEUTRAL_OC_PROVIDER_KEY}",
                 "provider": "databricks-gateway",
             },
             "models": {
@@ -127,11 +148,32 @@ def test_build_provider_block_is_v2_shape() -> None:
     # No v1 keys.
     entry = block["databricks-gateway"]
     assert "npm" not in entry and "options" not in entry
+    # The key itself only travels in the serve process env.
+    assert "sekret" not in json.dumps(block)
+    assert opencode_provider_key_env(res) == {OPENCODE_PROVIDER_KEY_ENV_VAR: "sekret"}
+
+
+def test_provider_key_env_is_empty_without_a_key() -> None:
+    res = OpenCodeGatewayResolution(base_url="https://gw/v1", api_key="", model_id="m")
+    assert opencode_provider_key_env(res) == {}
+
+
+def test_config_env_references_lists_every_env_placeholder() -> None:
+    config = {
+        "providers": {
+            "zof-neutral": {"settings": {"apiKey": "{env:ZOF_NEUTRAL_OC_PROVIDER_KEY}"}},
+            "user-gw": {"settings": {"apiKey": "{env:HOST_MODEL_TOKEN}", "baseURL": "https://x"}},
+        },
+        "mcp": {"servers": {"s": {"headers": {"Authorization": "Bearer {env:MCP_TOKEN}"}}}},
+    }
+    assert opencode_config_env_references(config) == frozenset(
+        {"ZOF_NEUTRAL_OC_PROVIDER_KEY", "HOST_MODEL_TOKEN", "MCP_TOKEN"}
+    )
 
 
 def test_write_provider_config_is_0600_and_valid_json(tmp_path: Path) -> None:
     res = OpenCodeGatewayResolution(
-        base_url="https://ws/serving-endpoints", api_key="tok", model_id="databricks-x"
+        base_url="https://ws/serving-endpoints", api_key="tok-value-123", model_id="databricks-x"
     )
     path = write_opencode_provider_config(
         tmp_path, {"providers": build_opencode_provider_block(res)}
@@ -139,8 +181,12 @@ def test_write_provider_config_is_0600_and_valid_json(tmp_path: Path) -> None:
     assert path == tmp_path / "opencode" / "opencode.json"
     # Token-bearing config must not be world/group readable.
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    parsed = json.loads(path.read_text())
-    assert parsed["providers"]["databricks-gateway"]["settings"]["apiKey"] == "tok"
+    text = path.read_text()
+    assert "tok-value-123" not in text
+    parsed = json.loads(text)
+    assert parsed["providers"]["databricks-gateway"]["settings"]["apiKey"] == (
+        "{env:" + OPENCODE_PROVIDER_KEY_ENV_VAR + "}"
+    )
 
 
 @pytest.mark.parametrize("client_surface", [None, "desktop"])

@@ -1,6 +1,7 @@
 import { authenticatedFetch } from "./identity";
 import { withBasePath } from "./basePath";
 import { databricksConnectUrl } from "./databricksIntegration";
+import { isWorkspaceOAuthConnector, startConnectorSignIn } from "./connectorsApi";
 
 export interface RegistryService {
   id: string;
@@ -30,19 +31,27 @@ export function authorizeRegistryService(
     return Promise.reject(new Error("Enter your Databricks workspace URL."));
   }
   const returnTo = withBasePath("/settings/mcp");
-  const url =
-    service.auth === "databricks"
+  const workspaceConnector = isWorkspaceOAuthConnector(service);
+  const url = workspaceConnector
+    ? null
+    : service.auth === "databricks"
       ? databricksConnectUrl(workspace!.trim(), returnTo)
       : withBasePath(
           `/v1/connections/${encodeURIComponent(service.connect_provider)}/connect?return_to=${encodeURIComponent(returnTo)}`,
         );
+  // Opened before any await, so the browser still counts it as the user's click.
   const popup = window.open("about:blank", "_blank", "popup,width=600,height=720");
   if (!popup) return Promise.reject(new Error("Allow pop-ups to connect this account."));
   // The provider page must not be able to navigate the session window.
   popup.opener = null;
-  popup.location.href = url;
+  if (url) popup.location.href = url;
+  // A workspace connector's callback marks the page with `connector_oauth`, not the provider id.
+  const marker = workspaceConnector ? "connector_oauth" : service.connect_provider;
   return new Promise<void>((resolve, reject) => {
+    let done = false;
     const finish = (error?: string) => {
+      if (done) return;
+      done = true;
       window.clearInterval(interval);
       window.clearTimeout(timeout);
       signal.removeEventListener("abort", cancel);
@@ -59,7 +68,10 @@ export function authorizeRegistryService(
       try {
         const location = new URL(popup.location.href);
         if (location.origin !== window.location.origin || location.pathname !== returnTo) return;
-        const status = location.searchParams.get(service.connect_provider);
+        const status = location.searchParams.get(marker);
+        const otherConnector =
+          workspaceConnector && location.searchParams.get("connector") !== service.id;
+        if (status === "connected" && otherConnector) return;
         if (status === "connected") finish();
         else if (status === "error") finish("Sign-in failed. Please try again.");
       } catch {
@@ -72,5 +84,13 @@ export function authorizeRegistryService(
     );
     signal.addEventListener("abort", cancel, { once: true });
     if (signal.aborted) cancel();
+    if (workspaceConnector) {
+      startConnectorSignIn(service.id, returnTo).then(
+        (authorizeUrl) => {
+          if (!popup.closed) popup.location.href = authorizeUrl;
+        },
+        (e: unknown) => finish(e instanceof Error ? e.message : "Sign-in could not start."),
+      );
+    }
   });
 }

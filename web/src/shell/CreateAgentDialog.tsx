@@ -25,6 +25,7 @@ import {
   settingsRuntimeChoiceProps,
 } from "@/pages/settings/search/settingsOwnership";
 import type { AgentBundleInput, MCPServerInput } from "@/lib/agentBundle";
+import { useHostModelOptions } from "@/hooks/useHosts";
 
 /**
  * Harness options for the picker. "default" uses the server's default
@@ -123,14 +124,17 @@ export function CreateAgentDialog({
   onOpenChange,
   onCreate,
   onImport,
+  hostId = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (input: AgentBundleInput) => void;
   /** Install a picked bundle; rejects with a user-facing message on failure. */
   onImport?: (bundle: File) => Promise<void>;
+  /** Host whose model catalog supplies the Model field's default. */
+  hostId?: string | null;
 }) {
-  const fields = useAgentFormFields();
+  const fields = useAgentFormFields(hostId, open);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -301,7 +305,7 @@ export function CreateAgentForm({
   );
 }
 
-function useAgentFormFields() {
+function useAgentFormFields(hostId: string | null = null, enabled = true) {
   const brainHarnessLabels = useBrainHarnessLabels();
   const harnessOptions = Object.entries(brainHarnessLabels).map(([value, label]) => ({
     value,
@@ -311,7 +315,15 @@ function useAgentFormFields() {
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
   const [harness, setHarness] = useState(DEFAULT_HARNESS);
-  const [model, setModel] = useState("");
+  const [typedModel, setTypedModel] = useState<string | null>(null);
+  // Until the person types a model, the field follows the host's default for the harness.
+  const { data: hostModels } = useHostModelOptions(hostId, harness, enabled && hostId !== null, {
+    poll: false,
+  });
+  const hostDefault = hostModels?.find((option) => option.isDefault);
+  const defaultModel = hostDefault ? (hostDefault.model ?? hostDefault.id) : "";
+  const model = typedModel ?? defaultModel;
+  const setModel = (value: string) => setTypedModel(value);
   const [mcpEntries, setMcpEntries] = useState<MCPFormEntry[]>([]);
   const [nextKey, setNextKey] = useState(0);
 
@@ -320,7 +332,7 @@ function useAgentFormFields() {
     setDescription("");
     setInstructions("");
     setHarness(DEFAULT_HARNESS);
-    setModel("");
+    setTypedModel(null);
     setMcpEntries([]);
     setNextKey(0);
   }
@@ -364,6 +376,7 @@ function useAgentFormFields() {
     harnessOptions,
     model,
     setModel,
+    defaultModel,
     mcpEntries,
     addMCPServer,
     removeMCPServer,
@@ -387,6 +400,7 @@ function AgentFormFields({
   harnessOptions,
   model,
   setModel,
+  defaultModel,
   mcpEntries,
   addMCPServer,
   removeMCPServer,
@@ -486,8 +500,17 @@ function AgentFormFields({
           aria-required
           value={model}
           onChange={(e) => setModel(e.target.value)}
-          placeholder="claude-sonnet-4-20250514"
+          aria-describedby={defaultModel ? undefined : "create-agent-model-hint"}
         />
+        {!defaultModel && (
+          <p
+            id="create-agent-model-hint"
+            data-testid="create-agent-model-hint"
+            className="text-xs text-muted-foreground"
+          >
+            Enter a model id this harness supports.
+          </p>
+        )}
       </div>
 
       {/* Instructions / System Prompt */}

@@ -893,7 +893,7 @@ def test_provision_secrets_forwarded_to_create(
     )
     assert "UNRELATED_VALUE" not in runner_env
     monkeypatch.setattr(os, "environ", runner_env)
-    opencode_env = filtered_server_env(bridge_dir=tmp_path, auth_secret="test")
+    opencode_env = filtered_server_env(bridge_dir=tmp_path, auth_secret="test", env_guard=True)
     assert {name: opencode_env.get(name) for name in secret_env} == secret_env
 
 

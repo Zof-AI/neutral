@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from bisect import bisect_right
 from typing import Any
 
@@ -11,8 +12,10 @@ from pydantic import BaseModel, Field
 
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.mcp_registry import McpOAuthHooks, McpRegistry, McpUpstreamError
+from zof_neutral.server.registry_gateway import connector_tool_policy
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes.connections_base import ConnectionError, create_connection_router
+from zof_neutral.stores.connector_store import MEMBER_CONNECTED, ConnectorNotFoundError
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
 
 
@@ -28,9 +31,9 @@ def create_mcp_registry_router(
     def user(request: Request) -> str:
         return require_user(request, auth_provider) or RESERVED_USER_LOCAL
 
-    def service(request: Request, service_id: str):
+    async def service(request: Request, service_id: str):
         try:
-            return registry.service(service_id, user(request))
+            return await registry.aservice(service_id, user(request))
         except ConnectionError as exc:
             raise HTTPException(404, str(exc)) from exc
 
@@ -44,14 +47,24 @@ def create_mcp_registry_router(
         response.headers["Cache-Control"] = "no-store"
         user_id = user(request)
         data = []
-        ids = sorted(entry.id for entry in registry.services.values() if entry.permits(user_id))
+        services = await asyncio.to_thread(lambda: registry.services)
+        ids = sorted(entry.id for entry in services.values() if entry.permits(user_id))
         start = bisect_right(ids, after)
         page = ids[start : start + limit]
         for service_id in page:
-            entry = registry.services[service_id]
+            entry = services[service_id]
             connected = await asyncio.to_thread(
                 registry.connected, entry, user_id, request.app.state
             )
+            policy = await connector_tool_policy(
+                registry,
+                entry,
+                user_id,
+                now=int(time.time()),
+                untrusted_in_turn=False,
+                for_outside_agent=False,
+            )
+            decisions = {tool: policy(tool) for tool in entry.tools}
             data.append(
                 {
                     "id": entry.id,
@@ -61,6 +74,10 @@ def create_mcp_registry_router(
                     "connected": connected,
                     "tools": entry.tools,
                     "connect_provider": f"mcp-{entry.id}" if entry.oauth else entry.auth,
+                    "tool_rules": {
+                        tool: {"rule": d.rule.value, "reason": d.reason}
+                        for tool, d in sorted(decisions.items())
+                    },
                 }
             )
         return {
@@ -72,27 +89,38 @@ def create_mcp_registry_router(
     async def connect_token(
         request: Request, service_id: str, body: ConnectMcpToken
     ) -> dict[str, bool]:
-        entry = service(request, service_id)
-        if entry.auth != "bearer" or registry.store is None:
-            raise HTTPException(400, "This service does not accept a personal bearer token")
+        entry = await service(request, service_id)
+        if entry.auth not in {"bearer", "api_key"} or registry.store is None:
+            raise HTTPException(400, "This service does not accept a personal token or key")
         if any(c.isspace() for c in body.token):
-            raise HTTPException(400, "Bearer tokens must not contain whitespace")
+            raise HTTPException(400, "Tokens and keys must not contain whitespace")
+        user_id = user(request)
+        connectors = registry.catalog.store
+        # A workspace connector remembers who connected, so its scheduled refresh has an account.
+        also = (
+            None
+            if connectors is None or registry.catalog.is_operator(entry.id)
+            else connectors.event_writer(entry.id, MEMBER_CONNECTED, actor=user_id, detail={})
+        )
         try:
             await asyncio.to_thread(
                 registry.store.upsert,
-                user(request),
+                user_id,
                 f"mcp:{entry.id}",
                 secret={"access_token": body.token},
                 metadata={},
+                also=also,
             )
         except SecretTooLargeError as exc:
             raise HTTPException(400, str(exc)) from None
+        except ConnectorNotFoundError:
+            raise HTTPException(404, "MCP service is unavailable for this user") from None
         return {"connected": True}
 
     @router.delete("/mcp-registry/services/{service_id}/connection")
     async def disconnect(request: Request, service_id: str) -> dict[str, bool]:
-        entry = service(request, service_id)
-        if entry.auth not in {"oauth", "bearer"} or registry.store is None:
+        entry = await service(request, service_id)
+        if entry.auth not in {"oauth", "bearer", "api_key"} or registry.store is None:
             raise HTTPException(
                 400, "Manage the shared provider connection in Sandbox Integrations"
             )
@@ -103,7 +131,7 @@ def create_mcp_registry_router(
 
     @router.post("/mcp-registry/services/{service_id}/test")
     async def test_connection(request: Request, service_id: str) -> dict[str, Any]:
-        entry = service(request, service_id)
+        entry = await service(request, service_id)
         try:
             tools = await registry.execute(entry.id, user(request), request.app.state)
         except McpUpstreamError as exc:
@@ -116,7 +144,7 @@ def create_mcp_registry_router(
             ) from exc
         return {"tools": [t.name for t in tools]}
 
-    for entry in registry.services.values():
+    for entry in registry.operator_services.values():
         if entry.oauth:
             router.include_router(
                 create_connection_router(

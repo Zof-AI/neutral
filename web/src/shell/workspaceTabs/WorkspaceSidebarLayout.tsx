@@ -3,7 +3,7 @@
 // toolbar nor the content's left edge. A narrow page opens the sidebar as a popover under
 // its toggle instead, as the Changes review does.
 
-import { ListTreeIcon } from "lucide-react";
+import { ListTreeIcon, PinIcon, PinOffIcon } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { WIDE_REVIEW_MIN_WIDTH, useElementWidth } from "@/components/diff-review/reviewLayout";
@@ -16,7 +16,11 @@ import {
   type PaneWidthSpec,
   type RememberedPaneWidth,
 } from "@/hooks/useRememberedPaneWidth";
-import { readSidebarVisible, writeSidebarVisible } from "@/lib/sidebarVisibility";
+import {
+  readSidebarVisible,
+  readStoredSidebarVisible,
+  writeSidebarVisible,
+} from "@/lib/sidebarVisibility";
 import { cn } from "@/lib/utils";
 
 /**
@@ -57,6 +61,18 @@ export interface WorkspaceSidebarState {
   /** The page, once mounted, and its measured width (null before it's measured). */
   element: HTMLElement | null;
   pageWidth: number | null;
+  /** The pin choice the sidebar offers here: pin its popover, unpin a sidebar docked by a pin. */
+  pinControl: "pin" | "unpin" | null;
+  /** Docks the sidebar on pages down to the pin's minimum width, and remembers that. */
+  pin: () => void;
+  /** Back to the popover on pages too narrow to dock unpinned. */
+  unpin: () => void;
+}
+
+/** Lets a sidebar be pinned, docked on pages narrower than it would dock unpinned. */
+export interface WorkspaceSidebarPin {
+  /** The narrowest page a pinned sidebar docks on; narrower ones open it as a popover. */
+  minWidth: number;
 }
 
 /** A docked sidebar's chosen width and its resize handle, from ``useWorkspaceSidebarWidth``. */
@@ -72,28 +88,48 @@ export function useWorkspaceSidebar(
   {
     alwaysShown = false,
     hiddenByDefault = false,
-  }: { alwaysShown?: boolean; hiddenByDefault?: boolean } = {},
+    pin: pinOption,
+  }: { alwaysShown?: boolean; hiddenByDefault?: boolean; pin?: WorkspaceSidebarPin } = {},
 ): WorkspaceSidebarState {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const width = useElementWidth(element);
   // An unmeasured page (first paint, tests) counts as wide.
   const measuredWide = width === null || width === 0 || width >= WIDE_REVIEW_MIN_WIDTH;
   const fills = !measuredWide && alwaysShown;
+  const pinStorageKey = `${storageKey}:pinned`;
+  const [pinned, setPinned] = useState(() => readSidebarVisible(pinStorageKey, false));
+  // Narrower than the pin's minimum, a pinned sidebar opens as a popover but stays pinned.
+  const pinFits =
+    pinOption !== undefined && !alwaysShown && !measuredWide && (width ?? 0) >= pinOption.minWidth;
+  const pinDocks = pinFits && pinned;
   // A filled page docks its sidebar, so it shows and toggles as a wide one does.
-  const wide = measuredWide || fills;
-  const [docked, setDocked] = useState(() => readSidebarVisible(storageKey, !hiddenByDefault));
+  const wide = measuredWide || fills || pinDocks;
+  // Until the person chooses, the default can still change (feature flags load after the first paint).
+  const [stored, setStored] = useState(() => readStoredSidebarVisible(storageKey));
+  const docked = stored ?? !hiddenByDefault;
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const pin = useCallback(() => {
+    writeSidebarVisible(pinStorageKey, true);
+    setPinned(true);
+    writeSidebarVisible(storageKey, true);
+    setStored(true);
+    setPopoverOpen(false);
+  }, [pinStorageKey, storageKey]);
+  // The docked sidebar, and the button that unpinned it, leave; the popover keeps it in view.
+  const unpin = useCallback(() => {
+    writeSidebarVisible(pinStorageKey, false);
+    setPinned(false);
+    setPopoverOpen(true);
+  }, [pinStorageKey]);
   const toggle = useCallback(() => {
     if (alwaysShown) return;
     if (!wide) {
       setPopoverOpen((open) => !open);
       return;
     }
-    setDocked((open) => {
-      writeSidebarVisible(storageKey, !open);
-      return !open;
-    });
-  }, [alwaysShown, storageKey, wide]);
+    writeSidebarVisible(storageKey, !docked);
+    setStored(!docked);
+  }, [alwaysShown, docked, storageKey, wide]);
   const show = useCallback(() => {
     if (alwaysShown) return;
     if (!wide) {
@@ -101,7 +137,7 @@ export function useWorkspaceSidebar(
       return;
     }
     writeSidebarVisible(storageKey, true);
-    setDocked(true);
+    setStored(true);
   }, [alwaysShown, storageKey, wide]);
   const dismissPopover = useCallback(() => setPopoverOpen(false), []);
   return {
@@ -117,6 +153,9 @@ export function useWorkspaceSidebar(
     setElement,
     element,
     pageWidth: width,
+    pinControl: pinFits ? (pinned ? "unpin" : "pin") : null,
+    pin,
+    unpin,
   };
 }
 
@@ -254,5 +293,37 @@ export function WorkspaceSidebarToggle({
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
+  );
+}
+
+/** The sidebar header's Pin or Unpin button, where the sidebar offers either. */
+export function WorkspaceSidebarPinButton({
+  state,
+  pinLabel,
+  unpinLabel,
+}: {
+  state: WorkspaceSidebarState;
+  pinLabel: string;
+  unpinLabel: string;
+}) {
+  if (state.pinControl === null) return null;
+  const pinning = state.pinControl === "pin";
+  const label = pinning ? pinLabel : unpinLabel;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={pinning ? state.pin : state.unpin}
+        >
+          {pinning ? <PinIcon /> : <PinOffIcon />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
   );
 }

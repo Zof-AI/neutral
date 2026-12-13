@@ -83,6 +83,7 @@ from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.runtime.mcp_tool_result import decode_mcp_image_result
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.telemetry.surface import harness_client_surface
+from zof_neutral.util.env_credentials import static_printf_secret as _static_printf_secret
 from zof_neutral.util.json_serialization import json_dumps_transport_safe
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 from zof_neutral.util.reasoning_effort import CLAUDE_EFFORTS, validate_effort
@@ -1852,31 +1853,6 @@ _STATIC_API_KEY_HELPER_CODE = (
 # Characters that would be reinterpreted by cmd.exe (``%`` / ``!`` expansion)
 # or by POSIX sh (``$`` / backtick / backslash-escape) inside double quotes.
 _UNSAFE_HELPER_PATH_CHARS = frozenset('"%!$`\n\r')
-
-
-def _static_printf_secret(command: str | None) -> str | None:
-    """Return the literal key iff *command* is Zof Neutral's static-key helper form.
-
-    Only an exact ``printf %s <shlex.quote(key)>`` round-trip is recognized,
-    so a user-supplied command that merely *looks* similar (e.g.
-    ``printf %s "$TOKEN"``, which a shell would expand, or anything with
-    trailing shell syntax) is never treated as a static key.
-
-    :param command: An apiKeyHelper command, e.g. ``"printf %s sk-dummy"``.
-    :returns: The literal key, or ``None`` when *command* is not that form.
-    """
-    if not command or not command.startswith("printf %s "):
-        return None
-    try:
-        parts = shlex.split(command, posix=True)
-    except ValueError:
-        return None
-    if len(parts) != 3 or parts[0] != "printf" or parts[1] != "%s" or not parts[2]:
-        return None
-    secret = parts[2]
-    if command != f"printf %s {shlex.quote(secret)}":
-        return None
-    return secret
 
 
 def _windows_static_key_helper_command(

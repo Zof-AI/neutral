@@ -1450,3 +1450,17 @@ def install_recording_runner(
 
     monkeypatch.setattr("zof_neutral.server.routes.sessions._get_runner_client", get_runner_client)
     return runner
+
+
+TEST_RUNNER_TOKEN = "runner-token-for-tests"
+# Headers of a request from the session's runner, for an app created with TEST_RUNNER_TOKEN.
+TEST_RUNNER_HEADERS = {"X-Zof-Neutral-Runner-Tunnel-Token": TEST_RUNNER_TOKEN}
+
+
+def in_runner_turn(params: dict[str, Any], turn: str | None = None) -> dict[str, Any]:
+    """Name the runner turn on tools/call *params*; a fresh turn unless one is given."""
+    import uuid
+
+    from zof_neutral.native.turn_identity import TURN_ID_PARAM
+
+    return {**params, TURN_ID_PARAM: turn or uuid.uuid4().hex}

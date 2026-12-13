@@ -12,9 +12,10 @@ implements them separately, so a fix for one harness does not reach the others.
 - `launch-web`: pick the harness in the new-session composer and start a session.
 - `picker-curation`: server config `restrict_to_agent_names` limits and orders
   what New Chat offers, and `default_agent_name` pre-selects one for a user
-  with no remembered pick. Curated, the menu is one flat list with no Harnesses
-  heading, no "Other..." submenus, no "Create custom agent" entry and no Smart
-  Routing entry; a name matching nothing shows an empty state and logs at
+  with no remembered pick. Curated, the server's agents form one flat list with
+  no Harnesses heading, no "Other..." submenus and no Smart Routing entry; the
+  user's own agents follow under "Your agents", with "Create custom agent" when
+  `agent_install` is on; a name matching nothing shows an empty state and logs at
   startup, while a failed agent fetch says so rather than blaming the
   deployment. A returning user's cached picker stays closed while `/v1/info` is
   pending, including behind the embedded app's offline stand-in, so the full

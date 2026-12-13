@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 from collections.abc import Mapping
 
 ZOF_NEUTRAL_ENV_PREFIX = "ZOF_NEUTRAL_"
@@ -114,3 +115,28 @@ def expand_envvars_with_zof_neutral_prefix(value: str) -> str:
         return resolved[1] if resolved is not None else match.group(0)
 
     return _ENV_REF_RE.sub(_replace, value)
+
+
+def static_printf_secret(command: str | None) -> str | None:
+    """Return the literal key iff *command* is Zof Neutral's static-key helper form.
+
+    Only an exact ``printf %s <shlex.quote(key)>`` round-trip is recognized,
+    so a user-supplied command that merely *looks* similar (e.g.
+    ``printf %s "$TOKEN"``, which a shell would expand, or anything with
+    trailing shell syntax) is never treated as a static key.
+
+    :param command: An auth command, e.g. ``"printf %s sk-dummy"``.
+    :returns: The literal key, or ``None`` when *command* is not that form.
+    """
+    if not command or not command.startswith("printf %s "):
+        return None
+    try:
+        parts = shlex.split(command, posix=True)
+    except ValueError:
+        return None
+    if len(parts) != 3 or parts[0] != "printf" or parts[1] != "%s" or not parts[2]:
+        return None
+    secret = parts[2]
+    if command != f"printf %s {shlex.quote(secret)}":
+        return None
+    return secret

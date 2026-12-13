@@ -30,6 +30,7 @@ from zof_neutral.harnesses.codex_native.app_server import prepare_codex_provider
 from zof_neutral.harnesses.opencode_native.provider import (
     OpenCodeGatewayResolution,
     build_opencode_config,
+    opencode_provider_key_env,
     write_opencode_provider_config,
 )
 from zof_neutral.harnesses.pi_native.credentials import PiProviderConfig
@@ -323,6 +324,7 @@ def test_gateway_headers_reach_real_cli_requests(
             ),
             client_surface=client_surface,
         )
+        env.update(opencode_provider_key_env(resolution))
         config = json.loads(path.read_text())
         config["providers"][resolution.provider_id]["settings"]["baseURL"] = destination
         path.write_text(json.dumps(config))

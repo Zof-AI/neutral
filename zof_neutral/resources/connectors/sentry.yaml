@@ -1,0 +1,19 @@
+id: sentry
+version: 1.0.0
+title: Sentry
+description: Search errors, issues, traces and logs in Sentry.
+vendor: Sentry
+official_server_docs: https://mcp.sentry.dev/
+url: https://mcp.sentry.dev/mcp
+sign_in: oauth
+# No oauth_scopes: the vendor documents no read-only scope set for this server (its OAuth
+# metadata offers org:read plus write scopes); access is narrowed by its tools instead.
+# https://github.com/getsentry/sentry-mcp
+tools:
+  search_issues: read
+  search_errors: read
+  search_traces: read
+  search_logs: read
+egress_host: mcp.sentry.dev
+# Verified by docs and probe; no member sign-in yet.
+verified: probe

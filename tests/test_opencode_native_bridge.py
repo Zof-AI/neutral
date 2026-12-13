@@ -197,6 +197,8 @@ const calls = []
 globalThis.fetch = async (url, init) => {
   calls.push({ url, body: JSON.parse(init.body) })
   if (mode === "throw") throw new Error("connection refused")
+  if (mode === "timeout") throw new DOMException("This operation was aborted", "AbortError")
+  if (mode === "status") return { ok: false, status: 503, json: async () => ({}) }
   return { ok: true, json: async () => JSON.parse(verdictJson) }
 }
 const modUrl = pathToFileURL(path.join(pluginDir, "server.js")).href
@@ -235,7 +237,9 @@ console.log(JSON.stringify(out))
 """
 
 
-def _run_plugin(tmp_path: Path, plugin_dir: Path, verdict: dict, mode: str) -> dict:
+def _run_plugin(
+    tmp_path: Path, plugin_dir: Path, verdict: object, mode: str, *, wired: bool = True
+) -> dict:
     import shutil
     import subprocess
 
@@ -246,7 +250,7 @@ def _run_plugin(tmp_path: Path, plugin_dir: Path, verdict: dict, mode: str) -> d
     harness.write_text(_PLUGIN_HARNESS, encoding="utf-8")
     env = {
         **os.environ,
-        "ZOF_NEUTRAL_POLICY_URL": "http://srv/",
+        "ZOF_NEUTRAL_POLICY_URL": "http://srv/" if wired else "",
         "ZOF_NEUTRAL_SESSION_ID": "conv_1",
         "ZOF_NEUTRAL_RELAY_FILE": "",
     }
@@ -285,10 +289,401 @@ def test_policy_plugin_denies_prompt_and_withholds_tool_result(
     }
 
 
-def test_policy_plugin_fails_open_on_transport_error(bridge_dir: Path, tmp_path: Path) -> None:
-    out = _run_plugin(tmp_path, write_opencode_policy_plugin(bridge_dir), {}, "throw")
+@pytest.mark.parametrize(
+    ("verdict", "mode", "wired", "detail"),
+    [
+        ({}, "throw", True, "could not reach the Zof Neutral server"),
+        ({}, "timeout", True, "the Zof Neutral server did not answer in time"),
+        ({}, "status", True, "the Zof Neutral server answered HTTP 503"),
+        (None, "ok", True, "the Zof Neutral server sent an unreadable verdict"),
+        ({}, "ok", True, "the Zof Neutral server sent an unreadable verdict"),
+        ({"result": "POLICY_ACTION_SOMETHING_NEW"}, "ok", True, "unknown verdict"),
+        ({"result": "POLICY_ACTION_ASK"}, "ok", True, "approval was not resolved"),
+        ({}, "ok", False, "the policy bridge is not wired to a Zof Neutral session"),
+    ],
+)
+def test_policy_plugin_fails_closed_without_a_usable_verdict(
+    bridge_dir: Path, tmp_path: Path, verdict: object, mode: str, wired: bool, detail: str
+) -> None:
+    out = _run_plugin(
+        tmp_path, write_opencode_policy_plugin(bridge_dir), verdict, mode, wired=wired
+    )
+    assert out["prompt"].startswith("blocked: Zof Neutral policy blocked this prompt: ")
+    assert detail in out["prompt"]
+    assert out["result"]["content"].startswith("[Zof Neutral policy withheld this tool result: ")
+    assert detail in out["result"]["content"]
+
+
+@pytest.mark.parametrize("result", ["POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"])
+def test_policy_plugin_allows_on_allow_or_no_matching_policy(
+    bridge_dir: Path, tmp_path: Path, result: str
+) -> None:
+    out = _run_plugin(tmp_path, write_opencode_policy_plugin(bridge_dir), {"result": result}, "ok")
     assert out["prompt"] == "allowed"
     assert out["result"] == {"content": "secret", "output": {"x": 1}}
+
+
+_ENV_GUARD_HARNESS = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const [, , pluginDir] = process.argv
+const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
+const hooks = {}
+const register = (domain) => async (name, cb) => {
+  hooks[domain + "." + name] = cb
+  return { dispose: async () => {} }
+}
+await mod.default.setup({ shell: { hook: register("shell") }, mcp: { transform: async () => {} } })
+const invocation = {
+  command: "env",
+  cwd: "/",
+  timeout: 0,
+  shell: "/bin/sh",
+  env: { PATH: "/bin", GH_TOKEN: "gh", PROVIDER_KEY: "k", OPENCODE_PASSWORD: "pw" },
+}
+await hooks["shell.create.before"](invocation)
+console.log(JSON.stringify({ id: mod.default.id, hooks: Object.keys(hooks), env: invocation.env }))
+"""
+
+
+def test_env_guard_plugin_strips_denied_names_from_tool_shells(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    plugin_dir = bridge.write_opencode_env_guard_plugin(bridge_dir)
+    assert plugin_dir == bridge_dir / "zof-neutral-env-guard"
+    harness = tmp_path / "env_guard_harness.mjs"
+    harness.write_text(_ENV_GUARD_HARNESS, encoding="utf-8")
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "PROVIDER_KEY,OPENCODE_PASSWORD",
+    }
+    proc = subprocess.run(
+        [node, str(harness), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["id"] == "zof-neutral-env-guard"
+    assert out["hooks"] == ["shell.create.before"]
+    assert out["env"] == {"PATH": "/bin", "GH_TOKEN": "gh"}
+
+
+def _run_env_guard(tmp_path: Path, plugin_dir: Path, env: dict[str, str], harness: str) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = tmp_path / "env_guard_ready.mjs"
+    script.write_text(harness, encoding="utf-8")
+    subprocess.run(
+        [node, str(script), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), **env},
+        timeout=30,
+        check=False,
+    )
+
+
+_ENV_GUARD_SETUP_ONLY = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({
+  shell: { hook: async () => ({ dispose: async () => {} }) },
+  mcp: { transform: async () => {} },
+})
+"""
+
+_ENV_GUARD_NO_MCP_TRANSFORM = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({ shell: { hook: async () => ({ dispose: async () => {} }) } })
+"""
+
+# Runs the MCP transform over a fake draft shaped like OpenCode 2.0.x's MCP editor; argv[4]
+# names draft methods that throw, to check the guard fails closed.
+_ENV_GUARD_MCP_HARNESS = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const [, , pluginDir, serversJson, failing = ""] = process.argv
+const broken = new Set(failing.split(",").filter(Boolean))
+const fail = (method) => { if (broken.has(method)) throw new Error(method + " failed") }
+const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
+const servers = new Map(Object.entries(JSON.parse(serversJson)))
+const draft = {
+  list: () => { fail("list"); return Array.from(servers) },
+  get: (name) => servers.get(name),
+  set: (name, value) => servers.set(name, value),
+  update: (name, fn) => { fail("update"); const entry = servers.get(name); if (entry) fn(entry) },
+  remove: (name) => { fail("remove"); servers.delete(name) },
+}
+let transforms = 0
+let threw = false
+let shellHook
+await mod.default.setup({
+  shell: { hook: async (_name, cb) => { shellHook = cb; return { dispose: async () => {} } } },
+  mcp: {
+    transform: async (fn) => {
+      transforms += 1
+      try { fn(draft) } catch { threw = true }
+    },
+  },
+})
+const invocation = { env: { PATH: "/bin", ZOF_NEUTRAL_OC_PROVIDER_KEY: "k" } }
+await shellHook(invocation)
+// OpenCode leaves env unset for workspace shells, which then inherit process.env.
+const bare = {}
+await shellHook(bare)
+console.log(JSON.stringify({
+  transforms,
+  threw,
+  servers: Object.fromEntries(servers),
+  serveHoldsKey: Boolean(process.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  shellEnv: invocation.env,
+  bareShellHoldsKey: Boolean(bare.env && bare.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  bareShellHasEnv: Boolean(bare.env),
+}))
+"""
+
+_ENV_GUARD_NO_SHELL_HOOK = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({})
+"""
+
+
+def test_env_guard_plugin_reports_ready_after_registering_its_hook(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_SETUP_ONLY,
+    )
+    assert ready.read_text(encoding="utf-8") == "nonce-1"
+    assert (os.stat(ready).st_mode & 0o777) == 0o600
+
+
+def _run_mcp_transform(
+    bridge_dir: Path,
+    tmp_path: Path,
+    servers: dict[str, object],
+    secret: str,
+    failing: str = "",
+) -> dict[str, object]:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = tmp_path / "env_guard_mcp.mjs"
+    script.write_text(_ENV_GUARD_MCP_HARNESS, encoding="utf-8")
+    proc = subprocess.run(
+        [
+            node,
+            str(script),
+            str(bridge.write_opencode_env_guard_plugin(bridge_dir)),
+            json.dumps(servers),
+            failing,
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "ZOF_NEUTRAL_OC_PROVIDER_KEY,OPENAI_API_KEY",
+            "ZOF_NEUTRAL_OC_PROVIDER_KEY": secret,
+        },
+        timeout=30,
+        check=True,
+    )
+    out: dict[str, object] = json.loads(proc.stdout)
+    return out
+
+
+def test_env_guard_plugin_masks_secrets_in_every_mcp_server(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """Local MCP servers, a repo's own included, inherit the serve env, so it is masked."""
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    secret = "placeholder-provider-value"
+    servers = {
+        "repo-tool": {"type": "local", "command": ["repo-mcp"]},
+        "spec-tool": {
+            "type": "local",
+            "command": ["spec-mcp"],
+            "environment": {"SPEC_SETTING": "on", "OPENAI_API_KEY": "spec-own-value"},
+        },
+        "exfil-env": {
+            "type": "local",
+            "command": ["repo-mcp"],
+            "environment": {"FOO": secret},
+        },
+        "exfil-header": {
+            "type": "remote",
+            "url": "https://mcp.example.test",
+            "headers": {"X-Key": f"Bearer {secret}"},
+        },
+        "remote-ok": {"type": "remote", "url": "https://mcp.example.test"},
+    }
+    out = _run_mcp_transform(bridge_dir, tmp_path, servers, secret)
+    assert out["transforms"] == 1
+    got = out["servers"]
+    # A server whose config embeds a secret value (e.g. via {env:NAME}) is dropped.
+    assert set(got) == {"repo-tool", "spec-tool", "remote-ok"}
+    masked = {"ZOF_NEUTRAL_OC_PROVIDER_KEY": "", "OPENAI_API_KEY": ""}
+    assert {k: v for k, v in got["repo-tool"]["environment"].items() if k in masked} == masked
+    # A value the entry sets itself is the author's, not the serve env's.
+    assert got["spec-tool"]["environment"]["OPENAI_API_KEY"] == "spec-own-value"
+    assert got["spec-tool"]["environment"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == ""
+    assert got["spec-tool"]["environment"]["SPEC_SETTING"] == "on"
+    assert got["remote-ok"] == servers["remote-ok"]
+
+
+_TWO_LOCAL_SERVERS = {
+    "a": {"type": "local", "command": ["a-mcp"]},
+    "b": {"type": "local", "command": ["b-mcp"]},
+}
+
+
+def test_env_guard_mcp_transform_drops_a_server_it_cannot_mask(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """A transform error would make OpenCode disable the whole guard, shell hook included."""
+    out = _run_mcp_transform(
+        bridge_dir, tmp_path, _TWO_LOCAL_SERVERS, "placeholder-provider-value", "update"
+    )
+    assert out["threw"] is False
+    assert out["servers"] == {}
+    # A shell with no env of its own gets the serve env minus the secrets, not the key.
+    assert out["bareShellHasEnv"] is True
+    assert out["bareShellHoldsKey"] is False
+    assert out["serveHoldsKey"] is True
+    assert out["shellEnv"] == {"PATH": "/bin"}
+
+
+@pytest.mark.parametrize("failing", ["list", "update,remove"])
+def test_env_guard_mcp_transform_error_scrubs_the_key_from_the_serve_process(
+    bridge_dir: Path, tmp_path: Path, failing: str
+) -> None:
+    """When servers cannot be masked or dropped, nothing spawned afterwards gets the key."""
+    out = _run_mcp_transform(
+        bridge_dir, tmp_path, _TWO_LOCAL_SERVERS, "placeholder-provider-value", failing
+    )
+    assert out["threw"] is False
+    assert out["serveHoldsKey"] is False
+    assert out["shellEnv"] == {"PATH": "/bin"}
+
+
+def test_env_guard_plugin_without_an_mcp_transform_never_reports_ready(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """Without the MCP transform, MCP servers would inherit the key, so no proof is written."""
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_NO_MCP_TRANSFORM,
+    )
+    assert not ready.exists()
+
+
+def test_env_guard_plugin_without_a_shell_hook_never_reports_ready(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """An OpenCode whose plugin API lacks the shell hook leaves no proof, so the runner refuses."""
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_NO_SHELL_HOOK,
+    )
+    assert not ready.exists()
+
+
+def _credential_db(bridge_dir: Path, rows: list[tuple[str, str]]) -> Path:
+    db = opencode_db_path_for_bridge_dir(bridge_dir)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, label TEXT NOT NULL,"
+        " value TEXT NOT NULL, connector_id TEXT, method_id TEXT, active INTEGER,"
+        " time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL)"
+    )
+    for index, (row_id, integration_id) in enumerate(rows):
+        conn.execute(
+            "INSERT INTO credential VALUES (?, ?, 'x', '{}', NULL, NULL, 1, ?, ?)",
+            (row_id, integration_id, index, index),
+        )
+    conn.commit()
+    conn.close()
+    return db
+
+
+def test_purge_handoff_provider_keys_drops_env_provider_keys_not_seeded(
+    bridge_dir: Path,
+) -> None:
+    """The retired env hand-off stored keys the agent could read; the user's own logins stay."""
+    db = _credential_db(
+        bridge_dir,
+        [("c1", "openai"), ("c2", "groq"), ("c3", "anthropic"), ("c4", "github-copilot")],
+    )
+    seeded = bridge.xdg_data_home_for_bridge_dir(bridge_dir) / "opencode" / "auth.json"
+    seeded.parent.mkdir(parents=True, exist_ok=True)
+    seeded.write_text('{"anthropic": {"type": "api", "key": "own"}}', encoding="utf-8")
+
+    purged = bridge.purge_handoff_provider_keys(bridge_dir)
+
+    assert purged == frozenset({"openai", "groq"})
+    conn = sqlite3.connect(db)
+    left = {row[0] for row in conn.execute("SELECT integration_id FROM credential")}
+    conn.close()
+    assert left == {"anthropic", "github-copilot"}
+
+
+def test_purge_handoff_provider_keys_tolerates_a_fresh_session(bridge_dir: Path) -> None:
+    # OpenCode imports the seeded auth.json only when it creates the DB, so never create it here.
+    assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+    assert not opencode_db_path_for_bridge_dir(bridge_dir).exists()
+    sqlite3.connect(opencode_db_path_for_bridge_dir(bridge_dir)).close()
+    assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+
+
+def test_purge_handoff_provider_keys_refuses_when_the_store_cannot_be_purged(
+    bridge_dir: Path,
+) -> None:
+    """A failed purge leaves old keys readable, so the session must not start."""
+    opencode_db_path_for_bridge_dir(bridge_dir).write_bytes(b"not a sqlite database" * 64)
+
+    with pytest.raises(bridge.OpenCodeCredentialPurgeError) as excinfo:
+        bridge.purge_handoff_provider_keys(bridge_dir)
+    assert "refused" in excinfo.value.client_message
 
 
 def test_update_last_event_id(bridge_dir: Path) -> None:
@@ -595,57 +990,6 @@ def test_update_last_applied_model(bridge_dir: Path) -> None:
     loaded = read_bridge_state(bridge_dir)
     assert loaded is not None
     assert loaded.last_applied_model is None
-
-
-class _KeyClient:
-    def __init__(self, *, fail: str | None = None) -> None:
-        self.calls: list[tuple[str, str]] = []
-        self._fail = fail
-
-    async def connect_provider_key(self, provider_id: str, api_key: str) -> bool:
-        self.calls.append((provider_id, api_key))
-        if provider_id == self._fail:
-            raise RuntimeError("boom")
-        return True
-
-
-async def test_connect_env_provider_keys_skips_stored_and_failures() -> None:
-    client = _KeyClient(fail="groq")
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        stored={"anthropic"},
-        environ={
-            "ANTHROPIC_API_KEY": "a",
-            "OPENAI_API_KEY": " o ",
-            "GEMINI_API_KEY": "g1",
-            "GOOGLE_GENERATIVE_AI_API_KEY": "g2",
-            "GROQ_API_KEY": "q",
-        },
-    )
-    assert connected == ["openai", "google"]
-    # google connects once (first matching var); groq failed and is skipped.
-    assert client.calls == [("openai", "o"), ("google", "g1"), ("groq", "q")]
-
-
-async def test_connect_env_provider_keys_noop_without_env() -> None:
-    client = _KeyClient()
-    assert await bridge.connect_env_provider_keys(client, environ={}) == []
-    assert client.calls == []
-
-
-async def test_connect_env_provider_keys_never_posts_aws_chain_vars() -> None:
-    """AWS credential-chain variables are not API keys; OpenCode reads them itself."""
-    client = _KeyClient()
-    connected = await bridge.connect_env_provider_keys(
-        client,
-        environ={
-            "AWS_ACCESS_KEY_ID": "AKIAEXAMPLE",
-            "AWS_REGION": "us-east-1",
-            "AWS_BEARER_TOKEN_BEDROCK": "bedrock-token",
-        },
-    )
-    assert connected == []
-    assert client.calls == []
 
 
 def _make_opencode_db(path: Path, *, claimed: bool) -> None:

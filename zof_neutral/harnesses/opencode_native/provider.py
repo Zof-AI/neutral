@@ -7,11 +7,12 @@ OpenAI-compatible gateway declared with the native
 (``provider/model``), an ask-all ``permissions`` ruleset, ``mcp.servers``,
 ``plugins`` and ``instructions``.
 
-Security: the file carries a bearer token, so it is written ``0600`` into the
-per-session XDG dir (never the user's global ``~/.config/opencode``). The token
-is resolved at spawn; a resumed session re-spawns the server and re-resolves, so
-short-lived gateway tokens refresh on resume (a token that expires mid-session
-is not refreshed in place).
+Security: the agent's shell can read this file, so the gateway key is written as
+``{env:ZOF_NEUTRAL_OC_PROVIDER_KEY}`` and its value is passed only in the
+``opencode serve`` env. The file is still ``0600`` in the per-session XDG dir
+(never the user's global ``~/.config/opencode``). The token is resolved at spawn;
+a resumed session re-spawns the server and re-resolves, so short-lived gateway
+tokens refresh on resume (a token that expires mid-session is not refreshed in place).
 """
 
 from __future__ import annotations
@@ -32,7 +33,9 @@ from zof_neutral.databricks_ai_gateway import (
     is_databricks_ai_gateway_url,
     with_gateway_attribution,
 )
+from zof_neutral.harnesses.opencode_native.bridge import OPENCODE_PROVIDER_KEY_ENV_VAR
 from zof_neutral.models import model_catalog
+from zof_neutral.onboarding.provider_config import RESPONSES_WIRE_API
 
 if TYPE_CHECKING:
     from databricks.sdk.core import Config
@@ -56,6 +59,8 @@ DATABRICKS_GATEWAY_DEFAULT_MODEL_ENV_VAR = "ZOF_NEUTRAL_DATABRICKS_GATEWAY_MODEL
 OPENCODE_CONFIG_SCHEMA = "https://opencode.ai/config.json"
 # Native provider package bundled with opencode 2.x (no npm install at runtime).
 OPENAI_COMPATIBLE_PACKAGE = "@opencode/ai/providers/openai-compatible"
+# The Responses API variant: some models (e.g. Azure gpt-5.x) refuse tools with reasoning on Chat.
+OPENAI_COMPATIBLE_RESPONSES_PACKAGE = "@opencode/ai/providers/openai-compatible-responses"
 # Every tool call raises ``permission.asked`` so the forwarder can apply Zof Neutral policy.
 ASK_ALL_PERMISSIONS: list[dict[str, str]] = [{"action": "*", "resource": "*", "effect": "ask"}]
 
@@ -73,6 +78,7 @@ class OpenCodeGatewayResolution:
         default. Empty falls back to just ``model_id``.
     :param provider_id: opencode provider id, e.g. ``"databricks-gateway"``.
     :param provider_name: Human label for the opencode provider block.
+    :param wire_api: ``"responses"`` selects the Responses API package; anything else is Chat.
     """
 
     base_url: str
@@ -81,6 +87,7 @@ class OpenCodeGatewayResolution:
     model_ids: tuple[str, ...] = ()
     provider_id: str = DATABRICKS_GATEWAY_PROVIDER_ID
     provider_name: str = DATABRICKS_GATEWAY_PROVIDER_NAME
+    wire_api: str | None = None
 
     @property
     def qualified_model(self) -> str:
@@ -108,8 +115,6 @@ def resolve_bound_opencode_gateway(
     selected = resolve_bound_model(config, "opencode-native", model)
     if family is None or not selected:
         raise ValueError("OpenCode requires an OpenAI-compatible provider and a default model.")
-    if family.wire_api == "responses":
-        raise ValueError("OpenCode's configured gateway must support the chat wire API.")
     token = model_catalog._resolve_bearer_token(
         model_catalog.ResolvedModelProvider(
             kind=entry.kind, api_key=family.api_key, auth_command=family.auth_command
@@ -123,7 +128,27 @@ def resolve_bound_opencode_gateway(
         model_ids=binding.model_allowlist or () if binding is not None else (),
         provider_id="zof-neutral",
         provider_name=entry.name,
+        wire_api=family.wire_api,
     )
+
+
+def opencode_unbound_fallback_model(fallback: str | None) -> str | None:
+    """
+    The configured OpenCode default, used only when no binding owns the default model.
+
+    A bound Zof Neutral provider resolves its own default; the fallback is an OpenCode
+    catalog id (often an OpenCode-hosted model) that would replace it.
+
+    :param fallback: The CLI's ``opencode_model``/``model`` config value, e.g. ``"opencode/<id>"``.
+    :returns: *fallback*, or ``None`` when this host binds ``opencode-native``.
+    """
+    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+
+    if not fallback:
+        return None
+    if binding_for_harness(load_runtime_inference_config(), "opencode-native") is not None:
+        return None
+    return fallback
 
 
 def build_opencode_provider_block(
@@ -138,10 +163,15 @@ def build_opencode_provider_block(
     return {
         resolution.provider_id: {
             "name": resolution.provider_name,
-            "package": OPENAI_COMPATIBLE_PACKAGE,
+            "package": (
+                OPENAI_COMPATIBLE_RESPONSES_PACKAGE
+                if resolution.wire_api == RESPONSES_WIRE_API
+                else OPENAI_COMPATIBLE_PACKAGE
+            ),
             "settings": {
                 "baseURL": resolution.base_url,
-                "apiKey": resolution.api_key,
+                # OpenCode expands {env:NAME} at config load; the value never touches disk.
+                "apiKey": "{env:" + OPENCODE_PROVIDER_KEY_ENV_VAR + "}",
                 "provider": resolution.provider_id,
             },
             "models": {
@@ -149,6 +179,33 @@ def build_opencode_provider_block(
             },
         }
     }
+
+
+def opencode_provider_key_env(resolution: OpenCodeGatewayResolution) -> dict[str, str]:
+    """
+    Return the ``opencode serve`` env that carries the gateway key.
+
+    :param resolution: The resolved gateway.
+    :returns: ``{OPENCODE_PROVIDER_KEY_ENV_VAR: key}``, or ``{}`` when there is no key.
+    """
+    return {OPENCODE_PROVIDER_KEY_ENV_VAR: resolution.api_key} if resolution.api_key else {}
+
+
+_ENV_REFERENCE_RE = re.compile(r"\{env:([^}]+)\}")
+
+
+def opencode_config_env_references(config: Mapping[str, object]) -> frozenset[str]:
+    """
+    Return every env name a config reads through ``{env:NAME}``.
+
+    Those names hold what the server needs (keys, tokens), so tool shells must not see them.
+
+    :param config: An ``opencode.json`` dict.
+    :returns: The referenced names, e.g. ``{"ZOF_NEUTRAL_OC_PROVIDER_KEY"}``.
+    """
+    return frozenset(
+        name.strip() for name in _ENV_REFERENCE_RE.findall(json.dumps(config)) if name.strip()
+    )
 
 
 def _permission_rules(extra: Sequence[Mapping[str, str]] | None) -> list[dict[str, str]]:
