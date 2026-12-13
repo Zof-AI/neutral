@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type * as ConnectorsApiModule from "./connectorsApi";
 import { authorizeRegistryService, type RegistryService } from "./mcpRegistry";
+import { ConnectorsApiError, startConnectorSignIn } from "./connectorsApi";
+
+vi.mock("./connectorsApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof ConnectorsApiModule>()),
+  startConnectorSignIn: vi.fn(),
+}));
 
 const service: RegistryService = {
   id: "tracker",
@@ -102,5 +109,40 @@ it("requires a Databricks workspace and includes it in the existing provider flo
   expect(url.searchParams.get("workspace")).toBe("https://workspace.example.test");
   const assertion = expect(result).rejects.toThrow("cancelled");
   controller.abort();
+  await assertion;
+});
+
+it("signs in to a workspace connector through its own connect route", async () => {
+  const connector: RegistryService = { ...service, id: "notes", connect_provider: "oauth" };
+  vi.mocked(startConnectorSignIn).mockResolvedValue("https://auth.example.com/authorize?x=1");
+  const result = authorizeRegistryService(connector, new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(startConnectorSignIn).toHaveBeenCalledWith("notes", "/settings/mcp");
+  expect(popup.location.href).toBe("https://auth.example.com/authorize?x=1");
+  expect(popup.location.href).not.toContain("/v1/connections/oauth/connect");
+  popup.location.href = `${window.location.origin}/settings/mcp?connector=notes&connector_oauth=connected`;
+  await vi.advanceTimersByTimeAsync(500);
+  await expect(result).resolves.toBeUndefined();
+});
+
+it("closes the popup and shows the server's reason when a connector sign-in cannot start", async () => {
+  const connector: RegistryService = { ...service, id: "notes", connect_provider: "oauth" };
+  vi.mocked(startConnectorSignIn).mockRejectedValue(
+    new ConnectorsApiError(409, "oauth_client_required", "An admin must set an OAuth app first."),
+  );
+  await expect(authorizeRegistryService(connector, new AbortController().signal)).rejects.toThrow(
+    "An admin must set an OAuth app first.",
+  );
+  expect(popup.close).toHaveBeenCalledOnce();
+});
+
+it("reports a connector callback error", async () => {
+  const connector: RegistryService = { ...service, id: "notes", connect_provider: "oauth" };
+  vi.mocked(startConnectorSignIn).mockResolvedValue("https://auth.example.com/authorize");
+  const result = authorizeRegistryService(connector, new AbortController().signal);
+  const assertion = expect(result).rejects.toThrow("Sign-in failed");
+  await vi.advanceTimersByTimeAsync(0);
+  popup.location.href = `${window.location.origin}/settings/mcp?connector=notes&connector_oauth=error&reason=sign_in_expired`;
+  await vi.advanceTimersByTimeAsync(500);
   await assertion;
 });

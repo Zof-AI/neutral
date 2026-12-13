@@ -1,12 +1,20 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ConnectorsApiModule from "@/lib/connectorsApi";
 import { McpRegistryConnections, McpRegistryPicker } from "./McpRegistry";
 import { authorizeRegistryService, registryRequest } from "@/lib/mcpRegistry";
+import { ConnectorsApiError, startConnectorSignIn } from "@/lib/connectorsApi";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 vi.mock("@/lib/mcpRegistry", () => ({
   registryRequest: vi.fn(),
   authorizeRegistryService: vi.fn(),
 }));
+vi.mock("@/lib/connectorsApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof ConnectorsApiModule>()),
+  startConnectorSignIn: vi.fn(),
+}));
+vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: vi.fn(() => false) }));
 
 const service = {
   id: "tracker",
@@ -81,6 +89,47 @@ describe("MCP account connections", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Disconnect" })).not.toBeDisabled(),
     );
+  });
+});
+
+describe("workspace connectors in MCP accounts", () => {
+  const connector = {
+    ...service,
+    id: "notes",
+    title: "Notes",
+    auth: "oauth",
+    connect_provider: "oauth",
+  };
+
+  it("starts a workspace connector's sign-in at its connect route, not a missing provider", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({ data: [connector] });
+    vi.mocked(startConnectorSignIn).mockRejectedValue(
+      new ConnectorsApiError(409, "oauth_client_required", "An admin must set an OAuth app first."),
+    );
+    render(<McpRegistryConnections />);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "An admin must set an OAuth app first.",
+    );
+    expect(startConnectorSignIn).toHaveBeenCalledWith("notes", window.location.pathname);
+  });
+
+  it("gives admins a link to manage connectors", async () => {
+    vi.mocked(useIsAdmin).mockReturnValue(true);
+    vi.mocked(registryRequest).mockResolvedValue({ data: [] });
+    render(<McpRegistryConnections />);
+    expect(await screen.findByRole("link", { name: "Manage connectors" })).toHaveAttribute(
+      "href",
+      "/settings/mcp#connectors",
+    );
+  });
+
+  it("shows members no connector management link", async () => {
+    vi.mocked(useIsAdmin).mockReturnValue(false);
+    vi.mocked(registryRequest).mockResolvedValue({ data: [] });
+    render(<McpRegistryConnections />);
+    await screen.findByText(/No managed services/);
+    expect(screen.queryByRole("link", { name: "Manage connectors" })).toBeNull();
   });
 });
 
