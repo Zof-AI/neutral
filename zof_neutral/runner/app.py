@@ -6443,7 +6443,9 @@ def create_runner_app(
         ) -> _JsonObject:
             if name == "ask_zof" and (not zof_input_item_id or not zof_delivery_attempt):
                 return {"error": "Zof requires a current authenticated chat message."}
-            from zof_neutral.native.turn_identity import read_native_turn_id
+            from zof_neutral.native.turn_identity import read_native_turn
+
+            relay_turn, relay_carried = await asyncio.to_thread(read_native_turn, bridge_dir)
 
             result_str = await ProxyMcpManager(
                 _captured_session_id,
@@ -6456,7 +6458,8 @@ def create_runner_app(
                 zof_delivery_attempt=zof_delivery_attempt,
                 # The harness's hooks keep its own turn here; the runner's injection
                 # responses are not native turns.
-                turn_id=await asyncio.to_thread(read_native_turn_id, bridge_dir),
+                turn_id=relay_turn,
+                carried_turn_ids=relay_carried,
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))

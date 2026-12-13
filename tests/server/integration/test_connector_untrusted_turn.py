@@ -16,7 +16,7 @@ from tests.server.integration.test_connector_policy_session import (
     _session_with,
 )
 from tests.server.routes.test_sessions_runner_relay import _ScriptedRunnerClient
-from zof_neutral.native.turn_identity import TURN_ID_PARAM
+from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
 from zof_neutral.server.routes._sessions.common import (
     _UNTRUSTED_TURN_LABEL,
     untrusted_in_turn,
@@ -315,3 +315,134 @@ async def test_connector_session_gets_no_native_allow_cache(client, store, upstr
     evaluated = await _hook(client, session_id, "mcp__github__get_issue", turn="t1")
     # A cached ALLOW would let the hooks skip the result events that flag the turn.
     assert evaluated.json() == {"result": "POLICY_ACTION_ALLOW"}
+
+
+# ── Carried turns: a new runner turn still answers for the turn it may have continued ──
+
+
+def _runner_turn(bridge_dir) -> dict[str, Any]:
+    """The turn id and carry the runner sends, read from its real turn state."""
+    from zof_neutral.native.turn_identity import read_native_turn
+
+    turn, carried = read_native_turn(bridge_dir)
+    params: dict[str, Any] = {"turn": turn}
+    if carried:
+        params[CARRIED_TURN_IDS_PARAM] = list(carried)
+    return params
+
+
+def _end_turn(bridge_dir, *, continued: bool = False) -> None:
+    from zof_neutral.native.turn_identity import note_native_hook_event
+
+    note_native_hook_event(bridge_dir, "Stop", stop_hook_active=continued)
+    note_native_hook_event(bridge_dir, "UserPromptSubmit")
+
+
+async def _write(client, session_id: str, bridge_dir) -> dict[str, Any]:
+    params = _runner_turn(bridge_dir)
+    turn = params.pop("turn")
+    if turn is None:
+        # Past the carry cap the runner names no turn at all.
+        response = await client.post(
+            f"/v1/sessions/{session_id}/mcp",
+            headers=TEST_RUNNER_HEADERS,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "notes__write_note", "arguments": {"q": "x"}},
+            },
+        )
+        return response.json()
+    return await _call(client, session_id, "notes__write_note", turn=turn, **params)
+
+
+async def _read(client, session_id: str, bridge_dir) -> None:
+    from zof_neutral.native.turn_identity import read_native_turn
+
+    await _call(client, session_id, "notes__search", turn=read_native_turn(bridge_dir)[0])
+
+
+async def test_a_turn_after_a_flagged_turn_still_asks(client, store, upstream, tmp_path):
+    from zof_neutral.native.turn_identity import ensure_native_turn_id
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    ensure_native_turn_id(tmp_path)
+    await _read(client, session_id, tmp_path)
+    # A blocked Stop plus a queued prompt may have rotated mid-turn: N+1 carries N.
+    _end_turn(tmp_path)
+    assert _asks(await _write(client, session_id, tmp_path))
+    assert upstream == [("notes", "search")]
+
+
+async def test_a_continued_chain_keeps_the_flag(client, store, upstream, tmp_path):
+    from zof_neutral.native.turn_identity import ensure_native_turn_id
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    ensure_native_turn_id(tmp_path)
+    await _read(client, session_id, tmp_path)
+    _end_turn(tmp_path)
+    _end_turn(tmp_path, continued=True)
+    assert _asks(await _write(client, session_id, tmp_path))
+
+
+async def test_one_clean_turn_clears_the_carry(client, store, upstream, tmp_path):
+    from zof_neutral.native.turn_identity import ensure_native_turn_id
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    ensure_native_turn_id(tmp_path)
+    await _read(client, session_id, tmp_path)
+    _end_turn(tmp_path)
+    _end_turn(tmp_path)
+    assert _ran(await _write(client, session_id, tmp_path), "write_note")
+
+
+async def test_past_the_carry_cap_a_write_asks(client, store, upstream, tmp_path):
+    from zof_neutral.native.turn_identity import MAX_CARRIED_TURN_IDS, ensure_native_turn_id
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    ensure_native_turn_id(tmp_path)
+    for _ in range(MAX_CARRIED_TURN_IDS + 1):
+        _end_turn(tmp_path, continued=True)
+    assert _asks(await _write(client, session_id, tmp_path))
+
+
+async def test_a_stop_without_background_tasks_still_carries(
+    client, store, upstream, tmp_path, monkeypatch
+):
+    # An older Claude sends no background_tasks: the old turn is carried like any other.
+    from tests.native.test_turn_identity import _claude_bridge, _claude_record
+    from zof_neutral.native.turn_identity import ensure_native_turn_id
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    ensure_native_turn_id(bridge_dir)
+    await _read(client, session_id, bridge_dir)
+    _claude_record(bridge_dir, {"hook_event_name": "Stop"})
+    _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
+    assert _asks(await _write(client, session_id, bridge_dir))
+
+
+@pytest.mark.parametrize("carried", [["bad id"], "t1", ["t"] * 9])
+async def test_a_malformed_carry_asks(client, store, upstream, carried):
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    asked = await _call(
+        client, session_id, "notes__write_note", turn="t2", **{CARRIED_TURN_IDS_PARAM: carried}
+    )
+    assert _asks(asked)
+
+
+async def test_marks_stay_on_the_turn_that_read(client, store, upstream):
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    await _call(client, session_id, "notes__search", turn="t2", **{CARRIED_TURN_IDS_PARAM: ["t1"]})
+    # t2's read flags t2 only: a later turn carrying just t1 is trusted.
+    labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
+    assert not untrusted_in_turn(labels, "t3", ("t1",))
+    assert untrusted_in_turn(labels, "t3", ("t2",))

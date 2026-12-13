@@ -4834,6 +4834,8 @@ def note_claude_turn_event(bridge_dir: Path, payload: _JsonObject) -> None:
         payload.get("hook_event_name"),
         child=child,
         agents_running=agents_running,
+        # This Stop ends a turn another Stop hook had continued, so its old carry still applies.
+        stop_hook_active=payload.get("stop_hook_active") is True,
     )
 
 
@@ -9491,21 +9493,20 @@ def _tool_relay_handler_factory(
             if policy_client is None or session_id is None:
                 self._respond_hook_output(None)
                 return
-            from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, ensure_native_turn_id
+            from zof_neutral.native.turn_identity import ensure_native_turn_id, stamp_native_turn
 
             # Started before any relay call of the turn reads it; a prompt after Stop moves it.
-            turn_id: str | None = None
             if bridge_dir is not None:
                 note_claude_turn_event(bridge_dir, payload)
-                turn_id = ensure_native_turn_id(bridge_dir)
+                ensure_native_turn_id(bridge_dir)
             eval_request = hook_payload_to_evaluation_request(hook_event, payload)
             if eval_request is None:
                 self._respond_hook_output(None)
                 return
             context = eval_request["event"]["context"]
             context["harness"] = "claude-native"
-            if turn_id is not None:
-                context[TURN_ID_CONTEXT_KEY] = turn_id
+            if bridge_dir is not None:
+                stamp_native_turn(context, bridge_dir)
             if bridge_dir is not None:
                 status_model = read_claude_status_model(bridge_dir)
                 if status_model:

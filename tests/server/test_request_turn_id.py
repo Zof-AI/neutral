@@ -15,9 +15,9 @@ from tests.server.routes.test_sessions_mcp_execution_detach import (
     _ConversationStore,
 )
 from zof_neutral.entities import Conversation
-from zof_neutral.native.turn_identity import TURN_ID_PARAM
+from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
-from zof_neutral.server.mcp_identity import request_turn_id
+from zof_neutral.server.mcp_identity import request_carried_turn_ids, request_turn_id
 from zof_neutral.server.routes import sessions as sessions_mod
 from zof_neutral.server.routes.sessions import _handle_mcp_tools_call
 
@@ -60,6 +60,23 @@ def test_a_caller_that_is_not_the_runner_cannot_name_a_turn(token: str | None) -
     assert request_turn_id(_request(token), _conversation(), "resp_forged") is None
 
 
+def test_runner_carries_earlier_turns() -> None:
+    assert request_carried_turn_ids(_request(_BOUND_TOKEN), _conversation(), ["t1", "t2"]) == (
+        "t1",
+        "t2",
+    )
+    assert request_carried_turn_ids(_request(_BOUND_TOKEN), _conversation(), None) == ()
+
+
+@pytest.mark.parametrize("raw", ["t1", ["bad id"], [1], ["t"] * 9, {"t": 1}])
+def test_malformed_carry_is_untrusted(raw: object) -> None:
+    assert request_carried_turn_ids(_request(_BOUND_TOKEN), _conversation(), raw) is None
+
+
+def test_a_non_runner_carries_nothing() -> None:
+    assert request_carried_turn_ids(_request(None), _conversation(), ["t1"]) == ()
+
+
 class _CapturingRunnerClient:
     def __init__(self) -> None:
         self.bodies: list[dict[str, Any]] = []
@@ -98,7 +115,12 @@ async def test_turn_id_is_not_forwarded_to_the_runner_or_a_tool(
     await _handle_mcp_tools_call(
         rpc_id=1,
         session_id=_SESSION_ID,
-        params={"name": "sys_os_shell", "arguments": {"a": 1}, TURN_ID_PARAM: "resp_1"},
+        params={
+            "name": "sys_os_shell",
+            "arguments": {"a": 1},
+            TURN_ID_PARAM: "resp_1",
+            CARRIED_TURN_IDS_PARAM: ["resp_0"],
+        },
         conversation_store=_ConversationStore(),  # type: ignore[arg-type]
         agent_store=object(),  # type: ignore[arg-type]
         runner_router=object(),  # type: ignore[arg-type]
@@ -106,3 +128,4 @@ async def test_turn_id_is_not_forwarded_to_the_runner_or_a_tool(
 
     assert runner.bodies, "the call never reached the runner"
     assert TURN_ID_PARAM not in json.dumps(runner.bodies)
+    assert CARRIED_TURN_IDS_PARAM not in json.dumps(runner.bodies)

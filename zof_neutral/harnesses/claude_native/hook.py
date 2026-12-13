@@ -1190,12 +1190,12 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     if not session_id:
         return 0
     from zof_neutral.harnesses.claude_native.bridge import note_claude_turn_event
-    from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, ensure_native_turn_id
+    from zof_neutral.native.turn_identity import ensure_native_turn_id, stamp_native_turn
 
     hook_event = payload.get("hook_event_name", "")
     # Started before any relay call of the turn reads it; a prompt after Stop moves it.
     note_claude_turn_event(bridge_dir, payload)
-    turn_id = ensure_native_turn_id(bridge_dir)
+    ensure_native_turn_id(bridge_dir)
     eval_request = hook_payload_to_evaluation_request(hook_event, payload)
     if eval_request is None:
         # Unrecognized hook event — no policy to evaluate.
@@ -1204,8 +1204,7 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     # Stamp the live model from this session's statusLine capture.
     context = eval_request["event"]["context"]
     context["harness"] = "claude-native"
-    if turn_id is not None:
-        context[TURN_ID_CONTEXT_KEY] = turn_id
+    stamp_native_turn(context, bridge_dir)
     status_model = read_claude_status_model(bridge_dir)
     if status_model:
         context["model"] = status_model

@@ -898,12 +898,19 @@ def _untrusted_turns(value: str | None) -> list[str]:
     return value.split() if value else []
 
 
-def untrusted_in_turn(labels: Mapping[str, str], turn_id: str | None) -> bool:
-    """Whether a write from *turn_id* must ask; a request naming no turn always must."""
-    if turn_id is None:
+def untrusted_in_turn(
+    labels: Mapping[str, str],
+    turn_id: str | None,
+    carried_turn_ids: tuple[str, ...] | None = (),
+) -> bool:
+    """Whether a write from *turn_id* must ask: no turn, a malformed carry, or any flagged turn.
+
+    Carried turns are ones this turn may have continued, so their results still count here.
+    """
+    if turn_id is None or carried_turn_ids is None:
         return True
     marked = _untrusted_turns(labels.get(_UNTRUSTED_TURN_LABEL))
-    return turn_id in marked or _UNKNOWN_TURN in marked
+    return _UNKNOWN_TURN in marked or any(t in marked for t in (turn_id, *carried_turn_ids))
 
 
 def mark_untrusted_turn(

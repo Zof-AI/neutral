@@ -15328,11 +15328,16 @@ async def _handle_mcp_tools_call(
         unavailable, or the underlying MCP call fails.
     """
 
-    from zof_neutral.native.turn_identity import TURN_ID_PARAM
+    from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
 
     raw_turn_id = params.get(TURN_ID_PARAM)
-    # The runner's turn id is for the server alone; nothing below may pass it to a tool.
-    params = {key: value for key, value in params.items() if key != TURN_ID_PARAM}
+    raw_carried_turn_ids = params.get(CARRIED_TURN_IDS_PARAM)
+    # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
+    params = {
+        key: value
+        for key, value in params.items()
+        if key not in (TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM)
+    }
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")
@@ -15376,10 +15381,15 @@ async def _handle_mcp_tools_call(
         return _mcp_error_response(
             rpc_id, -32000, f"Session not found or has no agent: {session_id!r}"
         )
-    from zof_neutral.server.mcp_identity import request_turn_id
+    from zof_neutral.server.mcp_identity import request_carried_turn_ids, request_turn_id
 
     # Only the session's runner may name the turn; any other caller's call is from no known turn.
     turn_id = request_turn_id(request, conv, raw_turn_id) if request is not None else None
+    carried_turn_ids = (
+        request_carried_turn_ids(request, conv, raw_carried_turn_ids)
+        if request is not None
+        else ()
+    )
 
     spec = await asyncio.to_thread(_load_agent_spec_for_session, conv, agent_store)
     if spec is None:
@@ -15427,7 +15437,7 @@ async def _handle_mcp_tools_call(
             labels = await asyncio.to_thread(
                 conversation_store.get_labels, session_id, (_UNTRUSTED_TURN_LABEL,)
             )
-            untrusted = untrusted_in_turn(labels, turn_id)
+            untrusted = untrusted_in_turn(labels, turn_id, carried_turn_ids)
         except Exception:  # noqa: BLE001 — unreadable turn state counts as untrusted
             _logger.warning("Turn labels unreadable for session %s", session_id)
             untrusted = True
