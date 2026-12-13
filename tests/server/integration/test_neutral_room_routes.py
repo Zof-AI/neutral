@@ -61,6 +61,8 @@ async def test_people_add_tag_and_remove_agents_in_a_room(accounts_app, db_uri, 
             body = members.json()
             assert {person["id"] for person in body["people"]} >= {"admin", leila, theo, reader}
             assert body["people"][0]["role"] == "owner"
+            # No agent has needed a copy yet, so no folder is resolved.
+            assert body["folder"] is None
             assert [(a["name"], a["default"], a["removable"]) for a in body["agents"]] == [
                 ("Codex", True, False)
             ]
