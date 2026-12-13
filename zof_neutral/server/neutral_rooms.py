@@ -78,6 +78,8 @@ STATUS_EVENT = "room.agent_status"
 MEMBERS_EVENT = "room.members_changed"
 # On the room: the session its own agent works in, a worktree of the room folder.
 MAIN_LABEL = "neutral.room.main"
+# The main lane's own seen marker; "main" is a reserved name, so no member can share it.
+MAIN_SEEN_KEY = "main"
 # On the room: set once its agents were told each works in its own copy.
 ISOLATED_LABEL = "neutral.room.isolated"
 ISOLATION_NOTICE = (
@@ -1249,6 +1251,10 @@ class RoomService:
             room, key = conv.id, default.key
         elif not await self._member_of(room, key, conv.id):
             return body
+        elif conv.id == (await asyncio.to_thread(self.store.get_labels, room, (MAIN_LABEL,))).get(
+            MAIN_LABEL
+        ):
+            key = MAIN_SEEN_KEY
         if not isinstance(body.data.get("content"), list):
             return body
         context, newest = await asyncio.to_thread(
@@ -1384,16 +1390,26 @@ class RoomService:
         if (
             not self.collaboration
             or default is None
-            or default.main_lane
+            or (default.main_lane and await self._lane_usable(conv.id, default))
             or not any(turn.kind == "agent" and turn.target == default.key for turn in turns)
         ):
             return default
         async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
             fresh = await asyncio.to_thread(self.store.get_conversation, conv.id) or conv
             now = default_agent(fresh, owner, main_lane=True)
-            if now is None or now.main_lane:
+            if now is None or (now.main_lane and await self._lane_usable(conv.id, now)):
                 return now
+            if now.main_lane:
+                # Deleted, archived or no longer the owner's: start a new one, not fail every turn.
+                _logger.warning("room main lane replaced room=%s lane=%s", conv.id, now.session_id)
+                await asyncio.to_thread(self.store.delete_label, conv.id, MAIN_LABEL)
             return await self._create_main_lane(request, fresh)
+
+    async def _lane_usable(self, room: str, lane: RoomAgent) -> bool:
+        """Whether the main lane still exists, isn't archived and is still the owner's."""
+        assert lane.session_id is not None
+        conv = await asyncio.to_thread(self.store.get_conversation, lane.session_id, label_keys=())
+        return conv is not None and not conv.archived and await self._genuine(room, lane)
 
     async def _create_main_lane(self, request: Any, conv: Conversation) -> RoomAgent:
         """Start the default agent's own session, as the room's owner, in the room folder.
@@ -1407,9 +1423,11 @@ class RoomService:
         session = await self._create_session(
             request, conv, replace(default, model=conv.model_override)
         )
-        await asyncio.to_thread(self.store.set_labels, conv.id, {MAIN_LABEL: session})
-        # Its first turn gets the room's last messages, not only those since the room's own.
-        await asyncio.to_thread(self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + default.key)
+        await self._label_new_session(session, conv.id, {MAIN_LABEL: session})
+        # Its first turn gets the room's last messages.
+        await asyncio.to_thread(
+            self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + MAIN_SEEN_KEY
+        )
         publish_members_changed(conv.id)
         return replace(default, session_id=session, main_lane=True)
 
@@ -1421,11 +1439,20 @@ class RoomService:
             raise ZofNeutralError("This agent has no owner.", code=ErrorCode.CONFLICT)
         session = await self._create_session(request, conv, agent)
         created = replace(agent, added_by=adder, session_id=session)
-        await asyncio.to_thread(
-            self.store.set_labels, conv.id, {member_label(agent.key): encode_member(created)}
+        await self._label_new_session(
+            session, conv.id, {member_label(agent.key): encode_member(created)}
         )
         publish_members_changed(conv.id)
         return created
+
+    async def _label_new_session(self, session: str, target: str, labels: dict[str, str]) -> None:
+        """Write labels for a session just made; archive it if they fail, so it isn't orphaned."""
+        try:
+            await asyncio.to_thread(self.store.set_labels, target, labels)
+        except Exception:
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(self.store.update_conversation, session, archived=True)
+            raise
 
     async def _create_session(self, request: Any, conv: Conversation, agent: RoomAgent) -> str:
         """Start *agent*'s session as its adder, in a worktree of the room folder; its id."""
@@ -1434,7 +1461,8 @@ class RoomService:
 
         app = request.app
         adder = agent.added_by
-        assert adder is not None
+        if adder is None:
+            raise ZofNeutralError("This agent has no owner.", code=ErrorCode.CONFLICT)
         agents = getattr(app.state, "agent_store", None)
         registered = agents.get_by_name(agent.agent_name) if agents is not None else None
         native = native_coding_agent_for_harness(agent.harness)
@@ -1486,10 +1514,8 @@ class RoomService:
                 raise
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
-        await asyncio.to_thread(
-            self.store.set_labels,
-            session.id,
-            {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key},
+        await self._label_new_session(
+            str(session.id), session.id, {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key}
         )
         return str(session.id)
 
@@ -1881,7 +1907,8 @@ class RoomService:
             self.store.append, room, [_build_new_item(output, response)]
         )
         _publish_item(room, stored)
-        await asyncio.to_thread(mark_seen, self.store, room, agent.key, stored.id)
+        seen = MAIN_SEEN_KEY if agent.main_lane else agent.key
+        await asyncio.to_thread(mark_seen, self.store, room, seen, stored.id)
 
     async def _runner(self, session: str) -> Any:
         from zof_neutral.server.routes._sessions.helpers import (

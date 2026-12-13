@@ -1208,19 +1208,19 @@ def register_events_routes(
         tagged = split_turns(text, ([default] if default else []) + members)
         return tagged if tagged and tagged[0].kind == "zof" else [Turn("zof", "zof", text)]
 
-    def _unrouted_room_message(
-        request: Request | _RunnerEventContext | StartupInputContext,
-        conv: Conversation,
-        body: SessionEventInput,
+    def _room_runner_closed(
+        request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
     ) -> bool:
-        """A person's message the room can't route, once its agents each work in a copy."""
+        """Whether a person's input may no longer reach the room's own runner.
+
+        Once its agents each work in a copy, only Land changes the room's folder.
+        """
         return (
             rooms is not None
             and rooms.collaboration
             and isinstance(request, Request)
             and not is_agent_connection(request)
             and not conv.labels.get(MEMBER_ROOM_LABEL)
-            and not body.data.get("is_meta")
             and bool(room_members(conv.labels))
             and default_agent(conv, None) is not None
         )
@@ -1229,7 +1229,8 @@ def register_events_routes(
         """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
         typed = typed_message(body.data.get("content"))
         default = default_agent(conv, None)
-        if typed is None or default is None:
+        # Hidden context is the server's to add, so a person's meta message isn't routed.
+        if typed is None or default is None or body.data.get("is_meta"):
             return None
         return [Turn("agent", default.key, typed[0])]
 
@@ -2094,10 +2095,18 @@ def register_events_routes(
             # The room routes this message itself, to its agents and Zof in order.
             addressed_question = None
         elif (
+            human_input and body.type == _SLASH_COMMAND_TYPE and _room_runner_closed(request, conv)
+        ):
+            raise ZofNeutralError(
+                "Commands run in an agent's own session. "
+                "Type it as a message to send it to the room's agent.",
+                code=ErrorCode.CONFLICT,
+            )
+        elif (
             human_input
             and body.type == "message"
             and addressed_question is None
-            and _unrouted_room_message(request, conv, body)
+            and _room_runner_closed(request, conv)
         ):
             # The room's folder changes only through Land, so its own runner takes no turns.
             room_turns = _main_lane_turns(conv, body) if user_id is not None else None

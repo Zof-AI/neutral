@@ -634,3 +634,64 @@ async def test_flag_off_every_kind_of_room_message_is_unchanged(
     accounts_app, db_uri, monkeypatch, kind, _, expected
 ):
     await _send_room_kind(accounts_app.app, db_uri, monkeypatch, kind, expected)
+
+
+SKILL_COMMAND = {"type": "slash_command", "data": {"kind": "skill", "name": "review"}}
+COMMAND_REFUSAL = "Commands run in an agent's own session."
+
+
+def _meta(text):
+    event = message(text)
+    event["data"]["is_meta"] = True
+    return event
+
+
+async def _send_to_room(app, db_uri, monkeypatch, event):
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(runner_request):
+        native_inputs.append(runner_request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            sent = await client.post(f"{base}/events", headers=cookies[leila], json=event)
+    return sent, runs, native_inputs
+
+
+async def test_slash_command_in_room_refused(collaboration, accounts_app, db_uri, monkeypatch):
+    sent, runs, native_inputs = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, SKILL_COMMAND
+    )
+    assert sent.status_code == 409, sent.text
+    assert COMMAND_REFUSAL in sent.text
+    assert runs == [] and native_inputs == []
+
+
+async def test_flag_off_slash_command_in_room_is_not_refused(accounts_app, db_uri, monkeypatch):
+    sent, runs, native_inputs = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, SKILL_COMMAND
+    )
+    # It goes to the room's own runner as today.
+    assert COMMAND_REFUSAL not in sent.text
+    assert runs == [] and native_inputs != []
+
+
+async def test_meta_message_in_room_refused(collaboration, accounts_app, db_uri, monkeypatch):
+    sent, runs, native_inputs = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, _meta("hidden instructions")
+    )
+    assert sent.status_code == 409, sent.text
+    assert "Send one text message at a time in a room." in sent.text
+    assert runs == [] and _messages(native_inputs) == []
+
+
+async def test_flag_off_meta_message_in_room_reaches_its_runner(accounts_app, db_uri, monkeypatch):
+    sent, runs, native_inputs = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, _meta("hidden instructions")
+    )
+    assert sent.status_code == 202, sent.text
+    assert runs == [] and len(_messages(native_inputs)) == 1

@@ -31,6 +31,7 @@ from zof_neutral.server.zof_speaker import absent_agent_notice
 from zof_neutral.stores.conversation_store import STARTUP_LABEL
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.stores.file_store import FileStore
+from zof_neutral.stores.permission_store import PermissionStore
 
 CODEX = RoomAgent("codex", "codex-native", "leila", "room", default=True)
 CLAUDE = RoomAgent("claude", "claude-native", "theo", None)
@@ -2554,12 +2555,16 @@ def test_main_lane_first_turn_gets_last_20_messages_even_if_room_had_seen_marker
     conv = _lane_room_with_member(store)
     for number in range(25):
         last = _say(store, conv.id, "user", f"Note {number}.", by="theo")
-    # The room's own agent had seen everything before it moved to its own copy.
-    store.set_labels(conv.id, {SEEN_LABEL_PREFIX + "codex": last.id})
+    # The room's own agent, and an earlier main lane, had seen everything.
+    store.set_labels(
+        conv.id, {SEEN_LABEL_PREFIX + "codex": last.id, SEEN_LABEL_PREFIX + "main": last.id}
+    )
     service = _LaneRoom(store)
     _accept(service, store, conv, _lane_app(store, [], []), "add payment retries")
     fresh = store.get_conversation(conv.id)
-    assert SEEN_LABEL_PREFIX + "codex" not in fresh.labels
+    assert SEEN_LABEL_PREFIX + "main" not in fresh.labels
+    # The room's own marker stays its own, for when the flag is off.
+    assert fresh.labels[SEEN_LABEL_PREFIX + "codex"] == last.id
     lane = store.get_conversation(fresh.labels[MAIN_LABEL])
     sent = asyncio.run(_lane_service(store).with_room_context(lane, _typed("go")))
     block = take_room_context(lane.id, sent.data["stable_id"])
@@ -2687,3 +2692,126 @@ def test_main_lane_on_a_waking_host_answers_retry_later(store, monkeypatch):
     assert later.value.message == WAKING and later.value.retry_after > 0
     assert made == [] and service.runs == []
     assert _room_texts(store, conv.id) == []
+
+
+def test_main_lane_keeps_its_own_seen_marker(store):
+    from zof_neutral.server.neutral_rooms import SEEN_LABEL_PREFIX
+
+    conv = _lane_room_with_member(store)
+    main = _main_lane(store, conv.id)
+    lane = store.get_conversation(main.session_id)
+    seen = _say(store, conv.id, "user", "Before the flag went off.", by="theo")
+    store.set_labels(conv.id, {SEEN_LABEL_PREFIX + "main": seen.id})
+    # While the flag was off, the room's own agent read the newer messages.
+    newer = _say(store, conv.id, "user", "While the flag was off.", by="theo")
+    store.set_labels(conv.id, {SEEN_LABEL_PREFIX + "codex": newer.id})
+    sent = asyncio.run(_lane_service(store).with_room_context(lane, _typed("go")))
+    block = take_room_context(lane.id, sent.data["stable_id"])
+    assert block is not None
+    context = block["source_metadata"]["room_context"]
+    assert "While the flag was off." in context
+    assert "Before the flag went off." not in context
+    labels = store.get_conversation(conv.id).labels
+    assert labels[SEEN_LABEL_PREFIX + "main"] == newer.id
+    assert labels[SEEN_LABEL_PREFIX + "codex"] == newer.id
+
+
+def _accept_again(store, conv, service, made, adders, app=None):
+    app = app or _lane_app(store, made, adders)
+    _accept(service, store, store.get_conversation(conv.id), app, "add payment retries")
+
+
+def test_archived_main_lane_is_replaced_on_the_next_turn(store):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    conv = _lane_room_with_member(store)
+    old = _main_lane(store, conv.id)
+    store.update_conversation(old.session_id, archived=True)
+    service = _LaneRoom(store)
+    made: list = []
+    _accept_again(store, conv, service, made, [])
+    new = store.get_conversation(conv.id).labels[MAIN_LABEL]
+    assert len(made) == 1 and new != old.session_id
+    ((_, default),) = service.runs
+    assert default.session_id == new
+
+
+def test_main_lane_pointing_elsewhere_is_replaced_on_the_next_turn(store):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    conv = _lane_room_with_member(store)
+    old = _main_lane(store, conv.id)
+    # Its session no longer says it is this room's main lane.
+    store.set_labels(old.session_id, {MEMBER_ROOM_LABEL: "another-room"})
+    service = _LaneRoom(store)
+    made: list = []
+    _accept_again(store, conv, service, made, [])
+    assert len(made) == 1
+    assert store.get_conversation(conv.id).labels[MAIN_LABEL] != old.session_id
+
+
+def test_main_lane_of_a_former_owner_is_replaced_as_the_new_owner(store, monkeypatch):
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    conv = _lane_room_with_member(store)
+    old = _main_lane(store, conv.id)
+    service = _LaneRoom(store)
+    # The room changed hands; its old lane is still the former owner's.
+    service.permissions = cast("PermissionStore", SimpleNamespace())
+    monkeypatch.setattr(
+        service, "owner", lambda session: "leila" if session == old.session_id else "kai"
+    )
+    monkeypatch.setattr(service, "_still_allowed", lambda actor, room: True)
+    made: list = []
+    adders: list[str] = []
+    app = _folder_app(store, [_host(ROOM_HOST, "kai")], made)
+    create = app.state.session_create
+
+    async def recording(request, adder, body):
+        adders.append(adder)
+        return await create(request, adder, body)
+
+    app.state.session_create = recording
+    _accept_again(store, conv, service, made, adders, app)
+    assert adders == ["kai"]
+    assert store.get_conversation(conv.id).labels[MAIN_LABEL] != old.session_id
+
+
+def test_a_new_session_whose_labels_fail_is_archived(store, monkeypatch):
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    write = store.set_labels
+
+    def failing(target, labels):
+        # The room's entry for the started member can't be written.
+        if target == conv.id and '"s":"' in labels.get(member_label("claude"), ""):
+            raise RuntimeError("database went away")
+        return write(target, labels)
+
+    started: list[str] = []
+    create = app.state.session_create
+
+    async def recording(request, adder, body):
+        session = await create(request, adder, body)
+        started.append(session.id)
+        return session
+
+    app.state.session_create = recording
+    monkeypatch.setattr(store, "set_labels", failing)
+    with pytest.raises(RuntimeError):
+        asyncio.run(_start_member(service, store, conv, app))
+    (member,) = started
+    assert store.get_conversation(member).archived
+
+
+def test_create_session_without_an_owner_is_refused(store):
+    from zof_neutral.errors import ZofNeutralError
+
+    conv = _folder_room(store)
+    service = _FolderRoom(store, [_FOLDER])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    agent = RoomAgent("claude", "claude-native", None, None)
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(service._create_session(SimpleNamespace(app=app), conv, agent))
+    assert refused.value.message == "This agent has no owner."
