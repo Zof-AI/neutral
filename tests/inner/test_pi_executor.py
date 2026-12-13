@@ -2085,6 +2085,30 @@ class TestGateNativeTool(unittest.TestCase):
         # ALLOW must not block — otherwise every native tool call is broken.
         self.assertEqual(verdict, {"block": False, "reason": ""})
 
+    def test_unspecified_verdict_does_not_block(self):
+        executor = self._executor()
+
+        async def fake_evaluator(phase, data):
+            return PolicyVerdictPayload(action="POLICY_ACTION_UNSPECIFIED")
+
+        executor._policy_evaluator = fake_evaluator
+        verdict = _run(executor._gate_native_tool("read", {"path": "/tmp/ok"}))
+        self.assertEqual(verdict, {"block": False, "reason": ""})
+
+    def test_ask_or_unknown_verdict_blocks(self):
+        executor = self._executor()
+        for action, reason in (
+            ("POLICY_ACTION_ASK", "approval was not resolved"),
+            ("POLICY_ACTION_NEW", "unknown policy verdict"),
+        ):
+
+            async def fake_evaluator(phase, data, action=action):
+                return PolicyVerdictPayload(action=action)
+
+            executor._policy_evaluator = fake_evaluator
+            verdict = _run(executor._gate_native_tool("read", {"path": "/x"}))
+            self.assertEqual(verdict, {"block": True, "reason": reason})
+
     def test_deny_without_reason_uses_fallback(self):
         executor = self._executor()
 

@@ -2699,8 +2699,7 @@ class PiExecutor(Executor):
         :param args: The tool's argument dict.
         :returns: ``{"block": bool, "reason": str}`` — block on DENY.
             Allow when no evaluator is wired (single-process / test paths).
-            TOOL_CALL ASK is collapsed to ALLOW/DENY server-side before the
-            verdict returns, so only DENY blocks here.
+            Only ALLOW and UNSPECIFIED let the tool run.
         """
         # ``_policy_evaluator`` is installed best-effort by the harness
         # scaffold's executor adapter; absent on single-process / pre-turn
@@ -2709,9 +2708,14 @@ class PiExecutor(Executor):
         if evaluator is None:
             return {"block": False, "reason": ""}
         verdict = await evaluator("PHASE_TOOL_CALL", {"name": name, "arguments": args})
+        if verdict.action in ("POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"):
+            return {"block": False, "reason": ""}
         if verdict.action == "POLICY_ACTION_DENY":
             return {"block": True, "reason": verdict.reason or "blocked by policy"}
-        return {"block": False, "reason": ""}
+        # ASK is resolved server-side, so one arriving here was not; unknown verdicts block too.
+        if verdict.action == "POLICY_ACTION_ASK":
+            return {"block": True, "reason": verdict.reason or "approval was not resolved"}
+        return {"block": True, "reason": "unknown policy verdict"}
 
     def _build_env_and_dir(
         self,
