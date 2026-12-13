@@ -273,3 +273,22 @@ def test_rebase_refuses_an_ignored_file_whose_name_is_not_utf8(room):
 
     with open(bytes(agent) + b"/" + name, "rb") as kept:
         assert kept.read() == b"local\n"
+
+
+def test_a_recorded_resolution_never_hides_the_conflict(room):
+    folder, agent = room
+    _commit(agent, "app.py", "def run():\n    return 2\n", "agent edit")
+    _commit(folder, "app.py", "def run():\n    return 3\n", "room edit")
+    _git(agent, "config", "rerere.enabled", "true")
+    _git(agent, "config", "rerere.autoUpdate", "true")
+    # Record a resolution for this exact conflict, then undo the attempt.
+    subprocess.run(["git", "rebase", "main"], cwd=agent, capture_output=True, check=False)
+    (agent / "app.py").write_text("def run():\n    return 4\n")
+    _git(agent, "rerere")
+    _git(agent, "rebase", "--abort")
+    before = _state(agent)
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["rebased"] is False and result["conflicts"] == ["app.py"]
+    assert _state(agent) == before

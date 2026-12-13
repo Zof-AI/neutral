@@ -1638,7 +1638,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: b
         return JSONResponse(result)
 
 
-# A user's own settings must not stash, sign, squash or move other branches during this rebase.
+# A user's own settings must not stash, sign, squash, move other branches or reuse a
+# recorded resolution (which would hide the conflict list) during this rebase.
 _REBASE_CONFIG = [
     "-c",
     "rebase.autoStash=false",
@@ -1646,6 +1647,8 @@ _REBASE_CONFIG = [
     "commit.gpgsign=false",
     "-c",
     "rebase.updateRefs=false",
+    "-c",
+    "rerere.enabled=false",
 ]
 
 
