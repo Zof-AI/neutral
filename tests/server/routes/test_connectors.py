@@ -588,6 +588,31 @@ async def test_disable_revokes_credentials_and_reused_ids_start_clean(
     assert [e["kind"] for e in events.json()["data"]][-1] == "connector.disabled"
 
 
+async def test_listing_shows_the_callers_token_expiry(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    assert registry.store is not None
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    assert (await create_custom(client, key=KEY)).status_code == 201
+
+    async def expiry_for(user: str) -> object:
+        listing = await client.get("/v1/connectors", headers=as_user(user))
+        assert listing.status_code == 200, listing.text
+        return next(c for c in listing.json()["data"] if c["id"] == "notes")["token_expires_at"]
+
+    registry.store.upsert(
+        MEMBER, "mcp:notes", secret={"access_token": "t"}, metadata={"expires_at": 1_900_000_000.5}
+    )
+    assert await expiry_for(MEMBER) == 1_900_000_000
+    # Another user's connection is not the caller's; no expiry means null.
+    registry.store.upsert(ADMIN, "mcp:notes", secret={"access_token": "t"}, metadata={})
+    assert await expiry_for(ADMIN) is None
+    registry.store.upsert(
+        ADMIN, "mcp:notes", secret={"access_token": "t"}, metadata={"expires_at": "soon"}
+    )
+    assert await expiry_for(ADMIN) is None
+
+
 async def test_shared_account_key_is_write_only(
     client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
 ) -> None:

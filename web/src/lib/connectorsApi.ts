@@ -36,6 +36,8 @@ export interface ConnectorView {
   template_id: string | null;
   template_version: number | null;
   shared_account: boolean;
+  /** When the caller's connection token expires (epoch seconds); absent from older servers. */
+  token_expires_at?: number | null;
   health: ConnectorHealth;
   tools: ConnectorToolView[];
   /** Sent to admins only: whether a key rides in the URL's query. */
