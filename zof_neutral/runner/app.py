@@ -83,8 +83,8 @@ from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
 )
+from zof_neutral.runner import model_relay_session, pending_approvals, pr_reports
 from zof_neutral.runner import native as _native
-from zof_neutral.runner import pending_approvals, pr_reports
 from zof_neutral.runner import subagent_work as _subagent_work
 from zof_neutral.runner.acp_subagent_sessions import (
     _chain_acp_subagent_post,
@@ -4551,6 +4551,7 @@ def create_runner_app(
         await _cancel_auto_forwarder_task(session_id)
         # Close any OpenCode server that no forwarder adopted.
         await _native_runtime.teardown_opencode_native_server(session_id)
+        await model_relay_session.revoke_relay_session(session_id)
 
         if process_manager is not None:
             await process_manager.forward_cancel(session_id)
@@ -10288,6 +10289,7 @@ def create_runner_app(
         if process_manager is not None:
             await process_manager.release(session_id)
         await resource_registry.cleanup_session(session_id)
+        await model_relay_session.revoke_relay_session(session_id)
         _disarm_native_completion(session_id)
         await _delete_native_bridge_dirs(
             server_client=server_client,
@@ -10672,6 +10674,8 @@ def create_runner_app(
                     await _native_runtime.teardown_codex_native_app_server(conv_id)
                     await _cancel_auto_forwarder_task(conv_id)
                     await _native_runtime.teardown_opencode_native_server(conv_id)
+                    # The harness is gone; the next launch registers a fresh token.
+                    await model_relay_session.revoke_relay_session(conv_id)
                     if binding := _session_comment_relays.get(conv_id):
                         _discard_comment_relay(conv_id, binding.relay)
                     _publish_terminal_deleted_event(
