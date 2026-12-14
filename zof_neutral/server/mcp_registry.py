@@ -293,7 +293,9 @@ class McpRegistry:
         # Seams for tests; production resolves with the system resolver and real sockets.
         self._egress_resolver: Resolver | None = None
         self._egress_backend: httpcore.AsyncNetworkBackend | None = None
-        self.catalog = ConnectorCatalog(connectors, config)
+        self.catalog = ConnectorCatalog(
+            connectors, config, allow_http=self.egress.mode == "allowlist"
+        )
         self.store = store
         self._locks: WeakValueDictionary[tuple[int, str, str], asyncio.Lock] = (
             WeakValueDictionary()

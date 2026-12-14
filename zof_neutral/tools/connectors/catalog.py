@@ -43,8 +43,11 @@ class ConnectorCatalog:
         operator: McpRegistryConfig | None,
         *,
         templates: dict[str, ConnectorTemplate] | None = None,
+        allow_http: bool = False,
     ) -> None:
         self._store = store
+        # Plain HTTP only while the operator's boundary is an explicit allowlist.
+        self._allow_http = allow_http
         self._templates = load_templates() if templates is None else templates
         self.operator: dict[str, McpService] = (
             {s.id: s for s in operator.services} if operator else {}
@@ -135,6 +138,7 @@ class ConnectorCatalog:
                     "tools": tools,
                     "connector_source": connector.source,
                     "shared_account": connector.shared_account,
+                    "allow_http": self._allow_http,
                 }
             )
         except ValidationError:
