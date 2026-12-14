@@ -231,8 +231,13 @@ def test_builtin_background_title_generators_are_registered() -> None:
         "claude-native",
         "codex",
         "codex-native",
+        "opencode-native",
+        "pi-native",
     }
     assert generators["claude-sdk"].generator.endswith("sdk:generate_background_title")
+    # Titled only through the model relay; the runner answers unsupported without it.
+    assert generators["opencode-native"].generator.endswith(":relay_only_background_title")
+    assert generators["pi-native"].generator == generators["opencode-native"].generator
     assert generators["codex"].generator == generators["claude-sdk"].generator
     assert generators["claude-native"].resolver_harness == "claude-sdk"
     assert generators["codex-native"].resolver_harness is None

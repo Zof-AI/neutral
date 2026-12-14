@@ -1941,8 +1941,9 @@ def bridge_session_codex_home(
     :param options: Passed on to :func:`_populate_codex_home_config`.
     """
     if model_relay:
-        # A home reused from before the relay may still link the host's Codex login.
-        for name in ("auth.json", ".credentials.json"):
+        # A home reused from before the relay may still link the host's Codex login, or keep
+        # provider tables in its private config; the launch writes the relay provider anew.
+        for name in ("auth.json", ".credentials.json", "config.toml"):
             (codex_home / name).unlink(missing_ok=True)
     _populate_codex_home_config(
         codex_home, source_home, include_credentials=not model_relay, **options
@@ -2550,6 +2551,15 @@ def _build_native_codex_app_server_argv(
     return [tagged_argv0, *launch_args, *overrides, "app-server", "--listen", listen_url]
 
 
+def _refuse_unverified_relay_provider(reason: str) -> NoReturn:
+    """Stops a relay launch whose effective Codex provider isn't verifiably the relay's."""
+    from zof_neutral.model_relay.codes import RefusalCode
+    from zof_neutral.runner.model_relay_session import ModelRelayLaunchRefused
+
+    _logger.warning("Codex's effective model provider %s; refusing the relay launch", reason)
+    raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
+
+
 @dataclass
 class CodexNativeAppServer:
     """
@@ -3153,13 +3163,18 @@ class CodexNativeAppServer:
         :param client: Initialized startup client.
         :returns: None.
         """
-        if (
+        too_old = (
             self.codex_cli_version is not None
             and self.codex_cli_version < _MIN_MODEL_PROVIDER_CHECK_CODEX_VERSION
-        ) or not any(
+        )
+        pinned = any(
             override.startswith(_MODEL_PROVIDER_OVERRIDE_PREFIX)
             for override in self.config_overrides
-        ):
+        )
+        if too_old or not pinned:
+            if self.model_relay:
+                # Without a verified relay pin, turns could reach a model around the relay.
+                _refuse_unverified_relay_provider("cannot be checked")
             return
         try:
             response = await asyncio.wait_for(
@@ -3168,17 +3183,24 @@ class CodexNativeAppServer:
             )
         except Exception:  # the launch's own pin is still usable
             _logger.warning("Could not read Codex's effective model provider", exc_info=True)
+            if self.model_relay:
+                _refuse_unverified_relay_provider("could not be read")
             return
         result = response.get("result")
         config = result.get("config") if isinstance(result, dict) else None
         effective = config.get("model_provider") if isinstance(config, dict) else None
         if not isinstance(effective, str) or not effective:
+            if self.model_relay:
+                _refuse_unverified_relay_provider("is missing")
             return
         pin = f"{_MODEL_PROVIDER_OVERRIDE_PREFIX}{json.dumps(effective)}"
         overrides = [
             pin if override.startswith(_MODEL_PROVIDER_OVERRIDE_PREFIX) else override
             for override in self.config_overrides
         ]
+        if overrides != self.config_overrides and self.model_relay:
+            # Adopting it would send turns around the relay, so the launch stops instead.
+            _refuse_unverified_relay_provider("overrides the relay pin")
         if overrides != self.config_overrides:
             _logger.warning(
                 "Codex runs model provider %r over this launch's pin (likely a managed "
