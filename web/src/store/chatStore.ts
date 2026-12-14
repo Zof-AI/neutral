@@ -118,6 +118,7 @@ import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import { describeSendFailure } from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
+import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
 import { isRetryableRequestError, queryRetryDelay } from "@/lib/queryRetry";
 import { conversationRegistry, type ConversationEntry } from "./conversationRegistry";
 import {
@@ -4676,6 +4677,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
         limit: OLDER_HISTORY_PAGE_ITEMS,
       });
       if (stale()) return;
+      recordRoomLandEndsFromItems(conversationId, items);
       const newBlocks = itemsToBlocks(items, conversationId);
       pageSet((state) => {
         // Rebind hydration resets the cursor to the fresh window's top while
@@ -6072,6 +6074,7 @@ async function bindStream(
       cachedFamily === undefined ? true : supportsEffortControl(session, cachedFamily);
     const effectiveEffort = canApplyEffort ? (session.reasoningEffort ?? null) : null;
 
+    recordRoomLandEndsFromItems(id, items);
     const snapshotBlocks = itemsToBlocks(items, id);
     // Replay outstanding elicitation prompts from the snapshot.
     // The live SSE stream has no buffer, so a prompt that fired
@@ -7059,6 +7062,7 @@ async function rehydrateWindowOnReconnect(
   if (isConversationDisposed(id) || get().historyGeneration !== generation) return "skipped";
   const snapshotNativeMessageIds = nativeCompletedMessageIds(fresh.items);
   snapshotNativeMessageIds.forEach((messageId) => ignoredNativeMessageIds.add(messageId));
+  recordRoomLandEndsFromItems(id, fresh.items);
   const freshBlocks = itemsToBlocks(fresh.items, id);
   const snapshotPending = pendingElicitationBlocksFromSnapshot(session);
   const freshItemIds = new Set(fresh.items.map((it) => it.id));
@@ -7298,6 +7302,8 @@ async function reconcileOnReconnect(
     );
   }
 
+  // A Land end sent while the stream was down only comes back as an item.
+  recordRoomLandEndsFromItems(id, items);
   const snapshotBlocks = itemsToBlocks(items, id);
   const snapshotPending = pendingElicitationBlocksFromSnapshot(session);
   const snapshotItemIds = new Set(items.map((it) => it.id));
@@ -10030,6 +10036,11 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       if (event.conversationId === sourceConversationId && queryClient)
         applyRoomAgentStatus(queryClient, event.conversationId, event.agentKey, event.status);
       return;
+    case "room_land_ended": {
+      const room = event.conversationId ?? sourceConversationId;
+      if (room) recordRoomLandEnd(room, event);
+      return;
+    }
     case "room_members_changed":
       if (event.conversationId === sourceConversationId && queryClient)
         void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });

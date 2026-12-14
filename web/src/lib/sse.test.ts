@@ -579,3 +579,50 @@ describe("parseEvent — response.elicitation_resolved", () => {
     } satisfies ElicitationResolved);
   });
 });
+
+describe("parseEvent — room.land_ended", () => {
+  const fields = {
+    land_id: "land-1",
+    outcome: "refused",
+    sentence: "Land didn't run because Zof's check was inconclusive.",
+    commit: null,
+    started_at: "2026-12-14T10:00:00Z",
+  };
+
+  it("parses the stream event and its stored item into the same end", () => {
+    const end = {
+      landId: "land-1",
+      outcome: "refused",
+      sentence: fields.sentence,
+      commit: null,
+      startedAt: fields.started_at,
+    };
+    expect(parseEvent("room.land_ended", { conversation_id: "conv_room", ...fields })).toEqual({
+      type: "room_land_ended",
+      conversationId: "conv_room",
+      ...end,
+    });
+    const item = {
+      id: "item-1",
+      type: "resource_event",
+      response_id: "zof_speaker_1",
+      event_type: "neutral.room.land_ended",
+      resource_type: "room_land_ended",
+      resource_id: "conv_room",
+      resource: fields,
+    };
+    expect(parseEvent("response.output_item.done", { item })).toEqual({
+      type: "room_land_ended",
+      conversationId: null,
+      ...end,
+    });
+  });
+
+  it("drops an end without its run id, start or a known outcome", () => {
+    const room = { conversation_id: "conv_room" };
+    expect(parseEvent("room.land_ended", { ...room, ...fields, land_id: "" })).toBeNull();
+    expect(parseEvent("room.land_ended", { ...room, ...fields, started_at: 5 })).toBeNull();
+    expect(parseEvent("room.land_ended", { ...room, ...fields, outcome: "maybe" })).toBeNull();
+    expect(parseEvent("room.land_ended", fields)).toBeNull();
+  });
+});

@@ -104,6 +104,7 @@ import {
 import { conversationRegistry } from "./conversationRegistry";
 import { markSessionCreated, resetInteractionTelemetryForTests } from "./interactionTelemetry";
 import { setStreamSlotManagerForTest } from "./streamSlots";
+import { getRoomLandEnd } from "./roomLandStore";
 import { useTerminalActivityStore } from "./terminalActivity";
 
 import {
@@ -7910,6 +7911,50 @@ describe("chatStore — startStreamPump reconnect loop", () => {
     const state = useChatStore.getState();
     expect(state.pendingUserMessages).toEqual([]);
     expect(state.blocks.map((b) => b.ctx.itemId)).toEqual([before.id, committed.id, reply.id]);
+
+    const last = sinks[1]!;
+    last.push("data: [DONE]\n\n");
+    last.close();
+    await drainAsync(2);
+    await loop;
+  });
+
+  it("records a Land end that only arrives through the reconnect gap fill", async () => {
+    const before = userMessage("land_pre", "before the gap");
+    seedSession("conv_reconnect_land", [before]);
+    const sinks = routeStreamOpens();
+    const controller = new AbortController();
+    useChatStore.setState({
+      conversationId: "conv_reconnect_land",
+      abortController: controller,
+      blocks: itemsToBlocks([before]),
+    });
+    const loop = startStreamPump("conv_reconnect_land", controller, setState, getState);
+    await drainAsync();
+
+    const run = { landId: "land-gap", startedAt: "2026-12-14T10:00:00Z" };
+    const ended = {
+      id: "item_land_gap",
+      type: "resource_event",
+      response_id: "zof_speaker_gap",
+      event_type: "neutral.room.land_ended",
+      resource_type: "room_land_ended",
+      resource_id: "conv_reconnect_land",
+      resource: {
+        land_id: run.landId,
+        outcome: "landed",
+        sentence: "Leila Arden landed Codex's work after Zof's check.",
+        commit: "abc123",
+        started_at: run.startedAt,
+      },
+    } as unknown as ConversationItem;
+    // The live room.land_ended was sent while the stream was down.
+    seedSessionItems("conv_reconnect_land", [before, ended]);
+    expect(getRoomLandEnd("conv_reconnect_land", run)).toBeNull();
+    sinks[0]!.error();
+    await drainAsync();
+
+    expect(getRoomLandEnd("conv_reconnect_land", run)).toMatchObject({ outcome: "landed" });
 
     const last = sinks[1]!;
     last.push("data: [DONE]\n\n");
