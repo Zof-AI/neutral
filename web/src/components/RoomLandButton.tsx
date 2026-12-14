@@ -14,6 +14,10 @@ type LandState =
   | { kind: "starting" }
   /** Waiting for this run's end event, matched on its id and start. */
   | { kind: "running"; run: RoomLandRun }
+  /** Past the wait: the button works again, but a late end still resolves this run. */
+  | { kind: "stale"; run: RoomLandRun }
+  /** Something to say that isn't a failure, e.g. a run this page can't follow. */
+  | { kind: "notice"; sentence: string }
   | { kind: "landed"; sentence: string }
   | { kind: "failed"; sentence: string };
 
@@ -42,7 +46,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   });
   const state: LandState = tagged.room === sessionId ? tagged.state : { kind: "idle" };
   const setState = (next: LandState) => setTagged({ room: sessionId, state: next });
-  const running = state.kind === "running" ? state.run : null;
+  const running = state.kind === "running" || state.kind === "stale" ? state.run : null;
   const end = useRoomLandEnd(sessionId, running);
   const shown: LandState = end
     ? { kind: end.outcome === "landed" ? "landed" : "failed", sentence: end.sentence }
@@ -53,7 +57,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
     if (!waiting) return;
     const room = sessionId;
     const timer = setTimeout(
-      () => setTagged({ room, state: { kind: "failed", sentence: STILL_CHECKING } }),
+      () => setTagged({ room, state: { kind: "stale", run: waiting } }),
       LAND_TIMEOUT_MS,
     );
     return () => clearTimeout(timer);
@@ -71,7 +75,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
     setState({ kind: "starting" });
     try {
       const run = await landRoom(sessionId);
-      setState(run ? { kind: "running", run } : { kind: "failed", sentence: UNNAMED_RUN });
+      setState(run ? { kind: "running", run } : { kind: "notice", sentence: UNNAMED_RUN });
     } catch (err) {
       setState({ kind: "failed", sentence: startError(err) });
     }
@@ -111,7 +115,8 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
             <span className="text-foreground">{shown.sentence}</span>
           </>
         )}
-        {shown.kind === "failed" && shown.sentence}
+        {shown.kind === "stale" && STILL_CHECKING}
+        {(shown.kind === "failed" || shown.kind === "notice") && shown.sentence}
       </span>
     </div>
   );

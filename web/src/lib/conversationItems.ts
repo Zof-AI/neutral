@@ -287,7 +287,7 @@ export function parseRoomLandEnd(
   };
 }
 
-/** The stored `neutral.room.land_ended` item a reconnect's gap fill delivers. */
+/** A stored `neutral.room.land_ended` item, from the live stream or fetched room items. */
 export function roomLandEndedItem(
   item: Record<string, unknown>,
 ): Omit<RoomLandEndedEvent, "type" | "conversationId"> | null {

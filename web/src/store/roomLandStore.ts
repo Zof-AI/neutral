@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { roomLandEndedItem } from "@/lib/conversationItems";
 import type { RoomLandEndedEvent } from "@/lib/events";
 
 /** How a Land run ended, as its end event said. */
@@ -32,6 +33,23 @@ export function recordRoomLandEnd(room: string, end: RoomLandEnd): void {
       },
     },
   });
+}
+
+/** Record the Land ends among items fetched for *room*: the stream doesn't replay a missed end. */
+export function recordRoomLandEndsFromItems(room: string, items: readonly unknown[]): void {
+  for (const item of items) {
+    if (item === null || typeof item !== "object") continue;
+    const end = roomLandEndedItem(item as Record<string, unknown>);
+    if (end) recordRoomLandEnd(room, end);
+  }
+}
+
+/** The end of one Land run in *room*, read outside React. */
+export function getRoomLandEnd(
+  room: string,
+  run: { landId: string; startedAt: string },
+): RoomLandEnd | null {
+  return useRoomLandEnds.getState().ends[endKey(room, run)] ?? null;
 }
 
 /** The end of one Land run in *room*, matched on its id and start, or null until it ends. */

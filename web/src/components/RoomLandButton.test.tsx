@@ -6,7 +6,7 @@ import type { ServerInfo } from "@/lib/capabilities";
 import * as identity from "@/lib/identity";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent } from "@/store/chatStore";
-import { clearRoomLandEnds } from "@/store/roomLandStore";
+import { clearRoomLandEnds, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
 import * as thirdEye from "@/store/zofThirdEyeStore";
 import { RoomLandButton } from "./RoomLandButton";
 
@@ -219,6 +219,41 @@ describe("RoomLandButton", () => {
     }
   });
 
+  it("resolves on an end recorded from fetched room items", async () => {
+    mockServer();
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    act(() =>
+      recordRoomLandEndsFromItems(ROOM, [
+        {
+          type: "resource_event",
+          event_type: "neutral.room.land_ended",
+          resource_type: "room_land_ended",
+          resource: endFields(),
+        },
+      ]),
+    );
+    await waitFor(() => expect(status()).toHaveTextContent("landed frontend's work"));
+  });
+
+  it("still resolves on a real end after the timeout, in muted text", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockServer();
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      await screen.findByText("Zof is checking the combined work…");
+      act(() => vi.advanceTimersByTime(25 * 60 * 1000));
+      expect(status()).toHaveTextContent("Still checking? Reload to see the result.");
+      expect(status()).not.toHaveClass("text-destructive");
+    } finally {
+      vi.useRealTimers();
+    }
+    landEnded();
+    await waitFor(() => expect(status()).toHaveTextContent("landed frontend's work"));
+  });
+
   it("says it can't follow a Land the server didn't name", async () => {
     mockServer(baseMembers, () => Response.json({ landing: true }, { status: 202 }));
     renderButton();
@@ -226,6 +261,7 @@ describe("RoomLandButton", () => {
     await waitFor(() =>
       expect(status()).toHaveTextContent("Land started, but this page can't follow it."),
     );
+    expect(status()).not.toHaveClass("text-destructive");
     expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
   });
 
