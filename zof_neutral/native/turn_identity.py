@@ -6,6 +6,9 @@ import contextlib
 import os
 import re
 import secrets
+import threading
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 #: ``tools/call`` param carrying the runner's turn id; the server never forwards it upstream.
@@ -106,6 +109,74 @@ def read_native_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
     return turn, carried
 
 
+@dataclass
+class _RunnerTurns:
+    carried_in: list[str] = field(default_factory=list)
+    named: list[str] = field(default_factory=list)
+
+
+# The runner's own record of the turns it named per bridge dir. The agent's shell can rewrite
+# the bridge files, so a rewrite may add carried turns but never drop one it already named.
+_runner_turns: dict[str, _RunnerTurns] = {}
+_runner_turns_lock = threading.Lock()
+
+
+def _runner_entry(bridge_dir: Path) -> _RunnerTurns:
+    return _runner_turns.setdefault(os.path.abspath(bridge_dir), _RunnerTurns())
+
+
+def _unique(turns: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(turns))
+
+
+def _start_runner_turn(bridge_dir: Path, carry: Iterable[str], *, continued: bool) -> None:
+    """Begin a turn this process saw start: what it named last turn is carried for one turn."""
+    with _runner_turns_lock:
+        entry = _runner_entry(bridge_dir)
+        kept = entry.carried_in if continued else []
+        entry.carried_in = _unique([*kept, *entry.named, *carry])
+        entry.named = []
+
+
+def forget_runner_turns(bridge_dir: Path) -> None:
+    """Drop earlier turns at a user prompt whose harness names its own turns (Codex)."""
+    with _runner_turns_lock:
+        _runner_turns[os.path.abspath(bridge_dir)] = _RunnerTurns()
+
+
+def name_runner_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
+    """The turn a runner request names, carrying every turn it named since the last turn start.
+
+    A missing or damaged file names no turn, so the server treats the request as untrusted.
+    """
+    turn, carried = read_native_turn(bridge_dir)
+    if turn is None:
+        return None, ()
+    with _runner_turns_lock:
+        entry = _runner_entry(bridge_dir)
+        if _CARRY_OVERFLOW in entry.carried_in:
+            return None, ()
+        entry.carried_in = _unique([*entry.carried_in, *carried])
+        if turn not in entry.named:
+            entry.named.append(turn)
+        earlier = tuple(t for t in _unique([*entry.carried_in, *entry.named]) if t != turn)
+        if len(earlier) > MAX_CARRIED_TURN_IDS:
+            entry.carried_in = [_CARRY_OVERFLOW]
+            return None, ()
+        return turn, earlier
+
+
+def stamp_runner_turn(context: dict[str, object], bridge_dir: Path) -> None:
+    """Name the runner's view of the turn on a hook context it forwards, or no turn at all."""
+    context.pop(TURN_ID_CONTEXT_KEY, None)
+    context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+    turn, carried = name_runner_turn(bridge_dir)
+    if turn is not None:
+        context[TURN_ID_CONTEXT_KEY] = turn
+    if carried:
+        context[CARRIED_TURN_IDS_CONTEXT_KEY] = list(carried)
+
+
 def _rotate(bridge_dir: Path, *, continued: bool) -> None:
     """Start a new turn that carries the old one, and the old carry if that turn was continued.
 
@@ -133,6 +204,7 @@ def _rotate(bridge_dir: Path, *, continued: bool) -> None:
     else:
         path.unlink(missing_ok=True)
     write_native_turn_id(bridge_dir, secrets.token_hex(16))
+    _start_runner_turn(bridge_dir, carry, continued=continued)
 
 
 def note_native_hook_event(
