@@ -205,6 +205,7 @@ from zof_neutral.onboarding.harness_login import (
 from zof_neutral.onboarding.harness_readiness import (
     configured_harness_map,
     harness_is_configured,
+    relay_refused_harnesses,
 )
 from zof_neutral.onboarding.provider_config import ANTHROPIC_FAMILY, OPENAI_FAMILY
 from zof_neutral.process_logging import (
@@ -383,8 +384,10 @@ def _unavailable_harness_became_ready(
     previous: Mapping[str, HarnessAvailability],
 ) -> bool:
     """Detect newly available binaries; auth and tmux changes wait for the full refresh."""
+    relay_refused = relay_refused_harnesses()
     return any(
         (availability is False or availability == HARNESS_BINARY_MISSING)
+        and harness not in relay_refused
         and _harness_now_configured(harness)
         for harness, availability in previous.items()
     )
@@ -1396,6 +1399,11 @@ def _host_frame_failure_context(raw: str) -> _HostFrameFailureContext:
 
 class HostRetryableConnectionError(Exception):
     """Server-reported channel failure that should use reconnect backoff."""
+
+
+async def _skipped_model_options() -> ModelOptionsResult:
+    """A probe that is skipped on purpose counts as done, so the prewarm doesn't retry it."""
+    return ModelOptionsResult(models=[], routable_models=[])
 
 
 class HostProcess:
@@ -4603,8 +4611,16 @@ class HostProcess:
         :returns: Whether both catalogs were available. Probe failures are
             absorbed by the probe wrappers.
         """
+        from zof_neutral.runner.model_relay_session import model_relay_may_be_on
+
+        # The probe runs Codex on the host's login; with the relay on, none runs outside it.
+        codex_probe = (
+            _skipped_model_options()
+            if await model_relay_may_be_on()
+            else self._probed_codex_model_options()
+        )
         results = await asyncio.gather(
-            self._probed_codex_model_options(),
+            codex_probe,
             self._probed_claude_model_options(),
             return_exceptions=True,
         )

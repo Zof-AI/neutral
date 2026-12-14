@@ -27,6 +27,14 @@ class AddRoomAgent(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=64)
 
 
+class LandStarted(BaseModel):
+    """A Land run is checking the work; its ``room.land_ended`` event carries ``land_id``."""
+
+    landing: bool = True
+    land_id: str
+    started_at: str
+
+
 class RoomSettingsPatch(BaseModel):
     """A change to the room's settings; a field left out keeps its value."""
 
@@ -123,10 +131,10 @@ def register_room_routes(
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
 
     @router.post("/sessions/{session_id}/land", status_code=202)
-    async def land_room(request: Request, session_id: str) -> dict[str, Any]:
+    async def land_room(request: Request, session_id: str) -> LandStarted:
         """Check the agents' combined work with Zof, then land it in the room's folder."""
         conv, user_id = await room_for(request, session_id, LEVEL_MANAGE)
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
-        await land.start(request.app, conv, user_id)
-        return {"landing": True}
+        run = await land.start(request.app, conv, user_id)
+        return LandStarted(land_id=run.land_id, started_at=run.started_at)

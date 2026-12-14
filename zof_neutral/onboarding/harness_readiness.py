@@ -34,6 +34,7 @@ import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Literal
 
 import zof_neutral.onboarding.kimi_auth as _kimi_auth
 from zof_neutral._platform import IS_WINDOWS, resolve_cli_binary
@@ -76,9 +77,11 @@ from zof_neutral.onboarding.provider_config import (
     OPENAI_FAMILY,
     PI_SURFACE,
     SUBSCRIPTION_KIND,
+    ModelRelayConfigError,
     ProviderEntry,
     default_provider_for_harness,
     load_config,
+    load_model_relay_settings,
 )
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
@@ -379,6 +382,17 @@ _SDK_UNUSABLE_PROVIDER_KINDS: frozenset[str] = frozenset(
 )
 
 
+_last_unreadable_config_warning: str | None = None
+
+
+def _warn_unreadable_config_once(message: str) -> None:
+    """Readiness refreshes often; say what to fix once per distinct problem, not every pass."""
+    global _last_unreadable_config_warning
+    if message != _last_unreadable_config_warning:
+        _last_unreadable_config_warning = message
+        _logger.warning("%s", message)
+
+
 def _provider_entry_locally_credentialed(
     provider: ProviderEntry,
     family: str | None,
@@ -420,13 +434,16 @@ def _provider_entry_locally_credentialed(
     if provider.relay:
         # The relay holds the credential, so its provider is ready exactly when the relay is on.
         from zof_neutral.onboarding.provider_config import (
+            ConfigFileUnreadableError,
             ModelRelayConfigError,
             load_model_relay_settings,
         )
 
         try:
             return load_model_relay_settings() is not None
-        except ModelRelayConfigError:
+        except ModelRelayConfigError as error:
+            if isinstance(error, ConfigFileUnreadableError):
+                _warn_unreadable_config_once(str(error))
             return False
     candidates = (family,) if family is not None else (ANTHROPIC_FAMILY, OPENAI_FAMILY)
     inline = [name for name in candidates if name in provider.families]
@@ -1109,6 +1126,55 @@ def _with_tmux_requirement(
     return HARNESS_TMUX_UNAVAILABLE
 
 
+# Spellings the last map reported unready only because of the model relay, so the
+# quick probe doesn't take their installed CLI as a reason for a full refresh.
+# It changes only on a full refresh, so a relay switched off shows within that window.
+_relay_refused_spellings: frozenset[str] = frozenset()
+
+
+def relay_refused_harnesses() -> frozenset[str]:
+    """Spellings the model relay refused in the last readiness map; a new CLI won't change them."""
+    return _relay_refused_spellings
+
+
+def _model_relay_mode() -> Literal["off", "on", "unreadable"]:
+    """Whether this host's model relay is on; an unreadable config fails closed, as launch does."""
+    try:
+        return "off" if load_model_relay_settings() is None else "on"
+    except ModelRelayConfigError:
+        return "unreadable"
+
+
+def _relay_harness_availability(canonical: str) -> HarnessAvailability:
+    """The relay holds the credential, so a relay harness needs only its CLI and relay binding."""
+    from zof_neutral.runner.model_relay_session import (
+        ModelRelayLaunchRefused,
+        relay_launch_preflight,
+    )
+
+    if IS_WINDOWS and canonical in NATIVE_HARNESSES:
+        return False
+    binary_state = _binary_availability_reason(_install_key(canonical))
+    if binary_state is not True:
+        return binary_state
+    try:
+        relay_launch_preflight(canonical)
+    except ModelRelayLaunchRefused:
+        return False
+    return True
+
+
+def _relay_cache_key(spelling: str) -> tuple[str, ...] | None:
+    """The relay probe for *spelling*, or ``None`` when launch would refuse it outright."""
+    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.runner.model_relay_session import RELAY_HARNESSES
+
+    relay_harness = normalize_inference_harness(spelling)
+    if relay_harness in RELAY_HARNESSES:
+        return ("relay", relay_harness)
+    return None
+
+
 def configured_harness_map() -> dict[str, HarnessAvailability]:
     """Return per-harness readiness for every accepted harness spelling.
 
@@ -1152,9 +1218,20 @@ def configured_harness_map() -> dict[str, HarnessAvailability]:
         spellings.update(f"acp:{agent.slug}" for agent in acp_agents())
     except Exception as exc:
         _logger.debug("readiness: acp agent slug enumeration failed (%s)", type(exc).__name__)
+    global _relay_refused_spellings
+    relay_mode = _model_relay_mode()
+    relay_refused: set[str] = set()
     canonical_by_cache_key: dict[tuple[str, ...], str] = {}
     cache_key_by_spelling: dict[str, tuple[str, ...]] = {}
     for spelling in spellings:
+        if relay_mode != "off":
+            relay_key = _relay_cache_key(spelling) if relay_mode == "on" else None
+            if relay_key is None:
+                relay_refused.add(spelling)
+            else:
+                canonical_by_cache_key.setdefault(relay_key, relay_key[1])
+                cache_key_by_spelling[spelling] = relay_key
+            continue
         canonical = _canonical_harness(spelling)
         # Windows-native Codex must not share plain Codex's readiness cache entry.
         if _is_codex_family_harness(canonical) and not (
@@ -1167,21 +1244,29 @@ def configured_harness_map() -> dict[str, HarnessAvailability]:
         cache_key_by_spelling[spelling] = cache_key
 
     with ThreadPoolExecutor(
-        max_workers=min(_READINESS_PROBE_MAX_WORKERS, len(canonical_by_cache_key)),
+        max_workers=max(1, min(_READINESS_PROBE_MAX_WORKERS, len(canonical_by_cache_key))),
         thread_name_prefix="harness-readiness",
     ) as executor:
         # Windows natives already report False, so there is no tmux to probe.
         tmux_future = None if IS_WINDOWS else executor.submit(tmux_unavailable_reason)
         futures = {
-            cache_key: executor.submit(_harness_availability, canonical)
+            cache_key: executor.submit(
+                _relay_harness_availability if cache_key[0] == "relay" else _harness_availability,
+                canonical,
+            )
             for cache_key, canonical in canonical_by_cache_key.items()
         }
         availability_cache = {cache_key: future.result() for cache_key, future in futures.items()}
         tmux_usable = tmux_future is None or tmux_future.result() is None
 
-    return {
-        spelling: _with_tmux_requirement(
-            _canonical_harness(spelling), availability_cache[cache_key], tmux_usable
+    readiness: dict[str, HarnessAvailability] = dict.fromkeys(relay_refused, False)
+    for spelling, cache_key in cache_key_by_spelling.items():
+        availability = availability_cache[cache_key]
+        if cache_key[0] == "relay" and availability is False:
+            # A binding the relay can't serve; installing the CLI won't change it.
+            relay_refused.add(spelling)
+        readiness[spelling] = _with_tmux_requirement(
+            _canonical_harness(spelling), availability, tmux_usable
         )
-        for spelling, cache_key in cache_key_by_spelling.items()
-    }
+    _relay_refused_spellings = frozenset(relay_refused)
+    return readiness

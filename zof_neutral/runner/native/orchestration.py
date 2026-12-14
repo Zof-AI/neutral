@@ -9279,11 +9279,15 @@ def _native_terminal_start_error_payload(
             configuration_message,
             extra=extra,
         )
-        return {
+        payload = {
             "code": ErrorCode.HARNESS_NOT_CONFIGURED,
             "error_id": error_id,
             "message": f"{configuration_message} Error ID: {error_id}.",
         }
+        # The card's headline is the code's generic setup line unless a title names the fix.
+        if isinstance(exc, model_relay_session.ModelRelayLaunchRefused) and exc.title:
+            payload["title"] = exc.title
+        return payload
     if lifecycle_code is not None:
         # Expected session-lifecycle condition: a required session resource was
         # removed. Log it without a stack and surface a distinct code plus a

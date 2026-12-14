@@ -21,7 +21,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
@@ -319,6 +319,8 @@ class CheckOutcome:
     status: str
     commit: str | None = None
     names: tuple[str, ...] = ()
+    # Each agent's session and the snapshot commit combined, so a joiner can tell if it's stale.
+    sources: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -807,8 +809,12 @@ class RoomService:
         self._idle: dict[str, asyncio.TimerHandle] = {}
         self._working: dict[tuple[str, str], int] = {}
         self._check_locks: dict[str, asyncio.Lock] = {}
-        # The Land running in each room, so a second press is refused, not run twice.
-        self._landing: dict[str, asyncio.Task[bool]] = {}
+        # The Land running in each room; a second press joins it instead of running twice.
+        self._landing: dict[str, Any] = {}
+        # Rooms where a second press joined a Land that hasn't started yet.
+        self._land_joined: set[str] = set()
+        # The combined check running in each room, so Land joins it instead of paying twice.
+        self._checking: dict[str, asyncio.Future[CheckOutcome]] = {}
         # Membership changes and routed turns run one at a time per room.
         self._member_locks: dict[str, asyncio.Lock] = {}
         # A room runner's wake, run outside the member lock so adds answer at once.
@@ -2206,7 +2212,7 @@ class RoomService:
             return
         if not room_settings(conv.labels).push:
             if self.collaboration:
-                await self._trial_merge(conv, local=True)
+                await self._trial_merge(conv, local=True, session=agent.session_id)
             return
         commit, branch = share_target(room, agent, snap)
         pushed = await asyncio.to_thread(self.store.get_labels, agent.session_id, (PUSHED_LABEL,))
@@ -2231,7 +2237,7 @@ class RoomService:
                     "checked together.",
                 )
                 if self.collaboration:
-                    await self._trial_merge(conv, local=True)
+                    await self._trial_merge(conv, local=True, session=agent.session_id)
                 return
             await self._say_once(
                 room,
@@ -2255,7 +2261,9 @@ class RoomService:
                 )
         await self._trial_merge(conv)
 
-    async def _trial_merge(self, conv: Conversation, *, local: bool = False) -> None:
+    async def _trial_merge(
+        self, conv: Conversation, *, local: bool = False, session: str | None = None
+    ) -> None:
         """Merge every agent's work in memory on the room's computer; say what changed.
 
         *local* merges the agents' refs on that computer, for rooms that don't share a remote.
@@ -2269,8 +2277,13 @@ class RoomService:
         agents = agents[:MAX_TRIAL_AGENTS]
         default = next((agent for agent in agents if agent.default), None)
         keys = [agent.key for agent in agents]
+        # Local refs share one repo, so the agent that just finished (awake) can check them all;
+        # the default agent's main lane may be idle-stopped.
+        target = session if local and session else None
+        if target is None:
+            target = default.session_id if default and default.session_id else room
         result = await self._runner_call(
-            default.session_id if default and default.session_id else room,
+            target,
             "trial_merge_local" if local else "trial_merge",
             {"room": room, "keys": keys} if local else {"prefix": share_space(room), "keys": keys},
         )
@@ -2408,101 +2421,119 @@ class RoomService:
 
         lock = self._check_locks.setdefault(room, asyncio.Lock())
         async with lock:
-            # A new combine supersedes the last pass until its own check passes.
-            await asyncio.to_thread(self.store.set_labels, room, {LANDABLE_LABEL: ""})
-            not_run = CheckOutcome("not_run")
-            started = [agent for agent in agents if agent.session_id is not None]
-            default = next((agent for agent in started if agent.default), None)
-            if default is None or len(started) < 1:
-                await self.post_zof(room, "There is no change in this room to test yet.")
-                return not_run
-            snaps = []
-            for agent in [default, *[a for a in started if not a.default]]:
-                snap = await self._awake_snapshot(app, room, agent)
-                if not snap or "commit" not in snap:
-                    reason = (snap or {}).get(
-                        "error"
-                    ) or f"{agent.name}'s computer isn't connected."
-                    await self._set_local_conflicts(room, None)
-                    await self.post_zof(room, f"Couldn't read {agent.name}'s change: {reason}")
-                    return not_run
-                snaps.append((agent, snap["commit"]))
-            branch = f"neutral/{room}/combined"
-            leased = await asyncio.to_thread(self.store.get_labels, room, (COMBINED_LABEL,))
-            combined = await self._runner_call(
-                default.session_id or room,
-                "combine",
-                {
-                    "commits": [commit for _, commit in snaps],
-                    "branch": branch,
-                    "lease": leased.get(COMBINED_LABEL) or None,
-                },
-            )
-            names = " and ".join(agent.name for agent, _ in snaps)
-            if not combined or combined.get("error"):
-                reason = (combined or {}).get("error") or "The room's computer isn't connected."
+            running: asyncio.Future[CheckOutcome] = asyncio.get_running_loop().create_future()
+            self._checking[room] = running
+            try:
+                outcome = await self._combined_check(app, room, agents)
+            except BaseException:
+                running.cancel()
+                raise
+            finally:
+                if self._checking.get(room) is running:
+                    del self._checking[room]
+            running.set_result(outcome)
+            return outcome
+
+    def running_check(self, room: str) -> asyncio.Future[CheckOutcome] | None:
+        """The combined check running in *room* now, if any."""
+        running = self._checking.get(room)
+        return running if running is not None and not running.done() else None
+
+    async def _combined_check(self, app: Any, room: str, agents: Any) -> CheckOutcome:
+        # A new combine supersedes the last pass until its own check passes.
+        await asyncio.to_thread(self.store.set_labels, room, {LANDABLE_LABEL: ""})
+        not_run = CheckOutcome("not_run")
+        started = [agent for agent in agents if agent.session_id is not None]
+        default = next((agent for agent in started if agent.default), None)
+        if default is None or len(started) < 1:
+            await self.post_zof(room, "There is no change in this room to test yet.")
+            return not_run
+        snaps = []
+        for agent in [default, *[a for a in started if not a.default]]:
+            snap = await self._awake_snapshot(app, room, agent)
+            if not snap or "commit" not in snap:
+                reason = (snap or {}).get("error") or f"{agent.name}'s computer isn't connected."
                 await self._set_local_conflicts(room, None)
-                await self.post_zof(room, f"Couldn't combine the changes from {names}: {reason}")
+                await self.post_zof(room, f"Couldn't read {agent.name}'s change: {reason}")
                 return not_run
-            if combined.get("conflicts"):
-                culprit = next((a for a, c in snaps[1:] if c == combined.get("conflicting")), None)
-                await self._set_local_conflicts(
-                    room,
-                    None
-                    if culprit is None
-                    else [
-                        {
-                            "a": snaps[0][0].key,
-                            "b": culprit.key,
-                            "paths": [
-                                {"path": path, "lines": None}
-                                for path in combined["conflicts"][:MAX_CONFLICT_PATHS]
-                            ],
-                        }
-                    ],
-                )
-                paths = ", ".join(combined["conflicts"][:5])
-                await self.post_zof(
-                    room,
-                    f"The changes from {names} conflict in {paths}, "
-                    "so they can't be tested together yet.",
-                )
-                return not_run
-            commit = combined["commit"]
-            unpublished = CheckOutcome(
-                "unpublished", commit, tuple(agent.name for agent, _ in snaps)
-            )
-            await self._set_local_conflicts(room, [])
-            if combined.get("pushed"):
-                await asyncio.to_thread(self.store.set_labels, room, {COMBINED_LABEL: commit})
-            elif combined.get("reason") == "stale":
-                await self.post_zof(
-                    room,
-                    f"Combined the changes from {names} as {commit[:12]}, but the branch "
-                    f"{branch} on the remote holds someone else's commit, so Zof didn't "
-                    "overwrite it. Delete that branch to let Zof publish again.",
-                )
-                return not_run
-            repo, why = await self._room_repository(room)
-            if repo is None:
-                await self.post_zof(
-                    room, f"Combined the changes from {names} as {commit[:12]}. {why}"
-                )
-                return unpublished
-            if not combined.get("pushed"):
-                await self.post_zof(
-                    room,
-                    f"Combined the changes from {names} as {commit[:12]}, but couldn't publish it "
-                    "for verification. Check that the repository has an origin "
-                    "the room's computer can push to.",
-                )
-                return unpublished
-            source = await self.post_zof(
+            snaps.append((agent, snap["commit"]))
+        branch = f"neutral/{room}/combined"
+        leased = await asyncio.to_thread(self.store.get_labels, room, (COMBINED_LABEL,))
+        combined = await self._runner_call(
+            default.session_id or room,
+            "combine",
+            {
+                "commits": [commit for _, commit in snaps],
+                "branch": branch,
+                "lease": leased.get(COMBINED_LABEL) or None,
+            },
+        )
+        names = " and ".join(agent.name for agent, _ in snaps)
+        if not combined or combined.get("error"):
+            reason = (combined or {}).get("error") or "The room's computer isn't connected."
+            await self._set_local_conflicts(room, None)
+            await self.post_zof(room, f"Couldn't combine the changes from {names}: {reason}")
+            return not_run
+        if combined.get("conflicts"):
+            culprit = next((a for a, c in snaps[1:] if c == combined.get("conflicting")), None)
+            await self._set_local_conflicts(
                 room,
-                f"Testing the combined change from {names}.\n\nhttps://github.com/{repo}/commit/{commit}",
+                None
+                if culprit is None
+                else [
+                    {
+                        "a": snaps[0][0].key,
+                        "b": culprit.key,
+                        "paths": [
+                            {"path": path, "lines": None}
+                            for path in combined["conflicts"][:MAX_CONFLICT_PATHS]
+                        ],
+                    }
+                ],
             )
-            status = await self._follow_check(room, source.id, repo, commit)
-            return CheckOutcome(status, commit, unpublished.names)
+            paths = ", ".join(combined["conflicts"][:5])
+            await self.post_zof(
+                room,
+                f"The changes from {names} conflict in {paths}, "
+                "so they can't be tested together yet.",
+            )
+            return not_run
+        commit = combined["commit"]
+        unpublished = CheckOutcome(
+            "unpublished",
+            commit,
+            tuple(agent.name for agent, _ in snaps),
+            tuple((agent.session_id or "", snap) for agent, snap in snaps),
+        )
+        await self._set_local_conflicts(room, [])
+        if combined.get("pushed"):
+            await asyncio.to_thread(self.store.set_labels, room, {COMBINED_LABEL: commit})
+        elif combined.get("reason") == "stale":
+            await self.post_zof(
+                room,
+                f"Combined the changes from {names} as {commit[:12]}, but the branch "
+                f"{branch} on the remote holds someone else's commit, so Zof didn't "
+                "overwrite it. Delete that branch to let Zof publish again.",
+            )
+            return not_run
+        repo, why = await self._room_repository(room)
+        if repo is None:
+            await self.post_zof(room, f"Combined the changes from {names} as {commit[:12]}. {why}")
+            return unpublished
+        if not combined.get("pushed"):
+            await self.post_zof(
+                room,
+                f"Combined the changes from {names} as {commit[:12]}, but couldn't publish it "
+                "for verification. Check that the repository has an origin "
+                "the room's computer can push to.",
+            )
+            return unpublished
+        source = await self.post_zof(
+            room,
+            f"Testing the combined change from {names}.\n\nhttps://github.com/{repo}/commit/{commit}",
+        )
+        status = await self._follow_check(room, source.id, repo, commit)
+        return replace(unpublished, status=status)
 
     async def _room_repository(self, room: str) -> tuple[str | None, str]:
         """The room's one GitHub repository if the Control Plane allows checking it, or why not."""
@@ -2513,6 +2544,17 @@ class RoomService:
                 None,
                 "Commit verification isn't set up on this Neutral server, so Zof can't test it.",
             )
+        answer = await self.room_binding(room)
+        if answer is None:
+            return None, NO_ROOM_REPOSITORY
+        if isinstance(answer, zof_repository_binding.Allowed):
+            return answer.repo, ""
+        return None, answer.message
+
+    async def room_binding(self, room: str) -> Any:
+        """The Control Plane's answer for the room's repository; ``None`` when it names none."""
+        from zof_neutral.server import zof_repository_binding
+
         conversation = await asyncio.to_thread(self.store.get_conversation, room)
         repo = (
             zof_repository_binding.session_repository(conversation.labels)
@@ -2520,11 +2562,8 @@ class RoomService:
             else None
         )
         if repo is None:
-            return None, NO_ROOM_REPOSITORY
-        answer = await zof_repository_binding.repository_binding(repo)
-        if isinstance(answer, zof_repository_binding.Allowed):
-            return answer.repo, ""
-        return None, answer.message
+            return None
+        return await zof_repository_binding.repository_binding(repo)
 
     async def _follow_check(self, room: str, source: str, repo: str, commit: str) -> str:
         assert self.start_posted_check is not None
