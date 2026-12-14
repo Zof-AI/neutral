@@ -138,10 +138,9 @@ def _start_runner_turn(bridge_dir: Path, carry: Iterable[str], *, continued: boo
         entry.named = []
 
 
-def forget_runner_turns(bridge_dir: Path) -> None:
-    """Drop earlier turns at a user prompt whose harness names its own turns (Codex)."""
-    with _runner_turns_lock:
-        _runner_turns[os.path.abspath(bridge_dir)] = _RunnerTurns()
+def start_runner_turn(bridge_dir: Path) -> None:
+    """Start a turn at a prompt the relay forwarded; a mid-turn steer also lands here."""
+    _start_runner_turn(bridge_dir, (), continued=False)
 
 
 def name_runner_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:

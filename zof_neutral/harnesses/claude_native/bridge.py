@@ -9646,14 +9646,14 @@ def _tool_relay_handler_factory(
                 from zof_neutral.native.turn_identity import (
                     CARRIED_TURN_IDS_CONTEXT_KEY,
                     TURN_ID_CONTEXT_KEY,
-                    forget_runner_turns,
                     stamp_runner_turn,
+                    start_runner_turn,
                 )
 
                 # The hook read its turn from files the agent can write; the relay names its own.
                 prompt = event.get("type") == "PHASE_REQUEST"
                 if prompt and context.get("harness") == "codex-native":
-                    forget_runner_turns(bridge_dir)
+                    start_runner_turn(bridge_dir)
                 if TURN_ID_CONTEXT_KEY in context:
                     stamp_runner_turn(context, bridge_dir)
                 else:

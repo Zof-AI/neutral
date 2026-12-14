@@ -533,7 +533,7 @@ async def test_relay_policy_evaluate_names_the_runner_turn(
 
 
 @pytest.mark.asyncio
-async def test_relay_codex_prompt_starts_a_fresh_runner_turn(
+async def test_relay_codex_prompt_carries_the_named_turns_for_one_turn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import asyncio
@@ -548,6 +548,9 @@ async def test_relay_codex_prompt_starts_a_fresh_runner_turn(
     try:
         write_native_turn_id(bridge_dir, "turn_1")
         name_runner_turn(bridge_dir)
+        # The agent's shell swapped in an id, and a connector read was marked on it.
+        write_native_turn_id(bridge_dir, "turn_forged")
+        name_runner_turn(bridge_dir)
         prompt: dict[str, object] = {
             "event": {
                 "type": "PHASE_REQUEST",
@@ -556,11 +559,16 @@ async def test_relay_codex_prompt_starts_a_fresh_runner_turn(
                 "context": {"harness": "codex-native"},
             }
         }
+        # A steer mid-turn passes the relay like a new prompt: nothing named is dropped yet.
+        await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", prompt)
+        write_native_turn_id(bridge_dir, "turn_1")
+        assert name_runner_turn(bridge_dir) == ("turn_1", ("turn_forged",))
+        write_native_turn_id(bridge_dir, "turn_2")
         await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", prompt)
     finally:
         relay.close()
-    write_native_turn_id(bridge_dir, "turn_2")
-    assert name_runner_turn(bridge_dir) == ("turn_2", ())
+    turn, carried = name_runner_turn(bridge_dir)
+    assert turn == "turn_2" and "turn_forged" not in carried
 
 
 @pytest.mark.asyncio
