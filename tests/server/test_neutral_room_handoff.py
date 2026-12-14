@@ -67,7 +67,7 @@ class _HandoffRoom(RoomService):
         self.runs.append((actor, turns, [member.key for member in members]))
 
 
-def _app(store, created, hosts=None):
+def _app(store, created, hosts=None, *, stop_fails=False):
     async def create(request, adder, body):
         created.append((adder, body))
         return store.create_conversation(
@@ -76,8 +76,18 @@ def _app(store, created, hosts=None):
 
     hosts = hosts or [_host(ROOM_HOST, "theo")]
     by_id = {host.host_id: host for host in hosts}
+    stops: list[tuple[str, str, str]] = []
+
+    async def dispatch(context, session, event):
+        if stop_fails:
+            raise RuntimeError("runner gone")
+        stops.append((context.user_id, session, event.type))
+        return {"queued": False}
+
     return SimpleNamespace(
+        stops=stops,
         state=SimpleNamespace(
+            startup_inputs=SimpleNamespace(dispatch=dispatch),
             agent_store=_registered("claude-native", "codex-native"),
             host_store=SimpleNamespace(
                 get_host=by_id.get,
@@ -112,9 +122,19 @@ def _room(store):
     return store.get_conversation(room), member, worktree, branch
 
 
-def _start(service, store, conv, actor="theo", *, brief=BRIEF, host_id=None, created=None):
+def _start(
+    service,
+    store,
+    conv,
+    actor="theo",
+    *,
+    brief=BRIEF,
+    host_id=None,
+    created=None,
+    app=None,
+):
     made = [] if created is None else created
-    app = _app(store, made, [_host(ROOM_HOST, "theo"), _host(OTHER_HOST, "theo")])
+    app = app or _app(store, made, [_host(ROOM_HOST, "theo"), _host(OTHER_HOST, "theo")])
 
     async def scenario():
         agent = await service.start_handoff(
@@ -382,9 +402,7 @@ def _save_input(store, session):
     )
 
 
-WAITING = (
-    "Claude Code has a message waiting. Hand off once it has run, or press Stop to clear it."
-)
+WAITING = "Claude Code has a message waiting. Hand off once it has run, or press Stop to clear it."
 
 
 def test_handoff_refused_while_a_message_waits_for_the_source(store):
@@ -634,3 +652,33 @@ def test_handoff_draft_only_the_adder(store, monkeypatch):
         asyncio.run(handoff_draft(service, None, conv, "claude", "mina"))
     assert (refused.value.code, refused.value.message) == ("forbidden", ONLY_ADDER)
     assert service.calls == []
+
+
+def test_handoff_stops_the_source_process(store):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    app = _app(store, [])
+    _start(service, store, conv, app=app)
+    assert app.stops == [("theo", member.session_id, "stop_session")]
+    assert service.posted == ["theo handed Claude Code's work to Codex 2."]
+
+
+def test_a_failed_stop_keeps_the_handoff_and_says_so(store):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    agent = _start(service, store, conv, app=_app(store, [], stop_fails=True))
+    assert _member(store, conv.id, "claude").handed_to == agent.key
+    assert HANDED_OFF_LABEL in store.get_conversation(member.session_id).labels
+    assert service.posted[-1] == (
+        "Couldn't stop Claude Code. It takes no new work; close any terminal still open on it."
+    )
+
+
+def test_a_handed_off_agent_is_never_woken(store):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    app = _app(store, [])
+    app.state.host_registry = SimpleNamespace(get=lambda host: "connection")
+    assert asyncio.run(service._relaunchable(app, member.session_id)) is not None
+    _start(service, store, conv)
+    assert asyncio.run(service._relaunchable(app, member.session_id)) is None

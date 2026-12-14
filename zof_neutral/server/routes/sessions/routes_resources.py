@@ -1707,7 +1707,9 @@ def register_resources_routes(
             params=forwarded or None,
             for_control=True,
         )
-        await _annotate_direct_attach(page, session_id, request)
+        # The loopback listener writes with no server check, so a closed session gets no URL.
+        if not room_closed_to_direct_writes(request.app.state, conv.labels):
+            await _annotate_direct_attach(page, session_id, request)
         return page
 
     async def _caller_owns_session(session_id: str, request: Request) -> bool:

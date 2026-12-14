@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from zof_neutral.entities.conversation import MessageData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -38,6 +40,8 @@ if TYPE_CHECKING:
     from zof_neutral.entities import Conversation
     from zof_neutral.entities.conversation import ConversationItem
     from zof_neutral.server.neutral_rooms import RoomService
+
+_logger = logging.getLogger(__name__)
 
 HANDOFF_NEEDS_REMOTE = (
     "Hand off to another computer needs a remote. Turn on sharing through the remote, "
@@ -179,6 +183,12 @@ async def start_handoff(
         notice = await rooms.post_zof(
             room, f"{person} handed {source.name}'s work to {created.name}."
         )
+        if not await _stop_source(app, source):
+            await rooms.post_zof(
+                room,
+                f"Couldn't stop {source.name}. It takes no new work; "
+                "close any terminal still open on it.",
+            )
     task = asyncio.create_task(
         rooms._run(
             app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]
@@ -188,6 +198,28 @@ async def start_handoff(
     rooms._tasks.add(task)
     task.add_done_callback(rooms._tasks.discard)
     return created
+
+
+async def _stop_source(app: Any, source: RoomAgent) -> bool:
+    """Stop the source's process, so nothing typed into it runs; whether the stop was sent.
+
+    A failure never undoes the hand-off: its session is already closed to every write.
+    """
+    from starlette.datastructures import Headers
+
+    from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.server.startup_inputs import StartupInputContext
+
+    dispatch = getattr(getattr(app.state, "startup_inputs", None), "dispatch", None)
+    if dispatch is None or source.session_id is None or source.added_by is None:
+        return False
+    context = StartupInputContext(app, Headers({}), source.added_by, uuid4().hex)
+    try:
+        await dispatch(context, source.session_id, SessionEventInput(type="stop_session"))
+    except Exception:
+        _logger.warning("could not stop handed-off agent %s", source.session_id, exc_info=True)
+        return False
+    return True
 
 
 def _require_collaboration(rooms: RoomService) -> None:

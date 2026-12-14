@@ -1247,7 +1247,8 @@ def register_events_routes(
     ) -> bool:
         """Whether this agent handed its work on, so nothing, not even its runner, may run on.
 
-        Saved startup inputs come through here too, so one saved before the hand-off fails.
+        Saved startup inputs come through here too, so one saved before the hand-off fails;
+        a retry would relaunch its runner, so it is refused as well.
         """
         return handed_off(conv.labels) and room_closed_to_direct_writes(
             request.app.state, conv.labels
@@ -1925,7 +1926,9 @@ def register_events_routes(
         ) and _room_joining(request, conv):
             raise RetryLater(ROOM_JOINING)
         if (
-            starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
+            starts_turn
+            or body.type in _TURN_CONTINUING_EVENT_TYPES
+            or body.type in {_CLEAR_TYPE, _RETRY_SESSION_TYPE}
         ) and _handed_off_closed(request, conv):
             raise ZofNeutralError(handed_off_sentence(conv.labels), code=ErrorCode.CONFLICT)
         if (starts_turn or body.type == _COMPACT_TYPE) and _session_is_moving(session_id):

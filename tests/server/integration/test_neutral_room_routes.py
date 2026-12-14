@@ -1321,6 +1321,7 @@ HANDED_OFF_WRITES = {
     "its own runner's tool result": (BOUND, lambda: TOOL_RESULT),
     "approval": ({}, lambda: _event("approval", {"elicitation_id": "e1", "action": "accept"})),
     "clear": ({}, lambda: _event("clear", {})),
+    "retry, which relaunches its runner": ({}, lambda: _event("retry_session", {})),
 }
 
 

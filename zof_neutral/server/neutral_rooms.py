@@ -2084,9 +2084,12 @@ class RoomService:
     async def _relaunchable(
         self, app: Any, session: str
     ) -> tuple[Conversation, Any, Any] | Literal["starting"] | None:
-        """What :meth:`_wake` would relaunch; ``"starting"`` while startup is pending."""
+        """What :meth:`_wake` would relaunch; ``"starting"`` while startup is pending.
+
+        Never an agent that handed its work on: its worktree is its successor's now.
+        """
         conv = await asyncio.to_thread(
-            self.store.get_conversation, session, label_keys=(STARTUP_LABEL,)
+            self.store.get_conversation, session, label_keys=(STARTUP_LABEL, HANDED_OFF_LABEL)
         )
         state = getattr(app, "state", None)
         hosts = getattr(state, "host_registry", None)
@@ -2094,6 +2097,7 @@ class RoomService:
         if (
             conv is None
             or conv.archived
+            or HANDED_OFF_LABEL in conv.labels
             or conv.host_id is None
             or hosts is None
             or (conv.runner_id is not None and tunnels is not None and tunnels.get(conv.runner_id))

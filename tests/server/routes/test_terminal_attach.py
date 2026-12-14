@@ -640,6 +640,47 @@ async def test_attach_terminal_of_an_agent_that_handed_off_is_read_only() -> Non
     assert factory.calls == []
 
 
+async def test_a_terminal_attached_before_a_handoff_takes_no_input_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The successor now works in that worktree, so an open attach stops forwarding keys."""
+    import time
+
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 0.0)
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_member", LEVEL_OWNER)
+    app = FastAPI()
+    labels = handed_off_state(app.state)
+    conv_store.add("conv_member", labels={})
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_member/resources/terminals/terminal_bash_s1/attach"
+    conn = _FakeRunnerWSConn(wait_close_after=2)
+    set_runner_ws_factory(_FakeRunnerWSFactory(conn))
+    with TestClient(app).websocket_connect(
+        url, headers={"X-Forwarded-Email": "alice@example.com"}
+    ) as ws:
+        ws.send_bytes(b"ls\n")
+        deadline = time.monotonic() + 5
+        while not conn.received and time.monotonic() < deadline:
+            time.sleep(0.01)
+        conv_store.add("conv_member", labels=labels)
+        ws.send_bytes(b"rm -rf build\n")
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_bytes()
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert conn.received == [b"ls\n"]
+
+
 @pytest.mark.parametrize("collaboration", [True, False])
 async def test_attach_terminal_without_room_state_types_only_with_collaboration_off(
     collaboration: bool,
