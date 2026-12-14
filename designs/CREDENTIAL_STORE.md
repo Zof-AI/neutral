@@ -86,9 +86,17 @@ needed. `decrypt` is `kms:Decrypt` with the same context.
 `build_secret_cipher()` is the single seam where a deployment selects the
 backend; it reads the **store-level** key `ZOF_NEUTRAL_CREDENTIAL_KMS_KEY_ID` (id,
 ARN, or `alias/…`) and returns the cipher, or `None` when unset — the store, and
-every integration on it, is then disabled. **There is no non-KMS fallback:** no
-key configured means the feature is off, not that it silently encrypts with a
-local key.
+every integration on it, is then disabled. A shared server never falls back to a
+local key: no backend configured means the feature is off.
+
+The one exception is a server bound to loopback only (`zof-neutral server` on
+`127.0.0.1`, the local install). There the database and any key sit on the same
+disk anyway, so with no backend configured the CLI selects the `local` backend:
+AES-256-GCM with a 0600 key file in the data directory
+(`ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE`), the row identity as associated data,
+and the key's fingerprint in each ciphertext so a replaced key file is an error,
+not a silent "reconnect". An operator can also choose it explicitly with
+`ZOF_NEUTRAL_CREDENTIAL_CIPHER=local`.
 
 The key belongs to the **credential store**, not to any one provider: every
 provider façade shares the one cipher, so connecting an MCP server or Datadog

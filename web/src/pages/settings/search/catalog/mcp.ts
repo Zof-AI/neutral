@@ -87,4 +87,15 @@ export const CONNECTORS_ENTRY = settingsEntry({
   },
 });
 
-export const MCP_SETTINGS = [MCP_SERVICES_ENTRY, CONNECTORS_ENTRY] as const;
+// Shown instead of the two above when the server has no credential key, so the page says why.
+export const CONNECTORS_OFF_ENTRY = settingsEntry({
+  id: "connectors-off",
+  available: (availability) => !availability.mcpServices,
+  section: "mcp",
+  label: "How to turn on connectors",
+  description:
+    "Connectors are off on this server. They need a key that encrypts each sign-in; a server on this machine makes one for you.",
+  keywords: ["connectors", "mcp", "off", "turn on", "key", "credential", "local"],
+});
+
+export const MCP_SETTINGS = [MCP_SERVICES_ENTRY, CONNECTORS_ENTRY, CONNECTORS_OFF_ENTRY] as const;

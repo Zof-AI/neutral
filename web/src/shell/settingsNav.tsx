@@ -140,7 +140,8 @@ export function settingsNavGroups(
       icon: BlocksIcon,
     });
   }
-  if (mcpEnabled) {
+  // Admins see it even when off, so the page can say what turns connectors on.
+  if (mcpEnabled || isAdmin) {
     general.splice(2, 0, { id: "mcp", label: "MCP", icon: PlugIcon });
   }
   if (hasAuthSession) {

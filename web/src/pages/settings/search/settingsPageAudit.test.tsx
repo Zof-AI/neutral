@@ -496,6 +496,8 @@ function connector(id: string, title: string, signIn: string) {
 }
 
 const MCP_ADMIN = { "mcp-services": ["admin"], connectors: ["admin"] } as const;
+const MCP_ON = { "connectors-off": "connectors are on" } as const;
+const MCP_OFF = "connectors are off";
 
 /** A button in one catalog row, by the row's entry id and the button's name. */
 function rowButton(entryId: string, name: string): HTMLElement {
@@ -925,10 +927,19 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     ready: ["Open Zof Console"],
     states: { "zof-workspace-connection": ["awaiting approval"] },
   },
-  { section: "mcp", scenario: "web", ready: ["Tracker"], states: MCP_ADMIN },
+  { section: "mcp", scenario: "web", ready: ["Tracker"], states: MCP_ADMIN, hides: MCP_ON },
+  {
+    section: "mcp",
+    scenario: "web › connectors off",
+    info: { enabled_connections: [] },
+    ready: ["Connectors are off on this server."],
+    hides: { "mcp-services": MCP_OFF, connectors: MCP_OFF },
+    states: {},
+  },
   {
     section: "mcp",
     scenario: "web › connectors listed",
+    hides: MCP_ON,
     states: MCP_ADMIN,
     routes: [
       {
@@ -963,6 +974,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   {
     section: "mcp",
     scenario: "web › connectors failed to load",
+    hides: MCP_ON,
     states: { "mcp-services": ["admin"], connectors: ["admin", "load failed"] },
     routes: [
       {
@@ -976,6 +988,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   {
     section: "mcp",
     scenario: "web › services not connected",
+    hides: MCP_ON,
     routes: [
       {
         url: "/v1/mcp-registry/services",
@@ -994,6 +1007,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   {
     section: "mcp",
     scenario: "web › connected services",
+    hides: MCP_ON,
     routes: [
       {
         url: "/v1/mcp-registry/services",
