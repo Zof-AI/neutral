@@ -486,6 +486,7 @@ def test_family_provider_configured_excludes_subscription(
             # No inline families: nothing to resolve locally, so the entry
             # counts (or not) purely by kind here.
             self.families: dict[str, object] = {}
+            self.relay = False
 
     monkeypatch.setattr(
         "zof_neutral.onboarding.harness_readiness.default_provider_for_harness",

@@ -417,6 +417,17 @@ def _provider_entry_locally_credentialed(
     """
     if provider.kind in unusable_kinds:
         return False
+    if provider.relay:
+        # The relay holds the credential, so its provider is ready exactly when the relay is on.
+        from zof_neutral.onboarding.provider_config import (
+            ModelRelayConfigError,
+            load_model_relay_settings,
+        )
+
+        try:
+            return load_model_relay_settings() is not None
+        except ModelRelayConfigError:
+            return False
     candidates = (family,) if family is not None else (ANTHROPIC_FAMILY, OPENAI_FAMILY)
     inline = [name for name in candidates if name in provider.families]
     if not inline:

@@ -7,7 +7,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.model_relay.client import ModelRelayClient, RelayCallError, RelayRegistration
@@ -20,11 +20,34 @@ from zof_neutral.onboarding.provider_config import (
     load_model_relay_settings,
 )
 
+if TYPE_CHECKING:
+    from zof_neutral.onboarding.provider_config import ProviderEntry
+
 _logger = logging.getLogger(__name__)
 _logger.addFilter(RedactingFilter())
 
 # Harnesses that speak the OpenAI routes the relay serves; others are refused in harness wiring.
 RELAY_HARNESSES: Final = frozenset({"codex-native", "opencode-native", "pi-native"})
+
+# Names hosts and self-hosters use for a model credential; none reaches a harness while the
+# relay is on, even when an operator passes it through on purpose.
+HOST_MODEL_CREDENTIAL_ENV_NAMES: Final = frozenset(
+    {
+        "ZOF_HOST_MODEL_TOKEN",
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_OPENAI_AD_TOKEN",
+        "AZURE_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "DATABRICKS_TOKEN",
+        "DATABRICKS_BEARER",
+        "DATABRICKS_CLIENT_SECRET",
+        "DATABRICKS_CODEX_TOKEN",
+    }
+)
 
 _REMEDIES: Final[dict[RefusalCode, str]] = {
     RefusalCode.MODEL_RELAY_UNAVAILABLE: (
@@ -34,6 +57,10 @@ _REMEDIES: Final[dict[RefusalCode, str]] = {
     RefusalCode.MODEL_RELAY_MISCONFIGURED: (
         "The model relay settings are invalid (model_relay_misconfigured). Fix the runner's "
         "model_relay block or this harness's inference binding, then retry."
+    ),
+    RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS: (
+        "This harness cannot run while the model relay is on "
+        "(model_relay_unsupported_harness). Use Codex, OpenCode or Pi on this runner."
     ),
 }
 
@@ -201,10 +228,57 @@ async def _sessions_for(settings: ModelRelaySettings) -> ModelRelaySessions:
         return started
 
 
+def relay_provider(harness: str, auth: object = None) -> ProviderEntry:
+    """The harness's bound provider, which must be a relay provider while the relay is on.
+
+    A provider with its own key, auth command or URL (local or pushed) could reach a model
+    around the relay, so it refuses the launch instead.
+
+    :raises ModelRelayLaunchRefused: With ``model_relay_misconfigured`` for any other binding.
+    """
+    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_provider
+    from zof_neutral.onboarding.provider_config import OPENAI_FAMILY
+
+    try:
+        entry = resolve_bound_provider(load_runtime_inference_config(), harness, auth)
+    except (ValueError, ZofNeutralError):
+        entry = None
+    if entry is None or not entry.relay or OPENAI_FAMILY not in entry.families:
+        raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
+    return entry
+
+
+def relay_model(harness: str, model: str | None) -> str:
+    """The model a relay launch pins: the pick, else the binding's default."""
+    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_model
+
+    selected = resolve_bound_model(load_runtime_inference_config(), harness, model)
+    if not selected:
+        raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
+    return selected
+
+
+def relay_credential_env_names() -> frozenset[str]:
+    """Env names that may hold a model credential, to keep out of every relay harness."""
+    from zof_neutral.inference_config import load_runtime_inference_config
+    from zof_neutral.onboarding.provider_config import _load_config, provider_credential_env_vars
+    from zof_neutral.util.env_credentials import zof_neutral_prefixed_env_name
+
+    names = set(HOST_MODEL_CREDENTIAL_ENV_NAMES)
+    names.update(zof_neutral_prefixed_env_name(name) for name in HOST_MODEL_CREDENTIAL_ENV_NAMES)
+    for config in (_load_config, load_runtime_inference_config):
+        try:
+            names.update(provider_credential_env_vars(config(), include_dollar_key_refs=True))
+        except (ValueError, ZofNeutralError):
+            continue
+    return frozenset(names)
+
+
 def _requested_models(harness: str) -> tuple[str, ...]:
     """The binding's model list (or its default model); the relay narrows it to its own list."""
     from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
 
+    relay_provider(harness)
     try:
         binding = binding_for_harness(load_runtime_inference_config(), harness)
     except (ValueError, ZofNeutralError):
@@ -233,6 +307,21 @@ async def ensure_relay_token(session_id: str, harness: str) -> RelayLaunch | Non
     models = _requested_models(harness)
     sessions = await _sessions_for(settings)
     return await sessions.ensure(session_id, harness, models)
+
+
+async def require_relay_harness(harness: str) -> bool:
+    """Whether the relay is on; refuses every harness it cannot serve while it is.
+
+    :raises ModelRelayLaunchRefused: ``model_relay_unsupported_harness`` for a harness outside
+        :data:`RELAY_HARNESSES`, or ``model_relay_misconfigured`` when the settings are unreadable.
+    """
+    from zof_neutral.inference_config import normalize_inference_harness
+
+    if await _settings() is None:
+        return False
+    if normalize_inference_harness(harness) not in RELAY_HARNESSES:
+        raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS)
+    return True
 
 
 async def require_relay_launch(relay: RelayLaunch | None, harness: str) -> None:
