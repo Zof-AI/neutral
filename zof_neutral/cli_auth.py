@@ -86,7 +86,7 @@ _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 def _server_identity(server_url: str) -> str:
     """Return the one form that says which server a URL names.
 
-    Storing, loading and clearing a record all compare URLs through this. It
+    Loading and clearing a record compare URLs through this. It
     strips trailing slashes, lowercases the scheme and host, and writes every
     loopback host as ``127.0.0.1``. So ``http://localhost:6767`` and
     ``http://127.0.0.1:6767`` name one server: the local server stores its
@@ -227,8 +227,6 @@ def _store_entry(server_url: str, entry: dict[str, str | float]) -> None:
     if not isinstance(data, dict):
         data = {}
 
-    for key in _matching_keys(data, server_url):
-        del data[key]
     data[_normalize_server_url(server_url)] = entry
 
     _write_tokens_file(path, data)
