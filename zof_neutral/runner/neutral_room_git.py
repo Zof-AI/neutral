@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import re
 import subprocess
@@ -24,6 +25,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
+
+_logger = logging.getLogger(__name__)
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _REF = re.compile(r"refs/neutral/[A-Za-z0-9._/-]{1,160}")
@@ -1725,55 +1728,175 @@ def _folded(name: bytes) -> bytes:
     return name.lower()
 
 
-def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
+def _landed_already(top: Path, head: str, work: str, target: str) -> bool:
+    """Whether *target* holds *work*: it descends from it, or from a commit with its tree.
+
+    Land combines snapshots, and a later snapshot of the same tree is a new commit.
+    """
+    if _git_sync(["merge-base", "--is-ancestor", work, target], top).code == 0:
+        return True
+    tree = _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip()
+    trees = _git_sync(["log", "--format=%T", "-n", "1000", f"{head}..{target}"], top)
+    return trees.code == 0 and bool(tree) and tree in trees.stdout.split()
+
+
+def _rebase_onto_sync(
+    top: Path, onto: str, head: str, snapshot_commit: str, ref: str
+) -> dict[str, Any]:
     # A bare name could match a snapshot under refs/neutral/; only a branch or commit id counts.
     name = onto if _SHA.fullmatch(onto) else f"refs/heads/{onto}"
     resolved = _git_sync(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], top)
     if resolved.code != 0 or not _SHA.fullmatch(resolved.stdout.strip()):
         raise RoomGitError(f"The room branch {onto} isn't in this repository.")
     target = resolved.stdout.strip()
-    found = _git_sync(["merge-base", head, target], top)
-    if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
-        raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
-    upstream = found.stdout.strip()
-    local = _ignored_in_the_way(top, head, target, onto)
+    # The snapshot holds the uncommitted work too, so it is what gets moved.
+    work = snapshot_commit
+    local = _ignored_in_the_way(top, work, target, onto)
     if local:
         raise RoomGitError(
             f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "
             "Move them, then try again."
         )
-    moved = _git_sync(
-        [*_REBASE_CONFIG, "rebase", "--no-autosquash", "--onto", target, upstream], top
-    )
-    if moved.code == 0:
-        new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
-        return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": snapshot_commit}
-    unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    # A write after the snapshot isn't in it, and moving the tree would lose it.
+    if _tree_now(top, head) != _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip():
+        raise RoomGitError("The agent changed files while Zof was moving it. Try again.")
+    if _landed_already(top, head, work, target):
+        # The room branch already holds all of it, as after a Land of this agent's work.
+        moved = _git_sync(["reset", "--quiet", "--hard", target], top)
+        if moved.code != 0 or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != target:
+            raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
+        return {"rebased": True, "conflicts": [], "head": target, "snapshot": work}
+    found = _git_sync(["merge-base", work, target], top)
+    if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
+        raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
+    upstream = found.stdout.strip()
+    uncommitted = work != head
+    replay = ["rebase", "--no-autosquash"]
+    if uncommitted:
+        replay += ["--reapply-cherry-picks", "--empty=keep"]
+    failed = RoomGitError(f"Git couldn't move the agent onto {onto}.")
+    try:
+        # The snapshot becomes the branch tip so the rebase carries it, even if it ends up empty.
+        if uncommitted and _git_sync(["reset", "--quiet", "--mixed", work], top).code != 0:
+            raise failed
+        moved = _git_sync([*_REBASE_CONFIG, *replay, "--onto", target, upstream], top)
+        if moved.code == 0:
+            # Back to uncommitted: the replayed snapshot's changes stay in the tree only.
+            if uncommitted and _git_sync(["reset", "--quiet", "--mixed", "HEAD~1"], top).code:
+                raise failed
+            new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
+            return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": work}
+        unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    except RoomGitError:
+        _undo_move(top, head, work, ref)
+        raise
     conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
-    # Git may refuse before starting (nothing to abort); only the end state matters.
-    _git_sync(["rebase", "--abort"], top)
-    if _rebase_in_progress(top) or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != head:
-        raise RoomGitError(
-            "Git couldn't undo the rebase. The agent's work is in its last snapshot."
-        )
+    _undo_move(top, head, work, ref)
     if not conflicts:
-        raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
-    return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": snapshot_commit}
+        raise failed
+    return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": work}
+
+
+def _tree_now(top: Path, head: str) -> str:
+    """The working tree as :func:`snapshot` would record it, without touching the index."""
+    with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
+        index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for args in (["read-tree", head], ["add", "--all", "--", "."]):
+            if _git_sync(args, top, env=index).code != 0:
+                raise RoomGitError("Git couldn't read the agent's files.")
+        return _git_sync(["write-tree"], top, env=index).stdout.strip()
+
+
+def _conflict_base(path: str) -> str:
+    # Git names a clashing side ``path~side``; the part before ``~`` is the conflicted path.
+    return path.partition("~")[0]
+
+
+def _late_writes(top: Path, unmerged: set[str]) -> bool:
+    """Whether files changed outside Git's own steps: edits it didn't stage, or new files."""
+    edited = _git_sync(["diff", "--name-only", "-z"], top)
+    new = _git_sync(["ls-files", "-z", "--others", "--exclude-standard"], top)
+    if edited.code or new.code:
+        return True
+    conflicted = {_conflict_base(path) for path in unmerged}
+    return any(
+        path and path not in unmerged and _conflict_base(path) not in conflicted
+        for path in [*edited.stdout.split("\x00"), *new.stdout.split("\x00")]
+    )
+
+
+def _warn_if_only_conflicts_differ(top: Path, tree: str, work: str, unmerged: set[str]) -> None:
+    # A write to a conflicted file can't be told from the conflict; leave a trace of it.
+    if not unmerged:
+        return
+    changed = _git_sync(["diff", "--name-only", "-z", tree, f"{work}^{{tree}}"], top)
+    paths = {path for path in changed.stdout.split("\x00") if path}
+    if changed.code == 0 and paths and paths <= unmerged:
+        _logger.warning("room rebase undo differs from the snapshot only in conflicted files")
+
+
+def _undo_move(top: Path, head: str, work: str, ref: str) -> None:
+    """Put the branch back on *head* with the tree as *work* saved it, or say it couldn't.
+
+    The tree is first kept in ``<ref>-undo``'s reflog, since an abort or hard reset rewrites files.
+    """
+    stuck = RoomGitError("Git couldn't undo the rebase. The agent's work is in its last snapshot.")
+    try:
+        found = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+        unmerged = {path for path in found.stdout.split("\x00") if path}
+        late = found.code != 0 or _late_writes(top, unmerged)
+        saved_tree = _tree_now(top, head)
+        _warn_if_only_conflicts_differ(top, saved_tree, work, unmerged)
+        saved = _git_sync(["commit-tree", saved_tree, "-p", head, "-m", "Neutral room undo"], top)
+        # The reflog keeps every earlier undo too, so the next one can't replace it.
+        undo = ["update-ref", "--create-reflog", "-m", "Neutral room undo", f"{ref}-undo"]
+        kept = _git_sync([*undo, saved.stdout.strip()], top)
+        if saved.code or kept.code:
+            raise stuck
+    except RoomGitError:
+        # Nothing is touched when the tree as it stands can't be kept first.
+        raise stuck from None
+    with contextlib.suppress(RoomGitError):
+        # Git may refuse to abort when nothing started; only the end state matters.
+        _git_sync(["rebase", "--abort"], top)
+        # A rebase that never moved HEAD left the files alone; resetting them would lose writes.
+        if (
+            _rebase_in_progress(top)
+            or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != work
+        ):
+            _git_sync(["reset", "--quiet", "--hard", work], top)
+    try:
+        restored = (
+            not _rebase_in_progress(top)
+            and _git_sync(["reset", "--quiet", "--mixed", head], top).code == 0
+            and _git_sync(["rev-parse", "HEAD"], top).stdout.strip() == head
+        )
+        lost = late and _tree_now(top, head) != saved_tree
+    except RoomGitError:
+        raise stuck from None
+    if not restored:
+        raise stuck
+    if lost:
+        raise RoomGitError(
+            "The agent changed files during the move; they're kept in Zof's undo copy of its "
+            "work. Nothing was lost."
+        )
+
+
+# One rebase per worktree at a time: two would snapshot and move the same tree at once.
+_REBASE_LOCKS: dict[str, asyncio.Lock] = {}
 
 
 async def rebase_onto(workspace: Path, onto: str, ref: str) -> dict[str, Any]:
-    """Move the agent's own commits onto *onto*; a conflict is undone and its paths named.
+    """Move the agent's work, uncommitted changes included, onto *onto*.
 
-    The working tree is first saved to *ref* so nothing can be lost.
+    The tree is first saved to *ref*; a conflict is undone and its paths named.
     """
     if not _room_name(onto, _BASE):
         raise RoomGitError("Invalid branch name.")
-    saved = await snapshot(workspace, ref)
-    # Rebase only replays commits; uncommitted work would be left behind on the old base.
-    if saved["commit"] != saved["head"]:
-        raise RoomGitError(
-            "The agent has uncommitted changes. They're saved in its snapshot; "
-            "commit them, then try again."
-        )
     top = await _top_level(workspace)
-    return await asyncio.to_thread(_rebase_onto_sync, top, onto, saved["head"], saved["commit"])
+    async with _REBASE_LOCKS.setdefault(str(top), asyncio.Lock()):
+        saved = await snapshot(workspace, ref)
+        return await asyncio.to_thread(
+            _rebase_onto_sync, top, onto, saved["head"], saved["commit"], ref
+        )
