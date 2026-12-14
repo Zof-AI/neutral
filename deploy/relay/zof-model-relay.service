@@ -1,0 +1,30 @@
+# Example unit for the model relay on a VM. Copy to /etc/systemd/system/.
+[Unit]
+Description=Zof Neutral model relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zof-relay
+# Placeholder: the group whose host gid the in-box runner's gid maps to. Under Docker
+# userns-remap that is the subgid start in /etc/subgid plus the runner's gid; with plain runc, the runner's gid.
+Group=zof-relay-clients
+ExecStart=/opt/zof-relay/bin/python -m zof_neutral.model_relay --config /etc/zof-relay/relay.yaml
+RuntimeDirectory=zof-relay
+RuntimeDirectoryMode=0750
+# A stop must not delete the directory a container has bind-mounted.
+RuntimeDirectoryPreserve=yes
+ConfigurationDirectory=zof-relay
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+# For a key credential instead of imds; relay.yaml then uses source: file with
+# path /run/credentials/zof-model-relay.service/api-key. Restart the unit to rotate.
+#LoadCredential=api-key:/etc/zof-relay/keys/api-key
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

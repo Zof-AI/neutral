@@ -1,0 +1,99 @@
+# Example host pod with the model relay as a sidecar (deploy/relay/README.md).
+# Create the key first: kubectl create secret generic zof-model-relay-key --from-file=api-key=<file>
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zof-model-relay-config
+data:
+  relay.yaml: |
+    upstream:
+      base_url: https://example.openai.azure.com/openai/v1
+      auth: api-key
+    credential:
+      source: file
+      path: /etc/zof-relay/secrets/api-key
+    models:
+      - name: example-large
+        deployment: example-large-deployment
+    sockets:
+      control: /run/zof-relay/control.sock
+      data: /run/zof-relay/data.sock
+      # Containers in a pod share loopback, so data can use TCP; control stays on the socket.
+      data_tcp: 127.0.0.1:8765
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zof-neutral-host-with-relay
+  labels:
+    app: zof-neutral-host-with-relay
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zof-neutral-host-with-relay
+  template:
+    metadata:
+      labels:
+        app: zof-neutral-host-with-relay
+    spec:
+      # runtimeClassName: gvisor
+      # One sandbox kernel per gVisor pod, so the boundary is a different uid per container.
+      shareProcessNamespace: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000660000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: host
+          image: ghcr.io/zof-ai/zof-neutral-host:latest
+          command: ["zof-neutral", "host", "https://zof.example.com"]
+          securityContext:
+            runAsUser: 1000660000
+            runAsGroup: 1000660000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: relay-sockets
+              mountPath: /run/zof-relay
+        - name: model-relay
+          image: ghcr.io/zof-ai/zof-neutral-server:latest
+          command: ["python", "-m", "zof_neutral.model_relay", "--config", "/etc/zof-relay/relay.yaml"]
+          securityContext:
+            runAsUser: 10001
+            # Shares the host's gid so the 0660 control socket is reachable by group only.
+            runAsGroup: 1000660000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            tcpSocket:
+              port: 8765
+            periodSeconds: 10
+          volumeMounts:
+            - name: relay-config
+              mountPath: /etc/zof-relay/relay.yaml
+              subPath: relay.yaml
+              readOnly: true
+            # A directory mount (no subPath) so a rotated key is picked up.
+            - name: relay-secrets
+              mountPath: /etc/zof-relay/secrets
+              readOnly: true
+            - name: relay-sockets
+              mountPath: /run/zof-relay
+      volumes:
+        - name: relay-config
+          configMap:
+            name: zof-model-relay-config
+        - name: relay-secrets
+          secret:
+            secretName: zof-model-relay-key
+            defaultMode: 0440
+        # Shared by group with the host container; a separate-uid step for agents will narrow it.
+        - name: relay-sockets
+          emptyDir:
+            medium: Memory
