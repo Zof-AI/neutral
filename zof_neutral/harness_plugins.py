@@ -966,6 +966,13 @@ _BUILTIN_CONTRIBUTION = HarnessContribution(
         "codex-native": BackgroundTitleGeneratorSpec(
             "zof_neutral.runner.background_titles.codex_native:generate_background_title"
         ),
+        # Titled only through the model relay; without it the runner answers ``unsupported``.
+        "opencode-native": BackgroundTitleGeneratorSpec(
+            "zof_neutral.runner.background_titles.service:relay_only_background_title"
+        ),
+        "pi-native": BackgroundTitleGeneratorSpec(
+            "zof_neutral.runner.background_titles.service:relay_only_background_title"
+        ),
     },
     harness_labels={
         "antigravity": "Antigravity",

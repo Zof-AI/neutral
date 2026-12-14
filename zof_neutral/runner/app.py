@@ -107,6 +107,7 @@ from zof_neutral.runner.app_support import (
 from zof_neutral.runner.background_titles import (
     BackgroundTitleContext,
     BackgroundTitleHarnessError,
+    BackgroundTitleUnsupported,
     generator_spec_for_harness,
 )
 from zof_neutral.runner.background_titles import (
@@ -3349,9 +3350,12 @@ def create_runner_app(
             model_override=body.model_override,
             session_spec=_unwrap_spec_entry(_session_spec_cache.get(conversation_id)),
             additional_instructions=body.additional_instructions,
+            session_id=conversation_id,
         )
         try:
             title = await run_background_title(context)
+        except BackgroundTitleUnsupported:
+            return BackgroundSessionTitleResponse(status="unsupported")
         except TimeoutError:
             return JSONResponse(
                 status_code=504,
