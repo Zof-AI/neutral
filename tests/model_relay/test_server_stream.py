@@ -23,6 +23,7 @@ from tests.model_relay.conftest import (
     sse_event,
     start_relay,
 )
+from zof_neutral.model_relay import server
 
 pytestmark = pytest.mark.posix_only
 
@@ -278,3 +279,29 @@ async def test_unreachable_upstream_is_502(socket_dir: Path) -> None:
     assert response.json()["error"]["code"] == "upstream_unavailable"
     # Nothing reached the provider, so nothing is charged.
     assert running.relay.limits.relay_committed(running.clock.now) == 0
+
+
+async def test_unexpected_error_mid_stream_ends_with_an_error_event(
+    relay_factory: RelayFactory, upstream: FakeUpstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def handler(scope: Scope, receive: Receive, send: Send) -> None:
+        await _start(send)
+        await _chunk(send, sse_event({"type": "response.created"}), more=False)
+
+    def broken_feed(self: object, chunk: bytes) -> None:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(server.UsageTracker, "feed", broken_feed)
+    upstream.handler = handler
+    running = await relay_factory()
+    token = await running.register()
+    body = {"model": "gpt-main", "input": "hi", "stream": True}
+
+    async with running.data.stream(
+        "POST", "/v1/responses", headers=_auth(token), json=body
+    ) as response:
+        text = (await response.aread()).decode()
+
+    assert response.status_code == 200
+    assert text.startswith("event: error\ndata: ")
+    assert running.relay.limits.relay_committed(running.clock.now) == _reservation(body)
