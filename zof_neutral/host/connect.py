@@ -1311,6 +1311,14 @@ def _with_model_configuration_source(
     return [{**model, "source": source} for model in models]
 
 
+# Under the server's 15 s model-options wait, so the host's answer always arrives.
+_HOST_MODEL_OPTIONS_BUDGET_S = 12.0
+
+_RELAY_MODEL_OPTIONS_ERROR = (
+    "Zof Neutral couldn't read this harness's model binding; check the model_relay block and "
+    "inference binding in config.yaml, then retry."
+)
+
 # Orders runner handles by launch; see _RunnerHandle.launch_order.
 _RUNNER_LAUNCH_ORDER = itertools.count()
 
@@ -1399,11 +1407,6 @@ def _host_frame_failure_context(raw: str) -> _HostFrameFailureContext:
 
 class HostRetryableConnectionError(Exception):
     """Server-reported channel failure that should use reconnect backoff."""
-
-
-async def _skipped_model_options() -> ModelOptionsResult:
-    """A probe that is skipped on purpose counts as done, so the prewarm doesn't retry it."""
-    return ModelOptionsResult(models=[], routable_models=[])
 
 
 class HostProcess:
@@ -4613,14 +4616,11 @@ class HostProcess:
         """
         from zof_neutral.runner.model_relay_session import model_relay_may_be_on
 
-        # The probe runs Codex on the host's login; with the relay on, none runs outside it.
-        codex_probe = (
-            _skipped_model_options()
-            if await model_relay_may_be_on()
-            else self._probed_codex_model_options()
-        )
+        # Each probe runs its harness on the host's login; with the relay on, none runs outside it.
+        if await model_relay_may_be_on():
+            return True
         results = await asyncio.gather(
-            codex_probe,
+            self._probed_codex_model_options(),
             self._probed_claude_model_options(),
             return_exceptions=True,
         )
@@ -4701,6 +4701,57 @@ class HostProcess:
         self,
         frame: HostModelOptionsFrame,
     ) -> HostModelOptionsResultFrame:
+        """Answer within the server's wait, so the picker shows a retryable failure, not a hang.
+
+        A store-backed probe keeps running after the budget and serves the next request.
+        """
+        try:
+            async with asyncio.timeout(_HOST_MODEL_OPTIONS_BUDGET_S):
+                return await self._resolve_model_options(frame)
+        except TimeoutError:
+            return HostModelOptionsResultFrame(
+                request_id=frame.request_id,
+                status="failed",
+                error=f"model options for {frame.harness!r} are still loading; retry shortly",
+            )
+
+    async def _bound_model_options(
+        self, frame: HostModelOptionsFrame, harness: str
+    ) -> HostModelOptionsResultFrame | None:
+        """The binding's models when they decide the picker (always under the relay)."""
+        from zof_neutral.models.binding_model_options import bound_model_options
+        from zof_neutral.runner.model_relay_session import ModelRelayLaunchRefused
+
+        try:
+            rows = await bound_model_options(harness)
+        except ModelRelayLaunchRefused as refused:
+            return HostModelOptionsResultFrame(
+                request_id=frame.request_id,
+                status="failed",
+                error=refused.title or _RELAY_MODEL_OPTIONS_ERROR,
+            )
+        except Exception:  # never a crash, and never a probe around the relay
+            _logger.warning("bound model options unavailable", exc_info=True)
+            return HostModelOptionsResultFrame(
+                request_id=frame.request_id, status="failed", error=_RELAY_MODEL_OPTIONS_ERROR
+            )
+        if rows is None:
+            return None
+        try:
+            rows = _with_model_configuration_source(rows, harness=harness)
+        except Exception:  # the source label is decoration; the rows still answer
+            _logger.debug("model configuration source unavailable", exc_info=True)
+        return HostModelOptionsResultFrame(
+            request_id=frame.request_id,
+            status="ok",
+            models=rows,
+            routable_models=[str(row["id"]) for row in rows],
+        )
+
+    async def _resolve_model_options(
+        self,
+        frame: HostModelOptionsFrame,
+    ) -> HostModelOptionsResultFrame:
         """Resolve the launch picker catalog on the machine that will run it.
 
         This is a pre-launch PREVIEW of the host's ambient default
@@ -4710,6 +4761,9 @@ class HostProcess:
         re-reads that authoritative snapshot after bind.
         """
         harness = canonicalize_harness(frame.harness) or frame.harness
+        bound = await self._bound_model_options(frame, harness)
+        if bound is not None:
+            return bound
         with_source = functools.partial(_with_model_configuration_source, harness=harness)
         if harness == "codex-native":
             # Harness-truth lane: every launch shape is answered from the
