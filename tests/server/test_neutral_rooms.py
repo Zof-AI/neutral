@@ -1258,6 +1258,187 @@ def test_a_folder_without_a_remote_is_said_once(store):
     assert _room_texts(store, room) == [
         "This folder has no remote, so only agents on this computer are checked together."
     ]
+    assert "trial_merge_local" not in [step for _, step, _ in service.calls]
+
+
+class _LocalShareRoom(_ShareRoom):
+    """A collaboration room whose default agent works in its own main-lane session."""
+
+    def __init__(self, store, runner, main="main-lane"):
+        super().__init__(store, runner)
+        self.collaboration = True
+        self.main = main
+
+    def room_agents(self, conv):  # type: ignore[override]
+        default = RoomAgent(
+            "codex", "codex-native", "leila", self.main, default=True, main_lane=True
+        )
+        return [default, *room_members(conv.labels)]
+
+
+def _local_trial_runner(pairs=None, *, answer=None, missing=(), reason="no_remote"):
+    """A runner whose local trial merge answers *pairs*, or *answer* as given."""
+    remote = _merge_runner(pushed=False, reason=reason)
+
+    def runner(session, step, payload):
+        if step == "trial_merge_local":
+            if answer is not None:
+                return answer
+            return {
+                "checked": True,
+                "local": True,
+                "heads": {},
+                "missing": list(missing),
+                "pairs": list(pairs or []),
+            }
+        return remote(session, step, payload)
+
+    return runner
+
+
+LOCAL_OVERLAP_NOTICE = (
+    "Codex and Claude Code both changed payments.py lines 40–60. "
+    "Nothing is locked, but their work won't merge cleanly yet."
+)
+
+
+def test_push_off_runs_local_trial_merge_after_turn(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths", "trial_merge_local"]
+    assert service.calls[1] == (
+        "main-lane",
+        "trial_merge_local",
+        {"room": room, "keys": ["codex", "claude"]},
+    )
+    assert service.conflicts(room) == OVERLAP
+    assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+
+
+def test_local_conflict_notice_once_per_change(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+    service.runner = _local_trial_runner([])
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "e" * 40}))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "f" * 40}))
+    assert _room_texts(store, room) == [
+        LOCAL_OVERLAP_NOTICE,
+        "The agents' changes no longer conflict.",
+    ]
+    assert service.conflicts(room) == []
+
+
+def test_old_runner_says_couldnt_check(store):
+    room, member = _room_with_members(store, push=False)
+    older = {
+        "error": "The agent's computer couldn't do this.",
+        "missing_step": True,
+        "status": 404,
+    }
+    service = _LocalShareRoom(store, _local_trial_runner(answer=older))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [
+        "Couldn't check the agents' work for conflicts: update Neutral on the room's computer."
+    ]
+    assert service.conflicts(room) is None
+
+
+def test_push_on_keeps_remote_trial_merge(store):
+    room, member = _room_with_members(store, push=True)
+    service = _LocalShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    steps = [step for _, step, _ in service.calls]
+    assert steps == ["paths", "publish", "trial_merge"]
+    assert service.calls[2][0] == "main-lane"
+    assert service.conflicts(room) == OVERLAP
+
+
+def test_a_runner_without_the_local_step_answers_404_distinctly(store, monkeypatch):
+    import httpx
+
+    class _Client:
+        async def post(self, url, json, timeout):
+            return httpx.Response(404, json={"detail": "Not Found"})
+
+    async def runner(session):
+        return _Client()
+
+    service = RoomService(store, None, features=COLLABORATION)
+    monkeypatch.setattr(service, "_runner", runner)
+    answer = asyncio.run(service._runner_call("main-lane", "trial_merge_local", {}))
+    assert answer is not None
+    assert (answer.get("missing_step"), answer.get("status")) == (True, 404)
+
+
+def test_a_folder_without_a_remote_is_checked_locally(store):
+    room, member = _room_with_members(store, push=True)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths", "publish", "trial_merge_local"]
+    assert _room_texts(store, room) == [
+        "This folder has no remote, so only agents on this computer are checked together.",
+        LOCAL_OVERLAP_NOTICE,
+    ]
+    assert service.conflicts(room) == OVERLAP
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (None, "the room's computer isn't connected."),
+        (
+            {"checked": False, "local": True, "reason": "git", "pairs": []},
+            "Git on the room's computer can't do this. Git 2.38 or newer is needed.",
+        ),
+        (
+            {"error": "Room collaboration is turned off on this server.", "refused": True},
+            "room collaboration is turned off on this server.",
+        ),
+    ],
+)
+def test_a_local_check_that_could_not_run_is_never_clear(store, answer, said):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner([]))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = _local_trial_runner(answer=answer) if answer else (lambda *_: None)
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == ["Couldn't check the agents' work for conflicts: " + said]
+    assert service.conflicts(room) is None
+
+
+def test_a_partial_local_check_never_says_clear(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = _local_trial_runner([], missing=["codex"])
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+    assert service.conflicts(room) is None
+
+
+def test_flag_off_push_off_runs_no_check(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    service.collaboration = False
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths"]
+    assert _room_texts(store, room) == []
+
+
+def test_flag_off_folder_without_a_remote_stops_after_the_notice(store):
+    room, member = _room_with_members(store, push=True)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    service.collaboration = False
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths", "publish"]
+    assert _room_texts(store, room) == [
+        "This folder has no remote, so only agents on this computer are checked together."
+    ]
 
 
 def test_an_agent_turn_shares_its_snapshot_after_the_turn(store, monkeypatch):
