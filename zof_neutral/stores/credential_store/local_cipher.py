@@ -56,9 +56,9 @@ def _unb64(text: str) -> bytes:
 def _create_private_file(path: Path, content: bytes) -> None:
     """Publish a complete 0600 file at *path*, or leave the one a concurrent start made first."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # mkstemp creates the file 0600 on POSIX.
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
-        os.fchmod(fd, 0o600)
         os.write(fd, content)
         os.fsync(fd)
     finally:
@@ -68,25 +68,44 @@ def _create_private_file(path: Path, content: bytes) -> None:
         os.link(tmp, path)
     except FileExistsError:
         pass
+    except OSError:
+        # No hard links on this filesystem: exclusive create still never overwrites.
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            try:
+                os.write(fd, content)
+            finally:
+                os.close(fd)
     finally:
         os.unlink(tmp)
 
 
 def _read_private_file(path: Path) -> str:
-    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+    # Windows reports 0o666 whatever its ACLs say, so the mode says nothing there.
+    if os.name != "nt" and stat.S_IMODE(path.stat().st_mode) & 0o077:
         _logger.warning("%s is readable by other users; run chmod 600 on it", path)
     return path.read_text().strip()
 
 
 def _load_or_create_key(path: Path) -> bytes:
-    if not path.exists():
-        _create_private_file(path, base64.b64encode(AESGCM.generate_key(bit_length=256)) + b"\n")
     try:
-        key = base64.b64decode(_read_private_file(path), validate=True)
-    except (OSError, ValueError, binascii.Error):
+        if not path.exists():
+            key = AESGCM.generate_key(bit_length=256)
+            _create_private_file(path, base64.b64encode(key) + b"\n")
+        text = _read_private_file(path)
+    except OSError as exc:
+        raise ValueError(
+            f"The credential key file {path} cannot be read or created: {exc}"
+        ) from None
+    try:
+        key = base64.b64decode(text, validate=True)
+    except (ValueError, binascii.Error):
         key = b""
     if len(key) != 32:
-        raise ValueError(f"The credential key file {path} is unreadable or not a 256-bit key.")
+        raise ValueError(f"The credential key file {path} is not a 256-bit key.")
     return key
 
 

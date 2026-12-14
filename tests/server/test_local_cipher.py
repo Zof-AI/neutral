@@ -83,7 +83,7 @@ def test_replaced_key_file_raises_instead_of_reading_as_disconnected(tmp_path: P
 def test_unreadable_key_file_raises(tmp_path: Path) -> None:
     path = tmp_path / "credential-key"
     path.write_text("not a key\n")
-    with pytest.raises(ValueError, match="credential key file"):
+    with pytest.raises(ValueError, match="not a 256-bit key"):
         LocalSecretCipher.from_key_file(path)
 
 
@@ -203,3 +203,20 @@ def test_no_temp_files_are_left_behind(tmp_path: Path) -> None:
         "credential-key",
         "mcp-oauth-state-secret",
     ]
+
+
+def test_files_are_created_without_hard_links_or_fchmod(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Python 3.12 on Windows has no os.fchmod, and some mounts have no hard links.
+    monkeypatch.delattr(os, "fchmod", raising=False)
+
+    def no_links(src: object, dst: object) -> None:
+        raise OSError("hard links are not supported")
+
+    monkeypatch.setattr(os, "link", no_links)
+    path = tmp_path / "credential-key"
+    blob = LocalSecretCipher.from_key_file(path).encrypt("v", context=CTX_ALICE)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert LocalSecretCipher.from_key_file(path).decrypt(blob, context=CTX_ALICE) == "v"
+    assert [p.name for p in tmp_path.iterdir()] == ["credential-key"]
