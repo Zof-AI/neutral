@@ -23,6 +23,7 @@ import yaml
 
 from zof_neutral.harnesses.codex_native import bridge as codex_native_bridge
 from zof_neutral.harnesses.codex_native.app_server import (
+    CodexHomeWritableError,
     CodexNativeAppServer,
     _discovery_app_server_client,
     _our_hooks_from_list,
@@ -33,6 +34,7 @@ from zof_neutral.harnesses.codex_native.app_server import (
     runner_bypasses_hook_trust,
     trust_all_codex_hooks,
 )
+from zof_neutral.harnesses.codex_native.bridge import CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR
 from zof_neutral.inner.codex_executor import (
     CODEX_PROVIDER_KEY_ENV,
     _provider_codex_config_overrides,
@@ -61,9 +63,12 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     ``env:FAKE_PROVIDER_KEY``.
     """
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / ".zof-neutral"))
-    monkeypatch.delenv("ZOF_NEUTRAL_CODEX_NATIVE_BRIDGE_ROOT")
-    bridge_root = codex_native_bridge._default_bridge_root()
-    monkeypatch.setattr(codex_native_bridge, "_BRIDGE_ROOT", bridge_root)
+    monkeypatch.delenv(CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR)
+    key_root = codex_native_bridge._default_key_bridge_root()
+    monkeypatch.setattr(
+        codex_native_bridge, "_BRIDGE_ROOT", tmp_path / ".zof-neutral" / "codex-native"
+    )
+    monkeypatch.setattr(codex_native_bridge, "_KEY_BRIDGE_ROOT", key_root)
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / ".zof-neutral"))
     monkeypatch.setenv("ZOF_NEUTRAL_DISABLE_KEYRING", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -92,7 +97,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         )
     )
     yield tmp_path
-    shutil.rmtree(bridge_root, ignore_errors=True)
+    shutil.rmtree(key_root, ignore_errors=True)
 
 
 async def _launch(home: Path, cwd: Path | None = None) -> tuple[CodexNativeAppServer, list[str]]:
@@ -102,7 +107,9 @@ async def _launch(home: Path, cwd: Path | None = None) -> tuple[CodexNativeAppSe
     """
     cwd = cwd or home
     launch = resolve_native_codex_launch(model=None)
-    bridge_dir = codex_native_bridge.prepare_bridge_dir("session-1")
+    bridge_dir = codex_native_bridge.prepare_bridge_dir(
+        "session-1", provider_key=CODEX_PROVIDER_KEY_ENV in launch.env, workspace=cwd
+    )
     codex_home = codex_native_bridge.codex_home_for_bridge_dir(bridge_dir)
     codex_home.mkdir(mode=0o700, exist_ok=True)
     server = build_codex_native_server(
@@ -178,7 +185,7 @@ async def test_codex_home_is_outside_every_writable_root(home: Path) -> None:
 
 @pytest.mark.parametrize("inside", ["cwd", "tmpdir", "added_root"])
 def test_key_launch_refuses_a_codex_home_in_a_writable_root(tmp_path: Path, inside: str) -> None:
-    from zof_neutral.harnesses.codex_native.app_server import codex_home_writable_root
+    from zof_neutral.harnesses.codex_native.bridge import codex_home_writable_root
 
     workspace, elsewhere = tmp_path / "ws", Path("/var/tmp")
     codex_home = {
@@ -191,6 +198,45 @@ def test_key_launch_refuses_a_codex_home_in_a_writable_root(tmp_path: Path, insi
 
     assert codex_home_writable_root(codex_home, workspace, overrides, env) is not None
     assert codex_home_writable_root(elsewhere / "x" / "codex-home", workspace, [], env) is None
+
+
+async def test_key_session_bridge_leaves_the_data_dir_only_when_the_workspace_holds_it(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the data dir outside the workspace, a key session keeps the persistent root."""
+    hosted, _ = await _launch(home)
+    repo = _workspace_repo(home)
+    # pytest's tmp_path is under $TMPDIR, itself a writable root, so drop it for the local host.
+    monkeypatch.delenv("TMPDIR", raising=False)
+    local = codex_native_bridge.prepare_bridge_dir("session-2", provider_key=True, workspace=repo)
+
+    assert hosted.codex_home.is_relative_to(codex_native_bridge.key_bridge_root())
+    assert local.parent == codex_native_bridge.bridge_root()
+    assert codex_native_bridge.bridge_dir_for_bridge_id("session-1") == hosted.bridge_dir
+    assert codex_native_bridge.bridge_dir_for_bridge_id("session-2") == local
+
+
+async def test_key_session_refuses_to_start_with_a_writable_codex_home(home: Path) -> None:
+    """A key session whose Codex home is in its workspace fails closed before Codex runs."""
+    launch = resolve_native_codex_launch(model=None)
+    codex_home = home / ".zof-neutral" / "codex-native" / "x" / "codex-home"
+    codex_home.mkdir(parents=True)
+    server = build_codex_native_server(
+        socket_path=home / "codex.sock",
+        codex_home=codex_home,
+        cwd=home,
+        model=launch.model,
+        profile=launch.profile,
+        codex_path=shutil.which("codex") or sys.executable,
+        extra_config_overrides=launch.config_overrides,
+        launch_env=launch.env,
+        bridge_dir=codex_home.parent,
+    )
+
+    with pytest.raises(CodexHomeWritableError, match="ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"):
+        await server.start()
+
+    assert server.proc is None
 
 
 def _agent_written_mcp_server(out: Path) -> str:

@@ -15,7 +15,6 @@ import socket
 import sqlite3
 import sys
 import tempfile
-import tomllib
 import uuid
 from collections.abc import (
     AsyncIterator,
@@ -52,8 +51,9 @@ from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_egress import CertificateFailure, detect_certificate_failure
 from zof_neutral.harnesses.codex_native.bridge import (
-    CODEX_NATIVE_BRIDGE_ROOT_ENV_VAR,
+    CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR,
     clear_certificate_failure,
+    codex_home_writable_root,
     mirror_applied_codex_settings,
     read_codex_config_model,
     read_codex_home_config_effort,
@@ -4146,58 +4146,9 @@ class CodexHomeWritableError(RuntimeError):
         super().__init__(
             f"This codex-native session holds a provider key, but its Codex home "
             f"{codex_home} is inside the writable sandbox root {root}, so the agent "
-            f"could add config that runs with the key. Set {CODEX_NATIVE_BRIDGE_ROOT_ENV_VAR} "
+            f"could add config that runs with the key. Set {CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR} "
             "to a directory outside the workspace and temp dirs."
         )
-
-
-def codex_home_writable_root(
-    codex_home: Path,
-    cwd: Path,
-    config_overrides: Sequence[str],
-    env: Mapping[str, str],
-) -> Path | None:
-    """
-    Return the ``workspace-write`` root that contains *codex_home*, if any.
-
-    Codex lets sandboxed commands write the working directory, its
-    ``sandbox_workspace_write.writable_roots``, ``/tmp`` and ``$TMPDIR``.
-
-    :param codex_home: Private ``CODEX_HOME`` the app-server reads.
-    :param cwd: Directory the app-server's threads run in.
-    :param config_overrides: The launch's ``-c`` overrides, e.g.
-        ``["sandbox_workspace_write.exclude_slash_tmp=true"]``.
-    :param env: The app-server's environment, for ``TMPDIR``.
-    :returns: The first such root, e.g. ``Path("/home/me")``, else ``None``.
-    """
-    sandbox: dict[str, object] = {}
-    with contextlib.suppress(OSError, tomllib.TOMLDecodeError):
-        table = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8")).get(
-            "sandbox_workspace_write"
-        )
-        if isinstance(table, dict):
-            sandbox.update(table)
-    prefix = "sandbox_workspace_write."
-    for override in config_overrides:
-        key, sep, value = override.partition("=")
-        if not sep or not key.strip().startswith(prefix):
-            continue
-        with contextlib.suppress(tomllib.TOMLDecodeError):
-            sandbox[key.strip()[len(prefix) :]] = tomllib.loads(f"v={value}")["v"]
-    roots = [cwd]
-    configured = sandbox.get("writable_roots")
-    if isinstance(configured, list):
-        roots.extend(Path(root) for root in configured if isinstance(root, str))
-    if sandbox.get("exclude_slash_tmp") is not True:
-        roots.append(Path("/tmp"))
-    tmpdir = env.get("TMPDIR")
-    if tmpdir and sandbox.get("exclude_tmpdir_env_var") is not True:
-        roots.append(Path(tmpdir))
-    home = codex_home.resolve()
-    for root in roots:
-        if home.is_relative_to(root.resolve()):
-            return root
-    return None
 
 
 def _add_codex_writable_roots(codex_home: Path, roots: Sequence[str]) -> None:

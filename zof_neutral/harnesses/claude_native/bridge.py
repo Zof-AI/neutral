@@ -860,7 +860,12 @@ def _trusted_parent_for_bridge_dir(target: Path) -> Path:
     if target.is_relative_to(claude_root):
         return _absolute_syntactic_path(_TRUSTED_PARENT)
 
-    from zof_neutral.harnesses.codex_native.bridge import bridge_root
+    from zof_neutral.harnesses.codex_native.bridge import bridge_root, key_bridge_root
+
+    codex_key_root = _absolute_syntactic_path(key_bridge_root())
+    if target.is_relative_to(codex_key_root):
+        # The default key root's parent is a per-user dir in the shared /var/tmp.
+        return _absolute_syntactic_path(codex_key_root.parent)
 
     codex_root = _absolute_syntactic_path(bridge_root())
     if target.is_relative_to(codex_root):

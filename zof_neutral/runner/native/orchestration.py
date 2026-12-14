@@ -5764,15 +5764,17 @@ async def _auto_create_codex_terminal(
     )
     from zof_neutral.harnesses.codex_native.bridge import (
         CodexNativeBridgeState,
+        bridge_dir_for_bridge_id,
         clear_bridge_state,
         codex_home_for_bridge_dir,
         prepare_bridge_dir,
         read_bridge_state,
+        refresh_bridge_dir,
         socket_path_for_bridge_dir,
         write_bridge_startup_timeout,
         write_bridge_state,
     )
-    from zof_neutral.inner.codex_executor import codex_extended_catalog_env
+    from zof_neutral.inner.codex_executor import CODEX_PROVIDER_KEY_ENV, codex_extended_catalog_env
 
     launch_config = await _codex_native_launch_config(
         session_id=session_id,
@@ -5781,9 +5783,9 @@ async def _auto_create_codex_terminal(
     )
     original_external_session_id = launch_config.external_session_id
     workspace = str(launch_config.workspace)
-    bridge_dir = prepare_bridge_dir(launch_config.bridge_id or session_id)
-    socket_path = socket_path_for_bridge_dir(bridge_dir)
-    codex_home = codex_home_for_bridge_dir(bridge_dir)
+    bridge_id = launch_config.bridge_id or session_id
+    # Prepared once the launch is known: a provider-key launch may need another root.
+    bridge_dir = bridge_dir_for_bridge_id(bridge_id)
     bridge_state = read_bridge_state(bridge_dir)
     backend_key = _codex_backend_key_for_session(session_id, bridge_state)
     app_server = _AUTO_CODEX_APP_SERVERS.get(backend_key)
@@ -5804,6 +5806,7 @@ async def _auto_create_codex_terminal(
     ):
         # The TUI is auxiliary: replacing it must not restart an active turn,
         # reinitialize MCP, or cancel transcript forwarding.
+        refresh_bridge_dir(bridge_dir)
         _logger.info(
             "Recreating Codex terminal on existing app-server for session=%s",
             session_id,
@@ -5994,6 +5997,13 @@ async def _auto_create_codex_terminal(
     await _cancel_auto_forwarder_task(session_id)
     if backend_key != session_id:
         await _cancel_auto_forwarder_task(backend_key)
+    bridge_dir = prepare_bridge_dir(
+        bridge_id,
+        provider_key=CODEX_PROVIDER_KEY_ENV in _codex_launch.env,
+        workspace=launch_config.workspace,
+    )
+    socket_path = socket_path_for_bridge_dir(bridge_dir)
+    codex_home = codex_home_for_bridge_dir(bridge_dir)
     clear_bridge_state(bridge_dir)
     # Only a resume can conflict with a stale writer for the same Codex thread.
     # Fresh sessions have no thread writer to recover and must not pay for a
