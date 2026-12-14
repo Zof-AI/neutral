@@ -116,6 +116,7 @@ from zof_neutral.server.proactive_agent import fire_skip_reason, is_proactive_ta
 from zof_neutral.server.room_direct_writes import (
     ROOM_AUTOMATION_CLOSED,
     ROOM_CLOSED_ERROR_CODE,
+    room_closed_sentence,
     room_closed_to_direct_writes,
 )
 from zof_neutral.server.routes._session_create_validation import (
@@ -1749,7 +1750,7 @@ def check_continued_session(
     if conv.archived:
         return "the session is archived", "continued_session_archived"
     if room_closed_to_direct_writes(app_state, conv.labels):
-        return ROOM_AUTOMATION_CLOSED, ROOM_CLOSED_ERROR_CODE
+        return room_closed_sentence(conv.labels, ROOM_AUTOMATION_CLOSED), ROOM_CLOSED_ERROR_CODE
     if conv.parent_conversation_id is not None:
         return "the session is a sub-agent's session", "continued_session_incompatible"
     if conv.agent_id != task.agent_id:
@@ -3253,7 +3254,7 @@ async def _send_prompt(
 
     # Agents may have joined since the run's checks; the room's folder is Land's alone then.
     if room_closed_to_direct_writes(deps.app_state, conv.labels):
-        raise RuntimeError(ROOM_AUTOMATION_CLOSED)
+        raise RuntimeError(room_closed_sentence(conv.labels, ROOM_AUTOMATION_CLOSED))
 
     with fire_stage("runner_start", session_id=conv.id):
         await _ensure_runner_session_initialized(

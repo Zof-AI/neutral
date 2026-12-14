@@ -72,8 +72,8 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Callable
-from typing import Any, Final
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Final
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, WebSocketException
 from starlette import status
@@ -100,7 +100,12 @@ from zof_neutral.terminals.ws_common import (
     WS_CLOSE_WRONG_REPLICA,
 )
 
+if TYPE_CHECKING:
+    from zof_neutral.entities import Conversation
+
 _logger = logging.getLogger(__name__)
+# How often an open write attach re-reads its session, so a hand-off stops its typing.
+_ROOM_RECHECK_SECONDS = 1.0
 
 _WS_CLOSE_TERMINAL_NOT_FOUND: Final[int] = WS_CLOSE_TERMINAL_NOT_FOUND
 _WS_CLOSE_INTERNAL_ERROR: Final[int] = WS_CLOSE_INTERNAL_ERROR
@@ -173,8 +178,10 @@ def create_terminal_attach_router(
             permission_store=permission_store,
             conversation_store=conversation_store,
         )
+        typing_gate = None
         if not read_only:
             await _refuse_room_typing(websocket, session_id, conversation_store)
+            typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
         set_current_user_id(user_id)
@@ -260,6 +267,7 @@ def create_terminal_attach_router(
                             on_first_output=lambda: _log_attach_first_output(
                                 session_id, terminal_id, attach_started_at
                             ),
+                            may_type=typing_gate,
                         )
             except _RunnerWSClosed as closed:
                 code = (
@@ -419,11 +427,7 @@ async def _refuse_room_typing(
 
     With collaboration on, a session whose room state can't be read is refused too.
     """
-    from zof_neutral.server.room_direct_writes import (
-        ROOM_TERMINAL_CLOSED,
-        collaboration_on,
-        room_closed_to_direct_writes,
-    )
+    from zof_neutral.server.room_direct_writes import collaboration_on
 
     if not collaboration_on(websocket.app.state):
         return
@@ -433,8 +437,69 @@ async def _refuse_room_typing(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
         except Exception:
             _logger.warning("Could not read room state for terminal attach", exc_info=True)
-    if conv is None or room_closed_to_direct_writes(websocket.app.state, conv.labels):
-        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=ROOM_TERMINAL_CLOSED)
+    reason = _room_typing_refusal(websocket.app.state, conv)
+    if reason is not None:
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
+
+
+def _room_typing_refusal(app_state: object, conv: Conversation | None) -> str | None:
+    """Why typing into *conv*'s terminal is refused, or ``None``; an unread session is refused."""
+    from zof_neutral.server.room_direct_writes import (
+        ROOM_TERMINAL_CLOSED,
+        room_closed_sentence,
+        room_closed_to_direct_writes,
+    )
+
+    if conv is None:
+        return ROOM_TERMINAL_CLOSED
+    if not room_closed_to_direct_writes(app_state, conv.labels):
+        return None
+    return _fits_close_reason(room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED))
+
+
+def _fits_close_reason(reason: str) -> str:
+    """A close reason fits 123 bytes; a longer one falls back to the room's sentence."""
+    from zof_neutral.server.room_direct_writes import ROOM_TERMINAL_CLOSED
+
+    return reason if len(reason.encode()) <= 123 else ROOM_TERMINAL_CLOSED
+
+
+def _room_typing_gate(
+    websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
+) -> Callable[[], Awaitable[str | None]] | None:
+    """Re-check an open write attach, so a hand-off after it opened stops its typing.
+
+    Every frame asks this process's hand-off marks, with no I/O; the label is re-read at most
+    every :data:`_ROOM_RECHECK_SECONDS`, for a hand-off made on another server.
+    """
+    from zof_neutral.server.neutral_rooms import HANDED_OFF_LABEL
+    from zof_neutral.server.room_direct_writes import (
+        collaboration_on,
+        handed_off_here,
+        handed_off_sentence,
+    )
+
+    if not collaboration_on(websocket.app.state):
+        return None
+    checked = time.monotonic()
+
+    async def refusal() -> str | None:
+        nonlocal checked
+        if (successor := handed_off_here(session_id)) is not None:
+            return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
+        now = time.monotonic()
+        if now - checked < _ROOM_RECHECK_SECONDS:
+            return None
+        checked = now
+        conv = None
+        if conversation_store is not None:
+            try:
+                conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            except Exception:
+                _logger.warning("Could not re-read room state for terminal attach", exc_info=True)
+        return _room_typing_refusal(websocket.app.state, conv)
+
+    return refusal
 
 
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:
@@ -482,6 +547,7 @@ async def _shuttle_ws_frames(
     browser_ws: WebSocket,
     runner_ws: object,
     on_first_output: Callable[[], None] | None = None,
+    may_type: Callable[[], Awaitable[str | None]] | None = None,
 ) -> None:
     """
     Forward frames between *browser_ws* (FastAPI) and *runner_ws*
@@ -503,6 +569,8 @@ async def _shuttle_ws_frames(
     :param runner_ws: The runner-facing websockets client.
     :param on_first_output: Called once, after the first terminal output
         reaches the browser.
+    :param may_type: Before each browser frame, the reason to refuse it; a reason closes
+        the attach with it.
     """
     from websockets.exceptions import ConnectionClosed
 
@@ -515,6 +583,8 @@ async def _shuttle_ws_frames(
                     return
                 text = msg.get("text")
                 data = msg.get("bytes")
+                if may_type is not None and (refused := await may_type()) is not None:
+                    raise _RunnerWSClosed(status.WS_1008_POLICY_VIOLATION, refused)
                 if text is not None:
                     await runner_ws.send(text)  # type: ignore[attr-defined]
                 elif data is not None:

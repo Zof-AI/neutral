@@ -1307,6 +1307,33 @@ async def test_list_terminals_without_runner_advert_leaves_payload_untouched(
     assert "direct_attach_url" not in item["metadata"]
 
 
+@pytest.mark.asyncio
+async def test_list_terminals_never_offers_direct_attach_to_an_agent_that_handed_off(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    """The loopback listener writes with no server check, so a closed session gets no URL."""
+    from dataclasses import replace
+
+    from tests.server.helpers import handed_off_state
+
+    sid = "79b22ebd2309e48fdeb450c65611d51b"
+    store = app.state.test_conversation_store
+    store._conversations[sid] = replace(
+        store._conversations[sid], labels=handed_off_state(app.state)
+    )
+    fake_runner = _FakeRunnerClient(payload=_terminals_only_payload())
+    set_runner_router(_FakeRunnerRouter(fake_runner))  # type: ignore[arg-type]
+    set_runner_direct_attach_resolver(
+        lambda conversation_id: DirectAttachEndpoint(port=54321, token="tok_abc")
+    )
+
+    resp = await client.get(f"/v1/sessions/{sid}/resources/terminals")
+
+    assert resp.status_code == 200
+    (item,) = resp.json()["data"]
+    assert "direct_attach_url" not in item["metadata"]
+
+
 _DIRECT_ACCESS_SESSION = "79b22ebd2309e48fdeb450c65611d51b"
 _DIRECT_ACCESS_URL = f"/v1/sessions/{_DIRECT_ACCESS_SESSION}/workspace/direct-access"
 _DIRECT_ACCESS_KEY = "direct-access-test-key-0123456789abcdef"

@@ -20,7 +20,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from tests.server.helpers import ROOM_STATES, create_test_agent, room_state
+from tests.server.helpers import (
+    HANDED_OFF_SENTENCE,
+    ROOM_STATES,
+    create_test_agent,
+    handed_off_state,
+    room_state,
+)
 from zof_neutral.runner.tool_dispatch import execute_tool
 from zof_neutral.server.room_direct_writes import ROOM_FILES_CLOSED
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, ToolGroupsConfig
@@ -322,6 +328,26 @@ _ROOM_WRITES = [
     ("POST", "environments/default/shell", {"command": "echo hi"}),
     ("POST", "terminals", {"terminal": "bash", "session_key": "main"}),
 ]
+
+
+@pytest.mark.parametrize(("method", "path", "body"), _ROOM_WRITES)
+async def test_an_agent_that_handed_off_refuses_direct_writes(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db_uri: str,
+    method: str,
+    path: str,
+    body: dict[str, str] | None,
+) -> None:
+    """Its worktree is now its successor's, so files, shell and terminals are refused."""
+    agent = await create_test_agent(client)
+    sid = (await _create_session(client, agent["id"]))["id"]
+    SqlAlchemyConversationStore(db_uri).set_labels(sid, handed_off_state(app.state))
+
+    resp = await client.request(method, f"/v1/sessions/{sid}/resources/{path}", json=body)
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["error"] == {"code": "conflict", "message": HANDED_OFF_SENTENCE}
 
 
 @pytest.mark.parametrize("state", ROOM_STATES)

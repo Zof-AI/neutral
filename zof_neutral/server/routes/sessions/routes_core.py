@@ -138,6 +138,7 @@ from zof_neutral.server.proactive_agent import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_SIDE_CHAT_CLOSED,
+    room_closed_sentence,
     room_closed_to_direct_writes,
     room_continuation_closed,
     room_label_keys,
@@ -5923,7 +5924,10 @@ def register_core_routes(
             request.app.state, source.labels
         )
         if body.side_chat and closed_room:
-            raise ZofNeutralError(ROOM_SIDE_CHAT_CLOSED, code=ErrorCode.CONFLICT)
+            raise ZofNeutralError(
+                room_closed_sentence(source.labels, ROOM_SIDE_CHAT_CLOSED),
+                code=ErrorCode.CONFLICT,
+            )
         if source.agent_id is None:
             raise ZofNeutralError(
                 "Source session has no agent binding — cannot fork.",
@@ -7086,7 +7090,10 @@ def register_core_routes(
             )
         # The new session would be a second one writing the room's folder.
         if room_closed_to_direct_writes(request.app.state, source.labels):
-            raise ZofNeutralError(room_continuation_closed(command), code=ErrorCode.CONFLICT)
+            raise ZofNeutralError(
+                room_closed_sentence(source.labels, room_continuation_closed(command)),
+                code=ErrorCode.CONFLICT,
+            )
         if _session_is_moving(source.id):
             raise ZofNeutralError(
                 f"This chat is already moving to a new session; wait before running {command}.",
