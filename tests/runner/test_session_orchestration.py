@@ -1768,10 +1768,15 @@ async def _outage_server(monkeypatch, failure, persistent, hint):
             handlers.discard(asyncio.current_task())
 
     listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", 0))
     address = listener.getsockname()
     state.url = f"http://127.0.0.1:{address[1]}"
     server = None
+    if failure == "refused":
+        # Only a closed port refuses everywhere: macOS lets a connect to a bound
+        # socket that isn't listening hang until it times out.
+        listener.close()
     connect = socket.socket.connect
 
     def connect_with_outage(sock, target):
@@ -1789,7 +1794,10 @@ async def _outage_server(monkeypatch, failure, persistent, hint):
         state.pauses.append(seconds)
         state.now += seconds
         if failure == "refused" and not persistent and server is None:
-            server = await asyncio.start_server(handle, sock=listener)
+            reopened = socket.socket()
+            reopened.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            reopened.bind(address)
+            server = await asyncio.start_server(handle, sock=reopened)
 
     monkeypatch.setattr(http_retry, "_clock", lambda: state.now, raising=False)
     monkeypatch.setattr(http_retry, "_sleep", pause, raising=False)
@@ -1804,8 +1812,7 @@ async def _outage_server(monkeypatch, failure, persistent, hint):
         if server:
             server.close()
             await server.wait_closed()
-        else:
-            listener.close()
+        listener.close()
         if handlers:
             await asyncio.gather(*handlers)
 
