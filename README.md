@@ -89,7 +89,7 @@ These steps run Zof Neutral from source on your own machine. They were checked o
 - macOS or Linux. On Windows, use WSL2.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.4 or newer. The repo refuses older versions. uv installs Python 3.12 for you.
 - git.
-- Node.js 22 or newer, with pnpm (`corepack enable`). The web app's pnpm version does not run on Node.js 20.
+- Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
 - The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI.
 
@@ -99,34 +99,32 @@ These steps run Zof Neutral from source on your own machine. They were checked o
 git clone https://github.com/Zof-AI/zof-neutral.git
 cd zof-neutral
 uv sync --extra all --group dev
-pnpm install --frozen-lockfile --filter web
 ```
+
+`uv sync` also installs the web app's packages and builds it, so the server can serve it. This takes a few minutes the first time.
 
 ### 2. Run it
 
-Use three terminals, all in the `zof-neutral` folder.
+Use two terminals, both in the `zof-neutral` folder.
 
 ```bash
 # Terminal 1: the server, with accounts turned on
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://localhost:6767`. If that port is taken, it picks another; use the printed URL in the commands below.
+The server prints its URL, usually `http://localhost:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below.
+
+The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
 ```bash
-# Terminal 2: the web app
-cd web && pnpm run dev
-```
-
-Open the URL it prints (usually `http://localhost:5173`). From a source checkout, `http://localhost:6767` serves only the API, so use the web app's URL. On first start there is no account yet: the web app shows a "Create admin" form where you choose your admin username and password.
-
-```bash
-# Terminal 3: sign in from the CLI, then register this machine as a host
+# Terminal 2: sign in from the CLI, then register this machine as a host
 uv run zof-neutral login http://localhost:6767
 uv run zof-neutral host --server http://localhost:6767
 ```
 
 A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
+
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://localhost:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
@@ -200,7 +198,7 @@ These commands use the `zof-neutral` CLI. From a source checkout (the [Quick sta
 > environment (an `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, or a `claude` /
 > `codex` CLI you're logged into) and offers one as the default.
 
-`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server at `http://localhost:6767` serves only the API; open the web app from `web` with `pnpm run dev`, as in the Quick start.
+`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server serves the web app that `uv sync` built, as in the Quick start.
 
 ```bash
 zof-neutral
