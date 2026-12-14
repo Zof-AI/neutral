@@ -1832,6 +1832,24 @@ def parse_model_relay_settings(config: dict[str, object]) -> ModelRelaySettings 
 def load_model_relay_settings() -> ModelRelaySettings | None:
     """Read the block from the runner's own ``config.yaml`` at the point of use.
 
-    Session overlays only replace ``providers`` and ``inference``, so they cannot set it.
+    Unlike :func:`_load_config`, a file that exists but can't be read or parsed is an
+    error: treating it as empty would quietly switch the relay off. Session overlays only
+    replace ``providers`` and ``inference``, so they cannot set the block.
+
+    :raises ModelRelayConfigError: When the file can't be read, parsed, or isn't a mapping.
     """
-    return parse_model_relay_settings(_load_config())
+    import yaml
+
+    path = _config_path()
+    if not os.path.lexists(path):
+        return None
+    try:
+        with open(path) as config_file:
+            raw = yaml.safe_load(config_file)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        raise ModelRelayConfigError("config.yaml cannot be read or parsed") from None
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ModelRelayConfigError("config.yaml must be a mapping")
+    return parse_model_relay_settings(raw)

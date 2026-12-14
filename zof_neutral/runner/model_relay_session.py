@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -62,6 +63,12 @@ class RelayLaunch:
         return {key_env_name: self.token}
 
 
+@dataclass
+class _SessionLock:
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    users: int = 0
+
+
 @dataclass(frozen=True)
 class _Registered:
     harness: str
@@ -79,7 +86,7 @@ class ModelRelaySessions:
         self._client = client or ModelRelayClient(settings.control_socket, settings.data_socket)
         self._forwarder = ModelRelayForwarder(settings.data_socket)
         self._registered: dict[str, _Registered] = {}
-        self._locks: dict[str, asyncio.Lock] = {}
+        self._locks: dict[str, _SessionLock] = {}
 
     @property
     def base_url(self) -> str:
@@ -92,12 +99,22 @@ class ModelRelaySessions:
         await asyncio.gather(*(self.revoke(session_id) for session_id in list(self._registered)))
         await self._forwarder.close()
 
-    def _lock(self, session_id: str) -> asyncio.Lock:
-        return self._locks.setdefault(session_id, asyncio.Lock())
+    @contextlib.asynccontextmanager
+    async def _session_lock(self, session_id: str) -> AsyncIterator[None]:
+        # Counted, so the entry is dropped only once no holder or waiter is left.
+        entry = self._locks.setdefault(session_id, _SessionLock())
+        entry.users += 1
+        try:
+            async with entry.lock:
+                yield
+        finally:
+            entry.users -= 1
+            if entry.users == 0:
+                self._locks.pop(session_id, None)
 
     async def ensure(self, session_id: str, harness: str, models: tuple[str, ...]) -> RelayLaunch:
         """Preflight, then reuse the session's live token or register a new one."""
-        async with self._lock(session_id):
+        async with self._session_lock(session_id):
             try:
                 if not await self._client.health():
                     raise RelayCallError(RefusalCode.MODEL_RELAY_UNAVAILABLE)
@@ -121,12 +138,9 @@ class ModelRelaySessions:
 
     async def revoke(self, session_id: str) -> None:
         """Forgets and revokes the session; a relay that is down is logged, never raised."""
-        lock = self._lock(session_id)
-        async with lock:
+        async with self._session_lock(session_id):
             self._registered.pop(session_id, None)
             await _revoke_logged(self._client, session_id)
-        if not lock.locked():
-            self._locks.pop(session_id, None)
 
 
 async def _revoke_logged(client: ModelRelayClient, session_id: str) -> None:
@@ -143,13 +157,28 @@ async def _revoke_logged(client: ModelRelayClient, session_id: str) -> None:
 
 _sessions: ModelRelaySessions | None = None
 _sessions_lock: asyncio.Lock | None = None
+# Set once a block (valid or not) is seen, so session ends on relay-less runners read nothing.
+_relay_seen = False
 
 
-def _settings() -> ModelRelaySettings | None:
+async def _settings() -> ModelRelaySettings | None:
+    global _relay_seen
     try:
-        return load_model_relay_settings()
+        settings = await asyncio.to_thread(load_model_relay_settings)
     except ModelRelayConfigError:
+        _relay_seen = True
         raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED) from None
+    if settings is not None:
+        _relay_seen = True
+    return settings
+
+
+async def model_relay_may_be_on() -> bool:
+    """True when the relay is on or its settings can't be read, so callers fail closed."""
+    try:
+        return await _settings() is not None
+    except ModelRelayLaunchRefused:
+        return True
 
 
 async def _sessions_for(settings: ModelRelaySettings) -> ModelRelaySessions:
@@ -198,7 +227,7 @@ async def ensure_relay_token(session_id: str, harness: str) -> RelayLaunch | Non
     """
     if harness not in RELAY_HARNESSES:
         return None
-    settings = _settings()
+    settings = await _settings()
     if settings is None:
         return None
     models = _requested_models(harness)
@@ -206,9 +235,9 @@ async def ensure_relay_token(session_id: str, harness: str) -> RelayLaunch | Non
     return await sessions.ensure(session_id, harness, models)
 
 
-def require_relay_launch(relay: RelayLaunch | None, harness: str) -> None:
+async def require_relay_launch(relay: RelayLaunch | None, harness: str) -> None:
     """Refuses reusing a launch that has no relay token once the relay is on."""
-    if relay is None and harness in RELAY_HARNESSES and _settings() is not None:
+    if relay is None and harness in RELAY_HARNESSES and await _settings() is not None:
         raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
 
 
@@ -217,9 +246,11 @@ async def revoke_relay_session(session_id: str) -> None:
     if _sessions is not None:
         await _sessions.revoke(session_id)
         return
+    if not _relay_seen:
+        return
     # No launch registered here since the runner started, but an earlier runner may have.
     with contextlib.suppress(ModelRelayLaunchRefused):
-        settings = _settings()
+        settings = await _settings()
         if settings is not None:
             await _revoke_logged(
                 ModelRelayClient(settings.control_socket, settings.data_socket), session_id
@@ -229,7 +260,7 @@ async def revoke_relay_session(session_id: str) -> None:
 async def start_model_relay() -> None:
     """Runner lifespan: starts the forwarder when the ``model_relay`` block exists."""
     try:
-        settings = _settings()
+        settings = await _settings()
         if settings is not None:
             await _sessions_for(settings)
     except ModelRelayLaunchRefused as refused:
@@ -239,7 +270,7 @@ async def start_model_relay() -> None:
 
 async def stop_model_relay() -> None:
     """Runner lifespan: revokes the sessions this runner registered and stops the forwarder."""
-    global _sessions, _sessions_lock
-    sessions, _sessions, _sessions_lock = _sessions, None, None
+    global _sessions, _sessions_lock, _relay_seen
+    sessions, _sessions, _sessions_lock, _relay_seen = _sessions, None, None, False
     if sessions is not None:
         await sessions.close()

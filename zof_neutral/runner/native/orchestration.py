@@ -5606,7 +5606,7 @@ async def _relaunch_codex_native_tui_on_thread(
     from zof_neutral.runner.tool_dispatch import _publish_terminal_deleted_event
 
     # The TUI reuses the app-server launched with this config, so it needs its relay token.
-    model_relay_session.require_relay_launch(launch_config.relay, "codex-native")
+    await model_relay_session.require_relay_launch(launch_config.relay, "codex-native")
     # Resolve before closing so the session spends as little time as possible without a TUI.
     terminal_cli = await _resolve_codex_terminal_cli(
         workspace=str(launch_config.workspace), app_server=app_server, resume=True

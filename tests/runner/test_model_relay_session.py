@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -240,6 +241,81 @@ async def test_malformed_block_refuses_with_misconfigured(
         await ensure_relay_token("s-1", "pi-native")
 
     assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
+
+
+@pytest.mark.parametrize("content", ["providers: [unclosed\n", "- a list\n"])
+async def test_unparseable_config_refuses_with_misconfigured(
+    config_home: Path, content: str
+) -> None:
+    # A config the runner can't read must not quietly turn the relay off.
+    (config_home / "config.yaml").write_text(content)
+
+    with pytest.raises(ModelRelayLaunchRefused) as refused:
+        await ensure_relay_token("s-1", "codex-native")
+
+    assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
+
+
+async def test_unreadable_config_refuses_with_misconfigured(config_home: Path) -> None:
+    (config_home / "config.yaml").mkdir()
+
+    with pytest.raises(ModelRelayLaunchRefused) as refused:
+        await ensure_relay_token("s-1", "opencode-native")
+
+    assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
+
+
+@pytest.mark.parametrize("harness", ["codex-native", "claude-native", "codex", "claude-sdk"])
+async def test_background_titles_never_spawn_a_harness_while_the_relay_is_on(
+    config_home: Path, socket_dir: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    from zof_neutral.runner.background_titles import service
+
+    write_config(config_home, relay=relay_block(socket_dir))
+    spawned: list[str] = []
+
+    async def generator(context: Any) -> str:
+        spawned.append(context.harness)
+        return "title"
+
+    monkeypatch.setattr(service, "load_object", lambda _path: generator)
+    context = service.BackgroundTitleContext(
+        prompt="hi",
+        harness=harness,
+        spawn_env={},
+        process_manager=None,  # type: ignore[arg-type]
+    )
+
+    assert await service.generate_background_title(context) is None
+    assert spawned == []
+
+    write_config(config_home, relay=None)
+    assert await service.generate_background_title(context) == "title"
+
+
+async def test_session_end_without_a_relay_reads_no_config(
+    config_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected() -> None:
+        raise AssertionError("config read on a runner that never had a relay")
+
+    monkeypatch.setattr(model_relay_session, "load_model_relay_settings", unexpected)
+
+    await revoke_relay_session("s-1")
+
+
+async def test_concurrent_launches_share_one_registration_and_free_the_lock(
+    relay: RunningRelay,
+) -> None:
+    first, second = await asyncio.gather(
+        ensure_relay_token("s-1", "codex-native"), ensure_relay_token("s-1", "codex-native")
+    )
+    assert first is not None and second is not None and first.token == second.token
+
+    await asyncio.gather(revoke_relay_session("s-1"), ensure_relay_token("s-1", "codex-native"))
+
+    sessions = model_relay_session._sessions
+    assert sessions is not None and sessions._locks == {}
 
 
 @pytest.mark.parametrize(
