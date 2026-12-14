@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -36,7 +37,6 @@ LAND_UNCHECKABLE = (
     "remote it's connected to."
 )
 LAND_OFFLINE = "The room's computer isn't connected. Start it, then press Land again."
-LAND_RUNNING = "Land is already running in this room."
 LAND_NOTHING = "There's no agents' work to land yet."
 
 _NOT_PASSED = {
@@ -45,6 +45,8 @@ _NOT_PASSED = {
     "running": "Land didn't run because Zof's check is still running. Press Land when it passes.",
     "withheld": "Land didn't run because Zof isn't sharing this check's result.",
 }
+# Control Plane answers worth waiting out (429, 503, timeouts); the others are refusals.
+_CONTROL_PLANE_WAITS = frozenset({"unavailable", "rate_limited", "timeout", "unreachable"})
 _NOT_RUN = "Land didn't run because Zof couldn't check the work. See Zof's message above."
 
 
@@ -64,8 +66,11 @@ class RoomLand:
         # Kept on the service so one Land runs per room across requests.
         self._running = rooms._landing
 
-    async def start(self, app: Any, conv: Conversation, actor: str) -> asyncio.Task[bool]:
-        """Refuse with a sentence, or run the check and Land in the background."""
+    async def start(self, app: Any, conv: Conversation, actor: str) -> asyncio.Future[bool]:
+        """Refuse with a sentence, or run the check and Land in the background.
+
+        A press while this room's Land runs joins it, so one check runs and Land happens once.
+        """
         rooms = self.rooms
         room = conv.id
         if not rooms.collaboration:
@@ -76,9 +81,44 @@ class RoomLand:
             raise ZofNeutralError(LAND_NEEDS_ZOF, code=ErrorCode.CONFLICT)
         running = self._running.get(room)
         if running is not None and not running.done():
-            raise ZofNeutralError(LAND_RUNNING, code=ErrorCode.CONFLICT)
-        repo, _ = await rooms._room_repository(room)
-        if repo is None:
+            return running
+        # Marked before the first await, so a second quick press joins this one.
+        landing: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        self._running[room] = landing
+        try:
+            request = await self._ready(app, conv)
+        except BaseException:
+            landing.set_result(False)
+            self._forget(room, landing)
+            raise
+        task = asyncio.create_task(
+            self._check_then_land(app, room, request, actor), name=f"neutral-room-land-{room}"
+        )
+        rooms._tasks.add(task)
+        task.add_done_callback(rooms._tasks.discard)
+        task.add_done_callback(lambda done: _settle(landing, done))
+        task.add_done_callback(lambda _: self._forget(room, landing))
+        return landing
+
+    def _forget(self, room: str, landing: asyncio.Future[bool]) -> None:
+        if self._running.get(room) is landing:
+            del self._running[room]
+
+    async def _ready(self, app: Any, conv: Conversation) -> tuple[list[Any], LandRequest]:
+        """The agents and the folder's current commit, or a sentence why Land can't start."""
+        from zof_neutral.server import zof_repository_binding as binding
+
+        rooms = self.rooms
+        room = conv.id
+        answer = await rooms.room_binding(room)
+        if isinstance(answer, binding.CouldntCheck) and answer.reason in _CONTROL_PLANE_WAITS:
+            waiting = RetryLater(answer.message)
+            if answer.retry_after is not None:
+                waiting.retry_after = max(1, math.ceil(answer.retry_after))
+            raise waiting
+        if isinstance(answer, binding.CouldntCheck):
+            raise ZofNeutralError(answer.message, code=ErrorCode.CONFLICT)
+        if not isinstance(answer, binding.Allowed):
             raise ZofNeutralError(LAND_UNCHECKABLE, code=ErrorCode.CONFLICT)
         fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
         agents = rooms.room_agents(fresh)
@@ -99,20 +139,20 @@ class RoomLand:
                 "The room folder has changes that aren't landed work. Commit or clear them first.",
                 code=ErrorCode.CONFLICT,
             )
-        task = asyncio.create_task(
-            self._check_then_land(app, room, agents, actor, LandRequest(folder, head)),
-            name=f"neutral-room-land-{room}",
-        )
-        self._running[room] = task
-        rooms._tasks.add(task)
-        task.add_done_callback(rooms._tasks.discard)
-        return task
+        return agents, LandRequest(folder, head)
 
     async def _check_then_land(
-        self, app: Any, room: str, agents: list[Any], actor: str, land: LandRequest
+        self, app: Any, room: str, request: tuple[list[Any], LandRequest], actor: str
     ) -> bool:
+        agents, land = request
         try:
-            outcome = await self.rooms.combined_check(app, room, agents)
+            # A check already running (a retest) is joined, never paid for twice.
+            running = self.rooms.running_check(room)
+            if running is not None:
+                await asyncio.wait({running})
+                outcome = None if running.cancelled() else running.result()
+            else:
+                outcome = await self.rooms.combined_check(app, room, agents)
             return await self.after_check(room, outcome, actor, land=land)
         except Exception:
             _logger.exception("room land failed room=%s", room)
@@ -207,3 +247,12 @@ def _refusal(answer: dict[str, Any] | None, commit: str) -> str | None:
             "Land didn't finish: the room folder isn't on the checked work. Check the room folder."
         )
     return None
+
+
+def _settle(landing: asyncio.Future[bool], task: asyncio.Task[bool]) -> None:
+    if landing.done():
+        return
+    if task.cancelled() or task.exception() is not None:
+        landing.set_result(False)
+    else:
+        landing.set_result(task.result())

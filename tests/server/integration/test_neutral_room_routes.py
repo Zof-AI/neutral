@@ -1140,3 +1140,28 @@ async def test_land_is_refused_while_collaboration_is_off(accounts_app, db_uri, 
         refused = await client.post(f"{base}/land", headers=cookies["admin"])
         assert refused.status_code == 409, refused.text
         assert "Room collaboration is turned off on this server." in refused.text
+
+
+async def test_land_answers_503_with_retry_after_while_the_control_plane_is_down(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    from zof_neutral.server import zof_repository_binding as binding
+
+    leila = "leila@example.test"
+    answer = binding.CouldntCheck("unavailable", "example/payments-demo", 30.0)
+
+    async def lookup(repo, lookup=None, *, fresh=False):
+        return answer
+
+    monkeypatch.setattr(
+        "zof_neutral.server.zof_verification.verification_configured", lambda: True
+    )
+    monkeypatch.setattr(binding, "session_repository", lambda labels: "example/payments-demo")
+    monkeypatch.setattr(binding, "repository_binding", lookup)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        waiting = await client.post(f"{base}/land", headers=cookies["admin"])
+    assert waiting.status_code == 503, waiting.text
+    assert waiting.headers["Retry-After"] == "30"
+    assert answer.message in waiting.text

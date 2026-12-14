@@ -278,3 +278,106 @@ def test_a_pass_offers_land_and_records_the_landable_commit(store, monkeypatch):
     assert store.get_labels(room, (LANDABLE_LABEL,)) == {LANDABLE_LABEL: COMBINED}
     assert asyncio.run(RoomLand(service).after_check(room, outcome, ACTOR)) is True
     assert _land_calls(service) == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "retry_after", "header"),
+    [("unavailable", 30.0, 30), ("rate_limited", 12.5, 13), ("unreachable", None, 5)],
+)
+def test_land_waits_while_the_control_plane_cant_answer(
+    store, monkeypatch, reason, retry_after, header
+):
+    from zof_neutral.server import zof_repository_binding as binding
+
+    answer = binding.CouldntCheck(reason, "example/payments-demo", retry_after)
+    _bind(monkeypatch, answer=answer)
+    room = _room(store)
+    service = _LandRoom(store, _runner(room), [])
+    with pytest.raises(RetryLater) as waiting:
+        _start(service, store, room)
+    assert str(waiting.value) == answer.message
+    assert waiting.value.retry_after == header
+    assert service.calls == []
+
+
+def test_a_repository_zof_isnt_connected_to_keeps_the_refusal(store, monkeypatch):
+    from zof_neutral.server import zof_repository_binding as binding
+
+    _bind(monkeypatch, answer=binding.NotConnected("example/payments-demo"))
+    room = _room(store)
+    service = _LandRoom(store, _runner(room), [])
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, room)
+    assert refused.value.code == ErrorCode.CONFLICT
+    assert str(refused.value) == LAND_UNCHECKABLE
+
+
+class _GatedRoom(_LandRoom):
+    """Holds every combine until the test opens the gate, so presses overlap a running check."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.gate = asyncio.Event()
+
+    async def _runner_call(self, session, step, payload):
+        if step == "combine":
+            self.calls.append((session, step, payload))
+            await self.gate.wait()
+            return self.runner(session, step, payload)
+        return await super()._runner_call(session, step, payload)
+
+
+def _combines(service):
+    return [payload for _, step, payload in service.calls if step == "combine"]
+
+
+def _landed_texts(store, room):
+    return [text for text in _room_texts(store, room) if " landed " in text]
+
+
+def test_two_quick_land_presses_run_one_check_and_land_once(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _GatedRoom(store, _runner(room), ["passed"])
+
+    async def run():
+        land = RoomLand(service)
+        conv = store.get_conversation(room)
+        first, second = await asyncio.gather(
+            land.start(None, conv, ACTOR), land.start(None, conv, "theo@example.test")
+        )
+        assert first is second
+        while not _combines(service):
+            await asyncio.sleep(0)
+        service.gate.set()
+        await first
+
+    asyncio.run(run())
+    assert len(_combines(service)) == 1
+    assert len(_land_calls(service)) == 1
+    assert _landed_texts(store, room) == [
+        "Leila landed Codex and Claude Code's work after Zof's check."
+    ]
+
+
+def test_land_joins_a_retest_that_is_already_running(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _GatedRoom(store, _runner(room), ["passed"])
+
+    async def run():
+        conv = store.get_conversation(room)
+        retest = asyncio.create_task(service.combined_check(None, room, service.room_agents(conv)))
+        while not _combines(service):
+            await asyncio.sleep(0)
+        pressed = await RoomLand(service).start(None, conv, ACTOR)
+        service.gate.set()
+        await retest
+        return await pressed
+
+    assert asyncio.run(run()) is True
+    assert len(_combines(service)) == 1
+    assert _land_calls(service) == [{"folder": FOLDER, "commit": COMBINED, "expected_head": HEAD}]
+    assert len(_landed_texts(store, room)) == 1
