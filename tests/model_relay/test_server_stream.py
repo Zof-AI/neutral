@@ -44,6 +44,20 @@ async def _chunk(send: Send, body: bytes, more: bool = True) -> None:
     await send({"type": "http.response.body", "body": body, "more_body": more})
 
 
+def _first_settle(running: RunningRelay) -> asyncio.Event:
+    """Set once the relay settles a call; it settles after the client has the last byte."""
+    settled = asyncio.Event()
+    limits = running.relay.limits
+    settle = limits.settle
+
+    def record(*args: Any) -> None:
+        settle(*args)
+        settled.set()
+
+    limits.settle = record  # type: ignore[method-assign]  # observe the real settle
+    return settled
+
+
 def _reservation(body: dict[str, Any], output: int = 32_768) -> int:
     # httpx sends compact JSON, which is what the relay measures.
     return math.ceil(len(json.dumps(body, separators=(",", ":")).encode()) / 3) + output
@@ -93,6 +107,7 @@ async def test_responses_usage_from_the_final_event_settles(
     upstream.handler = handler
     running = await relay_factory()
     token = await running.register()
+    settled = _first_settle(running)
 
     async with running.data.stream(
         "POST",
@@ -102,6 +117,7 @@ async def test_responses_usage_from_the_final_event_settles(
     ) as response:
         await response.aread()
 
+    await asyncio.wait_for(settled.wait(), 10)
     assert running.relay.limits.relay_committed(running.clock.now) == 42
 
 
@@ -117,6 +133,7 @@ async def test_chat_usage_chunk_settles_and_include_usage_is_forced(
     upstream.handler = handler
     running = await relay_factory()
     token = await running.register()
+    settled = _first_settle(running)
 
     async with running.data.stream(
         "POST",
@@ -128,6 +145,7 @@ async def test_chat_usage_chunk_settles_and_include_usage_is_forced(
 
     sent = json.loads(upstream.calls[0].body)
     assert sent["stream_options"] == {"include_usage": True}
+    await asyncio.wait_for(settled.wait(), 10)
     assert running.relay.limits.relay_committed(running.clock.now) == 17
 
 

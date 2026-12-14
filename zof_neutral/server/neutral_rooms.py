@@ -20,7 +20,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -86,6 +86,25 @@ ISOLATION_NOTICE = (
     "From now on each agent works in its own copy. "
     "The room folder changes only when someone lands work."
 )
+
+
+def has_room_agents(labels: Mapping[str, str]) -> bool:
+    """Whether the room has agents; any agent label counts, so a damaged one never reopens it."""
+    return any(key.startswith(AGENT_LABEL_PREFIX) for key in labels)
+
+
+ROOM_AGENT_STOPPED = (
+    "The room's agent stopped when other agents joined. Send a message in the room."
+)
+
+
+def unsent_note(count: int) -> str:
+    """What the room says about saved messages its own agent will no longer run."""
+    if count == 1:
+        return "A message sent before another agent joined wasn't run. Send it again."
+    return f"{count} messages sent before another agent joined weren't run. Send them again."
+
+
 # Room settings the room's owner or managers set, e.g. sharing through the remote.
 SETTINGS_LABEL = "neutral.room.settings"
 # On an agent's session: the last commit it pushed, the lease for its next push.
@@ -129,6 +148,12 @@ _RETEST = re.compile(r"\bre-?test", re.I)
 _CONTEXT_MESSAGES = 20
 _CONTEXT_CHARS = 8000
 _LAUNCH_TIMEOUT_S = 180
+# How long a first member waits for messages already on their way to the room's runner.
+_DISPATCH_DRAIN_S = 10.0
+_DISPATCH_POLL_S = 0.05
+DISPATCH_STILL_SENDING = (
+    "A message to this room is still being sent. Add the agent again in a moment."
+)
 _TURN_POLL_S = 1.5
 # How long a message waits for the snapshot its turn's chip is diffed from.
 _START_SNAPSHOT_S = 10.0
@@ -1046,10 +1071,84 @@ class RoomService:
                     raise
                 except ZofNeutralError:
                     pass  # The room's first turn says why.
-            await asyncio.to_thread(self._save_agent, fresh.id, agent)
+            # The room's runner is stopped before the save, so a retry can't add twice.
+            first = self.collaboration and app is not None and not has_room_agents(fresh.labels)
+            if first:
+                from zof_neutral.server.room_direct_writes import room_joining
+
+                # New input is refused while joining; what was already sent lands, then stops.
+                with room_joining(fresh.id):
+                    await self._wait_for_dispatches(app, fresh.id)
+                    await self._stop_room_runner(app, fresh)
+                    await asyncio.to_thread(self._save_agent, fresh.id, agent)
+                # Another replica's dispatch isn't counted here, so stop the runner once more.
+                await self._interrupt_room_runner(fresh.id)
+            else:
+                await asyncio.to_thread(self._save_agent, fresh.id, agent)
             if self.collaboration:
                 await self._say_once(conv.id, ISOLATED_LABEL, "1", ISOLATION_NOTICE)
             return agent
+
+    async def _wait_for_dispatches(self, app: Any, room: str) -> None:
+        """Wait for messages already on their way to the room's runner; nothing is saved yet."""
+        from zof_neutral.server.routes._sessions.orchestration import _dispatch_in_flight
+        from zof_neutral.server.startup_inputs import session_inputs
+
+        startup = session_inputs(app)
+        # Saved inputs are delivered without the in-flight count, so they are waited on here.
+        delivering = getattr(startup, "delivering", None)
+        deadline = time.monotonic() + _DISPATCH_DRAIN_S
+        while _dispatch_in_flight.get(room, 0) > 0 or (
+            delivering is not None and delivering(room)
+        ):
+            if time.monotonic() > deadline:
+                raise RetryLater(DISPATCH_STILL_SENDING)
+            await asyncio.sleep(_DISPATCH_POLL_S)
+
+    async def _stop_room_runner(self, app: Any, conv: Conversation) -> None:
+        """Stop what the room's own agent took on before it had members: only Land writes now.
+
+        Queued runner messages aren't marked interrupted, so each one cancelled shows as not sent.
+        """
+        from zof_neutral.server.routes._sessions.helpers import _session_status_from_cache
+        from zof_neutral.server.startup_inputs import session_inputs
+
+        if await self._runner(conv.id) is None:
+            if _session_status_from_cache(conv.id, conv.live_status) == "running":
+                # A turn may still be writing where we can't stop it; joining must wait.
+                raise RetryLater(UNREACHABLE)
+        elif not await self._interrupt_room_runner(conv.id):
+            raise RetryLater(UNREACHABLE)
+        startup = session_inputs(app)
+        if startup is not None:
+            try:
+                await startup.drop_unclaimed(
+                    conv.id,
+                    lambda _item: True,
+                    note_id=f"room_members_{uuid4().hex}",
+                    note=unsent_note,
+                )
+            except Exception:
+                # Any input left is refused when delivered, with a visible error.
+                _logger.exception("Could not drop the saved inputs of room %s", conv.id)
+
+    async def _interrupt_room_runner(self, room: str) -> bool:
+        """Whether the room's own runner took an interrupt; with none, nothing needs stopping."""
+        client = await self._runner(room)
+        if client is None:
+            return True
+        try:
+            # Short, since the room's member lock is held while it waits.
+            response = await client.post(
+                f"/v1/sessions/{room}/events", json={"type": "interrupt"}, timeout=5.0
+            )
+        except Exception:
+            _logger.warning("Could not interrupt the runner of room %s", room, exc_info=True)
+            return False
+        if response.status_code >= 400:
+            _logger.warning("Room %s runner refused the interrupt", room)
+            return False
+        return True
 
     def _other_host(self, app: Any, conv: Conversation, adder: str) -> str | None:
         """Why *adder*'s agent can't use the room's folder, which is only on the room's host."""

@@ -93,6 +93,7 @@ from zof_neutral.native.native_coding_agents import (
 from zof_neutral.native.native_dispatch import resolve_hook
 from zof_neutral.pi_prompt import pi_prompt_args
 from zof_neutral.process_logging import process_log_reference
+from zof_neutral.runner import model_relay_session
 from zof_neutral.runner.identity import runner_mcp_disabled_servers_active_harnesses
 from zof_neutral.runner.memory_guidance import (
     claude_memory_import_note,
@@ -100,6 +101,7 @@ from zof_neutral.runner.memory_guidance import (
     memory_startup_guidance,
     release_claude_memory_import_offer,
 )
+from zof_neutral.runner.model_relay_session import RelayLaunch
 from zof_neutral.runner.resource_registry import (
     ANTIGRAVITY_NATIVE_TERMINAL_ROLE,
     CLAUDE_NATIVE_TERMINAL_ROLE,
@@ -841,6 +843,8 @@ class _CodexNativeLaunchConfig:
     #: The session is a child whose replies its parent receives, so one-time user
     #: offers are left to top-level sessions.
     has_parent: bool = False
+    #: Relay URL and session token when the runner's model relay is on; never persisted.
+    relay: RelayLaunch | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -889,6 +893,8 @@ class _PiNativeLaunchConfig:
     model_override: str | None = None
     reasoning_effort: str | None = None
     native_usage_baseline: dict[str, int | float] | None = None
+    #: Relay URL and session token when the runner's model relay is on; never persisted.
+    relay: RelayLaunch | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1516,6 +1522,8 @@ async def _pi_native_launch_config(
             and cost >= 0
         ):
             native_usage_baseline["cumulative_cost_usd"] = cost
+    # Every Pi launch path builds this config, so none can start Pi without a relay token.
+    relay = await model_relay_session.ensure_relay_token(session_id, harness)
     return _PiNativeLaunchConfig(
         workspace=_pi_session_workspace(session_workspace),
         server_url=os.environ.get("RUNNER_SERVER_URL", "http://localhost:6767").rstrip("/"),
@@ -1529,6 +1537,7 @@ async def _pi_native_launch_config(
         if isinstance(reasoning_effort, str) and reasoning_effort
         else None,
         native_usage_baseline=native_usage_baseline,
+        relay=relay,
     )
 
 
@@ -1665,6 +1674,7 @@ async def _codex_native_launch_config(
         harness_override=_harness_override if isinstance(_harness_override, str) else None,
         labels=labels if isinstance(labels, dict) else None,
     )
+    relay = await model_relay_session.ensure_relay_token(session_id, "codex-native")
     return _CodexNativeLaunchConfig(
         workspace=_codex_session_workspace(session_workspace),
         policy_server_url=_required_runner_env("RUNNER_SERVER_URL"),
@@ -1682,6 +1692,7 @@ async def _codex_native_launch_config(
         reasoning_effort=reasoning_effort,
         bridge_id=bridge_id,
         has_parent=bool(snapshot.get("parent_session_id")),
+        relay=relay,
     )
 
 
@@ -1712,6 +1723,8 @@ class _OpenCodeNativeLaunchConfig:
     fork_carry_history: bool = False
     fork_source_id: str | None = None
     fork_source_external_id: str | None = None
+    #: Relay URL and session token when the runner's model relay is on; never persisted.
+    relay: RelayLaunch | None = None
 
 
 async def _opencode_native_launch_config(
@@ -1778,6 +1791,7 @@ async def _opencode_native_launch_config(
         source_external = labels.get(FORK_SOURCE_EXTERNAL_SESSION_LABEL_KEY)
         if isinstance(source_external, str) and source_external:
             fork_source_external_id = source_external
+    relay = await model_relay_session.ensure_relay_token(session_id, "opencode-native")
     return _OpenCodeNativeLaunchConfig(
         workspace=_codex_session_workspace(session_workspace),
         policy_server_url=_required_runner_env("RUNNER_SERVER_URL"),
@@ -1787,6 +1801,7 @@ async def _opencode_native_launch_config(
         fork_carry_history=fork_carry_history,
         fork_source_id=fork_source_id,
         fork_source_external_id=fork_source_external_id,
+        relay=relay,
     )
 
 
@@ -5590,6 +5605,8 @@ async def _relaunch_codex_native_tui_on_thread(
     """
     from zof_neutral.runner.tool_dispatch import _publish_terminal_deleted_event
 
+    # The TUI reuses the app-server launched with this config, so it needs its relay token.
+    await model_relay_session.require_relay_launch(launch_config.relay, "codex-native")
     # Resolve before closing so the session spends as little time as possible without a TUI.
     terminal_cli = await _resolve_codex_terminal_cli(
         workspace=str(launch_config.workspace), app_server=app_server, resume=True

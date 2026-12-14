@@ -2086,9 +2086,11 @@ def create_app(
     # starlette 1.x removed add_event_handler; drive startup/shutdown via lifespan.
     @contextlib.asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        from zof_neutral.runner import pr_reports
+        from zof_neutral.runner import model_relay_session, pr_reports
 
         await _start_pm()
+        # Inert without a ``model_relay`` block in the runner's config.
+        await model_relay_session.start_model_relay()
         reporter = pr_reports.PullRequestReporter(
             lambda *args, **kwargs: server_client.post(*args, **kwargs)
         )
@@ -2099,7 +2101,10 @@ def create_app(
         finally:
             pr_reports.install(None)
             await reporter.aclose()
-            await _stop_pm()
+            try:
+                await _stop_pm()
+            finally:
+                await model_relay_session.stop_model_relay()
 
     app.router.lifespan_context = _lifespan
     return app
