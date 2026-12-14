@@ -287,3 +287,37 @@ def test_registry_validates_params() -> None:
     assert validate_factory_params(_HANDLER, {**ok, "ask_cap_usd": -1}) is not None
     assert validate_factory_params(_HANDLER, {**ok, "ask_cap_usd": True}) is not None
     assert validate_factory_params(_HANDLER, {**ok, "extra": 1}) is not None
+
+
+@pytest.mark.parametrize("value", ["--pre=sh", "--pre-glob=*", "-e", "--", "-", " --pre=sh"])
+@pytest.mark.parametrize("key", ["pattern", "glob", "type", "output_mode"])
+def test_grep_flag_like_values_denied(claude: Any, key: str, value: str) -> None:
+    # ripgrep treats a leading "-" as an option, e.g. --pre runs a program.
+    arguments = {"pattern": "x", key: value}
+    assert _denied(claude(_tool_call("Grep", arguments)))
+
+
+@pytest.mark.parametrize("value", ["--pre=sh", "-e", "--", "-"])
+@pytest.mark.parametrize("key", ["pattern", "path"])
+def test_glob_flag_like_values_denied(claude: Any, key: str, value: str) -> None:
+    arguments = {"pattern": "*.py", key: value}
+    assert _denied(claude(_tool_call("Glob", arguments)))
+
+
+def test_flag_like_value_in_a_list_denied(claude: Any) -> None:
+    assert _denied(claude(_tool_call("LS", {"path": _WS, "ignore": ["--pre=sh"]})))
+
+
+def test_negative_looking_string_denied_but_numbers_allowed(claude: Any) -> None:
+    assert _denied(claude(_tool_call("Grep", {"pattern": "x", "-A": "-1"})))
+    assert _allowed(claude(_tool_call("Grep", {"pattern": "x", "-A": 3, "head_limit": 10})))
+    assert _allowed(claude(_tool_call("Grep", {"pattern": "a-b", "-i": True})))
+
+
+def test_brace_nesting_past_depth_cap_denied(claude: Any) -> None:
+    eight = "{" * 8 + "a" + "}" * 8
+    assert _allowed(claude(_tool_call("Glob", {"pattern": f"src/{eight}.py"})))
+    nine = "{" * 9 + "a" + "}" * 9
+    assert _denied(claude(_tool_call("Glob", {"pattern": f"src/{nine}.py"})))
+    deep = "{a," * 200 + "b" + "}" * 200
+    assert _denied(claude(_tool_call("Glob", {"pattern": deep})))

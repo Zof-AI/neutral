@@ -69,6 +69,7 @@ _ALLOWED_TOOLS: dict[str, dict[str, _ToolSpec]] = {
 _GATED_PHASES = frozenset({"request", "tool_call"})
 # Brace expansion is bounded so a crafted pattern can't blow up evaluation.
 _MAX_EXPANSIONS = 64
+_MAX_BRACE_DEPTH = 8
 _MAX_PATH_CHARS = 4096
 # A segment of only dots and glob wildcards/classes with two dots could match "..".
 _DOTDOT_LIKE = re.compile(r"^[.\[\]?*]*$")
@@ -115,6 +116,27 @@ def _matching_brace(value: str, start: int) -> int:
             if depth == 0:
                 return index
     return -1
+
+
+def _brace_depth(value: str) -> int:
+    """Deepest ``{`` nesting in *value*; capping it keeps expansion linear."""
+    depth = deepest = 0
+    for char in value:
+        if char == "{":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif char == "}":
+            depth -= 1
+    return deepest
+
+
+def _flag_like(value: object) -> bool:
+    """Whether a string argument, or one inside a list, could be read as a command-line option."""
+    if isinstance(value, str):
+        return value.lstrip().startswith("-")
+    if isinstance(value, list):
+        return any(_flag_like(item) for item in value)
+    return False
 
 
 def _split_alternatives(body: str) -> list[str]:
@@ -175,6 +197,8 @@ def _inside(value: object, workspace: str) -> bool:
         return False
     if "\\" in value or "\x00" in value:
         return False
+    if _brace_depth(value) > _MAX_BRACE_DEPTH:
+        return False
     expansions = _expand_braces(value)
     if not expansions:
         return False
@@ -188,6 +212,9 @@ def _tool_allowed(tool: str, arguments: object, allowed: Mapping[str, _ToolSpec]
     path_keys, required, known = spec
     keys = set(arguments)
     if not required <= keys or not keys <= known:
+        return False
+    # Checked on every value so a new key can't pass e.g. ripgrep's --pre, which runs a program.
+    if any(_flag_like(value) for value in arguments.values()):
         return False
     return all(_inside(arguments[key], ws) for key in path_keys if key in arguments)
 
