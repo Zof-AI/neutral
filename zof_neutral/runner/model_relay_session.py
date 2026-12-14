@@ -49,18 +49,18 @@ HOST_MODEL_CREDENTIAL_ENV_NAMES: Final = frozenset(
     }
 )
 
+# One sentence per refusal: the start-failure card's headline and the start of its message.
 _REMEDIES: Final[dict[RefusalCode, str]] = {
     RefusalCode.MODEL_RELAY_UNAVAILABLE: (
-        "The model relay is not reachable (model_relay_unavailable). "
-        "Start the model relay on this host, then retry."
+        "Zof Neutral's model relay isn't running on this host; start it, then retry."
     ),
     RefusalCode.MODEL_RELAY_MISCONFIGURED: (
-        "The model relay settings are invalid (model_relay_misconfigured). Fix the runner's "
-        "model_relay block or this harness's inference binding, then retry."
+        "Zof Neutral's model relay settings on this host are invalid; fix the model_relay "
+        "block or this harness's inference binding, then retry."
     ),
     RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS: (
-        "This harness cannot run while the model relay is on "
-        "(model_relay_unsupported_harness). Use Codex, OpenCode or Pi on this runner."
+        "This harness can't run while Zof Neutral's model relay is on; use Codex, OpenCode "
+        "or Pi on this host."
     ),
 }
 
@@ -69,10 +69,14 @@ class ModelRelayLaunchRefused(ZofNeutralError):
     """No harness starts without a relay token while the relay is on."""
 
     def __init__(self, relay_code: RefusalCode) -> None:
-        message = _REMEDIES.get(relay_code) or (
-            f"The model relay refused this session ({relay_code.value}). "
-            + error_body(relay_code)["error"]["message"]
-        )
+        self.title: str | None = _REMEDIES.get(relay_code)
+        if self.title is not None:
+            message = f"{self.title} ({relay_code.value})."
+        else:
+            message = (
+                f"The model relay refused this session ({relay_code.value}). "
+                + error_body(relay_code)["error"]["message"]
+            )
         # HARNESS_NOT_CONFIGURED shows the message as is, so the user sees what to do.
         super().__init__(message, code=ErrorCode.HARNESS_NOT_CONFIGURED)
         self.relay_code = relay_code

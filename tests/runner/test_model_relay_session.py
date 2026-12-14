@@ -190,7 +190,7 @@ async def test_relay_down_refuses_with_unavailable(config_home: Path, socket_dir
         await ensure_relay_token("s-1", "codex-native")
 
     assert refused.value.relay_code is RefusalCode.MODEL_RELAY_UNAVAILABLE
-    assert "Start the model relay" in refused.value.message
+    assert "model relay isn't running on this host" in refused.value.message
 
 
 async def test_relay_without_a_credential_refuses_with_unavailable(
@@ -665,3 +665,33 @@ async def test_runner_lifespan_starts_one_forwarder_only_with_the_block(
 
     await model_relay_session.stop_model_relay()
     assert model_relay_session._sessions is None
+
+
+@pytest.mark.parametrize(
+    ("code", "sentence"),
+    [
+        (
+            RefusalCode.MODEL_RELAY_UNAVAILABLE,
+            "Zof Neutral's model relay isn't running on this host; start it, then retry.",
+        ),
+        (
+            RefusalCode.MODEL_RELAY_MISCONFIGURED,
+            "Zof Neutral's model relay settings on this host are invalid; fix the model_relay "
+            "block or this harness's inference binding, then retry.",
+        ),
+        (
+            RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS,
+            "This harness can't run while Zof Neutral's model relay is on; use Codex, OpenCode "
+            "or Pi on this host.",
+        ),
+    ],
+)
+def test_start_failure_card_names_the_relay_refusal(code: RefusalCode, sentence: str) -> None:
+    """The card's headline says what the relay needs, not the generic harness-setup line."""
+    payload = orchestration._native_terminal_start_error_payload(
+        ModelRelayLaunchRefused(code), "OpenCode", session_id="s-1"
+    )
+
+    assert payload["code"] == "harness_not_configured"
+    assert payload["title"] == sentence
+    assert payload["message"].startswith(f"{sentence} ({code.value})")

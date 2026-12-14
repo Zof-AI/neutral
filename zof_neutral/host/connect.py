@@ -205,6 +205,7 @@ from zof_neutral.onboarding.harness_login import (
 from zof_neutral.onboarding.harness_readiness import (
     configured_harness_map,
     harness_is_configured,
+    relay_refused_harnesses,
 )
 from zof_neutral.onboarding.provider_config import ANTHROPIC_FAMILY, OPENAI_FAMILY
 from zof_neutral.process_logging import (
@@ -383,8 +384,10 @@ def _unavailable_harness_became_ready(
     previous: Mapping[str, HarnessAvailability],
 ) -> bool:
     """Detect newly available binaries; auth and tmux changes wait for the full refresh."""
+    relay_refused = relay_refused_harnesses()
     return any(
         (availability is False or availability == HARNESS_BINARY_MISSING)
+        and harness not in relay_refused
         and _harness_now_configured(harness)
         for harness, availability in previous.items()
     )
