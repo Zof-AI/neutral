@@ -2212,7 +2212,7 @@ class RoomService:
             return
         if not room_settings(conv.labels).push:
             if self.collaboration:
-                await self._trial_merge(conv, local=True)
+                await self._trial_merge(conv, local=True, session=agent.session_id)
             return
         commit, branch = share_target(room, agent, snap)
         pushed = await asyncio.to_thread(self.store.get_labels, agent.session_id, (PUSHED_LABEL,))
@@ -2237,7 +2237,7 @@ class RoomService:
                     "checked together.",
                 )
                 if self.collaboration:
-                    await self._trial_merge(conv, local=True)
+                    await self._trial_merge(conv, local=True, session=agent.session_id)
                 return
             await self._say_once(
                 room,
@@ -2261,7 +2261,9 @@ class RoomService:
                 )
         await self._trial_merge(conv)
 
-    async def _trial_merge(self, conv: Conversation, *, local: bool = False) -> None:
+    async def _trial_merge(
+        self, conv: Conversation, *, local: bool = False, session: str | None = None
+    ) -> None:
         """Merge every agent's work in memory on the room's computer; say what changed.
 
         *local* merges the agents' refs on that computer, for rooms that don't share a remote.
@@ -2275,8 +2277,13 @@ class RoomService:
         agents = agents[:MAX_TRIAL_AGENTS]
         default = next((agent for agent in agents if agent.default), None)
         keys = [agent.key for agent in agents]
+        # Local refs share one repo, so the agent that just finished (awake) can check them all;
+        # the default agent's main lane may be idle-stopped.
+        target = session if local and session else None
+        if target is None:
+            target = default.session_id if default and default.session_id else room
         result = await self._runner_call(
-            default.session_id if default and default.session_id else room,
+            target,
             "trial_merge_local" if local else "trial_merge",
             {"room": room, "keys": keys} if local else {"prefix": share_space(room), "keys": keys},
         )
