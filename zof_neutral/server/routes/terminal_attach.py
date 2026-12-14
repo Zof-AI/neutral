@@ -454,16 +454,30 @@ def _room_typing_refusal(app_state: object, conv: Conversation | None) -> str | 
         return ROOM_TERMINAL_CLOSED
     if not room_closed_to_direct_writes(app_state, conv.labels):
         return None
-    reason = room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED)
-    # A close reason fits 123 bytes; a longer name falls back to the room's sentence.
+    return _fits_close_reason(room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED))
+
+
+def _fits_close_reason(reason: str) -> str:
+    """A close reason fits 123 bytes; a longer one falls back to the room's sentence."""
+    from zof_neutral.server.room_direct_writes import ROOM_TERMINAL_CLOSED
+
     return reason if len(reason.encode()) <= 123 else ROOM_TERMINAL_CLOSED
 
 
 def _room_typing_gate(
     websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
 ) -> Callable[[], Awaitable[str | None]] | None:
-    """Re-check an open write attach, so a hand-off after it opened stops its typing."""
-    from zof_neutral.server.room_direct_writes import collaboration_on
+    """Re-check an open write attach, so a hand-off after it opened stops its typing.
+
+    Every frame asks this process's hand-off marks, with no I/O; the label is re-read at most
+    every :data:`_ROOM_RECHECK_SECONDS`, for a hand-off made on another server.
+    """
+    from zof_neutral.server.neutral_rooms import HANDED_OFF_LABEL
+    from zof_neutral.server.room_direct_writes import (
+        collaboration_on,
+        handed_off_here,
+        handed_off_sentence,
+    )
 
     if not collaboration_on(websocket.app.state):
         return None
@@ -471,6 +485,8 @@ def _room_typing_gate(
 
     async def refusal() -> str | None:
         nonlocal checked
+        if (successor := handed_off_here(session_id)) is not None:
+            return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
         now = time.monotonic()
         if now - checked < _ROOM_RECHECK_SECONDS:
             return None

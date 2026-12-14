@@ -3,6 +3,7 @@
 import asyncio
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from tests.server.test_neutral_rooms import OTHER_HOST, ROOM_HOST, _host, _registered
@@ -42,6 +43,26 @@ def store(tmp_path):
     return SqlAlchemyConversationStore(f"sqlite:///{tmp_path / 'handoff.db'}")
 
 
+class _Terminals:
+    """A runner's terminal resources: listed, then each closed by its own DELETE."""
+
+    def __init__(self, ids=(), *, delete_status=200, offline=False):
+        self.ids = list(ids)
+        self.delete_status = delete_status
+        self.offline = offline
+        self.deleted: list[str] = []
+
+    async def get(self, path, params=None, timeout=None):
+        if self.offline:
+            raise ConnectionError("runner gone")
+        data = [{"id": terminal, "type": "terminal"} for terminal in self.ids]
+        return httpx.Response(200, json={"object": "list", "data": data, "has_more": False})
+
+    async def delete(self, path, timeout=None):
+        self.deleted.append(path.rsplit("/", 1)[1])
+        return httpx.Response(self.delete_status, json={"deleted": True})
+
+
 class _HandoffRoom(RoomService):
     """A collaboration room whose runner answers each step from *answers*."""
 
@@ -53,6 +74,10 @@ class _HandoffRoom(RoomService):
         self.calls: list[tuple[str, str, dict]] = []
         self.posted: list[str] = []
         self.runs: list[tuple[str, list[Turn], list[str]]] = []
+        self.terminals = _Terminals()
+
+    async def _runner(self, session):
+        return self.terminals
 
     async def _runner_call(self, session, step, payload):
         self.calls.append((session, step, payload))
@@ -96,7 +121,7 @@ def _app(store, created, hosts=None, *, stop_fails=False):
             session_create=create,
             host_registry=None,
             tunnel_registry=None,
-        )
+        ),
     )
 
 
@@ -670,7 +695,8 @@ def test_a_failed_stop_keeps_the_handoff_and_says_so(store):
     assert _member(store, conv.id, "claude").handed_to == agent.key
     assert HANDED_OFF_LABEL in store.get_conversation(member.session_id).labels
     assert service.posted[-1] == (
-        "Couldn't stop Claude Code. It takes no new work; close any terminal still open on it."
+        "Couldn't fully stop Claude Code. It takes no new work; close any terminal still "
+        "open on it."
     )
 
 
@@ -682,3 +708,35 @@ def test_a_handed_off_agent_is_never_woken(store):
     assert asyncio.run(service._relaunchable(app, member.session_id)) is not None
     _start(service, store, conv)
     assert asyncio.run(service._relaunchable(app, member.session_id)) is None
+
+
+def test_handoff_closes_every_terminal_of_the_source(store):
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    service.terminals = _Terminals(["terminal_claude_main", "terminal_bash_s1"])
+    _start(service, store, conv)
+    assert service.terminals.deleted == ["terminal_claude_main", "terminal_bash_s1"]
+    assert service.posted == ["theo handed Claude Code's work to Codex 2."]
+
+
+@pytest.mark.parametrize(
+    "terminals",
+    [_Terminals(["terminal_bash_s1"], delete_status=500), _Terminals(offline=True)],
+    ids=["close refused", "runner offline"],
+)
+def test_a_failed_terminal_close_keeps_the_handoff_and_says_so(store, terminals):
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    service.terminals = terminals
+    agent = _start(service, store, conv)
+    assert _member(store, conv.id, "claude").handed_to == agent.key
+    assert service.posted[-1].startswith("Couldn't fully stop Claude Code.")
+
+
+def test_the_handed_off_session_is_marked_closed_at_once(store):
+    from zof_neutral.server.room_direct_writes import handed_off_here
+
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    _start(service, store, conv)
+    assert handed_off_here(member.session_id) == "Codex 2"

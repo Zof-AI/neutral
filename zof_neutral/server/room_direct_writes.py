@@ -6,6 +6,8 @@ import contextlib
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+import cachetools
+
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
@@ -27,6 +29,11 @@ _NAME_CHARS = 64
 
 # Rooms whose first member is joining. Process-local, like the in-flight dispatch counts.
 _joining: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
+# Sessions this process handed off, so open terminals stop typing before the next label read.
+# Bounded: older hand-offs are seen through their label.
+_handed_off: WorkspaceScopedCache[str, str] = WorkspaceScopedCache(
+    lambda: cachetools.LRUCache(maxsize=4096)
+)
 
 
 @contextlib.contextmanager
@@ -41,6 +48,21 @@ def room_joining(room: str) -> Iterator[None]:
             _joining[room] = remaining
         else:
             _joining.pop(room, None)
+
+
+def mark_handed_off(session: str, successor: str) -> None:
+    """Close *session* in this process at once, before any reader sees its label."""
+    _handed_off[session] = successor
+
+
+def unmark_handed_off(session: str) -> None:
+    """Reopen *session* in this process: its hand-off was undone."""
+    _handed_off.pop(session, None)
+
+
+def handed_off_here(session: str) -> str | None:
+    """The successor's name when this process handed *session* off; no I/O, so every frame asks."""
+    return _handed_off.get(session)
 
 
 def room_is_joining(room: str) -> bool:

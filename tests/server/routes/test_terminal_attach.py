@@ -681,6 +681,51 @@ async def test_a_terminal_attached_before_a_handoff_takes_no_input_after_it(
     assert conn.received == [b"ls\n"]
 
 
+async def test_an_open_terminal_stops_typing_the_moment_this_server_hands_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checked on every frame, so no keystroke lands between the hand-off and the next read."""
+    import time
+
+    from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 3600.0)
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_fresh", LEVEL_OWNER)
+    app = FastAPI()
+    handed_off_state(app.state)
+    conv_store.add("conv_fresh", labels={})
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_fresh/resources/terminals/terminal_bash_s1/attach"
+    conn = _FakeRunnerWSConn(wait_close_after=2)
+    set_runner_ws_factory(_FakeRunnerWSFactory(conn))
+    with TestClient(app).websocket_connect(
+        url, headers={"X-Forwarded-Email": "alice@example.com"}
+    ) as ws:
+        ws.send_bytes(b"ls\n")
+        deadline = time.monotonic() + 5
+        while not conn.received and time.monotonic() < deadline:
+            time.sleep(0.01)
+        mark_handed_off("conv_fresh", "Codex 2")
+        try:
+            ws.send_bytes(b"rm -rf build\n")
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                ws.receive_bytes()
+        finally:
+            unmark_handed_off("conv_fresh")
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert conn.received == [b"ls\n"]
+
+
 @pytest.mark.parametrize("collaboration", [True, False])
 async def test_attach_terminal_without_room_state_types_only_with_collaboration_off(
     collaboration: bool,

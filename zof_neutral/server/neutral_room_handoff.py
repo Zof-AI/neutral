@@ -34,6 +34,7 @@ from zof_neutral.server.neutral_rooms import (
     room_settings,
     split_turns,
 )
+from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 
 if TYPE_CHECKING:
@@ -158,6 +159,7 @@ async def start_handoff(
             await _push(rooms, app, source, branch)
         # Closed first: if the start fails the labels go back, and two agents never share a turn.
         try:
+            mark_handed_off(source.session_id, agent.name)
             await asyncio.to_thread(
                 rooms.store.set_labels, source.session_id, {HANDED_OFF_LABEL: agent.name}
             )
@@ -178,15 +180,19 @@ async def start_handoff(
                 await asyncio.to_thread(
                     rooms.store.delete_label, source.session_id, HANDED_OFF_LABEL
                 )
+            unmark_handed_off(source.session_id)
             raise
         person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
         notice = await rooms.post_zof(
             room, f"{person} handed {source.name}'s work to {created.name}."
         )
-        if not await _stop_source(app, source):
+        stopped = await _stop_source(app, source)
+        # The stop ends only the agent's own pane; any other terminal would still write.
+        closed = await _close_terminals(rooms, source)
+        if not (stopped and closed):
             await rooms.post_zof(
                 room,
-                f"Couldn't stop {source.name}. It takes no new work; "
+                f"Couldn't fully stop {source.name}. It takes no new work; "
                 "close any terminal still open on it.",
             )
     task = asyncio.create_task(
@@ -220,6 +226,55 @@ async def _stop_source(app: Any, source: RoomAgent) -> bool:
         _logger.warning("could not stop handed-off agent %s", source.session_id, exc_info=True)
         return False
     return True
+
+
+async def _close_terminals(rooms: RoomService, source: RoomAgent) -> bool:
+    """Close every terminal of the source on its runner; whether all of them closed.
+
+    Uses the runner's terminal list and close routes, so an older runner works too.
+    """
+    from zof_neutral.server.routes._sessions.helpers import (
+        _publish_and_persist_resource_event,
+    )
+
+    session = source.session_id
+    if session is None:
+        return False
+    path = f"/v1/sessions/{session}/resources/terminals"
+    try:
+        client = await rooms._runner(session)
+        if client is None:
+            return False
+        listed = await client.get(path, params={"limit": "1000"}, timeout=10.0)
+        page = listed.json() if listed.status_code == 200 else None
+        items = page.get("data") if isinstance(page, dict) else None
+        if not isinstance(items, list) or (isinstance(page, dict) and page.get("has_more")):
+            return False
+        ids = [item.get("id") for item in items if isinstance(item, dict)]
+        closed = True
+        for terminal in ids:
+            if not isinstance(terminal, str) or not terminal:
+                closed = False
+                continue
+            answer = await client.delete(f"{path}/{terminal}", timeout=10.0)
+            if answer.status_code == 404:
+                continue
+            if answer.status_code >= 400:
+                closed = False
+                continue
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(
+                    _publish_and_persist_resource_event,
+                    session,
+                    "session.resource.deleted",
+                    terminal,
+                    "terminal",
+                    rooms.store,
+                )
+        return closed
+    except Exception:
+        _logger.warning("could not close handed-off agent's terminals %s", session, exc_info=True)
+        return False
 
 
 def _require_collaboration(rooms: RoomService) -> None:
