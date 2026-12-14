@@ -173,7 +173,9 @@ async def test_title_goes_through_its_own_relay_registration_and_is_revoked(
     title = await service.generate_background_title(title_context(harness))
 
     assert title == "Fix Login Bug"
-    assert registered[-1] == ("s-1:title", harness, ("zof-fast",))
+    title_id, title_harness, title_models = registered[-1]
+    assert title_id.startswith("s-1:title:") and title_id[len("s-1:title:") :].isdigit()
+    assert (title_harness, title_models) == (harness, ("zof-fast",))
     [request] = upstream.calls
     assert request.path == "/openai/v1/responses"
     body = json.loads(request.body)
@@ -212,6 +214,52 @@ async def test_refused_registration_means_no_title(
 
     assert await service.generate_background_title(title_context("codex-native")) is None
     assert upstream.calls == [] and no_other_route == []
+
+
+async def test_a_title_cancelled_mid_call_still_revokes_its_token(
+    relay: RunningRelay, upstream: FakeUpstream, no_other_route: list[str]
+) -> None:
+    async def hang(_scope: Any, receive: Any, _send: Any) -> None:
+        await upstream.wait_disconnect(receive)
+
+    upstream.handler = hang
+    await ensure_relay_token("s-1", "codex-native")
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.5):
+            await service.generate_background_title(title_context("codex-native"))
+
+    assert len(upstream.calls) == 1
+    assert live_sessions(relay) == {"s-1"}
+    assert no_other_route == []
+
+
+async def test_overlapping_titles_register_apart_and_both_finish(
+    relay: RunningRelay,
+    upstream: FakeUpstream,
+    registered: list[tuple[str, str, tuple[str, ...]]],
+    no_other_route: list[str],
+) -> None:
+    both_in_flight = asyncio.Event()
+    answer = json_handler(200, TITLE_ANSWER)
+
+    async def hold_until_both(scope: Any, receive: Any, send: Any) -> None:
+        if len(upstream.calls) == 2:
+            both_in_flight.set()
+        await both_in_flight.wait()
+        await answer(scope, receive, send)
+
+    upstream.handler = hold_until_both
+
+    titles = await asyncio.gather(
+        service.generate_background_title(title_context("codex-native")),
+        service.generate_background_title(title_context("codex-native")),
+    )
+
+    # Distinct ids, so neither registration replaced or revoked the other's token.
+    assert titles == ["Fix Login Bug", "Fix Login Bug"]
+    assert len({call[0] for call in registered}) == 2
+    assert live_sessions(relay) == set() and no_other_route == []
 
 
 async def test_failed_title_call_means_no_title_and_the_token_is_revoked(

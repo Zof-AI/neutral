@@ -9,6 +9,8 @@ import pytest
 
 from zof_neutral.model_relay.codes import RefusalCode, Refuse
 from zof_neutral.model_relay.core import (
+    MAX_LIVE_TITLES,
+    TITLE_RETRY_AFTER_S,
     CoreConfig,
     Forward,
     LocalModels,
@@ -150,6 +152,51 @@ def test_twenty_first_live_session_is_refused_with_retry_after() -> None:
     assert result.retry_after_s is not None and result.retry_after_s > 0
     relay.register(session_id="s-0")
     assert relay.table.live_count(_NOW) == 20
+
+
+def _try_register(relay: _Relay, session_id: str) -> IssuedToken | Refuse:
+    return register_session(
+        RegisterRequest(session_id, "codex", (DEPLOY_FAST,)),
+        relay.table,
+        relay.cfg,
+        _NOW,
+        relay.rng,
+    )
+
+
+def test_a_title_in_flight_never_takes_a_real_session_slot() -> None:
+    relay = _Relay()
+    for index in range(19):
+        relay.register(session_id=f"s-{index}")
+    relay.register(session_id="s-0:title:1")
+
+    assert isinstance(_try_register(relay, "s-19"), IssuedToken)
+    assert _code(_try_register(relay, "s-20")) == RefusalCode.RELAY_SESSIONS_FULL
+
+
+def test_a_leaked_title_counts_under_its_parent() -> None:
+    # A title whose revoke failed stays live, but only as part of its own session.
+    relay = _Relay()
+    for index in range(19):
+        relay.register(session_id=f"s-{index}")
+        if index < MAX_LIVE_TITLES:
+            relay.register(session_id=f"s-{index}:title:1")
+
+    assert isinstance(_try_register(relay, "s-19"), IssuedToken)
+
+
+def test_the_title_cap_refuses_only_titles_with_a_short_retry() -> None:
+    relay = _Relay()
+    for index in range(MAX_LIVE_TITLES):
+        relay.register(session_id=f"s-{index}")
+        relay.register(session_id=f"s-{index}:title:{index}")
+
+    refused = _try_register(relay, "s-0:title:99")
+    assert _code(refused) == RefusalCode.RELAY_SESSIONS_FULL
+    assert isinstance(refused, Refuse) and refused.retry_after_s == TITLE_RETRY_AFTER_S
+    assert isinstance(_try_register(relay, "s-new"), IssuedToken)
+    # Re-registering a title that is already live replaces it rather than counting twice.
+    assert isinstance(_try_register(relay, "s-0:title:0"), IssuedToken)
 
 
 def test_alias_target_must_be_a_relay_model() -> None:

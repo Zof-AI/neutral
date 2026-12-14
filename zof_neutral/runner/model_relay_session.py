@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, Final
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.model_relay.client import ModelRelayClient, RelayCallError, RelayRegistration
 from zof_neutral.model_relay.codes import RefusalCode, error_body
+from zof_neutral.model_relay.core import TITLE_SESSION_MARK
 from zof_neutral.model_relay.forwarder import ModelRelayForwarder
 from zof_neutral.model_relay.redact import RedactingFilter
 from zof_neutral.onboarding.provider_config import (
@@ -27,8 +29,8 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 _logger.addFilter(RedactingFilter())
 
-# A title registers apart from its session, so revoking it never ends the session's token.
-TITLE_SESSION_SUFFIX: Final = ":title"
+# Each title call registers under its own id, so revoking one never ends another's token.
+_title_calls = itertools.count(1)
 
 # Harnesses that speak the OpenAI routes the relay serves; others are refused in harness wiring.
 RELAY_HARNESSES: Final = frozenset({"codex-native", "opencode-native", "pi-native"})
@@ -321,7 +323,7 @@ async def ensure_relay_token(session_id: str, harness: str) -> RelayLaunch | Non
 
 @contextlib.asynccontextmanager
 async def relay_title_launch(session_id: str, harness: str) -> AsyncIterator[RelayLaunch]:
-    """A registration for one title call under ``<session>:title``, revoked when it ends.
+    """A registration for one title call under ``<session>:title:<n>``, revoked when it ends.
 
     :raises ModelRelayLaunchRefused: When the relay is off or down, or refuses the binding's
         default model.
@@ -340,7 +342,7 @@ async def relay_title_launch(session_id: str, harness: str) -> AsyncIterator[Rel
     except (ValueError, ZofNeutralError):
         raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED) from None
     sessions = await _sessions_for(settings)
-    title_session = f"{session_id}{TITLE_SESSION_SUFFIX}"
+    title_session = f"{session_id}{TITLE_SESSION_MARK}{next(_title_calls)}"
     try:
         yield await sessions.ensure(title_session, harness, (model,))
     finally:

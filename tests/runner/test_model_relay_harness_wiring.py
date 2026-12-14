@@ -898,3 +898,100 @@ async def test_a_managed_codex_provider_over_the_relay_pin_refuses_the_launch(
     server.config_overrides = ['model_provider="zof_neutral_relay"', 'model="gpt-main"']
     await server._pin_effective_model_provider(_ConfigReadClient("zof_neutral_relay"))  # type: ignore[arg-type]
     assert server.config_overrides[0] == 'model_provider="zof_neutral_relay"'
+
+
+class _FailingConfigReadClient:
+    def __init__(self, response: dict[str, object] | None) -> None:
+        self.response = response
+        self.calls = 0
+
+    async def request(self, _method: str, _params: dict[str, object]) -> dict[str, object]:
+        self.calls += 1
+        if self.response is None:
+            raise RuntimeError("config/read unavailable")
+        return self.response
+
+
+@pytest.mark.parametrize(
+    ("version", "response"),
+    [
+        ((0, 166, 0), None),
+        ((0, 165, 9), {"result": {"config": {"model_provider": "zof_neutral_relay"}}}),
+        ((0, 166, 0), {"result": {"config": {}}}),
+        ((0, 166, 0), {"result": {"config": {"model_provider": 42}}}),
+        ((0, 166, 0), {"result": None}),
+    ],
+    ids=["read-fails", "codex-too-old", "provider-missing", "provider-not-a-string", "no-result"],
+)
+async def test_an_unverifiable_codex_provider_refuses_a_relay_launch(
+    tmp_path: Path, version: tuple[int, int, int], response: dict[str, object] | None
+) -> None:
+    def server(model_relay: bool) -> Any:
+        built = codex_app_server.build_codex_native_server(
+            socket_path=tmp_path / "codex.sock",
+            codex_home=tmp_path / "codex-home",
+            cwd=tmp_path,
+            model="gpt-main",
+            profile=None,
+            bridge_dir=tmp_path / "bridge",
+            codex_path="/usr/bin/true",
+            model_relay=model_relay,
+        )
+        built.codex_cli_version = version
+        built.config_overrides = ['model_provider="zof_neutral_relay"', 'model="gpt-main"']
+        return built
+
+    with pytest.raises(ModelRelayLaunchRefused) as refused:
+        await server(True)._pin_effective_model_provider(_FailingConfigReadClient(response))
+    assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
+
+    # Off the relay the launch keeps its own pin, as before.
+    plain = server(False)
+    await plain._pin_effective_model_provider(_FailingConfigReadClient(response))
+    assert plain.config_overrides[0] == 'model_provider="zof_neutral_relay"'
+
+
+async def test_a_relay_launch_with_no_provider_pin_is_refused(tmp_path: Path) -> None:
+    server = codex_app_server.build_codex_native_server(
+        socket_path=tmp_path / "codex.sock",
+        codex_home=tmp_path / "codex-home",
+        cwd=tmp_path,
+        model="gpt-main",
+        profile=None,
+        bridge_dir=tmp_path / "bridge",
+        codex_path="/usr/bin/true",
+        model_relay=True,
+    )
+    server.codex_cli_version = (0, 166, 0)
+    server.config_overrides = ['model="gpt-main"']
+    client: Any = _ConfigReadClient("zof_neutral_relay")
+
+    with pytest.raises(ModelRelayLaunchRefused):
+        await server._pin_effective_model_provider(client)
+
+
+async def test_a_stalled_codex_config_read_refuses_a_relay_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _Stalled:
+        async def request(self, _method: str, _params: dict[str, object]) -> dict[str, object]:
+            await asyncio.Event().wait()
+            raise AssertionError("unreachable")
+
+    monkeypatch.setattr(codex_app_server, "_MODEL_PROVIDER_READ_TIMEOUT_SECONDS", 0.05)
+    server = codex_app_server.build_codex_native_server(
+        socket_path=tmp_path / "codex.sock",
+        codex_home=tmp_path / "codex-home",
+        cwd=tmp_path,
+        model="gpt-main",
+        profile=None,
+        bridge_dir=tmp_path / "bridge",
+        codex_path="/usr/bin/true",
+        model_relay=True,
+    )
+    server.codex_cli_version = (0, 166, 0)
+    server.config_overrides = ['model_provider="zof_neutral_relay"', 'model="gpt-main"']
+    client: Any = _Stalled()
+
+    with pytest.raises(ModelRelayLaunchRefused):
+        await server._pin_effective_model_provider(client)
