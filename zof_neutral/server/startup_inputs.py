@@ -760,6 +760,10 @@ class ManagedStartupInputs:
                 session_id, "launch_withdrawn", message, publish_status=False
             )
 
+    def delivering(self, session_id: str) -> bool:
+        """Whether a saved input of *session_id* is being delivered now, claimed or not."""
+        return (current_workspace_id(), session_id) in self._deliveries
+
     async def drop_unclaimed(
         self,
         session_id: str,

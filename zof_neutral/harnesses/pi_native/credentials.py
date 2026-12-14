@@ -91,6 +91,7 @@ if TYPE_CHECKING:
     # since ``ambient`` pulls in onboarding-only deps this module avoids on the
     # runner's session-create hot path).
     from zof_neutral.onboarding.ambient import CodexConfigTransport
+    from zof_neutral.runner.model_relay_session import RelayLaunch
     from zof_neutral.spec.types import ExecutorAuth
 
 _LOGGER = logging.getLogger(__name__)
@@ -1926,6 +1927,46 @@ def resolve_pi_native_provider(
             exc_info=True,
         )
         return None
+
+
+# Pi reads ``apiKey`` as an env name when it is set, so models.json never holds the token.
+PI_RELAY_KEY_ENV = "ZOF_NEUTRAL_PI_PROVIDER_KEY"
+
+
+def relay_pi_provider(
+    relay: RelayLaunch, *, model: str | None, auth: ExecutorAuth | None = None
+) -> PiProviderConfig:
+    """The Pi provider while the model relay is on: forwarder URL, Responses, token by env name.
+
+    :raises ModelRelayLaunchRefused: When the bound provider is not a relay provider.
+    """
+    from zof_neutral.onboarding.provider_config import OPENAI_FAMILY
+    from zof_neutral.runner.model_relay_session import relay_model, relay_provider
+
+    entry = relay_provider("pi-native", auth)
+    selection = _split_pi_native_model_selection(model)
+    selected = relay_model("pi-native", selection[1] if selection is not None else model)
+    family = entry.families[OPENAI_FAMILY]
+    models: list[_PiModelEntry] = []
+    for model_id in relay.models or (selected,):
+        model_entry: _PiModelEntry = {"id": model_id}
+        if model_id == selected and family.context_window is not None:
+            model_entry["contextWindow"] = family.context_window
+        if model_id == selected and family.max_output_tokens is not None:
+            model_entry["maxTokens"] = family.max_output_tokens
+        models.append(model_entry)
+    return PiProviderConfig(
+        provider_id=_PI_OPENAI_PROVIDER_ID,
+        base_url=relay.base_url,
+        api="openai-responses",
+        model=selected,
+        api_key=PI_RELAY_KEY_ENV,
+        auth_header=True,
+        extra_models=models,
+        curated_models=len(models) > 1,
+        model_allowlist=tuple(model["id"] for model in models),
+        inference_bound=True,
+    )
 
 
 def write_pi_models_config(

@@ -1113,6 +1113,23 @@ def test_parse_host_config_inline_api_key_fails_loud() -> None:
         )
 
 
+def test_parse_host_config_rejects_a_pushed_model_relay_block() -> None:
+    """Only the host's own config may turn the model relay on or point at its sockets."""
+    with pytest.raises(ValueError, match=r"sandbox\.host_config\.model_relay"):
+        parse_sandbox_config(
+            {
+                "provider": "modal",
+                "server_url": "https://s.example.com",
+                "host_config": {
+                    "model_relay": {
+                        "control_socket": "/run/example/control.sock",
+                        "data_socket": "/run/example/data.sock",
+                    }
+                },
+            }
+        )
+
+
 def test_parse_host_config_lossy_json_key_collision_fails_loud() -> None:
     """JSON key coercion cannot silently collapse distinct config entries."""
     with pytest.raises(ValueError, match=r"JSON-serializable"):

@@ -190,6 +190,11 @@ async def generate_background_title(context: BackgroundTitleContext) -> str | No
     spec = generator_spec_for_harness(context.harness)
     if spec is None:
         return None
+    from zof_neutral.runner.model_relay_session import model_relay_may_be_on
+
+    # No title generator goes through the model relay, so none may run while it is on.
+    if await model_relay_may_be_on():
+        return None
     generator = load_object(spec.generator)
     if not callable(generator):
         raise RuntimeError(f"background title generator {spec.generator!r} is not callable")

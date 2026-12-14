@@ -28,7 +28,7 @@ from collections.abc import (
 )
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, NoReturn, TypeAlias, cast
 
 import tomlkit
 import websockets
@@ -43,6 +43,7 @@ from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 if TYPE_CHECKING:
     from zof_neutral.onboarding.provider_config import ProviderEntry
+    from zof_neutral.runner.model_relay_session import RelayLaunch
     from zof_neutral.spec.types import AgentSpec, RetryPolicy
 
 from zof_neutral.cli_invocation import cli_invocation
@@ -1932,6 +1933,22 @@ async def _wait_for_discovery_listener(
     raise TimeoutError("Timed out waiting for Codex model discovery app-server")
 
 
+def bridge_session_codex_home(
+    codex_home: Path, source_home: Path, *, model_relay: bool, **options: Any
+) -> None:
+    """Bridge the host Codex config into a session home; never a login when the relay is on.
+
+    :param options: Passed on to :func:`_populate_codex_home_config`.
+    """
+    if model_relay:
+        # A home reused from before the relay may still link the host's Codex login.
+        for name in ("auth.json", ".credentials.json"):
+            (codex_home / name).unlink(missing_ok=True)
+    _populate_codex_home_config(
+        codex_home, source_home, include_credentials=not model_relay, **options
+    )
+
+
 def _codex_config_identity(source_home: Path) -> tuple[object, ...]:
     """Invalidate cached CLI answers when configuration or its catalog changes."""
     from zof_neutral.models.model_catalog_store import binary_identity
@@ -2640,6 +2657,7 @@ class CodexNativeAppServer:
     writable_roots: tuple[str, ...] = ()
     app_server_command: tuple[str, ...] = ()
     active_harnesses: Collection[str] | None = None
+    model_relay: bool = False
     stderr_capture_error_type: str | None = field(default=None, init=False)
     # First TLS certificate failure the launcher printed; mirrored into the
     # bridge so the forwarder can fail a stuck turn with the cause.
@@ -2829,9 +2847,10 @@ class CodexNativeAppServer:
         # inline it stalled every other session sharing this event loop for that
         # long — which is also why a plain session must never reach the probe.
         await asyncio.to_thread(
-            _populate_codex_home_config,
+            bridge_session_codex_home,
             self.codex_home,
             config_source,
+            model_relay=self.model_relay,
             inject_hooks=self.router_hooks_registered,
             extend_model_catalog=codex_extended_catalog_requested(self.env),
             supported_efforts=CODEX_NATIVE_EFFORTS,
@@ -4347,6 +4366,7 @@ def build_codex_native_server(
     terminal_launch_args: Sequence[str] = (),
     active_harnesses: Collection[str] | None = None,
     launch_env: Mapping[str, str] | None = None,
+    model_relay: bool = False,
 ) -> CodexNativeAppServer:
     """
     Build a configured native Codex app-server process wrapper.
@@ -4407,6 +4427,8 @@ def build_codex_native_server(
         and the ``--add-dir`` roots the app-server owns.
     :param launch_env: :attr:`NativeCodexLaunch.env`, added to the app-server's
         env only.
+    :param model_relay: :attr:`NativeCodexLaunch.relay`: no host model credential or
+        Codex login reaches the app-server.
     :returns: Configured app-server process wrapper.
     :raises ImportError: If no Codex CLI is available.
     :raises OSError: If Databricks routing was requested but no
@@ -4421,7 +4443,13 @@ def build_codex_native_server(
             "installed on a PATH the host daemon didn't inherit (e.g. an "
             "nvm-managed bin dir), set ZOF_NEUTRAL_CODEX_PATH=/path/to/codex."
         )
-    env = {**_clean_codex_env(), **(launch_env or {})}
+    env = _clean_codex_env()
+    if model_relay:
+        from zof_neutral.runner.model_relay_session import relay_credential_env_names
+
+        for name in relay_credential_env_names():
+            env.pop(name, None)
+    env.update(launch_env or {})
     config_overrides: list[str] = []
     pinned_model = model
     if profile is not None:
@@ -4484,6 +4512,7 @@ def build_codex_native_server(
         reconcile_process_registry=reconcile_process_registry,
         writable_roots=tuple(codex_workspace_roots(terminal_launch_args, cwd)[1]),
         app_server_command=_configured_app_server_command(),
+        model_relay=model_relay,
     )
 
 
@@ -4521,6 +4550,8 @@ class NativeCodexLaunch:
     summary: str = ""
     login_required: bool = False
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
+    #: Routed through the runner's model relay, so no Codex login may be bridged.
+    relay: bool = False
 
 
 _MODEL_PROVIDER_OVERRIDE_PREFIX = "model_provider="
@@ -4798,6 +4829,32 @@ def _codex_provider_launch(entry: ProviderEntry, model: str | None) -> NativeCod
     )
 
 
+def relay_codex_launch(
+    relay: RelayLaunch, *, model: str | None, spec: AgentSpec | None = None
+) -> NativeCodexLaunch:
+    """Route Codex only through the model relay: forwarder URL, ``zrt_`` token, Responses.
+
+    :raises ModelRelayLaunchRefused: When the bound provider is not a relay provider.
+    """
+    from zof_neutral.runner.model_relay_session import relay_model, relay_provider
+
+    entry = relay_provider("codex-native", spec.executor.auth if spec is not None else None)
+    selected = relay_model("codex-native", model)
+    return NativeCodexLaunch(
+        config_overrides=_provider_codex_config_overrides(
+            model=selected,
+            base_url=relay.base_url,
+            env_key=CODEX_PROVIDER_KEY_ENV,
+            wire_api="responses",
+        ),
+        model=selected,
+        profile=None,
+        summary=f"model relay via provider {entry.name!r} (model={selected})",
+        env=relay.harness_env(CODEX_PROVIDER_KEY_ENV),
+        relay=True,
+    )
+
+
 def _first_routable_codex_provider(
     config: dict[str, object], *, exclude: str, model: str | None
 ) -> NativeCodexLaunch | None:
@@ -4962,6 +5019,7 @@ def resolve_native_codex_launch(
     model: str | None,
     spec: AgentSpec | None = None,
     terminal_launch_args: Sequence[str] = (),
+    relay: RelayLaunch | None = None,
 ) -> NativeCodexLaunch:
     """Resolve the native Codex launch config across all offerings.
 
@@ -5009,8 +5067,11 @@ def resolve_native_codex_launch(
     :param terminal_launch_args: Codex CLI pass-through args; their
         ``--profile`` selects the config-file layer the bridged config is read
         through, as :func:`build_codex_native_server` applies it at start.
+    :param relay: The session's model relay launch; when set, the relay is the only route.
     :returns: The resolved :class:`NativeCodexLaunch`.
     """
+    if relay is not None:
+        return relay_codex_launch(relay, model=model, spec=spec)
     from zof_neutral.inference_config import (
         load_runtime_inference_config,
         resolve_bound_model,

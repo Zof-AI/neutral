@@ -1354,6 +1354,10 @@ class HarnessProcessManager:
             ``_SPAWN_READY_TIMEOUT_S``.
         """
         module_path = _resolve_module_path(harness)
+        from zof_neutral.runner import model_relay_session
+
+        # Every harness process starts here, so none outside the relay reaches a model.
+        model_relay = await model_relay_session.require_relay_harness(harness)
         preparation = asyncio.create_task(asyncio.to_thread(self._ensure_instance_dir))
         try:
             await asyncio.shield(preparation)
@@ -1376,6 +1380,9 @@ class HarnessProcessManager:
         # payload running in the harness can't impersonate the runner.
         # See ``_build_harness_spawn_env``.
         effective_env: dict[str, str] = _build_harness_spawn_env(env)
+        if model_relay:
+            for name in await asyncio.to_thread(model_relay_session.relay_credential_env_names):
+                effective_env.pop(name, None)
         # S1 (security): on Windows the harness IPC is a loopback-TCP listener
         # reachable by any local process, so mint a fresh per-spawn bearer token
         # as the access boundary the uid-isolated UDS provides on POSIX. This is

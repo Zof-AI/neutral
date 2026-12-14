@@ -1258,6 +1258,187 @@ def test_a_folder_without_a_remote_is_said_once(store):
     assert _room_texts(store, room) == [
         "This folder has no remote, so only agents on this computer are checked together."
     ]
+    assert "trial_merge_local" not in [step for _, step, _ in service.calls]
+
+
+class _LocalShareRoom(_ShareRoom):
+    """A collaboration room whose default agent works in its own main-lane session."""
+
+    def __init__(self, store, runner, main="main-lane"):
+        super().__init__(store, runner)
+        self.collaboration = True
+        self.main = main
+
+    def room_agents(self, conv):  # type: ignore[override]
+        default = RoomAgent(
+            "codex", "codex-native", "leila", self.main, default=True, main_lane=True
+        )
+        return [default, *room_members(conv.labels)]
+
+
+def _local_trial_runner(pairs=None, *, answer=None, missing=(), reason="no_remote"):
+    """A runner whose local trial merge answers *pairs*, or *answer* as given."""
+    remote = _merge_runner(pushed=False, reason=reason)
+
+    def runner(session, step, payload):
+        if step == "trial_merge_local":
+            if answer is not None:
+                return answer
+            return {
+                "checked": True,
+                "local": True,
+                "heads": {},
+                "missing": list(missing),
+                "pairs": list(pairs or []),
+            }
+        return remote(session, step, payload)
+
+    return runner
+
+
+LOCAL_OVERLAP_NOTICE = (
+    "Codex and Claude Code both changed payments.py lines 40–60. "
+    "Nothing is locked, but their work won't merge cleanly yet."
+)
+
+
+def test_push_off_runs_local_trial_merge_after_turn(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths", "trial_merge_local"]
+    assert service.calls[1] == (
+        "main-lane",
+        "trial_merge_local",
+        {"room": room, "keys": ["codex", "claude"]},
+    )
+    assert service.conflicts(room) == OVERLAP
+    assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+
+
+def test_local_conflict_notice_once_per_change(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+    service.runner = _local_trial_runner([])
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "e" * 40}))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "f" * 40}))
+    assert _room_texts(store, room) == [
+        LOCAL_OVERLAP_NOTICE,
+        "The agents' changes no longer conflict.",
+    ]
+    assert service.conflicts(room) == []
+
+
+def test_old_runner_says_couldnt_check(store):
+    room, member = _room_with_members(store, push=False)
+    older = {
+        "error": "The agent's computer couldn't do this.",
+        "missing_step": True,
+        "status": 404,
+    }
+    service = _LocalShareRoom(store, _local_trial_runner(answer=older))
+    asyncio.run(service._share(room, member, SNAP))
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [
+        "Couldn't check the agents' work for conflicts: update Neutral on the room's computer."
+    ]
+    assert service.conflicts(room) is None
+
+
+def test_push_on_keeps_remote_trial_merge(store):
+    room, member = _room_with_members(store, push=True)
+    service = _LocalShareRoom(store, _merge_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    steps = [step for _, step, _ in service.calls]
+    assert steps == ["paths", "publish", "trial_merge"]
+    assert service.calls[2][0] == "main-lane"
+    assert service.conflicts(room) == OVERLAP
+
+
+def test_a_runner_without_the_local_step_answers_404_distinctly(store, monkeypatch):
+    import httpx
+
+    class _Client:
+        async def post(self, url, json, timeout):
+            return httpx.Response(404, json={"detail": "Not Found"})
+
+    async def runner(session):
+        return _Client()
+
+    service = RoomService(store, None, features=COLLABORATION)
+    monkeypatch.setattr(service, "_runner", runner)
+    answer = asyncio.run(service._runner_call("main-lane", "trial_merge_local", {}))
+    assert answer is not None
+    assert (answer.get("missing_step"), answer.get("status")) == (True, 404)
+
+
+def test_a_folder_without_a_remote_is_checked_locally(store):
+    room, member = _room_with_members(store, push=True)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths", "publish", "trial_merge_local"]
+    assert _room_texts(store, room) == [
+        "This folder has no remote, so only agents on this computer are checked together.",
+        LOCAL_OVERLAP_NOTICE,
+    ]
+    assert service.conflicts(room) == OVERLAP
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (None, "the room's computer isn't connected."),
+        (
+            {"checked": False, "local": True, "reason": "git", "pairs": []},
+            "Git on the room's computer can't do this. Git 2.38 or newer is needed.",
+        ),
+        (
+            {"error": "Room collaboration is turned off on this server.", "refused": True},
+            "room collaboration is turned off on this server.",
+        ),
+    ],
+)
+def test_a_local_check_that_could_not_run_is_never_clear(store, answer, said):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner([]))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = _local_trial_runner(answer=answer) if answer else (lambda *_: None)
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == ["Couldn't check the agents' work for conflicts: " + said]
+    assert service.conflicts(room) is None
+
+
+def test_a_partial_local_check_never_says_clear(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = _local_trial_runner([], missing=["codex"])
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+    assert service.conflicts(room) is None
+
+
+def test_flag_off_push_off_runs_no_check(store):
+    room, member = _room_with_members(store, push=False)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    service.collaboration = False
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths"]
+    assert _room_texts(store, room) == []
+
+
+def test_flag_off_folder_without_a_remote_stops_after_the_notice(store):
+    room, member = _room_with_members(store, push=True)
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    service.collaboration = False
+    asyncio.run(service._share(room, member, SNAP))
+    assert [step for _, step, _ in service.calls] == ["paths", "publish"]
+    assert _room_texts(store, room) == [
+        "This folder has no remote, so only agents on this computer are checked together."
+    ]
 
 
 def test_an_agent_turn_shares_its_snapshot_after_the_turn(store, monkeypatch):
@@ -2595,6 +2776,225 @@ def test_flag_off_posts_no_isolation_notice(store):
         service.add(conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app)
     )
     assert MAIN_NOTICE not in getattr(service, "posted", [])
+
+
+class _RoomRunner:
+    """The room's own runner, recording what it is sent; *fail* makes every post raise."""
+
+    def __init__(self, fail=False, status=200):
+        self.posts: list[tuple[str, dict]] = []
+        self.fail = fail
+        self.status = status
+
+    async def post(self, path, json, timeout):
+        if self.fail:
+            raise ConnectionError("tunnel closed")
+        self.posts.append((path, json))
+        return SimpleNamespace(status_code=self.status)
+
+
+class _SavedInputs:
+    """Saved startup inputs: *waiting* of them are dropped by the first pass."""
+
+    def __init__(self, waiting):
+        self.waiting = waiting
+        self.notes: list[str] = []
+
+    async def drop_unclaimed(self, session_id, dropped, *, note_id, note):
+        count, self.waiting = self.waiting, 0
+        if count:
+            self.notes.append(note(count))
+        return count
+
+
+def _closing_room(store, features=COLLABORATION, *, waiting=2, runner=None):
+    conv = _folder_room(store)
+    service = _LaneRoom(store, features=features)
+    runner = _RoomRunner() if runner is None else runner
+
+    async def room_runner(session):
+        return runner if session == conv.id and runner is not False else None
+
+    service._runner = room_runner  # type: ignore[method-assign]
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    app.state.session_inputs = _SavedInputs(waiting)
+    return conv, service, runner, app
+
+
+def _add(service, conv, app, harness="claude-native"):
+    agents = app.state.agent_store
+    asyncio.run(service.add(conv, "leila", harness, agent_store=agents, app=app))
+
+
+def _add_two(service, conv, app):
+    _add(service, conv, app)
+    _add(service, conv, app, "codex-native")
+
+
+INTERRUPT = {"type": "interrupt"}
+
+
+def test_first_member_stops_the_rooms_own_runner_before_and_after_it_joins(store):
+    conv, service, runner, app = _closing_room(store)
+    _add_two(service, conv, app)
+    # Once before the save, and once after it for anything sent in between; never again.
+    assert runner.posts == [(f"/v1/sessions/{conv.id}/events", INTERRUPT)] * 2
+    # The two saved inputs are dropped with one note that says so.
+    assert app.state.session_inputs.notes == [
+        "2 messages sent before another agent joined weren't run. Send them again."
+    ]
+
+
+def test_a_message_on_its_way_to_the_rooms_runner_arrives_before_the_join_stops_it(
+    store, monkeypatch
+):
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    order: list[str] = []
+    seen = runner.post
+
+    async def post(path, json, timeout):
+        order.append(f"interrupt joining={room_is_joining(conv.id)}")
+        return await seen(path, json, timeout)
+
+    runner.post = post
+
+    async def dispatch():
+        with _mark_dispatch_in_flight(conv.id):
+            await asyncio.sleep(0.05)
+            order.append("dispatched")
+
+    async def race():
+        sending = asyncio.create_task(dispatch())
+        await asyncio.sleep(0)
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    # New input is refused while the first member joins; what was already sent lands first.
+    assert order == ["dispatched", "interrupt joining=True", "interrupt joining=False"]
+    assert not room_is_joining(conv.id)
+
+
+def test_a_saved_input_being_delivered_arrives_before_the_join_stops_it(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    order: list[str] = []
+    seen = runner.post
+
+    async def post(path, json, timeout):
+        order.append("interrupt")
+        return await seen(path, json, timeout)
+
+    runner.post = post
+    inputs = app.state.session_inputs
+    inputs.sending = True
+    inputs.delivering = lambda session: inputs.sending and session == conv.id
+
+    async def deliver():
+        await asyncio.sleep(0.05)
+        order.append("delivered")
+        inputs.sending = False
+
+    async def race():
+        sending = asyncio.create_task(deliver())
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    # A saved input claimed before the join isn't counted in flight, so it is waited for too.
+    assert order == ["delivered", "interrupt", "interrupt"]
+
+
+def test_saved_inputs_say_while_one_is_being_delivered(store):
+    from zof_neutral.db.db_models import current_workspace_id
+    from zof_neutral.server.host_registry import HostRegistry
+    from zof_neutral.server.startup_inputs import ManagedStartupInputs
+
+    inputs = ManagedStartupInputs(store, HostRegistry())
+    assert not inputs.delivering("room-1")
+    inputs._deliveries[(current_workspace_id(), "room-1")] = object()  # type: ignore[assignment]
+    assert inputs.delivering("room-1") and not inputs.delivering("room-2")
+
+
+def test_a_dispatch_that_never_lands_lets_no_agent_join(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_DRAIN_S", 0.05)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    with _mark_dispatch_in_flight(conv.id), pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert runner.posts == []
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert app.state.session_inputs.waiting == 2
+    assert not room_is_joining(conv.id)
+
+
+def test_one_dropped_input_gets_a_singular_note():
+    from zof_neutral.server.neutral_rooms import unsent_note
+
+    assert unsent_note(1) == (
+        "A message sent before another agent joined wasn't run. Send it again."
+    )
+
+
+@pytest.mark.parametrize(
+    "runner", [_RoomRunner(fail=True), _RoomRunner(status=503)], ids=["unreachable", "refused"]
+)
+def test_a_failed_interrupt_lets_no_agent_join(store, runner):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    conv, service, _, app = _closing_room(store, runner=runner)
+    with pytest.raises(RetryLater) as refused:
+        _add(service, conv, app)
+    assert refused.value.retry_after > 0
+    # Nothing saved, so a retry can't add the agent twice; saved inputs wait for it.
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert app.state.session_inputs.waiting == 2
+
+
+def test_a_busy_room_without_its_runner_lets_no_agent_join(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    monkeypatch.setattr(
+        "zof_neutral.server.routes._sessions.helpers._session_status_from_cache",
+        lambda session, status=None: "running",
+    )
+    conv, service, _, app = _closing_room(store, runner=False)
+    with pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert room_members(store.get_conversation(conv.id).labels) == []
+
+
+def test_an_idle_room_without_its_runner_lets_the_agent_join(store):
+    conv, service, _, app = _closing_room(store, runner=False)
+    _add(service, conv, app)
+    assert len(room_members(store.get_conversation(conv.id).labels)) == 1
+    assert app.state.session_inputs.notes != []
+
+
+def test_a_damaged_agent_label_still_counts_as_a_member(store):
+    from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, has_room_agents
+
+    labels = {AGENT_LABEL_PREFIX + "codex": "not json"}
+    assert room_members(labels) == [] and has_room_agents(labels)
+
+
+def test_flag_off_first_member_leaves_the_rooms_runner_alone(store):
+    conv, service, runner, app = _closing_room(store, FeatureFlags())
+    _add_two(service, conv, app)
+    assert runner.posts == []
+    assert app.state.session_inputs.waiting == 2
 
 
 def test_combined_check_uses_main_lane_runner(store, monkeypatch):

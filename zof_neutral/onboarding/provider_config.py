@@ -48,6 +48,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Literal
 
 from zof_neutral.cli_invocation import cli_invocation
@@ -436,6 +437,8 @@ class ProviderEntry:
     default_families: frozenset[str] = frozenset()
     # Databricks Gemini routing is opt-in and has a separate default scope.
     native_gemini: bool = False
+    #: Served only through the runner's model relay: no URL or key of its own.
+    relay: bool = False
 
     @property
     def default(self) -> bool:
@@ -471,6 +474,12 @@ class ProviderEntry:
         raw = self.families.get(name)
         if raw is None:
             return None
+        if self.relay:
+            # Fail closed: only the relay wiring may route it, never as a plain URL and key.
+            raise ZofNeutralError(
+                f"provider {self.name!r} serves models only through the model relay.",
+                code=ErrorCode.INVALID_INPUT,
+            )
         return _expand_family(self.name, name, raw)
 
     def family_default_model(self, name: str) -> str | None:
@@ -941,6 +950,12 @@ def _parse_provider(name: str, raw: dict[str, object]) -> ProviderEntry:
     # accepts all forms. The per-family "at most one default per family"
     # invariant is enforced in :func:`get_default_provider`.
     default_raw = raw.get("default")
+    relay = _parse_relay_flag(name, raw.get("relay"))
+    if "relay" in raw and kind not in (KEY_KIND, GATEWAY_KIND, LOCAL_KIND):
+        raise ZofNeutralError(
+            f"provider {name!r}: 'relay' applies only to key, gateway and local providers.",
+            code=ErrorCode.INVALID_INPUT,
+        )
 
     if kind == SUBSCRIPTION_KIND:
         cli_raw = raw.get("cli")
@@ -1052,10 +1067,16 @@ def _parse_provider(name: str, raw: dict[str, object]) -> ProviderEntry:
 
     # Inline-family kinds: key / gateway / local.
     families: dict[str, FamilyConfig] = {}
+    if relay:
+        _reject_relay_endpoint_fields(f"providers.{name}", raw)
     for family_name in _VALID_FAMILIES:
         family_raw = raw.get(family_name)
         if isinstance(family_raw, dict):
-            families[family_name] = _parse_family(name, family_name, family_raw)
+            families[family_name] = (
+                _parse_relay_family(name, family_name, family_raw)
+                if relay
+                else _parse_family(name, family_name, family_raw)
+            )
     if not families:
         raise ZofNeutralError(
             f"provider {name!r} (kind {kind!r}) configures no "
@@ -1076,7 +1097,44 @@ def _parse_provider(name: str, raw: dict[str, object]) -> ProviderEntry:
         default_families=_parse_default_families(
             name, default_raw, served_for_default, pi_capable=True
         ),
+        relay=relay,
     )
+
+
+_RELAY_FORBIDDEN_FIELDS = ("base_url", "api_key", "api_key_ref", "auth_command")
+
+
+def _parse_relay_flag(name: str, raw: object) -> bool:
+    # The repo's YAML loader keeps booleans as strings, so accept both spellings.
+    if raw is None or raw is False or raw == "false":
+        return False
+    if raw is True or raw == "true":
+        return True
+    raise ZofNeutralError(
+        f"provider {name!r}: 'relay' must be true or false.", code=ErrorCode.INVALID_INPUT
+    )
+
+
+def _reject_relay_endpoint_fields(prefix: str, raw: dict[str, object]) -> None:
+    for field_name in _RELAY_FORBIDDEN_FIELDS:
+        if field_name in raw:
+            raise ZofNeutralError(
+                f"{prefix}.{field_name} is not allowed on a relay provider: the model relay "
+                "holds the endpoint and credential.",
+                code=ErrorCode.INVALID_INPUT,
+            )
+
+
+def _parse_relay_family(
+    provider_name: str, family_name: str, raw: dict[str, object]
+) -> FamilyConfig:
+    """Parse a relay provider's family: models and limits only, never a URL or key."""
+    _reject_relay_endpoint_fields(f"providers.{provider_name}.{family_name}", raw)
+    # Reuse the normal parser for models, pricing and limits with placeholder endpoint fields.
+    parsed = _parse_family(
+        provider_name, family_name, {**raw, "base_url": "relay", "api_key": "relay"}
+    )
+    return replace(parsed, base_url="", api_key=None)
 
 
 def load_config() -> dict[str, object]:
@@ -1786,3 +1844,69 @@ def provider_entry_settings(
     if make_default:
         body["default"] = True
     return {"providers": {name: body}}
+
+
+MODEL_RELAY_KEY = "model_relay"
+_MODEL_RELAY_FIELDS = frozenset({"control_socket", "data_socket"})
+
+
+class ModelRelayConfigError(ValueError):
+    """The ``model_relay`` block is malformed; the message names the key, never a value."""
+
+
+@dataclass(frozen=True)
+class ModelRelaySettings:
+    """Where the runner reaches the model relay; the relay's own config lives with the relay."""
+
+    control_socket: Path
+    data_socket: Path
+
+
+def parse_model_relay_settings(config: dict[str, object]) -> ModelRelaySettings | None:
+    """Parse the top-level ``model_relay`` block; ``None`` when the block is absent.
+
+    :raises ModelRelayConfigError: When the block is present but malformed, so a typo turns
+        launches away instead of silently running without the relay.
+    """
+    if MODEL_RELAY_KEY not in config:
+        return None
+    raw = config[MODEL_RELAY_KEY]
+    if not isinstance(raw, dict) or set(raw) != _MODEL_RELAY_FIELDS:
+        raise ModelRelayConfigError(
+            "model_relay must be a mapping with exactly control_socket and data_socket"
+        )
+    paths: dict[str, Path] = {}
+    for key in sorted(_MODEL_RELAY_FIELDS):
+        value = raw[key]
+        if not isinstance(value, str) or not os.path.isabs(value):
+            raise ModelRelayConfigError(f"model_relay.{key} must be an absolute socket path")
+        paths[key] = Path(value)
+    return ModelRelaySettings(
+        control_socket=paths["control_socket"], data_socket=paths["data_socket"]
+    )
+
+
+def load_model_relay_settings() -> ModelRelaySettings | None:
+    """Read the block from the runner's own ``config.yaml`` at the point of use.
+
+    Unlike :func:`_load_config`, a file that exists but can't be read or parsed is an
+    error: treating it as empty would quietly switch the relay off. Session overlays only
+    replace ``providers`` and ``inference``, so they cannot set the block.
+
+    :raises ModelRelayConfigError: When the file can't be read, parsed, or isn't a mapping.
+    """
+    import yaml
+
+    path = _config_path()
+    if not os.path.lexists(path):
+        return None
+    try:
+        with open(path) as config_file:
+            raw = yaml.safe_load(config_file)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        raise ModelRelayConfigError("config.yaml cannot be read or parsed") from None
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ModelRelayConfigError("config.yaml must be a mapping")
+    return parse_model_relay_settings(raw)
