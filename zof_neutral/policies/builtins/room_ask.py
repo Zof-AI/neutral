@@ -67,8 +67,18 @@ _ALLOWED_TOOLS: dict[str, dict[str, _ToolSpec]] = {
 }
 
 _GATED_PHASES = frozenset({"request", "tool_call"})
-# Splits path segments and glob alternatives, so ``{a,/etc}`` and ``{..,x}`` are seen.
-_SEGMENT_SPLIT = re.compile(r"[/{},]")
+# Brace expansion is bounded so a crafted pattern can't blow up evaluation.
+_MAX_EXPANSIONS = 64
+_MAX_PATH_CHARS = 4096
+# A segment of only dots and glob wildcards/classes with two dots could match "..".
+_DOTDOT_LIKE = re.compile(r"^[.\[\]?*]*$")
+_TOKEN_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "total_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
 
 _TOOL_DENIED = "Questions can only read files in this agent's copy, so this step was skipped."
 _NO_USAGE = "Couldn't read what this question has spent, so it stopped."
@@ -94,25 +104,81 @@ def _normalize_workspace(workspace: object) -> str:
     return normalized
 
 
+def _matching_brace(value: str, start: int) -> int:
+    """Index of the ``}`` closing the ``{`` at *start*, or -1 when unbalanced."""
+    depth = 0
+    for index in range(start, len(value)):
+        if value[index] == "{":
+            depth += 1
+        elif value[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _split_alternatives(body: str) -> list[str]:
+    """Split a brace body on its top-level commas."""
+    parts: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for char in body:
+        if char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        current.append(char)
+    parts.append("".join(current))
+    return parts
+
+
+def _expand_braces(value: str) -> list[str] | None:
+    """Every brace expansion of *value*, or ``None`` if unbalanced or past the cap."""
+    done: list[str] = []
+    pending = [value]
+    while pending:
+        current = pending.pop()
+        start = current.find("{")
+        if start < 0:
+            if "}" in current:
+                return None
+            done.append(current)
+        else:
+            end = _matching_brace(current, start)
+            if end < 0 or "}" in current[:start]:
+                return None
+            head, tail = current[:start], current[end + 1 :]
+            pending.extend(
+                head + alt + tail for alt in _split_alternatives(current[start + 1 : end])
+            )
+        if len(done) + len(pending) > _MAX_EXPANSIONS:
+            return None
+    return done
+
+
+def _expansion_inside(path: str, workspace: str) -> bool:
+    if not path.strip() or path.startswith(("~", "-")):
+        return False
+    for segment in path.split("/"):
+        if segment.count(".") >= 2 and _DOTDOT_LIKE.match(segment):
+            return False
+    if not path.startswith("/"):
+        return True
+    normalized = posixpath.normpath(path)
+    return normalized == workspace or normalized.startswith(workspace + "/")
+
+
 def _inside(value: object, workspace: str) -> bool:
-    """Whether a path argument stays inside the workspace, checked as text only."""
-    if not isinstance(value, str) or not value.strip():
+    """Whether every brace expansion of a path argument stays inside the workspace, as text."""
+    if not isinstance(value, str) or not value.strip() or len(value) > _MAX_PATH_CHARS:
         return False
     if "\\" in value or "\x00" in value:
         return False
-    pieces = _SEGMENT_SPLIT.split(value)
-    if ".." in pieces:
+    expansions = _expand_braces(value)
+    if not expansions:
         return False
-    # Any glob alternative starting with "/" or "~" names its own root.
-    alternatives = re.split(r"[{,]", value)
-    if any(alt.startswith("~") for alt in alternatives):
-        return False
-    if any(alt.startswith("/") for alt in alternatives[1:]):
-        return False
-    if not value.startswith("/"):
-        return True
-    normalized = posixpath.normpath(value)
-    return normalized == workspace or normalized.startswith(workspace + "/")
+    return all(_expansion_inside(path, workspace) for path in expansions)
 
 
 def _tool_allowed(tool: str, arguments: object, allowed: Mapping[str, _ToolSpec], ws: str) -> bool:
@@ -126,13 +192,14 @@ def _tool_allowed(tool: str, arguments: object, allowed: Mapping[str, _ToolSpec]
     return all(_inside(arguments[key], ws) for key in path_keys if key in arguments)
 
 
-def _usage_denial(event: PolicyEvent, cap: float) -> PolicyResponse | None:
+def _usage_denial(event: PolicyEvent, cap: float, *, tool_call: bool) -> PolicyResponse | None:
     """Deny when spend is missing, malformed, unpriced or at the cap."""
     context = event.get("context")
     usage = context.get("usage") if isinstance(context, dict) else None
     if not isinstance(usage, dict):
         return _deny(_NO_USAGE)
-    used_tokens = any(usage.get(key) for key in ("input_tokens", "output_tokens", "total_tokens"))
+    # A tool call means a model call already ran, so it must have a priced cost.
+    used_tokens = tool_call or any(usage.get(key) for key in _TOKEN_KEYS)
     if "total_cost_usd" not in usage:
         return _deny(_UNPRICED) if used_tokens else None
     cost = usage["total_cost_usd"]
@@ -180,7 +247,7 @@ def room_ask_read_only(
     def _evaluate(event: PolicyEvent) -> PolicyResponse | None:
         if event.get("type") not in _GATED_PHASES:
             return None
-        denial = _usage_denial(event, cap)
+        denial = _usage_denial(event, cap, tool_call=event.get("type") == "tool_call")
         if denial is not None or event.get("type") == "request":
             return denial
         context = event.get("context")

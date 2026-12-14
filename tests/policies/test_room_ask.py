@@ -109,6 +109,19 @@ def test_claude_read_allowed_inside_workspace(claude: Any, name: str, arguments:
         ("Glob", {}),
         ("LS", {"path": "/work"}),
         ("LS", {}),
+        ("Glob", {"pattern": f"{_WS}/.{{.,}}/.{{.,}}/etc/*"}),
+        ("Glob", {"pattern": ".{.,}/.{.,}/etc/passwd"}),
+        ("Glob", {"pattern": "{.,.}./etc/*"}),
+        ("Grep", {"pattern": "x", "path": _WS, "glob": "{.,}./*"}),
+        ("Glob", {"pattern": "{{.,}.,x}/etc/*"}),
+        ("Glob", {"pattern": "[.][.]/etc/*"}),
+        ("Glob", {"pattern": "{a,b"}),
+        ("Glob", {"pattern": "a,b}"}),
+        ("Glob", {"pattern": "{a,b}" * 12}),
+        ("Read", {"file_path": "-rf"}),
+        ("Grep", {"pattern": "x", "path": "--help"}),
+        ("Grep", {"pattern": "x", "glob": "-x"}),
+        ("Glob", {"pattern": "-*"}),
     ],
 )
 def test_read_outside_workspace_denied(claude: Any, name: str, arguments: object) -> None:
@@ -195,6 +208,18 @@ def test_custom_cap() -> None:
 def test_first_request_with_no_spend_allowed(claude: Any) -> None:
     assert _allowed(claude(_request({})))
     assert _allowed(claude(_request({"input_tokens": 0, "total_cost_usd": 0.0})))
+
+
+@pytest.mark.parametrize("usage", [{}, {"input_tokens": 0}, {"total_cost_usd": 0.0}])
+def test_tool_call_without_recorded_spend_denied(claude: Any, usage: object) -> None:
+    # A tool call means a model call already ran, so no recorded spend is unpriced.
+    assert _denied(claude(_tool_call("Read", {"file_path": f"{_WS}/a"}, usage=usage)))
+
+
+@pytest.mark.parametrize("key", ["cache_creation_input_tokens", "cache_read_input_tokens"])
+def test_cache_tokens_count_as_spend(claude: Any, key: str) -> None:
+    assert _denied(claude(_request({key: 50})))
+    assert _denied(claude(_request({key: 50, "total_cost_usd": 0.0})))
 
 
 @pytest.mark.parametrize(
