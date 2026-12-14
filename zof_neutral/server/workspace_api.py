@@ -90,6 +90,8 @@ _OVERVIEW_METHODS = frozenset({"GetPullRequest", "SetPullRequestAccount"})
 _COMMENT_WRITES = frozenset({"CreateComment", "CreateReviewThread", "ReplyToReviewThread"})
 # The codes that, once a change's frame is sent, don't say whether the change was made.
 _UNCONFIRMED_AFTER_SEND = frozenset({Code.UNAVAILABLE, Code.INTERNAL})
+# A host without the workspace API, or a confined session: the route serves no method.
+_SERVES_NOTHING_CODES = frozenset({Code.UNIMPLEMENTED, Code.FAILED_PRECONDITION})
 _REVIEW_WRITES = frozenset(
     {
         "StartPendingReview",
@@ -212,6 +214,10 @@ class HostWorkspaceService(WorkspaceServiceMethods):
         request: GetCapabilitiesRequest,
         _ctx: RequestContext[GetCapabilitiesRequest, GetCapabilitiesResponse],
     ) -> GetCapabilitiesResponse:
+        # A route that serves nothing says so with an empty list, so clients never call it.
+        target = self._target
+        if isinstance(target, ConnectError) and target.code in _SERVES_NOTHING_CODES:
+            return GetCapabilitiesResponse()
         # The host lists pull request methods only to a call that names their session.
         route = self._pull_requests
         response = GetCapabilitiesResponse.FromString(
