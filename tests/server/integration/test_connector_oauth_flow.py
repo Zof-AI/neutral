@@ -369,18 +369,61 @@ async def test_workspace_admin_client_stays_in_its_workspace(client: httpx.Async
     assert other.json()["reason"] == "oauth_client_required"
 
 
-async def test_workspace_zero_admin_client_serves_every_workspace(
+async def test_workspace_zero_admin_client_stays_in_workspace_zero(
     client: httpx.AsyncClient,
 ) -> None:
     await add(client, "desk", workspace=0)
     await add(client, "desk", workspace=2)
-    body = {"client_id": "deployment-app", "client_secret": ADMIN_APP_SECRET}
+    body = {"client_id": "ws0-app", "client_secret": ADMIN_APP_SECRET}
     saved = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN, 0))
     assert saved.status_code == 200, saved.text
-    for workspace in (0, 2):
-        started = await connect(client, workspace=workspace, connector_id="desk")
-        assert started.status_code == 200, started.text
-        assert query(started.json()["authorize_url"])["client_id"] == "deployment-app"
+    mine = await connect(client, workspace=0, connector_id="desk")
+    assert query(mine.json()["authorize_url"])["client_id"] == "ws0-app"
+    other = await connect(client, workspace=2, connector_id="desk")
+    assert other.status_code == 409
+    assert other.json()["reason"] == "oauth_client_required"
+
+
+async def test_workspace_zero_admin_client_leaves_registration_to_the_others(
+    client: httpx.AsyncClient, upstreams: Upstreams
+) -> None:
+    await add(client, workspace=0)
+    await add(client, workspace=1)
+    body = {"client_id": "ws0-app", "client_secret": ADMIN_APP_SECRET}
+    saved = await client.put("/v1/connectors/notes/oauth-client", json=body, headers=who(ADMIN, 0))
+    assert saved.status_code == 200, saved.text
+    other = await connect(client, workspace=1)
+    assert other.status_code == 200, other.text
+    assert query(other.json()["authorize_url"])["client_id"] == "client-1"
+    assert upstreams.count("POST", "https://auth.example.com/register") == 1
+    # Registering for workspace 1 leaves workspace 0's own app in place.
+    mine = await connect(client, workspace=0)
+    assert query(mine.json()["authorize_url"])["client_id"] == "ws0-app"
+
+
+async def test_grant_from_another_workspaces_admin_client_asks_to_reconnect(
+    client: httpx.AsyncClient, registry: McpRegistry
+) -> None:
+    await add(client, "desk", workspace=0)
+    await add(client, "desk", workspace=2)
+    body = {"client_id": "ws0-app", "client_secret": ADMIN_APP_SECRET}
+    saved = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN, 0))
+    assert saved.status_code == 200, saved.text
+    assert landed(await sign_in(client, "a", connector_id="desk"))["connector_oauth"] == (
+        "connected"
+    )
+    # A workspace 2 grant made with workspace 0's app before each workspace kept its own.
+    row = stored(registry, MEMBER, "mcp:desk")
+    assert registry.store is not None
+    with workspace_scope(2):
+        registry.store.upsert(
+            MEMBER,
+            "mcp:desk",
+            secret=row.secret,
+            metadata={**row.metadata, "expires_at": time.time()},
+        )
+        with pytest.raises(ConnectionError, match="Reconnect"):
+            await registry.token(registry.service("desk", MEMBER), MEMBER, None)
 
 
 async def test_state_for_other_user_refused(
@@ -637,9 +680,10 @@ async def test_registered_client_is_operator_owned(
 ) -> None:
     await add(client, workspace=3)
     assert (await connect(client, workspace=3)).status_code == 200
-    row = stored(registry, RESERVED_USER_LOCAL, "mcp-client:notes", workspace=0)
+    provider = "mcp-client-registered:notes"
+    row = stored(registry, RESERVED_USER_LOCAL, provider, workspace=0)
     assert row is not None and row.secret["client_id"] == "client-1"
-    assert stored(registry, RESERVED_USER_LOCAL, "mcp-client:notes", workspace=3) is None
+    assert stored(registry, RESERVED_USER_LOCAL, provider, workspace=3) is None
 
 
 def test_sign_in_event_and_credential_commit_together(registry: McpRegistry) -> None:

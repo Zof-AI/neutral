@@ -286,12 +286,24 @@ def _write_slot(
         )
 
 
-def load_client(credentials: CredentialStore, slot: tuple[int, str]) -> OAuthClient | None:
-    """A stored client as saved; ``None`` when the row is gone or unreadable."""
+def load_client(
+    credentials: CredentialStore, slot: tuple[int, str], *, workspace_id: int | None = None
+) -> OAuthClient | None:
+    """A stored client as saved; ``None`` when the row is gone or unreadable.
+
+    Given *workspace_id*, another workspace's slot serves only a registered client, never its
+    admin's own app.
+    """
     found = _read_slot(credentials, slot)
     if found is None:
         return None
     secret, metadata = found
+    if (
+        workspace_id is not None
+        and slot[0] != workspace_id
+        and metadata.get("source") != ("registered")
+    ):
+        return None
     method = metadata.get("auth_method")
     client_secret = secret.get("client_secret")
     if not isinstance(client_secret, str) or not client_secret:
@@ -340,16 +352,7 @@ async def client_for(
     async with lock:
         found = await asyncio.to_thread(_read_slot, credentials, slots.registered)
         if found is not None:
-            secret, metadata = found
-            if metadata.get("source") == "admin":
-                value = secret.get("client_secret")
-                value = value if isinstance(value, str) and value else None
-                return OAuthClient(
-                    secret["client_id"],
-                    value,
-                    auth_method_for(info, bool(value)),
-                    slots.registered,
-                )
+            _, metadata = found
             if (
                 metadata.get("source") == "registered"
                 and _same_issuer(str(metadata.get("issuer", "")), info.issuer)

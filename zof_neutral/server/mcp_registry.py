@@ -445,7 +445,13 @@ class McpRegistry:
         ):
             raise reconnect
         assert self.store is not None
-        client = await asyncio.to_thread(load_client, self.store, (slot[0], slot[1]))
+        from zof_neutral.db.db_models import current_workspace_id
+
+        client = await asyncio.to_thread(
+            functools.partial(
+                load_client, self.store, (slot[0], slot[1]), workspace_id=current_workspace_id()
+            )
+        )
         if client is None or client.client_id != stored.get("client_id"):
             raise reconnect
         method = stored.get("auth_method")
