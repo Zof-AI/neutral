@@ -28,6 +28,7 @@ from zof_neutral.server.mcp_registry import (
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.stores.connector_store import ConnectorExistsError, ConnectorNotFoundError
 from zof_neutral.tools.connectors.catalog import ConnectorIdError
+from zof_neutral.tools.connectors.egress import plain_http_allowed
 from zof_neutral.tools.connectors.policy import (
     TOOL_LIST_MAX_AGE_S,
     PolicyInput,
@@ -192,8 +193,8 @@ def _validate[M: BaseModel](model: type[M], data: dict[str, Any]) -> M:
         ) from None
 
 
-def normalise_url(raw: str) -> tuple[str, str]:
-    """Plain HTTPS with a host, split into the shown URL and its query (which may hold a key)."""
+def normalise_url(raw: str, *, allow_http: bool = False) -> tuple[str, str]:
+    """An HTTPS URL with a host (HTTP too under an allowlist), split into shown URL and query."""
     value = raw.strip()
     invalid = ConnectorApiError(
         400,
@@ -203,16 +204,18 @@ def normalise_url(raw: str) -> tuple[str, str]:
     )
     if not value or "\\" in value or any(ord(c) < 33 or ord(c) == 127 for c in value):
         raise invalid
-    if not value.lower().startswith("https://") or "#" in value:
+    schemes = ("https", "http") if allow_http else ("https",)
+    scheme = next((s for s in schemes if value.lower().startswith(f"{s}://")), None)
+    if scheme is None or "#" in value:
         raise invalid
-    authority = value[len("https://") :].split("/", 1)[0].split("?", 1)[0]
+    authority = value[len(scheme) + 3 :].split("/", 1)[0].split("?", 1)[0]
     if "@" in authority or not authority:
         raise invalid
     try:
         url = HttpUrl(value)
     except ValidationError:
         raise invalid from None
-    if url.scheme != "https" or not url.host or url.username or url.password or url.fragment:
+    if url.scheme != scheme or not url.host or url.username or url.password or url.fragment:
         raise invalid
     shown = urlsplit(str(url))
     return urlunsplit((shown.scheme, shown.netloc, shown.path, "", "")), shown.query
@@ -503,7 +506,9 @@ def create_connectors_router(
                 "github_sign_in_reserved",
                 "GitHub sign-in is only for the ready-made GitHub connector.",
             )
-        url, query = normalise_url(body.url)
+        url, query = normalise_url(
+            body.url, allow_http=plain_http_allowed(registry.egress, body.url.strip())
+        )
         connector_id = await asyncio.to_thread(resolve_id, body.id, _slug(body.title))
         result = await prober(
             f"{url}?{query}" if query else url,

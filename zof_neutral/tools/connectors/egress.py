@@ -152,6 +152,24 @@ def _in_cidrs(addr: IPAddress, entries: Iterable[str]) -> bool:
     )
 
 
+def plain_http_allowed(boundary: EgressBoundary, url: str) -> bool:
+    """Plain HTTP only to this machine or an allowlisted CIDR, never via a host-name entry."""
+    if boundary.mode != "allowlist":
+        return False
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if host == "localhost":
+        return True
+    literal = _literal(host)
+    if literal is None:
+        return False
+    return any(form.is_loopback for form in address_forms(literal)) or _in_cidrs(
+        literal, boundary.allow
+    )
+
+
 def check_destination(
     boundary: EgressBoundary, host: str, addresses: list[IPAddress]
 ) -> str | None:

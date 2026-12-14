@@ -33,10 +33,18 @@ from zof_neutral.server.routes.mcp_registry import create_mcp_registry_router
 from zof_neutral.stores.connector_store import ConnectorStore
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
 from zof_neutral.tools.connectors.catalog import ConnectorCatalog
-from zof_neutral.tools.connectors.egress import EgressBoundary
+from zof_neutral.tools.connectors.egress import EgressBoundary, plain_http_allowed
 from zof_neutral.tools.connectors.probe import ProbeResult
 from zof_neutral.tools.connectors.templates import ConnectorTemplate
-from zof_neutral.tools.connectors.types import SignIn, ToolRisk
+from zof_neutral.tools.connectors.types import (
+    Connector,
+    ConnectorKind,
+    ConnectorSource,
+    ConnectorTool,
+    RuleRow,
+    SignIn,
+    ToolRisk,
+)
 
 ADMIN = "admin@example.com"
 MEMBER = "user@example.com"
@@ -260,6 +268,89 @@ async def test_custom_url_is_validated_before_any_probe(
 ) -> None:
     assert_refusal(await create_custom(client, url=url), 400, "invalid_url")
     assert prober.calls == []
+
+
+async def test_allowlist_boundary_admits_a_plain_http_server_on_this_machine(
+    db_uri: str, prober: FakeProber
+) -> None:
+    # The probe already speaks plain HTTP under an allowlist; the route and catalog must agree.
+    reg = McpRegistry(
+        McpRegistryConfig(services=[]),
+        CredentialStore(db_uri, _FakeCipher()),
+        connectors=ConnectorStore(db_uri),
+        egress=EgressBoundary(mode="allowlist", allow=["127.0.0.1/32"]),
+    )
+    app = FastAPI()
+    app.state.mcp_registry = reg
+    app.include_router(
+        create_connectors_router(reg, _Auth(), _Permissions(), prober=prober), prefix="/v1"
+    )
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as local:
+        response = await create_custom(local, url="http://127.0.0.1:8765/mcp")
+        assert response.status_code == 201, response.text
+        assert response.json()["url"] == "http://127.0.0.1:8765/mcp"
+        assert prober.calls[0][0] == "http://127.0.0.1:8765/mcp"
+    service = await reg.alisting_service("notes", ADMIN)
+    assert service.url == "http://127.0.0.1:8765/mcp"
+
+
+async def test_http_connector_is_hidden_once_the_boundary_is_public(db_uri: str) -> None:
+    store = ConnectorStore(db_uri)
+    now = int(time.time())
+    store.create(
+        Connector(
+            id="notes",
+            workspace_id=0,
+            kind=ConnectorKind.MCP,
+            title="Notes",
+            url="http://127.0.0.1:8765/mcp",
+            sign_in=SignIn.NONE,
+            source=ConnectorSource.CUSTOM,
+            template_id=None,
+            template_version=None,
+            shared_account=False,
+            egress_host=None,
+            created_by=ADMIN,
+            created_at=now,
+            tools_refreshed_at=now,
+            last_ok_at=None,
+            last_error_kind=None,
+            disabled=False,
+        ),
+        [ConnectorTool("notes", "read", ToolRisk.READ, "a" * 64, now, False, False)],
+        [RuleRow("notes", "read", "workspace", None, "allow", ADMIN, now)],
+        actor=ADMIN,
+    )
+    loopback = EgressBoundary(mode="allowlist", allow=["127.0.0.1/32"])
+    named = EgressBoundary(mode="allowlist", allow=["mcp.example.com"])
+    assert ConnectorCatalog(store, None, boundary=loopback).service("notes") is not None
+    assert ConnectorCatalog(store, None).service("notes") is None
+    # A name entry admits HTTPS to that host only; it never makes plain HTTP acceptable.
+    assert plain_http_allowed(named, "http://mcp.example.com/mcp") is False
+
+
+async def test_allowlisted_host_name_never_admits_plain_http(
+    db_uri: str, prober: FakeProber
+) -> None:
+    reg = McpRegistry(
+        McpRegistryConfig(services=[]),
+        CredentialStore(db_uri, _FakeCipher()),
+        connectors=ConnectorStore(db_uri),
+        egress=EgressBoundary(mode="allowlist", allow=["mcp.example.com", "10.0.0.0/8"]),
+    )
+    app = FastAPI()
+    app.state.mcp_registry = reg
+    app.include_router(
+        create_connectors_router(reg, _Auth(), _Permissions(), prober=prober), prefix="/v1"
+    )
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as local:
+        refused = await create_custom(local, url="http://mcp.example.com/mcp")
+        assert_refusal(refused, 400, "invalid_url")
+        assert prober.calls == []
+        inside = await create_custom(local, url="http://10.1.2.3:8080/mcp", title="Inside")
+        assert inside.status_code == 201, inside.text
 
 
 async def test_custom_connector_cannot_use_github_sign_in(

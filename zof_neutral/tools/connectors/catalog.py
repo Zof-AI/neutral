@@ -10,6 +10,7 @@ from pydantic import HttpUrl, ValidationError
 from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server.mcp_registry import McpRegistryConfig, McpService
 from zof_neutral.stores.connector_store import ConnectorStore
+from zof_neutral.tools.connectors.egress import EgressBoundary, plain_http_allowed
 from zof_neutral.tools.connectors.templates import ConnectorTemplate, load_templates
 from zof_neutral.tools.connectors.types import (
     Connector,
@@ -43,8 +44,11 @@ class ConnectorCatalog:
         operator: McpRegistryConfig | None,
         *,
         templates: dict[str, ConnectorTemplate] | None = None,
+        boundary: EgressBoundary | None = None,
     ) -> None:
         self._store = store
+        # Plain HTTP only where the operator's boundary admits it (see plain_http_allowed).
+        self._boundary = boundary or EgressBoundary(mode="public")
         self._templates = load_templates() if templates is None else templates
         self.operator: dict[str, McpService] = (
             {s.id: s for s in operator.services} if operator else {}
@@ -135,6 +139,7 @@ class ConnectorCatalog:
                     "tools": tools,
                     "connector_source": connector.source,
                     "shared_account": connector.shared_account,
+                    "allow_http": plain_http_allowed(self._boundary, connector.url),
                 }
             )
         except ValidationError:
