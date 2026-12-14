@@ -2246,6 +2246,7 @@ _CLICK_SUBCOMMANDS: frozenset[str] = frozenset(
         "kiro",
         "lakebox",
         "login",
+        "model-relay",
         "opencode",
         "pane-picker",
         "pane-split",
@@ -11889,6 +11890,22 @@ def host_service_entry(server: str | None, local: bool) -> None:
     from zof_neutral.host.service_entry import run
 
     raise SystemExit(run(server or ""))
+
+
+@cli.command("model-relay")
+@click.option(
+    "--config",
+    "config_path",
+    required=True,
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Path to the relay's own relay.yaml.",
+)
+def model_relay(config_path: Path) -> None:
+    """Run the local model relay that holds the real model credential."""
+    # Imported here so the relay's server stack never slows other commands.
+    from zof_neutral.model_relay import server as model_relay_server
+
+    raise SystemExit(model_relay_server.run_relay_from_path(config_path))
 
 
 @host.command("status")
