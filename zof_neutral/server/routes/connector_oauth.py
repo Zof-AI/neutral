@@ -10,7 +10,7 @@ import logging
 import secrets
 import time
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import jwt
 from fastapi import APIRouter, Request
@@ -37,6 +37,11 @@ from zof_neutral.server.routes.connectors import (
     _validate,
     caller,
     require_admin,
+)
+from zof_neutral.server.ws_origin import (
+    origin_allowed,
+    origin_hostname_is_loopback,
+    parse_allowed_origins,
 )
 from zof_neutral.stores.connector_store import MEMBER_CONNECTED
 from zof_neutral.tools.connectors.oauth_discovery import (
@@ -114,6 +119,15 @@ def _pkce_challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
+def _is_bare_origin(value: str) -> bool:
+    parts = urlsplit(value)
+    return (
+        parts.scheme in {"http", "https"}
+        and bool(parts.hostname)
+        and not (parts.path or parts.query or parts.fragment or parts.username)
+    )
+
+
 def create_connector_oauth_router(
     registry: McpRegistry,
     auth_provider: AuthProvider | None,
@@ -146,6 +160,24 @@ def create_connector_oauth_router(
                 400, "oauth_not_applicable", "This connector does not sign in with OAuth."
             )
         return connector
+
+    def web_origin(request: Request) -> str | None:
+        """The page that started a sign-in, when this server trusts it as its own web app."""
+        origin = request.headers.get("origin", "")
+        if not _is_bare_origin(origin):
+            return None
+        allowed = parse_allowed_origins()
+        # With an explicit allowlist, origin_allowed passes only the listed origins.
+        if allowed and origin_allowed(origin, local_mode=False, extra_allowed=allowed):
+            return origin
+        callback = urlsplit(registry.connector_redirect_uri() or "")
+        if origin == f"{callback.scheme}://{callback.netloc}":
+            return origin
+        # A source checkout's web dev server: both ends on this machine, on different ports.
+        if callback.hostname and origin_hostname_is_loopback(origin):
+            if origin_hostname_is_loopback(f"{callback.scheme}://{callback.netloc}"):
+                return origin
+        return None
 
     @router.post("/connectors/{connector_id}/connect")
     @_handled
@@ -203,6 +235,7 @@ def create_connector_oauth_router(
                 "nonce": nonce,
                 "shared": body.shared,
                 "return_to": sanitize_return_to(body.return_to),
+                "web": web_origin(request),
                 "account_generation": generation,
                 "exp": int(time.time()) + _STATE_TTL_S,
             },
@@ -262,6 +295,10 @@ def create_connector_oauth_router(
         return_to = sanitize_return_to(claims.get("return_to"))
         if return_to == _DEFAULT_RETURN_TO:
             return_to = default_return
+        web = claims.get("web")
+        if isinstance(web, str) and _is_bare_origin(web):
+            # Signed into the state at connect time from a trusted Origin, so not an open redirect.
+            return_to = f"{web}{return_to}"
         try:
             user_id = caller(request, auth_provider)
         except ConnectorApiError:

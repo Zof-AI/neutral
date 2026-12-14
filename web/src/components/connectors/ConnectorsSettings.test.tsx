@@ -258,6 +258,21 @@ describe("Settings > Connectors", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Sign-in expired/);
   });
 
+  it.each([
+    ["unauthenticated", /signed in to Zof Neutral at another address/],
+    ["sign_in_cancelled", /Sign-in was cancelled/],
+    ["wrong_user", /another Zof Neutral account/],
+  ])("explains a %s callback in plain words", async (reason, text) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/settings/mcp?connector=tracker&connector_oauth=error&reason=${reason}`,
+    );
+    serve({ "GET /v1/connectors": json({ data: [] }) });
+    render(<ConnectorsSettings isAdmin={false} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  });
+
   it("shows an unreadable connector as blocked with what to do", async () => {
     serve({
       "GET /v1/connectors": json({
