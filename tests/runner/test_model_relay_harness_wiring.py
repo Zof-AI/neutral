@@ -723,7 +723,7 @@ def test_pi_relay_provider_points_at_the_forwarder(config_home: Path) -> None:
     (payload,) = rendered["providers"].values()
     assert payload["baseUrl"] == "http://127.0.0.1:43210/v1"
     assert payload["api"] == "openai-responses"
-    assert payload["apiKey"] == PI_RELAY_KEY_ENV
+    assert payload["apiKey"] == "${" + PI_RELAY_KEY_ENV + "}"
     assert [model["id"] for model in payload["models"]] == ["gpt-main", "zof-fast"]
     assert RELAY_TOKEN not in json.dumps(rendered)
     assert provider.model == "gpt-main"
@@ -778,7 +778,7 @@ async def test_pi_launch_uses_only_the_relay(
     assert token not in written
     assert_no_host_credential(written)
     (payload,) = json.loads(written)["providers"].values()
-    assert payload["apiKey"] == PI_RELAY_KEY_ENV
+    assert payload["apiKey"] == "${" + PI_RELAY_KEY_ENV + "}"
     assert payload["baseUrl"].startswith("http://127.0.0.1:")
 
 

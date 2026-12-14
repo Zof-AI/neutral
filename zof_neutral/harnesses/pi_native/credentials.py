@@ -1929,8 +1929,10 @@ def resolve_pi_native_provider(
         return None
 
 
-# Pi reads ``apiKey`` as an env name when it is set, so models.json never holds the token.
+# Pi reads the token from this env var, so models.json never holds it.
 PI_RELAY_KEY_ENV = "ZOF_NEUTRAL_PI_PROVIDER_KEY"
+# Pi 1.10+ resolves only ``$NAME``/``${NAME}`` templates; a bare name is sent as the literal key.
+_PI_RELAY_KEY_REF = "${" + PI_RELAY_KEY_ENV + "}"
 
 
 def relay_pi_provider(
@@ -1960,7 +1962,7 @@ def relay_pi_provider(
         base_url=relay.base_url,
         api="openai-responses",
         model=selected,
-        api_key=PI_RELAY_KEY_ENV,
+        api_key=_PI_RELAY_KEY_REF,
         auth_header=True,
         extra_models=models,
         curated_models=len(models) > 1,
