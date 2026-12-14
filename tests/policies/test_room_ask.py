@@ -210,10 +210,16 @@ def test_first_request_with_no_spend_allowed(claude: Any) -> None:
     assert _allowed(claude(_request({"input_tokens": 0, "total_cost_usd": 0.0})))
 
 
-@pytest.mark.parametrize("usage", [{}, {"input_tokens": 0}, {"total_cost_usd": 0.0}])
-def test_tool_call_without_recorded_spend_denied(claude: Any, usage: object) -> None:
-    # A tool call means a model call already ran, so no recorded spend is unpriced.
+@pytest.mark.parametrize("usage", [{}, {"input_tokens": 0}])
+def test_tool_call_without_recorded_cost_denied(claude: Any, usage: object) -> None:
+    # A tool call means a model call already ran, so a missing cost is unpriced.
     assert _denied(claude(_tool_call("Read", {"file_path": f"{_WS}/a"}, usage=usage)))
+
+
+def test_tool_call_with_zero_cost_and_no_tokens_allowed(claude: Any) -> None:
+    # Native usage often lands at turn end; the watchdog is the cap's second layer.
+    usage = {"total_cost_usd": 0.0}
+    assert _allowed(claude(_tool_call("Read", {"file_path": f"{_WS}/a"}, usage=usage)))
 
 
 @pytest.mark.parametrize("key", ["cache_creation_input_tokens", "cache_read_input_tokens"])

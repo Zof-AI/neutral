@@ -198,10 +198,10 @@ def _usage_denial(event: PolicyEvent, cap: float, *, tool_call: bool) -> PolicyR
     usage = context.get("usage") if isinstance(context, dict) else None
     if not isinstance(usage, dict):
         return _deny(_NO_USAGE)
-    # A tool call means a model call already ran, so it must have a priced cost.
-    used_tokens = tool_call or any(usage.get(key) for key in _TOKEN_KEYS)
+    used_tokens = any(usage.get(key) for key in _TOKEN_KEYS)
+    # A tool call means a model call already ran, so a missing cost is unpriced.
     if "total_cost_usd" not in usage:
-        return _deny(_UNPRICED) if used_tokens else None
+        return _deny(_UNPRICED) if used_tokens or tool_call else None
     cost = usage["total_cost_usd"]
     if isinstance(cost, bool) or not isinstance(cost, int | float):
         return _deny(_NO_USAGE)
