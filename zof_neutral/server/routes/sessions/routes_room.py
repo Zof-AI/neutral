@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
+from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.stores import ConversationStore
@@ -44,6 +45,7 @@ def register_room_routes(
     rooms: RoomService,
 ) -> None:
     router.add_event_handler("shutdown", rooms.shutdown)
+    land = RoomLand(rooms)
 
     async def room_for(request: Request, session_id: str, level: int) -> tuple[Any, str | None]:
         room = parse_uuid(session_id)
@@ -119,3 +121,12 @@ def register_room_routes(
         conv, _ = await room_for(request, session_id, LEVEL_READ)
         conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
+
+    @router.post("/sessions/{session_id}/land", status_code=202)
+    async def land_room(request: Request, session_id: str) -> dict[str, Any]:
+        """Check the agents' combined work with Zof, then land it in the room's folder."""
+        conv, user_id = await room_for(request, session_id, LEVEL_MANAGE)
+        if user_id is None:
+            raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
+        await land.start(request.app, conv, user_id)
+        return {"landing": True}

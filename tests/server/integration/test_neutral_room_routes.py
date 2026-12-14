@@ -1114,3 +1114,29 @@ async def test_answering_by_url_while_the_first_member_joins_is_retried_later(
     sent = await _resolve_in_room(accounts_app.app, db_uri, monkeypatch, add=False)
     assert sent.status_code == 503, sent.text
     assert JOINING in sent.text
+
+
+async def test_land_needs_manage(collaboration, accounts_app, db_uri, monkeypatch):
+    leila = "leila@example.test"
+    monkeypatch.setattr(
+        "zof_neutral.server.zof_verification.verification_configured", lambda: False
+    )
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        denied = await client.post(f"{base}/land", headers=cookies[leila])
+        assert denied.status_code == 403, denied.text
+        # The owner passes the permission check and reaches the next refusal, never a 500.
+        owner = await client.post(f"{base}/land", headers=cookies["admin"])
+        assert owner.status_code == 409, owner.text
+        assert "Land needs Zof's check. Invite Zof to this room first." in owner.text
+
+
+async def test_land_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
+    leila = "leila@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        refused = await client.post(f"{base}/land", headers=cookies["admin"])
+        assert refused.status_code == 409, refused.text
+        assert "Room collaboration is turned off on this server." in refused.text

@@ -26995,6 +26995,51 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/land": {
+      "post": {
+        "description": "Check the agents' combined work with Zof, then land it in the room's folder.",
+        "operationId": "land_room_v1_sessions__session_id__land_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Land Room V1 Sessions  Session Id  Land Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Land Room",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/live-mcp-servers": {
       "get": {
         "description": "Report the MCP connections the session's running harness holds.\n\nNever starts a harness; a session whose harness has not started yet\nanswers `live: false` with `reason: \"not_running\"`.",
