@@ -104,7 +104,8 @@ async def start_handoff(
 ) -> RoomAgent:
     """Checkpoint *source_key*'s work, start *target* on its branch, and send it *brief*.
 
-    Every refusal comes before anything is saved, except the checkpoint commit itself.
+    Every refusal comes before anything is saved, except the checkpoint commit and the
+    source's closed terminals.
     """
     from zof_neutral.server.schemas import SessionGitOptions
 
@@ -166,6 +167,13 @@ async def start_handoff(
             await asyncio.to_thread(rooms._save_agent, room, handed)
             # A message sent during the checkpoint would run after the hand-off; refuse it.
             await _settled(rooms, room, source)
+            # Terminals first, while the agent's pane is still listed; then stop its process.
+            if not (await _close_terminals(rooms, source) and await _stop_source(app, source)):
+                raise ZofNeutralError(
+                    f"Couldn't close {source.name}'s terminals, so nothing was handed off. "
+                    "Try again.",
+                    code=ErrorCode.CONFLICT,
+                )
             created = await rooms._create_member(
                 request,
                 fresh,
@@ -186,15 +194,6 @@ async def start_handoff(
         notice = await rooms.post_zof(
             room, f"{person} handed {source.name}'s work to {created.name}."
         )
-        stopped = await _stop_source(app, source)
-        # The stop ends only the agent's own pane; any other terminal would still write.
-        closed = await _close_terminals(rooms, source)
-        if not (stopped and closed):
-            await rooms.post_zof(
-                room,
-                f"Couldn't fully stop {source.name}. It takes no new work; "
-                "close any terminal still open on it.",
-            )
     task = asyncio.create_task(
         rooms._run(
             app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]
@@ -207,10 +206,7 @@ async def start_handoff(
 
 
 async def _stop_source(app: Any, source: RoomAgent) -> bool:
-    """Stop the source's process, so nothing typed into it runs; whether the stop was sent.
-
-    A failure never undoes the hand-off: its session is already closed to every write.
-    """
+    """Stop the source's process, so nothing typed into it runs; whether the stop was sent."""
     from starlette.datastructures import Headers
 
     from zof_neutral.server.schemas import SessionEventInput

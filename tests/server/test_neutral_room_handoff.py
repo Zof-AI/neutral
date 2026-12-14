@@ -688,16 +688,52 @@ def test_handoff_stops_the_source_process(store):
     assert service.posted == ["theo handed Claude Code's work to Codex 2."]
 
 
-def test_a_failed_stop_keeps_the_handoff_and_says_so(store):
+def test_terminals_close_before_the_stop_and_before_the_successor_starts(store):
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    order: list[str] = []
+    service.terminals = _Terminals(["terminal_bash_s1"])
+    deleting = service.terminals.delete
+
+    async def delete(path, timeout=None):
+        order.append("close")
+        return await deleting(path, timeout)
+
+    service.terminals.delete = delete
+    created: list = []
+    app = _app(store, created)
+    dispatch = app.state.startup_inputs.dispatch
+
+    async def stop(context, session, event):
+        order.append("stop")
+        assert created == []
+        return await dispatch(context, session, event)
+
+    app.state.startup_inputs.dispatch = stop
+    _start(service, store, conv, created=created, app=app)
+    assert order == ["close", "stop"] and len(created) == 1
+
+
+CLOSE_FAILED = "Couldn't close Claude Code's terminals, so nothing was handed off. Try again."
+
+
+def _refused_and_restored(service, store, conv, member, app=None):
+    from zof_neutral.server.room_direct_writes import handed_off_here
+
+    created: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, created=created, app=app or _app(store, created))
+    assert (refused.value.code, refused.value.message) == ("conflict", CLOSE_FAILED)
+    assert created == [] and service.runs == []
+    assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
+    assert handed_off_here(member.session_id) is None
+    assert _member(store, conv.id, "claude").idle is False
+
+
+def test_a_failed_stop_refuses_the_handoff(store):
     conv, member, _, _ = _room(store)
     service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
-    agent = _start(service, store, conv, app=_app(store, [], stop_fails=True))
-    assert _member(store, conv.id, "claude").handed_to == agent.key
-    assert HANDED_OFF_LABEL in store.get_conversation(member.session_id).labels
-    assert service.posted[-1] == (
-        "Couldn't fully stop Claude Code. It takes no new work; close any terminal still "
-        "open on it."
-    )
+    _refused_and_restored(service, store, conv, member, _app(store, [], stop_fails=True))
 
 
 def test_a_handed_off_agent_is_never_woken(store):
@@ -724,13 +760,11 @@ def test_handoff_closes_every_terminal_of_the_source(store):
     [_Terminals(["terminal_bash_s1"], delete_status=500), _Terminals(offline=True)],
     ids=["close refused", "runner offline"],
 )
-def test_a_failed_terminal_close_keeps_the_handoff_and_says_so(store, terminals):
-    conv, _, _, _ = _room(store)
+def test_a_failed_terminal_close_refuses_the_handoff(store, terminals):
+    conv, member, _, _ = _room(store)
     service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
     service.terminals = terminals
-    agent = _start(service, store, conv)
-    assert _member(store, conv.id, "claude").handed_to == agent.key
-    assert service.posted[-1].startswith("Couldn't fully stop Claude Code.")
+    _refused_and_restored(service, store, conv, member)
 
 
 def test_the_handed_off_session_is_marked_closed_at_once(store):
