@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import functools
 import hashlib
 import logging
 import secrets
@@ -89,11 +90,14 @@ class OAuthClientBody(_Body):
 
 
 def client_slots(connector: Connector) -> ClientSlots:
-    """A template's client serves every workspace (from workspace 0); a custom one is local."""
+    """An admin's client serves only its workspace; a template's registration is shared."""
     workspace_id = current_workspace_id()
     if connector.source is ConnectorSource.TEMPLATE and connector.template_id:
-        provider = f"mcp-client:{connector.template_id}"
-        return ClientSlots(entered=(workspace_id, provider), registered=(0, provider))
+        # Apart from the entered slot, so workspace 0's own client is never shared.
+        registered = (0, f"mcp-client-registered:{connector.template_id}")
+        return ClientSlots(
+            entered=(workspace_id, f"mcp-client:{connector.template_id}"), registered=registered
+        )
     provider = custom_client_provider(connector.id)
     return ClientSlots(entered=(workspace_id, provider), registered=(workspace_id, provider))
 
@@ -323,7 +327,11 @@ def create_connector_oauth_router(
         slot = pending.get("client_slot")
         if not isinstance(slot, list) or len(slot) != 2:
             raise ConnectorApiError(409, "sign_in_expired", "Sign-in expired; connect again.")
-        stored_client = await asyncio.to_thread(load_client, credentials, (slot[0], slot[1]))
+        stored_client = await asyncio.to_thread(
+            functools.partial(
+                load_client, credentials, (slot[0], slot[1]), workspace_id=current_workspace_id()
+            )
+        )
         if stored_client is None or stored_client.client_id != pending.get("client_id"):
             raise ConnectorApiError(409, "sign_in_expired", "Sign-in expired; connect again.")
         client = OAuthClient(
