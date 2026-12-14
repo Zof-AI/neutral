@@ -810,7 +810,7 @@ class RoomService:
         self._working: dict[tuple[str, str], int] = {}
         self._check_locks: dict[str, asyncio.Lock] = {}
         # The Land running in each room; a second press joins it instead of running twice.
-        self._landing: dict[str, asyncio.Future[bool]] = {}
+        self._landing: dict[str, Any] = {}
         # Rooms where a second press joined a Land that hasn't started yet.
         self._land_joined: set[str] = set()
         # The combined check running in each room, so Land joins it instead of paying twice.

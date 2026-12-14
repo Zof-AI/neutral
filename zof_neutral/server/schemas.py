@@ -5671,6 +5671,7 @@ class RoomLandEndedEvent(_SSEEventBase):
 
     :param type: Always ``"room.land_ended"``.
     :param conversation_id: The room, e.g. ``"conv_abc123"``.
+    :param land_id: The Land run, as the Land request's answer gave it, e.g. ``"3f2a…"``.
     :param outcome: ``"landed"`` or ``"refused"``.
     :param sentence: What Zof posted in the room, e.g.
         ``"Leila landed Codex's work after Zof's check."``.
@@ -5680,6 +5681,7 @@ class RoomLandEndedEvent(_SSEEventBase):
 
     type: Literal["room.land_ended"]
     conversation_id: str
+    land_id: str
     outcome: Literal["landed", "refused"]
     sentence: str
     commit: str | None = None

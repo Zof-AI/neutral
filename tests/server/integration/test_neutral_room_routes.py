@@ -1165,3 +1165,26 @@ async def test_land_answers_503_with_retry_after_while_the_control_plane_is_down
     assert waiting.status_code == 503, waiting.text
     assert waiting.headers["Retry-After"] == "30"
     assert "Couldn't reach Zof's check service. Try Land again in a moment." in waiting.text
+
+
+async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_uri, monkeypatch):
+    from zof_neutral.server.neutral_room_land import LandRun, RoomLand
+
+    leila = "leila@example.test"
+
+    async def start(self, app, conv, actor):
+        return LandRun(
+            "a" * 32, "2026-12-14T10:00:00Z", asyncio.get_running_loop().create_future()
+        )
+
+    monkeypatch.setattr(RoomLand, "start", start)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        started = await client.post(f"{base}/land", headers=cookies["admin"])
+    assert started.status_code == 202, started.text
+    assert started.json() == {
+        "landing": True,
+        "land_id": "a" * 32,
+        "started_at": "2026-12-14T10:00:00Z",
+    }

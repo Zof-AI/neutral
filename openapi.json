@@ -5033,6 +5033,30 @@
         "title": "IncompleteEvent",
         "type": "object"
       },
+      "LandStarted": {
+        "description": "A Land run is checking the work; its `room.land_ended` event carries `land_id`.",
+        "properties": {
+          "land_id": {
+            "title": "Land Id",
+            "type": "string"
+          },
+          "landing": {
+            "default": true,
+            "title": "Landing",
+            "type": "boolean"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "land_id",
+          "started_at"
+        ],
+        "title": "LandStarted",
+        "type": "object"
+      },
       "LaunchRunnerRequest": {
         "description": "Request body for `POST /v1/hosts/{host_id}/runners`.",
         "properties": {
@@ -8533,6 +8557,11 @@
             "title": "Conversation Id",
             "type": "string"
           },
+          "land_id": {
+            "description": "The Land run, as the Land request's answer gave it, e.g. `\"3f2a\u2026\"`.",
+            "title": "Land Id",
+            "type": "string"
+          },
           "outcome": {
             "description": "`\"landed\"` or `\"refused\"`.",
             "enum": [
@@ -8575,6 +8604,7 @@
         "required": [
           "type",
           "conversation_id",
+          "land_id",
           "outcome",
           "sentence",
           "started_at"
@@ -27089,9 +27119,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Land Room V1 Sessions  Session Id  Land Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LandStarted"
                 }
               }
             },

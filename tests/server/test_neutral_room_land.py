@@ -78,8 +78,8 @@ def _runner(room, *, room_head=HEAD, room_commit=None, pushed=True, land=None):
 
 def _start(service, store, room):
     async def run():
-        task = await RoomLand(service).start(None, store.get_conversation(room), ACTOR)
-        await task
+        run = await RoomLand(service).start(None, store.get_conversation(room), ACTOR)
+        await run.done
 
     asyncio.run(run())
 
@@ -360,10 +360,11 @@ def test_two_quick_land_presses_run_one_check_and_land_once(store, monkeypatch):
             land.start(None, conv, ACTOR), land.start(None, conv, "theo@example.test")
         )
         assert first is second
+        assert len(first.land_id) == 32 and first.started_at
         while not _combines(service):
             await asyncio.sleep(0)
         service.gate.set()
-        await first
+        await first.done
 
     asyncio.run(run())
     assert len(_combines(service)) == 1
@@ -387,7 +388,7 @@ def test_land_joins_a_retest_that_is_already_running(store, monkeypatch):
         pressed = await RoomLand(service).start(None, conv, ACTOR)
         service.gate.set()
         await retest
-        return await pressed
+        return await pressed.done
 
     assert asyncio.run(run()) is True
     assert len(_combines(service)) == 1
@@ -411,7 +412,7 @@ def test_a_press_that_joined_a_land_that_cant_start_sees_why(store, monkeypatch)
 
     first, second = asyncio.run(run())
     assert isinstance(first, RetryLater)
-    assert second.done() and second.result() is False
+    assert second.done.done() and second.done.result() is False
     assert _room_texts(store, room) == [LAND_OFFLINE]
     assert _land_calls(service) == []
 
@@ -444,7 +445,7 @@ def test_land_after_a_retest_that_missed_newer_work_combines_again(store, monkey
         state["newer"] = True
         service.gate.set()
         await retest
-        return await pressed
+        return await pressed.done
 
     assert asyncio.run(run()) is True
     assert len(_combines(service)) == 2
@@ -611,4 +612,92 @@ def test_a_failed_join_notice_never_replaces_the_refusal(store, monkeypatch):
 
     first, second = asyncio.run(run())
     assert isinstance(first, RetryLater)
-    assert second.result() is False
+    assert second.done.result() is False
+
+
+def _land_ids(published):
+    return [e["land_id"] for e in published if e.get("type") == "room.land_ended"]
+
+
+def test_a_press_and_its_joined_press_end_under_one_land_id(store, monkeypatch, published):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _GatedRoom(store, _runner(room), ["passed"])
+
+    async def run():
+        land = RoomLand(service)
+        conv = store.get_conversation(room)
+        first, second = await asyncio.gather(
+            land.start(None, conv, ACTOR), land.start(None, conv, "theo@example.test")
+        )
+        while not _combines(service):
+            await asyncio.sleep(0)
+        service.gate.set()
+        await first.done
+        return first, second
+
+    first, second = asyncio.run(run())
+    assert (second.land_id, second.started_at) == (first.land_id, first.started_at)
+    (ended,) = _ended(store, room)
+    assert ended["land_id"] == first.land_id
+    assert _land_ids(published) == [first.land_id]
+
+
+def test_a_landing_ends_landed_even_if_its_bookkeeping_fails(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+
+    class _Flaky(_LandRoom):
+        async def post_zof(self, room, text):
+            if " landed " in text:
+                raise RuntimeError("store down")
+            return await super().post_zof(room, text)
+
+    service = _Flaky(store, _runner(room), ["passed"])
+    _start(service, store, room)
+    assert len(_land_calls(service)) == 1
+    (ended,) = _ended(store, room)
+    assert (ended["outcome"], ended["commit"]) == ("landed", COMBINED)
+    assert not any("went wrong" in text for text in _room_texts(store, room))
+
+
+def test_a_publish_failure_never_ends_land_twice(store, monkeypatch):
+    from zof_neutral.runtime import session_stream
+
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    real = session_stream.publish
+
+    def publish(room, event):
+        if event.get("type") == "room.land_ended":
+            raise RuntimeError("stream down")
+        return real(room, event)
+
+    monkeypatch.setattr(session_stream, "publish", publish)
+    room = _room(store)
+    service = _LandRoom(store, _runner(room), ["passed"])
+    _start(service, store, room)
+    assert [e["outcome"] for e in _ended(store, room)] == ["landed"]
+
+
+def test_a_cancelled_land_ends_refused(store, monkeypatch):
+    _bind(monkeypatch)
+    room = _room(store)
+    service = _GatedRoom(store, _runner(room), [])
+
+    async def run():
+        pressed = await RoomLand(service).start(None, store.get_conversation(room), ACTOR)
+        while not _combines(service):
+            await asyncio.sleep(0)
+        for task in list(service._tasks):
+            task.cancel()
+        await asyncio.wait(set(service._tasks))
+        return pressed
+
+    pressed = asyncio.run(run())
+    assert pressed.done.result() is False
+    ended = _refused_once(store, room)
+    assert ended["sentence"] == "Land stopped before it finished. Press Land again."
+    assert _land_calls(service) == []
