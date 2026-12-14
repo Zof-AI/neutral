@@ -1188,3 +1188,92 @@ async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_
         "land_id": "a" * 32,
         "started_at": "2026-12-14T10:00:00Z",
     }
+
+
+async def _room_with_member_of(client, db_uri, monkeypatch, adder, other):
+    """A Claude Code room where *adder* added Codex; *other* may edit the room too."""
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
+    )
+    sid, cookies, runner = await _shared_advisory_room(
+        client, db_uri, "claude-native", [adder, other]
+    )
+    cookies["runner"] = runner
+    base = f"/v1/sessions/{sid}"
+    added = await client.post(
+        f"{base}/agents", headers=cookies[adder], json={"harness": "codex-native"}
+    )
+    assert added.status_code == 201, added.text
+    return base, cookies
+
+
+HANDOFF = {"harness": "claude-native", "brief": "Keep the retries idempotent."}
+
+
+async def test_handoff_needs_person_start(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start_handoff(self, *args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr(RoomService, "start_handoff", start_handoff)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        # An agent's request, even with its person's sign-in, never starts a hand-off.
+        by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER}, json=HANDOFF)
+        assert by_agent.status_code == 403, by_agent.text
+        assert "Only a person can start a hand-off." in by_agent.text
+        by_runner = await client.post(url, headers=cookies["runner"], json=HANDOFF)
+        assert by_runner.status_code == 403, by_runner.text
+        draft = await client.get(url, headers={**cookies[leila], **AGENT_HEADER})
+        assert draft.status_code == 403, draft.text
+    assert started == []
+
+
+async def test_handoff_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        refused = await client.post(url, headers=cookies[leila], json=HANDOFF)
+        assert refused.status_code == 409, refused.text
+        assert "Room collaboration is turned off on this server." in refused.text
+        draft = await client.get(url, headers=cookies[leila])
+        assert draft.status_code == 409, draft.text
+
+
+async def test_handoff_route_only_adder_or_owner(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        denied = await client.post(url, headers=cookies[theo], json=HANDOFF)
+        assert denied.status_code == 403, denied.text
+        assert "Only the person who added this agent or the room's owner" in denied.text
+        draft = await client.get(url, headers=cookies[theo])
+        assert draft.status_code == 403, draft.text
+        # The adder passes and reaches the next refusal: Codex hasn't started yet.
+        adder = await client.post(url, headers=cookies[leila], json=HANDOFF)
+        assert adder.status_code == 409, adder.text
+        assert "hasn't started" in adder.text
+
+
+async def test_handoff_route_refuses_an_edited_brief_over_the_cap(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        refused = await client.post(
+            f"{base}/agents/codex/handoff",
+            headers=cookies[leila],
+            json={"harness": "claude-native", "brief": "x" * 12_001},
+        )
+    assert refused.status_code == 400, refused.text
+    assert "This brief is 12,001 characters; the limit is 12,000." in refused.text

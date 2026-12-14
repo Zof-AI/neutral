@@ -178,6 +178,7 @@ class RoomAgent:
         for a member that hasn't been tagged yet.
     :param label: The name the person gave it, e.g. ``"frontend"``; also its key.
     :param main_lane: The default agent, working in its own session and worktree.
+    :param idle: It handed its work to *handed_to*; it stays listed but takes no turns.
     """
 
     key: str
@@ -189,6 +190,8 @@ class RoomAgent:
     model: str | None = None
     label: str | None = None
     main_lane: bool = False
+    idle: bool = False
+    handed_to: str | None = None
 
     @property
     def kind_name(self) -> str:
@@ -259,6 +262,9 @@ def encode_member(agent: RoomAgent) -> str:
         data["m"] = agent.model
     if agent.label:
         data["n"] = agent.label
+    if agent.idle:
+        data["idle"] = 1
+        data["to"] = agent.handed_to
     encoded = json.dumps(data, separators=(",", ":"))
     if len(encoded) > MAX_LABEL_CHARS:
         raise ZofNeutralError("This agent's details are too long.", code=ErrorCode.INVALID_INPUT)
@@ -280,6 +286,7 @@ def room_members(labels: dict[str, str]) -> list[RoomAgent]:
         session = data.get("s")
         added_by = data.get("by")
         label_name = data.get("n")
+        handed_to = data.get("to")
         agents.append(
             RoomAgent(
                 key=label[len(AGENT_LABEL_PREFIX) :],
@@ -291,6 +298,8 @@ def room_members(labels: dict[str, str]) -> list[RoomAgent]:
                 label=label_name
                 if isinstance(label_name, str) and _AGENT_NAME.fullmatch(label_name)
                 else None,
+                idle=data.get("idle") == 1,
+                handed_to=handed_to if isinstance(handed_to, str) else None,
             )
         )
     return sorted(agents, key=lambda agent: (agent.added_at, agent.key))
@@ -894,6 +903,7 @@ class RoomService:
             "agent_name": agent.agent_name,
             "status": self.agent_status(room, agent),
             "default": agent.default,
+            "idle": agent.idle,
             "added_by": agent.added_by,
             "added_by_name": names.get(agent.added_by or "", agent.added_by),
             # Only the person whose session it is can open it.
@@ -1583,12 +1593,18 @@ class RoomService:
         return replace(default, session_id=session, main_lane=True)
 
     async def _create_member(
-        self, request: Any, conv: Conversation, agent: RoomAgent
+        self,
+        request: Any,
+        conv: Conversation,
+        agent: RoomAgent,
+        *,
+        git: Any = None,
+        workspace: str | None = None,
     ) -> RoomAgent:
         adder = agent.added_by
         if adder is None:
             raise ZofNeutralError("This agent has no owner.", code=ErrorCode.CONFLICT)
-        session = await self._create_session(request, conv, agent)
+        session = await self._create_session(request, conv, agent, git=git, workspace=workspace)
         created = replace(agent, added_by=adder, session_id=session)
         await self._label_new_session(
             session, conv.id, {member_label(agent.key): encode_member(created)}
@@ -1606,8 +1622,19 @@ class RoomService:
                 await asyncio.to_thread(self.store.update_conversation, session, archived=True)
             raise
 
-    async def _create_session(self, request: Any, conv: Conversation, agent: RoomAgent) -> str:
-        """Start *agent*'s session as its adder, in a worktree of the room folder; its id."""
+    async def _create_session(
+        self,
+        request: Any,
+        conv: Conversation,
+        agent: RoomAgent,
+        *,
+        git: Any = None,
+        workspace: str | None = None,
+    ) -> str:
+        """Start *agent*'s session as its adder, in a worktree of the room folder; its id.
+
+        A hand-off passes *git* and *workspace* to bind the source agent's own worktree.
+        """
         from zof_neutral.server.schemas import SessionCreateRequest
         from zof_neutral.stores.host_store import host_is_live
 
@@ -1644,13 +1671,13 @@ class RoomService:
         create = getattr(app.state, "session_create", None)
         if create is None:
             raise ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)
-        folder = await self.room_folder(app, conv)
+        folder = workspace or await self.room_folder(app, conv)
         body = SessionCreateRequest(
             agent_id=registered.id,
             title=f"{agent.name} in {conv.title or 'a room'}",
             host_id=host_id,
             workspace=folder,
-            git=self.member_git(conv, agent.key),
+            git=git or self.member_git(conv, agent.key),
             model_override=agent.model,
             labels=dict(native.presentation_labels),
         )
@@ -1723,6 +1750,13 @@ class RoomService:
         for index, turn in enumerate(turns):
             try:
                 if not await asyncio.to_thread(self._still_allowed, actor, room):
+                    return
+                handed = agents.get(turn.target) if turn.kind == "agent" else None
+                if handed is not None and handed.idle:
+                    await self.post_zof(room, _handed_off_notice(handed, agents))
+                    if rest := turns[index + 1 :]:
+                        reason = f"{handed.name} handed its work on"
+                        await self.post_zof(room, skipped_notice(rest, agents, reason))
                     return
                 if turn.kind == "agent" and turn.target in agents:
                     stopped = await self.agent_turn(
@@ -2269,7 +2303,12 @@ class RoomService:
         *local* merges the agents' refs on that computer, for rooms that don't share a remote.
         """
         room = conv.id
-        agents = [agent for agent in self.room_agents(conv) if agent.session_id is not None]
+        # A handed-off agent shares its successor's branch, so only the successor counts.
+        agents = [
+            agent
+            for agent in self.room_agents(conv)
+            if agent.session_id is not None and not agent.idle
+        ]
         if len(agents) < 2:
             return
         from zof_neutral.runner.neutral_room_git import MAX_TRIAL_AGENTS
@@ -2443,7 +2482,7 @@ class RoomService:
         # A new combine supersedes the last pass until its own check passes.
         await asyncio.to_thread(self.store.set_labels, room, {LANDABLE_LABEL: ""})
         not_run = CheckOutcome("not_run")
-        started = [agent for agent in agents if agent.session_id is not None]
+        started = [agent for agent in agents if agent.session_id is not None and not agent.idle]
         default = next((agent for agent in started if agent.default), None)
         if default is None or len(started) < 1:
             await self.post_zof(room, "There is no change in this room to test yet.")
@@ -2596,6 +2635,22 @@ class RoomService:
             return "inconclusive"
         return str(check.status)
 
+    # -- hand off -----------------------------------------------------------
+
+    async def start_handoff(
+        self,
+        request: Any,
+        conv: Conversation,
+        source: str,
+        target: Any,
+        brief: str,
+        started_by: str,
+    ) -> RoomAgent:
+        """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
+        from zof_neutral.server.neutral_room_handoff import start_handoff
+
+        return await start_handoff(self, request, conv, source, target, brief, started_by)
+
     # -- idle agents --------------------------------------------------------
 
     def _cancel_idle(self, session: str) -> None:
@@ -2649,6 +2704,13 @@ def _step_name(turn: Turn, agents: dict[str, RoomAgent]) -> str:
             return "Zof's reply"
         return "Zof's retest" if _RETEST.search(turn.text) else "Zof's check"
     return f"the message to {turn.target}"
+
+
+def _handed_off_notice(agent: RoomAgent, agents: dict[str, RoomAgent]) -> str:
+    successor = agents.get(agent.handed_to or "")
+    if successor is None:
+        return f"{agent.name} handed its work to another agent. Tag that agent instead."
+    return f"{agent.name} handed its work to {successor.name}. Tag {successor.name} instead."
 
 
 def skipped_notice(rest: list[Turn], agents: dict[str, RoomAgent], reason: str) -> str:

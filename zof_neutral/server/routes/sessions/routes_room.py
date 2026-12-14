@@ -1,4 +1,4 @@
-"""The people and coding agents in a Neutral room, and adding or removing an agent."""
+"""The people and coding agents in a Neutral room: adding, removing and handing off an agent."""
 
 from __future__ import annotations
 
@@ -10,8 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
+from zof_neutral.server.neutral_room_brief import BRIEF_CAP
+from zof_neutral.server.neutral_room_handoff import (
+    PERSON_ONLY,
+    HandoffTarget,
+    handoff_draft,
+)
 from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
+from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -33,6 +40,28 @@ class LandStarted(BaseModel):
     landing: bool = True
     land_id: str
     started_at: str
+
+
+class HandoffDraft(BaseModel):
+    """The brief the next agent gets, and its size as the dialog shows it."""
+
+    brief: str
+    chars: int
+    tokens: int
+
+
+class StartHandoff(BaseModel):
+    """A person's Start: the next agent and the brief they reviewed."""
+
+    model_config = ConfigDict(extra="forbid")
+    harness: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    # Another of the person's computers; left out keeps the work on this one.
+    host_id: str | None = Field(default=None, min_length=1, max_length=64)
+    model: str | None = Field(default=None, min_length=1, max_length=64)
+    # Left out, the server builds the draft; an edited one over the cap is refused with its size.
+    brief: str | None = Field(default=None, max_length=BRIEF_CAP * 4)
+    with_diff: bool = False
 
 
 class RoomSettingsPatch(BaseModel):
@@ -65,6 +94,15 @@ def register_room_routes(
         if conv is None or conv.labels.get(MEMBER_ROOM_LABEL):
             # A member agent's own session is not a room.
             raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
+        return conv, user_id
+
+    async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
+        # An agent's request never starts a hand-off, even with its person's sign-in.
+        if is_agent_connection(request):
+            raise ZofNeutralError(PERSON_ONLY, code=ErrorCode.FORBIDDEN)
+        conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        if user_id is None:
+            raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -138,3 +176,29 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         run = await land.start(request.app, conv, user_id)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.get("/sessions/{session_id}/agents/{key}/handoff")
+    async def room_agent_handoff_draft(
+        request: Request, session_id: str, key: str, with_diff: bool = False
+    ) -> HandoffDraft:
+        """The brief for handing this agent's work on, for its adder or the room's owner."""
+        conv, user_id = await person_in_room(request, session_id)
+        draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
+        return HandoffDraft(**draft)
+
+    @router.post("/sessions/{session_id}/agents/{key}/handoff", status_code=201)
+    async def start_room_agent_handoff(
+        request: Request, session_id: str, key: str, body: StartHandoff
+    ) -> dict[str, Any]:
+        """A person's Start: checkpoint the agent's work and start the next agent on it."""
+        conv, user_id = await person_in_room(request, session_id)
+        brief = body.brief
+        if brief is None:
+            draft = await handoff_draft(
+                rooms, request.app, conv, key, user_id, with_diff=body.with_diff
+            )
+            brief = str(draft["brief"])
+        target = HandoffTarget(body.harness, body.name, body.model, body.host_id)
+        agent = await rooms.start_handoff(request, conv, key, target, brief, user_id)
+        owner = await asyncio.to_thread(rooms.owner, conv.id)
+        return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)

@@ -4326,6 +4326,32 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandoffDraft": {
+        "description": "The brief the next agent gets, and its size as the dialog shows it.",
+        "properties": {
+          "brief": {
+            "title": "Brief",
+            "type": "string"
+          },
+          "chars": {
+            "format": "int64",
+            "title": "Chars",
+            "type": "integer"
+          },
+          "tokens": {
+            "format": "int64",
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brief",
+          "chars",
+          "tokens"
+        ],
+        "title": "HandoffDraft",
+        "type": "object"
+      },
       "HarnessEnvironment": {
         "properties": {
           "inherit": {
@@ -16765,6 +16791,79 @@
         "title": "SpacePermissionObject",
         "type": "object"
       },
+      "StartHandoff": {
+        "additionalProperties": false,
+        "description": "A person's Start: the next agent and the brief they reviewed.",
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "maxLength": 48000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          },
+          "harness": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Harness",
+            "type": "string"
+          },
+          "host_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "with_diff": {
+            "default": false,
+            "title": "With Diff",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "harness"
+        ],
+        "title": "StartHandoff",
+        "type": "object"
+      },
       "StartedRun": {
         "properties": {
           "run_id": {
@@ -25761,6 +25860,130 @@
           }
         },
         "summary": "Remove Room Agent",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/agents/{key}/handoff": {
+      "get": {
+        "description": "The brief for handing this agent's work on, for its adder or the room's owner.",
+        "operationId": "room_agent_handoff_draft_v1_sessions__session_id__agents__key__handoff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "with_diff",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "With Diff",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Agent Handoff Draft",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "description": "A person's Start: checkpoint the agent's work and start the next agent on it.",
+        "operationId": "start_room_agent_handoff_v1_sessions__session_id__agents__key__handoff_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartHandoff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Room Agent Handoff V1 Sessions  Session Id  Agents  Key  Handoff Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Room Agent Handoff",
         "tags": [
           "sessions"
         ]
