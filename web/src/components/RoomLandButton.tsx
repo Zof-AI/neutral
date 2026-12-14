@@ -7,6 +7,7 @@ import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { landRoom, useRoomMembers } from "@/lib/roomMembers";
 import { ApiError } from "@/lib/sessionsApi";
+import { cn } from "@/lib/utils";
 import { useChatStore } from "@/store/chatStore";
 
 type LandState =
@@ -39,11 +40,12 @@ function landOutcome(
   return null;
 }
 
+// The server's 409 when a Land is already running, e.g. one started before a reload.
+const ALREADY_RUNNING = "Land is already running in this room.";
+
 function startError(err: unknown): string {
-  if (err instanceof ApiError && err.status === 503) {
-    return "Land couldn't start. Try again in a moment.";
-  }
-  return err instanceof Error && err.message ? err.message : "Land couldn't start.";
+  if (err instanceof ApiError) return err.message || "Land couldn't start. Try again.";
+  return "Couldn't reach the server. Try again.";
 }
 
 /**
@@ -55,7 +57,13 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   const members = useRoomMembers(enabled ? sessionId : null);
   const { situation, openInvite } = useZofMentionInvite(enabled ? sessionId : null);
   const blocks = useChatStore((s) => (s.conversationId === sessionId ? s.blocks : NO_BLOCKS));
-  const [state, setState] = useState<LandState>({ kind: "idle" });
+  // Tagged with its room: the header stays mounted when the viewer switches rooms.
+  const [tagged, setTagged] = useState<{ room: string; state: LandState }>({
+    room: sessionId,
+    state: { kind: "idle" },
+  });
+  const state: LandState = tagged.room === sessionId ? tagged.state : { kind: "idle" };
+  const setState = (next: LandState) => setTagged({ room: sessionId, state: next });
 
   // Read from the room's messages on each render, so Zof's answer ends the run without an effect.
   const shown = state.kind === "running" ? (landOutcome(blocks, state.seen) ?? state) : state;
@@ -75,6 +83,10 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
       await landRoom(sessionId);
       setState({ kind: "running", seen });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.message === ALREADY_RUNNING) {
+        setState({ kind: "running", seen });
+        return;
+      }
       setState({ kind: "failed", sentence: startError(err) });
     }
   };
@@ -96,26 +108,25 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
         )}
         Land
       </Button>
-      {shown.kind === "running" && (
-        <span role="status" className="truncate text-sm text-muted-foreground">
-          Zof is checking the combined work…
-        </span>
-      )}
-      {shown.kind === "landed" && (
-        <span role="status" className="flex min-w-0 items-center gap-1 text-sm text-foreground">
-          <CheckIcon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">Landed after Zof&apos;s check.</span>
-        </span>
-      )}
-      {shown.kind === "failed" && (
-        <span
-          role="alert"
-          title={shown.sentence}
-          className="min-w-0 truncate text-sm text-destructive"
-        >
-          {shown.sentence}
-        </span>
-      )}
+      <span
+        role="status"
+        aria-live="polite"
+        aria-busy={busy}
+        data-testid="room-land-status"
+        className={cn(
+          "flex min-w-0 max-w-md items-center gap-1 text-sm break-words whitespace-normal",
+          shown.kind === "failed" ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
+        {shown.kind === "running" && "Zof is checking the combined work…"}
+        {shown.kind === "landed" && (
+          <>
+            <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
+            <span className="text-foreground">Landed after Zof&apos;s check.</span>
+          </>
+        )}
+        {shown.kind === "failed" && shown.sentence}
+      </span>
     </div>
   );
 }

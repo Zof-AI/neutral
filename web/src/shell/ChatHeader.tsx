@@ -726,7 +726,7 @@ export function ChatHeader({
         {conversationId && !isMobile && !pending && (
           <>
             <RoomMembersButton sessionId={conversationId} />
-            <RoomLandButton sessionId={conversationId} />
+            <RoomLandButton key={conversationId} sessionId={conversationId} />
           </>
         )}
         {hasPageTitle && pageTitle}

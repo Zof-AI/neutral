@@ -49,25 +49,31 @@ function zofPost(id: string, text: string): AnyBlock {
 
 function mockServer(
   members: Record<string, unknown> = baseMembers,
-  land: () => Response = () => Response.json({ landing: true }, { status: 202 }),
+  land: () => Response | Promise<Response> = () =>
+    Response.json({ landing: true }, { status: 202 }),
 ) {
   return vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
-    if (path === `/v1/sessions/${ROOM}/members`) return Response.json(members);
+    if (typeof path === "string" && /^\/v1\/sessions\/[^/]+\/members$/.test(path))
+      return Response.json(members);
     if (path === LAND_PATH) return land();
     return new Response(null, { status: 404 });
   });
 }
 
-function renderButton(flag = true) {
+function renderButton(flag = true, sessionId = ROOM) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = (room: string) => (
     <QueryClientProvider client={client}>
       <CapabilitiesProvider info={info(flag)}>
-        <RoomLandButton sessionId={ROOM} />
+        <RoomLandButton sessionId={room} />
       </CapabilitiesProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree(sessionId));
+  return { ...view, switchTo: (room: string) => view.rerender(tree(room)) };
 }
+
+const status = () => screen.getByTestId("room-land-status");
 
 const landCalls = (fetch: ReturnType<typeof mockServer>) =>
   fetch.mock.calls.filter(([path]) => path === LAND_PATH);
@@ -140,7 +146,7 @@ describe("RoomLandButton", () => {
     await screen.findByText("Zof is checking the combined work…");
     const sentence = "Land didn't run because the combined change failed Zof's check.";
     addBlocks(zofPost("failed", sentence));
-    expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+    await waitFor(() => expect(status()).toHaveTextContent(sentence));
     expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
   });
 
@@ -151,11 +157,11 @@ describe("RoomLandButton", () => {
     );
     renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+    await waitFor(() => expect(status()).toHaveTextContent(sentence));
     expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
   });
 
-  it("asks to try again in a moment on a 503, and lets you retry", async () => {
+  it("shows the server's sentence on a 503, and lets you retry", async () => {
     let calls = 0;
     const fetch = mockServer(baseMembers, () => {
       calls += 1;
@@ -168,9 +174,7 @@ describe("RoomLandButton", () => {
     });
     renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Land couldn't start. Try again in a moment.",
-    );
+    await waitFor(() => expect(status()).toHaveTextContent("busy"));
     fireEvent.click(screen.getByRole("button", { name: "Land" }));
     expect(await screen.findByText("Zof is checking the combined work…")).toBeInTheDocument();
     expect(landCalls(fetch)).toHaveLength(2);
@@ -184,5 +188,65 @@ describe("RoomLandButton", () => {
     await waitFor(() => expect(invite).toHaveBeenCalled());
     expect(invite.mock.calls[0]?.[0]).toBe(ROOM);
     expect(landCalls(fetch)).toHaveLength(0);
+  });
+
+  it("keeps a live region present, busy while Zof checks", async () => {
+    mockServer();
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    expect(status()).toHaveAttribute("aria-live", "polite");
+    expect(status()).toHaveAttribute("aria-busy", "true");
+    addBlocks(zofPost("done", "Leila Arden landed frontend's work after Zof's check."));
+    await waitFor(() => expect(status()).toHaveAttribute("aria-busy", "false"));
+  });
+
+  it("starts fresh in another room", async () => {
+    mockServer();
+    const view = renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    act(() => useChatStore.setState({ conversationId: "conv_other", blocks: [] }));
+    view.switchTo("conv_other");
+    const button = await screen.findByRole("button", { name: "Land" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it("says the server couldn't be reached on a network error", async () => {
+    mockServer(baseMembers, () => {
+      throw new TypeError("Failed to fetch");
+    });
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent("Couldn't reach the server. Try again."),
+    );
+    expect(status()).not.toHaveTextContent("Failed to fetch");
+  });
+
+  it("shows running when Land is already running, e.g. after a reload", async () => {
+    mockServer(baseMembers, () =>
+      Response.json(
+        { error: { code: "conflict", message: "Land is already running in this room." } },
+        { status: 409 },
+      ),
+    );
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    expect(await screen.findByText("Zof is checking the combined work…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
+  });
+
+  it("wraps a long failure sentence instead of cutting it off", async () => {
+    const sentence =
+      "Land didn't run because newer work replaced the checked change. Press Land again.";
+    mockServer(baseMembers, () =>
+      Response.json({ error: { code: "conflict", message: sentence } }, { status: 409 }),
+    );
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await waitFor(() => expect(status()).toHaveTextContent(sentence));
+    expect(status().innerHTML).not.toContain("truncate");
   });
 });
