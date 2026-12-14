@@ -5665,6 +5665,27 @@ class RoomConflictsEvent(_SSEEventBase):
     pairs: list[RoomConflictPair]
 
 
+class RoomLandEndedEvent(_SSEEventBase):
+    """
+    A Land press in a room finished: it landed, or Zof said why not.
+
+    :param type: Always ``"room.land_ended"``.
+    :param conversation_id: The room, e.g. ``"conv_abc123"``.
+    :param outcome: ``"landed"`` or ``"refused"``.
+    :param sentence: What Zof posted in the room, e.g.
+        ``"Leila landed Codex's work after Zof's check."``.
+    :param commit: The commit the room folder now holds; ``None`` when refused.
+    :param started_at: When the press began, ISO 8601 UTC, e.g. ``"2026-12-14T10:00:00Z"``.
+    """
+
+    type: Literal["room.land_ended"]
+    conversation_id: str
+    outcome: Literal["landed", "refused"]
+    sentence: str
+    commit: str | None = None
+    started_at: str
+
+
 class ElicitationRequestParams(BaseModel):
     """
     Inner ``params`` block of a :class:`ElicitationRequestEvent`.
@@ -6392,6 +6413,7 @@ ServerStreamEvent = Annotated[
     | RoomAgentStatusEvent
     | RoomMembersChangedEvent
     | RoomConflictsEvent
+    | RoomLandEndedEvent
     # ── Transient (SSE-only) — session resource lifecycle ─────
     | SessionResourceCreatedEvent
     | SessionResourceDeletedEvent

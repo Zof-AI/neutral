@@ -5,19 +5,22 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from zof_neutral.entities.conversation import NewConversationItem, ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
+from zof_neutral.runtime import session_stream
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     COMBINED_LABEL,
     LANDABLE_LABEL,
     CheckOutcome,
     _display_names,
+    _publish_item,
     _readable,
 )
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
@@ -29,6 +32,9 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 
 LANDED_EVENT = "neutral.room.landed"
+LAND_ENDED_EVENT = "neutral.room.land_ended"
+LAND_ENDED_RESOURCE = "room_land_ended"
+LAND_ENDED_STREAM = "room.land_ended"
 LANDED_RESOURCE = "room_land"
 LAND_NEEDS_ZOF = "Land needs Zof's check. Invite Zof to this room first."
 # Owner rule: Land always needs Zof's check, so a room Zof can't check can't land.
@@ -60,6 +66,7 @@ class LandRequest:
 
     folder: str
     head: str
+    started_at: str = field(default_factory=lambda: _now_iso())
 
 
 class RoomLand:
@@ -77,6 +84,7 @@ class RoomLand:
         """
         rooms = self.rooms
         room = conv.id
+        started_at = _now_iso()
         if not rooms.collaboration:
             raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
         from zof_neutral.server import zof_verification
@@ -92,14 +100,18 @@ class RoomLand:
         self._running[room] = landing
         self.rooms._land_joined.discard(room)
         try:
-            request = await self._ready(app, conv)
+            request = await self._ready(app, conv, started_at)
         except BaseException as exc:
             landing.set_result(False)
             self._forget(room, landing)
-            if room in self.rooms._land_joined:
+            if isinstance(exc, Exception) and room in self.rooms._land_joined:
                 # A press that joined got 202, so the room says why Land didn't start.
                 why = str(exc) if isinstance(exc, ZofNeutralError) else _NOT_STARTED
-                await self.rooms.post_zof(room, why)
+                try:
+                    await self._refuse(room, why, started_at)
+                except Exception:
+                    # Never let the notice replace the refusal this caller gets.
+                    _logger.exception("land notice failed room=%s", room)
             raise
         finally:
             self.rooms._land_joined.discard(room)
@@ -116,7 +128,9 @@ class RoomLand:
         if self._running.get(room) is landing:
             del self._running[room]
 
-    async def _ready(self, app: Any, conv: Conversation) -> tuple[list[Any], LandRequest]:
+    async def _ready(
+        self, app: Any, conv: Conversation, started_at: str
+    ) -> tuple[list[Any], LandRequest]:
         """The agents and the folder's current commit, or a sentence why Land can't start."""
         from zof_neutral.server import zof_repository_binding as binding
 
@@ -151,7 +165,7 @@ class RoomLand:
                 "The room folder has changes that aren't landed work. Commit or clear them first.",
                 code=ErrorCode.CONFLICT,
             )
-        return agents, LandRequest(folder, head)
+        return agents, LandRequest(folder, head, started_at)
 
     async def _check_then_land(
         self, app: Any, room: str, request: tuple[list[Any], LandRequest], actor: str
@@ -171,7 +185,9 @@ class RoomLand:
             return await self.after_check(room, outcome, actor, land=land)
         except Exception:
             _logger.exception("room land failed room=%s", room)
-            await self.rooms.post_zof(room, "Land didn't run because something went wrong.")
+            await self._refuse(
+                room, "Land didn't run because something went wrong.", land.started_at
+            )
             return False
 
     async def _still_current(self, room: str, agents: list[Any], outcome: CheckOutcome) -> bool:
@@ -203,17 +219,18 @@ class RoomLand:
         if land is None:
             return passed
         if not passed or status is None or status.commit is None:
-            await self.rooms.post_zof(room, self._not_passed(status))
+            await self._refuse(room, self._not_passed(status), land.started_at)
             return False
         commit = status.commit
         labels = await asyncio.to_thread(
             self.rooms.store.get_labels, room, (COMBINED_LABEL, LANDABLE_LABEL)
         )
         if labels.get(LANDABLE_LABEL) != commit or labels.get(COMBINED_LABEL) != commit:
-            await self.rooms.post_zof(
+            await self._refuse(
                 room,
                 "Land didn't run because newer work replaced the checked change. "
                 "Press Land again.",
+                land.started_at,
             )
             return False
         answer = await self.rooms._runner_call(
@@ -221,11 +238,40 @@ class RoomLand:
         )
         sentence = _refusal(answer, commit)
         if sentence is not None:
-            await self.rooms.post_zof(room, sentence)
+            await self._refuse(room, sentence, land.started_at)
             return False
         assert answer is not None
-        await self._landed(room, status, actor, str(answer.get("branch") or ""))
+        await self._landed(room, status, actor, str(answer.get("branch") or ""), land.started_at)
         return True
+
+    async def _refuse(self, room: str, sentence: str, started_at: str) -> None:
+        await self.rooms.post_zof(room, sentence)
+        await self._end(room, "refused", sentence, None, started_at)
+
+    async def _end(
+        self, room: str, outcome: str, sentence: str, commit: str | None, started_at: str
+    ) -> None:
+        """One structured end per Land press, so clients never match Zof's sentences."""
+        resource = {
+            "outcome": outcome,
+            "sentence": sentence,
+            "commit": commit,
+            "started_at": started_at,
+        }
+        item = NewConversationItem(
+            response_id=DIRECT_RESPONSE_PREFIX + uuid4().hex,
+            type="resource_event",
+            data=ResourceEventData(
+                event_type=LAND_ENDED_EVENT,
+                resource_type=LAND_ENDED_RESOURCE,
+                resource_id=room,
+                resource=resource,
+            ),
+        )
+        await asyncio.to_thread(self.rooms.store.append, room, [item])
+        session_stream.publish(
+            room, {"type": LAND_ENDED_STREAM, "conversation_id": room, **resource}
+        )
 
     @staticmethod
     def _not_passed(status: CheckOutcome | None) -> str:
@@ -234,7 +280,7 @@ class RoomLand:
         return _NOT_PASSED.get(status.status if status else "", _NOT_RUN)
 
     async def _landed(
-        self, room: str, status: CheckOutcome, actor: str | None, branch: str
+        self, room: str, status: CheckOutcome, actor: str | None, branch: str, started_at: str
     ) -> None:
         rooms = self.rooms
         name = "Someone"
@@ -243,7 +289,8 @@ class RoomLand:
             name = _readable(names.get(actor, actor))
         agents = " and ".join(status.names) or "the agents"
         owned = f"{agents}'" if agents.endswith("s") else f"{agents}'s"
-        await rooms.post_zof(room, f"{name} landed {owned} work after Zof's check.")
+        sentence = f"{name} landed {owned} work after Zof's check."
+        await rooms.post_zof(room, sentence)
         conv = await asyncio.to_thread(rooms.store.get_conversation, room)
         keys = [agent.key for agent in rooms.room_agents(conv)] if conv is not None else []
         item = NewConversationItem(
@@ -256,7 +303,13 @@ class RoomLand:
                 resource={"commit": status.commit, "branch": branch, "by": actor, "agents": keys},
             ),
         )
-        await asyncio.to_thread(rooms.store.append, room, [item])
+        (stored,) = await asyncio.to_thread(rooms.store.append, room, [item])
+        _publish_item(room, stored)
+        await self._end(room, "landed", sentence, status.commit, started_at)
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _refusal(answer: dict[str, Any] | None, commit: str) -> str | None:

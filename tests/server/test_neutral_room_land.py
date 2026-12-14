@@ -8,6 +8,7 @@ from tests.server.test_neutral_rooms import _bind, _CheckRoom, _room_texts
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
+    LAND_ENDED_EVENT,
     LAND_NEEDS_ZOF,
     LAND_OFFLINE,
     LAND_SERVICE_DOWN,
@@ -449,3 +450,165 @@ def test_land_after_a_retest_that_missed_newer_work_combines_again(store, monkey
     assert len(_combines(service)) == 2
     assert _land_calls(service) == [{"folder": FOLDER, "commit": newer, "expected_head": HEAD}]
     assert len(_landed_texts(store, room)) == 1
+
+
+def _ended(store, room):
+    return [
+        item.data.resource
+        for item in store.list_items(room, order="asc", type="resource_event").data
+        if item.data.event_type == LAND_ENDED_EVENT
+    ]
+
+
+def _refused_once(store, room):
+    (ended,) = _ended(store, room)
+    assert ended["outcome"] == "refused"
+    assert ended["commit"] is None
+    assert ended["sentence"] == _room_texts(store, room)[-1]
+    from datetime import datetime
+
+    assert datetime.fromisoformat(ended["started_at"].replace("Z", "+00:00"))
+    return ended
+
+
+@pytest.fixture
+def published(monkeypatch):
+    from zof_neutral.runtime import session_stream
+
+    sent = []
+    monkeypatch.setattr(session_stream, "publish", lambda room, event: sent.append(event) or 1)
+    return sent
+
+
+def test_a_landed_run_publishes_landed_and_ends_once(store, monkeypatch, published):
+    from pydantic import TypeAdapter
+
+    from zof_neutral.server.schemas import ServerStreamEvent
+
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _LandRoom(store, _runner(room), ["passed"])
+    _start(service, store, room)
+    (ended,) = _ended(store, room)
+    assert ended["outcome"] == "landed"
+    assert ended["commit"] == COMBINED
+    assert ended["sentence"] == "Leila landed Codex and Claude Code's work after Zof's check."
+    items = [
+        event["item"]
+        for event in published
+        if event.get("type") == "response.output_item.done"
+        and event["item"].get("type") == "resource_event"
+    ]
+    assert [item["event_type"] for item in items].count(LANDED_EVENT) == 1
+    stream = [event for event in published if event.get("type") == "room.land_ended"]
+    assert len(stream) == 1
+    typed = TypeAdapter(ServerStreamEvent).validate_python(stream[0])
+    assert typed.type == "room.land_ended"
+    assert stream[0]["outcome"] == "landed" and stream[0]["commit"] == COMBINED
+
+
+@pytest.mark.parametrize(
+    "status", ["failed", "inconclusive", "running", "withheld", "not_run", "unpublished"]
+)
+def test_every_check_that_didnt_pass_ends_land_once(store, status, published):
+    room = _room(store)
+    service = _LandRoom(store, _runner(room), [])
+    outcome = CheckOutcome(status, COMBINED, ("Codex",))
+    asyncio.run(
+        RoomLand(service).after_check(room, outcome, ACTOR, land=LandRequest(FOLDER, HEAD))
+    )
+    _refused_once(store, room)
+    assert [e["outcome"] for e in published if e.get("type") == "room.land_ended"] == ["refused"]
+
+
+def test_a_stale_check_ends_land_once(store):
+    room = _room(store)
+    store.set_labels(room, {COMBINED_LABEL: "d" * 40, LANDABLE_LABEL: "d" * 40})
+    service = _LandRoom(store, _runner(room), [])
+    outcome = CheckOutcome("passed", COMBINED, ("Codex",))
+    asyncio.run(
+        RoomLand(service).after_check(room, outcome, ACTOR, land=LandRequest(FOLDER, HEAD))
+    )
+    _refused_once(store, room)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        None,
+        {"error": "The agent's computer couldn't do this.", "missing_step": True},
+        {"error": "The room folder moved since Zof's check. Run Land again.", "refused": True},
+        {"landed": "e" * 40, "branch": "main"},
+    ],
+)
+def test_every_runner_refusal_ends_land_once(store, answer):
+    room = _room(store)
+    store.set_labels(room, {COMBINED_LABEL: COMBINED, LANDABLE_LABEL: COMBINED})
+
+    class _Refusing(_LandRoom):
+        async def _runner_call(self, session, step, payload):
+            return answer
+
+    service = _Refusing(store, _runner(room), [])
+    outcome = CheckOutcome("passed", COMBINED, ("Codex",))
+    asyncio.run(
+        RoomLand(service).after_check(room, outcome, ACTOR, land=LandRequest(FOLDER, HEAD))
+    )
+    _refused_once(store, room)
+
+
+def test_an_error_after_the_press_ends_land_once(store, monkeypatch):
+    _bind(monkeypatch)
+    room = _room(store)
+
+    class _Broken(_LandRoom):
+        async def combined_check(self, app, room, agents):
+            raise RuntimeError("boom")
+
+    service = _Broken(store, _runner(room), [])
+    _start(service, store, room)
+    ended = _refused_once(store, room)
+    assert ended["sentence"] == "Land didn't run because something went wrong."
+
+
+def test_a_joined_press_that_cant_start_ends_land_once(store, monkeypatch):
+    _bind(monkeypatch)
+    room = _room(store)
+    service = _LandRoom(store, _runner(room, room_head=None), [])
+
+    async def run():
+        land = RoomLand(service)
+        conv = store.get_conversation(room)
+        return await asyncio.gather(
+            land.start(None, conv, ACTOR),
+            land.start(None, conv, "theo@example.test"),
+            return_exceptions=True,
+        )
+
+    asyncio.run(run())
+    assert _refused_once(store, room)["sentence"] == LAND_OFFLINE
+
+
+def test_a_failed_join_notice_never_replaces_the_refusal(store, monkeypatch):
+    _bind(monkeypatch)
+    room = _room(store)
+
+    class _Mute(_LandRoom):
+        async def post_zof(self, room, text):
+            raise RuntimeError("store down")
+
+    service = _Mute(store, _runner(room, room_head=None), [])
+
+    async def run():
+        land = RoomLand(service)
+        conv = store.get_conversation(room)
+        return await asyncio.gather(
+            land.start(None, conv, ACTOR),
+            land.start(None, conv, "theo@example.test"),
+            return_exceptions=True,
+        )
+
+    first, second = asyncio.run(run())
+    assert isinstance(first, RetryLater)
+    assert second.result() is False
