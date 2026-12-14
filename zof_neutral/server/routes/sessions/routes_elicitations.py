@@ -28,10 +28,13 @@ from zof_neutral.server.auth import (
     LEVEL_EDIT,
     AuthProvider,
 )
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import ROOM_AGENT_STOPPED, default_agent
 from zof_neutral.server.room_direct_writes import (
+    ROOM_JOINING,
     has_bound_runner_authority,
     room_closed_to_direct_writes,
+    room_is_joining,
 )
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -146,6 +149,8 @@ def register_elicitations_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if conv is None:
                 raise _session_not_found()
+        if room_is_joining(conv.id) and not has_bound_runner_authority(request.headers, conv):
+            raise RetryLater(ROOM_JOINING)
         if _room_runner_closed(request, conv):
             # The room's own turn was stopped when members joined; an answer must not resume it.
             raise ZofNeutralError(ROOM_AGENT_STOPPED, code=ErrorCode.CONFLICT)

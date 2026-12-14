@@ -146,6 +146,12 @@ _RETEST = re.compile(r"\bre-?test", re.I)
 _CONTEXT_MESSAGES = 20
 _CONTEXT_CHARS = 8000
 _LAUNCH_TIMEOUT_S = 180
+# How long a first member waits for messages already on their way to the room's runner.
+_DISPATCH_DRAIN_S = 10.0
+_DISPATCH_POLL_S = 0.05
+DISPATCH_STILL_SENDING = (
+    "A message to this room is still being sent. Add the agent again in a moment."
+)
 _TURN_POLL_S = 1.5
 # How long a message waits for the snapshot its turn's chip is diffed from.
 _START_SNAPSHOT_S = 10.0
@@ -1039,14 +1045,30 @@ class RoomService:
             # The room's runner is stopped before the save, so a retry can't add twice.
             first = self.collaboration and app is not None and not has_room_agents(fresh.labels)
             if first:
-                await self._stop_room_runner(app, fresh)
-            await asyncio.to_thread(self._save_agent, fresh.id, agent)
-            if first:
-                # The gate is closed now; stop anything forwarded since the first interrupt.
+                from zof_neutral.server.room_direct_writes import room_joining
+
+                # New input is refused while joining; what was already sent lands, then stops.
+                with room_joining(fresh.id):
+                    await self._wait_for_dispatches(fresh.id)
+                    await self._stop_room_runner(app, fresh)
+                    await asyncio.to_thread(self._save_agent, fresh.id, agent)
+                # Another replica's dispatch isn't counted here, so stop the runner once more.
                 await self._interrupt_room_runner(fresh.id)
+            else:
+                await asyncio.to_thread(self._save_agent, fresh.id, agent)
             if self.collaboration:
                 await self._say_once(conv.id, ISOLATED_LABEL, "1", ISOLATION_NOTICE)
             return agent
+
+    async def _wait_for_dispatches(self, room: str) -> None:
+        """Wait for messages already on their way to the room's runner; nothing is saved yet."""
+        from zof_neutral.server.routes._sessions.orchestration import _dispatch_in_flight
+
+        deadline = time.monotonic() + _DISPATCH_DRAIN_S
+        while _dispatch_in_flight.get(room, 0) > 0:
+            if time.monotonic() > deadline:
+                raise RetryLater(DISPATCH_STILL_SENDING)
+            await asyncio.sleep(_DISPATCH_POLL_S)
 
     async def _stop_room_runner(self, app: Any, conv: Conversation) -> None:
         """Stop what the room's own agent took on before it had members: only Land writes now.

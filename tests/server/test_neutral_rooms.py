@@ -2664,6 +2664,58 @@ def test_first_member_stops_the_rooms_own_runner_before_and_after_it_joins(store
     ]
 
 
+def test_a_message_on_its_way_to_the_rooms_runner_arrives_before_the_join_stops_it(
+    store, monkeypatch
+):
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    order: list[str] = []
+    seen = runner.post
+
+    async def post(path, json, timeout):
+        order.append(f"interrupt joining={room_is_joining(conv.id)}")
+        return await seen(path, json, timeout)
+
+    runner.post = post
+
+    async def dispatch():
+        with _mark_dispatch_in_flight(conv.id):
+            await asyncio.sleep(0.05)
+            order.append("dispatched")
+
+    async def race():
+        sending = asyncio.create_task(dispatch())
+        await asyncio.sleep(0)
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    # New input is refused while the first member joins; what was already sent lands first.
+    assert order == ["dispatched", "interrupt joining=True", "interrupt joining=False"]
+    assert not room_is_joining(conv.id)
+
+
+def test_a_dispatch_that_never_lands_lets_no_agent_join(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_DRAIN_S", 0.05)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    with _mark_dispatch_in_flight(conv.id), pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert runner.posts == []
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert app.state.session_inputs.waiting == 2
+    assert not room_is_joining(conv.id)
+
+
 def test_one_dropped_input_gets_a_singular_note():
     from zof_neutral.server.neutral_rooms import unsent_note
 

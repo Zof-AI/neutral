@@ -129,6 +129,7 @@ from zof_neutral.server.failed_status_diagnostics import (
     failed_status_intake_attributes,
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     MEMBER_ROOM_LABEL,
     ROOM_AGENT_STOPPED,
@@ -141,8 +142,10 @@ from zof_neutral.server.neutral_rooms import (
     typed_message,
 )
 from zof_neutral.server.room_direct_writes import (
+    ROOM_JOINING,
     has_bound_runner_authority,
     room_closed_to_direct_writes,
+    room_is_joining,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -1227,6 +1230,16 @@ def register_events_routes(
             and not _has_bound_runner_authority(request, conv)
         )
 
+    def _room_joining(
+        request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
+    ) -> bool:
+        """Whether the room's first member is joining, so its runner takes no new input."""
+        return (
+            isinstance(request, (Request, StartupInputContext))
+            and room_is_joining(conv.id)
+            and not _has_bound_runner_authority(request, conv)
+        )
+
     def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
         """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
         typed = typed_message(body.data.get("content"))
@@ -1893,6 +1906,11 @@ def register_events_routes(
         # ``/clear`` moving the session cannot both proceed. Covers saved
         # startup inputs too, which are dispatched without ``in_flight``.
         # Any compact would work on the original chat, so none runs mid-move.
+        # Checked with no await before ``in_flight`` is marked, which a joining member waits on.
+        if (
+            starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
+        ) and _room_joining(request, conv):
+            raise RetryLater(ROOM_JOINING)
         if (starts_turn or body.type == _COMPACT_TYPE) and _session_is_moving(session_id):
             raise ZofNeutralError(
                 "This chat is moving to a new session; "

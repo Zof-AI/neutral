@@ -1067,3 +1067,50 @@ async def test_clear_in_a_room_without_members_is_unchanged(
         accounts_app.app, db_uri, monkeypatch, "leila", {}, _event("clear", {}), add=False
     )
     assert CLEAR_REFUSED not in sent.text, sent.text
+
+
+JOINING = "An agent is joining this room. Send it again in a moment."
+
+
+@pytest.mark.parametrize(
+    "event",
+    [message("add retries"), TOOL_RESULT, _event("compact", {}), _event("clear", {})],
+    ids=["message", "tool result", "compact", "clear"],
+)
+async def test_input_while_the_first_member_joins_is_retried_later(
+    collaboration, accounts_app, db_uri, monkeypatch, event
+):
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions.routes_events.room_is_joining", lambda room: True
+    )
+    sent, runs, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "leila", {}, event, add=False
+    )
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert int(sent.headers["Retry-After"]) > 0
+    assert runs == [] and native_inputs == []
+
+
+async def test_the_rooms_bound_runner_is_not_held_while_a_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions.routes_events.room_is_joining", lambda room: True
+    )
+    sent, _, _ = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "runner", {}, TOOL_RESULT, add=False
+    )
+    assert JOINING not in sent.text, sent.text
+
+
+async def test_answering_by_url_while_the_first_member_joins_is_retried_later(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions.routes_elicitations.room_is_joining",
+        lambda room: True,
+    )
+    sent = await _resolve_in_room(accounts_app.app, db_uri, monkeypatch, add=False)
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
