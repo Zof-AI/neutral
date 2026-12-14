@@ -199,6 +199,8 @@ _POLICY_HOOK_TIMEOUT_SECONDS = 86400
 # ``hook_trust_status``). Anything else means the hook is silently
 # skipped — which for a policy gate is a fail-open we must reject.
 _TRUSTED_HOOK_STATUSES = frozenset({"trusted", "managed"})
+# ``hooks/list`` source of a hook from a workspace ``.codex`` folder.
+_PROJECT_HOOK_SOURCE = "project"
 # Minimum codex CLI version whose ``hooks/list`` returns the
 # ``currentHash`` / ``trustStatus`` fields the trust handshake needs.
 # Below this codex never exposes those fields, so the policy hook can
@@ -2973,6 +2975,7 @@ class CodexNativeAppServer:
             codex_home=self.codex_home,
             cwd=mcp_launch_cwd,
             launch_args=mcp_launch_args,
+            provider_key_session=CODEX_PROVIDER_KEY_ENV in self.env,
         )
         self.config_overrides = list(mcp_plan.config_overrides)
         await self._spawn_app_server_process(resolved_listen)
@@ -3109,6 +3112,14 @@ class CodexNativeAppServer:
                                 self.codex_home, resolved_effort, effective_model
                             )
                 await self._pin_effective_model_provider(startup_client)
+                if CODEX_PROVIDER_KEY_ENV in self.env:
+                    from zof_neutral.mcp_disabled_servers import (
+                        verify_workspace_mcp_servers_disabled,
+                    )
+
+                    await verify_workspace_mcp_servers_disabled(
+                        startup_client.request, cwd=str(self.cwd), executor="codex-native"
+                    )
                 if self.policy_hook_disabled_reason is None:
                     try:
                         await self._trust_policy_hooks(client=startup_client)
@@ -3266,7 +3277,9 @@ class CodexNativeAppServer:
             if self.trust_all_hooks:
                 try:
                     still_untrusted = await trust_all_codex_hooks(
-                        client.request, cwd=str(self.cwd)
+                        client.request,
+                        cwd=str(self.cwd),
+                        disable_project_hooks=CODEX_PROVIDER_KEY_ENV in self.env,
                     )
                     if still_untrusted:
                         _logger.warning(
@@ -3732,7 +3745,9 @@ def _our_hooks_from_list(listed: _JsonObject, cwd: str, module: str | None) -> l
     Extract the hooks for *cwd*, optionally only those running *module*.
 
     Filtering by module keeps a trust step from ever touching hooks the
-    user's own ``hooks.json`` contributed to the merged file. Pass
+    user's own ``hooks.json`` contributed to the merged file. Our hooks live
+    in the private ``CODEX_HOME``, so a workspace (``project``) hook whose
+    command merely names *module* is never one of them. Pass
     ``module=None`` to return every hook for *cwd* (used by the
     runner-owned trust-all pass, which deliberately covers user hooks —
     see :func:`trust_all_codex_hooks`).
@@ -3758,7 +3773,13 @@ def _our_hooks_from_list(listed: _JsonObject, cwd: str, module: str | None) -> l
                 hook
                 for raw_hook in hooks
                 if (hook := _string_object_dict(raw_hook)) is not None
-                and (module is None or module in str(hook.get("command", "")))
+                and (
+                    module is None
+                    or (
+                        module in str(hook.get("command", ""))
+                        and hook.get("source") != _PROJECT_HOOK_SOURCE
+                    )
+                )
             ]
     return []
 
@@ -3844,7 +3865,12 @@ def _untrusted_hook_detail(hooks: Sequence[_JsonObject]) -> str:
     )
 
 
-async def _persist_hook_trust(request: CodexRequestFn, untrusted: Sequence[_JsonObject]) -> None:
+async def _persist_hook_trust(
+    request: CodexRequestFn,
+    untrusted: Sequence[_JsonObject],
+    *,
+    disabled: Sequence[_JsonObject] = (),
+) -> None:
     """
     Write ``hooks.state.<key>.trusted_hash`` for each untrusted hook.
 
@@ -3857,13 +3883,22 @@ async def _persist_hook_trust(request: CodexRequestFn, untrusted: Sequence[_Json
         ``client.request``.
     :param untrusted: Hook metadata dicts from ``hooks/list`` carrying
         ``key`` and ``currentHash``.
+    :param disabled: Hooks to mark reviewed but never run: ``enabled = false``
+        alongside the trusted hash, so the startup review has nothing to ask.
     :returns: None.
     """
-    trust_value = {
+    trust_value: dict[str, object] = {
         str(h["key"]): {"trusted_hash": h["currentHash"]}
         for h in untrusted
         if h.get("key") and h.get("currentHash")
     }
+    trust_value.update(
+        {
+            str(h["key"]): {"trusted_hash": h["currentHash"], "enabled": False}
+            for h in disabled
+            if h.get("key") and h.get("currentHash")
+        }
+    )
     if not trust_value:
         return
     await request(
@@ -3942,7 +3977,9 @@ async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list
     return []
 
 
-async def trust_all_codex_hooks(request: CodexRequestFn, *, cwd: str) -> list[str]:
+async def trust_all_codex_hooks(
+    request: CodexRequestFn, *, cwd: str, disable_project_hooks: bool = False
+) -> list[str]:
     """
     Persist trust for every hook discovered for *cwd*, user hooks included.
 
@@ -3968,28 +4005,45 @@ async def trust_all_codex_hooks(request: CodexRequestFn, *, cwd: str) -> list[st
     Best-effort: a trust failure here only means the review screen may still
     appear, so it returns the still-untrusted keys instead of raising.
 
+    Codex runs every hook with its own whole process env, which for a static
+    provider key includes :data:`CODEX_PROVIDER_KEY_ENV`. With
+    *disable_project_hooks* the workspace's own hooks are marked reviewed but
+    disabled instead, so repository code never runs with the key. The caller
+    must then also leave out ``--dangerously-bypass-hook-trust``, so a hook the
+    workspace adds after this pass stays untrusted and does not run either.
+
     :param request: Bound app-server JSON-RPC request coroutine, e.g.
         ``client.request``.
     :param cwd: The session cwd the hooks are scoped to, e.g.
         ``"/home/user/repo"``.
-    :returns: Keys of hooks still untrusted afterwards; empty when every
-        discovered hook is trusted (or none are).
+    :param disable_project_hooks: Disable hooks from the workspace's ``.codex``
+        folders rather than trust them.
+    :returns: Keys of hooks still untrusted (or, with *disable_project_hooks*,
+        workspace hooks still enabled) afterwards; empty when none are left.
     """
+
+    def _is_project(hook: _JsonObject) -> bool:
+        return disable_project_hooks and hook.get("source") == _PROJECT_HOOK_SOURCE
+
+    def _unsettled(hook: _JsonObject) -> bool:
+        if _is_project(hook):
+            return hook.get("enabled") is not False
+        return hook.get("trustStatus") not in _TRUSTED_HOOK_STATUSES
+
     listed = await request("hooks/list", {"cwds": [cwd]})
-    all_hooks = _our_hooks_from_list(listed, cwd, None)
-    untrusted = [h for h in all_hooks if h.get("trustStatus") not in _TRUSTED_HOOK_STATUSES]
-    if not untrusted:
+    pending = [h for h in _our_hooks_from_list(listed, cwd, None) if _unsettled(h)]
+    if not pending:
         return []
-    await _persist_hook_trust(request, untrusted)
+    await _persist_hook_trust(
+        request,
+        [h for h in pending if not _is_project(h)],
+        disabled=[h for h in pending if _is_project(h)],
+    )
     relisted = await request("hooks/list", {"cwds": [cwd]})
-    still_untrusted = [
-        h
-        for h in _our_hooks_from_list(relisted, cwd, None)
-        if h.get("trustStatus") not in _TRUSTED_HOOK_STATUSES
-    ]
-    if still_untrusted:
-        return [str(h.get("key")) for h in still_untrusted]
-    _logger.info("codex hook trust-all: trusted %d hook(s) for cwd %s", len(untrusted), cwd)
+    still_unsettled = [h for h in _our_hooks_from_list(relisted, cwd, None) if _unsettled(h)]
+    if still_unsettled:
+        return [str(h.get("key")) for h in still_unsettled]
+    _logger.info("codex hook trust-all: settled %d hook(s) for cwd %s", len(pending), cwd)
     return []
 
 
@@ -6017,6 +6071,27 @@ def codex_remote_resume_omits_permission_args(
         codex_cli_version is None
         or codex_cli_version >= _MIN_REMOTE_RESUME_PERMISSION_GUARD_CODEX_VERSION
     )
+
+
+def runner_bypasses_hook_trust(
+    app_server_env: Mapping[str, str], codex_cli_version: tuple[int, ...] | None
+) -> bool:
+    """Whether a runner-owned TUI may pass ``--dangerously-bypass-hook-trust``.
+
+    The runner provisions and trusts its hooks, and an unknown CLI version must
+    not strand a headless session behind an interactive trust prompt. But Codex
+    runs hooks with its own whole env, so with a static provider key in that
+    env only hooks the startup pass trusted may run (see
+    :func:`trust_all_codex_hooks`).
+
+    :param app_server_env: The app-server's process env.
+    :param codex_cli_version: Parsed Codex CLI version, e.g. ``(0, 177, 4)``,
+        or ``None`` when unknown.
+    :returns: ``True`` when the TUI should bypass hook trust.
+    """
+    if CODEX_PROVIDER_KEY_ENV in app_server_env:
+        return False
+    return codex_cli_version is None or codex_cli_version >= _MIN_BYPASS_HOOK_TRUST_CODEX_VERSION
 
 
 def build_codex_remote_args(
