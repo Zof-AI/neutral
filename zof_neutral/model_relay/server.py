@@ -67,6 +67,7 @@ _NAME_RE: Final = re.compile(r"[\x21-\x7e]{1,256}\Z")
 _MAX_REQUESTED_MODELS: Final = 64
 # Client headers that may reach the provider; auth, cookies and hop-by-hop headers are dropped.
 _FORWARDED_REQUEST_HEADERS: Final = frozenset({"accept", "user-agent", "openai-beta"})
+_PRINTABLE_HEADER_RE: Final = re.compile(r"[\x20-\x7e]*\Z")
 _RETURNED_RESPONSE_HEADERS: Final = frozenset(
     {"content-type", "retry-after", "x-request-id", "apim-request-id"}
 )
@@ -202,13 +203,16 @@ def _sse_error(code: RefusalCode) -> bytes:
     return b"event: error\ndata: " + json.dumps(payload).encode() + b"\n\n"
 
 
-async def _read_body(receive: Receive, limit: int) -> bytes:
-    """Reads at most ``limit`` bytes; a longer body comes back cut, which the caller refuses."""
+async def _read_body(receive: Receive, limit: int) -> bytes | None:
+    """Reads at most ``limit`` bytes (a longer body comes back cut, which the caller refuses).
+
+    ``None`` means the client left before the body was complete, so nothing may be planned.
+    """
     body = bytearray()
     while True:
         message = await receive()
         if message["type"] != "http.request":
-            break
+            return None
         body.extend(message.get("body", b""))
         if len(body) >= limit or not message.get("more_body", False):
             break
@@ -265,13 +269,17 @@ class ModelRelay:
         )
 
     async def _health(self, _request: Request) -> Response:
-        ready = await self._credential.is_ready()
+        try:
+            ready = await self._credential.is_ready()
+        except Exception as error:  # noqa: BLE001 - health must answer, never 500
+            logger.warning("relay health check failed: %s", type(error).__name__)
+            ready = False
         return JSONResponse({"ok": ready, "credential": "ready" if ready else "unavailable"})
 
     async def _register(self, request: Request) -> Response:
         started = time.monotonic()
         body = await _read_body(request.receive, _CONTROL_BODY_LIMIT + 1)
-        registration = self._parse_registration(body)
+        registration = None if body is None else self._parse_registration(body)
         if registration is None:
             refusal = Refuse(RefusalCode.BODY_INVALID)
             _log_request(started=started, status=400, route="/sessions", code=refusal.code)
@@ -348,10 +356,40 @@ class ModelRelay:
         if scope["type"] != "http":
             return
         started = time.monotonic()
+        response_start: Message | None = None
+
+        async def tracked_send(message: Message) -> None:
+            nonlocal response_start
+            if message["type"] == "http.response.start":
+                response_start = message
+            await send(message)
+
+        try:
+            await self._handle_data(scope, receive, tracked_send, started)
+        except Exception as error:  # noqa: BLE001 - a caller gets a coded answer, never a 500
+            code = RefusalCode.UPSTREAM_UNAVAILABLE
+            logger.error(
+                "relay request failed: code=%s error=%s", code.value, type(error).__name__
+            )
+            if response_start is None:
+                _log_request(started=started, status=status_for(code), code=code)
+                await _refusal_response(Refuse(code))(scope, receive, send)
+                return
+            content_type = dict(response_start.get("headers", [])).get(b"content-type", b"")
+            tail = _sse_error(code) if content_type.startswith(b"text/event-stream") else b""
+            await send({"type": "http.response.body", "body": tail, "more_body": False})
+
+    async def _handle_data(
+        self, scope: Scope, receive: Receive, send: Send, started: float
+    ) -> None:
         headers = tuple(
             (key.decode("latin-1"), value.decode("latin-1")) for key, value in scope["headers"]
         )
         body = await _read_body(receive, self.config.limits.max_body_bytes + 1)
+        if body is None:
+            # Nobody is left to answer; planning a cut body could forward the wrong request.
+            _log_request(started=started, status=400, code=RefusalCode.BODY_INVALID)
+            return
         request = RelayRequest(
             method=scope["method"], path=scope["path"], headers=headers, body=body
         )
@@ -381,7 +419,8 @@ class ModelRelay:
         headers = {
             name: value
             for name, value in ((key.lower(), value) for key, value in client_headers)
-            if name in _FORWARDED_REQUEST_HEADERS
+            # Non-ASCII values (h11 allows obs-text) would make httpx raise, so they are dropped.
+            if name in _FORWARDED_REQUEST_HEADERS and _PRINTABLE_HEADER_RE.fullmatch(value)
         }
         headers["content-type"] = "application/json"
         # Identity keeps raw bytes equal to what the client gets: nothing is decoded or buffered.
@@ -489,13 +528,17 @@ class ModelRelay:
         try:
             await asyncio.wait({pump_task, watch_task}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            for task in (pump_task, watch_task):
-                if not task.done():
-                    task.cancel()
+            try:
+                for task in (pump_task, watch_task):
+                    if not task.done():
+                        task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, OSError, httpx.HTTPError):
-                    await task
-            # Closing an unfinished response drops the connection, so the provider stops too.
-            await response.aclose()
+                    await watch_task
+                with contextlib.suppress(asyncio.CancelledError, OSError, httpx.HTTPError):
+                    await pump_task
+            finally:
+                # Closing an unfinished response drops the connection, so the provider stops too.
+                await response.aclose()
         completed = (
             pump_task.done() and not pump_task.cancelled() and pump_task.exception() is None
         )

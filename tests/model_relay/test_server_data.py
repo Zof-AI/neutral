@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,6 +19,7 @@ from tests.model_relay.conftest import (
     fake_jwt,
     json_handler,
 )
+from zof_neutral.model_relay import server
 
 pytestmark = pytest.mark.posix_only
 
@@ -301,3 +304,102 @@ async def test_one_log_line_per_request_with_only_allowed_fields(
     assert key not in text
     assert "secret prompt" not in text
     assert re.search(r"eyJ[\w-]+\.[\w-]+\.[\w-]+", text) is None
+
+
+async def test_non_ascii_client_header_is_dropped_not_a_500(
+    relay_factory: RelayFactory, upstream: FakeUpstream
+) -> None:
+    running = await relay_factory()
+    token = await running.register()
+
+    response = await running.data.post(
+        "/v1/responses",
+        headers=[
+            (b"authorization", f"Bearer {token}".encode()),
+            (b"user-agent", "caf\xe9".encode("latin-1")),
+        ],
+        json={"model": "gpt-main", "input": "hi"},
+    )
+
+    assert response.status_code == 200
+    (call,) = upstream.calls
+    assert "caf" not in call.headers.get("user-agent", "")
+
+
+async def test_unexpected_error_before_the_answer_is_a_coded_refusal(
+    relay_factory: RelayFactory, upstream: FakeUpstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    running = await relay_factory()
+    token = await running.register()
+
+    def broken(*_: object) -> None:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(server, "plan_request", broken)
+    response = await running.data.post(
+        "/v1/responses", headers=_auth(token), json={"model": "gpt-main", "input": "hi"}
+    )
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert upstream.calls == []
+
+
+class _BrokenCredential(FakeCredential):
+    async def current(self) -> str:
+        raise RuntimeError("unexpected")
+
+    async def is_ready(self) -> bool:
+        raise RuntimeError("unexpected")
+
+
+async def test_unexpected_credential_error_is_coded_and_keeps_the_reservation(
+    relay_factory: RelayFactory, upstream: FakeUpstream
+) -> None:
+    running = await relay_factory(credential=_BrokenCredential())
+    token = await running.register()
+    body = {"model": "gpt-main", "input": "hi"}
+
+    response = await running.data.post("/v1/responses", headers=_auth(token), json=body)
+    health = await running.control.get("/health")
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "upstream_unavailable"
+    assert upstream.calls == []
+    reserved = math.ceil(len(json.dumps(body, separators=(",", ":"))) / 3) + 32_768
+    assert running.relay.limits.relay_committed(running.clock.now) == reserved
+    assert health.status_code == 200
+    assert health.json() == {"ok": False, "credential": "unavailable"}
+
+
+async def test_client_gone_before_the_body_is_complete_is_not_forwarded(
+    relay_factory: RelayFactory, upstream: FakeUpstream
+) -> None:
+    running = await relay_factory()
+    token = await running.register()
+    messages: list[MutableMapping[str, Any]] = [
+        {
+            "type": "http.request",
+            "body": json.dumps({"model": "gpt-main", "input": "hi"}).encode(),
+            "more_body": True,
+        },
+        {"type": "http.disconnect"},
+    ]
+    sent: list[MutableMapping[str, Any]] = []
+
+    async def receive() -> MutableMapping[str, Any]:
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/v1/responses",
+        "headers": [(b"authorization", f"Bearer {token}".encode())],
+    }
+    await running.relay.data_app(scope, receive, send)
+
+    assert upstream.calls == []
+    assert running.relay.limits.relay_committed(running.clock.now) == 0
