@@ -7,8 +7,9 @@ import pytest
 
 from zof_neutral.entities.conversation import MessageData, NewConversationItem, ResourceEventData
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
-from zof_neutral.server.neutral_room_land import LANDED_EVENT, LANDED_RESOURCE
+from zof_neutral.server.neutral_room_land import LANDED_EVENT, LANDED_RESOURCE, RoomLand
 from zof_neutral.server.neutral_rooms import (
+    LANDED_LABEL,
     MEMBER_KEY_LABEL,
     MEMBER_ROOM_LABEL,
     REBASED_LABEL,
@@ -70,7 +71,10 @@ def _room(store, monkeypatch):
     return room, RoomAgent("claude", "claude-native", "theo", member), startup
 
 
-def _land(store, room, commit=LANDED, branch="main"):
+def _land(store, room, commit=LANDED, branch="main", *, label=True):
+    """A Land as recorded: the room label, then the event; ``label=False`` is an older Land."""
+    if label:
+        store.set_labels(room, {LANDED_LABEL: f"{branch}@{commit}"})
     item = NewConversationItem(
         response_id=DIRECT_RESPONSE_PREFIX + "0" * 32,
         type="resource_event",
@@ -106,7 +110,7 @@ def test_turn_rebases_after_land(store, monkeypatch):
     assert call == (
         claude.session_id,
         "rebase_onto",
-        {"onto": "main", "ref": f"refs/neutral/{room}/claude"},
+        {"onto": LANDED, "ref": f"refs/neutral/{room}/claude"},
     )
     assert service.steps()[0] == "rebase_onto"
     assert startup.sent == [claude.session_id]
@@ -228,3 +232,77 @@ def test_flag_off_and_the_rooms_own_agent_never_rebase(store, monkeypatch):
     on = _Room(store, lambda payload: pytest.fail("rebased the room folder"))
     assert _turn(on, room, codex) is None
     assert startup.sent == [claude.session_id, room]
+
+
+def _no_scan(service, monkeypatch):
+    def scan(room):
+        raise AssertionError("scanned the room's events")
+
+    monkeypatch.setattr(service, "_last_landed_event", scan)
+
+
+def test_the_last_land_is_read_from_one_room_label(store, monkeypatch):
+    room, claude, _ = _room(store, monkeypatch)
+    _land(store, room)
+    service = _Room(store, lambda payload: REBASED)
+    _no_scan(service, monkeypatch)
+
+    assert _turn(service, room, claude) is None
+    assert service.steps().count("rebase_onto") == 1
+
+
+def test_a_room_scanned_once_without_a_land_is_not_scanned_again(store, monkeypatch):
+    room, claude, startup = _room(store, monkeypatch)
+    service = _Room(store, lambda payload: pytest.fail("rebased without a Land"))
+    assert _turn(service, room, claude) is None
+    _no_scan(service, monkeypatch)
+    assert _turn(service, room, claude) is None
+    assert startup.sent == [claude.session_id] * 2
+
+
+def test_a_land_from_before_the_label_still_moves_the_agent(store, monkeypatch):
+    room, claude, _ = _room(store, monkeypatch)
+    _land(store, room, label=False)
+    service = _Room(store, lambda payload: REBASED)
+
+    assert _turn(service, room, claude) is None
+    (call,) = [c for c in service.calls if c[1] == "rebase_onto"]
+    assert call[2]["onto"] == LANDED
+
+
+def test_landing_records_the_room_label(store):
+    room = store.create_conversation(title="Checkout").id
+    land = RoomLand(_Room(store, lambda payload: REBASED))
+    status = SimpleNamespace(commit=LANDED, names=["Claude Code"])
+
+    asyncio.run(land._record_landing(room, status, "leila", "main"))
+
+    assert store.get_labels(room, (LANDED_LABEL,)) == {LANDED_LABEL: f"main@{LANDED}"}
+
+
+def test_a_land_label_too_long_is_refused_and_the_event_still_counts(store, monkeypatch):
+    room, claude, _ = _room(store, monkeypatch)
+    service = _Room(store, lambda payload: REBASED)
+    # Scanned before the Land: no Land then.
+    assert _turn(service, room, claude) is None
+    branch = "b" * 200
+    status = SimpleNamespace(commit="e" * 64, names=["Claude Code"])
+
+    asyncio.run(RoomLand(service)._record_landing(room, status, "leila", branch))
+
+    assert store.get_labels(room, (LANDED_LABEL,)) == {}
+    assert _turn(service, room, claude) is None
+    (call,) = [c for c in service.calls if c[1] == "rebase_onto"]
+    assert call[2]["onto"] == "e" * 64
+
+
+def test_no_catch_up_under_an_agent_still_working(store, monkeypatch):
+    room, claude, startup = _room(store, monkeypatch)
+    _land(store, room)
+    service = _Room(store, lambda payload: pytest.fail("rebased under a busy agent"))
+    service._working[(room, claude.key)] = 1
+
+    assert _turn(service, room, claude) == "Claude Code couldn't start from the landed work"
+    assert startup.sent == []
+    (notice,) = _texts(store, room)
+    assert notice.startswith("Claude Code didn't start: it's still working on an earlier turn")

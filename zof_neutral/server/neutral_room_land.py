@@ -18,10 +18,12 @@ from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     COMBINED_LABEL,
     LANDABLE_LABEL,
+    LANDED_LABEL,
     CheckOutcome,
     _display_names,
     _publish_item,
     _readable,
+    encode_landed,
 )
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
@@ -335,6 +337,14 @@ class RoomLand:
         self, room: str, status: CheckOutcome, actor: str | None, branch: str
     ) -> None:
         rooms = self.rooms
+        # The label first: agents read it before each turn to catch up with this Land.
+        rooms._no_land_event.discard(room)
+        try:
+            label = encode_landed(branch, status.commit or "")
+            await asyncio.to_thread(rooms.store.set_labels, room, {LANDED_LABEL: label})
+        except Exception:
+            # The event below still records the Land; agents fall back to reading it.
+            _logger.warning("land label not written room=%s", room, exc_info=True)
         conv = await asyncio.to_thread(rooms.store.get_conversation, room)
         keys = [agent.key for agent in rooms.room_agents(conv)] if conv is not None else []
         item = NewConversationItem(
