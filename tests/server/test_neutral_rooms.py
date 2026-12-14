@@ -1307,13 +1307,31 @@ def test_push_off_runs_local_trial_merge_after_turn(store):
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths", "trial_merge_local"]
+    # The member's runner just finished a turn, so it is awake; the main lane may be stopped.
     assert service.calls[1] == (
-        "main-lane",
+        member.session_id,
         "trial_merge_local",
         {"room": room, "keys": ["codex", "claude"]},
     )
     assert service.conflicts(room) == OVERLAP
     assert _room_texts(store, room) == [LOCAL_OVERLAP_NOTICE]
+
+
+def test_a_stopped_main_lane_does_not_block_the_local_check(store):
+    room, member = _room_with_members(store, push=False)
+    awake = _local_trial_runner([])
+
+    def runner(session, step, payload):
+        return None if session == "main-lane" else awake(session, step, payload)
+
+    service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
+    asyncio.run(service._share(room, member, SNAP))
+    service.runner = runner
+    asyncio.run(service._share(room, member, {**SNAP, "commit": "d" * 40}))
+    texts = _room_texts(store, room)
+    assert not [text for text in texts if "isn't connected" in text]
+    assert texts == [LOCAL_OVERLAP_NOTICE, "The agents' changes no longer conflict."]
+    assert service.conflicts(room) == []
 
 
 def test_local_conflict_notice_once_per_change(store):
@@ -1380,6 +1398,7 @@ def test_a_folder_without_a_remote_is_checked_locally(store):
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths", "publish", "trial_merge_local"]
+    assert service.calls[2][0] == member.session_id
     assert _room_texts(store, room) == [
         "This folder has no remote, so only agents on this computer are checked together.",
         LOCAL_OVERLAP_NOTICE,
