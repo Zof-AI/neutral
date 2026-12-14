@@ -358,6 +358,7 @@ def filtered_server_env(
     secret_env_names: Iterable[str] = (),
     env_guard: bool = False,
     env_guard_nonce: str | None = None,
+    model_relay: bool = False,
 ) -> dict[str, str]:
     """
     Build the launch environment for ``opencode serve``.
@@ -378,6 +379,7 @@ def filtered_server_env(
     :param env_guard: Whether the env-guard plugin will strip secrets from tool
         shells. Without it the secrets are left out of the serve env entirely.
     :param env_guard_nonce: This start's proof nonce for the plugin's ready file.
+    :param model_relay: The model relay is the only route, so no host model key passes.
     :returns: The environment mapping for the server subprocess, including the
         shell denylist the env-guard plugin applies.
     """
@@ -403,6 +405,11 @@ def filtered_server_env(
     # Without a home directory there is no host login to expose.
     with contextlib.suppress(RuntimeError):
         env["GH_CONFIG_DIR"] = gh_config_dir()
+    if model_relay:
+        from zof_neutral.runner.model_relay_session import relay_credential_env_names
+
+        for name in relay_credential_env_names() | _PROVIDER_KEY_VARS:
+            env.pop(name, None)
     env.update(extra_env or {})
     env["XDG_DATA_HOME"] = str(xdg_data_home_for_bridge_dir(bridge_dir))
     env["XDG_CONFIG_HOME"] = str(xdg_config_home_for_bridge_dir(bridge_dir))
@@ -506,8 +513,10 @@ class OpenCodeNativeServer:
         session_id: str | None = None,
         secret_env_names: Iterable[str] = (),
         env_guard: bool = False,
+        model_relay: bool = False,
     ) -> None:
         self.bridge_dir = bridge_dir
+        self.model_relay = model_relay
         self.session_id = session_id
         self.workspace = workspace
         self.hostname = hostname
@@ -559,6 +568,7 @@ class OpenCodeNativeServer:
             secret_env_names=self._secret_env_names,
             env_guard=self._env_guard,
             env_guard_nonce=self._env_guard_nonce,
+            model_relay=self.model_relay,
         )
 
     def build_argv(self) -> list[str]:

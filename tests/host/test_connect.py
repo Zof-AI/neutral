@@ -4785,6 +4785,28 @@ async def test_model_catalog_prewarm_requires_both_catalogs(
     assert await _REAL_PREWARM_MODEL_OPTIONS(host) is expected
 
 
+@pytest.mark.parametrize("relay_may_be_on", [True, False])
+async def test_model_catalog_prewarm_skips_the_codex_probe_while_the_relay_may_be_on(
+    monkeypatch: pytest.MonkeyPatch, relay_may_be_on: bool
+) -> None:
+    """The probe runs Codex on the host's own login, which the relay must keep out of."""
+    from zof_neutral.runner import model_relay_session
+
+    host = _make_host_process()
+    available = ModelOptionsResult(models=[], routable_models=[])
+    codex_probe = AsyncMock(return_value=available)
+    monkeypatch.setattr(host, "_probed_codex_model_options", codex_probe)
+    monkeypatch.setattr(host, "_probed_claude_model_options", AsyncMock(return_value=available))
+
+    async def _relay_state() -> bool:
+        return relay_may_be_on
+
+    monkeypatch.setattr(model_relay_session, "model_relay_may_be_on", _relay_state)
+
+    assert await _REAL_PREWARM_MODEL_OPTIONS(host) is True
+    assert codex_probe.await_count == (0 if relay_may_be_on else 1)
+
+
 async def test_model_catalog_prewarm_failure_does_not_block_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

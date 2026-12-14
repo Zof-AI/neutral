@@ -13,6 +13,7 @@ import contextlib
 import dataclasses
 import errno
 import functools
+import hmac
 import json
 import logging
 import math
@@ -1989,6 +1990,13 @@ def _sync_opencode_repo_text_config(
         )
 
 
+async def _relay_env_unset(relay: RelayLaunch | None) -> list[str]:
+    """Model credential names a relay harness's terminal must not inherit."""
+    if relay is None:
+        return []
+    return sorted(await asyncio.to_thread(model_relay_session.relay_credential_env_names))
+
+
 async def _auto_create_opencode_terminal(
     session_id: str,
     resource_registry: SessionResourceRegistry,
@@ -2034,6 +2042,9 @@ async def _auto_create_opencode_terminal(
         write_opencode_policy_plugin,
         write_relay_bridge_config,
     )
+    from zof_neutral.harnesses.opencode_native.bridge import (
+        _per_session_auth_path as opencode_per_session_auth_path,
+    )
     from zof_neutral.harnesses.opencode_native.forwarder import OpenCodeNativeForwarder
     from zof_neutral.inner.datamodel import OSEnvSpec, TerminalEnvSpec
 
@@ -2058,8 +2069,9 @@ async def _auto_create_opencode_terminal(
             await leftover.close()
     clear_bridge_state(bridge_dir)
 
+    model_relay = launch_config.relay
     model_override = launch_config.model_override or _opencode_native_model_from_spec(agent_spec)
-    if model_override is None:
+    if model_override is None and model_relay is None:
         from zof_neutral.harnesses.opencode_native.provider import opencode_unbound_fallback_model
 
         model_override = await asyncio.to_thread(
@@ -2076,6 +2088,7 @@ async def _auto_create_opencode_terminal(
         maybe_merge_user_provider_config,
         opencode_config_env_references,
         opencode_provider_key_env,
+        relay_opencode_gateway,
         resolve_bound_opencode_gateway,
         resolve_databricks_gateway,
         write_opencode_instructions,
@@ -2092,11 +2105,16 @@ async def _auto_create_opencode_terminal(
     # A spec/CLI-selected gateway wins first, exactly as claude/codex/pi resolve the
     # spec provider before their broker fallback; the ucode config is the last resort.
     opencode_spec = agent_spec.spec if isinstance(agent_spec, ResolvedSpec) else agent_spec
-    gateway = await asyncio.to_thread(
-        resolve_bound_opencode_gateway,
-        model=model_override,
-        auth=opencode_spec.executor.auth if opencode_spec is not None else None,
-    )
+    opencode_auth = opencode_spec.executor.auth if opencode_spec is not None else None
+    if model_relay is not None:
+        # The relay is the only route: no Connect, Databricks or user-config fallback.
+        gateway = await asyncio.to_thread(
+            relay_opencode_gateway, model_relay, model=model_override, auth=opencode_auth
+        )
+    else:
+        gateway = await asyncio.to_thread(
+            resolve_bound_opencode_gateway, model=model_override, auth=opencode_auth
+        )
     if gateway is None:
         gateway = resolve_databricks_gateway(
             _opencode_native_profile_from_spec(agent_spec), model_id=model_override
@@ -2203,7 +2221,8 @@ async def _auto_create_opencode_terminal(
     # providers, the default model, and plugins, but never ambient user MCP
     # servers. The agent spec plus the Zof Neutral relay above are the complete
     # task-scoped tool allowlist for this bridge-owned session.
-    config = maybe_merge_user_provider_config(config, include_user_mcp_servers=False)
+    if model_relay is None:
+        config = maybe_merge_user_provider_config(config, include_user_mcp_servers=False)
     write_opencode_provider_config(
         xdg_config_home,
         config,
@@ -2212,7 +2231,11 @@ async def _auto_create_opencode_terminal(
 
     # The per-session DB imports $XDG_DATA_HOME/opencode/auth.json once when it is
     # created; seed it with the user's auth.json and v2 SQLite credentials.
-    seed_opencode_auth(bridge_dir)
+    if model_relay is None:
+        seed_opencode_auth(bridge_dir)
+    else:
+        # No OpenCode login may stand in for the relay, even one seeded before it was on.
+        opencode_per_session_auth_path(bridge_dir).unlink(missing_ok=True)
 
     # Start the Zof Neutral builtin-tool relay BEFORE opencode boots, so
     # ``tool_relay.json`` exists when opencode launches the ``serve-mcp`` MCP
@@ -2248,6 +2271,7 @@ async def _auto_create_opencode_terminal(
         secret_env_names=opencode_config_env_references(config),
         # start() refuses the session unless the guard plugin proves it loaded.
         env_guard=True,
+        model_relay=model_relay is not None,
     )
     await asyncio.to_thread(
         _sync_opencode_repo_text_config,
@@ -2366,6 +2390,7 @@ async def _auto_create_opencode_terminal(
                     xdg_data_home=server.xdg_data_home,
                     xdg_config_home=server.xdg_config_home,
                 ),
+                env_unset=await _relay_env_unset(model_relay),
                 scrollback=100_000,
                 tmux_allow_passthrough=True,
                 tmux_start_on_attach=False,
@@ -3187,7 +3212,9 @@ async def _auto_create_pi_terminal(
     )
     instructions_path = write_agent_instructions(bridge_dir, startup_instructions)
     provider_args: list[str] = []
-    pi_env_unset = pi_native_env_unset(os.environ)
+    pi_env_unset = sorted(
+        {*pi_native_env_unset(os.environ), *await _relay_env_unset(launch_config.relay)}
+    )
     pi_env = {
         PI_NATIVE_CONFIG_ENV_VAR: str(config),
         "ZOF_NEUTRAL_PI_NATIVE_BRIDGE_DIR": str(bridge_dir),
@@ -3213,8 +3240,10 @@ async def _auto_create_pi_terminal(
         )
     if not _pi_args_have_provider(launch_config.terminal_launch_args or []):
         from zof_neutral.harnesses.pi_native.credentials import (
+            PI_RELAY_KEY_ENV,
             pi_native_provider_launch,
             pi_own_login_model_arg,
+            relay_pi_provider,
             resolve_pi_native_provider,
         )
 
@@ -3222,7 +3251,16 @@ async def _auto_create_pi_terminal(
         spec_model = launch_config.model_override or _pi_native_model_from_spec(agent_spec)
         # Provider discovery does network I/O; keep the runner's stream and
         # tunnel heartbeats responsive while Pi starts.
-        if pi_binding is not None and pi_spec is not None:
+        if launch_config.relay is not None:
+            # The relay is the only route, so Pi's own /login is never a fallback.
+            provider = await asyncio.to_thread(
+                relay_pi_provider,
+                launch_config.relay,
+                model=spec_model,
+                auth=pi_spec.executor.auth if pi_spec is not None else None,
+            )
+            pi_env.update(launch_config.relay.harness_env(PI_RELAY_KEY_ENV))
+        elif pi_binding is not None and pi_spec is not None:
             provider = await asyncio.to_thread(
                 resolve_pi_native_provider, model=spec_model, auth=pi_spec.executor.auth
             )
@@ -4825,6 +4863,8 @@ async def _auto_create_qwen_terminal(
         egress_rules, env_passthrough) is inherited by the terminal.
     :returns: Created terminal resource view.
     """
+    # The terminal route calls this directly, outside the launch shells that check the relay.
+    await model_relay_session.require_relay_harness("qwen-native")
     from zof_neutral.harnesses.qwen_native.main import resolve_qwen_executable
     from zof_neutral.inner.datamodel import OSEnvSpec, TerminalEnvSpec
 
@@ -5396,6 +5436,18 @@ async def _resolve_codex_terminal_cli(
     )
 
 
+def _codex_app_server_serves_relay(
+    app_server: CodexNativeAppServer, relay: RelayLaunch | None
+) -> bool:
+    """Whether a running app-server holds this launch's relay token (always, off the relay)."""
+    if relay is None:
+        return True
+    from zof_neutral.inner.codex_executor import CODEX_PROVIDER_KEY_ENV
+
+    held = app_server.env.get(CODEX_PROVIDER_KEY_ENV)
+    return held is not None and hmac.compare_digest(held, relay.token)
+
+
 async def _launch_codex_native_tui(
     session_id: str,
     resource_registry: SessionResourceRegistry,
@@ -5517,6 +5569,7 @@ async def _launch_codex_native_tui(
             command=codex_command,
             args=codex_launch_args,
             env=codex_terminal_env(app_server),
+            env_unset=await _relay_env_unset(launch_config.relay),
             # Match the local ``zof-neutral codex`` terminal scrollback.
             scrollback=100_000,
             # Preserve the final frame and exit status until lifecycle cleanup.
@@ -5751,6 +5804,8 @@ async def _auto_create_codex_terminal(
         and bridge_state.thread_id == launch_config.external_session_id
         and bridge_state.socket_path == app_server.listen_url
         and bridge_state.codex_home == str(app_server.codex_home)
+        # A relay restart re-registers the session, so a server on the old token restarts.
+        and _codex_app_server_serves_relay(app_server, launch_config.relay)
     ):
         # The TUI is auxiliary: replacing it must not restart an active turn,
         # reinitialize MCP, or cancel transcript forwarding.
@@ -5787,6 +5842,7 @@ async def _auto_create_codex_terminal(
         model=default_model,
         spec=_launch_spec,
         terminal_launch_args=_codex_terminal_args,
+        relay=launch_config.relay,
     )
     from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
 
@@ -5797,16 +5853,18 @@ async def _auto_create_codex_terminal(
     _catalog_launch = None
     _fresh_codex_catalog: list[_JsonObject] | None = None
     try:
-        _catalog_launch = await asyncio.to_thread(
-            resolve_native_codex_launch,
-            model=None,
-            spec=_launch_spec,
-            terminal_launch_args=_codex_terminal_args,
-        )
-        _fresh_codex_catalog = fresh_codex_launch_catalog(
-            codex_path=_codex_cli_path,
-            launch=_catalog_launch,
-        )
+        # Never probe a relay launch: the probe home bridges the host's Codex login.
+        if launch_config.relay is None:
+            _catalog_launch = await asyncio.to_thread(
+                resolve_native_codex_launch,
+                model=None,
+                spec=_launch_spec,
+                terminal_launch_args=_codex_terminal_args,
+            )
+            _fresh_codex_catalog = fresh_codex_launch_catalog(
+                codex_path=_codex_cli_path,
+                launch=_catalog_launch,
+            )
     except Exception:  # startup falls back to codex's migration probe
         _logger.debug(
             "fresh codex launch catalog unavailable for session=%s",
@@ -5838,6 +5896,7 @@ async def _auto_create_codex_terminal(
                     model=None,
                     spec=_launch_spec,
                     terminal_launch_args=_codex_terminal_args,
+                    relay=launch_config.relay,
                 )
             # The list and any reload must use this session's provider.
             _launch_models = await codex_launch_models(
@@ -5888,6 +5947,7 @@ async def _auto_create_codex_terminal(
                     model=fallback_model,
                     spec=_launch_spec,
                     terminal_launch_args=_codex_terminal_args,
+                    relay=launch_config.relay,
                 )
                 pick_to_reset = pick
                 offered = ", ".join(str(row.get("id") or row.get("model") or "") for row in listed)
@@ -6251,6 +6311,7 @@ async def _auto_create_codex_terminal(
             *_codex_memory_overrides,
         ],
         launch_env=_codex_launch.env,
+        model_relay=_codex_launch.relay,
         bridge_dir=bridge_dir,
         ap_server_url=launch_config.policy_server_url,
         ap_auth_headers=policy_headers,
@@ -11750,6 +11811,7 @@ async def _launch_native_terminal(
             return None
         _publish_terminal_pending(ctx.publish_event, ctx.session_id, True)
         try:
+            await model_relay_session.require_relay_harness(harness_name)
             if build_context is not None:
                 ctx = await build_context(ctx)
             elif resolve_agent_spec is not None:
@@ -11902,6 +11964,7 @@ async def _ensure_native_terminal(
         if adapter is None:
             return None
         try:
+            await model_relay_session.require_relay_harness(agent.harness)
             if build_context is not None:
                 ctx = await build_context(ctx)
             _logger.info(

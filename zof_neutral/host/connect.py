@@ -1398,6 +1398,11 @@ class HostRetryableConnectionError(Exception):
     """Server-reported channel failure that should use reconnect backoff."""
 
 
+async def _skipped_model_options() -> ModelOptionsResult:
+    """A probe that is skipped on purpose counts as done, so the prewarm doesn't retry it."""
+    return ModelOptionsResult(models=[], routable_models=[])
+
+
 class HostProcess:
     """Manages the host daemon lifecycle.
 
@@ -4603,8 +4608,16 @@ class HostProcess:
         :returns: Whether both catalogs were available. Probe failures are
             absorbed by the probe wrappers.
         """
+        from zof_neutral.runner.model_relay_session import model_relay_may_be_on
+
+        # The probe runs Codex on the host's login; with the relay on, none runs outside it.
+        codex_probe = (
+            _skipped_model_options()
+            if await model_relay_may_be_on()
+            else self._probed_codex_model_options()
+        )
         results = await asyncio.gather(
-            self._probed_codex_model_options(),
+            codex_probe,
             self._probed_claude_model_options(),
             return_exceptions=True,
         )
