@@ -31,6 +31,21 @@ class Route(StrEnum):
     MODELS = "/v1/models"
 
 
+# A runner registers a session title as ``<session>:title:<n>``; it counts under its session.
+TITLE_SESSION_MARK: Final = ":title:"
+# Titles are a convenience, so a few at a time relay-wide and never at a session's expense.
+MAX_LIVE_TITLES: Final = 2
+TITLE_RETRY_AFTER_S: Final = 5
+
+
+def is_title_session(session_id: str) -> bool:
+    return TITLE_SESSION_MARK in session_id
+
+
+def parent_session_id(session_id: str) -> str:
+    return session_id.partition(TITLE_SESSION_MARK)[0]
+
+
 _ALLOWED_ROUTES: Final[dict[tuple[str, str], Route]] = {
     ("POST", Route.RESPONSES.value): Route.RESPONSES,
     ("POST", Route.CHAT_COMPLETIONS.value): Route.CHAT_COMPLETIONS,
@@ -120,7 +135,17 @@ def register_session(
     )
     if not allowed:
         return Refuse(RefusalCode.MODEL_NOT_ALLOWED)
-    others = [entry for entry in table.live_entries(now) if entry.session_id != request.session_id]
+    live = table.live_entries(now)
+    if is_title_session(request.session_id):
+        titles = {
+            entry.session_id
+            for entry in live
+            if is_title_session(entry.session_id) and entry.session_id != request.session_id
+        }
+        if len(titles) >= MAX_LIVE_TITLES:
+            return Refuse(RefusalCode.RELAY_SESSIONS_FULL, TITLE_RETRY_AFTER_S)
+    parent = parent_session_id(request.session_id)
+    others = {parent_session_id(entry.session_id) for entry in live} - {parent}
     if len(others) >= cfg.limits.max_live_sessions:
         wait = table.seconds_until_next_expiry(now) or 1.0
         return Refuse(RefusalCode.RELAY_SESSIONS_FULL, max(1, math.ceil(wait)))

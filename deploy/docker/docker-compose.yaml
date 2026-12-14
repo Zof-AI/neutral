@@ -172,6 +172,37 @@ services:
     ports:
       - "${ZOF_NEUTRAL_PORT:-8000}:8000"
 
+  # Optional model relay (deploy/relay/README.md): `docker compose --profile model-relay up -d`.
+  # Only this service mounts ./relay (relay.yaml and any key file); hosts mount relay-sockets only.
+  model-relay-socket-dir:
+    profiles: [model-relay]
+    image: busybox:1.36
+    user: "0"
+    command: ["sh", "-c", "chown 10001:${ZOF_RELAY_CLIENT_GID:-1000660000} /run/zof-relay && chmod 0750 /run/zof-relay"]
+    volumes:
+      - relay-sockets:/run/zof-relay
+
+  model-relay:
+    profiles: [model-relay]
+    image: ${ZOF_NEUTRAL_IMAGE:-ghcr.io/zof-ai/zof-neutral-server}:${ZOF_NEUTRAL_IMAGE_TAG:-latest}
+    command: ["python", "-m", "zof_neutral.model_relay", "--config", "/etc/zof-relay/relay.yaml"]
+    restart: unless-stopped
+    depends_on:
+      model-relay-socket-dir:
+        condition: service_completed_successfully
+    # Own uid; the group is the host container's runner gid, so only it can use the sockets.
+    user: "10001:${ZOF_RELAY_CLIENT_GID:-1000660000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # A directory, not a single-file mount, so a rotated key file is seen.
+      - ./relay:/etc/zof-relay:ro
+      - relay-sockets:/run/zof-relay
+    # A host container joins with `-v zof-neutral_relay-sockets:/run/zof-relay`
+    # (and `--runtime=runsc-uds` under gVisor), running as that gid.
+
 volumes:
   postgres-data:
   artifact-data:
+  relay-sockets:
