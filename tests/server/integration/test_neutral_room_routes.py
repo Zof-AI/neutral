@@ -1164,4 +1164,4 @@ async def test_land_answers_503_with_retry_after_while_the_control_plane_is_down
         waiting = await client.post(f"{base}/land", headers=cookies["admin"])
     assert waiting.status_code == 503, waiting.text
     assert waiting.headers["Retry-After"] == "30"
-    assert answer.message in waiting.text
+    assert "Couldn't reach Zof's check service. Try Land again in a moment." in waiting.text

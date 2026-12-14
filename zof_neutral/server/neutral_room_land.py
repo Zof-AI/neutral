@@ -37,6 +37,7 @@ LAND_UNCHECKABLE = (
     "remote it's connected to."
 )
 LAND_OFFLINE = "The room's computer isn't connected. Start it, then press Land again."
+LAND_SERVICE_DOWN = "Couldn't reach Zof's check service. Try Land again in a moment."
 LAND_NOTHING = "There's no agents' work to land yet."
 
 _NOT_PASSED = {
@@ -46,7 +47,10 @@ _NOT_PASSED = {
     "withheld": "Land didn't run because Zof isn't sharing this check's result.",
 }
 # Control Plane answers worth waiting out (429, 503, timeouts); the others are refusals.
-_CONTROL_PLANE_WAITS = frozenset({"unavailable", "rate_limited", "timeout", "unreachable"})
+_CONTROL_PLANE_WAITS = frozenset(
+    {"unavailable", "rate_limited", "timeout", "unreachable", "unexpected_status"}
+)
+_NOT_STARTED = "Land didn't run because something went wrong. Press Land again."
 _NOT_RUN = "Land didn't run because Zof couldn't check the work. See Zof's message above."
 
 
@@ -81,16 +85,24 @@ class RoomLand:
             raise ZofNeutralError(LAND_NEEDS_ZOF, code=ErrorCode.CONFLICT)
         running = self._running.get(room)
         if running is not None and not running.done():
+            self.rooms._land_joined.add(room)
             return running
         # Marked before the first await, so a second quick press joins this one.
         landing: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._running[room] = landing
+        self.rooms._land_joined.discard(room)
         try:
             request = await self._ready(app, conv)
-        except BaseException:
+        except BaseException as exc:
             landing.set_result(False)
             self._forget(room, landing)
+            if room in self.rooms._land_joined:
+                # A press that joined got 202, so the room says why Land didn't start.
+                why = str(exc) if isinstance(exc, ZofNeutralError) else _NOT_STARTED
+                await self.rooms.post_zof(room, why)
             raise
+        finally:
+            self.rooms._land_joined.discard(room)
         task = asyncio.create_task(
             self._check_then_land(app, room, request, actor), name=f"neutral-room-land-{room}"
         )
@@ -112,7 +124,7 @@ class RoomLand:
         room = conv.id
         answer = await rooms.room_binding(room)
         if isinstance(answer, binding.CouldntCheck) and answer.reason in _CONTROL_PLANE_WAITS:
-            waiting = RetryLater(answer.message)
+            waiting = RetryLater(LAND_SERVICE_DOWN)
             if answer.retry_after is not None:
                 waiting.retry_after = max(1, math.ceil(answer.retry_after))
             raise waiting
@@ -146,18 +158,34 @@ class RoomLand:
     ) -> bool:
         agents, land = request
         try:
+            outcome: CheckOutcome | None = None
             # A check already running (a retest) is joined, never paid for twice.
             running = self.rooms.running_check(room)
             if running is not None:
                 await asyncio.wait({running})
-                outcome = None if running.cancelled() else running.result()
-            else:
+                joined = None if running.cancelled() else running.result()
+                if joined is not None and await self._still_current(room, agents, joined):
+                    outcome = joined
+            if outcome is None:
                 outcome = await self.rooms.combined_check(app, room, agents)
             return await self.after_check(room, outcome, actor, land=land)
         except Exception:
             _logger.exception("room land failed room=%s", room)
             await self.rooms.post_zof(room, "Land didn't run because something went wrong.")
             return False
+
+    async def _still_current(self, room: str, agents: list[Any], outcome: CheckOutcome) -> bool:
+        """Whether every agent's work is still what *outcome* combined, so Land loses nothing."""
+        current: dict[str, str] = {}
+        for agent in agents:
+            if agent.session_id is None:
+                continue
+            snap = await self.rooms.snapshot(room, agent)
+            commit = snap.get("commit") if snap else None
+            if not isinstance(commit, str):
+                return False
+            current[agent.session_id] = commit
+        return bool(outcome.sources) and dict(outcome.sources) == current
 
     async def after_check(
         self,

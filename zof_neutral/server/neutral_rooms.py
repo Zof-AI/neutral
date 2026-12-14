@@ -21,7 +21,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
@@ -319,6 +319,8 @@ class CheckOutcome:
     status: str
     commit: str | None = None
     names: tuple[str, ...] = ()
+    # Each agent's session and the snapshot commit combined, so a joiner can tell if it's stale.
+    sources: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -807,8 +809,10 @@ class RoomService:
         self._idle: dict[str, asyncio.TimerHandle] = {}
         self._working: dict[tuple[str, str], int] = {}
         self._check_locks: dict[str, asyncio.Lock] = {}
-        # The Land running in each room, so a second press is refused, not run twice.
+        # The Land running in each room; a second press joins it instead of running twice.
         self._landing: dict[str, asyncio.Future[bool]] = {}
+        # Rooms where a second press joined a Land that hasn't started yet.
+        self._land_joined: set[str] = set()
         # The combined check running in each room, so Land joins it instead of paying twice.
         self._checking: dict[str, asyncio.Future[CheckOutcome]] = {}
         # Membership changes and routed turns run one at a time per room.
@@ -2488,7 +2492,12 @@ class RoomService:
             )
             return not_run
         commit = combined["commit"]
-        unpublished = CheckOutcome("unpublished", commit, tuple(agent.name for agent, _ in snaps))
+        unpublished = CheckOutcome(
+            "unpublished",
+            commit,
+            tuple(agent.name for agent, _ in snaps),
+            tuple((agent.session_id or "", snap) for agent, snap in snaps),
+        )
         await self._set_local_conflicts(room, [])
         if combined.get("pushed"):
             await asyncio.to_thread(self.store.set_labels, room, {COMBINED_LABEL: commit})
@@ -2517,7 +2526,7 @@ class RoomService:
             f"Testing the combined change from {names}.\n\nhttps://github.com/{repo}/commit/{commit}",
         )
         status = await self._follow_check(room, source.id, repo, commit)
-        return CheckOutcome(status, commit, unpublished.names)
+        return replace(unpublished, status=status)
 
     async def _room_repository(self, room: str) -> tuple[str | None, str]:
         """The room's one GitHub repository if the Control Plane allows checking it, or why not."""

@@ -9,6 +9,8 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
     LAND_NEEDS_ZOF,
+    LAND_OFFLINE,
+    LAND_SERVICE_DOWN,
     LAND_UNCHECKABLE,
     LANDED_EVENT,
     LandRequest,
@@ -282,7 +284,12 @@ def test_a_pass_offers_land_and_records_the_landable_commit(store, monkeypatch):
 
 @pytest.mark.parametrize(
     ("reason", "retry_after", "header"),
-    [("unavailable", 30.0, 30), ("rate_limited", 12.5, 13), ("unreachable", None, 5)],
+    [
+        ("unavailable", 30.0, 30),
+        ("rate_limited", 12.5, 13),
+        ("unreachable", None, 5),
+        ("unexpected_status", None, 5),
+    ],
 )
 def test_land_waits_while_the_control_plane_cant_answer(
     store, monkeypatch, reason, retry_after, header
@@ -295,7 +302,11 @@ def test_land_waits_while_the_control_plane_cant_answer(
     service = _LandRoom(store, _runner(room), [])
     with pytest.raises(RetryLater) as waiting:
         _start(service, store, room)
-    assert str(waiting.value) == answer.message
+    assert (
+        str(waiting.value)
+        == LAND_SERVICE_DOWN
+        == ("Couldn't reach Zof's check service. Try Land again in a moment.")
+    )
     assert waiting.value.retry_after == header
     assert service.calls == []
 
@@ -380,4 +391,61 @@ def test_land_joins_a_retest_that_is_already_running(store, monkeypatch):
     assert asyncio.run(run()) is True
     assert len(_combines(service)) == 1
     assert _land_calls(service) == [{"folder": FOLDER, "commit": COMBINED, "expected_head": HEAD}]
+    assert len(_landed_texts(store, room)) == 1
+
+
+def test_a_press_that_joined_a_land_that_cant_start_sees_why(store, monkeypatch):
+    _bind(monkeypatch)
+    room = _room(store)
+    service = _LandRoom(store, _runner(room, room_head=None), [])
+
+    async def run():
+        land = RoomLand(service)
+        conv = store.get_conversation(room)
+        return await asyncio.gather(
+            land.start(None, conv, ACTOR),
+            land.start(None, conv, "theo@example.test"),
+            return_exceptions=True,
+        )
+
+    first, second = asyncio.run(run())
+    assert isinstance(first, RetryLater)
+    assert second.done() and second.result() is False
+    assert _room_texts(store, room) == [LAND_OFFLINE]
+    assert _land_calls(service) == []
+
+
+def test_land_after_a_retest_that_missed_newer_work_combines_again(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    newer = "e" * 40
+    state = {"newer": False}
+    base = _runner(room)
+
+    def runner(session, step, payload):
+        if step == "snapshot" and session == "member-session":
+            return {"commit": ("f" if state["newer"] else "b") * 40, "head": HEAD}
+        if step == "combine":
+            pushed = {"commit": newer if "f" * 40 in payload["commits"] else COMBINED}
+            return {**pushed, "conflicts": [], "pushed": True}
+        return base(session, step, payload)
+
+    service = _GatedRoom(store, runner, ["passed", "passed"])
+
+    async def run():
+        conv = store.get_conversation(room)
+        retest = asyncio.create_task(service.combined_check(None, room, service.room_agents(conv)))
+        while not _combines(service):
+            await asyncio.sleep(0)
+        pressed = await RoomLand(service).start(None, conv, ACTOR)
+        # An agent commits after the retest took its snapshots.
+        state["newer"] = True
+        service.gate.set()
+        await retest
+        return await pressed
+
+    assert asyncio.run(run()) is True
+    assert len(_combines(service)) == 2
+    assert _land_calls(service) == [{"folder": FOLDER, "commit": newer, "expected_head": HEAD}]
     assert len(_landed_texts(store, room)) == 1
