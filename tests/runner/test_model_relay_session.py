@@ -43,11 +43,9 @@ from zof_neutral.terminals.pane_reaper import PaneRef
 
 pytestmark = pytest.mark.posix_only
 
+# While the relay is on, only a relay provider (no URL or key of its own) may be bound.
 PROVIDERS = {
-    "example": {
-        "kind": "gateway",
-        "openai": {"base_url": "https://gateway.example.com/v1", "api_key_ref": "env:EXAMPLE_KEY"},
-    }
+    "example": {"kind": "gateway", "relay": True, "openai": {"models": {"default": "gpt-main"}}}
 }
 BINDINGS = {
     harness: {"provider": "example", "model_allowlist": ["gpt-main", "zof-fast"]}

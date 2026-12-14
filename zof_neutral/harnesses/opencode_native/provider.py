@@ -40,6 +40,7 @@ from zof_neutral.onboarding.provider_config import RESPONSES_WIRE_API
 if TYPE_CHECKING:
     from databricks.sdk.core import Config
 
+    from zof_neutral.runner.model_relay_session import RelayLaunch
     from zof_neutral.spec.types import MCPServerConfig
 
 _logger = logging.getLogger(__name__)
@@ -129,6 +130,29 @@ def resolve_bound_opencode_gateway(
         provider_id="zof-neutral",
         provider_name=entry.name,
         wire_api=family.wire_api,
+    )
+
+
+def relay_opencode_gateway(
+    relay: RelayLaunch, *, model: str | None, auth: object = None
+) -> OpenCodeGatewayResolution:
+    """The OpenCode provider while the model relay is on: forwarder URL and ``zrt_`` token.
+
+    :raises ModelRelayLaunchRefused: When the bound provider is not a relay provider.
+    """
+    from zof_neutral.onboarding.provider_config import OPENAI_FAMILY
+    from zof_neutral.runner.model_relay_session import relay_model, relay_provider
+
+    entry = relay_provider("opencode-native", auth)
+    selected = relay_model("opencode-native", model)
+    return OpenCodeGatewayResolution(
+        base_url=relay.base_url,
+        api_key=relay.token,
+        model_id=selected,
+        model_ids=relay.models or (selected,),
+        provider_id="zof-neutral",
+        provider_name=entry.name,
+        wire_api=entry.families[OPENAI_FAMILY].wire_api,
     )
 
 
