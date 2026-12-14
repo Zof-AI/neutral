@@ -2778,6 +2778,225 @@ def test_flag_off_posts_no_isolation_notice(store):
     assert MAIN_NOTICE not in getattr(service, "posted", [])
 
 
+class _RoomRunner:
+    """The room's own runner, recording what it is sent; *fail* makes every post raise."""
+
+    def __init__(self, fail=False, status=200):
+        self.posts: list[tuple[str, dict]] = []
+        self.fail = fail
+        self.status = status
+
+    async def post(self, path, json, timeout):
+        if self.fail:
+            raise ConnectionError("tunnel closed")
+        self.posts.append((path, json))
+        return SimpleNamespace(status_code=self.status)
+
+
+class _SavedInputs:
+    """Saved startup inputs: *waiting* of them are dropped by the first pass."""
+
+    def __init__(self, waiting):
+        self.waiting = waiting
+        self.notes: list[str] = []
+
+    async def drop_unclaimed(self, session_id, dropped, *, note_id, note):
+        count, self.waiting = self.waiting, 0
+        if count:
+            self.notes.append(note(count))
+        return count
+
+
+def _closing_room(store, features=COLLABORATION, *, waiting=2, runner=None):
+    conv = _folder_room(store)
+    service = _LaneRoom(store, features=features)
+    runner = _RoomRunner() if runner is None else runner
+
+    async def room_runner(session):
+        return runner if session == conv.id and runner is not False else None
+
+    service._runner = room_runner  # type: ignore[method-assign]
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    app.state.session_inputs = _SavedInputs(waiting)
+    return conv, service, runner, app
+
+
+def _add(service, conv, app, harness="claude-native"):
+    agents = app.state.agent_store
+    asyncio.run(service.add(conv, "leila", harness, agent_store=agents, app=app))
+
+
+def _add_two(service, conv, app):
+    _add(service, conv, app)
+    _add(service, conv, app, "codex-native")
+
+
+INTERRUPT = {"type": "interrupt"}
+
+
+def test_first_member_stops_the_rooms_own_runner_before_and_after_it_joins(store):
+    conv, service, runner, app = _closing_room(store)
+    _add_two(service, conv, app)
+    # Once before the save, and once after it for anything sent in between; never again.
+    assert runner.posts == [(f"/v1/sessions/{conv.id}/events", INTERRUPT)] * 2
+    # The two saved inputs are dropped with one note that says so.
+    assert app.state.session_inputs.notes == [
+        "2 messages sent before another agent joined weren't run. Send them again."
+    ]
+
+
+def test_a_message_on_its_way_to_the_rooms_runner_arrives_before_the_join_stops_it(
+    store, monkeypatch
+):
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    order: list[str] = []
+    seen = runner.post
+
+    async def post(path, json, timeout):
+        order.append(f"interrupt joining={room_is_joining(conv.id)}")
+        return await seen(path, json, timeout)
+
+    runner.post = post
+
+    async def dispatch():
+        with _mark_dispatch_in_flight(conv.id):
+            await asyncio.sleep(0.05)
+            order.append("dispatched")
+
+    async def race():
+        sending = asyncio.create_task(dispatch())
+        await asyncio.sleep(0)
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    # New input is refused while the first member joins; what was already sent lands first.
+    assert order == ["dispatched", "interrupt joining=True", "interrupt joining=False"]
+    assert not room_is_joining(conv.id)
+
+
+def test_a_saved_input_being_delivered_arrives_before_the_join_stops_it(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    order: list[str] = []
+    seen = runner.post
+
+    async def post(path, json, timeout):
+        order.append("interrupt")
+        return await seen(path, json, timeout)
+
+    runner.post = post
+    inputs = app.state.session_inputs
+    inputs.sending = True
+    inputs.delivering = lambda session: inputs.sending and session == conv.id
+
+    async def deliver():
+        await asyncio.sleep(0.05)
+        order.append("delivered")
+        inputs.sending = False
+
+    async def race():
+        sending = asyncio.create_task(deliver())
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    # A saved input claimed before the join isn't counted in flight, so it is waited for too.
+    assert order == ["delivered", "interrupt", "interrupt"]
+
+
+def test_saved_inputs_say_while_one_is_being_delivered(store):
+    from zof_neutral.db.db_models import current_workspace_id
+    from zof_neutral.server.host_registry import HostRegistry
+    from zof_neutral.server.startup_inputs import ManagedStartupInputs
+
+    inputs = ManagedStartupInputs(store, HostRegistry())
+    assert not inputs.delivering("room-1")
+    inputs._deliveries[(current_workspace_id(), "room-1")] = object()  # type: ignore[assignment]
+    assert inputs.delivering("room-1") and not inputs.delivering("room-2")
+
+
+def test_a_dispatch_that_never_lands_lets_no_agent_join(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_DRAIN_S", 0.05)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    with _mark_dispatch_in_flight(conv.id), pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert runner.posts == []
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert app.state.session_inputs.waiting == 2
+    assert not room_is_joining(conv.id)
+
+
+def test_one_dropped_input_gets_a_singular_note():
+    from zof_neutral.server.neutral_rooms import unsent_note
+
+    assert unsent_note(1) == (
+        "A message sent before another agent joined wasn't run. Send it again."
+    )
+
+
+@pytest.mark.parametrize(
+    "runner", [_RoomRunner(fail=True), _RoomRunner(status=503)], ids=["unreachable", "refused"]
+)
+def test_a_failed_interrupt_lets_no_agent_join(store, runner):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    conv, service, _, app = _closing_room(store, runner=runner)
+    with pytest.raises(RetryLater) as refused:
+        _add(service, conv, app)
+    assert refused.value.retry_after > 0
+    # Nothing saved, so a retry can't add the agent twice; saved inputs wait for it.
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert app.state.session_inputs.waiting == 2
+
+
+def test_a_busy_room_without_its_runner_lets_no_agent_join(store, monkeypatch):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    monkeypatch.setattr(
+        "zof_neutral.server.routes._sessions.helpers._session_status_from_cache",
+        lambda session, status=None: "running",
+    )
+    conv, service, _, app = _closing_room(store, runner=False)
+    with pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert room_members(store.get_conversation(conv.id).labels) == []
+
+
+def test_an_idle_room_without_its_runner_lets_the_agent_join(store):
+    conv, service, _, app = _closing_room(store, runner=False)
+    _add(service, conv, app)
+    assert len(room_members(store.get_conversation(conv.id).labels)) == 1
+    assert app.state.session_inputs.notes != []
+
+
+def test_a_damaged_agent_label_still_counts_as_a_member(store):
+    from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, has_room_agents
+
+    labels = {AGENT_LABEL_PREFIX + "codex": "not json"}
+    assert room_members(labels) == [] and has_room_agents(labels)
+
+
+def test_flag_off_first_member_leaves_the_rooms_runner_alone(store):
+    conv, service, runner, app = _closing_room(store, FeatureFlags())
+    _add_two(service, conv, app)
+    assert runner.posts == []
+    assert app.state.session_inputs.waiting == 2
+
+
 def test_combined_check_uses_main_lane_runner(store, monkeypatch):
     _bind(monkeypatch)
     monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)

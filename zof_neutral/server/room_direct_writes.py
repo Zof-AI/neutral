@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import contextlib
+from collections.abc import Iterator, Mapping
 from typing import Any
 
+from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, MEMBER_ROOM_LABEL
@@ -15,6 +17,29 @@ ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
+ROOM_JOINING = "An agent is joining this room. Send it again in a moment."
+
+# Rooms whose first member is joining. Process-local, like the in-flight dispatch counts.
+_joining: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
+
+
+@contextlib.contextmanager
+def room_joining(room: str) -> Iterator[None]:
+    """Hold *room*'s own runner closed to new input until its first member is saved."""
+    _joining[room] = _joining.get(room, 0) + 1
+    try:
+        yield
+    finally:
+        remaining = _joining.get(room, 1) - 1
+        if remaining > 0:
+            _joining[room] = remaining
+        else:
+            _joining.pop(room, None)
+
+
+def room_is_joining(room: str) -> bool:
+    """Whether *room*'s first member is joining, so its runner takes nothing new."""
+    return _joining.get(room, 0) > 0
 
 
 def collaboration_on(app_state: object) -> bool:
