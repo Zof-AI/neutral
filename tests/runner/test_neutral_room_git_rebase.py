@@ -224,6 +224,82 @@ def test_rebases_of_one_worktree_run_one_at_a_time(room, monkeypatch):
     assert _git(agent, "status", "--porcelain=v1") == "M app.py"
 
 
+def test_a_write_after_the_snapshot_is_never_reset_away(room, monkeypatch):
+    folder, agent = room
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    saved = asyncio.run(snapshot(agent, "refs/neutral/room-a/land-input"))["commit"]
+    _git(folder, "merge", "--ff-only", saved)
+    real = neutral_room_git.snapshot
+
+    async def then_write(*args, **kwargs):
+        taken = await real(*args, **kwargs)
+        # The agent keeps working while Zof moves it.
+        (agent / "app.py").write_text("def run():\n    return 11\n")
+        return taken
+
+    monkeypatch.setattr(neutral_room_git, "snapshot", then_write)
+    head = _git(agent, "rev-parse", "HEAD")
+
+    with pytest.raises(RoomGitError, match="changed files while Zof was moving it"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert (agent / "app.py").read_text() == "def run():\n    return 11\n"
+    assert _git(agent, "rev-parse", "HEAD") == head
+
+
+def _failing_git(monkeypatch, fails):
+    """Make the git call *fails* picks raise or fail after it ran, as a timeout would."""
+    real = neutral_room_git._git_sync
+
+    def git(args, cwd, **kwargs):
+        done = real(args, cwd, **kwargs)
+        if fails(args):
+            raise RoomGitError("Git could not run on the agent's host.")
+        return done
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", git)
+
+
+def test_a_timeout_mid_replay_undoes_the_rebase(room, monkeypatch):
+    folder, agent = room
+    _commit(agent, "notes.py", "NOTE = 'agent'\n", "agent work")
+    _commit(folder, "app.py", "def run():\n    return 3\n", "room edit")
+    (agent / "app.py").write_text("def run():\n    return 2\n")
+    (agent / "new.py").write_text("NEW = 1\n")
+    before = _state(agent)
+    _failing_git(monkeypatch, lambda args: "--onto" in args)
+
+    with pytest.raises(RoomGitError, match="Git could not run"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _state(agent) == before
+    assert (agent / "app.py").read_text() == "def run():\n    return 2\n"
+    assert not _rebasing(agent)
+
+
+def test_a_failed_return_to_uncommitted_work_is_undone_not_reported_as_moved(room, monkeypatch):
+    folder, agent = room
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    (agent / "new.py").write_text("NEW = 1\n")
+    before = _state(agent)
+    real = neutral_room_git._git_sync
+
+    def git(args, cwd, **kwargs):
+        if args[-1:] == ["HEAD~1"] and "reset" in args:
+            return neutral_room_git._Result(1, "", "")
+        return real(args, cwd, **kwargs)
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", git)
+
+    with pytest.raises(RoomGitError, match="Git couldn't move the agent onto main"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _state(agent) == before
+    assert (agent / "app.py").read_text() == "def run():\n    return 9\n"
+    assert not (agent / "landed.py").exists()
+
+
 def _rebasing(agent: Path) -> bool:
     git_dir = Path(_git(agent, "rev-parse", "--git-dir"))
     return (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists()

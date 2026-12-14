@@ -1752,6 +1752,9 @@ def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> 
             f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "
             "Move them, then try again."
         )
+    # A write after the snapshot isn't in it, and moving the tree would lose it.
+    if _tree_now(top, head) != _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip():
+        raise RoomGitError("The agent changed files while Zof was moving it. Try again.")
     if _landed_already(top, head, work, target):
         # The room branch already holds all of it, as after a Land of this agent's work.
         moved = _git_sync(["reset", "--quiet", "--hard", target], top)
@@ -1765,34 +1768,54 @@ def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> 
     uncommitted = work != head
     replay = ["rebase", "--no-autosquash"]
     if uncommitted:
-        # The snapshot becomes the branch tip so the rebase carries it, even if it ends up empty.
-        if _git_sync(["reset", "--quiet", "--mixed", work], top).code != 0:
-            raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
         replay += ["--reapply-cherry-picks", "--empty=keep"]
-    moved = _git_sync([*_REBASE_CONFIG, *replay, "--onto", target, upstream], top)
-    if moved.code == 0:
-        if uncommitted:
+    failed = RoomGitError(f"Git couldn't move the agent onto {onto}.")
+    try:
+        # The snapshot becomes the branch tip so the rebase carries it, even if it ends up empty.
+        if uncommitted and _git_sync(["reset", "--quiet", "--mixed", work], top).code != 0:
+            raise failed
+        moved = _git_sync([*_REBASE_CONFIG, *replay, "--onto", target, upstream], top)
+        if moved.code == 0:
             # Back to uncommitted: the replayed snapshot's changes stay in the tree only.
-            _git_sync(["reset", "--quiet", "--mixed", "HEAD~1"], top)
-        new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
-        return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": work}
-    unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+            if uncommitted and _git_sync(["reset", "--quiet", "--mixed", "HEAD~1"], top).code:
+                raise failed
+            new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
+            return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": work}
+        unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    except RoomGitError:
+        _undo_move(top, head, work)
+        raise
     conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
-    # Git may refuse before starting (nothing to abort); only the end state matters.
-    _git_sync(["rebase", "--abort"], top)
-    undone = not _rebase_in_progress(top)
-    if undone and uncommitted:
-        undone = (
-            _git_sync(["rev-parse", "HEAD"], top).stdout.strip() == work
-            and _git_sync(["reset", "--quiet", "--mixed", head], top).code == 0
-        )
-    if not undone or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != head:
-        raise RoomGitError(
-            "Git couldn't undo the rebase. The agent's work is in its last snapshot."
-        )
+    _undo_move(top, head, work)
     if not conflicts:
-        raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
+        raise failed
     return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": work}
+
+
+def _tree_now(top: Path, head: str) -> str:
+    """The working tree as :func:`snapshot` would record it, without touching the index."""
+    with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
+        index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for args in (["read-tree", head], ["add", "--all", "--", "."]):
+            if _git_sync(args, top, env=index).code != 0:
+                raise RoomGitError("Git couldn't read the agent's files.")
+        return _git_sync(["write-tree"], top, env=index).stdout.strip()
+
+
+def _undo_move(top: Path, head: str, work: str) -> None:
+    """Put the branch back on *head* with the tree as *work* saved it, or say it couldn't."""
+    # Git may refuse to abort when nothing started; only the end state matters.
+    for args in (["rebase", "--abort"], ["reset", "--quiet", "--hard", work]):
+        with contextlib.suppress(RoomGitError):
+            _git_sync(args, top)
+    with contextlib.suppress(RoomGitError):
+        if (
+            not _rebase_in_progress(top)
+            and _git_sync(["reset", "--quiet", "--mixed", head], top).code == 0
+            and _git_sync(["rev-parse", "HEAD"], top).stdout.strip() == head
+        ):
+            return
+    raise RoomGitError("Git couldn't undo the rebase. The agent's work is in its last snapshot.")
 
 
 # One rebase per worktree at a time: two would snapshot and move the same tree at once.
