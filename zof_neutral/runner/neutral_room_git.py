@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import re
 import subprocess
@@ -24,6 +25,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
+
+_logger = logging.getLogger(__name__)
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _REF = re.compile(r"refs/neutral/[A-Za-z0-9._/-]{1,160}")
@@ -1804,30 +1807,51 @@ def _tree_now(top: Path, head: str) -> str:
         return _git_sync(["write-tree"], top, env=index).stdout.strip()
 
 
-def _late_writes(top: Path) -> bool:
+def _conflict_base(path: str) -> str:
+    # Git names a clashing side ``path~side``; the part before ``~`` is the conflicted path.
+    return path.partition("~")[0]
+
+
+def _late_writes(top: Path, unmerged: set[str]) -> bool:
     """Whether files changed outside Git's own steps: edits it didn't stage, or new files."""
-    conflicted = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
     edited = _git_sync(["diff", "--name-only", "-z"], top)
     new = _git_sync(["ls-files", "-z", "--others", "--exclude-standard"], top)
-    if conflicted.code or edited.code or new.code:
+    if edited.code or new.code:
         return True
-    unmerged = set(conflicted.stdout.split("\x00"))
-    return bool(new.stdout.strip("\x00")) or any(
-        path and path not in unmerged for path in edited.stdout.split("\x00")
+    conflicted = {_conflict_base(path) for path in unmerged}
+    return any(
+        path and path not in unmerged and _conflict_base(path) not in conflicted
+        for path in [*edited.stdout.split("\x00"), *new.stdout.split("\x00")]
     )
+
+
+def _warn_if_only_conflicts_differ(top: Path, tree: str, work: str, unmerged: set[str]) -> None:
+    # A write to a conflicted file can't be told from the conflict; leave a trace of it.
+    if not unmerged:
+        return
+    changed = _git_sync(["diff", "--name-only", "-z", tree, f"{work}^{{tree}}"], top)
+    paths = {path for path in changed.stdout.split("\x00") if path}
+    if changed.code == 0 and paths and paths <= unmerged:
+        _logger.warning("room rebase undo differs from the snapshot only in conflicted files")
 
 
 def _undo_move(top: Path, head: str, work: str, ref: str) -> None:
     """Put the branch back on *head* with the tree as *work* saved it, or say it couldn't.
 
-    The tree is saved to ``<ref>-undo`` first, since an abort or hard reset rewrites files.
+    The tree is first kept in ``<ref>-undo``'s reflog, since an abort or hard reset rewrites files.
     """
     stuck = RoomGitError("Git couldn't undo the rebase. The agent's work is in its last snapshot.")
     try:
-        late = _late_writes(top)
+        found = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+        unmerged = {path for path in found.stdout.split("\x00") if path}
+        late = found.code != 0 or _late_writes(top, unmerged)
         saved_tree = _tree_now(top, head)
+        _warn_if_only_conflicts_differ(top, saved_tree, work, unmerged)
         saved = _git_sync(["commit-tree", saved_tree, "-p", head, "-m", "Neutral room undo"], top)
-        if saved.code or _git_sync(["update-ref", f"{ref}-undo", saved.stdout.strip()], top).code:
+        # The reflog keeps every earlier undo too, so the next one can't replace it.
+        undo = ["update-ref", "--create-reflog", "-m", "Neutral room undo", f"{ref}-undo"]
+        kept = _git_sync([*undo, saved.stdout.strip()], top)
+        if saved.code or kept.code:
             raise stuck
     except RoomGitError:
         # Nothing is touched when the tree as it stands can't be kept first.
@@ -1854,8 +1878,8 @@ def _undo_move(top: Path, head: str, work: str, ref: str) -> None:
         raise stuck
     if lost:
         raise RoomGitError(
-            "The agent changed files during the move; they're saved in its snapshot. "
-            "Nothing was lost."
+            "The agent changed files during the move; they're kept in Zof's undo copy of its "
+            "work. Nothing was lost."
         )
 
 

@@ -341,7 +341,9 @@ def test_a_write_during_the_replay_is_saved_and_named(room, monkeypatch):
     head = _git(agent, "rev-parse", "HEAD")
     _write_then_rebase(monkeypatch, agent, fail_after=True)
 
-    with pytest.raises(RoomGitError, match=r"saved in its snapshot\. Nothing was lost"):
+    with pytest.raises(
+        RoomGitError, match=r"kept in Zof's undo copy of its work\. Nothing was lost"
+    ):
         asyncio.run(rebase_onto(agent, "main", _REF))
 
     assert _git(agent, "show", f"{_REF}-undo:app.py") == "def run():\n    return 11"
@@ -349,6 +351,66 @@ def test_a_write_during_the_replay_is_saved_and_named(room, monkeypatch):
     assert _git(agent, "rev-parse", "HEAD") == head
     assert (agent / "new.py").read_text() == "NEW = 1\n"
     assert not _rebasing(agent)
+
+
+def test_every_saved_undo_stays_in_the_reflog(room, monkeypatch):
+    folder, agent = room
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    (agent / "new.py").write_text("NEW = 1\n")
+    real = neutral_room_git._git_sync
+    writes = iter(["return 11", "return 12"])
+
+    def git(args, cwd, **kwargs):
+        done = real(args, cwd, **kwargs)
+        if "--onto" in args:
+            (agent / "app.py").write_text(f"def run():\n    {next(writes)}\n")
+            raise RoomGitError("Git could not run on the agent's host.")
+        return done
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", git)
+    for _ in range(2):
+        with pytest.raises(RoomGitError, match="undo copy"):
+            asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _git(agent, "show", f"{_REF}-undo:app.py") == "def run():\n    return 12"
+    assert _git(agent, "show", f"{_REF}-undo@{{1}}:app.py") == "def run():\n    return 11"
+
+
+def test_files_git_leaves_for_a_conflict_are_not_a_late_write(room, monkeypatch):
+    folder, agent = room
+    _commit(agent, "lib", "agent file\n", "agent adds lib")
+    (folder / "lib").mkdir()
+    _commit(folder, "lib/a.py", "A = 1\n", "room adds lib/")
+    head = _git(agent, "rev-parse", "HEAD")
+    real = neutral_room_git._git_sync
+
+    def git(args, cwd, **kwargs):
+        done = real(args, cwd, **kwargs)
+        if "--onto" in args:
+            # Older Git leaves the clashing side as an untracked ``path~side`` file.
+            (agent / "lib~HEAD").write_text("agent file\n")
+        return done
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", git)
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["rebased"] is False
+    assert [path.partition("~")[0] for path in result["conflicts"]] == ["lib"]
+    assert _git(agent, "rev-parse", "HEAD") == head
+    assert not _rebasing(agent)
+
+
+def test_an_undo_that_differs_only_in_conflicted_files_leaves_a_trace(room, caplog):
+    folder, agent = room
+    _commit(agent, "app.py", "def run():\n    return 2\n", "agent edit")
+    _commit(folder, "app.py", "def run():\n    return 3\n", "room edit")
+
+    with caplog.at_level("WARNING", logger=neutral_room_git.__name__):
+        result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["conflicts"] == ["app.py"]
+    assert "only in conflicted files" in caplog.text
 
 
 def _rebasing(agent: Path) -> bool:
