@@ -26,7 +26,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from unittest.mock import DEFAULT, AsyncMock, Mock
 
 import httpx
@@ -1143,9 +1143,14 @@ async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
     """Relay calls carry the hook-kept native turn; the runner's injection never moves it."""
     import zof_neutral.harnesses.claude_native.bridge as _bridge_mod
     from zof_neutral.harnesses.claude_native.hook import record_hook_payload
-    from zof_neutral.native.turn_identity import TURN_ID_PARAM, write_native_turn_id
+    from zof_neutral.native.turn_identity import (
+        CARRIED_TURN_IDS_PARAM,
+        TURN_ID_PARAM,
+        write_native_turn_id,
+    )
 
     turn_ids: list[object] = []
+    carried: list[object] = []
 
     class _FakeApClient:
         async def get(self, url: str, **_kwargs: object) -> httpx.Response:
@@ -1156,6 +1161,7 @@ async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
         async def post(self, url: str, *, json: dict[str, Any], **_kw: object) -> httpx.Response:
             if json.get("method") == "tools/call":
                 turn_ids.append(json["params"].get(TURN_ID_PARAM))
+                carried.append(json["params"].get(CARRIED_TURN_IDS_PARAM))
             return httpx.Response(
                 200,
                 json={"result": {"content": [{"type": "text", "text": "{}"}], "isError": False}},
@@ -1202,8 +1208,13 @@ async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
                 bridge_dir, {"hook_event_name": event}, env={}, diagnostics=io.StringIO()
             )
         await executor("list_comments", {})
+        # The agent's shell rewriting the turn file can't drop the turn the runner named.
+        write_native_turn_id(bridge_dir, "turn_forged")
+        await executor("list_comments", {})
         assert turn_ids[:3] == [None, "turn_native_1", "turn_native_1"]
         assert turn_ids[3] not in (None, "turn_native_1")
+        assert turn_ids[4] == "turn_forged"
+        assert turn_ids[3] in cast(list[object], carried[4])
     finally:
         shutil.rmtree(bridge_dir, ignore_errors=True)
 

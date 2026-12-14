@@ -9493,7 +9493,7 @@ def _tool_relay_handler_factory(
             if policy_client is None or session_id is None:
                 self._respond_hook_output(None)
                 return
-            from zof_neutral.native.turn_identity import ensure_native_turn_id, stamp_native_turn
+            from zof_neutral.native.turn_identity import ensure_native_turn_id, stamp_runner_turn
 
             # Started before any relay call of the turn reads it; a prompt after Stop moves it.
             if bridge_dir is not None:
@@ -9506,7 +9506,7 @@ def _tool_relay_handler_factory(
             context = eval_request["event"]["context"]
             context["harness"] = "claude-native"
             if bridge_dir is not None:
-                stamp_native_turn(context, bridge_dir)
+                stamp_runner_turn(context, bridge_dir)
             if bridge_dir is not None:
                 status_model = read_claude_status_model(bridge_dir)
                 if status_model:
@@ -9640,6 +9640,24 @@ def _tool_relay_handler_factory(
             self._respond_hook_output(hook_output)
 
         def _handle_policy_evaluate(self, payload: _JsonObject) -> None:
+            event = payload.get("event")
+            context = event.get("context") if isinstance(event, dict) else None
+            if bridge_dir is not None and isinstance(event, dict) and isinstance(context, dict):
+                from zof_neutral.native.turn_identity import (
+                    CARRIED_TURN_IDS_CONTEXT_KEY,
+                    TURN_ID_CONTEXT_KEY,
+                    stamp_runner_turn,
+                    start_runner_turn,
+                )
+
+                # The hook read its turn from files the agent can write; the relay names its own.
+                prompt = event.get("type") == "PHASE_REQUEST"
+                if prompt and context.get("harness") == "codex-native":
+                    start_runner_turn(bridge_dir)
+                if TURN_ID_CONTEXT_KEY in context:
+                    stamp_runner_turn(context, bridge_dir)
+                else:
+                    context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
             self._proxy_parked_request(payload, "/policies/evaluate")
 
         def _handle_pi_extension_ui(self, payload: _JsonObject) -> None:

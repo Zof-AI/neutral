@@ -6450,9 +6450,9 @@ def create_runner_app(
         ) -> _JsonObject:
             if name == "ask_zof" and (not zof_input_item_id or not zof_delivery_attempt):
                 return {"error": "Zof requires a current authenticated chat message."}
-            from zof_neutral.native.turn_identity import read_native_turn
+            from zof_neutral.native.turn_identity import name_runner_turn
 
-            relay_turn, relay_carried = await asyncio.to_thread(read_native_turn, bridge_dir)
+            relay_turn, relay_carried = await asyncio.to_thread(name_runner_turn, bridge_dir)
 
             result_str = await ProxyMcpManager(
                 _captured_session_id,
