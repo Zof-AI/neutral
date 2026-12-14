@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import posixpath
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -69,6 +70,7 @@ _ALLOWED_TOOLS: dict[str, dict[str, _ToolSpec]] = {
 _GATED_PHASES = frozenset({"request", "tool_call"})
 # Brace expansion is bounded so a crafted pattern can't blow up evaluation.
 _MAX_EXPANSIONS = 64
+_MAX_BRACE_DEPTH = 8
 _MAX_PATH_CHARS = 4096
 # A segment of only dots and glob wildcards/classes with two dots could match "..".
 _DOTDOT_LIKE = re.compile(r"^[.\[\]?*]*$")
@@ -81,6 +83,10 @@ _TOKEN_KEYS = (
 )
 
 _TOOL_DENIED = "Questions can only read files in this agent's copy, so this step was skipped."
+_GREP_DASH = (
+    "Questions can't pass options to search, so this step was skipped. "
+    "Start the pattern with [-] instead of -."
+)
 _NO_USAGE = "Couldn't read what this question has spent, so it stopped."
 _UNPRICED = "This model's cost isn't known, so the question stopped."
 
@@ -115,6 +121,36 @@ def _matching_brace(value: str, start: int) -> int:
             if depth == 0:
                 return index
     return -1
+
+
+def _brace_depth(value: str) -> int:
+    """Deepest ``{`` nesting in *value*; capping it keeps expansion linear."""
+    depth = deepest = 0
+    for char in value:
+        if char == "{":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif char == "}":
+            depth -= 1
+    return deepest
+
+
+def _starts_with_dash(value: str) -> bool:
+    """Whether *value* starts with ``-`` once spaces and invisible format characters go."""
+    for char in value:
+        if char.isspace() or unicodedata.category(char) == "Cf":
+            continue
+        return char == "-"
+    return False
+
+
+def _unsafe_value(value: object) -> bool:
+    """Whether an argument could be read as an option, or isn't a plain value we can check."""
+    if isinstance(value, str):
+        return _starts_with_dash(value)
+    if isinstance(value, list):
+        return any(_unsafe_value(item) for item in value)
+    return not isinstance(value, bool | int | float)
 
 
 def _split_alternatives(body: str) -> list[str]:
@@ -175,6 +211,8 @@ def _inside(value: object, workspace: str) -> bool:
         return False
     if "\\" in value or "\x00" in value:
         return False
+    if _brace_depth(value) > _MAX_BRACE_DEPTH:
+        return False
     expansions = _expand_braces(value)
     if not expansions:
         return False
@@ -188,6 +226,9 @@ def _tool_allowed(tool: str, arguments: object, allowed: Mapping[str, _ToolSpec]
     path_keys, required, known = spec
     keys = set(arguments)
     if not required <= keys or not keys <= known:
+        return False
+    # Checked on every value so a new key can't pass e.g. ripgrep's --pre, which runs a program.
+    if any(_unsafe_value(value) for value in arguments.values()):
         return False
     return all(_inside(arguments[key], ws) for key in path_keys if key in arguments)
 
@@ -261,7 +302,11 @@ def room_ask_read_only(
         target = event.get("target")
         if not isinstance(tool, str) or (target is not None and target != tool):
             return _deny(_TOOL_DENIED)
-        if not _tool_allowed(tool, data.get("arguments"), allowed, ws):
+        arguments = data.get("arguments")
+        if not _tool_allowed(tool, arguments, allowed, ws):
+            pattern = arguments.get("pattern") if isinstance(arguments, dict) else None
+            if tool == "Grep" and isinstance(pattern, str) and _starts_with_dash(pattern):
+                return _deny(_GREP_DASH)
             return _deny(_TOOL_DENIED)
         return None
 
