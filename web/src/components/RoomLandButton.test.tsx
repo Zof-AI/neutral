@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AnyBlock } from "@/lib/blocks";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import type { ServerInfo } from "@/lib/capabilities";
 import * as identity from "@/lib/identity";
-import { useChatStore } from "@/store/chatStore";
+import { parseEvent } from "@/lib/sse";
+import { handleSessionEvent } from "@/store/chatStore";
+import { clearRoomLandEnds } from "@/store/roomLandStore";
 import * as thirdEye from "@/store/zofThirdEyeStore";
 import { RoomLandButton } from "./RoomLandButton";
 
@@ -31,26 +32,51 @@ const baseMembers = {
 
 const info = (on: boolean) => ({ features: { room_collaboration: on } }) as unknown as ServerInfo;
 
-function zofPost(id: string, text: string): AnyBlock {
-  return {
-    type: "text_done",
-    ctx: {
-      agent: null,
-      depth: 0,
-      turn: 0,
-      timestamp: 0,
-      responseId: `zof_speaker_${id}`,
-      itemId: id,
+const LAND_ID = "land-1";
+const STARTED = "2026-12-14T10:00:00Z";
+const accepted =
+  (landId = LAND_ID, startedAt = STARTED) =>
+  () =>
+    Response.json({ landing: true, land_id: landId, started_at: startedAt }, { status: 202 });
+
+const endFields = (overrides: Record<string, unknown> = {}) => ({
+  conversation_id: ROOM,
+  land_id: LAND_ID,
+  outcome: "landed",
+  sentence: "Leila Arden landed frontend's work after Zof's check.",
+  commit: "abc123",
+  started_at: STARTED,
+  ...overrides,
+});
+
+/** The typed stream event the server publishes when a Land run ends. */
+function landEnded(overrides: Record<string, unknown> = {}) {
+  const event = parseEvent("room.land_ended", endFields(overrides));
+  expect(event).not.toBeNull();
+  act(() => handleSessionEvent(event!, ROOM));
+}
+
+/** The same end, as the stored room item a reconnect's gap fill delivers. */
+function landEndedItem(overrides: Record<string, unknown> = {}) {
+  const { conversation_id: _room, ...resource } = endFields(overrides);
+  const event = parseEvent("response.output_item.done", {
+    item: {
+      id: `item-${String(resource.land_id)}`,
+      type: "resource_event",
+      response_id: "zof_speaker_0",
+      event_type: "neutral.room.land_ended",
+      resource_type: "room_land_ended",
+      resource_id: ROOM,
+      resource,
     },
-    fullText: text,
-    hasCodeBlocks: false,
-  };
+  });
+  expect(event).not.toBeNull();
+  act(() => handleSessionEvent(event!, ROOM));
 }
 
 function mockServer(
   members: Record<string, unknown> = baseMembers,
-  land: () => Response | Promise<Response> = () =>
-    Response.json({ landing: true }, { status: 202 }),
+  land: () => Response | Promise<Response> = accepted(),
 ) {
   return vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
     if (typeof path === "string" && /^\/v1\/sessions\/[^/]+\/members$/.test(path))
@@ -78,18 +104,9 @@ const status = () => screen.getByTestId("room-land-status");
 const landCalls = (fetch: ReturnType<typeof mockServer>) =>
   fetch.mock.calls.filter(([path]) => path === LAND_PATH);
 
-function addBlocks(...blocks: AnyBlock[]) {
-  act(() => {
-    useChatStore.setState((state) => ({ blocks: [...state.blocks, ...blocks] }));
-  });
-}
-
-beforeEach(() => {
-  useChatStore.setState({ conversationId: ROOM, blocks: [zofPost("old", "Land didn't run.")] });
-});
-
 afterEach(() => {
   cleanup();
+  clearRoomLandEnds();
   vi.restoreAllMocks();
 });
 
@@ -123,7 +140,7 @@ describe("RoomLandButton", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("runs, then shows landed when Zof posts the landing", async () => {
+  it("runs, then shows the landing when its run ends", async () => {
     const fetch = mockServer();
     renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
@@ -131,22 +148,84 @@ describe("RoomLandButton", () => {
     expect(landCalls(fetch)[0]?.[1]).toMatchObject({ method: "POST" });
     expect(await screen.findByText("Zof is checking the combined work…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
-    // Zof's other messages during the check don't end it.
-    addBlocks(zofPost("progress", "Checking the combined change."));
-    expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
-    addBlocks(zofPost("done", "Leila Arden landed frontend's work after Zof's check."));
-    expect(await screen.findByText("Landed after Zof's check.")).toBeInTheDocument();
+    landEnded();
+    await waitFor(() =>
+      expect(status()).toHaveTextContent("Leila Arden landed frontend's work after Zof's check."),
+    );
     expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
   });
 
-  it("shows Zof's sentence when Land doesn't run after the check", async () => {
+  it("shows Zof's sentence when the run is refused", async () => {
     mockServer();
     renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
     await screen.findByText("Zof is checking the combined work…");
     const sentence = "Land didn't run because the combined change failed Zof's check.";
-    addBlocks(zofPost("failed", sentence));
+    landEnded({ outcome: "refused", sentence, commit: null });
     await waitFor(() => expect(status()).toHaveTextContent(sentence));
+    expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
+  });
+
+  it("ignores the end of another Land run", async () => {
+    mockServer();
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    landEnded({ land_id: "land-other" });
+    landEndedItem({ land_id: "land-other" });
+    expect(screen.getByText("Zof is checking the combined work…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
+  });
+
+  it("ignores an older end loaded from history", async () => {
+    mockServer();
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    // A gap fill after a reconnect delivers an earlier run's end.
+    landEndedItem({ land_id: "land-0", started_at: "2026-12-14T09:00:00Z" });
+    // Even with this run's id, an end from before the press doesn't count.
+    landEnded({ started_at: "2026-12-14T09:59:59Z" });
+    expect(screen.getByText("Zof is checking the combined work…")).toBeInTheDocument();
+    landEndedItem();
+    await waitFor(() => expect(status()).toHaveTextContent("landed frontend's work"));
+  });
+
+  it("follows a joined press to the shared run's end", async () => {
+    const fetch = mockServer(baseMembers, accepted("land-shared", "2026-12-14T09:58:00Z"));
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    expect(landCalls(fetch)).toHaveLength(1);
+    landEnded({ land_id: "land-shared", started_at: "2026-12-14T09:58:00Z" });
+    await waitFor(() => expect(status()).toHaveTextContent("landed frontend's work"));
+  });
+
+  it("lets you press again after 25 minutes with no end", async () => {
+    // Fake timers from the start, so the wait is scheduled on them; time still flows for findBy.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockServer();
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      await screen.findByText("Zof is checking the combined work…");
+      act(() => vi.advanceTimersByTime(24 * 60 * 1000));
+      expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
+      act(() => vi.advanceTimersByTime(60 * 1000));
+      expect(status()).toHaveTextContent("Still checking? Reload to see the result.");
+      expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says it can't follow a Land the server didn't name", async () => {
+    mockServer(baseMembers, () => Response.json({ landing: true }, { status: 202 }));
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent("Land started, but this page can't follow it."),
+    );
     expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
   });
 
@@ -170,7 +249,7 @@ describe("RoomLandButton", () => {
             status: 503,
             headers: { "Retry-After": "5" },
           })
-        : Response.json({ landing: true }, { status: 202 });
+        : accepted()();
     });
     renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
@@ -197,7 +276,7 @@ describe("RoomLandButton", () => {
     await screen.findByText("Zof is checking the combined work…");
     expect(status()).toHaveAttribute("aria-live", "polite");
     expect(status()).toHaveAttribute("aria-busy", "true");
-    addBlocks(zofPost("done", "Leila Arden landed frontend's work after Zof's check."));
+    landEnded();
     await waitFor(() => expect(status()).toHaveAttribute("aria-busy", "false"));
   });
 
@@ -206,7 +285,6 @@ describe("RoomLandButton", () => {
     const view = renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
     await screen.findByText("Zof is checking the combined work…");
-    act(() => useChatStore.setState({ conversationId: "conv_other", blocks: [] }));
     view.switchTo("conv_other");
     const button = await screen.findByRole("button", { name: "Land" });
     await waitFor(() => expect(button).toBeEnabled());
@@ -223,19 +301,6 @@ describe("RoomLandButton", () => {
       expect(status()).toHaveTextContent("Couldn't reach the server. Try again."),
     );
     expect(status()).not.toHaveTextContent("Failed to fetch");
-  });
-
-  it("shows running when Land is already running, e.g. after a reload", async () => {
-    mockServer(baseMembers, () =>
-      Response.json(
-        { error: { code: "conflict", message: "Land is already running in this room." } },
-        { status: 409 },
-      ),
-    );
-    renderButton();
-    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    expect(await screen.findByText("Zof is checking the combined work…")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
   });
 
   it("wraps a long failure sentence instead of cutting it off", async () => {

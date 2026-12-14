@@ -118,6 +118,7 @@ import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import { describeSendFailure } from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
+import { recordRoomLandEnd } from "@/store/roomLandStore";
 import { isRetryableRequestError, queryRetryDelay } from "@/lib/queryRetry";
 import { conversationRegistry, type ConversationEntry } from "./conversationRegistry";
 import {
@@ -10030,6 +10031,11 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       if (event.conversationId === sourceConversationId && queryClient)
         applyRoomAgentStatus(queryClient, event.conversationId, event.agentKey, event.status);
       return;
+    case "room_land_ended": {
+      const room = event.conversationId ?? sourceConversationId;
+      if (room) recordRoomLandEnd(room, event);
+      return;
+    }
     case "room_members_changed":
       if (event.conversationId === sourceConversationId && queryClient)
         void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });

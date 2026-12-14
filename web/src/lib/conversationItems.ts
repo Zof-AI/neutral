@@ -13,6 +13,7 @@
 // translator can skip them without crashing.
 
 import type { MessageContentBlock } from "./blocks";
+import type { RoomLandEndedEvent } from "./events";
 
 export interface BaseItem {
   id: string;
@@ -267,6 +268,39 @@ export type ConversationItem =
   | RoutingDecisionItem
   | TerminalCommandItem
   | (BaseItem & Record<string, unknown>);
+
+/** Fields of a Land run's end, shared by the `room.land_ended` event and its stored item. */
+export function parseRoomLandEnd(
+  fields: Record<string, unknown>,
+): Omit<RoomLandEndedEvent, "type" | "conversationId"> | null {
+  const { land_id: landId, outcome, sentence, commit, started_at: startedAt } = fields;
+  if (typeof landId !== "string" || !landId) return null;
+  if (outcome !== "landed" && outcome !== "refused") return null;
+  if (typeof sentence !== "string" || !sentence) return null;
+  if (typeof startedAt !== "string" || !startedAt) return null;
+  return {
+    landId,
+    outcome,
+    sentence,
+    commit: typeof commit === "string" && commit ? commit : null,
+    startedAt,
+  };
+}
+
+/** The stored `neutral.room.land_ended` item a reconnect's gap fill delivers. */
+export function roomLandEndedItem(
+  item: Record<string, unknown>,
+): Omit<RoomLandEndedEvent, "type" | "conversationId"> | null {
+  if (
+    item.type !== "resource_event" ||
+    item.event_type !== "neutral.room.land_ended" ||
+    item.resource_type !== "room_land_ended"
+  )
+    return null;
+  const resource = item.resource;
+  if (resource === null || typeof resource !== "object" || Array.isArray(resource)) return null;
+  return parseRoomLandEnd(resource as Record<string, unknown>);
+}
 
 /** A marker points to a room-scoped check. Its claimed ledger and verdict are never display data. */
 export function zofCheckMarker(

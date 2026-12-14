@@ -1,47 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckIcon, GitMergeIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useZofMentionInvite } from "@/hooks/useZofThirdEyeVariant";
-import type { AnyBlock } from "@/lib/blocks";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
-import { landRoom, useRoomMembers } from "@/lib/roomMembers";
+import { landRoom, type RoomLandRun, useRoomMembers } from "@/lib/roomMembers";
 import { ApiError } from "@/lib/sessionsApi";
 import { cn } from "@/lib/utils";
-import { useChatStore } from "@/store/chatStore";
+import { useRoomLandEnd } from "@/store/roomLandStore";
 
 type LandState =
   | { kind: "idle" }
   | { kind: "starting" }
-  /** Waiting for Zof's answer: replies already in the room when Land was pressed don't count. */
-  | { kind: "running"; seen: ReadonlySet<string> }
-  | { kind: "landed" }
+  /** Waiting for this run's end event, matched on its id and start. */
+  | { kind: "running"; run: RoomLandRun }
+  | { kind: "landed"; sentence: string }
   | { kind: "failed"; sentence: string };
 
-// Zof's direct posts carry this response id prefix (`DIRECT_RESPONSE_PREFIX` on the server).
-const ZOF_POST = "zof_speaker_";
-// The server's landed sentence: "{name} landed {agents}' work after Zof's check."
-const LANDED = / landed .+ work after Zof's check\.$/;
-const NO_BLOCKS: readonly AnyBlock[] = [];
-
-/** Zof's answer to a Land in *blocks* that wasn't in the room before, if it has come. */
-function landOutcome(
-  blocks: readonly AnyBlock[],
-  seen: ReadonlySet<string>,
-): Extract<LandState, { kind: "landed" | "failed" }> | null {
-  for (const block of blocks) {
-    if (block.type !== "text_done" || !block.ctx.responseId.startsWith(ZOF_POST)) continue;
-    if (seen.has(block.ctx.responseId)) continue;
-    const text = block.fullText.trim();
-    if (LANDED.test(text)) return { kind: "landed" };
-    // Every refusal after the check starts this way; Zof's other check messages don't.
-    if (text.startsWith("Land ")) return { kind: "failed", sentence: text };
-  }
-  return null;
-}
-
-// The server's 409 when a Land is already running, e.g. one started before a reload.
-const ALREADY_RUNNING = "Land is already running in this room.";
+// A run that never sends its end (e.g. the server restarted) mustn't lock the button.
+const LAND_TIMEOUT_MS = 25 * 60 * 1000;
+const STILL_CHECKING = "Still checking? Reload to see the result.";
+const UNNAMED_RUN = "Land started, but this page can't follow it. Reload to see the result.";
 
 function startError(err: unknown): string {
   if (err instanceof ApiError) return err.message || "Land couldn't start. Try again.";
@@ -56,7 +35,6 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   const enabled = isFeatureEnabled(useServerInfo(), "room_collaboration");
   const members = useRoomMembers(enabled ? sessionId : null);
   const { situation, openInvite } = useZofMentionInvite(enabled ? sessionId : null);
-  const blocks = useChatStore((s) => (s.conversationId === sessionId ? s.blocks : NO_BLOCKS));
   // Tagged with its room: the header stays mounted when the viewer switches rooms.
   const [tagged, setTagged] = useState<{ room: string; state: LandState }>({
     room: sessionId,
@@ -64,9 +42,22 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   });
   const state: LandState = tagged.room === sessionId ? tagged.state : { kind: "idle" };
   const setState = (next: LandState) => setTagged({ room: sessionId, state: next });
+  const running = state.kind === "running" ? state.run : null;
+  const end = useRoomLandEnd(sessionId, running);
+  const shown: LandState = end
+    ? { kind: end.outcome === "landed" ? "landed" : "failed", sentence: end.sentence }
+    : state;
 
-  // Read from the room's messages on each render, so Zof's answer ends the run without an effect.
-  const shown = state.kind === "running" ? (landOutcome(blocks, state.seen) ?? state) : state;
+  const waiting = shown.kind === "running" ? shown.run : null;
+  useEffect(() => {
+    if (!waiting) return;
+    const room = sessionId;
+    const timer = setTimeout(
+      () => setTagged({ room, state: { kind: "failed", sentence: STILL_CHECKING } }),
+      LAND_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [sessionId, waiting]);
 
   if (!enabled || !members?.canManage) return null;
   if (!members.agents.some((agent) => !agent.isDefault)) return null;
@@ -77,16 +68,11 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
       openInvite(situation ?? "server");
       return;
     }
-    const seen = new Set(blocks.map((block) => block.ctx.responseId));
     setState({ kind: "starting" });
     try {
-      await landRoom(sessionId);
-      setState({ kind: "running", seen });
+      const run = await landRoom(sessionId);
+      setState(run ? { kind: "running", run } : { kind: "failed", sentence: UNNAMED_RUN });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.message === ALREADY_RUNNING) {
-        setState({ kind: "running", seen });
-        return;
-      }
       setState({ kind: "failed", sentence: startError(err) });
     }
   };
@@ -122,7 +108,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
         {shown.kind === "landed" && (
           <>
             <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
-            <span className="text-foreground">Landed after Zof&apos;s check.</span>
+            <span className="text-foreground">{shown.sentence}</span>
           </>
         )}
         {shown.kind === "failed" && shown.sentence}
