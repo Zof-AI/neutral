@@ -48,6 +48,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Literal
 
 from zof_neutral.cli_invocation import cli_invocation
@@ -1786,3 +1787,51 @@ def provider_entry_settings(
     if make_default:
         body["default"] = True
     return {"providers": {name: body}}
+
+
+MODEL_RELAY_KEY = "model_relay"
+_MODEL_RELAY_FIELDS = frozenset({"control_socket", "data_socket"})
+
+
+class ModelRelayConfigError(ValueError):
+    """The ``model_relay`` block is malformed; the message names the key, never a value."""
+
+
+@dataclass(frozen=True)
+class ModelRelaySettings:
+    """Where the runner reaches the model relay; the relay's own config lives with the relay."""
+
+    control_socket: Path
+    data_socket: Path
+
+
+def parse_model_relay_settings(config: dict[str, object]) -> ModelRelaySettings | None:
+    """Parse the top-level ``model_relay`` block; ``None`` when the block is absent.
+
+    :raises ModelRelayConfigError: When the block is present but malformed, so a typo turns
+        launches away instead of silently running without the relay.
+    """
+    if MODEL_RELAY_KEY not in config:
+        return None
+    raw = config[MODEL_RELAY_KEY]
+    if not isinstance(raw, dict) or set(raw) != _MODEL_RELAY_FIELDS:
+        raise ModelRelayConfigError(
+            "model_relay must be a mapping with exactly control_socket and data_socket"
+        )
+    paths: dict[str, Path] = {}
+    for key in sorted(_MODEL_RELAY_FIELDS):
+        value = raw[key]
+        if not isinstance(value, str) or not os.path.isabs(value):
+            raise ModelRelayConfigError(f"model_relay.{key} must be an absolute socket path")
+        paths[key] = Path(value)
+    return ModelRelaySettings(
+        control_socket=paths["control_socket"], data_socket=paths["data_socket"]
+    )
+
+
+def load_model_relay_settings() -> ModelRelaySettings | None:
+    """Read the block from the runner's own ``config.yaml`` at the point of use.
+
+    Session overlays only replace ``providers`` and ``inference``, so they cannot set it.
+    """
+    return parse_model_relay_settings(_load_config())
