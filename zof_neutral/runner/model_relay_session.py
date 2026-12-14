@@ -271,11 +271,18 @@ def relay_provider(harness: str, auth: object = None) -> ProviderEntry:
 
 def relay_model(harness: str, model: str | None) -> str:
     """The model a relay launch pins: the pick, else the binding's default."""
-    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_model
+    from zof_neutral.inference_config import (
+        load_runtime_inference_config,
+        require_binding_model,
+        resolve_bound_model,
+    )
 
-    selected = resolve_bound_model(load_runtime_inference_config(), harness, model)
+    config = load_runtime_inference_config()
+    selected = resolve_bound_model(config, harness, model)
     if not selected:
         raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
+    # The relay registers only the binding's models; refuse the rest here, not upstream.
+    require_binding_model(config, harness, selected)
     return selected
 
 
@@ -317,6 +324,39 @@ def relay_launch_preflight(harness: str) -> tuple[str, ...]:
     if not models:
         raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
     return models
+
+
+async def relay_model_options(harness: str) -> list[dict[str, object]] | None:
+    """The picker rows while the relay is on: the binding's models, default first.
+
+    Read from config only, so no harness process or network call runs outside the relay.
+
+    :returns: ``None`` when the relay is off.
+    :raises ModelRelayLaunchRefused: For a harness the relay can't serve, or a binding or
+        config a launch would refuse.
+    """
+    from zof_neutral.inference_config import normalize_inference_harness
+
+    harness = normalize_inference_harness(harness)
+    if await _settings() is None:
+        return None
+    if harness not in RELAY_HARNESSES:
+        raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS)
+    return await asyncio.to_thread(_relay_model_rows, harness)
+
+
+def _relay_model_rows(harness: str) -> list[dict[str, object]]:
+    from zof_neutral.inference_config import binding_models, load_runtime_inference_config
+    from zof_neutral.models.binding_model_options import binding_model_rows
+
+    relay_launch_preflight(harness)
+    try:
+        models = binding_models(load_runtime_inference_config(), harness)
+    except (ValueError, ZofNeutralError):
+        models = None
+    if not models:
+        raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
+    return binding_model_rows(harness, models)
 
 
 async def ensure_relay_token(session_id: str, harness: str) -> RelayLaunch | None:

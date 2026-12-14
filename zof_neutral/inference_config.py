@@ -161,6 +161,37 @@ def binding_for_harness(config: dict[str, object], harness: str) -> HarnessInfer
     return bindings.get(key) or (bindings.get("acp") if key.startswith("acp:") else None)
 
 
+def binding_models(config: dict[str, object], harness: str) -> tuple[str, ...] | None:
+    """The models a binding names, default first; ``None`` when it names none.
+
+    A default without an allowlist is the only model, so a picker never offers a catalog name
+    the bound deployment doesn't serve.
+    """
+    binding = binding_for_harness(config, harness)
+    if binding is None:
+        return None
+    if binding.model_allowlist is not None:
+        models = binding.model_allowlist
+    else:
+        models = (binding.default_model,) if binding.default_model else ()
+    if not models:
+        return None
+    default = resolve_bound_model(config, harness, None)
+    if default not in models:
+        return models
+    return (default, *(model for model in models if model != default))
+
+
+def require_binding_model(config: dict[str, object], harness: str, model: str | None) -> None:
+    """Refuse a model the binding doesn't name before any model call reaches it.
+
+    :raises ModelNotAllowedError: When *model* is outside :func:`binding_models`.
+    """
+    allowed = binding_models(config, harness)
+    if allowed is not None and model not in allowed:
+        raise ModelNotAllowedError(model, harness, allowed)
+
+
 def resolve_bound_provider(
     config: dict[str, object], harness: str, auth: object = None, *, allow_empty: bool = False
 ) -> ProviderEntry | None:

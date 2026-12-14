@@ -5096,6 +5096,7 @@ def resolve_native_codex_launch(
         return relay_codex_launch(relay, model=model, spec=spec)
     from zof_neutral.inference_config import (
         load_runtime_inference_config,
+        require_binding_model,
         resolve_bound_model,
         resolve_bound_provider,
     )
@@ -5122,6 +5123,7 @@ def resolve_native_codex_launch(
     )
     if bound is not None:
         selected = resolve_bound_model(explicit, "codex-native", model)
+        require_binding_model(explicit, "codex-native", selected)
         bound_launch = _codex_provider_launch(bound, selected)
         if bound_launch is None:
             raise ValueError(

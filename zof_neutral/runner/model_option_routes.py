@@ -122,6 +122,25 @@ def register_model_option_routes(
                         ),
                     },
                 )
+        from zof_neutral.models.binding_model_options import bound_model_options
+        from zof_neutral.runner.model_relay_session import ModelRelayLaunchRefused
+
+        # Codex's own model/list names catalog models the bound deployment may not serve.
+        try:
+            bound = await bound_model_options("codex-native")
+        except ModelRelayLaunchRefused as refused:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "error": "codex_native_model_options_failed",
+                    "detail": refused.title or "the model relay refused this harness",
+                },
+            )
+        if bound is not None:
+            return JSONResponse(
+                status_code=200,
+                content={"models": _with_model_configuration_source(session_id, bound)},
+            )
         try:
             models = await _codex_native_model_options(session_id)
             return JSONResponse(
