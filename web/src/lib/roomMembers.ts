@@ -151,6 +151,12 @@ export async function patchRoomSettings(
   return parseRoomSettings(await response.json());
 }
 
+/** Start Land: Zof checks the agents' combined work, then it lands in the room's folder. */
+export async function landRoom(sessionId: string): Promise<void> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, { method: "POST" });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
 /** What each agent's work changes so far, by agent key. */
 export type RoomWorkPaths = Record<string, string[]>;
 
