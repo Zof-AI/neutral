@@ -3,16 +3,20 @@
 import asyncio
 import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from zof_neutral.runner import neutral_room_git
 from zof_neutral.runner.neutral_room_git import (
     RoomGitError,
     rebase_onto,
     register_neutral_room_routes,
+    snapshot,
 )
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 
@@ -107,19 +111,122 @@ def test_rebase_refuses_unknown_onto(room):
     assert _state(agent) == before
 
 
-def test_rebase_refuses_uncommitted_changes_and_keeps_them_in_snapshot(room):
+def test_rebase_replays_uncommitted_work_onto_the_room_branch(room):
     folder, agent = room
-    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    _commit(agent, "notes.py", "NOTE = 'agent'\n", "agent work")
+    landed = _commit(folder, "landed.py", "DONE = True\n", "landed work")
     (agent / "app.py").write_text("def run():\n    return 9\n")
+    (agent / "new.py").write_text("NEW = 1\n")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["rebased"] is True and result["conflicts"] == []
+    assert _git(agent, "rev-parse", "HEAD") == result["head"]
+    assert _git(agent, "rev-parse", "HEAD~1") == landed
+    assert _git(agent, "log", "-1", "--format=%s") == "agent work"
+    assert (agent / "landed.py").read_text() == "DONE = True\n"
+    # The uncommitted work is uncommitted again, on top of the landed work.
+    assert _git(agent, "status", "--porcelain=v1").splitlines() == ["M app.py", "?? new.py"]
+    assert _git(agent, "diff", "--cached", "--name-only") == ""
+    assert (agent / "app.py").read_text() == "def run():\n    return 9\n"
+    assert _git(agent, "symbolic-ref", "HEAD") == "refs/heads/neutral/room-a/agent-1"
+    assert _git(agent, "show", f"{result['snapshot']}:new.py") == "NEW = 1"
+
+
+def test_rebase_moves_an_agent_whose_uncommitted_work_landed(room):
+    folder, agent = room
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    (agent / "new.py").write_text("NEW = 1\n")
+    saved = asyncio.run(snapshot(agent, "refs/neutral/room-a/land-input"))["commit"]
+    # Land combined the agent's snapshot with another agent's work.
+    _commit(folder, "other.py", "OTHER = 1\n", "other agent")
+    _git(folder, "merge", "--no-ff", "-m", "combined", saved)
+    landed = _git(folder, "rev-parse", "HEAD")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    # A later snapshot of the same tree is a new commit; the room still holds its work.
+    assert result == {
+        "rebased": True,
+        "conflicts": [],
+        "head": landed,
+        "snapshot": result["snapshot"],
+    }
+    assert _git(agent, "rev-parse", f"{result['snapshot']}^{{tree}}") == _git(
+        agent, "rev-parse", f"{saved}^{{tree}}"
+    )
+    assert _git(agent, "rev-parse", "HEAD") == landed
+    assert _git(agent, "status", "--porcelain=v1") == ""
+    assert (agent / "new.py").read_text() == "NEW = 1\n"
+    assert (agent / "other.py").read_text() == "OTHER = 1\n"
+    assert _git(agent, "rev-parse", "main") == landed
+
+
+def test_landed_work_edited_again_on_the_room_branch_is_no_conflict(room):
+    folder, agent = room
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    saved = asyncio.run(snapshot(agent, "refs/neutral/room-a/land-input"))["commit"]
+    _git(folder, "merge", "--ff-only", saved)
+    landed = _commit(folder, "app.py", "def run():\n    return 10\n", "room edits it again")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["rebased"] is True and result["head"] == landed
+    assert (agent / "app.py").read_text() == "def run():\n    return 10\n"
+    assert _git(agent, "status", "--porcelain=v1") == ""
+
+
+def test_rebase_conflict_in_uncommitted_work_leaves_it_untouched(room):
+    folder, agent = room
+    _commit(folder, "app.py", "def run():\n    return 3\n", "room edit")
+    (agent / "app.py").write_text("def run():\n    return 2\n")
     (agent / "new.py").write_text("NEW = 1\n")
     before = _state(agent)
 
-    with pytest.raises(RoomGitError, match="uncommitted changes"):
-        asyncio.run(rebase_onto(agent, "main", _REF))
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
 
+    assert result["rebased"] is False and result["conflicts"] == ["app.py"]
+    assert result["head"] == before[0]
     assert _state(agent) == before
-    snapshot = _git(agent, "rev-parse", _REF)
-    assert _git(agent, "show", f"{snapshot}:new.py") == "NEW = 1"
+    assert (agent / "app.py").read_text() == "def run():\n    return 2\n"
+    assert (agent / "new.py").read_text() == "NEW = 1\n"
+    assert not _rebasing(agent)
+
+
+def test_rebases_of_one_worktree_run_one_at_a_time(room, monkeypatch):
+    folder, agent = room
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    active, most = [0], [0]
+    guard = threading.Lock()
+    real = neutral_room_git._rebase_onto_sync
+
+    def counted(*args):
+        with guard:
+            active[0] += 1
+            most[0] = max(most[0], active[0])
+        try:
+            time.sleep(0.05)  # custom-lint: disable=sleep-then-assert -- widens the overlap window
+            return real(*args)
+        finally:
+            with guard:
+                active[0] -= 1
+
+    monkeypatch.setattr(neutral_room_git, "_rebase_onto_sync", counted)
+
+    async def both():
+        return await asyncio.gather(*(rebase_onto(agent, "main", _REF) for _ in range(2)))
+
+    first, second = asyncio.run(both())
+
+    assert most[0] == 1
+    assert first["rebased"] is True and second["rebased"] is True
+    assert _git(agent, "status", "--porcelain=v1") == "M app.py"
+
+
+def _rebasing(agent: Path) -> bool:
+    git_dir = Path(_git(agent, "rev-parse", "--git-dir"))
+    return (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists()
 
 
 def test_rebase_refuses_bad_snapshot_ref(room):
