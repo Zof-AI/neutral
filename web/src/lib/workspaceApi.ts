@@ -77,6 +77,8 @@ const CAPABILITIES_TIMEOUT_MS = 10_000;
 /** A route's answer to GetCapabilities, shared by the calls that wait for it. */
 interface CapabilitiesEntry {
   pending: Promise<ReadonlySet<string>>;
+  /** The answer, once it has come. */
+  settled?: ReadonlySet<string>;
   expiresAtMs: number;
 }
 
@@ -264,7 +266,8 @@ function routeCapabilities(
         const deadline = setTimeout(() => controller.abort(), CAPABILITIES_TIMEOUT_MS);
         try {
           const response = await client.getCapabilities({}, { signal: controller.signal });
-          return new Set(response.capabilities);
+          // An empty list is a host without the workspace API: not even the baseline is served.
+          return response.capabilities.length > 0 ? new Set(response.capabilities) : SERVES_NOTHING;
         } catch (error) {
           // A host without the capability query serves only the baseline methods.
           if (error instanceof ConnectError && error.code === Code.Unimplemented) {
@@ -280,14 +283,27 @@ function routeCapabilities(
     ),
     expiresAtMs: Date.now() + ROUTE_RETRY_MS,
   };
-  entry.pending.catch(() => {
-    if (capabilities.get(key) === entry) capabilities.delete(key);
-  });
+  entry.pending.then(
+    (served) => {
+      entry.settled = served;
+    },
+    () => {
+      if (capabilities.get(key) === entry) capabilities.delete(key);
+    },
+  );
   capabilities.set(key, entry);
   return entry.pending;
 }
 
 const NO_CAPABILITIES: ReadonlySet<string> = new Set();
+// A route whose host listed nothing, told apart from NO_CAPABILITIES by identity.
+const SERVES_NOTHING: ReadonlySet<string> = new Set();
+
+/** Whether the route's host has already answered that it serves no method. */
+function servesNothing(key: string): boolean {
+  const cached = capabilities.get(key);
+  return !!cached && cached.expiresAtMs > Date.now() && cached.settled === SERVES_NOTHING;
+}
 // Failures of the route that carried GetCapabilities, not answers from its host.
 const ROUTE_FAILURE_CODES: ReadonlySet<Code> = new Set([
   Code.Unavailable,
@@ -485,6 +501,10 @@ async function viaWorkspaceApi<T>(
         if (!required.every((name) => served.has(name))) continue;
       } else if (usesFeatures.length > 0) {
         served = await optionalCapabilities(route, sessionId, sshTarget, signal);
+        if (served === SERVES_NOTHING) continue;
+      } else if (servesNothing(key)) {
+        // A known answer only: asking first would slow every read from a host that serves it.
+        continue;
       }
       return await callOn(
         route,

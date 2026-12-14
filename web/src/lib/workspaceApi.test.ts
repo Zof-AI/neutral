@@ -1137,6 +1137,25 @@ describe("searchFilesViaWorkspaceApi", () => {
     expect(methodCalls("SearchFiles")).toHaveLength(0);
   });
 
+  it("never calls a route whose host serves nothing, reads included", async () => {
+    enable("workspace_api_server_access", "workspace_content_search");
+    // The server lists nothing for a host without the workspace API.
+    serveMethods({
+      GetCapabilities: () => new Response(capabilitiesBody(), { headers: PROTO_HEADERS }),
+      ReadFile: () => new Response(textFile(), { headers: CONNECT_HEADERS }),
+      ListDirectory: () => listedPage({ name: "a.ts", path: "a.ts", type: EntryType.FILE }),
+    });
+
+    expect(await listDirectoryViaWorkspaceApi("s-serves-nothing", "", 100)).toBeNull();
+    // A read doesn't ask first, but keeps off a route whose answer it already has.
+    expect(await readFileViaWorkspaceApi("s-serves-nothing", "notes.md")).toBeNull();
+    expect(await searchFilesViaWorkspaceApi("s-serves-nothing", "main", SEARCH_OPTIONS)).toBeNull();
+    expect(await searchTextViaWorkspaceApi("s-serves-nothing", "x", TEXT_OPTIONS)).toBeNull();
+
+    expect(methodCalls("GetCapabilities")).toHaveLength(1);
+    expect(authenticatedFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to REST when the capability check stalls", async () => {
     enable("workspace_api_server_access");
     vi.useFakeTimers();
