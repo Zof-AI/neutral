@@ -263,6 +263,73 @@ async def test_unreadable_config_refuses_with_misconfigured(config_home: Path) -
     assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
 
 
+@pytest.mark.parametrize(
+    ("content", "where"),
+    [
+        # The flow sequence opened on line 2 is broken by the mapping on line 3.
+        ("api_key: sk-test-made-up-value\nproviders: [\n  - name: {x\n", "line "),
+        ("- sk-test-made-up-value\n", None),
+        (None, None),
+    ],
+    ids=["parse-error", "not-a-mapping", "unreadable"],
+)
+async def test_a_broken_config_file_names_the_file_and_never_its_content(
+    config_home: Path, content: str | None, where: str | None
+) -> None:
+    path = config_home / "config.yaml"
+    if content is None:
+        path.mkdir()
+    else:
+        path.write_text(content)
+
+    with pytest.raises(ModelRelayLaunchRefused) as refused:
+        await ensure_relay_token("s-1", "codex-native")
+
+    message = refused.value.message
+    assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
+    assert message.startswith(f"Zof Neutral couldn't read {path}")
+    assert message.endswith(": fix it, then retry.")
+    assert ("line " in message and ", column " in message) is (where is not None)
+    # A file that may hold no relay at all gets no relay wording, and no value leaks.
+    assert "relay" not in message.lower()
+    assert "sk-test" not in message and "{x" not in message
+
+
+def test_a_parse_error_names_the_parsers_line_and_column(config_home: Path) -> None:
+    from zof_neutral.onboarding.provider_config import (
+        ConfigFileUnreadableError,
+        load_model_relay_settings,
+    )
+
+    (config_home / "config.yaml").write_text("providers:\n  a: 1\n b: 2\n")
+
+    with pytest.raises(ConfigFileUnreadableError) as error:
+        load_model_relay_settings()
+
+    assert "(line 3, column 2)" in str(error.value)
+
+
+def test_a_config_under_home_is_shown_from_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zof_neutral.onboarding.provider_config import (
+        ConfigFileUnreadableError,
+        load_model_relay_settings,
+    )
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("ZOF_NEUTRAL_CONFIG_HOME", raising=False)
+    (tmp_path / ".zof-neutral").mkdir()
+    (tmp_path / ".zof-neutral" / "config.yaml").write_text("- not a mapping\n")
+
+    with pytest.raises(ConfigFileUnreadableError) as error:
+        load_model_relay_settings()
+
+    assert str(error.value) == (
+        "Zof Neutral couldn't read ~/.zof-neutral/config.yaml: fix it, then retry."
+    )
+
+
 @pytest.mark.parametrize("harness", ["codex-native", "claude-native", "codex", "claude-sdk"])
 async def test_background_titles_never_spawn_a_harness_while_the_relay_is_on(
     config_home: Path, socket_dir: Path, monkeypatch: pytest.MonkeyPatch, harness: str

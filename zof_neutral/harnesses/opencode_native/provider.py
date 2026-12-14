@@ -24,7 +24,7 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -83,7 +83,8 @@ class OpenCodeGatewayResolution:
     """
 
     base_url: str
-    api_key: str
+    # repr=False keeps the key out of logs, tracebacks and debugger output.
+    api_key: str = field(repr=False)
     model_id: str
     model_ids: tuple[str, ...] = ()
     provider_id: str = DATABRICKS_GATEWAY_PROVIDER_ID
