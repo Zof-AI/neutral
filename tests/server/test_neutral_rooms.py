@@ -2700,6 +2700,49 @@ def test_a_message_on_its_way_to_the_rooms_runner_arrives_before_the_join_stops_
     assert not room_is_joining(conv.id)
 
 
+def test_a_saved_input_being_delivered_arrives_before_the_join_stops_it(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app = _closing_room(store)
+    order: list[str] = []
+    seen = runner.post
+
+    async def post(path, json, timeout):
+        order.append("interrupt")
+        return await seen(path, json, timeout)
+
+    runner.post = post
+    inputs = app.state.session_inputs
+    inputs.sending = True
+    inputs.delivering = lambda session: inputs.sending and session == conv.id
+
+    async def deliver():
+        await asyncio.sleep(0.05)
+        order.append("delivered")
+        inputs.sending = False
+
+    async def race():
+        sending = asyncio.create_task(deliver())
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    # A saved input claimed before the join isn't counted in flight, so it is waited for too.
+    assert order == ["delivered", "interrupt", "interrupt"]
+
+
+def test_saved_inputs_say_while_one_is_being_delivered(store):
+    from zof_neutral.db.db_models import current_workspace_id
+    from zof_neutral.server.host_registry import HostRegistry
+    from zof_neutral.server.startup_inputs import ManagedStartupInputs
+
+    inputs = ManagedStartupInputs(store, HostRegistry())
+    assert not inputs.delivering("room-1")
+    inputs._deliveries[(current_workspace_id(), "room-1")] = object()  # type: ignore[assignment]
+    assert inputs.delivering("room-1") and not inputs.delivering("room-2")
+
+
 def test_a_dispatch_that_never_lands_lets_no_agent_join(store, monkeypatch):
     from zof_neutral.server.neutral_room_folder import RetryLater
     from zof_neutral.server.room_direct_writes import room_is_joining

@@ -1049,7 +1049,7 @@ class RoomService:
 
                 # New input is refused while joining; what was already sent lands, then stops.
                 with room_joining(fresh.id):
-                    await self._wait_for_dispatches(fresh.id)
+                    await self._wait_for_dispatches(app, fresh.id)
                     await self._stop_room_runner(app, fresh)
                     await asyncio.to_thread(self._save_agent, fresh.id, agent)
                 # Another replica's dispatch isn't counted here, so stop the runner once more.
@@ -1060,12 +1060,18 @@ class RoomService:
                 await self._say_once(conv.id, ISOLATED_LABEL, "1", ISOLATION_NOTICE)
             return agent
 
-    async def _wait_for_dispatches(self, room: str) -> None:
+    async def _wait_for_dispatches(self, app: Any, room: str) -> None:
         """Wait for messages already on their way to the room's runner; nothing is saved yet."""
         from zof_neutral.server.routes._sessions.orchestration import _dispatch_in_flight
+        from zof_neutral.server.startup_inputs import session_inputs
 
+        startup = session_inputs(app)
+        # Saved inputs are delivered without the in-flight count, so they are waited on here.
+        delivering = getattr(startup, "delivering", None)
         deadline = time.monotonic() + _DISPATCH_DRAIN_S
-        while _dispatch_in_flight.get(room, 0) > 0:
+        while _dispatch_in_flight.get(room, 0) > 0 or (
+            delivering is not None and delivering(room)
+        ):
             if time.monotonic() > deadline:
                 raise RetryLater(DISPATCH_STILL_SENDING)
             await asyncio.sleep(_DISPATCH_POLL_S)
