@@ -28,6 +28,7 @@ from zof_neutral.server.mcp_registry import (
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.stores.connector_store import ConnectorExistsError, ConnectorNotFoundError
 from zof_neutral.tools.connectors.catalog import ConnectorIdError
+from zof_neutral.tools.connectors.egress import plain_http_allowed
 from zof_neutral.tools.connectors.policy import (
     TOOL_LIST_MAX_AGE_S,
     PolicyInput,
@@ -505,7 +506,9 @@ def create_connectors_router(
                 "github_sign_in_reserved",
                 "GitHub sign-in is only for the ready-made GitHub connector.",
             )
-        url, query = normalise_url(body.url, allow_http=registry.egress.mode == "allowlist")
+        url, query = normalise_url(
+            body.url, allow_http=plain_http_allowed(registry.egress, body.url.strip())
+        )
         connector_id = await asyncio.to_thread(resolve_id, body.id, _slug(body.title))
         result = await prober(
             f"{url}?{query}" if query else url,

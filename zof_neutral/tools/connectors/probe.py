@@ -21,7 +21,12 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import LATEST_PROTOCOL_VERSION, Tool, ToolAnnotations
 
-from zof_neutral.tools.connectors.egress import EgressBoundary, GuardedTransport, guarded_transport
+from zof_neutral.tools.connectors.egress import (
+    EgressBoundary,
+    GuardedTransport,
+    guarded_transport,
+    plain_http_allowed,
+)
 from zof_neutral.tools.connectors.types import SignIn, ToolRisk
 
 if TYPE_CHECKING:
@@ -304,7 +309,7 @@ async def probe(
     parsed = urlsplit(url)
     if parsed.scheme not in ("https", "http") or not parsed.hostname:
         return _refused("invalid_url")
-    if parsed.scheme == "http" and boundary.mode != "allowlist":
+    if parsed.scheme == "http" and not plain_http_allowed(boundary, url):
         return _refused("https_required")
     attempt = _Probe(
         url,
