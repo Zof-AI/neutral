@@ -585,7 +585,9 @@ function ConnectorsOffNotice() {
         They need a key to encrypt each sign-in. <code>zof-neutral server</code> makes one for you
         when it runs on this machine (localhost). On a shared server, set{" "}
         <code>ZOF_NEUTRAL_CREDENTIAL_CIPHER</code> to <code>vault</code>, <code>kms</code>,{" "}
-        <code>azure</code> or <code>local</code>, then restart the server.
+        <code>azure</code> or <code>local</code>, and{" "}
+        <code>ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET</code> for sign-ins, then restart the server. If
+        they are set, the server log says what failed.
       </p>
       <a
         {...settingsControlProps(CONNECTORS_OFF_ENTRY)}

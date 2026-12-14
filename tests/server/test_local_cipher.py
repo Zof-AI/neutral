@@ -178,3 +178,28 @@ def test_oauth_state_secret_is_not_minted_for_a_shared_server_or_over_an_operato
     apply_local_oauth_state_default("127.0.0.1", tmp_path)
     assert os.environ[OAUTH_STATE_SECRET_ENV_VAR] == "operator-value-" + "x" * 32
     assert not (tmp_path / "mcp-oauth-state-secret").exists()
+
+
+def test_a_key_file_alone_is_never_picked_up_silently(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR, str(tmp_path / "k"))
+    assert build_secret_cipher() is None
+    assert not (tmp_path / "k").exists()
+
+
+def test_a_shared_key_file_is_reported(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    path = tmp_path / "credential-key"
+    LocalSecretCipher.from_key_file(path)
+    path.chmod(0o644)
+    LocalSecretCipher.from_key_file(path)
+    assert "readable by other users" in caplog.text
+
+
+def test_no_temp_files_are_left_behind(tmp_path: Path) -> None:
+    LocalSecretCipher.from_key_file(tmp_path / "credential-key")
+    apply_local_oauth_state_default("127.0.0.1", tmp_path)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "credential-key",
+        "mcp-oauth-state-secret",
+    ]

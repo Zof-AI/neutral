@@ -128,7 +128,13 @@ def build_secret_cipher() -> SecretCipher | None:
         return cipher
 
     # No explicit selector: use the single configured backend, or None if none.
-    configured = {name: c for name, build in builders.items() if (c := build()) is not None}
+    # The local key is never picked up silently: it is chosen by name (the CLI does it on
+    # loopback).
+    configured = {
+        name: c
+        for name, build in builders.items()
+        if name != "local" and (c := build()) is not None
+    }
     if len(configured) > 1:
         raise ValueError(
             f"multiple credential backends are configured ({sorted(configured)}); "

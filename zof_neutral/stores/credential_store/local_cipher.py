@@ -10,8 +10,11 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import os
 import secrets
+import stat
+import tempfile
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -23,6 +26,8 @@ from zof_neutral.stores.credential_store.secret_cipher import (
     SecretContext,
     build_secret_cipher,
 )
+
+_logger = logging.getLogger(__name__)
 
 #: Path of the local key file. ``zof-neutral server`` sets it for a loopback bind.
 CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR = "ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE"
@@ -48,23 +53,36 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def _load_or_create_key(path: Path) -> bytes:
+def _create_private_file(path: Path, content: bytes) -> None:
+    """Publish a complete 0600 file at *path*, or leave the one a concurrent start made first."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileNotFoundError:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        return _load_or_create_key(path)
+        os.fchmod(fd, 0o600)
+        os.write(fd, content)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    try:
+        # A hard link never replaces an existing file, so a reader sees no file or a whole one.
+        os.link(tmp, path)
     except FileExistsError:
         pass
-    else:
-        key = AESGCM.generate_key(bit_length=256)
-        try:
-            os.write(fd, base64.b64encode(key) + b"\n")
-        finally:
-            os.close(fd)
-        return key
+    finally:
+        os.unlink(tmp)
+
+
+def _read_private_file(path: Path) -> str:
+    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+        _logger.warning("%s is readable by other users; run chmod 600 on it", path)
+    return path.read_text().strip()
+
+
+def _load_or_create_key(path: Path) -> bytes:
+    if not path.exists():
+        _create_private_file(path, base64.b64encode(AESGCM.generate_key(bit_length=256)) + b"\n")
     try:
-        key = base64.b64decode(path.read_text().strip(), validate=True)
+        key = base64.b64decode(_read_private_file(path), validate=True)
     except (OSError, ValueError, binascii.Error):
         key = b""
     if len(key) != 32:
@@ -140,14 +158,12 @@ def apply_local_oauth_state_default(host: str, data_dir: str | os.PathLike[str])
         return
     path = Path(data_dir) / _STATE_SECRET_FILENAME
     try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
-        value = path.read_text().strip()
-    else:
-        value = secrets.token_urlsafe(48)
-        try:
-            os.write(fd, value.encode("ascii") + b"\n")
-        finally:
-            os.close(fd)
+        if not path.exists():
+            _create_private_file(path, secrets.token_urlsafe(48).encode("ascii") + b"\n")
+        value = _read_private_file(path)
+    except OSError as exc:
+        # Sign-ins then answer "not set up" with what to set; the rest of the server still runs.
+        _logger.warning("Connector sign-in secret at %s is unusable: %s", path, exc)
+        return
     if len(value) >= 32:
         os.environ[OAUTH_STATE_SECRET_ENV_VAR] = value

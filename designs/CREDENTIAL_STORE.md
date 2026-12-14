@@ -96,7 +96,9 @@ AES-256-GCM with a 0600 key file in the data directory
 (`ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE`), the row identity as associated data,
 and the key's fingerprint in each ciphertext so a replaced key file is an error,
 not a silent "reconnect". An operator can also choose it explicitly with
-`ZOF_NEUTRAL_CREDENTIAL_CIPHER=local`.
+`ZOF_NEUTRAL_CREDENTIAL_CIPHER=local`; a key file alone is never auto-detected. The
+key covers every integration on the store (connectors, GitHub App, Databricks, the Zof
+instance credential), not only connectors.
 
 The key belongs to the **credential store**, not to any one provider: every
 provider façade shares the one cipher, so connecting an MCP server or Datadog
