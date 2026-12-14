@@ -70,6 +70,8 @@ _logger = logging.getLogger(__name__)
 AGENT_LABEL_PREFIX = "neutral.agent."
 MEMBER_ROOM_LABEL = "neutral.room"
 MEMBER_KEY_LABEL = "neutral.room_agent"
+# On an agent's own session once it handed its work on: its successor's name.
+HANDED_OFF_LABEL = "neutral.handed_off"
 SEEN_LABEL_PREFIX = "neutral.seen."
 SNAPSHOT_LABEL = "neutral.snapshot"
 # On an agent's session: the landed commit its branch was last moved onto.

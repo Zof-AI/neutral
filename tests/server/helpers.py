@@ -1481,3 +1481,19 @@ def room_state(app_state: Any, state: str) -> dict[str, str]:
         return {}
     agent = RoomAgent("codex", "codex-native", "adder@example.test", "member-session")
     return {member_label(agent.key): encode_member(agent)}
+
+
+HANDED_OFF_SENTENCE = "This agent handed its work to Codex 2. Tag Codex 2 in the room instead."
+
+
+def handed_off_state(app_state: Any) -> dict[str, str]:
+    """Turn collaboration on; return the labels of a member session whose agent handed off."""
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+    from zof_neutral.server.neutral_rooms import (
+        HANDED_OFF_LABEL,
+        MEMBER_KEY_LABEL,
+        MEMBER_ROOM_LABEL,
+    )
+
+    app_state.feature_flags = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    return {MEMBER_ROOM_LABEL: "room", MEMBER_KEY_LABEL: "claude", HANDED_OFF_LABEL: "Codex 2"}

@@ -25867,7 +25867,7 @@
     },
     "/v1/sessions/{session_id}/agents/{key}/handoff": {
       "get": {
-        "description": "The brief for handing this agent's work on, for its adder or the room's owner.",
+        "description": "The brief for handing this agent's work on, for the person who added it only.",
         "operationId": "room_agent_handoff_draft_v1_sessions__session_id__agents__key__handoff_get",
         "parameters": [
           {
@@ -25927,7 +25927,7 @@
         ]
       },
       "post": {
-        "description": "A person's Start: checkpoint the agent's work and start the next agent on it.",
+        "description": "The adder's Start: checkpoint the agent's work and start the next agent on it.\n\nOnly the person who added the agent may, so the next agent runs and spends as them.",
         "operationId": "start_room_agent_handoff_v1_sessions__session_id__agents__key__handoff_post",
         "parameters": [
           {

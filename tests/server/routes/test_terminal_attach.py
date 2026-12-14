@@ -29,7 +29,12 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from tests.debug_log_helpers import capture_debug_rows
 from tests.runner.helpers import make_test_terminal_instance
-from tests.server.helpers import ROOM_STATES, room_state
+from tests.server.helpers import (
+    HANDED_OFF_SENTENCE,
+    ROOM_STATES,
+    handed_off_state,
+    room_state,
+)
 from zof_neutral.entities import Conversation, SessionPermission
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner.routing import RunnerRouter
@@ -606,6 +611,33 @@ async def test_attach_terminal_in_a_room_with_agents_is_read_only(state: str) ->
     with TestClient(app).websocket_connect(f"{url}?read_only=true", headers=headers) as ws:
         assert ws.receive_bytes() == b"output"
     assert readonly_factory.calls == [f"{url}?read_only=true"]
+
+
+async def test_attach_terminal_of_an_agent_that_handed_off_is_read_only() -> None:
+    """Its worktree is now its successor's, so typing into it is refused."""
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_member", LEVEL_OWNER)
+    app = FastAPI()
+    conv_store.add("conv_member", labels=handed_off_state(app.state))
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_member/resources/terminals/terminal_bash_s1/attach"
+    factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(factory)
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with TestClient(app).websocket_connect(
+            url, headers={"X-Forwarded-Email": "alice@example.com"}
+        ):
+            pass
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert factory.calls == []
 
 
 @pytest.mark.parametrize("collaboration", [True, False])

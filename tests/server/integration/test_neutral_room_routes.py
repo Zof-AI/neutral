@@ -1208,6 +1208,7 @@ async def _room_with_member_of(client, db_uri, monkeypatch, adder, other):
 
 
 HANDOFF = {"harness": "claude-native", "brief": "Keep the retries idempotent."}
+ONLY_LEILA = "Only Leila, who added this agent, can hand off its work."
 
 
 async def test_handoff_needs_person_start(collaboration, accounts_app, db_uri, monkeypatch):
@@ -1246,17 +1247,20 @@ async def test_handoff_is_refused_while_collaboration_is_off(accounts_app, db_ur
         assert draft.status_code == 409, draft.text
 
 
-async def test_handoff_route_only_adder_or_owner(collaboration, accounts_app, db_uri, monkeypatch):
+async def test_handoff_route_only_the_adder(collaboration, accounts_app, db_uri, monkeypatch):
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=accounts_app.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
         url = f"{base}/agents/codex/handoff"
-        denied = await client.post(url, headers=cookies[theo], json=HANDOFF)
-        assert denied.status_code == 403, denied.text
-        assert "Only the person who added this agent or the room's owner" in denied.text
-        draft = await client.get(url, headers=cookies[theo])
-        assert draft.status_code == 403, draft.text
+        # The room's owner too: the next agent runs and spends as the person who added it.
+        for who in (theo, "admin"):
+            denied = await client.post(url, headers=cookies[who], json=HANDOFF)
+            assert denied.status_code == 403, denied.text
+            assert ONLY_LEILA in denied.text
+            draft = await client.get(url, headers=cookies[who])
+            assert draft.status_code == 403, draft.text
+            assert ONLY_LEILA in draft.text
         # The adder passes and reaches the next refusal: Codex hasn't started yet.
         adder = await client.post(url, headers=cookies[leila], json=HANDOFF)
         assert adder.status_code == 409, adder.text
@@ -1277,3 +1281,120 @@ async def test_handoff_route_refuses_an_edited_brief_over_the_cap(
         )
     assert refused.status_code == 400, refused.text
     assert "This brief is 12,001 characters; the limit is 12,000." in refused.text
+
+
+HANDED_OFF = "This agent handed its work to Codex 2. Tag Codex 2 in the room instead."
+BOUND = {RUNNER_TUNNEL_TOKEN_HEADER: OTHER_RUNNER_TOKEN}
+
+
+async def _handed_off_session(client, db_uri, cookies, room):
+    """A member session whose agent handed its work on, bound to its own runner."""
+    from zof_neutral.server.neutral_rooms import (
+        HANDED_OFF_LABEL,
+        MEMBER_KEY_LABEL,
+        MEMBER_ROOM_LABEL,
+    )
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    session = await _private_source(client, db_uri, cookies)
+    SqlAlchemyConversationStore(db_uri).set_labels(
+        session,
+        {
+            "zof_neutral.ui": "terminal",
+            "zof_neutral.wrapper": "claude-code-native-ui",
+            MEMBER_ROOM_LABEL: room,
+            MEMBER_KEY_LABEL: "claude",
+            HANDED_OFF_LABEL: "Codex 2",
+        },
+    )
+    return f"/v1/sessions/{session}"
+
+
+# Each write that could start or continue work on the handed-off agent's shared worktree.
+HANDED_OFF_WRITES = {
+    "person's message": ({}, lambda: message("keep going")),
+    "its own runner's message": (BOUND, lambda: message("typed in the terminal")),
+    "slash command": ({}, lambda: SKILL_COMMAND),
+    "tool result": ({}, lambda: TOOL_RESULT),
+    "its own runner's tool result": (BOUND, lambda: TOOL_RESULT),
+    "approval": ({}, lambda: _event("approval", {"elicitation_id": "e1", "action": "accept"})),
+    "clear": ({}, lambda: _event("clear", {})),
+}
+
+
+@pytest.mark.parametrize("case", list(HANDED_OFF_WRITES))
+async def test_a_handed_off_agent_takes_no_direct_input(
+    collaboration, accounts_app, db_uri, monkeypatch, case
+):
+    extra, event = HANDED_OFF_WRITES[case]
+    native_inputs = []
+
+    async def on_native(runner_request):
+        native_inputs.append(runner_request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(
+            client, db_uri, monkeypatch, "leila@example.test"
+        )
+        session = await _handed_off_session(client, db_uri, cookies, base.rsplit("/", 1)[1])
+        async with install_recording_runner(monkeypatch, on_native).client:
+            sent = await client.post(
+                f"{session}/events", headers={**cookies["admin"], **extra}, json=event()
+            )
+    assert sent.status_code == 409, sent.text
+    assert sent.json()["error"]["message"] == HANDED_OFF
+    assert runs == [] and native_inputs == []
+
+
+@pytest.mark.parametrize("extra", [{}, BOUND], ids=["person", "its own runner"])
+async def test_a_handed_off_agent_takes_no_answer_by_url(
+    collaboration, accounts_app, db_uri, monkeypatch, extra
+):
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(
+            client, db_uri, monkeypatch, "leila@example.test"
+        )
+        session = await _handed_off_session(client, db_uri, cookies, base.rsplit("/", 1)[1])
+        async with install_recording_runner(monkeypatch).client:
+            sent = await client.post(
+                f"{session}/elicitations/elicit_1/resolve",
+                headers={**cookies["admin"], **extra},
+                json={"action": "accept", "content": {"answer": "use retries"}},
+            )
+    assert sent.status_code == 409, sent.text
+    assert HANDED_OFF in sent.text
+
+
+async def test_an_input_saved_before_the_handoff_is_never_delivered(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    from starlette.datastructures import Headers
+
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.server.startup_inputs import StartupInputContext, session_inputs
+
+    app = accounts_app.app
+    native_inputs = []
+
+    async def on_native(runner_request):
+        native_inputs.append(runner_request)
+        return httpx.Response(202, json={"queued": True})
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(
+            client, db_uri, monkeypatch, "leila@example.test"
+        )
+        session = await _handed_off_session(client, db_uri, cookies, base.rsplit("/", 1)[1])
+        saved = StartupInputContext(app, Headers(), "admin", uuid4().hex)
+        event = SessionEventInput(**message("saved before the hand-off"))
+        async with install_recording_runner(monkeypatch, on_native).client:
+            with pytest.raises(ZofNeutralError, match=HANDED_OFF):
+                await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
+    assert _messages(native_inputs) == []

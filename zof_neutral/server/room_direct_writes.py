@@ -9,7 +9,11 @@ from typing import Any
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
-from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, MEMBER_ROOM_LABEL
+from zof_neutral.server.neutral_rooms import (
+    AGENT_LABEL_PREFIX,
+    HANDED_OFF_LABEL,
+    MEMBER_ROOM_LABEL,
+)
 
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
@@ -18,6 +22,8 @@ ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's a
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
 ROOM_JOINING = "An agent is joining this room. Send it again in a moment."
+# Longer than any agent's name, so a longer value is damaged.
+_NAME_CHARS = 64
 
 # Rooms whose first member is joining. Process-local, like the in-flight dispatch counts.
 _joining: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
@@ -51,13 +57,34 @@ def collaboration_on(app_state: object) -> bool:
 def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -> bool:
     """Whether only Land may write this room's folder: collaboration is on and it has agents.
 
-    Any member label counts, even an unreadable one, so a damaged label never reopens the folder.
+    Also an agent's own session once it handed off, as its successor now works in that worktree.
+    Any member or hand-off label counts, even an unreadable one, so a damaged label never reopens.
     """
     if not collaboration_on(app_state):
         return False
+    if handed_off(labels):
+        return True
     if labels.get(MEMBER_ROOM_LABEL):
         return False
     return any(key.startswith(AGENT_LABEL_PREFIX) for key in labels)
+
+
+def handed_off(labels: Mapping[str, str]) -> bool:
+    """Whether this agent session handed its work on; even its own runner may not write then."""
+    return HANDED_OFF_LABEL in labels
+
+
+def handed_off_sentence(labels: Mapping[str, str]) -> str:
+    """What a write to a handed-off agent's session is told; an unreadable name stays generic."""
+    successor = labels.get(HANDED_OFF_LABEL) or ""
+    if not successor.strip() or not successor.isprintable() or len(successor) > _NAME_CHARS:
+        return "This agent handed its work to another agent. Tag that agent in the room instead."
+    return f"This agent handed its work to {successor}. Tag {successor} in the room instead."
+
+
+def room_closed_sentence(labels: Mapping[str, str], closed: str) -> str:
+    """The refusal for a closed session: the hand-off one, else the room's *closed* sentence."""
+    return handed_off_sentence(labels) if handed_off(labels) else closed
 
 
 def has_bound_runner_authority(headers: Mapping[str, str], conv: Any) -> bool:

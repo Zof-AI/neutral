@@ -422,6 +422,7 @@ async def _refuse_room_typing(
     from zof_neutral.server.room_direct_writes import (
         ROOM_TERMINAL_CLOSED,
         collaboration_on,
+        room_closed_sentence,
         room_closed_to_direct_writes,
     )
 
@@ -433,8 +434,14 @@ async def _refuse_room_typing(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
         except Exception:
             _logger.warning("Could not read room state for terminal attach", exc_info=True)
-    if conv is None or room_closed_to_direct_writes(websocket.app.state, conv.labels):
+    if conv is None:
         raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=ROOM_TERMINAL_CLOSED)
+    if room_closed_to_direct_writes(websocket.app.state, conv.labels):
+        reason = room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED)
+        # A close reason fits 123 bytes; a longer name falls back to the room's sentence.
+        if len(reason.encode()) > 123:
+            reason = ROOM_TERMINAL_CLOSED
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
 
 
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:

@@ -143,6 +143,8 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
+    handed_off,
+    handed_off_sentence,
     has_bound_runner_authority,
     room_closed_to_direct_writes,
     room_is_joining,
@@ -1240,6 +1242,17 @@ def register_events_routes(
             and not _has_bound_runner_authority(request, conv)
         )
 
+    def _handed_off_closed(
+        request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
+    ) -> bool:
+        """Whether this agent handed its work on, so nothing, not even its runner, may run on.
+
+        Saved startup inputs come through here too, so one saved before the hand-off fails.
+        """
+        return handed_off(conv.labels) and room_closed_to_direct_writes(
+            request.app.state, conv.labels
+        )
+
     def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
         """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
         typed = typed_message(body.data.get("content"))
@@ -1911,6 +1924,10 @@ def register_events_routes(
             starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
         ) and _room_joining(request, conv):
             raise RetryLater(ROOM_JOINING)
+        if (
+            starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
+        ) and _handed_off_closed(request, conv):
+            raise ZofNeutralError(handed_off_sentence(conv.labels), code=ErrorCode.CONFLICT)
         if (starts_turn or body.type == _COMPACT_TYPE) and _session_is_moving(session_id):
             raise ZofNeutralError(
                 "This chat is moving to a new session; "

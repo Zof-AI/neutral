@@ -19,7 +19,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from tests.server.helpers import ROOM_STATES, create_test_agent, room_state
+from tests.server.helpers import (
+    HANDED_OFF_SENTENCE,
+    ROOM_STATES,
+    create_test_agent,
+    handed_off_state,
+    room_state,
+)
 from tests.server.integration.test_sessions_endpoints import (
     _create_session,
     _wait_for_idle,
@@ -516,6 +522,24 @@ async def test_fork_does_not_copy_comments(
 
     assert await _list_comments(client, resp.json()["id"]) == []
     assert len(await _list_comments(client, session["id"])) == 2
+
+
+async def test_a_fork_of_an_agent_that_handed_off_never_shares_its_worktree(
+    app: FastAPI, client: httpx.AsyncClient, db_uri: str
+) -> None:
+    """A side chat would run in the successor's worktree; a plain fork leaves the room."""
+    agent = await create_test_agent(client)
+    session = await _create_session(client, agent["id"], labels={"team": "ml"})
+    labels = handed_off_state(app.state)
+    SqlAlchemyConversationStore(db_uri).set_labels(session["id"], labels)
+
+    side_chat = await client.post(f"/v1/sessions/{session['id']}/fork", json={"side_chat": True})
+    fork = await _fork_session(client, session["id"])
+
+    assert side_chat.status_code == 409, side_chat.text
+    assert side_chat.json()["error"] == {"code": "conflict", "message": HANDED_OFF_SENTENCE}
+    assert fork.status_code == 201, fork.text
+    assert not set(fork.json()["labels"]) & set(labels)
 
 
 @pytest.mark.parametrize("state", ROOM_STATES)

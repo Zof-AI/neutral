@@ -22,6 +22,7 @@ from zof_neutral.server.neutral_room_brief import (
 )
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
+    HANDED_OFF_LABEL,
     RoomAgent,
     Turn,
     _display_names,
@@ -111,15 +112,12 @@ async def start_handoff(
         _check_brief(brief)
         _ready(source, fresh)
         assert source.session_id is not None
-        if await asyncio.to_thread(rooms.agent_status, room, source) == "working":
-            raise ZofNeutralError(
-                f"{source.name} is working. Hand off when its turn ends.",
-                code=ErrorCode.CONFLICT,
-            )
+        await _settled(rooms, room, source)
+        # The successor runs and spends as the person who added the source agent.
         agent = await asyncio.to_thread(
             rooms._new_agent,
             fresh,
-            started_by,
+            source.added_by or started_by,
             target.harness,
             target.model,
             name=target.name,
@@ -154,9 +152,14 @@ async def start_handoff(
             )
         if other_host:
             await _push(rooms, app, source, branch)
-        # Idle first: if the start fails the label goes back, and two agents never share a turn.
-        await asyncio.to_thread(rooms._save_agent, room, handed)
+        # Closed first: if the start fails the labels go back, and two agents never share a turn.
         try:
+            await asyncio.to_thread(
+                rooms.store.set_labels, source.session_id, {HANDED_OFF_LABEL: agent.name}
+            )
+            await asyncio.to_thread(rooms._save_agent, room, handed)
+            # A message sent during the checkpoint would run after the hand-off; refuse it.
+            await _settled(rooms, room, source)
             created = await rooms._create_member(
                 request,
                 fresh,
@@ -167,6 +170,10 @@ async def start_handoff(
         except BaseException:
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(rooms._save_agent, room, source)
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(
+                    rooms.store.delete_label, source.session_id, HANDED_OFF_LABEL
+                )
             raise
         person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
         notice = await rooms.post_zof(
@@ -189,16 +196,48 @@ def _require_collaboration(rooms: RoomService) -> None:
 
 
 async def _member(rooms: RoomService, conv: Conversation, key: str, viewer: str) -> RoomAgent:
+    """*key*'s agent, for its adder only: the successor runs and spends as that person."""
     agent = next((a for a in room_members(conv.labels) if a.key == key), None)
     if agent is None:
         raise ZofNeutralError("That agent isn't in this room.", code=ErrorCode.NOT_FOUND)
-    owner = await asyncio.to_thread(rooms.owner, conv.id)
-    if viewer not in {agent.added_by, owner}:
+    adder = agent.added_by
+    if adder is None:
         raise ZofNeutralError(
-            "Only the person who added this agent or the room's owner can hand off its work.",
+            "Only the person who added this agent can hand off its work.",
+            code=ErrorCode.FORBIDDEN,
+        )
+    if viewer != adder:
+        names = await asyncio.to_thread(_display_names, rooms.permissions, [adder])
+        raise ZofNeutralError(
+            f"Only {names.get(adder, adder)}, who added this agent, can hand off its work.",
             code=ErrorCode.FORBIDDEN,
         )
     return agent
+
+
+async def _settled(rooms: RoomService, room: str, agent: RoomAgent) -> None:
+    """Refuse while *agent* works or has a message waiting, or its state can't be read."""
+    assert agent.session_id is not None
+    try:
+        status = await asyncio.to_thread(rooms.agent_status, room, agent)
+        waiting = await asyncio.to_thread(
+            rooms.store.sessions_with_pending_inputs, [agent.session_id]
+        )
+    except Exception as exc:
+        raise ZofNeutralError(
+            f"Couldn't read {agent.name}'s status, so nothing was handed off. Try again.",
+            code=ErrorCode.CONFLICT,
+        ) from exc
+    if status == "working":
+        raise ZofNeutralError(
+            f"{agent.name} is working. Hand off when its turn ends.", code=ErrorCode.CONFLICT
+        )
+    if waiting:
+        raise ZofNeutralError(
+            f"{agent.name} has a message waiting. Hand off once it has run, "
+            "or press Stop to clear it.",
+            code=ErrorCode.CONFLICT,
+        )
 
 
 def _ready(agent: RoomAgent, conv: Conversation) -> None:

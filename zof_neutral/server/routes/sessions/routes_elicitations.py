@@ -32,7 +32,9 @@ from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import ROOM_AGENT_STOPPED, default_agent
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
+    handed_off,
     has_bound_runner_authority,
+    room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
 )
@@ -70,11 +72,16 @@ ELICITATION_RESOLVE_LEVEL: int = LEVEL_EDIT
 
 
 def _room_runner_closed(request: Request, conv: Any) -> bool:
-    """Whether a room's own runner takes no answers: it has members and the caller isn't it."""
-    return (
-        room_closed_to_direct_writes(request.app.state, conv.labels)
-        and default_agent(conv, None) is not None
-        and not has_bound_runner_authority(request.headers, conv)
+    """Whether a room's own runner takes no answers: it has members and the caller isn't it.
+
+    A handed-off agent takes none even from its own runner: its worktree is its successor's.
+    """
+    return room_closed_to_direct_writes(request.app.state, conv.labels) and (
+        handed_off(conv.labels)
+        or (
+            default_agent(conv, None) is not None
+            and not has_bound_runner_authority(request.headers, conv)
+        )
     )
 
 
@@ -153,7 +160,9 @@ def register_elicitations_routes(
             raise RetryLater(ROOM_JOINING)
         if _room_runner_closed(request, conv):
             # The room's own turn was stopped when members joined; an answer must not resume it.
-            raise ZofNeutralError(ROOM_AGENT_STOPPED, code=ErrorCode.CONFLICT)
+            raise ZofNeutralError(
+                room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
+            )
         _resolve_data = {"elicitation_id": elicitation_id, **body.model_dump(exclude_none=True)}
         await _resolve_elicitation(session_id, _resolve_data, runner_router, conversation_store)
         # Apply any policy writes deferred by the relay tool-call ASK gate

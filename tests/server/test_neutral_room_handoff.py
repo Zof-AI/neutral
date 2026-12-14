@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.server.test_neutral_rooms import OTHER_HOST, ROOM_HOST, _host, _registered
-from zof_neutral.errors import ZofNeutralError
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_brief import estimate_tokens
 from zof_neutral.server.neutral_room_folder import RetryLater
@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_rooms import (
+    HANDED_OFF_LABEL,
     MEMBER_KEY_LABEL,
     MEMBER_ROOM_LABEL,
     RoomAgent,
@@ -25,6 +26,7 @@ from zof_neutral.server.neutral_rooms import (
     member_label,
     room_members,
 )
+from zof_neutral.server.room_direct_writes import handed_off_sentence, room_closed_to_direct_writes
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
@@ -291,12 +293,144 @@ def test_handoff_other_host_pushes_then_refuses_until_that_computer_has_a_copy(s
     assert created == [] and _member(store, conv.id, "claude").idle is False
 
 
-def test_handoff_only_adder_or_owner(store):
+ONLY_ADDER = "Only theo, who added this agent, can hand off its work."
+
+
+def test_handoff_only_the_adder(store, monkeypatch):
     conv, _, _, _ = _room(store)
     service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    # The room's owner is refused too: the successor runs and spends as the adder.
+    monkeypatch.setattr(service, "owner", lambda room: "mina")
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, conv, actor="mina")
     assert refused.value.code == "forbidden"
+    assert refused.value.message == ONLY_ADDER
+    assert service.calls == []
+
+
+def test_successor_is_added_by_the_source_adder(store):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    agent = _start(service, store, conv)
+    assert agent.added_by == member.added_by == _member(store, conv.id, agent.key).added_by
+
+
+def _app_state(on=True):
+    flags = frozenset({Feature.ROOM_COLLABORATION}) if on else frozenset()
+    return SimpleNamespace(feature_flags=FeatureFlags(flags))
+
+
+def test_handoff_closes_the_source_session_to_direct_writes(store):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    _start(service, store, conv)
+    labels = store.get_conversation(member.session_id).labels
+    assert labels[HANDED_OFF_LABEL] == "Codex 2"
+    assert room_closed_to_direct_writes(_app_state(), labels) is True
+    assert handed_off_sentence(labels) == (
+        "This agent handed its work to Codex 2. Tag Codex 2 in the room instead."
+    )
+
+
+@pytest.mark.parametrize("value", ["", "x" * 300, "bad\nname"])
+def test_an_unreadable_handed_off_label_still_closes_the_session(value):
+    labels = {MEMBER_ROOM_LABEL: "room", MEMBER_KEY_LABEL: "claude", HANDED_OFF_LABEL: value}
+    assert room_closed_to_direct_writes(_app_state(), labels) is True
+    assert handed_off_sentence(labels) == (
+        "This agent handed its work to another agent. Tag that agent in the room instead."
+    )
+
+
+def test_a_member_session_stays_open_until_it_hands_off_and_with_the_flag_off():
+    member = {MEMBER_ROOM_LABEL: "room", MEMBER_KEY_LABEL: "claude"}
+    assert room_closed_to_direct_writes(_app_state(), member) is False
+    handed = {**member, HANDED_OFF_LABEL: "Codex 2"}
+    assert room_closed_to_direct_writes(_app_state(on=False), handed) is False
+
+
+def test_a_failed_successor_start_reopens_the_source(store, monkeypatch):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+
+    async def broken(*args, **kwargs):
+        raise ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)
+
+    monkeypatch.setattr(service, "_create_member", broken)
+    with pytest.raises(ZofNeutralError):
+        _start(service, store, conv)
+    assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
+    assert _member(store, conv.id, "claude").idle is False
+
+
+def _save_input(store, session):
+    from zof_neutral.entities.conversation import MessageData
+    from zof_neutral.stores.conversation_store import (
+        PENDING_INPUT_RESPONSE_ID,
+        NewConversationItem,
+    )
+
+    store.append(
+        session,
+        [
+            NewConversationItem(
+                type="message",
+                response_id=PENDING_INPUT_RESPONSE_ID,
+                status="in_progress",
+                data=MessageData(role="user", content=[{"type": "input_text", "text": "Later"}]),
+            )
+        ],
+    )
+
+
+WAITING = (
+    "Claude Code has a message waiting. Hand off once it has run, or press Stop to clear it."
+)
+
+
+def test_handoff_refused_while_a_message_waits_for_the_source(store):
+    conv, member, _, _ = _room(store)
+    _save_input(store, member.session_id)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    created: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, created=created)
+    assert (refused.value.code, refused.value.message) == ("conflict", WAITING)
+    assert service.calls == [] and created == []
+    assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
+    assert _member(store, conv.id, "claude").idle is False
+
+
+def test_a_message_saved_during_the_checkpoint_stops_the_handoff(store):
+    conv, member, _, _ = _room(store)
+
+    def checkpoint(payload):
+        _save_input(store, member.session_id)
+        return CHECKPOINT
+
+    service = _HandoffRoom(store, {"checkpoint": checkpoint})
+    created: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, created=created)
+    assert refused.value.message == WAITING
+    assert created == [] and service.runs == []
+    assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
+    assert _member(store, conv.id, "claude").idle is False
+
+
+def test_handoff_refused_when_the_source_status_is_unreadable(store, monkeypatch):
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+
+    def unreadable(room, agent):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(service, "agent_status", unreadable)
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv)
+    assert (refused.value.code, refused.value.message) == (
+        "conflict",
+        "Couldn't read Claude Code's status, so nothing was handed off. Try again.",
+    )
     assert service.calls == []
 
 
@@ -493,9 +627,10 @@ def test_handoff_draft_never_guesses_files_when_the_runner_is_old(store):
     assert refused.value.code == "conflict"
 
 
-def test_handoff_draft_only_adder_or_owner(store):
+def test_handoff_draft_only_the_adder(store, monkeypatch):
     conv, _, service = _draft_room(store)
+    monkeypatch.setattr(service, "owner", lambda room: "mina")
     with pytest.raises(ZofNeutralError) as refused:
         asyncio.run(handoff_draft(service, None, conv, "claude", "mina"))
-    assert refused.value.code == "forbidden"
+    assert (refused.value.code, refused.value.message) == ("forbidden", ONLY_ADDER)
     assert service.calls == []

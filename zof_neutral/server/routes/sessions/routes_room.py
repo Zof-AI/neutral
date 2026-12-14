@@ -181,7 +181,7 @@ def register_room_routes(
     async def room_agent_handoff_draft(
         request: Request, session_id: str, key: str, with_diff: bool = False
     ) -> HandoffDraft:
-        """The brief for handing this agent's work on, for its adder or the room's owner."""
+        """The brief for handing this agent's work on, for the person who added it only."""
         conv, user_id = await person_in_room(request, session_id)
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
@@ -190,7 +190,10 @@ def register_room_routes(
     async def start_room_agent_handoff(
         request: Request, session_id: str, key: str, body: StartHandoff
     ) -> dict[str, Any]:
-        """A person's Start: checkpoint the agent's work and start the next agent on it."""
+        """The adder's Start: checkpoint the agent's work and start the next agent on it.
+
+        Only the person who added the agent may, so the next agent runs and spends as them.
+        """
         conv, user_id = await person_in_room(request, session_id)
         brief = body.brief
         if brief is None:

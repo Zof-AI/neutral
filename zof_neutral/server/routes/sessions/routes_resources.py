@@ -86,7 +86,11 @@ from zof_neutral.server.read_only_code_hosts import (
     refuses_change,
     selected_pull_request,
 )
-from zof_neutral.server.room_direct_writes import ROOM_FILES_CLOSED, room_closed_to_direct_writes
+from zof_neutral.server.room_direct_writes import (
+    ROOM_FILES_CLOSED,
+    room_closed_sentence,
+    room_closed_to_direct_writes,
+)
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
 )
@@ -2811,7 +2815,9 @@ def register_resources_routes(
     def _refuse_room_folder_write(request: Request | None, conv: Conversation) -> None:
         """Once a room has agents, only Land writes its folder; each agent edits its copy."""
         if request is not None and room_closed_to_direct_writes(request.app.state, conv.labels):
-            raise ZofNeutralError(ROOM_FILES_CLOSED, code=ErrorCode.CONFLICT)
+            raise ZofNeutralError(
+                room_closed_sentence(conv.labels, ROOM_FILES_CLOSED), code=ErrorCode.CONFLICT
+            )
 
     async def _proxy_fs_response(
         session_id: str,

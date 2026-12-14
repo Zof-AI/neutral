@@ -34,7 +34,13 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from starlette.datastructures import Headers
 
-from tests.server.helpers import ROOM_STATES, build_agent_bundle, room_state
+from tests.server.helpers import (
+    HANDED_OFF_SENTENCE,
+    ROOM_STATES,
+    build_agent_bundle,
+    handed_off_state,
+    room_state,
+)
 from zof_neutral.db.account_authority import account_checks_scope
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.db.utils import generate_agent_id
@@ -4011,6 +4017,33 @@ async def test_a_prompt_is_never_sent_into_a_room_that_gained_agents() -> None:
 
     with pytest.raises(RuntimeError, match=re.escape(ROOM_AUTOMATION_CLOSED)):
         await fire_mod._send_prompt(deps, conv, runner, _continuing_task())
+    assert runner.mock_calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_automation_never_continues_an_agent_that_handed_off() -> None:
+    """Its worktree is now its successor's, so neither the run's check nor the send goes on."""
+    from types import SimpleNamespace
+
+    from zof_neutral.server.room_direct_writes import ROOM_CLOSED_ERROR_CODE
+
+    app_state = SimpleNamespace()
+    labels = handed_off_state(app_state)
+    conv_store = _ExistingConversationStore(_continued_session(labels=labels))
+    store = FakeScheduledTaskStore(rows={"task_1": _continuing_task()})
+
+    launched = await _fire_once(_deps(store, conversation_store=conv_store, app_state=app_state))
+
+    [run] = store.runs
+    assert launched == []
+    assert (run["status"], run["error_code"]) == ("failed", ROOM_CLOSED_ERROR_CODE)
+    assert run["error"] == HANDED_OFF_SENTENCE
+    runner = AsyncMock()
+    deps = _deps(FakeScheduledTaskStore(rows={}), app_state=app_state)
+    with pytest.raises(RuntimeError, match=re.escape(HANDED_OFF_SENTENCE)):
+        await fire_mod._send_prompt(
+            deps, _continued_session(labels=labels), runner, _continuing_task()
+        )
     assert runner.mock_calls == []
 
 
