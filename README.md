@@ -173,7 +173,7 @@ A connector gives your agents tools from an MCP server, like Linear or your own 
 
 ### Turn them on
 
-You don't need to set anything when `zof-neutral server` runs on `localhost`, as in the [Quick start](#quick-start). On first start, the server writes two private files (mode `0600`) to its data folder, `~/.zof-neutral/artifacts/` by default:
+You don't need to set anything when `zof-neutral server` runs on `localhost`, as in the [Quick start](#quick-start). On first start, the server writes two private files (mode `0600`) to its data folder, `~/.zof-neutral/` by default:
 
 - `credential-key` encrypts the keys and sign-ins that connectors store.
 - `mcp-oauth-state-secret` signs connector sign-ins.
@@ -191,7 +191,7 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 
 ### Sign in to a connector
 
-- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://localhost:6767/v1/connectors/oauth/callback` (use your server's port).
+- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Open the web app at `http://127.0.0.1:5173` rather than `localhost`, so your sign-in cookie also reaches the callback.
 - **GitHub** uses this server's GitHub App connection. Set the app up first; [docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md) has the steps.
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
 
@@ -205,13 +205,14 @@ By default, connectors reach only the public internet over HTTPS. To use a serve
    mode: allowlist
    allow:
      - 127.0.0.1/32 # your local MCP server
+     - ::1/128
      - mcp.linear.app # list every remote connector host, and the host it signs in through
    ```
 
 2. Restart the server with `ZOF_NEUTRAL_CONNECTOR_EGRESS="$HOME/.zof-neutral/egress.yaml"` set.
 3. Add the server by URL, such as `http://127.0.0.1:8765/mcp`.
 
-Plain HTTP works only for `localhost`, a loopback address, or an address inside a range you listed. A host name in the list allows HTTPS to that host, never plain HTTP. Connectors talk to remote servers over HTTP. To give an agent a stdio MCP server, add it to the agent's own MCP config. See "Limit which MCP servers launched agents load" below.
+Every address a connector reaches must be in the list, loopback included. Plain HTTP works only for `localhost`, a loopback address, or an address inside a listed range. A host name in the list allows HTTPS to that host, never plain HTTP. Connectors reach MCP servers by URL (streamable HTTP), not over stdio. To give an agent a stdio MCP server, add it to the agent's own MCP config. See "Limit which MCP servers launched agents load" below.
 
 ## How Zof works in a room
 
