@@ -7,7 +7,7 @@ credential:
   source: imds
   resource: https://cognitiveservices.azure.com
   # Key alternatives (the key never goes in this file):
-  #   source: env
+  #   source: env  (compose/self-hosters only; units use LoadCredential)
   #   name: RELAY_UPSTREAM_KEY
   #   source: file
   #   path: /run/credentials/zof-model-relay.service/api-key

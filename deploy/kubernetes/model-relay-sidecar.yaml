@@ -93,6 +93,7 @@ spec:
           secret:
             secretName: zof-model-relay-key
             defaultMode: 0440
+        # Shared by group with the host container; a separate-uid step for agents will narrow it.
         - name: relay-sockets
           emptyDir:
             medium: Memory
