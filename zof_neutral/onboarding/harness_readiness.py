@@ -379,6 +379,17 @@ _SDK_UNUSABLE_PROVIDER_KINDS: frozenset[str] = frozenset(
 )
 
 
+_last_unreadable_config_warning: str | None = None
+
+
+def _warn_unreadable_config_once(message: str) -> None:
+    """Readiness refreshes often; say what to fix once per distinct problem, not every pass."""
+    global _last_unreadable_config_warning
+    if message != _last_unreadable_config_warning:
+        _last_unreadable_config_warning = message
+        _logger.warning("%s", message)
+
+
 def _provider_entry_locally_credentialed(
     provider: ProviderEntry,
     family: str | None,
@@ -420,13 +431,16 @@ def _provider_entry_locally_credentialed(
     if provider.relay:
         # The relay holds the credential, so its provider is ready exactly when the relay is on.
         from zof_neutral.onboarding.provider_config import (
+            ConfigFileUnreadableError,
             ModelRelayConfigError,
             load_model_relay_settings,
         )
 
         try:
             return load_model_relay_settings() is not None
-        except ModelRelayConfigError:
+        except ModelRelayConfigError as error:
+            if isinstance(error, ConfigFileUnreadableError):
+                _warn_unreadable_config_once(str(error))
             return False
     candidates = (family,) if family is not None else (ANTHROPIC_FAMILY, OPENAI_FAMILY)
     inline = [name for name in candidates if name in provider.families]

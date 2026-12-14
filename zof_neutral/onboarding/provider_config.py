@@ -1854,6 +1854,27 @@ class ModelRelayConfigError(ValueError):
     """The ``model_relay`` block is malformed; the message names the key, never a value."""
 
 
+class ConfigFileUnreadableError(ModelRelayConfigError):
+    """``config.yaml`` exists but can't be used; the message says where, never what it holds."""
+
+
+def _display_config_path(path: str) -> str:
+    home = os.path.expanduser("~")
+    return "~" + path[len(home) :] if path.startswith(home + os.sep) else path
+
+
+def _unreadable_config_message(path: str, error: BaseException | None = None) -> str:
+    """Names the file and, for a YAML error, the parser's line and column (1-based)."""
+    mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
+    line, column = getattr(mark, "line", None), getattr(mark, "column", None)
+    where = (
+        f" (line {line + 1}, column {column + 1})"
+        if isinstance(line, int) and isinstance(column, int)
+        else ""
+    )
+    return f"Zof Neutral couldn't read {_display_config_path(path)}{where}: fix it, then retry."
+
+
 @dataclass(frozen=True)
 class ModelRelaySettings:
     """Where the runner reaches the model relay; the relay's own config lives with the relay."""
@@ -1893,7 +1914,7 @@ def load_model_relay_settings() -> ModelRelaySettings | None:
     error: treating it as empty would quietly switch the relay off. Session overlays only
     replace ``providers`` and ``inference``, so they cannot set the block.
 
-    :raises ModelRelayConfigError: When the file can't be read, parsed, or isn't a mapping.
+    :raises ConfigFileUnreadableError: When the file can't be read, parsed, or isn't a mapping.
     """
     import yaml
 
@@ -1903,10 +1924,10 @@ def load_model_relay_settings() -> ModelRelaySettings | None:
     try:
         with open(path) as config_file:
             raw = yaml.safe_load(config_file)
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        raise ModelRelayConfigError("config.yaml cannot be read or parsed") from None
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        raise ConfigFileUnreadableError(_unreadable_config_message(path, error)) from None
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        raise ModelRelayConfigError("config.yaml must be a mapping")
+        raise ConfigFileUnreadableError(_unreadable_config_message(path))
     return parse_model_relay_settings(raw)

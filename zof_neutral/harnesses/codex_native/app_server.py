@@ -1941,8 +1941,9 @@ def bridge_session_codex_home(
     :param options: Passed on to :func:`_populate_codex_home_config`.
     """
     if model_relay:
-        # A home reused from before the relay may still link the host's Codex login.
-        for name in ("auth.json", ".credentials.json"):
+        # A home reused from before the relay may still link the host's Codex login, or keep
+        # provider tables in its private config; the launch writes the relay provider anew.
+        for name in ("auth.json", ".credentials.json", "config.toml"):
             (codex_home / name).unlink(missing_ok=True)
     _populate_codex_home_config(
         codex_home, source_home, include_credentials=not model_relay, **options
@@ -3179,6 +3180,16 @@ class CodexNativeAppServer:
             pin if override.startswith(_MODEL_PROVIDER_OVERRIDE_PREFIX) else override
             for override in self.config_overrides
         ]
+        if overrides != self.config_overrides and self.model_relay:
+            from zof_neutral.model_relay.codes import RefusalCode
+            from zof_neutral.runner.model_relay_session import ModelRelayLaunchRefused
+
+            # Adopting it would send turns around the relay, so the launch stops instead.
+            _logger.warning(
+                "Codex runs model provider %r over the model relay pin; refusing the launch",
+                effective,
+            )
+            raise ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED)
         if overrides != self.config_overrides:
             _logger.warning(
                 "Codex runs model provider %r over this launch's pin (likely a managed "

@@ -476,13 +476,23 @@ def test_codex_relay_home_never_links_the_subscription_login(tmp_path: Path) -> 
     (source / "config.toml").write_text('model_provider = "example"\n')
     target = tmp_path / "session-home"
     target.mkdir()
-    # A home reused from a launch before the relay still holds the bridged login.
+    # A home reused from a launch before the relay still holds the bridged login and config.
     (target / "auth.json").symlink_to(source / "auth.json")
+    (target / "config.toml").write_text(
+        '[model_providers.old]\nbase_url = "https://gateway.example.com/v1"\n'
+    )
 
     codex_app_server.bridge_session_codex_home(target, source, model_relay=True)
 
     assert not (target / "auth.json").exists() and not (target / "auth.json").is_symlink()
     assert not (target / ".credentials.json").exists()
+    # Neither the host config nor the reused home's provider tables survive.
+    assert not (target / "config.toml").exists()
+
+    fresh = tmp_path / "fresh-home"
+    fresh.mkdir()
+    codex_app_server.bridge_session_codex_home(fresh, source, model_relay=True)
+    assert not (fresh / "config.toml").exists()
 
     plain = tmp_path / "plain-home"
     plain.mkdir()
@@ -490,21 +500,105 @@ def test_codex_relay_home_never_links_the_subscription_login(tmp_path: Path) -> 
     assert (plain / "auth.json").is_symlink()
 
 
-def test_a_reused_codex_app_server_restarts_when_the_relay_token_changes() -> None:
-    class _Server:
-        env = {CODEX_PROVIDER_KEY_ENV: RELAY_TOKEN}
+@pytest.mark.parametrize(
+    ("held_token", "launch_token", "reused"),
+    [
+        (RELAY_TOKEN, RELAY_TOKEN, True),
+        (RELAY_TOKEN, "zrt_" + "B" * 43, False),
+        (None, RELAY_TOKEN, False),
+    ],
+    ids=["same-token", "renewed-token", "unrelayed-server"],
+)
+async def test_a_reused_codex_app_server_restarts_when_the_relay_token_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    held_token: str | None,
+    launch_token: str,
+    reused: bool,
+) -> None:
+    """Drives the real reuse branch: only a live server holding this launch's token is reused."""
+    from zof_neutral.harnesses.codex_native import app_server as codex_app_mod
+    from zof_neutral.harnesses.codex_native import bridge as codex_bridge
 
-    server: Any = _Server()
-    renewed = RelayLaunch(token="zrt_" + "B" * 43, base_url="http://127.0.0.1:1/v1", models=())
+    session_id = "s-reuse"
+    thread_id = "thread-1"
+    listen_url = "ws://127.0.0.1:1"
+    bridge_dir = tmp_path / "bridge"
+    bridge_dir.mkdir()
+    relay = RelayLaunch(token=launch_token, base_url="http://127.0.0.1:43210/v1", models=())
+    launch_config = orchestration._CodexNativeLaunchConfig(
+        workspace=tmp_path,
+        policy_server_url="http://127.0.0.1:8123",
+        terminal_launch_args=None,
+        model_override=None,
+        external_session_id=thread_id,
+        fork_source_id=None,
+        fork_source_external_id=None,
+        fork_carry_history=False,
+        bypass_sandbox=False,
+        relay=relay,
+    )
 
-    assert orchestration._codex_app_server_serves_relay(server, relay_launch()) is True
-    assert orchestration._codex_app_server_serves_relay(server, renewed) is False
-    assert orchestration._codex_app_server_serves_relay(server, None) is True
+    class _Process:
+        returncode = None
 
-    class _Unrelayed:
-        env: dict[str, str] = {}
+    class _AppServer:
+        proc = _Process()
+        codex_home = tmp_path / "codex-home"
+        env = {} if held_token is None else {CODEX_PROVIDER_KEY_ENV: held_token}
 
-    assert orchestration._codex_app_server_serves_relay(_Unrelayed(), relay_launch()) is False  # type: ignore[arg-type]
+    async def launch_config_for(**_kwargs: Any) -> Any:
+        return launch_config
+
+    reused_with: list[Any] = []
+
+    async def launch_tui(*_args: Any, app_server: Any, **_kwargs: Any) -> Any:
+        reused_with.append(app_server)
+
+        class _Launched:
+            view = "reused-view"
+
+        return _Launched()
+
+    def fresh_launch(**_kwargs: Any) -> Any:
+        raise _Stop
+
+    state = type(
+        "State",
+        (),
+        {
+            "thread_id": thread_id,
+            "socket_path": listen_url,
+            "codex_home": str(tmp_path / "codex-home"),
+            "session_id": session_id,
+        },
+    )()
+    _AppServer.listen_url = listen_url  # type: ignore[attr-defined]
+    app_server = _AppServer()
+    forwarder = asyncio.get_running_loop().create_future()
+    monkeypatch.setattr(orchestration, "_codex_native_launch_config", launch_config_for)
+    monkeypatch.setattr(orchestration, "_launch_codex_native_tui", launch_tui)
+    monkeypatch.setattr(codex_bridge, "prepare_bridge_dir", lambda _id: bridge_dir)
+    monkeypatch.setattr(codex_bridge, "read_bridge_state", lambda _dir: state)
+    monkeypatch.setattr(codex_app_mod, "resolve_native_codex_launch", fresh_launch)
+    monkeypatch.setitem(orchestration._AUTO_CODEX_APP_SERVERS, session_id, app_server)
+    monkeypatch.setitem(orchestration._AUTO_FORWARDER_TASKS, session_id, forwarder)
+    try:
+        if reused:
+            view = await orchestration._auto_create_codex_terminal(
+                session_id, SessionResourceRegistry(), lambda *_a: None
+            )
+            assert view == "reused-view"
+            assert reused_with == [app_server]
+        else:
+            # Past the reuse branch, the fresh launch resolves its provider: stop there.
+            with pytest.raises(_Stop):
+                await orchestration._auto_create_codex_terminal(
+                    session_id, SessionResourceRegistry(), lambda *_a: None
+                )
+            assert reused_with == []
+    finally:
+        forwarder.cancel()
 
 
 # OpenCode.
@@ -514,6 +608,8 @@ def test_opencode_relay_gateway_points_at_the_forwarder(config_home: Path) -> No
     write_config(config_home, socket_dir=None)
 
     gateway = relay_opencode_gateway(relay_launch(), model=None)
+
+    assert RELAY_TOKEN not in repr(gateway)
 
     block = build_opencode_provider_block(gateway)
     settings = block[gateway.provider_id]["settings"]
@@ -741,3 +837,64 @@ def test_a_relay_provider_is_ready_exactly_when_the_relay_is_on(
 
     write_config(config_home, socket_dir=None)
     assert _provider_entry_locally_credentialed(entry, "openai") is False
+
+
+def test_a_relay_provider_says_which_config_file_is_broken_once(
+    config_home: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zof_neutral.onboarding import harness_readiness
+
+    monkeypatch.setattr(harness_readiness, "_last_unreadable_config_warning", None)
+    entry = load_providers({"providers": {"relay": RELAY_PROVIDER}})["relay"]
+    (config_home / "config.yaml").write_text("api_key: sk-test-made-up\nproviders: [\n  - x: {\n")
+
+    with caplog.at_level("WARNING", logger="zof_neutral.onboarding.harness_readiness"):
+        assert harness_readiness._provider_entry_locally_credentialed(entry, "openai") is False
+        assert harness_readiness._provider_entry_locally_credentialed(entry, "openai") is False
+
+    [record] = caplog.records
+    assert str(config_home / "config.yaml") in record.getMessage()
+    assert "line " in record.getMessage() and "fix it, then retry" in record.getMessage()
+    assert "sk-test" not in caplog.text
+
+
+class _ConfigReadClient:
+    def __init__(self, provider: str) -> None:
+        self.provider = provider
+
+    async def request(self, method: str, _params: dict[str, object]) -> dict[str, object]:
+        assert method == "config/read"
+        return {"result": {"config": {"model_provider": self.provider}}}
+
+
+@pytest.mark.parametrize("model_relay", [True, False])
+async def test_a_managed_codex_provider_over_the_relay_pin_refuses_the_launch(
+    tmp_path: Path, model_relay: bool
+) -> None:
+    server = codex_app_server.build_codex_native_server(
+        socket_path=tmp_path / "codex.sock",
+        codex_home=tmp_path / "codex-home",
+        cwd=tmp_path,
+        model="gpt-main",
+        profile=None,
+        bridge_dir=tmp_path / "bridge",
+        codex_path="/usr/bin/true",
+        model_relay=model_relay,
+    )
+    server.codex_cli_version = (0, 166, 0)
+    server.config_overrides = ['model_provider="zof_neutral_relay"', 'model="gpt-main"']
+    client: Any = _ConfigReadClient("ManagedExample")
+
+    if model_relay:
+        with pytest.raises(ModelRelayLaunchRefused) as refused:
+            await server._pin_effective_model_provider(client)
+        assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
+        assert server.config_overrides[0] == 'model_provider="zof_neutral_relay"'
+    else:
+        await server._pin_effective_model_provider(client)
+        assert server.config_overrides[0] == 'model_provider="ManagedExample"'
+
+    # The relay pin itself, read back unchanged, launches.
+    server.config_overrides = ['model_provider="zof_neutral_relay"', 'model="gpt-main"']
+    await server._pin_effective_model_provider(_ConfigReadClient("zof_neutral_relay"))  # type: ignore[arg-type]
+    assert server.config_overrides[0] == 'model_provider="zof_neutral_relay"'

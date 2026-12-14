@@ -162,6 +162,8 @@ class BackgroundTitleContext:
     # Set by the dispatch layer to pin the generation onto the harness's
     # economy tier; generators prefer it over every other model source.
     title_model: str | None = None
+    # The session the title is for; a relay title registers under an id derived from it.
+    session_id: str | None = None
 
 
 class BackgroundTitleGenerator(Protocol):
@@ -172,6 +174,15 @@ class BackgroundTitleGenerator(Protocol):
 
 class BackgroundTitleHarnessError(RuntimeError):
     """A safe harness failure that can be returned by the runner endpoint."""
+
+
+class BackgroundTitleUnsupported(Exception):
+    """The harness has no title route right now; the endpoint answers ``unsupported``."""
+
+
+async def relay_only_background_title(context: BackgroundTitleContext) -> str | None:
+    """Generator for harnesses whose only title route is the model relay, which is off."""
+    raise BackgroundTitleUnsupported(context.harness)
 
 
 def generator_spec_for_harness(harness: str) -> BackgroundTitleGeneratorSpec | None:
@@ -190,11 +201,21 @@ async def generate_background_title(context: BackgroundTitleContext) -> str | No
     spec = generator_spec_for_harness(context.harness)
     if spec is None:
         return None
-    from zof_neutral.runner.model_relay_session import model_relay_may_be_on
+    from zof_neutral.runner.model_relay_session import (
+        ModelRelayLaunchRefused,
+        require_relay_harness,
+    )
 
-    # No title generator goes through the model relay, so none may run while it is on.
-    if await model_relay_may_be_on():
+    try:
+        relay_on = await require_relay_harness(context.harness)
+    except ModelRelayLaunchRefused as refused:
+        # Unreadable settings or a harness the relay can't serve: no title, never another route.
+        _logger.info("background title skipped: %s", refused.relay_code.value)
         return None
+    if relay_on:
+        from zof_neutral.runner.background_titles.relay import generate_relay_background_title
+
+        return await generate_relay_background_title(context)
     generator = load_object(spec.generator)
     if not callable(generator):
         raise RuntimeError(f"background title generator {spec.generator!r} is not callable")
