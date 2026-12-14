@@ -321,3 +321,31 @@ def test_brace_nesting_past_depth_cap_denied(claude: Any) -> None:
     assert _denied(claude(_tool_call("Glob", {"pattern": f"src/{nine}.py"})))
     deep = "{a," * 200 + "b" + "}" * 200
     assert _denied(claude(_tool_call("Glob", {"pattern": deep})))
+
+
+@pytest.mark.parametrize("prefix", ["﻿", "​", "‍", "⁠", " ​\t"])
+def test_format_characters_before_flag_denied(claude: Any, prefix: str) -> None:
+    assert _denied(claude(_tool_call("Grep", {"pattern": f"{prefix}--pre=sh"})))
+    assert _denied(claude(_tool_call("Grep", {"pattern": "x", "glob": f"{prefix}--pre=sh"})))
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("Grep", {"pattern": "x", "type": {"a": "--pre"}}),
+        ("LS", {"path": _WS, "ignore": {"x": "--pre=sh"}}),
+        ("LS", {"path": _WS, "ignore": [{"x": "y"}]}),
+        ("Grep", {"pattern": "x", "-A": None}),
+        ("Grep", {"pattern": "x", "-A": (1, 2)}),
+    ],
+)
+def test_non_scalar_argument_values_denied(claude: Any, name: str, arguments: object) -> None:
+    assert _denied(claude(_tool_call(name, arguments)))
+
+
+def test_grep_dash_pattern_reason_gives_the_rewrite(claude: Any) -> None:
+    result = claude(_tool_call("Grep", {"pattern": "-foo"}))
+    assert _denied(result)
+    assert "Start the pattern with [-] instead of -." in result["reason"]
+    other = claude(_tool_call("Grep", {"pattern": "x", "glob": "-foo"}))
+    assert "[-]" not in other["reason"]
