@@ -61,3 +61,27 @@ sudo curl --unix-socket /run/zof-relay/control.sock http://relay/health
 `{"ok": true, "credential": "ready"}` means the relay can reach its credential.
 `"unavailable"` means model calls get `503 credential_unavailable` until it can; see
 `journalctl -u zof-model-relay`.
+
+## Point the runner at the relay
+
+In the runner's `~/.zof-neutral/config.yaml` (the relay never reads this file):
+
+```yaml
+model_relay:
+  control_socket: /run/zof-relay/control.sock
+  data_socket: /run/zof-relay/data.sock
+providers:
+  relay:
+    kind: gateway
+    relay: true            # no base_url, key or auth_command: the relay adds the credential
+    openai:
+      models: {default: example-large}
+inference:
+  harnesses:
+    codex-native: {provider: relay, model_allowlist: [example-large, example-small]}
+    opencode-native: {provider: relay, model_allowlist: [example-large, example-small]}
+    pi-native: {provider: relay, model_allowlist: [example-large, example-small]}
+```
+
+With this block, Codex, OpenCode and Pi reach models only through the relay; other harnesses don't
+start.
