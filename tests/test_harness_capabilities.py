@@ -110,6 +110,14 @@ def test_workspace_file_mentions_cover_native_agents_and_claude_sdk() -> None:
     assert declared == {agent.harness for agent in native_agents()} | {"claude-sdk"}
 
 
+def test_read_only_hook_only_claude_and_codex() -> None:
+    # Only these hooks were reviewed to deny every tool outside the ask allowlist.
+    caps = harness_capabilities()
+    declared = {harness for harness, cap in caps.items() if cap.read_only_policy_hook}
+    assert declared == {"claude-native", "codex-native"}
+    assert caps["claude-native"].as_dict()["read_only_policy_hook"] is True
+
+
 def test_p0_bench_harnesses_declare_interrupt_and_streaming() -> None:
     # The harness bench live-probes these four and declares them SUPPORTED for
     # interrupt + streaming; the capability declaration must match so the bench
@@ -154,6 +162,7 @@ def test_optional_bench_capabilities_default_to_unknown() -> None:
     assert capability.shell_tool_prompt is None
     assert capability.instruction_delivery is InstructionDelivery.UNKNOWN
     assert capability.workspace_file_mentions is None
+    assert capability.read_only_policy_hook is None
     assert capability.as_dict() == {
         "integration_mode": "sdk-in-process",
         "elicitation": "none",
@@ -173,6 +182,7 @@ def test_optional_bench_capabilities_default_to_unknown() -> None:
         "shell_tool_prompt": None,
         "instruction_delivery": "unknown",
         "workspace_file_mentions": None,
+        "read_only_policy_hook": None,
     }
 
 

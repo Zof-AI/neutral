@@ -47,6 +47,7 @@ BUILTIN_POLICY_MODULES = [
     "zof_neutral.policies.builtins.prompt",
     "zof_neutral.policies.builtins.context",
     "zof_neutral.policies.builtins.orchestration",
+    "zof_neutral.policies.builtins.room_ask",
     # Legacy alias module — registers old zof_neutral.inner.nessie.policies.*
     # handler paths so deployed bundles that pre-date the rename still work.
     "zof_neutral.inner.nessie.policies",
