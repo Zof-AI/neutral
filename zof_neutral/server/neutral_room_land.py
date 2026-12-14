@@ -18,10 +18,12 @@ from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     COMBINED_LABEL,
     LANDABLE_LABEL,
+    LANDED_LABEL,
     CheckOutcome,
     _display_names,
     _publish_item,
     _readable,
+    encode_landed,
 )
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
@@ -45,6 +47,9 @@ LAND_UNCHECKABLE = (
 LAND_OFFLINE = "The room's computer isn't connected. Start it, then press Land again."
 LAND_SERVICE_DOWN = "Couldn't reach Zof's check service. Try Land again in a moment."
 LAND_NOTHING = "There's no agents' work to land yet."
+LANDED_NOT_RECORDED = (
+    "Agents won't move onto the landed work automatically. Press Land again or restart the room."
+)
 
 _NOT_PASSED = {
     "failed": "Land didn't run because the combined change failed Zof's check.",
@@ -335,6 +340,9 @@ class RoomLand:
         self, room: str, status: CheckOutcome, actor: str | None, branch: str
     ) -> None:
         rooms = self.rooms
+        # The label first: agents read it before each turn to catch up with this Land.
+        if not await self._write_landed_label(room, branch, status.commit or ""):
+            await rooms.post_zof(room, LANDED_NOT_RECORDED)
         conv = await asyncio.to_thread(rooms.store.get_conversation, room)
         keys = [agent.key for agent in rooms.room_agents(conv)] if conv is not None else []
         item = NewConversationItem(
@@ -349,6 +357,20 @@ class RoomLand:
         )
         (stored,) = await asyncio.to_thread(rooms.store.append, room, [item])
         _publish_item(room, stored)
+
+    async def _write_landed_label(self, room: str, branch: str, commit: str) -> bool:
+        try:
+            label = encode_landed(branch, commit)
+        except ValueError:
+            _logger.warning("land label refused room=%s", room)
+            return False
+        for _ in range(2):
+            try:
+                await asyncio.to_thread(self.rooms.store.set_labels, room, {LANDED_LABEL: label})
+                return True
+            except Exception:
+                _logger.warning("land label not written room=%s", room, exc_info=True)
+        return False
 
 
 def _now_iso() -> str:
