@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_rooms import (
     RoomAgent,
     RoomService,
 )
+from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
@@ -71,10 +72,9 @@ def _room(store, monkeypatch):
     return room, RoomAgent("claude", "claude-native", "theo", member), startup
 
 
-def _land(store, room, commit=LANDED, branch="main", *, label=True):
-    """A Land as recorded: the room label, then the event; ``label=False`` is an older Land."""
-    if label:
-        store.set_labels(room, {LANDED_LABEL: f"{branch}@{commit}"})
+def _land(store, room, commit=LANDED, branch="main"):
+    """A Land as recorded: the room label, then the event."""
+    store.set_labels(room, {LANDED_LABEL: f"{branch}@{commit}"})
     item = NewConversationItem(
         response_id=DIRECT_RESPONSE_PREFIX + "0" * 32,
         type="resource_event",
@@ -234,75 +234,135 @@ def test_flag_off_and_the_rooms_own_agent_never_rebase(store, monkeypatch):
     assert startup.sent == [claude.session_id, room]
 
 
-def _no_scan(service, monkeypatch):
-    def scan(room):
-        raise AssertionError("scanned the room's events")
-
-    monkeypatch.setattr(service, "_last_landed_event", scan)
-
-
-def test_the_last_land_is_read_from_one_room_label(store, monkeypatch):
+def test_the_last_land_is_read_from_the_room_label_alone(store, monkeypatch):
     room, claude, _ = _room(store, monkeypatch)
-    _land(store, room)
-    service = _Room(store, lambda payload: REBASED)
-    _no_scan(service, monkeypatch)
+    # A Land event without the label is not a Land: Land always writes the label first.
+    item = NewConversationItem(
+        response_id=DIRECT_RESPONSE_PREFIX + "1" * 32,
+        type="resource_event",
+        data=ResourceEventData(
+            event_type=LANDED_EVENT,
+            resource_type=LANDED_RESOURCE,
+            resource_id=room,
+            resource={"commit": LANDED, "branch": "main"},
+        ),
+    )
+    store.append(room, [item])
+    service = _Room(store, lambda payload: pytest.fail("rebased without a landed label"))
 
     assert _turn(service, room, claude) is None
-    assert service.steps().count("rebase_onto") == 1
 
 
-def test_a_room_scanned_once_without_a_land_is_not_scanned_again(store, monkeypatch):
+def test_the_branch_is_only_for_the_sentence(store, monkeypatch):
     room, claude, startup = _room(store, monkeypatch)
-    service = _Room(store, lambda payload: pytest.fail("rebased without a Land"))
-    assert _turn(service, room, claude) is None
-    _no_scan(service, monkeypatch)
-    assert _turn(service, room, claude) is None
-    assert startup.sent == [claude.session_id] * 2
-
-
-def test_a_land_from_before_the_label_still_moves_the_agent(store, monkeypatch):
-    room, claude, _ = _room(store, monkeypatch)
-    _land(store, room, label=False)
+    store.set_labels(room, {LANDED_LABEL: f"@{LANDED}"})
     service = _Room(store, lambda payload: REBASED)
 
     assert _turn(service, room, claude) is None
-    (call,) = [c for c in service.calls if c[1] == "rebase_onto"]
-    assert call[2]["onto"] == LANDED
+    assert startup.sent == [claude.session_id]
+
+
+def _landing(store, fail_writes=0):
+    room = store.create_conversation(title="Checkout").id
+    service = _Room(store, lambda payload: REBASED)
+    write = store.set_labels
+    failures = [fail_writes]
+
+    def set_labels(session, labels):
+        if LANDED_LABEL in labels and failures[0]:
+            failures[0] -= 1
+            raise RuntimeError("store unavailable")
+        return write(session, labels)
+
+    store.set_labels = set_labels
+    return room, RoomLand(service)
+
+
+def _record(land, room, branch="main", commit=LANDED):
+    status = SimpleNamespace(commit=commit, names=["Claude Code"])
+    asyncio.run(land._record_landing(room, status, "leila", branch))
 
 
 def test_landing_records_the_room_label(store):
-    room = store.create_conversation(title="Checkout").id
-    land = RoomLand(_Room(store, lambda payload: REBASED))
-    status = SimpleNamespace(commit=LANDED, names=["Claude Code"])
-
-    asyncio.run(land._record_landing(room, status, "leila", "main"))
-
+    room, land = _landing(store)
+    _record(land, room)
     assert store.get_labels(room, (LANDED_LABEL,)) == {LANDED_LABEL: f"main@{LANDED}"}
+    assert _texts(store, room) == []
 
 
-def test_a_land_label_too_long_is_refused_and_the_event_still_counts(store, monkeypatch):
-    room, claude, _ = _room(store, monkeypatch)
-    service = _Room(store, lambda payload: REBASED)
-    # Scanned before the Land: no Land then.
-    assert _turn(service, room, claude) is None
-    branch = "b" * 200
-    status = SimpleNamespace(commit="e" * 64, names=["Claude Code"])
+def test_a_failed_label_write_is_retried_once(store):
+    room, land = _landing(store, fail_writes=1)
+    _record(land, room)
+    assert store.get_labels(room, (LANDED_LABEL,)) == {LANDED_LABEL: f"main@{LANDED}"}
+    assert _texts(store, room) == []
 
-    asyncio.run(RoomLand(service)._record_landing(room, status, "leila", branch))
 
+NOT_MOVED = (
+    "Agents won't move onto the landed work automatically. Press Land again or restart the room."
+)
+
+
+def test_a_label_that_cannot_be_written_is_said_in_the_room(store):
+    room, land = _landing(store, fail_writes=2)
+    _record(land, room)
     assert store.get_labels(room, (LANDED_LABEL,)) == {}
-    assert _turn(service, room, claude) is None
-    (call,) = [c for c in service.calls if c[1] == "rebase_onto"]
-    assert call[2]["onto"] == "e" * 64
+    assert _texts(store, room) == [NOT_MOVED]
 
 
-def test_no_catch_up_under_an_agent_still_working(store, monkeypatch):
+@pytest.mark.parametrize(
+    ("branch", "commit"),
+    [("b" * 200, "e" * 64), ("main", "not a commit"), ("bad branch", LANDED), ("", LANDED)],
+)
+def test_an_invalid_or_too_long_label_is_never_written(store, branch, commit):
+    room, land = _landing(store)
+    _record(land, room, branch, commit)
+    assert store.get_labels(room, (LANDED_LABEL,)) == {}
+    assert _texts(store, room) == [NOT_MOVED]
+
+
+def test_no_catch_up_while_the_agent_is_running(store, monkeypatch):
     room, claude, startup = _room(store, monkeypatch)
     _land(store, room)
+    # As after a turn that outlasted the wait: the agent still runs on its computer.
+    store.set_session_live_status(claude.session_id, "running")
     service = _Room(store, lambda payload: pytest.fail("rebased under a busy agent"))
-    service._working[(room, claude.key)] = 1
 
     assert _turn(service, room, claude) == "Claude Code couldn't start from the landed work"
     assert startup.sent == []
     (notice,) = _texts(store, room)
     assert notice.startswith("Claude Code didn't start: it's still working on an earlier turn")
+
+
+def test_no_catch_up_while_the_agent_has_input_waiting(store, monkeypatch):
+    room, claude, startup = _room(store, monkeypatch)
+    _land(store, room)
+    waiting = NewConversationItem(
+        type="message",
+        response_id=PENDING_INPUT_RESPONSE_ID,
+        status="in_progress",
+        data=MessageData(role="user", content=[{"type": "input_text", "text": "Earlier"}]),
+    )
+    store.append(claude.session_id, [waiting])
+    service = _Room(store, lambda payload: pytest.fail("rebased under waiting input"))
+
+    assert _turn(service, room, claude) == "Claude Code couldn't start from the landed work"
+    assert startup.sent == []
+
+
+def test_no_catch_up_when_the_agent_status_is_unreadable(store, monkeypatch):
+    room, claude, startup = _room(store, monkeypatch)
+    _land(store, room)
+    service = _Room(store, lambda payload: pytest.fail("rebased without knowing the status"))
+    read = store.get_conversation
+
+    def get_conversation(session, *args, **kwargs):
+        if session == claude.session_id and kwargs.get("label_keys") == ():
+            raise RuntimeError("store unavailable")
+        return read(session, *args, **kwargs)
+
+    monkeypatch.setattr(store, "get_conversation", get_conversation)
+
+    assert _turn(service, room, claude) == "Claude Code couldn't start from the landed work"
+    assert startup.sent == []
+    (notice,) = _texts(store, room)
+    assert "couldn't tell whether it's still working" in notice

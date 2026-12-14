@@ -817,8 +817,6 @@ class RoomService:
         self._check_locks: dict[str, asyncio.Lock] = {}
         # The Land running in each room; a second press joins it instead of running twice.
         self._landing: dict[str, Any] = {}
-        # Rooms already looked through for a Land from before the landed label; none found.
-        self._no_land_event: set[str] = set()
         # Rooms where a second press joined a Land that hasn't started yet.
         self._land_joined: set[str] = set()
         # The combined check running in each room, so Land joins it instead of paying twice.
@@ -1913,36 +1911,29 @@ class RoomService:
             if own_session:
                 self._schedule_idle_stop(app, agent)
 
-    def _last_landed(self, room: str) -> dict[str, Any] | None:
-        """The newest Land in *room* from its label, or ``None`` when nothing has landed."""
+    def _last_landed(self, room: str) -> tuple[str, str] | None:
+        """The newest Land in *room* as ``(branch, commit)``; no label means nothing landed."""
         value = self.store.get_labels(room, (LANDED_LABEL,)).get(LANDED_LABEL)
-        if value:
-            branch, _, commit = value.rpartition("@")
-            return {"branch": branch, "commit": commit}
-        if room in self._no_land_event:
+        if not value:
             return None
-        # A Land recorded before the label exists only as an event; look once per room.
-        event = self._last_landed_event(room)
-        if event is None:
-            self._no_land_event.add(room)
-        return event
+        branch, _, commit = value.rpartition("@")
+        return branch, commit
 
-    def _last_landed_event(self, room: str) -> dict[str, Any] | None:
-        from zof_neutral.server.neutral_room_land import LANDED_EVENT
+    def _agent_busy(self, session: str) -> Literal["running", "unknown"] | None:
+        """Whether the agent may still be changing its tree; an unreadable status counts."""
+        from zof_neutral.server.routes._sessions.helpers import _session_status_from_cache
 
-        after: str | None = None
-        for _ in range(20):
-            page = self.store.list_items(
-                room, order="desc", type="resource_event", limit=100, after=after
-            ).data
-            for item in page:
-                data = item.data
-                if isinstance(data, ResourceEventData) and data.event_type == LANDED_EVENT:
-                    return data.resource if isinstance(data.resource, dict) else {}
-            if len(page) < 100:
-                return None
-            after = page[-1].id
-        return None
+        try:
+            conv = self.store.get_conversation(session, label_keys=())
+            if conv is None:
+                return "unknown"
+            # A turn that outlasted the wait, or one started in the agent's own session.
+            if _session_status_from_cache(session, conv.live_status) == "running":
+                return "running"
+            return "running" if self.store.sessions_with_pending_inputs([session]) else None
+        except Exception:
+            _logger.warning("room agent status unreadable session=%s", session, exc_info=True)
+            return "unknown"
 
     async def _catch_up(self, app: Any, room: str, agent: RoomAgent) -> bool:
         """Move *agent* onto the newest landed work before its turn; ``False`` stops the turn.
@@ -1953,26 +1944,28 @@ class RoomService:
         landed = await asyncio.to_thread(self._last_landed, room)
         if landed is None:
             return True
-        commit, branch = landed.get("commit"), landed.get("branch")
-        if not (
-            isinstance(commit, str)
-            and _COMMIT.fullmatch(commit)
-            and isinstance(branch, str)
-            and _BASE_BRANCH.fullmatch(branch)
-        ):
+        found, commit = landed
+        if not _COMMIT.fullmatch(commit):
             await self.post_zof(
                 room, f"{agent.name} didn't start: Zof couldn't read the last Land."
             )
             return False
+        # The branch only names the work in sentences; the commit is what the agent moves onto.
+        branch = found if _BASE_BRANCH.fullmatch(found) else "the room branch"
         done = await asyncio.to_thread(self.store.get_labels, agent.session_id, (REBASED_LABEL,))
         if done.get(REBASED_LABEL) == commit:
             return True
-        # This turn counts itself; more means an earlier turn is still changing the tree.
-        if self._working.get((room, agent.key), 0) > 1:
+        busy = await asyncio.to_thread(self._agent_busy, agent.session_id)
+        if busy is not None:
+            reason = (
+                "it's still working on an earlier turn"
+                if busy == "running"
+                else "Zof couldn't tell whether it's still working on an earlier turn"
+            )
             await self.post_zof(
                 room,
-                f"{agent.name} didn't start: it's still working on an earlier turn, so Zof "
-                "didn't move it onto the landed work. Send the message again when it's done.",
+                f"{agent.name} didn't start: {reason}, so Zof didn't move it onto the landed "
+                "work. Send the message again when it's done.",
             )
             return False
         # The commit, not the branch name: the branch may move again before the runner reads it.
@@ -2751,10 +2744,10 @@ def skipped_notice(rest: list[Turn], agents: dict[str, RoomAgent], reason: str) 
 
 
 def encode_landed(branch: str, commit: str) -> str:
-    """The landed label's value; refused, not cut, when it would reach 256 characters."""
+    """The landed label's value; refused, not cut, when invalid or 256 characters or more."""
     value = f"{branch}@{commit}"
-    if len(value) >= 256:
-        raise ValueError("landed label too long")
+    if not (_BASE_BRANCH.fullmatch(branch) and _COMMIT.fullmatch(commit)) or len(value) >= 256:
+        raise ValueError("landed label refused")
     return value
 
 
