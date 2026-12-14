@@ -300,6 +300,57 @@ def test_a_failed_return_to_uncommitted_work_is_undone_not_reported_as_moved(roo
     assert not (agent / "landed.py").exists()
 
 
+def _write_then_rebase(monkeypatch, agent, *, fail_after):
+    """Write to app.py as the rebase starts; with *fail_after*, then time out."""
+    real = neutral_room_git._git_sync
+
+    def git(args, cwd, **kwargs):
+        if "--onto" not in args:
+            return real(args, cwd, **kwargs)
+        if not fail_after:
+            (agent / "app.py").write_text("def run():\n    return 11\n")
+        done = real(args, cwd, **kwargs)
+        if fail_after:
+            (agent / "app.py").write_text("def run():\n    return 11\n")
+            raise RoomGitError("Git could not run on the agent's host.")
+        return done
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", git)
+
+
+def test_a_write_that_stops_the_rebase_from_starting_is_kept(room, monkeypatch):
+    folder, agent = room
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    (agent / "new.py").write_text("NEW = 1\n")
+    head = _git(agent, "rev-parse", "HEAD")
+    _write_then_rebase(monkeypatch, agent, fail_after=False)
+
+    with pytest.raises(RoomGitError, match="Git couldn't move the agent onto main"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert (agent / "app.py").read_text() == "def run():\n    return 11\n"
+    assert (agent / "new.py").read_text() == "NEW = 1\n"
+    assert _git(agent, "rev-parse", "HEAD") == head
+    assert not _rebasing(agent)
+
+
+def test_a_write_during_the_replay_is_saved_and_named(room, monkeypatch):
+    folder, agent = room
+    _commit(folder, "landed.py", "DONE = True\n", "landed work")
+    (agent / "new.py").write_text("NEW = 1\n")
+    head = _git(agent, "rev-parse", "HEAD")
+    _write_then_rebase(monkeypatch, agent, fail_after=True)
+
+    with pytest.raises(RoomGitError, match=r"saved in its snapshot\. Nothing was lost"):
+        asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert _git(agent, "show", f"{_REF}-undo:app.py") == "def run():\n    return 11"
+    assert _git(agent, "show", f"{_REF}-undo:new.py") == "NEW = 1"
+    assert _git(agent, "rev-parse", "HEAD") == head
+    assert (agent / "new.py").read_text() == "NEW = 1\n"
+    assert not _rebasing(agent)
+
+
 def _rebasing(agent: Path) -> bool:
     git_dir = Path(_git(agent, "rev-parse", "--git-dir"))
     return (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists()

@@ -1737,7 +1737,9 @@ def _landed_already(top: Path, head: str, work: str, target: str) -> bool:
     return trees.code == 0 and bool(tree) and tree in trees.stdout.split()
 
 
-def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
+def _rebase_onto_sync(
+    top: Path, onto: str, head: str, snapshot_commit: str, ref: str
+) -> dict[str, Any]:
     # A bare name could match a snapshot under refs/neutral/; only a branch or commit id counts.
     name = onto if _SHA.fullmatch(onto) else f"refs/heads/{onto}"
     resolved = _git_sync(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], top)
@@ -1783,10 +1785,10 @@ def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> 
             return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": work}
         unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
     except RoomGitError:
-        _undo_move(top, head, work)
+        _undo_move(top, head, work, ref)
         raise
     conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
-    _undo_move(top, head, work)
+    _undo_move(top, head, work, ref)
     if not conflicts:
         raise failed
     return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": work}
@@ -1802,20 +1804,59 @@ def _tree_now(top: Path, head: str) -> str:
         return _git_sync(["write-tree"], top, env=index).stdout.strip()
 
 
-def _undo_move(top: Path, head: str, work: str) -> None:
-    """Put the branch back on *head* with the tree as *work* saved it, or say it couldn't."""
-    # Git may refuse to abort when nothing started; only the end state matters.
-    for args in (["rebase", "--abort"], ["reset", "--quiet", "--hard", work]):
-        with contextlib.suppress(RoomGitError):
-            _git_sync(args, top)
+def _late_writes(top: Path) -> bool:
+    """Whether files changed outside Git's own steps: edits it didn't stage, or new files."""
+    conflicted = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    edited = _git_sync(["diff", "--name-only", "-z"], top)
+    new = _git_sync(["ls-files", "-z", "--others", "--exclude-standard"], top)
+    if conflicted.code or edited.code or new.code:
+        return True
+    unmerged = set(conflicted.stdout.split("\x00"))
+    return bool(new.stdout.strip("\x00")) or any(
+        path and path not in unmerged for path in edited.stdout.split("\x00")
+    )
+
+
+def _undo_move(top: Path, head: str, work: str, ref: str) -> None:
+    """Put the branch back on *head* with the tree as *work* saved it, or say it couldn't.
+
+    The tree is saved to ``<ref>-undo`` first, since an abort or hard reset rewrites files.
+    """
+    stuck = RoomGitError("Git couldn't undo the rebase. The agent's work is in its last snapshot.")
+    try:
+        late = _late_writes(top)
+        saved_tree = _tree_now(top, head)
+        saved = _git_sync(["commit-tree", saved_tree, "-p", head, "-m", "Neutral room undo"], top)
+        if saved.code or _git_sync(["update-ref", f"{ref}-undo", saved.stdout.strip()], top).code:
+            raise stuck
+    except RoomGitError:
+        # Nothing is touched when the tree as it stands can't be kept first.
+        raise stuck from None
     with contextlib.suppress(RoomGitError):
+        # Git may refuse to abort when nothing started; only the end state matters.
+        _git_sync(["rebase", "--abort"], top)
+        # A rebase that never moved HEAD left the files alone; resetting them would lose writes.
         if (
+            _rebase_in_progress(top)
+            or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != work
+        ):
+            _git_sync(["reset", "--quiet", "--hard", work], top)
+    try:
+        restored = (
             not _rebase_in_progress(top)
             and _git_sync(["reset", "--quiet", "--mixed", head], top).code == 0
             and _git_sync(["rev-parse", "HEAD"], top).stdout.strip() == head
-        ):
-            return
-    raise RoomGitError("Git couldn't undo the rebase. The agent's work is in its last snapshot.")
+        )
+        lost = late and _tree_now(top, head) != saved_tree
+    except RoomGitError:
+        raise stuck from None
+    if not restored:
+        raise stuck
+    if lost:
+        raise RoomGitError(
+            "The agent changed files during the move; they're saved in its snapshot. "
+            "Nothing was lost."
+        )
 
 
 # One rebase per worktree at a time: two would snapshot and move the same tree at once.
@@ -1833,5 +1874,5 @@ async def rebase_onto(workspace: Path, onto: str, ref: str) -> dict[str, Any]:
     async with _REBASE_LOCKS.setdefault(str(top), asyncio.Lock()):
         saved = await snapshot(workspace, ref)
         return await asyncio.to_thread(
-            _rebase_onto_sync, top, onto, saved["head"], saved["commit"]
+            _rebase_onto_sync, top, onto, saved["head"], saved["commit"], ref
         )
