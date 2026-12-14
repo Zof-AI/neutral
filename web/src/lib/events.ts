@@ -1004,6 +1004,19 @@ export interface RoomAgentStatusEvent {
   status: "working" | "idle";
 }
 
+/** `room.land_ended` — a Land run in a room ended: it landed, or Zof said why not. */
+export interface RoomLandEndedEvent {
+  type: "room_land_ended";
+  /** The room; null when it came as a stored item, which belongs to the stream's room. */
+  conversationId: string | null;
+  landId: string;
+  outcome: "landed" | "refused";
+  sentence: string;
+  commit: string | null;
+  /** When the run began, ISO 8601 UTC, as the Land request's answer gave it. */
+  startedAt: string;
+}
+
 /** `room.members_changed` — people or agents joined or left the room. */
 export interface RoomMembersChangedEvent {
   type: "room_members_changed";
@@ -1134,6 +1147,7 @@ export type StreamEvent =
   | SessionPresenceEvent
   | RoomAgentStatusEvent
   | RoomMembersChangedEvent
+  | RoomLandEndedEvent
   | SessionBtwSidechatEvent
   | BrowserActionRequestEvent
   | UiOpenFileEvent;

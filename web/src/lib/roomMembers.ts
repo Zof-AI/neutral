@@ -151,6 +151,25 @@ export async function patchRoomSettings(
   return parseRoomSettings(await response.json());
 }
 
+/** The Land run a press started or joined; its end event carries the same id. */
+export interface RoomLandRun {
+  landId: string;
+  startedAt: string;
+}
+
+/**
+ * Start Land: Zof checks the agents' combined work, then it lands in the room's folder.
+ * Null when the server didn't name the run, so its end can't be followed.
+ */
+export async function landRoom(sessionId: string): Promise<RoomLandRun | null> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, { method: "POST" });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  if (body === null || typeof body !== "object") return null;
+  const { land_id: landId, started_at: startedAt } = body as Record<string, unknown>;
+  return nonEmpty(landId) && nonEmpty(startedAt) ? { landId, startedAt } : null;
+}
+
 /** What each agent's work changes so far, by agent key. */
 export type RoomWorkPaths = Record<string, string[]>;
 
