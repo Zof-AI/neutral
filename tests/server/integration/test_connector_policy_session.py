@@ -449,3 +449,63 @@ async def test_connector_ask_with_session_deny_evaluates_once(
     assert "Session denies" in denied["error"]["message"], denied
     assert (engine.evaluations, engine.count) == (1, 1)
     assert upstream == []
+
+
+class _LabellingEngine:
+    """An ALLOW session policy that taints the session, recording every label write."""
+
+    def __init__(self) -> None:
+        self.written: list[dict[str, str]] = []
+
+    async def evaluate(self, ctx: Any, read_only: bool = False) -> Any:
+        from zof_neutral.policies.types import PolicyResult
+        from zof_neutral.spec.types import Phase, PolicyAction
+
+        if ctx.phase != Phase.TOOL_CALL:
+            return PolicyResult(action=PolicyAction.ALLOW)
+        return PolicyResult(action=PolicyAction.ALLOW, set_labels={"tainted": "1"})
+
+    def apply_label_writes(self, set_labels: dict[str, str]) -> None:
+        self.written.append(dict(set_labels))
+
+    def apply_state_updates(self, updates: list[Any], *, approved: bool = False) -> None:
+        pass
+
+
+@pytest.mark.parametrize(
+    ("rule", "approval", "written"),
+    [
+        ("allow", None, [{"tainted": "1"}]),
+        ("ask", "accept", [{"tainted": "1"}]),
+        ("ask", "decline", []),
+        ("block", None, []),
+    ],
+)
+async def test_connector_rule_keeps_session_labels(
+    client, store, upstream, monkeypatch, rule, approval, written
+):
+    from tests.server.routes.test_sessions_mcp_proxy_policy_retry import (
+        _engine_factory_expecting_preload,
+    )
+    from zof_neutral.server.routes import sessions as sessions_mod
+
+    engine = _LabellingEngine()
+    monkeypatch.setattr(
+        sessions_mod, "_build_policy_engine_from_spec", _engine_factory_expecting_preload(engine)
+    )
+    _add_notes(store, {"search": "allow", "write_note": rule, "purge": "block"})
+    session_id = await _session_with(client, "notes")
+    called = await _call(client, session_id, "notes__write_note")
+    if approval is not None:
+        assert "requestState" in called.get("result", {}), called
+        assert engine.written == []
+        state = called["result"]["requestState"]
+        elicitation_id = json.loads(state)["elicitation_id"]
+        await _call(
+            client,
+            session_id,
+            "notes__write_note",
+            requestState=state,
+            inputResponses={elicitation_id: {"action": approval}},
+        )
+    assert engine.written == written

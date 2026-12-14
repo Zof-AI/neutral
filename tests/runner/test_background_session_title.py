@@ -1164,8 +1164,38 @@ async def test_background_title_dispatches_any_registered_harness(
         "ZOF_NEUTRAL_EXECUTION_SOURCE": "unknown",
     }
     assert context.model_override == "example-model"
+    assert context.session_id == "conv_test"
     assert process_manager.get_client_calls == []
     assert process_manager.released == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("harness", ["opencode-native", "pi-native"])
+async def test_relay_only_title_harness_is_unsupported_without_the_relay(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, harness: str
+) -> None:
+    harness_client = _FakeHarnessClient()
+    process_manager = _FakeProcessManager(harness_client)
+    monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
+
+    async def resolve_harness_config(**_kwargs: Any) -> tuple[str, None]:
+        return harness, None
+
+    monkeypatch.setattr("zof_neutral.runner.app._resolve_harness_config", resolve_harness_config)
+    app = create_runner_app(
+        process_manager=process_manager,  # type: ignore[arg-type]
+        server_client=NullServerClient(),  # type: ignore[arg-type]
+    )
+
+    async with _runner_client(app) as client:
+        response = await client.post(
+            "/v1/sessions/conv_test/background-title",
+            json={"prompt": "please investigate the authentication timeout"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "unsupported", "title": None}
+    assert process_manager.get_client_calls == []
 
 
 def _register_fake_title_generator(

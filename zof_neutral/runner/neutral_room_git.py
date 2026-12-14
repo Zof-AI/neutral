@@ -11,6 +11,8 @@ every worktree of the repository.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 import os
 import re
 import subprocess
@@ -21,6 +23,10 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+
+from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
+
+_logger = logging.getLogger(__name__)
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _REF = re.compile(r"refs/neutral/[A-Za-z0-9._/-]{1,160}")
@@ -49,7 +55,118 @@ _SAFE_CONFIG = (
     "diff.external=",
     "-c",
     "core.editor=true",
+    # Nor gpg, nor a remote URL that is itself a command.
+    "-c",
+    "protocol.ext.allow=never",
+    "-c",
+    "commit.gpgSign=false",
+    "-c",
+    "tag.gpgSign=false",
+    "-c",
+    "push.gpgSign=false",
+    "-c",
+    "merge.verifySignatures=false",
+    # Nor anything inside a submodule, whose settings the guard below never reads.
+    "-c",
+    "submodule.recurse=false",
+    "-c",
+    "fetch.recurseSubmodules=false",
+    "-c",
+    "push.recurseSubmodules=no",
+    "-c",
+    "diff.ignoreSubmodules=all",
 )
+# Only network remotes: a local-path origin runs that repository's own hooks on this host.
+_PROTOCOL_CONFIG = (
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.file.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "protocol.ssh.allow=always",
+    "-c",
+    "protocol.git.allow=always",
+)
+_REMOTE_URL = re.compile(
+    r"(https|ssh|git|git\+ssh|ssh\+git)://[^/\s]+(/\S*)?"
+    # scp-like "host:path"; a one-letter host would be a Windows drive.
+    r"|([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]+(?<!\.):(?!/)\S+"
+)
+_LOCAL_ORIGIN = (
+    "The room's origin isn't a network remote; Zof only pushes to https, ssh or git remotes. "
+    "Point origin at one, then try again."
+)
+# Repo settings an agent can write that name a program; a step refuses rather than run one.
+_REPO_PROGRAM_KEY = re.compile(
+    r"(filter\..+\.(clean|smudge|process)"
+    r"|diff\..+\.(textconv|command)"
+    r"|merge\..+\.driver"
+    r"|core\.(sshcommand|askpass|gitproxy|alternaterefscommand)"
+    r"|credential\.(.+\.)?helper"
+    r"|remote\..+\.(uploadpack|receivepack)"
+    r"|uploadpack\.packobjectshook)"
+)
+# Drivers in the user's own config are switched off per call, since agents may write it too.
+_DRIVER_KEY = re.compile(
+    r"(filter|diff|merge)\.(.+)\.(clean|smudge|process|textconv|command|driver)"
+)
+_DRIVER_OFF = {
+    "filter": ("clean", "smudge", "process"),
+    "diff": ("textconv", "command"),
+    "merge": ("driver",),
+}
+_REPO_SCOPES = {"local", "worktree"}
+# Git LFS's own install lines are allowed verbatim; "git-lfs" resolves only from absolute PATH.
+_LFS_FILTER = {
+    "filter.lfs.process": "git-lfs filter-process",
+    "filter.lfs.smudge": "git-lfs smudge -- %f",
+    "filter.lfs.clean": "git-lfs clean -- %f",
+}
+# git-lfs itself runs these; while any is set, its filter is never trusted.
+_LFS_PROGRAM_KEY = re.compile(r"lfs\.(customtransfer\..+\.path|extension\..+\.(clean|smudge))")
+
+
+def _shown(text: str) -> str:
+    return (
+        text
+        if len(text) <= 120 and text.isprintable()
+        else text[:120].encode("unicode_escape").decode()
+    )
+
+
+def _runs_program(key: str, submodule: str = "") -> RoomGitError:
+    where = f" in submodule {_shown(submodule)}" if submodule else ""
+    return RoomGitError(
+        f"The room folder's Git setting {_shown(key)}{where} runs a program; Zof won't run it. "
+        "Remove it, then try again."
+    )
+
+
+# Submodules are scanned too, since git runs commands inside them; deeper or more is refused.
+_MAX_SUBMODULE_DEPTH = 4
+_MAX_SUBMODULES = 100
+# Variables that point git at the parent's repository or index; a submodule scan drops them.
+_REPO_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX")
+
+# Steps behind ``room_collaboration``; rooms already rely on every other step.
+COLLABORATION_STEPS = frozenset(
+    {
+        "land",
+        "checkpoint",
+        "push_branch",
+        "fetch_branch",
+        "branch_from",
+        "rebase_onto",
+        "restore",
+        "ask_tree",
+        "drop_tree",
+        "trial_merge_local",
+        "file_at",
+    }
+)
+COLLABORATION_OFF = "Room collaboration is turned off on this server."
 
 
 class RoomGitError(Exception):
@@ -61,6 +178,116 @@ class _Result:
     code: int
     stdout: str
     stderr: str
+
+
+def _probe(args: list[str], cwd: Path, env: dict[str, str], timeout: float) -> _Result:
+    try:
+        # The same safe settings: reading the index alone can start an fsmonitor.
+        done = subprocess.run(
+            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *args],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RoomGitError("Git could not run on the agent's host.") from exc
+    return _Result(
+        done.returncode,
+        done.stdout.decode("utf-8", "replace"),
+        done.stderr.decode("utf-8", "replace"),
+    )
+
+
+def _scan_config(
+    cwd: Path, env: dict[str, str], timeout: float, submodule: str
+) -> tuple[dict[tuple[str, str], None], bool]:
+    """Refuse repo-level program settings here; name the drivers to switch off."""
+    listed = _probe(["config", "--list", "-z", "--show-scope"], cwd, env, timeout)
+    if listed.code != 0:
+        where = f" in submodule {_shown(submodule)}" if submodule else ""
+        raise RoomGitError(f"Git couldn't read the room folder's settings{where}.")
+    fields = listed.stdout.split("\x00")
+    drivers: dict[tuple[str, str], None] = {}
+    lfs_trusted = True
+    for scope, entry in zip(fields[0::2], fields[1::2], strict=False):
+        key, _, value = entry.partition("\n")
+        lowered = key.lower()
+        repo = scope in _REPO_SCOPES
+        lfs_value = _LFS_FILTER.get(key)
+        if lfs_value is not None and value.strip() == lfs_value:
+            continue
+        if _LFS_PROGRAM_KEY.fullmatch(lowered):
+            if repo:
+                raise _runs_program(key, submodule)
+            lfs_trusted = False
+            continue
+        if repo and _REPO_PROGRAM_KEY.fullmatch(lowered):
+            raise _runs_program(key, submodule)
+        driver = _DRIVER_KEY.fullmatch(key)
+        if driver is None:
+            continue
+        section, name = driver.group(1).lower(), driver.group(2)
+        # "-c" splits at the first "=", so such a name can't be switched off.
+        if "=" in name or "\n" in name:
+            raise _runs_program(key, submodule)
+        drivers[(section, name)] = None
+    return drivers, lfs_trusted
+
+
+def _submodules(cwd: Path, env: dict[str, str], timeout: float) -> tuple[Path, list[str]]:
+    """The work tree's top and its checked-out submodule paths; none outside a work tree."""
+    top = _probe(["rev-parse", "--show-toplevel"], cwd, env, timeout)
+    if top.code != 0:
+        # Not a work tree (a fresh folder, a bare repo): git can't enter submodules from here.
+        return cwd, []
+    root = Path(top.stdout.strip())
+    listed = _probe(["ls-files", "--stage", "-z"], root, env, timeout)
+    if listed.code != 0:
+        raise RoomGitError("Git couldn't read the room folder's files.")
+    paths = []
+    for entry in listed.stdout.split("\x00"):
+        meta, _, path = entry.partition("\t")
+        if meta.startswith("160000 ") and path and os.path.lexists(root / path / ".git"):
+            paths.append(path)
+    return root, list(dict.fromkeys(paths))
+
+
+def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -> list[str]:
+    """Refuse repo settings that run programs, here and in every checked-out submodule.
+
+    Drivers from any other config are switched off. Read fresh before every call, so
+    names that only exist at run time are still covered.
+    """
+    drivers, lfs_trusted = _scan_config(cwd, environment, timeout, "")
+    inner = {k: v for k, v in environment.items() if k not in _REPO_ENV}
+    pending = [(cwd, environment, "", 0)]
+    seen = 0
+    while pending:
+        folder, env, prefix, depth = pending.pop()
+        root, paths = _submodules(folder, env, timeout)
+        for path in paths:
+            seen += 1
+            name = f"{prefix}{path}"
+            if depth >= _MAX_SUBMODULE_DEPTH or seen > _MAX_SUBMODULES:
+                raise RoomGitError(
+                    "The room folder has too many nested submodules for Zof to check."
+                )
+            found, trusted = _scan_config(root / path, inner, timeout, name)
+            drivers.update(found)
+            lfs_trusted = lfs_trusted and trusted
+            pending.append((root / path, inner, f"{name}/", depth + 1))
+    if not lfs_trusted:
+        drivers[("filter", "lfs")] = None
+    overrides: list[str] = []
+    for section, name in drivers:
+        for setting in _DRIVER_OFF[section]:
+            overrides += ["-c", f"{section}.{name}.{setting}="]
+        if section == "filter":
+            overrides += ["-c", f"filter.{name}.required=false"]
+    return overrides
 
 
 def _run_git(
@@ -75,9 +302,14 @@ def _run_git(
         "LC_ALL": "C",
     }
     environment.update(env or {})
+    # Only absolute PATH entries: a bare program name must never resolve inside the repo.
+    environment["PATH"] = os.pathsep.join(
+        part for part in environment.get("PATH", "").split(os.pathsep) if os.path.isabs(part)
+    )
+    overrides = _program_overrides(cwd, environment, timeout)
     try:
         return subprocess.run(
-            ["git", *_SAFE_CONFIG, *args],
+            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *overrides, *args],
             cwd=cwd,
             env=environment,
             capture_output=True,
@@ -217,7 +449,18 @@ async def diff(workspace: Path, before: str, after: str) -> list[dict[str, Any]]
         raise RoomGitError("Invalid revision.")
     top = await _top_level(workspace)
     patch = await _git(
-        ["diff", "--no-color", "--no-renames", "--no-ext-diff", "-U2", before, after, "--"], top
+        [
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-U2",
+            before,
+            after,
+            "--",
+        ],
+        top,
     )
     return _split_patch(patch)[:MAX_FILES]
 
@@ -226,6 +469,7 @@ def _push_with_lease(top: Path, commit: str, branch: str, expected: str) -> _Res
     return _git_sync(
         [
             "push",
+            "--no-recurse-submodules",
             f"--force-with-lease=refs/heads/{branch}:{expected}",
             "origin",
             f"{commit}:refs/heads/{branch}",
@@ -303,16 +547,21 @@ async def combine(
             )
             if merged.code != 0:
                 unmerged = await asyncio.to_thread(
-                    _git_sync, ["diff", "--name-only", "--diff-filter=U"], tree
+                    _git_sync, ["diff", "--name-only", "-z", "--diff-filter=U"], tree
                 )
-                conflicts = [line for line in unmerged.stdout.splitlines() if line][:MAX_FILES]
+                conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
                 conflicting = commit
                 await asyncio.to_thread(_git_sync, ["merge", "--abort"], tree)
+                if not conflicts:
+                    # A merge that failed with nothing unmerged is never a clean result.
+                    raise RoomGitError("Git couldn't combine the agents' changes.")
                 break
         combined = (await _git(["rev-parse", "HEAD"], tree)).strip()
     finally:
-        await asyncio.to_thread(_git_sync, ["worktree", "remove", "--force", str(tree)], top)
-        await asyncio.to_thread(_git_sync, ["worktree", "prune"], top)
+        # Each step runs even if the guard refuses another, so no scratch tree is left.
+        for cleanup in (["worktree", "remove", "--force", str(tree)], ["worktree", "prune"]):
+            with contextlib.suppress(RoomGitError):
+                await asyncio.to_thread(_git_sync, cleanup, top)
         await asyncio.to_thread(_remove_tree, scratch)
     if conflicts:
         return {
@@ -348,8 +597,20 @@ def _room_name(value: str, pattern: re.Pattern[str]) -> bool:
     return bool(pattern.fullmatch(value)) and ".." not in value and not value.startswith("-")
 
 
+def _remote_allowed(url: str) -> bool:
+    return bool(_REMOTE_URL.fullmatch(url)) and "::" not in url
+
+
 async def _has_origin(top: Path) -> bool:
-    return "origin" in (await _git(["remote"], top)).split()
+    """Whether ``origin`` exists; one that isn't a network remote is refused, not used."""
+    if "origin" not in (await _git(["remote"], top)).split():
+        return False
+    fetch = await _git(["remote", "get-url", "--all", "origin"], top)
+    push = await _git(["remote", "get-url", "--push", "--all", "origin"], top)
+    urls = [line for line in (fetch + "\n" + push).splitlines() if line]
+    if not urls or not all(_remote_allowed(url) for url in urls):
+        raise RoomGitError(_LOCAL_ORIGIN)
+    return True
 
 
 async def publish(
@@ -434,7 +695,9 @@ async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
     if not await _has_origin(top):
         return {"pushed": False, "reason": "no_remote"}
     ref = f"refs/heads/{branch}"
-    result = await asyncio.to_thread(_git_sync, ["push", "origin", f"{ref}:{ref}"], top)
+    result = await asyncio.to_thread(
+        _git_sync, ["push", "--no-recurse-submodules", "origin", f"{ref}:{ref}"], top
+    )
     if result.code == 0:
         return {"pushed": True, "reason": None}
     # The remote said no (out of date, or a server rule); anything else means it wasn't reached.
@@ -455,7 +718,9 @@ async def fetch_branch(workspace: Path, branch: str) -> dict[str, Any]:
         return {"fetched": False, "commit": None, "reason": "no_remote"}
     ref = f"refs/heads/{branch}"
     fetched = await asyncio.to_thread(
-        _git_sync, ["fetch", "--no-tags", "origin", f"+{ref}:{ref}"], top
+        _git_sync,
+        ["fetch", "--no-tags", "--no-recurse-submodules", "origin", f"+{ref}:{ref}"],
+        top,
     )
     commit = await _branch_commit(top, branch) if fetched.code == 0 else None
     if commit is None:
@@ -544,7 +809,14 @@ async def trial_merge(workspace: Path, prefix: str, keys: list[str]) -> dict[str
     local = f"refs/neutral/remote/{prefix}"
     fetched = await asyncio.to_thread(
         _git_sync,
-        ["fetch", "--no-tags", "--prune", "origin", f"+refs/heads/{prefix}*:{local}*"],
+        [
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--prune",
+            "origin",
+            f"+refs/heads/{prefix}*:{local}*",
+        ],
         top,
     )
     if fetched.code != 0:
@@ -685,7 +957,15 @@ def _git_top(path: Path) -> Path | None:
 def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
     if not _ROOM_SLUG.fullmatch(slug) or slug.startswith("-"):
         raise RoomGitError("Invalid room name.")
-    workspace = workspace.resolve()
+    try:
+        return _checked_room_folder(workspace, slug)
+    except (OSError, RuntimeError, ValueError) as exc:
+        # A link loop or a path the disk can't stat (too long, no permission) is refused.
+        raise RoomGitError("Zof couldn't read the room's folder on its host.") from exc
+
+
+def _checked_room_folder(workspace: Path, slug: str) -> dict[str, Any]:
+    workspace = _resolved(workspace, "The room's workspace is not available on its host.")
     if not workspace.is_dir():
         raise RoomGitError("The room's workspace is not available on its host.")
     inside = _git_sync(["rev-parse", "--is-inside-work-tree"], workspace)
@@ -693,13 +973,19 @@ def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
         top = _git_top(workspace)
         if inside.stdout.strip() != "true" or top is None:
             raise RoomGitError("The room's workspace is inside a Git folder agents can't use.")
-        return {"folder": str(workspace), "toplevel": str(top), "created": False}
+        # Lets the server tell an empty repository from a missing base branch. Any branch
+        # counts: HEAD may name an unborn branch while others have commits.
+        branch = _git_sync(["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads"], top)
+        # The hint is optional: if git can't list branches the folder still works.
+        hint = {"has_commit": bool(branch.stdout.strip())} if branch.code == 0 else {}
+        return {"folder": str(workspace), "toplevel": str(top), "created": False, **hint}
     # Only a plain "no repository here" means not git; other errors must not nest a new repo.
     if "not a git repository (or any" not in inside.stderr:
         raise RoomGitError("Git couldn't read the room's workspace.")
     folder = workspace / "rooms" / slug
     # A link must not carry the room folder outside the workspace.
-    if folder.resolve().parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
+    inside_rooms = _resolved(folder, f"rooms/{slug} must be a folder inside the room's workspace.")
+    if inside_rooms.parent != workspace / "rooms" or (workspace / "rooms").is_symlink():
         raise RoomGitError(f"rooms/{slug} must be a folder inside the room's workspace.")
     taken = f"A folder named rooms/{slug} already exists and isn't a room folder."
     created = not folder.exists()
@@ -718,7 +1004,7 @@ def _room_folder_sync(workspace: Path, slug: str) -> dict[str, Any]:
         baseline = ["-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Room folder"]
         if _git_sync(baseline, folder).code != 0:
             raise RoomGitError("Git couldn't make the room's folder.")
-    return {"folder": str(folder), "toplevel": str(folder), "created": created}
+    return {"folder": str(folder), "toplevel": str(folder), "created": created, "has_commit": True}
 
 
 async def room_folder(workspace: Path, slug: str) -> dict[str, Any]:
@@ -774,7 +1060,9 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         raise RoomGitError("Invalid revision.")
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
-    status = _git_sync(["status", "--porcelain", "--untracked-files=all"], top)
+    status = _git_sync(
+        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
+    )
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
@@ -811,7 +1099,6 @@ async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -
     return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
 
 
-_MAX_PATH_CHARS = 4096
 _MAX_NAME_BYTES = 255
 # Pathspec magic and wildcards must never widen a restore beyond the named files.
 _LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}
@@ -946,12 +1233,22 @@ async def _json_body(request: Request) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
+def _collaboration_off() -> JSONResponse:
+    return JSONResponse(
+        status_code=409, content={"error": "room_git", "detail": COLLABORATION_OFF}
+    )
+
+
+def register_neutral_room_routes(
+    app: FastAPI, workspace_for: Any, *, features: FeatureFlags | None = None
+) -> None:
     """Serve the room Git steps for a session's own workspace on this runner.
 
     :param workspace_for: ``async (session_id) -> str | None``, the session's workspace.
     """
-    _register_ask_tree_routes(app, workspace_for)
+    # The routes stay registered while off: a 404 would read as an older runner.
+    collaboration = (features or resolve_feature_flags()).enabled(Feature.ROOM_COLLABORATION)
+    _register_ask_tree_routes(app, workspace_for, collaboration)
 
     async def workspace(session_id: str) -> Path:
         value = await workspace_for(session_id)
@@ -1026,6 +1323,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/checkpoint")
     async def neutral_checkpoint(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         message = data.get("message", "handoff checkpoint")
         try:
@@ -1038,6 +1337,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/push_branch")
     async def neutral_push_branch(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         try:
             result = await push_branch(await workspace(session_id), str(data.get("branch", "")))
@@ -1047,6 +1348,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/fetch_branch")
     async def neutral_fetch_branch(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         try:
             result = await fetch_branch(await workspace(session_id), str(data.get("branch", "")))
@@ -1056,6 +1359,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/branch_from")
     async def neutral_branch_from(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         commit, branch = data.get("commit"), data.get("branch")
         try:
@@ -1083,6 +1388,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
     # Its own route, so an older runner answers 404 instead of merging stale remote heads.
     @app.post("/v1/sessions/{session_id}/neutral/trial_merge_local")
     async def neutral_trial_merge_local(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         keys = data.get("keys")
         try:
@@ -1108,6 +1415,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/file_at")
     async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         commit, path = data.get("commit"), data.get("path")
         try:
@@ -1132,6 +1441,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/rebase_onto")
     async def neutral_rebase_onto(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         onto, ref = data.get("onto"), data.get("ref")
         try:
@@ -1144,6 +1455,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/land")
     async def neutral_land(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         folder, commit, head = data.get("folder"), data.get("commit"), data.get("expected_head")
         try:
@@ -1158,6 +1471,8 @@ def register_neutral_room_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/restore")
     async def neutral_restore(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         data = await body(request)
         try:
             restored = await restore(await workspace(session_id), data.get("paths"))
@@ -1297,7 +1612,7 @@ async def drop_tree(path: str) -> dict[str, bool]:
         raise RoomGitError("Zof couldn't remove that question copy on this host.") from exc
 
 
-def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
+def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: bool) -> None:
     body = _json_body
 
     def failed(detail: str) -> JSONResponse:
@@ -1305,6 +1620,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/ask_tree")
     async def neutral_ask_tree(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         commit = (await body(request)).get("commit")
         try:
             if not isinstance(commit, str):
@@ -1321,6 +1638,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
 
     @app.post("/v1/sessions/{session_id}/neutral/drop_tree")
     async def neutral_drop_tree(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
         path = (await body(request)).get("path")
         try:
             if not isinstance(path, str):
@@ -1333,7 +1652,8 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any) -> None:
         return JSONResponse(result)
 
 
-# A user's own settings must not stash, sign, squash or move other branches during this rebase.
+# A user's own settings must not stash, sign, squash, move other branches or reuse a
+# recorded resolution (which would hide the conflict list) during this rebase.
 _REBASE_CONFIG = [
     "-c",
     "rebase.autoStash=false",
@@ -1341,6 +1661,8 @@ _REBASE_CONFIG = [
     "commit.gpgsign=false",
     "-c",
     "rebase.updateRefs=false",
+    "-c",
+    "rerere.enabled=false",
 ]
 
 
@@ -1352,61 +1674,229 @@ def _rebase_in_progress(top: Path) -> bool:
     return False
 
 
-def _rebase_onto_sync(top: Path, onto: str, head: str, snapshot_commit: str) -> dict[str, Any]:
+def _names(args: list[str], top: Path, onto: str) -> list[bytes]:
+    # Raw bytes, so a name that isn't UTF-8 still matches the file on disk.
+    done = _run_git(args, top, None, _TIMEOUT_S)
+    if done.returncode != 0:
+        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
+    return [name for name in done.stdout.split(b"\x00") if name]
+
+
+def _ignored_in_the_way(top: Path, head: str, target: str, onto: str) -> list[str]:
+    """Local ignored paths the rebase would replace; git removes them without asking."""
+    added = _names(
+        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top, onto
+    )
+    tracked: set[bytes] | None = None
+    fold = False
+
+    def is_tracked(path: bytes) -> bool:
+        # Read once and only when needed: a tracked file here is the rebase's own change.
+        nonlocal tracked, fold
+        if tracked is None:
+            names = _names(["ls-tree", "-r", "-z", "--name-only", "--full-tree", head], top, onto)
+            # On a case-insensitive disk a tracked ``readme`` is what's found at ``README``.
+            fold = _ignores_case(top)
+            tracked = {_folded(name) for name in names} if fold else set(names)
+        return (_folded(path) if fold else path) in tracked
+
+    root = os.fsencode(top)
+    found: dict[bytes, None] = {}
+    for path in added:
+        if os.path.lexists(os.path.join(root, path)) and not is_tracked(path):
+            found[path] = None
+        parts = path.split(b"/")
+        # A file (or link) where the room adds a folder is replaced too.
+        for depth in range(1, len(parts)):
+            parent = b"/".join(parts[:depth])
+            full = os.path.join(root, parent)
+            if not os.path.lexists(full) or (os.path.isdir(full) and not os.path.islink(full)):
+                continue
+            if not is_tracked(parent):
+                found[parent] = None
+    return [_shown(name.decode("utf-8", "replace")) for name in found]
+
+
+def _ignores_case(top: Path) -> bool:
+    # Git records at init whether the disk ignores case; unset means it doesn't.
+    found = _git_sync(["config", "--bool", "core.ignorecase"], top)
+    return found.code == 0 and found.stdout.strip() == "true"
+
+
+def _folded(name: bytes) -> bytes:
+    # ASCII only: a wider fold could match a name the disk keeps apart and skip a refusal.
+    return name.lower()
+
+
+def _landed_already(top: Path, head: str, work: str, target: str) -> bool:
+    """Whether *target* holds *work*: it descends from it, or from a commit with its tree.
+
+    Land combines snapshots, and a later snapshot of the same tree is a new commit.
+    """
+    if _git_sync(["merge-base", "--is-ancestor", work, target], top).code == 0:
+        return True
+    tree = _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip()
+    trees = _git_sync(["log", "--format=%T", "-n", "1000", f"{head}..{target}"], top)
+    return trees.code == 0 and bool(tree) and tree in trees.stdout.split()
+
+
+def _rebase_onto_sync(
+    top: Path, onto: str, head: str, snapshot_commit: str, ref: str
+) -> dict[str, Any]:
     # A bare name could match a snapshot under refs/neutral/; only a branch or commit id counts.
     name = onto if _SHA.fullmatch(onto) else f"refs/heads/{onto}"
     resolved = _git_sync(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], top)
     if resolved.code != 0 or not _SHA.fullmatch(resolved.stdout.strip()):
         raise RoomGitError(f"The room branch {onto} isn't in this repository.")
     target = resolved.stdout.strip()
-    found = _git_sync(["merge-base", head, target], top)
-    if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
-        raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
-    upstream = found.stdout.strip()
-    # Git overwrites ignored files without asking, and the snapshot doesn't hold them.
-    added = _git_sync(
-        ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", head, target], top
-    )
-    if added.code != 0:
-        raise RoomGitError(f"Git couldn't compare the agent's branch with {onto}.")
-    local = [path for path in added.stdout.split("\x00") if path and os.path.lexists(top / path)]
+    # The snapshot holds the uncommitted work too, so it is what gets moved.
+    work = snapshot_commit
+    local = _ignored_in_the_way(top, work, target, onto)
     if local:
         raise RoomGitError(
             f"{onto} adds files the agent has locally but Git ignores: {', '.join(local[:5])}. "
             "Move them, then try again."
         )
-    moved = _git_sync(
-        [*_REBASE_CONFIG, "rebase", "--no-autosquash", "--onto", target, upstream], top
-    )
-    if moved.code == 0:
-        new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
-        return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": snapshot_commit}
-    unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    # A write after the snapshot isn't in it, and moving the tree would lose it.
+    if _tree_now(top, head) != _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip():
+        raise RoomGitError("The agent changed files while Zof was moving it. Try again.")
+    if _landed_already(top, head, work, target):
+        # The room branch already holds all of it, as after a Land of this agent's work.
+        moved = _git_sync(["reset", "--quiet", "--hard", target], top)
+        if moved.code != 0 or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != target:
+            raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
+        return {"rebased": True, "conflicts": [], "head": target, "snapshot": work}
+    found = _git_sync(["merge-base", work, target], top)
+    if found.code != 0 or not _SHA.fullmatch(found.stdout.strip()):
+        raise RoomGitError(f"The agent's branch doesn't share history with {onto}.")
+    upstream = found.stdout.strip()
+    uncommitted = work != head
+    replay = ["rebase", "--no-autosquash"]
+    if uncommitted:
+        replay += ["--reapply-cherry-picks", "--empty=keep"]
+    failed = RoomGitError(f"Git couldn't move the agent onto {onto}.")
+    try:
+        # The snapshot becomes the branch tip so the rebase carries it, even if it ends up empty.
+        if uncommitted and _git_sync(["reset", "--quiet", "--mixed", work], top).code != 0:
+            raise failed
+        moved = _git_sync([*_REBASE_CONFIG, *replay, "--onto", target, upstream], top)
+        if moved.code == 0:
+            # Back to uncommitted: the replayed snapshot's changes stay in the tree only.
+            if uncommitted and _git_sync(["reset", "--quiet", "--mixed", "HEAD~1"], top).code:
+                raise failed
+            new_head = _git_sync(["rev-parse", "HEAD"], top).stdout.strip()
+            return {"rebased": True, "conflicts": [], "head": new_head, "snapshot": work}
+        unmerged = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+    except RoomGitError:
+        _undo_move(top, head, work, ref)
+        raise
     conflicts = [path for path in unmerged.stdout.split("\x00") if path][:MAX_FILES]
-    # Git may refuse before starting (nothing to abort); only the end state matters.
-    _git_sync(["rebase", "--abort"], top)
-    if _rebase_in_progress(top) or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != head:
-        raise RoomGitError(
-            "Git couldn't undo the rebase. The agent's work is in its last snapshot."
-        )
+    _undo_move(top, head, work, ref)
     if not conflicts:
-        raise RoomGitError(f"Git couldn't move the agent onto {onto}.")
-    return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": snapshot_commit}
+        raise failed
+    return {"rebased": False, "conflicts": conflicts, "head": head, "snapshot": work}
+
+
+def _tree_now(top: Path, head: str) -> str:
+    """The working tree as :func:`snapshot` would record it, without touching the index."""
+    with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
+        index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for args in (["read-tree", head], ["add", "--all", "--", "."]):
+            if _git_sync(args, top, env=index).code != 0:
+                raise RoomGitError("Git couldn't read the agent's files.")
+        return _git_sync(["write-tree"], top, env=index).stdout.strip()
+
+
+def _conflict_base(path: str) -> str:
+    # Git names a clashing side ``path~side``; the part before ``~`` is the conflicted path.
+    return path.partition("~")[0]
+
+
+def _late_writes(top: Path, unmerged: set[str]) -> bool:
+    """Whether files changed outside Git's own steps: edits it didn't stage, or new files."""
+    edited = _git_sync(["diff", "--name-only", "-z"], top)
+    new = _git_sync(["ls-files", "-z", "--others", "--exclude-standard"], top)
+    if edited.code or new.code:
+        return True
+    conflicted = {_conflict_base(path) for path in unmerged}
+    return any(
+        path and path not in unmerged and _conflict_base(path) not in conflicted
+        for path in [*edited.stdout.split("\x00"), *new.stdout.split("\x00")]
+    )
+
+
+def _warn_if_only_conflicts_differ(top: Path, tree: str, work: str, unmerged: set[str]) -> None:
+    # A write to a conflicted file can't be told from the conflict; leave a trace of it.
+    if not unmerged:
+        return
+    changed = _git_sync(["diff", "--name-only", "-z", tree, f"{work}^{{tree}}"], top)
+    paths = {path for path in changed.stdout.split("\x00") if path}
+    if changed.code == 0 and paths and paths <= unmerged:
+        _logger.warning("room rebase undo differs from the snapshot only in conflicted files")
+
+
+def _undo_move(top: Path, head: str, work: str, ref: str) -> None:
+    """Put the branch back on *head* with the tree as *work* saved it, or say it couldn't.
+
+    The tree is first kept in ``<ref>-undo``'s reflog, since an abort or hard reset rewrites files.
+    """
+    stuck = RoomGitError("Git couldn't undo the rebase. The agent's work is in its last snapshot.")
+    try:
+        found = _git_sync(["diff", "--name-only", "-z", "--diff-filter=U"], top)
+        unmerged = {path for path in found.stdout.split("\x00") if path}
+        late = found.code != 0 or _late_writes(top, unmerged)
+        saved_tree = _tree_now(top, head)
+        _warn_if_only_conflicts_differ(top, saved_tree, work, unmerged)
+        saved = _git_sync(["commit-tree", saved_tree, "-p", head, "-m", "Neutral room undo"], top)
+        # The reflog keeps every earlier undo too, so the next one can't replace it.
+        undo = ["update-ref", "--create-reflog", "-m", "Neutral room undo", f"{ref}-undo"]
+        kept = _git_sync([*undo, saved.stdout.strip()], top)
+        if saved.code or kept.code:
+            raise stuck
+    except RoomGitError:
+        # Nothing is touched when the tree as it stands can't be kept first.
+        raise stuck from None
+    with contextlib.suppress(RoomGitError):
+        # Git may refuse to abort when nothing started; only the end state matters.
+        _git_sync(["rebase", "--abort"], top)
+        # A rebase that never moved HEAD left the files alone; resetting them would lose writes.
+        if (
+            _rebase_in_progress(top)
+            or _git_sync(["rev-parse", "HEAD"], top).stdout.strip() != work
+        ):
+            _git_sync(["reset", "--quiet", "--hard", work], top)
+    try:
+        restored = (
+            not _rebase_in_progress(top)
+            and _git_sync(["reset", "--quiet", "--mixed", head], top).code == 0
+            and _git_sync(["rev-parse", "HEAD"], top).stdout.strip() == head
+        )
+        lost = late and _tree_now(top, head) != saved_tree
+    except RoomGitError:
+        raise stuck from None
+    if not restored:
+        raise stuck
+    if lost:
+        raise RoomGitError(
+            "The agent changed files during the move; they're kept in Zof's undo copy of its "
+            "work. Nothing was lost."
+        )
+
+
+# One rebase per worktree at a time: two would snapshot and move the same tree at once.
+_REBASE_LOCKS: dict[str, asyncio.Lock] = {}
 
 
 async def rebase_onto(workspace: Path, onto: str, ref: str) -> dict[str, Any]:
-    """Move the agent's own commits onto *onto*; a conflict is undone and its paths named.
+    """Move the agent's work, uncommitted changes included, onto *onto*.
 
-    The working tree is first saved to *ref* so nothing can be lost.
+    The tree is first saved to *ref*; a conflict is undone and its paths named.
     """
     if not _room_name(onto, _BASE):
         raise RoomGitError("Invalid branch name.")
-    saved = await snapshot(workspace, ref)
-    # Rebase only replays commits; uncommitted work would be left behind on the old base.
-    if saved["commit"] != saved["head"]:
-        raise RoomGitError(
-            "The agent has uncommitted changes. They're saved in its snapshot; "
-            "commit them, then try again."
-        )
     top = await _top_level(workspace)
-    return await asyncio.to_thread(_rebase_onto_sync, top, onto, saved["head"], saved["commit"])
+    async with _REBASE_LOCKS.setdefault(str(top), asyncio.Lock()):
+        saved = await snapshot(workspace, ref)
+        return await asyncio.to_thread(
+            _rebase_onto_sync, top, onto, saved["head"], saved["commit"], ref
+        )

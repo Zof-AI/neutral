@@ -145,6 +145,8 @@ class HarnessCapabilities:
         ``[Attached: <path>]`` marker in a user message with its own file tools.
         Enables the web composer's ``@``-file mentions and the file viewer's
         "Attach to agent" action. ``None`` makes no claim.
+    :param read_only_policy_hook: Whether the harness's tool hook was reviewed to
+        enforce the read-only ask allowlist. ``None``/``False`` keeps room asks off.
     """
 
     integration_mode: IntegrationMode
@@ -165,6 +167,7 @@ class HarnessCapabilities:
     shell_tool_prompt: str | None = None
     instruction_delivery: InstructionDelivery = InstructionDelivery.UNKNOWN
     workspace_file_mentions: bool | None = None
+    read_only_policy_hook: bool | None = None
 
     def as_dict(self) -> dict[str, str | bool | None]:
         """Return a JSON-serializable view for the ``/v1/harnesses`` catalog."""
@@ -187,4 +190,5 @@ class HarnessCapabilities:
             "shell_tool_prompt": self.shell_tool_prompt,
             "instruction_delivery": self.instruction_delivery.value,
             "workspace_file_mentions": self.workspace_file_mentions,
+            "read_only_policy_hook": self.read_only_policy_hook,
         }

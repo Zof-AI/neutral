@@ -129,6 +129,7 @@ from zof_neutral.server.background_session_titles import (
     prepare_background_session_title,
 )
 from zof_neutral.server.bundles import bundle_location, validate_agent_bundle
+from zof_neutral.server.feature_flags import FeatureFlags
 from zof_neutral.server.host_registry import HostRegistry, RunnerExitReports
 from zof_neutral.server.mcp_pool import ServerMcpPool
 from zof_neutral.server.permissions import check_session_access
@@ -833,6 +834,7 @@ def create_sessions_router(
     register_initial_file_upload: Callable[..., None] | None = None,
     register_session_create: Callable[..., None] | None = None,
     register_session_archive: Callable[..., None] | None = None,
+    feature_flags: FeatureFlags | None = None,
 ) -> APIRouter:
     """
     Factory that builds the sessions router.
@@ -970,6 +972,7 @@ def create_sessions_router(
         permission_store,
         start_posted_check=start_posted_check,
         file_store=file_store,
+        features=feature_flags,
     )
     register_room_routes(router, conversation_store, auth_provider, permission_store, rooms)
 

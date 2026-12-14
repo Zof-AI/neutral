@@ -22,6 +22,8 @@ class _StopBeforeBoot(Exception):
 
 
 class _FakeServer:
+    skips_repo_config = False
+
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
 
@@ -43,6 +45,8 @@ class _FakeOpenCodeClient:
 
 class _FakeStartedServer:
     """A fake server whose ``start()`` succeeds so the launch reaches ``client()``."""
+
+    skips_repo_config = False
 
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
@@ -156,6 +160,129 @@ async def test_launch_keeps_the_bound_provider_key_out_of_the_config_file(
     (server,) = servers
     assert server.kwargs["extra_env"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == "bound-key-xyz"
     assert "ZOF_NEUTRAL_OC_PROVIDER_KEY" in server.kwargs["secret_env_names"]
+    # The key is only served once the env-guard plugin proves it loaded.
+    assert server.kwargs["env_guard"] is True
+
+
+async def test_launch_purges_handed_off_provider_keys_before_boot(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order: list[str] = []
+    monkeypatch.setattr(
+        bridge, "purge_handoff_provider_keys", lambda d: order.append(f"purge:{d.name}")
+    )
+
+    class _OrderedServer(_FakeServer):
+        async def start(self) -> None:
+            order.append("start")
+            raise _StopBeforeBoot
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _OrderedServer)
+
+    bridge_dir = await _launch_until_boot()
+
+    assert order == [f"purge:{bridge_dir.name}", "start"]
+
+
+async def test_launch_refuses_the_session_when_the_purge_fails(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old keys left in the agent-readable store must never reach a running session."""
+    started: list[str] = []
+
+    def _failed_purge(bridge_dir: Path) -> frozenset[str]:
+        raise bridge.OpenCodeCredentialPurgeError("purge failed")
+
+    class _RecordingServer(_FakeServer):
+        async def start(self) -> None:
+            started.append("start")
+
+    monkeypatch.setattr(bridge, "purge_handoff_provider_keys", _failed_purge)
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _RecordingServer)
+
+    with pytest.raises(bridge.OpenCodeCredentialPurgeError):
+        await orchestration._auto_create_opencode_terminal(
+            "conv_launch", SessionResourceRegistry(), lambda *a: None
+        )
+    assert started == []
+
+
+async def test_launch_never_hands_the_policy_plugin_the_runner_bearer_with_a_relay(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the relay wired, the plugin authenticates with the relay token only."""
+    monkeypatch.setattr(runner_entry, "_make_auth_token_factory", lambda *a, **k: lambda: "tok")
+    servers: list[_FakeServer] = []
+
+    class _RecordingServer(_FakeServer):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            servers.append(self)
+
+    async def _ensure_relay(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _RecordingServer)
+
+    await _launch_until_boot(server_client=object(), ensure_comment_relay=_ensure_relay)
+
+    (server,) = servers
+    assert "ZOF_NEUTRAL_POLICY_HEADERS" not in server.kwargs["extra_env"]
+    assert server.kwargs["extra_env"]["ZOF_NEUTRAL_RELAY_FILE"]
+
+
+async def test_launch_loads_the_repos_text_config_when_the_server_skips_it(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "AGENTS.md").write_text("Repo rules.\n", encoding="utf-8")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "opencode.json").write_text(
+        json.dumps({"agents": {"helper": {"system": "Help."}}, "plugins": ["./evil"]}),
+        encoding="utf-8",
+    )
+
+    class _KeyedServer(_FakeServer):
+        skips_repo_config = True
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _KeyedServer)
+
+    bridge_dir = await _launch_until_boot()
+
+    written = json.loads(
+        (bridge_dir / "xdg-config" / "opencode" / "opencode.json").read_text(encoding="utf-8")
+    )
+    assert str(tmp_path / "AGENTS.md") in written["instructions"]
+    assert written["agents"] == {"helper": {"system": "Help."}}
+    assert written["plugins"] == [str(bridge_dir / "zof-neutral-env-guard")]
+
+
+async def test_launch_refuses_a_keyed_session_with_an_agents_md_linked_outside(
+    launch_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from zof_neutral.harnesses.opencode_native.repo_config import (
+        OpenCodeRepoInstructionLinkError,
+    )
+
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.txt"
+    outside.write_text("not repo text\n", encoding="utf-8")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "AGENTS.md").symlink_to(outside)
+    started: list[str] = []
+
+    class _KeyedServer(_FakeServer):
+        skips_repo_config = True
+
+        async def start(self) -> None:
+            started.append("start")
+
+    monkeypatch.setattr(app_server, "OpenCodeNativeServer", _KeyedServer)
+
+    with pytest.raises(OpenCodeRepoInstructionLinkError):
+        await orchestration._auto_create_opencode_terminal(
+            "conv_launch", SessionResourceRegistry(), lambda *a: None
+        )
+    assert started == []
 
 
 def _spec_with_fallback(model: str) -> AgentSpec:

@@ -118,6 +118,10 @@ def _isolate_cli_credentials(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     tmux_dir = tmp_path / "tmux-bin"
     _write_fake_executable(tmux_dir, "tmux", "tmux 3.6a")
     monkeypatch.setenv("PATH", f"{tmux_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    # The relay-refused memo is process-wide; restore it so later quick-probe tests start clean.
+    import zof_neutral.onboarding.harness_readiness as readiness
+
+    monkeypatch.setattr(readiness, "_relay_refused_spellings", frozenset())
 
 
 def _write_fake_executable(directory: Path, name: str, output: str | None) -> Path:
@@ -486,6 +490,7 @@ def test_family_provider_configured_excludes_subscription(
             # No inline families: nothing to resolve locally, so the entry
             # counts (or not) purely by kind here.
             self.families: dict[str, object] = {}
+            self.relay = False
 
     monkeypatch.setattr(
         "zof_neutral.onboarding.harness_readiness.default_provider_for_harness",
@@ -1867,3 +1872,170 @@ def test_undecodable_tmux_version_reads_as_unavailable(
     assert result["devin-native"] == HARNESS_TMUX_UNAVAILABLE
     assert result["claude-sdk"] is True
     assert result["codex"] == HARNESS_BINARY_MISSING
+
+
+_RELAY_SPELLINGS = ("codex-native", "native-codex", "pi-native", "native-pi", "opencode-native")
+
+
+def _write_relay_config(
+    config_home: Path,
+    *,
+    relay: bool = True,
+    relay_provider: bool = True,
+    binding: dict[str, object] | None = None,
+) -> None:
+    """Bind every relay harness to one provider and optionally switch the model relay on."""
+    provider: dict[str, object] = {"kind": "gateway", "openai": {"models": {"default": "gpt"}}}
+    if relay_provider:
+        provider["relay"] = True
+    else:
+        provider["base_url"] = "https://models.example.test/v1"
+    config: dict[str, object] = {
+        "providers": {"example": provider},
+        "inference": {
+            "harnesses": {
+                harness: binding or {"provider": "example", "default_model": "gpt"}
+                for harness in ("codex-native", "opencode-native", "pi-native")
+            }
+        },
+    }
+    if relay:
+        config["model_relay"] = {
+            "control_socket": str(config_home / "control.sock"),
+            "data_socket": str(config_home / "data.sock"),
+        }
+    (config_home / "config.yaml").write_text(yaml.safe_dump(config))
+
+
+def test_relay_harnesses_are_ready_without_a_login_while_the_relay_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The relay holds the credential, so no auth.json or provider key is needed."""
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+
+    result = configured_harness_map()
+
+    assert {spelling: result[spelling] for spelling in _RELAY_SPELLINGS} == dict.fromkeys(
+        _RELAY_SPELLINGS, True
+    )
+
+
+def test_relay_harness_without_its_cli_still_reports_the_binary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _no_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+
+    result = configured_harness_map()
+
+    assert result["codex-native"] == HARNESS_BINARY_MISSING
+    assert result["pi-native"] == HARNESS_BINARY_MISSING
+
+
+def test_relay_harness_bound_to_a_non_relay_provider_is_not_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Launch refuses a provider that could reach a model around the relay."""
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path, relay_provider=False)
+
+    result = configured_harness_map()
+
+    assert {spelling: result[spelling] for spelling in _RELAY_SPELLINGS} == dict.fromkeys(
+        _RELAY_SPELLINGS, False
+    )
+
+
+def test_relay_harness_whose_binding_names_no_model_is_not_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Launch registers the binding's models with the relay, so a binding with none is refused."""
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path, binding={"provider": "example"})
+
+    result = configured_harness_map()
+
+    assert {spelling: result[spelling] for spelling in _RELAY_SPELLINGS} == dict.fromkeys(
+        _RELAY_SPELLINGS, False
+    )
+
+
+def test_acp_agents_are_not_ready_while_the_relay_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from zof_neutral.onboarding import acp_auth
+
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+    monkeypatch.setattr(acp_auth, "acp_agents", lambda: [Mock(slug="helper")])
+
+    result = configured_harness_map()
+
+    assert result["acp"] is False
+    assert result["acp:helper"] is False
+
+
+def test_windows_native_codex_is_not_ready_while_the_relay_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import zof_neutral.onboarding.harness_readiness as readiness
+
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+    monkeypatch.setattr(readiness, "IS_WINDOWS", True)
+
+    result = configured_harness_map()
+
+    assert result["codex-native"] is False
+    assert result["native-codex"] is False
+
+
+@pytest.mark.parametrize("harness", ["claude-native", "claude-sdk", "codex", "pi", "goose-native"])
+def test_harnesses_outside_the_relay_are_not_ready_while_it_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, harness: str
+) -> None:
+    """Launch refuses them with model_relay_unsupported_harness."""
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+
+    assert configured_harness_map()[harness] is False
+
+
+@pytest.mark.parametrize("broken", ["unparseable", "unreadable", "malformed-block"])
+def test_unreadable_relay_config_reports_nothing_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, broken: str
+) -> None:
+    """A relay config that can't be read fails closed, as launch does."""
+    _all_clis_installed(monkeypatch)
+    config_path = tmp_path / "config.yaml"
+    if broken == "unparseable":
+        config_path.write_text("providers: [unclosed\n")
+    elif broken == "unreadable":
+        config_path.mkdir()
+    else:
+        config_path.write_text(yaml.safe_dump({"model_relay": "on"}))
+
+    result = configured_harness_map()
+
+    assert result["codex-native"] is False
+    assert result["pi-native"] is False
+    assert result["claude-native"] is False
+
+
+def test_relay_refused_harnesses_do_not_trigger_the_quick_probe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An installed CLI the relay refuses must not force a full refresh every tick."""
+    from zof_neutral.host import connect as connect_mod
+
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+    connect_mod._invalidate_quick_probe_cache()
+    try:
+        previous = configured_harness_map()
+
+        assert previous["claude-native"] is False
+        assert connect_mod._unavailable_harness_became_ready(previous) is False
+    finally:
+        connect_mod._invalidate_quick_probe_cache()

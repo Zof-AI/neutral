@@ -16,6 +16,8 @@ import {
   terminalCommandSubmission,
   workspaceAnswerReference,
   zofCheckMarker,
+  parseRoomLandEnd,
+  roomLandEndedItem,
 } from "./conversationItems";
 import type { JournalEntry } from "./sessionJournal";
 import { readSubagentActivity } from "./subagentActivity";
@@ -55,6 +57,7 @@ import type {
   SessionInterruptedEvent,
   SessionPresenceEvent,
   RoomAgentStatusEvent,
+  RoomLandEndedEvent,
   RoomMembersChangedEvent,
   SessionResource,
   SessionResourceCreatedEvent,
@@ -1051,6 +1054,12 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       status,
     } satisfies RoomAgentStatusEvent;
   }
+  if (eventType === "room.land_ended") {
+    const conversationId = data.conversation_id;
+    const end = parseRoomLandEnd(data);
+    if (typeof conversationId !== "string" || !conversationId || !end) return null;
+    return { type: "room_land_ended", conversationId, ...end } satisfies RoomLandEndedEvent;
+  }
   if (eventType === "room.members_changed") {
     const conversationId = data.conversation_id;
     if (typeof conversationId !== "string" || !conversationId) return null;
@@ -1327,6 +1336,14 @@ function parseOutputItem(data: Record<string, unknown>): StreamEvent | null {
 
   const check = zofCheckMarker(rec);
   if (check) return { type: "zof_check_updated", ...check };
+  const landEnd = roomLandEndedItem(rec);
+  if (landEnd) {
+    return {
+      type: "room_land_ended",
+      conversationId: null,
+      ...landEnd,
+    } satisfies RoomLandEndedEvent;
+  }
 
   if (itemType === "message") {
     if (rec.is_meta === true) return null;

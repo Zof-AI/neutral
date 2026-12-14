@@ -47,7 +47,7 @@ vi.mock("@/components/diff-review/reviewLayout", async (importOriginal) => ({
 vi.mock("./FilesPageTree", () => ({
   FilesPageTree: (props: ComponentProps<typeof FilesPageTree>) => {
     captured.tree = props;
-    return <div data-testid="file-tree" />;
+    return <div data-testid="file-tree">{props.headerTrailing}</div>;
   },
 }));
 vi.mock("./FilesPageViewer", () => ({
@@ -75,6 +75,9 @@ vi.mock("@/pullRequestPage/pullRequestPageRoute", () => ({
 // Pull Requests v2: off unless a test turns it on.
 const pullRequestsV2 = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/workspaceSurfaces", () => ({ usePullRequestsV2: () => pullRequestsV2.on }));
+// The tabs sidebar (workspace_sidebar_v2), which offers pinning the tree: off unless a test turns it on.
+const sidebarV2 = vi.hoisted(() => ({ on: false }));
+vi.mock("@/shell/useTabsSidebar", () => ({ useTabsSidebar: () => sidebarV2.on }));
 const newPage = vi.hoisted(() => ({ props: null as Record<string, unknown> | null, loads: 0 }));
 // The factory runs when the page's module is first imported, which `loads` counts.
 vi.mock("./PullRequestPlaceView", () => {
@@ -207,6 +210,7 @@ beforeEach(() => {
   pageRoute.value = null;
   pageRoute.asked = 0;
   pullRequestsV2.on = false;
+  sidebarV2.on = false;
   newPage.props = null;
   window.localStorage.clear();
   for (const key of Object.keys(captured) as (keyof typeof captured)[]) captured[key] = null;
@@ -530,6 +534,150 @@ describe("Files tab", () => {
     pressToggleChord();
     expect(screen.getAllByRole("button", { name: "Show Files tree" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Hide Files tree" })).toHaveLength(1);
+  });
+});
+
+describe("pinning the Files tree", () => {
+  // Between the pinned tree's narrowest page and the width that docks it anyway.
+  const PIN_BAND_WIDTH = 600;
+
+  beforeEach(() => {
+    sidebarV2.on = true;
+    pageWidth.value = PIN_BAND_WIDTH;
+  });
+
+  /** A file tab whose tree picks step it, as the tab store does. */
+  function renderStepping(path: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    function View() {
+      const [place, setPlace] = useState<WorkspacePlaceViewProps["place"]>({
+        kind: "files",
+        path,
+      });
+      return (
+        <WorkspacePlaceView
+          conversationId="conv_1"
+          tabId="tab_1"
+          place={place}
+          filesTab={false}
+          active
+          onNavigate={(next) => {
+            if (next.kind === "files") setPlace(next);
+          }}
+          onOpen={vi.fn()}
+          files={{
+            sort: "recent",
+            showHidden: false,
+            onSortChange: vi.fn(),
+            onShowHiddenChange: vi.fn(),
+          }}
+        />
+      );
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <View />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  async function pinFromPopover() {
+    await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
+    const popover = screen.getByRole("dialog", { name: "Workspace files" });
+    await userEvent.click(within(popover).getByRole("button", { name: "Pin Files tree" }));
+  }
+
+  const docked = () => {
+    const tree = screen.queryByTestId("file-tree");
+    return tree !== null && tree.closest("[role=dialog]") === null;
+  };
+
+  it("pin docks the tree beside the file and survives a file pick", async () => {
+    renderStepping("a.ts");
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    await pinFromPopover();
+    expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
+    expect(docked()).toBe(true);
+    act(() => captured.tree!.onFileSelect("b.ts"));
+    expect(screen.getByTestId("file-viewer")).toHaveTextContent("b.ts");
+    expect(docked()).toBe(true);
+  });
+
+  it("pin is remembered after reload", async () => {
+    renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
+    await pinFromPopover();
+    cleanup();
+    renderView({ kind: "files", path: "b.ts" }, { filesTab: false });
+    expect(docked()).toBe(true);
+    expect(screen.getByRole("button", { name: "Unpin Files tree" })).toBeInTheDocument();
+  });
+
+  it("narrow page shows the popover even when pinned", async () => {
+    renderView({ kind: "files", path: "a.ts" });
+    await pinFromPopover();
+    cleanup();
+    pageWidth.value = 400;
+    renderView({ kind: "files", path: "a.ts" });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
+    const popover = screen.getByRole("dialog", { name: "Workspace files" });
+    expect(within(popover).queryByRole("button", { name: /Pin Files tree/ })).toBeNull();
+    cleanup();
+    // Falling back on a narrow page doesn't forget the pin.
+    pageWidth.value = PIN_BAND_WIDTH;
+    renderView({ kind: "files", path: "a.ts" });
+    expect(docked()).toBe(true);
+  });
+
+  it("unpin returns to the popover", async () => {
+    renderView({ kind: "files", path: "a.ts" });
+    await pinFromPopover();
+    await userEvent.click(screen.getByRole("button", { name: "Unpin Files tree" }));
+    const popover = screen.getByRole("dialog", { name: "Workspace files" });
+    expect(within(popover).getByTestId("file-tree")).toBeInTheDocument();
+    expect(within(popover).getByRole("button", { name: "Pin Files tree" })).toBeInTheDocument();
+    cleanup();
+    renderView({ kind: "files", path: "a.ts" });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+  });
+
+  it("active file highlighted", async () => {
+    renderStepping("a.ts");
+    await pinFromPopover();
+    expect(captured.tree?.activePath).toBe("a.ts");
+    act(() => captured.tree!.onFileSelect("src/b.ts"));
+    // The tree selects and scrolls to its active path itself.
+    expect(captured.tree?.activePath).toBe("src/b.ts");
+  });
+
+  it("shows a resize handle when pinned", async () => {
+    renderView({ kind: "files", path: "a.ts" });
+    expect(screen.queryByTestId("workspace-sidebar-resize-handle")).toBeNull();
+    await pinFromPopover();
+    expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
+  });
+
+  it("docks a file tab's tree on a wide page with no click, and remembers hiding it", async () => {
+    pageWidth.value = 1024;
+    renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
+    expect(docked()).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Hide Files tree" }));
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    cleanup();
+    renderView({ kind: "files", path: "b.ts" }, { filesTab: false });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+  });
+
+  it("offers no pin and changes nothing with the tabs sidebar off", async () => {
+    sidebarV2.on = false;
+    window.localStorage.setItem("zof-neutral:files-tree-visible:pinned", "true");
+    renderView({ kind: "files", path: "a.ts" });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
+    const popover = screen.getByRole("dialog", { name: "Workspace files" });
+    expect(within(popover).queryByRole("button", { name: /Pin Files tree/ })).toBeNull();
   });
 });
 

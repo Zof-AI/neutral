@@ -6,6 +6,22 @@ To report a security vulnerability, use
 Please do not open a public issue for security problems, and do not include live
 credentials, tokens, or customer data in any report.
 
+## Agents on shared or hosted machines
+
+An agent's shell commands run as the same OS user as the agent process. On a
+shared or hosted machine, a determined agent can therefore read the model
+provider key that its agent process holds, for example from the process
+environment. On your own machine this is the same as any local coding agent.
+
+Hosted setups run the [model relay](deploy/relay/README.md) outside the agent
+sandbox, so agents never hold a real model key: they get a relay URL and a
+short-lived session token the relay checks before adding the real credential.
+
+Until agents run under a separate OS user from the runner, an agent can still
+reach the relay's control socket, so it can register its own sessions and spend
+the relay-wide budget (never past it). Until then, run each user's agents on
+their own host or under their own OS user.
+
 ## Automated dependency CVE scanning
 
 [Trivy CVE Scan](.github/workflows/trivy.yml) scans the repository on every pull

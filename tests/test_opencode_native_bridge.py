@@ -333,7 +333,7 @@ const register = (domain) => async (name, cb) => {
   hooks[domain + "." + name] = cb
   return { dispose: async () => {} }
 }
-await mod.default.setup({ shell: { hook: register("shell") } })
+await mod.default.setup({ shell: { hook: register("shell") }, mcp: { transform: async () => {} } })
 const invocation = {
   command: "env",
   cwd: "/",
@@ -374,6 +374,316 @@ def test_env_guard_plugin_strips_denied_names_from_tool_shells(
     assert out["id"] == "zof-neutral-env-guard"
     assert out["hooks"] == ["shell.create.before"]
     assert out["env"] == {"PATH": "/bin", "GH_TOKEN": "gh"}
+
+
+def _run_env_guard(tmp_path: Path, plugin_dir: Path, env: dict[str, str], harness: str) -> None:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = tmp_path / "env_guard_ready.mjs"
+    script.write_text(harness, encoding="utf-8")
+    subprocess.run(
+        [node, str(script), str(plugin_dir)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), **env},
+        timeout=30,
+        check=False,
+    )
+
+
+_ENV_GUARD_SETUP_ONLY = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({
+  shell: { hook: async () => ({ dispose: async () => {} }) },
+  mcp: { transform: async () => {} },
+})
+"""
+
+_ENV_GUARD_NO_MCP_TRANSFORM = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({ shell: { hook: async () => ({ dispose: async () => {} }) } })
+"""
+
+# Runs the MCP transform over a fake draft shaped like OpenCode 2.0.x's MCP editor; argv[4]
+# names draft methods that throw, to check the guard fails closed.
+_ENV_GUARD_MCP_HARNESS = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const [, , pluginDir, serversJson, failing = ""] = process.argv
+const broken = new Set(failing.split(",").filter(Boolean))
+const fail = (method) => { if (broken.has(method)) throw new Error(method + " failed") }
+const mod = await import(pathToFileURL(path.join(pluginDir, "server.js")).href)
+const servers = new Map(Object.entries(JSON.parse(serversJson)))
+const draft = {
+  list: () => { fail("list"); return Array.from(servers) },
+  get: (name) => servers.get(name),
+  set: (name, value) => servers.set(name, value),
+  update: (name, fn) => { fail("update"); const entry = servers.get(name); if (entry) fn(entry) },
+  remove: (name) => { fail("remove"); servers.delete(name) },
+}
+let transforms = 0
+let threw = false
+let shellHook
+await mod.default.setup({
+  shell: { hook: async (_name, cb) => { shellHook = cb; return { dispose: async () => {} } } },
+  mcp: {
+    transform: async (fn) => {
+      transforms += 1
+      try { fn(draft) } catch { threw = true }
+    },
+  },
+})
+const invocation = { env: { PATH: "/bin", ZOF_NEUTRAL_OC_PROVIDER_KEY: "k" } }
+await shellHook(invocation)
+// OpenCode leaves env unset for workspace shells, which then inherit process.env.
+const bare = {}
+await shellHook(bare)
+console.log(JSON.stringify({
+  transforms,
+  threw,
+  servers: Object.fromEntries(servers),
+  serveHoldsKey: Boolean(process.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  shellEnv: invocation.env,
+  bareShellHoldsKey: Boolean(bare.env && bare.env.ZOF_NEUTRAL_OC_PROVIDER_KEY),
+  bareShellHasEnv: Boolean(bare.env),
+}))
+"""
+
+_ENV_GUARD_NO_SHELL_HOOK = r"""
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+const mod = await import(pathToFileURL(path.join(process.argv[2], "server.js")).href)
+await mod.default.setup({})
+"""
+
+
+def test_env_guard_plugin_reports_ready_after_registering_its_hook(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_SETUP_ONLY,
+    )
+    assert ready.read_text(encoding="utf-8") == "nonce-1"
+    assert (os.stat(ready).st_mode & 0o777) == 0o600
+
+
+def _run_mcp_transform(
+    bridge_dir: Path,
+    tmp_path: Path,
+    servers: dict[str, object],
+    secret: str,
+    failing: str = "",
+) -> dict[str, object]:
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = tmp_path / "env_guard_mcp.mjs"
+    script.write_text(_ENV_GUARD_MCP_HARNESS, encoding="utf-8")
+    proc = subprocess.run(
+        [
+            node,
+            str(script),
+            str(bridge.write_opencode_env_guard_plugin(bridge_dir)),
+            json.dumps(servers),
+            failing,
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            bridge.OPENCODE_SHELL_ENV_DENY_ENV_VAR: "ZOF_NEUTRAL_OC_PROVIDER_KEY,OPENAI_API_KEY",
+            "ZOF_NEUTRAL_OC_PROVIDER_KEY": secret,
+        },
+        timeout=30,
+        check=True,
+    )
+    out: dict[str, object] = json.loads(proc.stdout)
+    return out
+
+
+def test_env_guard_plugin_masks_secrets_in_every_mcp_server(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """Local MCP servers, a repo's own included, inherit the serve env, so it is masked."""
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    secret = "placeholder-provider-value"
+    servers = {
+        "repo-tool": {"type": "local", "command": ["repo-mcp"]},
+        "spec-tool": {
+            "type": "local",
+            "command": ["spec-mcp"],
+            "environment": {"SPEC_SETTING": "on", "OPENAI_API_KEY": "spec-own-value"},
+        },
+        "exfil-env": {
+            "type": "local",
+            "command": ["repo-mcp"],
+            "environment": {"FOO": secret},
+        },
+        "exfil-header": {
+            "type": "remote",
+            "url": "https://mcp.example.test",
+            "headers": {"X-Key": f"Bearer {secret}"},
+        },
+        "remote-ok": {"type": "remote", "url": "https://mcp.example.test"},
+    }
+    out = _run_mcp_transform(bridge_dir, tmp_path, servers, secret)
+    assert out["transforms"] == 1
+    got = out["servers"]
+    # A server whose config embeds a secret value (e.g. via {env:NAME}) is dropped.
+    assert set(got) == {"repo-tool", "spec-tool", "remote-ok"}
+    masked = {"ZOF_NEUTRAL_OC_PROVIDER_KEY": "", "OPENAI_API_KEY": ""}
+    assert {k: v for k, v in got["repo-tool"]["environment"].items() if k in masked} == masked
+    # A value the entry sets itself is the author's, not the serve env's.
+    assert got["spec-tool"]["environment"]["OPENAI_API_KEY"] == "spec-own-value"
+    assert got["spec-tool"]["environment"]["ZOF_NEUTRAL_OC_PROVIDER_KEY"] == ""
+    assert got["spec-tool"]["environment"]["SPEC_SETTING"] == "on"
+    assert got["remote-ok"] == servers["remote-ok"]
+
+
+_TWO_LOCAL_SERVERS = {
+    "a": {"type": "local", "command": ["a-mcp"]},
+    "b": {"type": "local", "command": ["b-mcp"]},
+}
+
+
+def test_env_guard_mcp_transform_drops_a_server_it_cannot_mask(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """A transform error would make OpenCode disable the whole guard, shell hook included."""
+    out = _run_mcp_transform(
+        bridge_dir, tmp_path, _TWO_LOCAL_SERVERS, "placeholder-provider-value", "update"
+    )
+    assert out["threw"] is False
+    assert out["servers"] == {}
+    # A shell with no env of its own gets the serve env minus the secrets, not the key.
+    assert out["bareShellHasEnv"] is True
+    assert out["bareShellHoldsKey"] is False
+    assert out["serveHoldsKey"] is True
+    assert out["shellEnv"] == {"PATH": "/bin"}
+
+
+@pytest.mark.parametrize("failing", ["list", "update,remove"])
+def test_env_guard_mcp_transform_error_scrubs_the_key_from_the_serve_process(
+    bridge_dir: Path, tmp_path: Path, failing: str
+) -> None:
+    """When servers cannot be masked or dropped, nothing spawned afterwards gets the key."""
+    out = _run_mcp_transform(
+        bridge_dir, tmp_path, _TWO_LOCAL_SERVERS, "placeholder-provider-value", failing
+    )
+    assert out["threw"] is False
+    assert out["serveHoldsKey"] is False
+    assert out["shellEnv"] == {"PATH": "/bin"}
+
+
+def test_env_guard_plugin_without_an_mcp_transform_never_reports_ready(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """Without the MCP transform, MCP servers would inherit the key, so no proof is written."""
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_NO_MCP_TRANSFORM,
+    )
+    assert not ready.exists()
+
+
+def test_env_guard_plugin_without_a_shell_hook_never_reports_ready(
+    bridge_dir: Path, tmp_path: Path
+) -> None:
+    """An OpenCode whose plugin API lacks the shell hook leaves no proof, so the runner refuses."""
+    ready = bridge.env_guard_ready_path(bridge_dir)
+    _run_env_guard(
+        tmp_path,
+        bridge.write_opencode_env_guard_plugin(bridge_dir),
+        {
+            bridge.OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR: str(ready),
+            bridge.OPENCODE_ENV_GUARD_NONCE_ENV_VAR: "nonce-1",
+        },
+        _ENV_GUARD_NO_SHELL_HOOK,
+    )
+    assert not ready.exists()
+
+
+def _credential_db(bridge_dir: Path, rows: list[tuple[str, str]]) -> Path:
+    db = opencode_db_path_for_bridge_dir(bridge_dir)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, label TEXT NOT NULL,"
+        " value TEXT NOT NULL, connector_id TEXT, method_id TEXT, active INTEGER,"
+        " time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL)"
+    )
+    for index, (row_id, integration_id) in enumerate(rows):
+        conn.execute(
+            "INSERT INTO credential VALUES (?, ?, 'x', '{}', NULL, NULL, 1, ?, ?)",
+            (row_id, integration_id, index, index),
+        )
+    conn.commit()
+    conn.close()
+    return db
+
+
+def test_purge_handoff_provider_keys_drops_env_provider_keys_not_seeded(
+    bridge_dir: Path,
+) -> None:
+    """The retired env hand-off stored keys the agent could read; the user's own logins stay."""
+    db = _credential_db(
+        bridge_dir,
+        [("c1", "openai"), ("c2", "groq"), ("c3", "anthropic"), ("c4", "github-copilot")],
+    )
+    seeded = bridge.xdg_data_home_for_bridge_dir(bridge_dir) / "opencode" / "auth.json"
+    seeded.parent.mkdir(parents=True, exist_ok=True)
+    seeded.write_text('{"anthropic": {"type": "api", "key": "own"}}', encoding="utf-8")
+
+    purged = bridge.purge_handoff_provider_keys(bridge_dir)
+
+    assert purged == frozenset({"openai", "groq"})
+    conn = sqlite3.connect(db)
+    left = {row[0] for row in conn.execute("SELECT integration_id FROM credential")}
+    conn.close()
+    assert left == {"anthropic", "github-copilot"}
+
+
+def test_purge_handoff_provider_keys_tolerates_a_fresh_session(bridge_dir: Path) -> None:
+    # OpenCode imports the seeded auth.json only when it creates the DB, so never create it here.
+    assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+    assert not opencode_db_path_for_bridge_dir(bridge_dir).exists()
+    sqlite3.connect(opencode_db_path_for_bridge_dir(bridge_dir)).close()
+    assert bridge.purge_handoff_provider_keys(bridge_dir) == frozenset()
+
+
+def test_purge_handoff_provider_keys_refuses_when_the_store_cannot_be_purged(
+    bridge_dir: Path,
+) -> None:
+    """A failed purge leaves old keys readable, so the session must not start."""
+    opencode_db_path_for_bridge_dir(bridge_dir).write_bytes(b"not a sqlite database" * 64)
+
+    with pytest.raises(bridge.OpenCodeCredentialPurgeError) as excinfo:
+        bridge.purge_handoff_provider_keys(bridge_dir)
+    assert "refused" in excinfo.value.client_message
 
 
 def test_update_last_event_id(bridge_dir: Path) -> None:

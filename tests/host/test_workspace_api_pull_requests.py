@@ -1000,6 +1000,31 @@ async def test_a_newer_hosts_methods_this_server_doesnt_serve_arent_listed(
     assert list(response.capabilities) == expected
 
 
+@pytest.mark.parametrize(
+    "code", [Code.UNIMPLEMENTED, Code.FAILED_PRECONDITION], ids=["no-api", "confined"]
+)
+async def test_a_route_that_serves_nothing_lists_nothing_rather_than_failing(code: Code) -> None:
+    """A client asks before it calls, so an empty list keeps it from calling at all."""
+    service = workspace_api.HostWorkspaceService(
+        ConnectError(code, "not served"), content_search=False
+    )
+
+    response = await service.get_capabilities(pb.GetCapabilitiesRequest(), None)  # type: ignore[arg-type]
+
+    assert list(response.capabilities) == []
+
+
+async def test_a_host_that_is_away_still_fails_the_capability_query() -> None:
+    service = workspace_api.HostWorkspaceService(
+        ConnectError(Code.UNAVAILABLE, "away"), content_search=False
+    )
+
+    with pytest.raises(ConnectError) as raised:
+        await service.get_capabilities(pb.GetCapabilitiesRequest(), None)  # type: ignore[arg-type]
+
+    assert raised.value.code == Code.UNAVAILABLE
+
+
 @pytest.fixture
 def owner_lookups(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
     """Each owner lookup the route made, and whether it ran on the event loop's thread."""

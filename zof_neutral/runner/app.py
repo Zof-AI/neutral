@@ -78,13 +78,14 @@ from zof_neutral.harness_plugins import (
 from zof_neutral.inner.databricks_executor import DatabricksAuthError
 from zof_neutral.inner.executor import NativeTurnAcceptance
 from zof_neutral.llms.errors import detect_request_size_overflow
+from zof_neutral.model_relay.codes import status_for
 from zof_neutral.native.failure_telemetry import failure_log_attributes, normalize_failure_context
 from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
 )
+from zof_neutral.runner import model_relay_session, pending_approvals, pr_reports
 from zof_neutral.runner import native as _native
-from zof_neutral.runner import pending_approvals, pr_reports
 from zof_neutral.runner import subagent_work as _subagent_work
 from zof_neutral.runner.acp_subagent_sessions import (
     _chain_acp_subagent_post,
@@ -106,6 +107,7 @@ from zof_neutral.runner.app_support import (
 from zof_neutral.runner.background_titles import (
     BackgroundTitleContext,
     BackgroundTitleHarnessError,
+    BackgroundTitleUnsupported,
     generator_spec_for_harness,
 )
 from zof_neutral.runner.background_titles import (
@@ -132,6 +134,7 @@ from zof_neutral.runner.mcp_execution_registry import (
 )
 from zof_neutral.runner.mcp_routes import register_mcp_routes
 from zof_neutral.runner.model_option_routes import register_model_option_routes
+from zof_neutral.runner.model_relay_session import ModelRelayLaunchRefused
 from zof_neutral.runner.native import (
     _REPL_TERMINAL_NAME,
     _REPL_TERMINAL_SESSION_KEY,
@@ -3347,9 +3350,12 @@ def create_runner_app(
             model_override=body.model_override,
             session_spec=_unwrap_spec_entry(_session_spec_cache.get(conversation_id)),
             additional_instructions=body.additional_instructions,
+            session_id=conversation_id,
         )
         try:
             title = await run_background_title(context)
+        except BackgroundTitleUnsupported:
+            return BackgroundSessionTitleResponse(status="unsupported")
         except TimeoutError:
             return JSONResponse(
                 status_code=504,
@@ -4551,6 +4557,7 @@ def create_runner_app(
         await _cancel_auto_forwarder_task(session_id)
         # Close any OpenCode server that no forwarder adopted.
         await _native_runtime.teardown_opencode_native_server(session_id)
+        await model_relay_session.revoke_relay_session(session_id)
 
         if process_manager is not None:
             await process_manager.forward_cancel(session_id)
@@ -7529,6 +7536,11 @@ def create_runner_app(
         _clean_terminal_exit_responses.pop(conv_id, None)
         try:
             client = await manager.get_client(conv_id, harness_name, env=spawn_env)
+        except ModelRelayLaunchRefused as refused:
+            return JSONResponse(
+                status_code=status_for(refused.relay_code),
+                content={"error": refused.relay_code.value, "detail": refused.message},
+            )
         except RuntimeError as exc:
             return JSONResponse(
                 status_code=503,
@@ -10288,6 +10300,7 @@ def create_runner_app(
         if process_manager is not None:
             await process_manager.release(session_id)
         await resource_registry.cleanup_session(session_id)
+        await model_relay_session.revoke_relay_session(session_id)
         _disarm_native_completion(session_id)
         await _delete_native_bridge_dirs(
             server_client=server_client,
@@ -10672,6 +10685,8 @@ def create_runner_app(
                     await _native_runtime.teardown_codex_native_app_server(conv_id)
                     await _cancel_auto_forwarder_task(conv_id)
                     await _native_runtime.teardown_opencode_native_server(conv_id)
+                    # The harness is gone; the next launch registers a fresh token.
+                    await model_relay_session.revoke_relay_session(conv_id)
                     if binding := _session_comment_relays.get(conv_id):
                         _discard_comment_relay(conv_id, binding.relay)
                     _publish_terminal_deleted_event(

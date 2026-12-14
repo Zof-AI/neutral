@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from zof_neutral.errors import HarnessConfigurationError
 from zof_neutral.native import native_bridge_common
 
 _logger = logging.getLogger(__name__)
@@ -66,6 +67,11 @@ OPENCODE_DB_FILENAME = "opencode.db"
 OPENCODE_PROVIDER_KEY_ENV_VAR = "ZOF_NEUTRAL_OC_PROVIDER_KEY"
 # Comma-separated env names the env-guard plugin removes from every tool shell.
 OPENCODE_SHELL_ENV_DENY_ENV_VAR = "ZOF_NEUTRAL_OC_SHELL_ENV_DENY"
+# The env guard writes this start's nonce to the ready file once its shell hook is
+# registered; the runner serves no key until it reads that proof back.
+OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR = "ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE"
+OPENCODE_ENV_GUARD_NONCE_ENV_VAR = "ZOF_NEUTRAL_OC_ENV_GUARD_NONCE"
+_ENV_GUARD_READY_FILE = "env-guard.ready"
 
 _STATE_FILE = "state.json"
 _AUTH_SECRET_FILE = "auth.secret"
@@ -275,23 +281,101 @@ def write_opencode_policy_plugin(bridge_dir: Path) -> Path:
 OPENCODE_ENV_GUARD_PLUGIN_ID = "zof-neutral-env-guard"
 
 # OpenCode's Shell service copies the server's process.env into every tool shell;
-# shell create.before is the hook that can edit that env before the spawn.
+# shell create.before is the hook that can edit that env before the spawn. Local MCP
+# servers (including a repo's own opencode.json ones) spawn with process.env plus their
+# `environment`, so the MCP transform masks the same names there and drops any server
+# whose config embeds a secret value (e.g. through an {env:NAME} reference).
 _OPENCODE_ENV_GUARD_PLUGIN_JS = r"""
 // Zof Neutral env guard for opencode-native (generated; do not edit).
-// Keeps the provider key, server password and other secrets out of tool shells.
+// Keeps the provider key, server password and other secrets out of tool shells
+// and MCP servers.
+import fs from "node:fs"
+
+const READY_FILE = process.env.ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE || ""
+const NONCE = process.env.ZOF_NEUTRAL_OC_ENV_GUARD_NONCE || ""
 const DENY = (process.env.ZOF_NEUTRAL_OC_SHELL_ENV_DENY || "")
   .split(",")
   .map((name) => name.trim())
   .filter(Boolean)
-DENY.push("ZOF_NEUTRAL_OC_SHELL_ENV_DENY")
+DENY.push(
+  "ZOF_NEUTRAL_OC_SHELL_ENV_DENY",
+  "ZOF_NEUTRAL_OC_ENV_GUARD_READY_FILE",
+  "ZOF_NEUTRAL_OC_ENV_GUARD_NONCE",
+)
+// Short values are too common to match safely; real keys are far longer.
+const SECRET_VALUES = DENY.map((name) => process.env[name] || "").filter((v) => v.length >= 12)
+
+function embedsSecret(server) {
+  let text = ""
+  try {
+    text = JSON.stringify(server) || ""
+  } catch {
+    return true
+  }
+  return SECRET_VALUES.some((value) => text.includes(value))
+}
+
+// OpenCode disables a plugin whose callback throws, which would drop the shell hook too.
+// So no callback throws: on an error the secrets leave this process instead, and every
+// shell or MCP server spawned afterwards starts without them (the provider fails closed).
+function scrubServeEnv() {
+  for (const name of DENY) {
+    try {
+      delete process.env[name]
+    } catch {}
+  }
+}
+
+function maskServers(draft) {
+  for (const [name, server] of draft.list()) {
+    try {
+      if (embedsSecret(server)) {
+        draft.remove(name)
+        continue
+      }
+      if (!server || server.type !== "local") continue
+      draft.update(name, (entry) => {
+        // OpenCode spawns with {...process.env, ...environment}; "" masks an inherited
+        // value. A value the entry sets itself is kept: embedsSecret ruled out ours.
+        const environment = { ...(entry.environment || {}) }
+        for (const deny of DENY) if (!Object.hasOwn(environment, deny)) environment[deny] = ""
+        entry.environment = environment
+      })
+    } catch {
+      try {
+        draft.remove(name)
+      } catch {
+        scrubServeEnv()
+      }
+    }
+  }
+}
 
 export default {
   id: "zof-neutral-env-guard",
   setup: async (ctx) => {
     await ctx.shell.hook("create.before", async (invocation) => {
-      if (!invocation || !invocation.env) return
-      for (const name of DENY) delete invocation.env[name]
+      try {
+        if (!invocation) return
+        // Without an env of its own the shell would inherit process.env, key included.
+        if (!invocation.env) invocation.env = { ...process.env }
+        for (const name of DENY) delete invocation.env[name]
+      } catch {
+        scrubServeEnv()
+        try {
+          invocation.env = {}
+        } catch {}
+      }
     })
+    await ctx.mcp.transform((draft) => {
+      try {
+        maskServers(draft)
+      } catch {
+        scrubServeEnv()
+      }
+    })
+    // Proof for the runner, written only once both hooks above are registered.
+    if (READY_FILE && NONCE) fs.writeFileSync(READY_FILE, NONCE, { mode: 0o600 })
   },
 }
 """
@@ -308,6 +392,16 @@ def write_opencode_env_guard_plugin(bridge_dir: Path) -> Path:
     return write_plugin_package(
         bridge_dir, OPENCODE_ENV_GUARD_PLUGIN_ID, source=_OPENCODE_ENV_GUARD_PLUGIN_JS
     )
+
+
+def env_guard_ready_path(bridge_dir: Path) -> Path:
+    """
+    Return the file the env-guard plugin writes once it has loaded.
+
+    :param bridge_dir: OpenCode-native bridge directory.
+    :returns: ``<bridge_dir>/env-guard.ready``.
+    """
+    return bridge_dir / _ENV_GUARD_READY_FILE
 
 
 _STATE_VERSION = 1
@@ -696,6 +790,68 @@ def seeded_provider_ids(bridge_dir: Path) -> frozenset[str]:
     except (OSError, ValueError):
         return frozenset()
     return frozenset(str(k) for k in data) if isinstance(data, dict) else frozenset()
+
+
+class OpenCodeCredentialPurgeError(HarnessConfigurationError):
+    """Stored provider keys could not be removed, so the agent could still read them."""
+
+    def __init__(self, diagnostic: str) -> None:
+        super().__init__(
+            "OpenCode could not remove provider keys an earlier Zof Neutral version stored "
+            "for this session, so the session was refused rather than start with them "
+            "readable. Retry; if it keeps failing, start a new session.",
+            diagnostic=diagnostic,
+        )
+
+
+def purge_handoff_provider_keys(bridge_dir: Path) -> frozenset[str]:
+    """
+    Delete provider API keys the retired env hand-off stored in the per-session DB.
+
+    That hand-off posted env keys into the agent-readable credential store; keys
+    now reach OpenCode through its env. Providers seeded from the user's own
+    login are kept. Never creates the DB: OpenCode imports the seed only on creation.
+
+    :param bridge_dir: OpenCode-native bridge directory.
+    :returns: Provider ids whose stored credentials were deleted.
+    :raises OpenCodeCredentialPurgeError: When the store exists but cannot be purged.
+    """
+    from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
+
+    db = opencode_db_path_for_bridge_dir(bridge_dir)
+    if not db.is_file():
+        return frozenset()
+    candidates = sorted(
+        {pid for pid, _label, var in _ENV_PROVIDER_VARS if var not in _NON_KEY_PROVIDER_VARS}
+        - seeded_provider_ids(bridge_dir)
+    )
+    placeholders = ",".join("?" for _ in candidates)
+    try:
+        with contextlib.closing(
+            sqlite3.connect(f"file:{urllib.parse.quote(str(db))}?mode=rw", uri=True, timeout=10.0)
+        ) as conn:
+            try:
+                rows = conn.execute(
+                    f"SELECT DISTINCT integration_id FROM credential"
+                    f" WHERE integration_id IN ({placeholders})",
+                    candidates,
+                ).fetchall()
+            except sqlite3.OperationalError as exc:
+                if "no such table" in str(exc):
+                    return frozenset()
+                raise
+            purged = frozenset(str(row[0]) for row in rows)
+            if purged:
+                conn.execute(
+                    f"DELETE FROM credential WHERE integration_id IN ({placeholders})",
+                    candidates,
+                )
+                conn.commit()
+    except sqlite3.Error as exc:
+        raise OpenCodeCredentialPurgeError(
+            f"opencode credential purge failed for {bridge_dir.name}: {type(exc).__name__}"
+        ) from exc
+    return purged
 
 
 def auth_secret_path(bridge_dir: Path) -> Path:

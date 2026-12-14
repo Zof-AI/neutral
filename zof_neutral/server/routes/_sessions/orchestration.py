@@ -15518,11 +15518,16 @@ async def _handle_mcp_tools_call(
         # Approval never overrides transforms required by the current policy.
         if retry_result.data is not None:
             arguments = cast("dict[str, object]", retry_result.data)
+        if prepare_input is None:
+            # The approved call's labels apply whatever the retry decides, so no taint is lost.
+            labels = dict(pending.set_labels or {})
+            if retry_result.action == PolicyAction.ALLOW:
+                labels.update(retry_result.set_labels or {})
+            if labels:
+                await asyncio.to_thread(engine.apply_label_writes, labels)
         if retry_result.action == PolicyAction.ASK and prepare_input is None:
-            # Apply the deciding policy's deferred writes now that the user
+            # Apply the deciding policy's deferred state now that the user
             # approved (POLICIES.md §7.2: only on accept).
-            if pending.set_labels:
-                await asyncio.to_thread(engine.apply_label_writes, pending.set_labels)
             if pending.state_updates:
                 with contextlib.suppress(ConversationNotFoundError):
                     await asyncio.to_thread(
@@ -15580,13 +15585,12 @@ async def _handle_mcp_tools_call(
             )
 
         if connector_asks and call_result.action == PolicyAction.ALLOW:
-            # No deferred writes: the accepted retry's own ALLOW evaluation applies them once.
+            # Labels wait for the accept; state is applied by the retry's own ALLOW evaluation.
             call_result = dataclasses.replace(
                 call_result,
                 action=PolicyAction.ASK,
                 reason=connector_reason,
                 deciding_policies=["connector"],
-                set_labels=None,
                 state_updates=None,
             )
 

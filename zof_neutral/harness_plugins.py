@@ -370,6 +370,7 @@ _BUILTIN_CAPABILITIES: dict[str, HarnessCapabilities] = {
         shell_tool_prompt=_BASH_PROMPT,
         instruction_delivery=_ID.AGENT_STARTUP_ADDITIVE,
         workspace_file_mentions=True,
+        read_only_policy_hook=True,
     ),
     "codex-native": _C(
         _IM.NATIVE_TUI,
@@ -386,6 +387,7 @@ _BUILTIN_CAPABILITIES: dict[str, HarnessCapabilities] = {
         shell_tool_prompt=_SHELL_PROMPT,
         instruction_delivery=_ID.AGENT_STARTUP_ADDITIVE,
         workspace_file_mentions=True,
+        read_only_policy_hook=True,
     ),
     # streaming is declared True unless a live bench run proves a harness does
     # NOT emit token-level deltas. Only kiro-native is so proven (0 deltas over
@@ -963,6 +965,13 @@ _BUILTIN_CONTRIBUTION = HarnessContribution(
         ),
         "codex-native": BackgroundTitleGeneratorSpec(
             "zof_neutral.runner.background_titles.codex_native:generate_background_title"
+        ),
+        # Titled only through the model relay; without it the runner answers ``unsupported``.
+        "opencode-native": BackgroundTitleGeneratorSpec(
+            "zof_neutral.runner.background_titles.service:relay_only_background_title"
+        ),
+        "pi-native": BackgroundTitleGeneratorSpec(
+            "zof_neutral.runner.background_titles.service:relay_only_background_title"
         ),
     },
     harness_labels={

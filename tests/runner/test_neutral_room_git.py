@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from zof_neutral.runner import neutral_room_git
 from zof_neutral.runner.neutral_room_git import (
     RoomGitError,
     changed_paths,
@@ -18,6 +19,13 @@ from zof_neutral.runner.neutral_room_git import (
     snapshot,
     trial_merge,
 )
+
+
+@pytest.fixture(autouse=True)
+def _local_origin(monkeypatch):
+    # Test-only: these tests push to a bare repo on disk, which production refuses.
+    monkeypatch.setattr(neutral_room_git, "_PROTOCOL_CONFIG", ("-c", "protocol.file.allow=always"))
+    monkeypatch.setattr(neutral_room_git, "_remote_allowed", lambda url: True)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -143,6 +151,21 @@ def test_combine_names_conflicts_and_leaves_nothing_behind(repo):
         "pushed": False,
     }
     assert "neutral-combine-" not in _git(repo, "worktree", "list")
+
+
+def test_combine_names_non_ascii_conflicts_plainly(repo):
+    (repo / "café.py").write_text("start\n")
+    _git(repo, "add", "café.py")
+    _git(repo, "commit", "-qm", "add")
+    one, two = _worktree(repo, "one"), _worktree(repo, "two")
+    (one / "café.py").write_text("one\n")
+    (two / "café.py").write_text("two\n")
+    first = asyncio.run(snapshot(one, "refs/neutral/room/one"))["commit"]
+    second = asyncio.run(snapshot(two, "refs/neutral/room/two"))["commit"]
+
+    result = asyncio.run(combine(repo, [first, second]))
+
+    assert result["conflicts"] == ["café.py"]
 
 
 def test_combine_refuses_a_change_from_another_repository(repo):
@@ -481,7 +504,6 @@ def test_local_trial_merge_touches_no_worktree(repo):
 
 
 def test_local_trial_merge_git_failure_is_not_a_clean_result(solo, monkeypatch):
-    from zof_neutral.runner import neutral_room_git
 
     _local_turn(solo, "claude", "payments.py", "claude\n")
     _local_turn(solo, "codex", "payments.py", "codex\n")
@@ -518,6 +540,7 @@ def test_the_runner_serves_local_trial_merge(solo):
     from fastapi.testclient import TestClient
 
     from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
 
     claude = _local_turn(solo, "claude", "payments.py", "claude\n")
     app = FastAPI()
@@ -525,7 +548,9 @@ def test_the_runner_serves_local_trial_merge(solo):
     async def workspace_for(session_id):
         return str(solo) if session_id == "s1" else None
 
-    register_neutral_room_routes(app, workspace_for)
+    register_neutral_room_routes(
+        app, workspace_for, features=FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    )
     client = TestClient(app)
     url = "/v1/sessions/s1/neutral/trial_merge_local"
 
@@ -676,6 +701,7 @@ def test_room_folder_in_repo_keeps_the_workspace_and_names_its_toplevel(repo):
         "folder": str(repo.resolve()),
         "toplevel": str(repo.resolve()),
         "created": False,
+        "has_commit": True,
     }
     # A room opened in a monorepo subfolder keeps its members in that subfolder.
     sub = repo / "payments"
@@ -683,6 +709,7 @@ def test_room_folder_in_repo_keeps_the_workspace_and_names_its_toplevel(repo):
         "folder": str(sub.resolve()),
         "toplevel": str(repo.resolve()),
         "created": False,
+        "has_commit": True,
     }
     assert not (repo / "rooms").exists()
 
@@ -695,7 +722,12 @@ def test_room_folder_outside_git_creates_repo_with_baseline_commit(tmp_path):
     result = asyncio.run(room_folder(plain, "a1b2c3"))
 
     folder = (plain / "rooms" / "a1b2c3").resolve()
-    assert result == {"folder": str(folder), "toplevel": str(folder), "created": True}
+    assert result == {
+        "folder": str(folder),
+        "toplevel": str(folder),
+        "created": True,
+        "has_commit": True,
+    }
     assert _git(folder, "rev-parse", "--show-toplevel") == str(folder)
     assert _git(folder, "branch", "--show-current") == "main"
     assert (
@@ -727,6 +759,60 @@ def test_room_folder_finishes_a_room_repo_left_without_a_commit(tmp_path):
 
     assert result["created"] is False
     assert _git(half, "log", "--format=%s") == "Room folder"
+
+
+def test_room_folder_says_when_the_workspace_repo_has_no_commit(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    _git(empty, "init", "-b", "main")
+
+    result = asyncio.run(room_folder(empty, "r1"))
+
+    # The server tells "no commit yet" from "no such base branch" by this.
+    assert (result["created"], result["has_commit"]) == (False, False)
+
+
+def test_room_folder_counts_a_commit_on_another_branch(tmp_path):
+    repo = tmp_path / "unborn"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(
+        repo,
+        "-c",
+        "user.email=dev@example.com",
+        "-c",
+        "user.name=Dev",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "start",
+    )
+    # HEAD names a branch with no commit yet, while main has one.
+    _git(repo, "symbolic-ref", "HEAD", "refs/heads/fresh")
+
+    result = asyncio.run(room_folder(repo, "r1"))
+
+    assert (result["created"], result["has_commit"]) == (False, True)
+
+
+def test_room_folder_still_answers_when_git_cannot_list_branches(tmp_path, monkeypatch):
+    repo = tmp_path / "broken"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    real = neutral_room_git._git_sync
+
+    def no_listing(args, cwd, **kwargs):
+        if args[0] == "for-each-ref":
+            return neutral_room_git._Result(128, "", "fatal: broken")
+        return real(args, cwd, **kwargs)
+
+    monkeypatch.setattr(neutral_room_git, "_git_sync", no_listing)
+
+    answer = asyncio.run(room_folder(repo, "r1"))
+
+    # The folder still works; only the commit hint is left out, so the server says both causes.
+    assert answer["folder"] == str(repo.resolve())
+    assert "has_commit" not in answer
 
 
 @pytest.mark.parametrize("file", [False, True])
@@ -819,10 +905,56 @@ def test_the_runner_serves_room_folder_for_its_session(tmp_path):
     made = client.post(url, json={"slug": "r1"})
     folder = str((plain / "rooms" / "r1").resolve())
     assert made.status_code == 200
-    assert made.json() == {"folder": folder, "toplevel": folder, "created": True}
+    assert made.json() == {
+        "folder": folder,
+        "toplevel": folder,
+        "created": True,
+        "has_commit": True,
+    }
     assert client.post(url, json={"slug": "r1"}).json()["created"] is False
     for bad in ({"slug": "../x"}, {"slug": 7}, {}):
         refused = client.post(url, json=bad)
         assert refused.status_code == 409 and refused.json()["error"] == "room_git"
     unknown = client.post("/v1/sessions/s2/neutral/room_folder", json={"slug": "r1"})
     assert unknown.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "where", ["slug_loop", "rooms_loop", "locked_workspace", "locked_rooms", "long_name"]
+)
+def test_the_runner_refuses_a_room_folder_it_cannot_read(tmp_path, where):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    plain = tmp_path / "plain"
+    (plain / "rooms").mkdir(parents=True)
+    locked = tmp_path / "locked"
+    (locked / "inner").mkdir(parents=True)
+    if where == "slug_loop":
+        (plain / "rooms" / "r1").symlink_to("r1")
+    elif where == "rooms_loop":
+        (plain / "rooms").rmdir()
+        (plain / "rooms").symlink_to("rooms")
+    workspace = {
+        "locked_workspace": locked / "inner",
+        "long_name": tmp_path / ("x" * 300),
+    }.get(where, plain)
+    shut = {"locked_workspace": locked, "locked_rooms": plain / "rooms"}.get(where)
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(workspace)
+
+    register_neutral_room_routes(app, workspace_for)
+    client = TestClient(app, raise_server_exceptions=False)
+    if shut is not None:
+        shut.chmod(0o000)
+    try:
+        refused = client.post("/v1/sessions/s1/neutral/room_folder", json={"slug": "r1"})
+    finally:
+        if shut is not None:
+            shut.chmod(0o755)
+
+    assert refused.status_code == 409 and refused.json()["error"] == "room_git"

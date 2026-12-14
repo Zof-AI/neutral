@@ -89,6 +89,7 @@ class Feature(StrEnum):
     HOST_SAVED_INPUT_SCAN = "host_saved_input_scan"
     SERVING_CAPACITY = "serving_capacity"
     SAVED_MESSAGE_DELIVERY = "saved_message_delivery"
+    ROOM_COLLABORATION = "room_collaboration"
 
 
 class FeatureIntent(StrEnum):
@@ -610,6 +611,15 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
         owner="server",
         review_by_release="0.32.0",
         frontend_visible=False,
+    ),
+    FeatureDefinition(
+        feature=Feature.ROOM_COLLABORATION,
+        description=(
+            "Room git steps for hand-offs, rebases, landing, restoring files and question "
+            "copies; the server and each agent's host must both turn it on"
+        ),
+        owner="server",
+        review_by_release="0.32.0",
     ),
 )
 

@@ -1,0 +1,128 @@
+"""Whether a room's own folder is closed to every write except Land."""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Iterator, Mapping
+from typing import Any
+
+import cachetools
+
+from zof_neutral.db.workspace_cache import WorkspaceScopedCache
+from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.neutral_rooms import (
+    AGENT_LABEL_PREFIX,
+    HANDED_OFF_LABEL,
+    MEMBER_ROOM_LABEL,
+)
+
+ROOM_LABEL_PREFIX = "neutral."
+ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
+ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
+ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
+ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
+ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
+ROOM_JOINING = "An agent is joining this room. Send it again in a moment."
+# Longer than any agent's name, so a longer value is damaged.
+_NAME_CHARS = 64
+
+# Rooms whose first member is joining. Process-local, like the in-flight dispatch counts.
+_joining: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
+# Sessions this process handed off, so open terminals stop typing before the next label read.
+# Bounded: older hand-offs are seen through their label.
+_handed_off: WorkspaceScopedCache[str, str] = WorkspaceScopedCache(
+    lambda: cachetools.LRUCache(maxsize=4096)
+)
+
+
+@contextlib.contextmanager
+def room_joining(room: str) -> Iterator[None]:
+    """Hold *room*'s own runner closed to new input until its first member is saved."""
+    _joining[room] = _joining.get(room, 0) + 1
+    try:
+        yield
+    finally:
+        remaining = _joining.get(room, 1) - 1
+        if remaining > 0:
+            _joining[room] = remaining
+        else:
+            _joining.pop(room, None)
+
+
+def mark_handed_off(session: str, successor: str) -> None:
+    """Close *session* in this process at once, before any reader sees its label."""
+    _handed_off[session] = successor
+
+
+def unmark_handed_off(session: str) -> None:
+    """Reopen *session* in this process: its hand-off was undone."""
+    _handed_off.pop(session, None)
+
+
+def handed_off_here(session: str) -> str | None:
+    """The successor's name when this process handed *session* off; no I/O, so every frame asks."""
+    return _handed_off.get(session)
+
+
+def room_is_joining(room: str) -> bool:
+    """Whether *room*'s first member is joining, so its runner takes nothing new."""
+    return _joining.get(room, 0) > 0
+
+
+def collaboration_on(app_state: object) -> bool:
+    """Whether the server's ``room_collaboration`` feature is on."""
+    flags = getattr(app_state, "feature_flags", None)
+    return isinstance(flags, FeatureFlags) and flags.enabled(Feature.ROOM_COLLABORATION)
+
+
+def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -> bool:
+    """Whether only Land may write this room's folder: collaboration is on and it has agents.
+
+    Also an agent's own session once it handed off, as its successor now works in that worktree.
+    Any member or hand-off label counts, even an unreadable one, so a damaged label never reopens.
+    """
+    if not collaboration_on(app_state):
+        return False
+    if handed_off(labels):
+        return True
+    if labels.get(MEMBER_ROOM_LABEL):
+        return False
+    return any(key.startswith(AGENT_LABEL_PREFIX) for key in labels)
+
+
+def handed_off(labels: Mapping[str, str]) -> bool:
+    """Whether this agent session handed its work on; even its own runner may not write then."""
+    return HANDED_OFF_LABEL in labels
+
+
+def handed_off_sentence(labels: Mapping[str, str]) -> str:
+    """What a write to a handed-off agent's session is told; an unreadable name stays generic."""
+    successor = labels.get(HANDED_OFF_LABEL) or ""
+    if not successor.strip() or not successor.isprintable() or len(successor) > _NAME_CHARS:
+        return "This agent handed its work to another agent. Tag that agent in the room instead."
+    return f"This agent handed its work to {successor}. Tag {successor} in the room instead."
+
+
+def room_closed_sentence(labels: Mapping[str, str], closed: str) -> str:
+    """The refusal for a closed session: the hand-off one, else the room's *closed* sentence."""
+    return handed_off_sentence(labels) if handed_off(labels) else closed
+
+
+def has_bound_runner_authority(headers: Mapping[str, str], conv: Any) -> bool:
+    """Whether the caller is the runner bound to *conv*, proven by its tunnel token."""
+    token = (headers.get(RUNNER_TUNNEL_TOKEN_HEADER) or "").strip()
+    if not token:
+        return False
+    runner_id = getattr(conv, "runner_id", None)
+    return isinstance(runner_id, str) and token_bound_runner_id(token) == runner_id
+
+
+def room_continuation_closed(command: str) -> str:
+    """The refusal for a command that would continue the room in a new session, e.g. ``/clear``."""
+    return f"{command} isn't available in a room."
+
+
+def room_label_keys(labels: Mapping[str, str]) -> set[str]:
+    """The server-owned room labels, which a copy of the room must not carry."""
+    return {key for key in labels if key.startswith(ROOM_LABEL_PREFIX)}

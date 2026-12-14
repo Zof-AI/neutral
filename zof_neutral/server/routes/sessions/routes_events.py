@@ -129,8 +129,10 @@ from zof_neutral.server.failed_status_diagnostics import (
     failed_status_intake_attributes,
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     MEMBER_ROOM_LABEL,
+    ROOM_AGENT_STOPPED,
     RoomService,
     Turn,
     default_agent,
@@ -138,6 +140,14 @@ from zof_neutral.server.neutral_rooms import (
     room_members,
     split_turns,
     typed_message,
+)
+from zof_neutral.server.room_direct_writes import (
+    ROOM_JOINING,
+    handed_off,
+    handed_off_sentence,
+    has_bound_runner_authority,
+    room_closed_to_direct_writes,
+    room_is_joining,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -1067,6 +1077,8 @@ _RUNNER_EVENT_TYPES = frozenset(
 _TURN_STARTING_EVENT_TYPES = frozenset({"message", "session_message", _SLASH_COMMAND_TYPE})
 # Also given ``in_flight``: a claude-sdk ``/compact`` runs a harness turn.
 _IN_FLIGHT_EVENT_TYPES = _TURN_STARTING_EVENT_TYPES | {_COMPACT_TYPE}
+# Inputs that continue or act on a turn already open on the session's runner.
+_TURN_CONTINUING_EVENT_TYPES = frozenset({"function_call_output", _APPROVAL_TYPE, _COMPACT_TYPE})
 
 
 def _legacy_side_chat_attachment(
@@ -1162,11 +1174,7 @@ def register_events_routes(
     ) -> bool:
         if isinstance(request, _RunnerEventContext):
             return conv.runner_id == request.runner_id
-        token = (request.headers.get(RUNNER_TUNNEL_TOKEN_HEADER) or "").strip()
-        if not token:
-            return False
-        runner_id = getattr(conv, "runner_id", None)
-        return isinstance(runner_id, str) and token_bound_runner_id(token) == runner_id
+        return has_bound_runner_authority(request.headers, conv)
 
     def _room_turns(
         request: Request | _RunnerEventContext | StartupInputContext,
@@ -1196,7 +1204,8 @@ def register_events_routes(
             return None
         text = typed[0]
         default, members = default_agent(conv, None), room_members(conv.labels)
-        turns = plan_turns(text, default, members)
+        main_lane = rooms is not None and rooms.collaboration
+        turns = plan_turns(text, default, members, main_lane=main_lane)
         if (
             turns is not None
             or harness == "zof"
@@ -1206,6 +1215,53 @@ def register_events_routes(
             return turns
         tagged = split_turns(text, ([default] if default else []) + members)
         return tagged if tagged and tagged[0].kind == "zof" else [Turn("zof", "zof", text)]
+
+    def _room_runner_closed(
+        request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
+    ) -> bool:
+        """Whether the room's own runner is closed to this caller or to an input saved earlier.
+
+        Once its agents each work in a copy, only Land changes the room's folder. Only
+        the room's bound runner keeps its authority; agent headers alone prove nothing.
+        """
+        return (
+            rooms is not None
+            and isinstance(request, (Request, StartupInputContext))
+            and room_closed_to_direct_writes(request.app.state, conv.labels)
+            and default_agent(conv, None) is not None
+            and not _has_bound_runner_authority(request, conv)
+        )
+
+    def _room_joining(
+        request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
+    ) -> bool:
+        """Whether the room's first member is joining, so its runner takes no new input."""
+        return (
+            isinstance(request, (Request, StartupInputContext))
+            and room_is_joining(conv.id)
+            and not _has_bound_runner_authority(request, conv)
+        )
+
+    def _handed_off_closed(
+        request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
+    ) -> bool:
+        """Whether this agent handed its work on, so nothing, not even its runner, may run on.
+
+        Saved startup inputs come through here too, so one saved before the hand-off fails;
+        a retry would relaunch its runner, so it is refused as well.
+        """
+        return handed_off(conv.labels) and room_closed_to_direct_writes(
+            request.app.state, conv.labels
+        )
+
+    def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
+        """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
+        typed = typed_message(body.data.get("content"))
+        default = default_agent(conv, None)
+        # Hidden context is the server's to add, so a person's meta message isn't routed.
+        if typed is None or default is None or body.data.get("is_meta"):
+            return None
+        return [Turn("agent", default.key, typed[0])]
 
     async def _finish_native_zof_turn(
         conv: Conversation,
@@ -1864,6 +1920,17 @@ def register_events_routes(
         # ``/clear`` moving the session cannot both proceed. Covers saved
         # startup inputs too, which are dispatched without ``in_flight``.
         # Any compact would work on the original chat, so none runs mid-move.
+        # Checked with no await before ``in_flight`` is marked, which a joining member waits on.
+        if (
+            starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
+        ) and _room_joining(request, conv):
+            raise RetryLater(ROOM_JOINING)
+        if (
+            starts_turn
+            or body.type in _TURN_CONTINUING_EVENT_TYPES
+            or body.type in {_CLEAR_TYPE, _RETRY_SESSION_TYPE}
+        ) and _handed_off_closed(request, conv):
+            raise ZofNeutralError(handed_off_sentence(conv.labels), code=ErrorCode.CONFLICT)
         if (starts_turn or body.type == _COMPACT_TYPE) and _session_is_moving(session_id):
             raise ZofNeutralError(
                 "This chat is moving to a new session; "
@@ -2067,6 +2134,38 @@ def register_events_routes(
         if room_turns:
             # The room routes this message itself, to its agents and Zof in order.
             addressed_question = None
+        elif (
+            human_input and body.type == _SLASH_COMMAND_TYPE and _room_runner_closed(request, conv)
+        ):
+            raise ZofNeutralError(
+                "Commands run in an agent's own session. "
+                "Type it as a message to send it to the room's agent.",
+                code=ErrorCode.CONFLICT,
+            )
+        elif (
+            human_input
+            and body.type == "message"
+            and addressed_question is None
+            and _room_runner_closed(request, conv)
+        ):
+            # The room's folder changes only through Land, so its own runner takes no turns.
+            room_turns = _main_lane_turns(conv, body) if user_id is not None else None
+            if room_turns is None:
+                raise ZofNeutralError(
+                    "Send one text message at a time in a room.", code=ErrorCode.CONFLICT
+                )
+        elif starts_turn and addressed_question is None and _room_runner_closed(request, conv):
+            # Any role, workflow or agent header: none may run in the room's folder.
+            raise ZofNeutralError(
+                "This room's agents work in their own copies. Send it as a message in the room.",
+                code=ErrorCode.CONFLICT,
+            )
+        elif body.type == _CLEAR_TYPE and _room_runner_closed(request, conv):
+            # A native /clear is typed into the room's own runner, which takes no input now.
+            raise ZofNeutralError("/clear isn't available in a room.", code=ErrorCode.CONFLICT)
+        elif body.type in _TURN_CONTINUING_EVENT_TYPES and _room_runner_closed(request, conv):
+            # Its open turn was stopped when the first member joined; nothing may resume it.
+            raise ZofNeutralError(ROOM_AGENT_STOPPED, code=ErrorCode.CONFLICT)
         if (
             (
                 body.type == _RETRY_SESSION_TYPE

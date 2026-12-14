@@ -4326,6 +4326,32 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandoffDraft": {
+        "description": "The brief the next agent gets, and its size as the dialog shows it.",
+        "properties": {
+          "brief": {
+            "title": "Brief",
+            "type": "string"
+          },
+          "chars": {
+            "format": "int64",
+            "title": "Chars",
+            "type": "integer"
+          },
+          "tokens": {
+            "format": "int64",
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brief",
+          "chars",
+          "tokens"
+        ],
+        "title": "HandoffDraft",
+        "type": "object"
+      },
       "HarnessEnvironment": {
         "properties": {
           "inherit": {
@@ -5031,6 +5057,30 @@
           "response"
         ],
         "title": "IncompleteEvent",
+        "type": "object"
+      },
+      "LandStarted": {
+        "description": "A Land run is checking the work; its `room.land_ended` event carries `land_id`.",
+        "properties": {
+          "land_id": {
+            "title": "Land Id",
+            "type": "string"
+          },
+          "landing": {
+            "default": true,
+            "title": "Landing",
+            "type": "boolean"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "land_id",
+          "started_at"
+        ],
+        "title": "LandStarted",
         "type": "object"
       },
       "LaunchRunnerRequest": {
@@ -8512,6 +8562,82 @@
         "title": "RoomConflictsEvent",
         "type": "object"
       },
+      "RoomLandEndedEvent": {
+        "description": "A Land press in a room finished: it landed, or Zof said why not.",
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The commit the room folder now holds; `None` when refused.",
+            "title": "Commit"
+          },
+          "conversation_id": {
+            "description": "The room, e.g. `\"conv_abc123\"`.",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "land_id": {
+            "description": "The Land run, as the Land request's answer gave it, e.g. `\"3f2a\u2026\"`.",
+            "title": "Land Id",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "`\"landed\"` or `\"refused\"`.",
+            "enum": [
+              "landed",
+              "refused"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "sentence": {
+            "description": "What Zof posted in the room, e.g. `\"Leila landed Codex's work after Zof's check.\"`.",
+            "title": "Sentence",
+            "type": "string"
+          },
+          "sequence_number": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sequence Number"
+          },
+          "started_at": {
+            "description": "When the press began, ISO 8601 UTC, e.g. `\"2026-12-14T10:00:00Z\"`.",
+            "title": "Started At",
+            "type": "string"
+          },
+          "type": {
+            "const": "room.land_ended",
+            "description": "Always `\"room.land_ended\"`.",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "conversation_id",
+          "land_id",
+          "outcome",
+          "sentence",
+          "started_at"
+        ],
+        "title": "RoomLandEndedEvent",
+        "type": "object"
+      },
       "RoomMembersChangedEvent": {
         "description": "An agent joined or left a shared room; clients read its members again.",
         "properties": {
@@ -9717,6 +9843,7 @@
             "response.retry": "#/components/schemas/RetryEvent",
             "room.agent_status": "#/components/schemas/RoomAgentStatusEvent",
             "room.conflicts": "#/components/schemas/RoomConflictsEvent",
+            "room.land_ended": "#/components/schemas/RoomLandEndedEvent",
             "room.members_changed": "#/components/schemas/RoomMembersChangedEvent",
             "session.agent_changed": "#/components/schemas/SessionAgentChangedEvent",
             "session.background_tasks": "#/components/schemas/SessionBackgroundTasksEvent",
@@ -9826,6 +9953,9 @@
           },
           {
             "$ref": "#/components/schemas/RoomConflictsEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RoomLandEndedEvent"
           },
           {
             "$ref": "#/components/schemas/SessionResourceCreatedEvent"
@@ -16659,6 +16789,79 @@
           "display_name"
         ],
         "title": "SpacePermissionObject",
+        "type": "object"
+      },
+      "StartHandoff": {
+        "additionalProperties": false,
+        "description": "A person's Start: the next agent and the brief they reviewed.",
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "maxLength": 48000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          },
+          "harness": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Harness",
+            "type": "string"
+          },
+          "host_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "with_diff": {
+            "default": false,
+            "title": "With Diff",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "harness"
+        ],
+        "title": "StartHandoff",
         "type": "object"
       },
       "StartedRun": {
@@ -25662,6 +25865,130 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/agents/{key}/handoff": {
+      "get": {
+        "description": "The brief for handing this agent's work on, for the person who added it only.",
+        "operationId": "room_agent_handoff_draft_v1_sessions__session_id__agents__key__handoff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "with_diff",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "With Diff",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Agent Handoff Draft",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "description": "The adder's Start: checkpoint the agent's work and start the next agent on it.\n\nOnly the person who added the agent may, so the next agent runs and spends as them.",
+        "operationId": "start_room_agent_handoff_v1_sessions__session_id__agents__key__handoff_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartHandoff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Room Agent Handoff V1 Sessions  Session Id  Agents  Key  Handoff Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Room Agent Handoff",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/auto-title": {
       "post": {
         "description": "Replace the deterministic first-message title when still current.",
@@ -26990,6 +27317,49 @@
           }
         },
         "summary": "Get Session Labels",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/land": {
+      "post": {
+        "description": "Check the agents' combined work with Zof, then land it in the room's folder.",
+        "operationId": "land_room_v1_sessions__session_id__land_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Land Room",
         "tags": [
           "sessions"
         ]

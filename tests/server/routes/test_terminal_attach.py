@@ -29,6 +29,12 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from tests.debug_log_helpers import capture_debug_rows
 from tests.runner.helpers import make_test_terminal_instance
+from tests.server.helpers import (
+    HANDED_OFF_SENTENCE,
+    ROOM_STATES,
+    handed_off_state,
+    room_state,
+)
 from zof_neutral.entities import Conversation, SessionPermission
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner.routing import RunnerRouter
@@ -51,6 +57,7 @@ from zof_neutral.server.auth import (
     UnifiedAuthProvider,
 )
 from zof_neutral.server.host_registry import HostRegistry
+from zof_neutral.server.room_direct_writes import ROOM_TERMINAL_CLOSED
 from zof_neutral.server.routes.terminal_attach import create_terminal_attach_router
 from zof_neutral.terminals import TerminalRegistry
 from zof_neutral.terminals.ws_common import WS_CLOSE_INTERNAL_ERROR, WS_CLOSE_WRONG_REPLICA
@@ -565,6 +572,191 @@ async def test_attach_terminal_read_grant_only_allows_read_only_proxy() -> None:
 
     assert exc_info.value.code == 1008
     assert interactive_factory.calls == []
+
+
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_attach_terminal_in_a_room_with_agents_is_read_only(state: str) -> None:
+    """Typing would change the room's folder, which only Land does once agents join."""
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_room", LEVEL_OWNER)
+    app = FastAPI()
+    conv_store.add("conv_room", labels=room_state(app.state, state))
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_room/resources/terminals/terminal_bash_s1/attach"
+    headers = {"X-Forwarded-Email": "alice@example.com"}
+
+    interactive_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(interactive_factory)
+    if state == "closed":
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            with TestClient(app).websocket_connect(url, headers=headers):
+                pass
+        assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+        assert interactive_factory.calls == []
+    else:
+        with TestClient(app).websocket_connect(url, headers=headers) as ws:
+            assert ws.receive_bytes() == b"output"
+        assert interactive_factory.calls == [f"{url}?read_only=false"]
+
+    readonly_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(readonly_factory)
+    with TestClient(app).websocket_connect(f"{url}?read_only=true", headers=headers) as ws:
+        assert ws.receive_bytes() == b"output"
+    assert readonly_factory.calls == [f"{url}?read_only=true"]
+
+
+async def test_attach_terminal_of_an_agent_that_handed_off_is_read_only() -> None:
+    """Its worktree is now its successor's, so typing into it is refused."""
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_member", LEVEL_OWNER)
+    app = FastAPI()
+    conv_store.add("conv_member", labels=handed_off_state(app.state))
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_member/resources/terminals/terminal_bash_s1/attach"
+    factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(factory)
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with TestClient(app).websocket_connect(
+            url, headers={"X-Forwarded-Email": "alice@example.com"}
+        ):
+            pass
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert factory.calls == []
+
+
+async def test_a_terminal_attached_before_a_handoff_takes_no_input_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The successor now works in that worktree, so an open attach stops forwarding keys."""
+    import time
+
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 0.0)
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_member", LEVEL_OWNER)
+    app = FastAPI()
+    labels = handed_off_state(app.state)
+    conv_store.add("conv_member", labels={})
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_member/resources/terminals/terminal_bash_s1/attach"
+    conn = _FakeRunnerWSConn(wait_close_after=2)
+    set_runner_ws_factory(_FakeRunnerWSFactory(conn))
+    with TestClient(app).websocket_connect(
+        url, headers={"X-Forwarded-Email": "alice@example.com"}
+    ) as ws:
+        ws.send_bytes(b"ls\n")
+        deadline = time.monotonic() + 5
+        while not conn.received and time.monotonic() < deadline:
+            time.sleep(0.01)
+        conv_store.add("conv_member", labels=labels)
+        ws.send_bytes(b"rm -rf build\n")
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_bytes()
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert conn.received == [b"ls\n"]
+
+
+async def test_an_open_terminal_stops_typing_the_moment_this_server_hands_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checked on every frame, so no keystroke lands between the hand-off and the next read."""
+    import time
+
+    from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 3600.0)
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_fresh", LEVEL_OWNER)
+    app = FastAPI()
+    handed_off_state(app.state)
+    conv_store.add("conv_fresh", labels={})
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_fresh/resources/terminals/terminal_bash_s1/attach"
+    conn = _FakeRunnerWSConn(wait_close_after=2)
+    set_runner_ws_factory(_FakeRunnerWSFactory(conn))
+    with TestClient(app).websocket_connect(
+        url, headers={"X-Forwarded-Email": "alice@example.com"}
+    ) as ws:
+        ws.send_bytes(b"ls\n")
+        deadline = time.monotonic() + 5
+        while not conn.received and time.monotonic() < deadline:
+            time.sleep(0.01)
+        mark_handed_off("conv_fresh", "Codex 2")
+        try:
+            ws.send_bytes(b"rm -rf build\n")
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                ws.receive_bytes()
+        finally:
+            unmark_handed_off("conv_fresh")
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert conn.received == [b"ls\n"]
+
+
+@pytest.mark.parametrize("collaboration", [True, False])
+async def test_attach_terminal_without_room_state_types_only_with_collaboration_off(
+    collaboration: bool,
+) -> None:
+    """With collaboration on, a room state that can't be read never opens typing."""
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    app = FastAPI()
+    app.state.feature_flags = FeatureFlags(
+        frozenset({Feature.ROOM_COLLABORATION}) if collaboration else frozenset()
+    )
+    app.include_router(create_terminal_attach_router(), prefix="/v1")
+    url = "/v1/sessions/conv_room/resources/terminals/terminal_bash_s1/attach"
+
+    factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(factory)
+    if collaboration:
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            with TestClient(app).websocket_connect(url):
+                pass
+        assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+        assert factory.calls == []
+    else:
+        with TestClient(app).websocket_connect(url) as ws:
+            assert ws.receive_bytes() == b"output"
+        assert factory.calls == [f"{url}?read_only=false"]
+
+    readonly_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
+    set_runner_ws_factory(readonly_factory)
+    with TestClient(app).websocket_connect(f"{url}?read_only=true") as ws:
+        assert ws.receive_bytes() == b"output"
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,123 @@
+import { useEffect, useState } from "react";
+import { CheckIcon, GitMergeIcon, Loader2Icon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useZofMentionInvite } from "@/hooks/useZofThirdEyeVariant";
+import { isFeatureEnabled } from "@/lib/capabilities";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { landRoom, type RoomLandRun, useRoomMembers } from "@/lib/roomMembers";
+import { ApiError } from "@/lib/sessionsApi";
+import { cn } from "@/lib/utils";
+import { useRoomLandEnd } from "@/store/roomLandStore";
+
+type LandState =
+  | { kind: "idle" }
+  | { kind: "starting" }
+  /** Waiting for this run's end event, matched on its id and start. */
+  | { kind: "running"; run: RoomLandRun }
+  /** Past the wait: the button works again, but a late end still resolves this run. */
+  | { kind: "stale"; run: RoomLandRun }
+  /** Something to say that isn't a failure, e.g. a run this page can't follow. */
+  | { kind: "notice"; sentence: string }
+  | { kind: "landed"; sentence: string }
+  | { kind: "failed"; sentence: string };
+
+// A run that never sends its end (e.g. the server restarted) mustn't lock the button.
+const LAND_TIMEOUT_MS = 25 * 60 * 1000;
+const STILL_CHECKING = "Still checking? Reload to see the result.";
+const UNNAMED_RUN = "Land started, but this page can't follow it. Reload to see the result.";
+
+function startError(err: unknown): string {
+  if (err instanceof ApiError) return err.message || "Land couldn't start. Try again.";
+  return "Couldn't reach the server. Try again.";
+}
+
+/**
+ * Land beside the room's members, for its owner and managers: Zof checks the agents'
+ * combined work, then it lands in the room's folder. Without Zof it opens Zof's invite.
+ */
+export function RoomLandButton({ sessionId }: { sessionId: string }) {
+  const enabled = isFeatureEnabled(useServerInfo(), "room_collaboration");
+  const members = useRoomMembers(enabled ? sessionId : null);
+  const { situation, openInvite } = useZofMentionInvite(enabled ? sessionId : null);
+  // Tagged with its room: the header stays mounted when the viewer switches rooms.
+  const [tagged, setTagged] = useState<{ room: string; state: LandState }>({
+    room: sessionId,
+    state: { kind: "idle" },
+  });
+  const state: LandState = tagged.room === sessionId ? tagged.state : { kind: "idle" };
+  const setState = (next: LandState) => setTagged({ room: sessionId, state: next });
+  const running = state.kind === "running" || state.kind === "stale" ? state.run : null;
+  const end = useRoomLandEnd(sessionId, running);
+  const shown: LandState = end
+    ? { kind: end.outcome === "landed" ? "landed" : "failed", sentence: end.sentence }
+    : state;
+
+  const waiting = shown.kind === "running" ? shown.run : null;
+  useEffect(() => {
+    if (!waiting) return;
+    const room = sessionId;
+    const timer = setTimeout(
+      () => setTagged({ room, state: { kind: "stale", run: waiting } }),
+      LAND_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [sessionId, waiting]);
+
+  if (!enabled || !members?.canManage) return null;
+  if (!members.agents.some((agent) => !agent.isDefault)) return null;
+
+  const busy = shown.kind === "starting" || shown.kind === "running";
+  const land = async () => {
+    if (!members.zof) {
+      openInvite(situation ?? "server");
+      return;
+    }
+    setState({ kind: "starting" });
+    try {
+      const run = await landRoom(sessionId);
+      setState(run ? { kind: "running", run } : { kind: "notice", sentence: UNNAMED_RUN });
+    } catch (err) {
+      setState({ kind: "failed", sentence: startError(err) });
+    }
+  };
+
+  return (
+    <div className="flex min-w-0 shrink items-center gap-1.5" data-testid="room-land">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        onClick={() => void land()}
+        className="shrink-0 gap-1.5 px-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
+        {busy ? (
+          <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+        ) : (
+          <GitMergeIcon className="size-3.5" aria-hidden />
+        )}
+        Land
+      </Button>
+      <span
+        role="status"
+        aria-live="polite"
+        aria-busy={busy}
+        data-testid="room-land-status"
+        className={cn(
+          "flex min-w-0 max-w-md items-center gap-1 text-sm break-words whitespace-normal",
+          shown.kind === "failed" ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
+        {shown.kind === "running" && "Zof is checking the combined work…"}
+        {shown.kind === "landed" && (
+          <>
+            <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
+            <span className="text-foreground">{shown.sentence}</span>
+          </>
+        )}
+        {shown.kind === "stale" && STILL_CHECKING}
+        {(shown.kind === "failed" || shown.kind === "notice") && shown.sentence}
+      </span>
+    </div>
+  );
+}

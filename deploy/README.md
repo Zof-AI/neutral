@@ -268,6 +268,10 @@ This separation is why the server image is small (no `tmux`, no
 harness SDKs, no LLM API keys in the image) and why no agent code
 runs inside it.
 
+If several people share one machine for runners, give each user their own
+host or OS user: an agent's shell commands can read the model key its agent
+process holds. See [Agents on shared or hosted machines](../SECURITY.md#agents-on-shared-or-hosted-machines).
+
 ## Connect your laptop
 
 Once the server is up, sign in from your machine. The token is reused by
