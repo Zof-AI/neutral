@@ -722,3 +722,67 @@ async def test_personal_sign_in_records_the_member_for_refresh(
     assert store is not None
     # The scheduled refresh lists tools as the latest member who connected.
     assert store.connected_members("notes") == [MEMBER, OTHER]
+
+
+async def _land_from(
+    client: httpx.AsyncClient, origin: str, *, user: str = MEMBER, callback_user: str = MEMBER
+) -> httpx.Response:
+    started = await client.post(
+        "/v1/connectors/notes/connect",
+        json={"return_to": "/settings/mcp"},
+        headers={**who(user), "origin": origin},
+    )
+    assert started.status_code == 200, started.text
+    state = query(started.json()["authorize_url"])["state"]
+    return await client.get(
+        "/v1/connectors/oauth/callback",
+        params={"code": "abc", "state": state},
+        headers=who(callback_user),
+    )
+
+
+@pytest.fixture
+def loopback_registry(registry: McpRegistry) -> McpRegistry:
+    registry.config = McpRegistryConfig(public_url="http://127.0.0.1:6767", services=[])
+    return registry
+
+
+async def test_sign_in_lands_back_on_the_local_web_app_origin(
+    client: httpx.AsyncClient, loopback_registry: McpRegistry
+) -> None:
+    # A source checkout serves the web app from its own dev server, not the API address.
+    await add(client)
+    response = await _land_from(client, "http://localhost:5173")
+    assert response.headers["location"].startswith("http://localhost:5173/settings/mcp?")
+    assert landed(response)["connector_oauth"] == "connected"
+
+
+async def test_a_failed_sign_in_also_lands_on_the_web_app(
+    client: httpx.AsyncClient, loopback_registry: McpRegistry
+) -> None:
+    await add(client)
+    response = await _land_from(client, "http://127.0.0.1:5173", callback_user=ADMIN)
+    assert response.headers["location"].startswith("http://127.0.0.1:5173/settings/mcp?")
+    assert landed(response)["reason"] == "wrong_user"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["https://evil.example.com", "http://localhost:5173", "null", "javascript:alert(1)"],
+)
+async def test_an_untrusted_origin_never_becomes_the_landing_page(
+    client: httpx.AsyncClient, origin: str
+) -> None:
+    # The public deploy's own origin is not loopback, so a loopback page is not trusted either.
+    await add(client)
+    response = await _land_from(client, origin)
+    assert response.headers["location"].startswith("/settings/mcp?")
+
+
+async def test_an_allowlisted_web_origin_is_a_landing_page(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZOF_NEUTRAL_WS_ALLOWED_ORIGINS", "https://app.example.com")
+    await add(client)
+    response = await _land_from(client, "https://app.example.com")
+    assert response.headers["location"].startswith("https://app.example.com/settings/mcp?")
