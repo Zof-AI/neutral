@@ -20,11 +20,14 @@ _logger = logging.getLogger(__name__)
 SecretContext = Mapping[str, str]
 
 AZURE_ENVELOPE_PREFIX = "osazure1:"
+LOCAL_ENVELOPE_PREFIX = "oslocal1:"
 
 
 def check_azure_envelope(ciphertext: str, *, azure: bool) -> None:
     """Distinguish a changed backend from an unreadable grant on the same backend."""
-    if ciphertext.startswith(AZURE_ENVELOPE_PREFIX) != azure:
+    if ciphertext.startswith(AZURE_ENVELOPE_PREFIX) != azure or ciphertext.startswith(
+        LOCAL_ENVELOPE_PREFIX
+    ):
         raise ValueError("Stored credentials require a different encryption backend")
 
 
@@ -34,8 +37,8 @@ def check_azure_envelope(ciphertext: str, *, azure: bool) -> None:
 CREDENTIAL_KMS_KEY_ENV_VAR = "ZOF_NEUTRAL_CREDENTIAL_KMS_KEY_ID"
 
 #: Optional explicit backend selector for the credential store's cipher
-#: (``kms`` | ``vault`` | ``azure``). Set it to pick a backend per server; its key env var is
-#: then required. Unset ⇒ the single configured backend is auto-detected, and
+#: (``kms`` | ``vault`` | ``azure`` | ``local``). Set it to pick a backend per server; its key
+#: env var is then required. Unset ⇒ the single configured backend is auto-detected, and
 #: configuring more than one without this selector is an error.
 CREDENTIAL_CIPHER_ENV_VAR = "ZOF_NEUTRAL_CREDENTIAL_CIPHER"
 
@@ -88,7 +91,7 @@ def build_secret_cipher() -> SecretCipher | None:
     """Construct the credential store's cipher from deployment config, or ``None``.
 
     The backend is configurable per server. Set ``ZOF_NEUTRAL_CREDENTIAL_CIPHER`` to
-    choose one explicitly (``kms``, ``vault`` or ``azure``); its key setting is then
+    choose one explicitly (``kms``, ``vault``, ``azure`` or ``local``); its key setting is then
     required, and a mismatch raises rather than silently disabling the store. When
     the selector is unset, the single configured backend is auto-detected as a
     zero-config convenience; configuring more than one without a selector is an
@@ -98,11 +101,13 @@ def build_secret_cipher() -> SecretCipher | None:
     """
     # SDK imports and network calls are deferred until a credential is used.
     from zof_neutral.stores.credential_store.azure_cipher import build_azure_secret_cipher
+    from zof_neutral.stores.credential_store.local_cipher import build_local_secret_cipher
     from zof_neutral.stores.credential_store.vault_cipher import build_vault_secret_cipher
 
     builders: dict[str, Callable[[], SecretCipher | None]] = {
         "azure": build_azure_secret_cipher,
         "kms": build_kms_secret_cipher,
+        "local": build_local_secret_cipher,
         "vault": build_vault_secret_cipher,
     }
 
@@ -123,7 +128,13 @@ def build_secret_cipher() -> SecretCipher | None:
         return cipher
 
     # No explicit selector: use the single configured backend, or None if none.
-    configured = {name: c for name, build in builders.items() if (c := build()) is not None}
+    # The local key is never picked up silently: it is chosen by name (the CLI does it on
+    # loopback).
+    configured = {
+        name: c
+        for name, build in builders.items()
+        if name != "local" and (c := build()) is not None
+    }
     if len(configured) > 1:
         raise ValueError(
             f"multiple credential backends are configured ({sorted(configured)}); "

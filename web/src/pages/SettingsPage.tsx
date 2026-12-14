@@ -157,7 +157,11 @@ import {
   WORKSPACE_PANEL_DEFAULT_ENTRY,
   WORKSPACE_TABS_ENTRY,
 } from "@/pages/settings/search/catalog/appearance";
-import { CONNECTORS_ENTRY, MCP_SERVICES_ENTRY } from "@/pages/settings/search/catalog/mcp";
+import {
+  CONNECTORS_ENTRY,
+  CONNECTORS_OFF_ENTRY,
+  MCP_SERVICES_ENTRY,
+} from "@/pages/settings/search/catalog/mcp";
 import {
   ACCOUNT_PASSWORD_ENTRY,
   ACCOUNT_SIGN_OUT_ENTRY,
@@ -537,28 +541,29 @@ export function SettingsPage() {
       {section === "custom-agents" && <SettingsCustomAgentsSection />}
       {section === "git" && <GitSection />}
       {section === "integrations" && <IntegrationsSection />}
-      {section === "mcp" && (
-        <>
-          <SettingsItem entry={MCP_SERVICES_ENTRY}>
-            <Section title="MCP">
-              {info !== "loading" && info.enabled_connections?.includes("mcp") ? (
+      {section === "mcp" &&
+        (info !== "loading" && info.enabled_connections?.includes("mcp") ? (
+          <>
+            <SettingsItem entry={MCP_SERVICES_ENTRY}>
+              <Section title="MCP">
                 <McpRegistryConnections />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {info === "loading"
-                    ? "Loading MCP services…"
-                    : "MCP services are not configured on this server."}
-                </p>
-              )}
-            </Section>
-          </SettingsItem>
-          {info !== "loading" && info.enabled_connections?.includes("mcp") && (
+              </Section>
+            </SettingsItem>
             <SettingsItem entry={CONNECTORS_ENTRY}>
               <ConnectorsSection />
             </SettingsItem>
-          )}
-        </>
-      )}
+          </>
+        ) : (
+          <Section title="MCP">
+            {info === "loading" ? (
+              <p className="text-sm text-muted-foreground">Loading MCP services…</p>
+            ) : (
+              <SettingsItem entry={CONNECTORS_OFF_ENTRY}>
+                <ConnectorsOffNotice />
+              </SettingsItem>
+            )}
+          </Section>
+        ))}
       {section === "shortcuts" && <ShortcutsSection />}
       {section === "import" && <ImportSection />}
       {section === "account" && hasAuthSession && <AccountSection />}
@@ -566,6 +571,34 @@ export function SettingsPage() {
       {section === "cli" && isElectronShell() && <LocalCliSection />}
       {section === "updates" && isElectronShell() && <UpdatesSection />}
     </PageScroll>
+  );
+}
+
+const CONNECTORS_LOCAL_DOCS = "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine";
+
+/** Connectors need the credential store's key; say how to get one instead of hiding the page. */
+function ConnectorsOffNotice() {
+  return (
+    <div className="space-y-2 text-sm text-muted-foreground">
+      <p className="text-foreground">Connectors are off on this server.</p>
+      <p>
+        They need a key to encrypt each sign-in. <code>zof-neutral server</code> makes one for you
+        when it runs on this machine (localhost). On a shared server, set{" "}
+        <code>ZOF_NEUTRAL_CREDENTIAL_CIPHER</code> to <code>vault</code>, <code>kms</code>,{" "}
+        <code>azure</code> or <code>local</code>, and{" "}
+        <code>ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET</code> for sign-ins, then restart the server. If
+        they are set, the server log says what failed.
+      </p>
+      <a
+        {...settingsControlProps(CONNECTORS_OFF_ENTRY)}
+        className="underline"
+        href={CONNECTORS_LOCAL_DOCS}
+        target="_blank"
+        rel="noreferrer"
+      >
+        How to turn on connectors
+      </a>
+    </div>
   );
 }
 

@@ -253,6 +253,16 @@ describe("SettingsSidebarBody", () => {
     },
   );
 
+  it.each([
+    { isAdmin: true, shown: true },
+    { isAdmin: false, shown: false },
+  ])("shows MCP to admins when connectors are off: admin=$isAdmin", ({ isAdmin, shown }) => {
+    mocks.enabledConnections = [];
+    mocks.isAdmin = isAdmin;
+    renderBody();
+    expect(!!screen.queryByTestId("settings-nav-mcp")).toBe(shown);
+  });
+
   it("renders Back as a standard sidebar row without a collapse button", () => {
     renderBody();
     const backLink = screen.getByRole("link", { name: "Back" });

@@ -5306,7 +5306,19 @@ def server(
     # when ZOF_NEUTRAL_GITHUB_APP_* env supplies a client id/secret + a
     # resolvable redirect URI; otherwise both stay None and the feature
     # is inert (see docs/GITHUB_APP_SETUP.md).
+    from zof_neutral.host.local_server import _local_data_dir
     from zof_neutral.server.github_app import GitHubAppConfig
+
+    # Before any credential consumer reads the cipher: a local install gets connectors with
+    # no key service to run; a shared server still needs an explicit backend.
+    from zof_neutral.stores.credential_store.local_cipher import (
+        apply_local_cipher_default,
+        apply_local_oauth_state_default,
+    )
+
+    if apply_local_cipher_default(host, _local_data_dir()):
+        click.echo("  credentials: encrypted with the local key in the data directory")
+    apply_local_oauth_state_default(host, _local_data_dir())
 
     github_config = GitHubAppConfig.from_env()
     github_store = None

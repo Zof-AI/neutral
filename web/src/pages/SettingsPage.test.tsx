@@ -497,7 +497,11 @@ describe("MCP settings", () => {
 
   it("explains a deep link when MCP is not configured", () => {
     renderPage("/settings/mcp");
-    expect(screen.getByText("MCP services are not configured on this server.")).toBeInTheDocument();
+    expect(screen.getByText("Connectors are off on this server.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "How to turn on connectors" })).toHaveAttribute(
+      "href",
+      "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine",
+    );
     expect(screen.queryByText("mcp-accounts-stub")).not.toBeInTheDocument();
   });
 });
