@@ -372,6 +372,20 @@ _UNCHECKED_REASONS = {
 }
 
 
+def _unchecked_reason(result: dict[str, Any] | None, *, local: bool) -> str:
+    """Why a trial merge couldn't run, in words the room can act on."""
+    if result is None:
+        return "the room's computer isn't connected."
+    if local and result.get("missing_step"):
+        return "update Neutral on the room's computer."
+    error = result.get("error")
+    if local and result.get("refused") and isinstance(error, str) and error:
+        return error[0].lower() + error[1:]
+    return _UNCHECKED_REASONS.get(
+        str(result.get("reason")), "the room's computer isn't connected."
+    )
+
+
 def next_key(harness: str, taken: set[str]) -> str:
     native = native_coding_agent_for_harness(harness)
     base = native.key if native else harness
@@ -914,7 +928,7 @@ class RoomService:
         return self._conflicts[room]
 
     def _last_conflict_event(
-        self, room: str, event_type: str = CONFLICTS_EVENT
+        self, room: str, event_type: str = CONFLICTS_EVENT, *, known_only: bool = False
     ) -> dict[str, Any] | None:
         after: str | None = None
         # Newest first; other resource events (change chips) sit between conflict checks.
@@ -933,6 +947,7 @@ class RoomService:
                         # A local check that couldn't run is kept as unknown.
                         or (
                             event_type == LOCAL_CONFLICTS_EVENT
+                            and not known_only
                             and data.resource.get("pairs") is None
                         )
                     )
@@ -2074,7 +2089,11 @@ class RoomService:
                     path for path in paths if isinstance(path, str)
                 ]
         conv = await asyncio.to_thread(self.store.get_conversation, room)
-        if conv is None or not isinstance(commit, str) or not room_settings(conv.labels).push:
+        if conv is None or not isinstance(commit, str):
+            return
+        if not room_settings(conv.labels).push:
+            if self.collaboration:
+                await self._trial_merge(conv, local=True)
             return
         commit, branch = share_target(room, agent, snap)
         pushed = await asyncio.to_thread(self.store.get_labels, agent.session_id, (PUSHED_LABEL,))
@@ -2098,6 +2117,8 @@ class RoomService:
                     "This folder has no remote, so only agents on this computer are "
                     "checked together.",
                 )
+                if self.collaboration:
+                    await self._trial_merge(conv, local=True)
                 return
             await self._say_once(
                 room,
@@ -2121,8 +2142,11 @@ class RoomService:
                 )
         await self._trial_merge(conv)
 
-    async def _trial_merge(self, conv: Conversation) -> None:
-        """Merge every agent's shared work in memory on the room's computer; say what changed."""
+    async def _trial_merge(self, conv: Conversation, *, local: bool = False) -> None:
+        """Merge every agent's work in memory on the room's computer; say what changed.
+
+        *local* merges the agents' refs on that computer, for rooms that don't share a remote.
+        """
         room = conv.id
         agents = [agent for agent in self.room_agents(conv) if agent.session_id is not None]
         if len(agents) < 2:
@@ -2131,19 +2155,19 @@ class RoomService:
 
         agents = agents[:MAX_TRIAL_AGENTS]
         default = next((agent for agent in agents if agent.default), None)
+        keys = [agent.key for agent in agents]
         result = await self._runner_call(
             default.session_id if default and default.session_id else room,
-            "trial_merge",
-            {"prefix": share_space(room), "keys": [agent.key for agent in agents]},
+            "trial_merge_local" if local else "trial_merge",
+            {"room": room, "keys": keys} if local else {"prefix": share_space(room), "keys": keys},
         )
         pairs = result.get("pairs") if result and result.get("checked") is True else None
         checked: list[dict[str, Any]] | None = None
         if not isinstance(pairs, list):
+            why = _unchecked_reason(result, local=local)
             reason = (result or {}).get("reason")
-            state = _digest({"unchecked": str(reason or "offline")})
-            text = "Couldn't check the agents' work for conflicts: " + _UNCHECKED_REASONS.get(
-                str(reason), "the room's computer isn't connected."
-            )
+            state = _digest({"unchecked": why if local else str(reason or "offline")})
+            text = "Couldn't check the agents' work for conflicts: " + why
         elif pairs:
             checked = _bounded_pairs(pairs)
             state = _conflict_digest(checked)
@@ -2154,13 +2178,23 @@ class RoomService:
         else:
             checked = []
             state = _conflict_digest(checked)
-            last = await asyncio.to_thread(self._last_conflict_event, room)
+            last = await asyncio.to_thread(
+                self._last_conflict_event,
+                room,
+                LOCAL_CONFLICTS_EVENT if local else CONFLICTS_EVENT,
+                known_only=True,
+            )
             text = "The agents' changes no longer conflict." if last and last["pairs"] else None
-        self._conflicts[room] = checked
+        if local:
+            await self._set_local_conflicts(room, checked)
+        # A sharing room whose folder has no remote still reads its conflicts from here.
+        shared = not local or room_settings(conv.labels).push
+        if shared:
+            self._conflicts[room] = checked
         labels = await asyncio.to_thread(self.store.get_labels, room, (CONFLICTS_LABEL,))
         if labels.get(CONFLICTS_LABEL) == state:
             return
-        if checked is not None:
+        if checked is not None and shared:
             await self._record_conflicts(conv, checked)
         await self._say_once(room, CONFLICTS_LABEL, state, text)
 
