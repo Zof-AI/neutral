@@ -1731,6 +1731,13 @@ def _parse_host_config(raw: dict[str, object]) -> dict[str, object] | None:
             "in-sandbox ~/.zof-neutral/config.yaml content merged in before "
             "'zof-neutral host' starts"
         )
+    # The relay is a boundary the host operator sets up next to the host; a pushed
+    # block could point runners at another socket or switch the relay off.
+    if "model_relay" in host_config:
+        raise ValueError(
+            "server config 'sandbox.host_config.model_relay' is not allowed — the model "
+            "relay is set in the host's own config, never pushed by the server"
+        )
     # Key presence, not get(): an explicit `providers: null` would skip
     # validation here yet still ride to the sandbox, where the merge writes
     # `providers: null` over any existing block — the silent degradation this
