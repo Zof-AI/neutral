@@ -51,7 +51,9 @@ from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_egress import CertificateFailure, detect_certificate_failure
 from zof_neutral.harnesses.codex_native.bridge import (
+    CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR,
     clear_certificate_failure,
+    codex_home_writable_root,
     mirror_applied_codex_settings,
     read_codex_config_model,
     read_codex_home_config_effort,
@@ -2968,6 +2970,12 @@ class CodexNativeAppServer:
         )
 
         mcp_launch_args, mcp_launch_cwd = self._mcp_launch_context()
+        if CODEX_PROVIDER_KEY_ENV in self.env:
+            writable_root = codex_home_writable_root(
+                self.codex_home, self.cwd, self.config_overrides, self.env
+            )
+            if writable_root is not None:
+                raise CodexHomeWritableError(self.codex_home, writable_root)
         mcp_plan = plan_codex_launch(
             self.config_overrides,
             executor="codex-native",
@@ -4129,6 +4137,18 @@ def _trust_codex_project(codex_home: Path, cwd: Path) -> None:
         projects[project_key] = project
     project["trust_level"] = "trusted"
     config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
+
+
+class CodexHomeWritableError(RuntimeError):
+    """A provider-key launch whose ``CODEX_HOME`` the agent's tools could write."""
+
+    def __init__(self, codex_home: Path, root: Path) -> None:
+        super().__init__(
+            f"This codex-native session holds a provider key, but its Codex home "
+            f"{codex_home} is inside the writable sandbox root {root}, so the agent "
+            f"could add config that runs with the key. Set {CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR} "
+            "to a directory outside the workspace and temp dirs."
+        )
 
 
 def _add_codex_writable_roots(codex_home: Path, roots: Sequence[str]) -> None:

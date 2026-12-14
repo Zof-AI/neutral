@@ -1230,16 +1230,23 @@ async def _prepare_codex_terminal(
                     f"Conversation {session_id!r} is missing its Codex thread id."
                 )
 
-        bridge_dir = prepare_bridge_dir(bridge_id)
-        socket_path = socket_path_for_bridge_dir(bridge_dir)
-        codex_home = codex_home_for_bridge_dir(bridge_dir)
-        clear_bridge_state(bridge_dir)
         # Route across all offerings: a configured provider (configure
         # harness), the Databricks ucode profile, or Codex's own login —
         # so `zof-neutral codex` honors the provider selection like the
-        # in-process codex harness. Resolved before any rollout synthesis
-        # so session_meta can name the provider the launch routes through.
+        # in-process codex harness. Resolved before the bridge, whose root
+        # depends on whether the launch holds a provider key, and before any
+        # rollout synthesis so session_meta can name the provider.
+        from zof_neutral.inner.codex_executor import CODEX_PROVIDER_KEY_ENV
+
         _codex_launch = resolve_native_codex_launch(model=model, terminal_launch_args=codex_args)
+        bridge_dir = prepare_bridge_dir(
+            bridge_id,
+            provider_key=CODEX_PROVIDER_KEY_ENV in _codex_launch.env,
+            workspace=Path.cwd(),
+        )
+        socket_path = socket_path_for_bridge_dir(bridge_dir)
+        codex_home = codex_home_for_bridge_dir(bridge_dir)
+        clear_bridge_state(bridge_dir)
         resume_rollout: Path | None = None
         if thread_id is not None:
             resume_rollout = await _ensure_local_codex_resume_rollout(

@@ -9,12 +9,13 @@ import logging
 import math
 import os
 import secrets
+import shutil
 import stat
 import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
@@ -101,7 +102,45 @@ _MCP_CONFIG_FILE = "bridge.json"
 # prep time (the Zof Neutral URL + auth do not change across thread rotations),
 # whereas ``state.json`` mutates on every turn/thread change.
 _POLICY_HOOK_FILE = "policy_hook.json"
+#: Where provider-key bridges go when the data dir is in their workspace, e.g.
+#: ``"/srv/zof-neutral/codex-native-key"``: a persistent mount outside it.
+CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR = "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"
+# Per-user parent of the default provider-key bridge roots, shared by every data dir.
+_SHARED_BRIDGE_PARENT = Path("/var/tmp") / (
+    f"zof-neutral-{os.getuid()}" if hasattr(os, "getuid") else "zof-neutral"
+)
+
+
+def _default_key_bridge_root() -> Path:
+    """
+    Return where a provider-key session's bridge goes when the data dir is writable to it.
+
+    Each bridge holds the session's ``CODEX_HOME``, whose ``config.toml``,
+    ``hooks.json`` and rules Codex reads as its user layer, and the files its
+    hooks and MCP relay read. A session that holds a provider key (or the
+    relay's per-session token) must not let its sandboxed commands write any
+    of them. Under ``workspace-write`` they can write the working directory,
+    ``/tmp`` and ``$TMPDIR``. When the data dir is in one of those, as on a
+    host whose workspace is ``$HOME``, the bridge goes to
+    :data:`CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR` when set, else under
+    ``/var/tmp``, one root per data dir. ``/var/tmp`` may not survive a
+    sandbox restart; Codex then rebuilds the thread from the server's
+    transcript.
+
+    :returns: Absolute root, e.g. ``Path("/var/tmp/zof-neutral-501/codex-native-1a2b3c4d5e6f")``.
+    """
+    override = os.environ.get(CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR)
+    if override:
+        return Path(os.path.abspath(os.path.expanduser(override)))
+    data = native_bridge_common.native_bridge_data_dir()
+    digest = hashlib.sha256(os.fsencode(data)).hexdigest()[:12]
+    return _SHARED_BRIDGE_PARENT / f"codex-native-{digest}"
+
+
+# Every session's bridge lives here unless it holds a provider key and this
+# root is writable to its sandbox. It persists, so Codex resume history does.
 _BRIDGE_ROOT = native_bridge_common.native_bridge_data_dir() / "codex-native"
+_KEY_BRIDGE_ROOT = _default_key_bridge_root()
 _ORPHAN_RETENTION_SECONDS = 7 * 24 * 60 * 60
 
 
@@ -149,6 +188,15 @@ def bridge_root() -> Path:
         ``Path("~/.zof-neutral/codex-native")``.
     """
     return _BRIDGE_ROOT
+
+
+def key_bridge_root() -> Path:
+    """
+    Return the root for provider-key bridges that cannot live in :func:`bridge_root`.
+
+    :returns: Absolute root, e.g. ``Path("/var/tmp/zof-neutral-501/codex-native-1a2b3c4d5e6f")``.
+    """
+    return _KEY_BRIDGE_ROOT
 
 
 @dataclass(frozen=True)
@@ -239,12 +287,23 @@ def bridge_dir_for_bridge_id(bridge_id: str) -> Path:
     """
     Return the bridge directory for a native Codex bridge id.
 
+    A provider-key bridge under :func:`key_bridge_root` wins; every other
+    bridge, including those written before that root existed, is under
+    :func:`bridge_root`.
+
     :param bridge_id: Opaque bridge id, e.g. ``"bridge_abc123"``.
-    :returns: Absolute bridge directory under
-        ``~/.zof-neutral/codex-native``.
+    :returns: Absolute bridge directory, e.g.
+        ``Path("~/.zof-neutral/codex-native/<hash>")``.
     """
-    digest = hashlib.sha256(bridge_id.encode("utf-8")).hexdigest()[:32]
-    return _BRIDGE_ROOT / digest
+    name = _bridge_dir_name(bridge_id)
+    key_dir = _KEY_BRIDGE_ROOT / name
+    if key_dir.is_dir():
+        return key_dir
+    return _BRIDGE_ROOT / name
+
+
+def _bridge_dir_name(bridge_id: str) -> str:
+    return hashlib.sha256(bridge_id.encode("utf-8")).hexdigest()[:32]
 
 
 def build_codex_native_spawn_env(
@@ -270,14 +329,56 @@ def build_codex_native_spawn_env(
     }
 
 
-def prepare_bridge_dir(bridge_id: str) -> Path:
+def prepare_bridge_dir(
+    bridge_id: str,
+    *,
+    provider_key: bool = False,
+    workspace: Path | None = None,
+) -> Path:
     """
     Create the bridge directory for *bridge_id*.
 
+    The bridge goes under the persistent :func:`bridge_root`, unless the
+    session holds a provider key and that root is writable to its sandbox;
+    then it goes under :func:`key_bridge_root`. A stale bridge for the same
+    id in the key root is removed, so :func:`bridge_dir_for_bridge_id` finds
+    this one.
+
     :param bridge_id: Opaque bridge id, e.g. ``"bridge_abc123"``.
+    :param provider_key: Whether the session's Codex env holds
+        ``ZOF_NEUTRAL_CODEX_PROVIDER_KEY``.
+    :param workspace: The session's working directory, e.g.
+        ``Path("/home/me/repo")``; ``None`` is the current directory.
     :returns: Prepared absolute bridge directory.
     """
-    bridge_dir = bridge_dir_for_bridge_id(bridge_id)
+    name = _bridge_dir_name(bridge_id)
+    use_key_root = provider_key and (
+        bool(os.environ.get(CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR))
+        # A stale config in the old bridge is the agent's to write, so trust none.
+        or _sandbox_writable_root(
+            _BRIDGE_ROOT,
+            workspace if workspace is not None else Path.cwd(),
+            {},
+            os.environ,
+        )
+        is not None
+    )
+    if use_key_root:
+        bridge_dir = _KEY_BRIDGE_ROOT / name
+        _ensure_private_key_bridge_root()
+    else:
+        bridge_dir = _BRIDGE_ROOT / name
+        _remove_key_bridge_dir(name)
+    return refresh_bridge_dir(bridge_dir)
+
+
+def refresh_bridge_dir(bridge_dir: Path) -> Path:
+    """
+    Create *bridge_dir* if needed and claim it for this runner, in place.
+
+    :param bridge_dir: A bridge directory, e.g. from :func:`bridge_dir_for_bridge_id`.
+    :returns: *bridge_dir*.
+    """
     with native_bridge_common.bridge_dir_preparation_lock(bridge_dir):
         bridge_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(bridge_dir, 0o700)
@@ -285,6 +386,88 @@ def prepare_bridge_dir(bridge_id: str) -> Path:
         # turn so it always names the current runner. See native_bridge_common.
         native_bridge_common.write_owner_pid_marker(bridge_dir)
     return bridge_dir
+
+
+def _ensure_private_key_bridge_root() -> None:
+    """Create the provider-key bridge root, refusing one another user owns.
+
+    :raises OSError: When the root or its shared per-user parent is not a
+        directory owned by the current user.
+    """
+    from zof_neutral.inner.codex_staging import private_user_dir
+
+    root = key_bridge_root()
+    if root.parent == _SHARED_BRIDGE_PARENT:
+        private_user_dir(root.parent, what="Codex bridge parent")
+    private_user_dir(root, what="Codex bridge root")
+
+
+def _remove_key_bridge_dir(name: str) -> None:
+    """Remove a provider-key bridge left for a session that now uses the persistent root."""
+    stale = _KEY_BRIDGE_ROOT / name
+    if not stale.is_dir():
+        return
+    with native_bridge_common.bridge_dir_preparation_lock(stale):
+        shutil.rmtree(stale, ignore_errors=True)
+
+
+def codex_home_writable_root(
+    codex_home: Path,
+    cwd: Path,
+    config_overrides: Sequence[str],
+    env: Mapping[str, str],
+) -> Path | None:
+    """
+    Return the ``workspace-write`` root that contains *codex_home*, if any.
+
+    Codex lets sandboxed commands write the working directory, its
+    ``sandbox_workspace_write.writable_roots``, ``/tmp`` and ``$TMPDIR``.
+
+    :param codex_home: Private ``CODEX_HOME`` the app-server reads.
+    :param cwd: Directory the app-server's threads run in.
+    :param config_overrides: The launch's ``-c`` overrides, e.g.
+        ``["sandbox_workspace_write.exclude_slash_tmp=true"]``.
+    :param env: The app-server's environment, for ``TMPDIR``.
+    :returns: The first such root, e.g. ``Path("/home/me")``, else ``None``.
+    """
+    sandbox: dict[str, object] = {}
+    with contextlib.suppress(OSError, tomllib.TOMLDecodeError):
+        table = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8")).get(
+            "sandbox_workspace_write"
+        )
+        if isinstance(table, dict):
+            sandbox.update(table)
+    prefix = "sandbox_workspace_write."
+    for override in config_overrides:
+        key, sep, value = override.partition("=")
+        if not sep or not key.strip().startswith(prefix):
+            continue
+        with contextlib.suppress(tomllib.TOMLDecodeError):
+            sandbox[key.strip()[len(prefix) :]] = tomllib.loads(f"v={value}")["v"]
+    return _sandbox_writable_root(codex_home, cwd, sandbox, env)
+
+
+def _sandbox_writable_root(
+    path: Path, cwd: Path, sandbox: Mapping[str, object], env: Mapping[str, str]
+) -> Path | None:
+    """Return the root that lets ``workspace-write`` commands write *path*, if any.
+
+    :param sandbox: The ``sandbox_workspace_write`` table, e.g. ``{"writable_roots": ["/srv"]}``.
+    """
+    roots = [cwd]
+    configured = sandbox.get("writable_roots")
+    if isinstance(configured, list):
+        roots.extend(Path(root) for root in configured if isinstance(root, str))
+    if sandbox.get("exclude_slash_tmp") is not True:
+        roots.append(Path("/tmp"))
+    tmpdir = env.get("TMPDIR")
+    if tmpdir and sandbox.get("exclude_tmpdir_env_var") is not True:
+        roots.append(Path(tmpdir))
+    resolved = path.resolve()
+    for root in roots:
+        if resolved.is_relative_to(root.resolve()):
+            return root
+    return None
 
 
 def prune_orphaned_bridge_dirs() -> int:
@@ -300,10 +483,16 @@ def prune_orphaned_bridge_dirs() -> int:
 
     :returns: The number of orphaned bridge dirs pruned.
     """
-    return native_bridge_common.prune_orphaned_dirs(
+    pruned = native_bridge_common.prune_orphaned_dirs(
         bridge_root(),
         should_prune=_codex_orphan_retention_expired,
     )
+    if key_bridge_root().is_dir():
+        pruned += native_bridge_common.prune_orphaned_dirs(
+            key_bridge_root(),
+            should_prune=_codex_orphan_retention_expired,
+        )
+    return pruned
 
 
 def _codex_orphan_retention_expired(bridge_dir: Path) -> bool:
