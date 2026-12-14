@@ -70,13 +70,19 @@ _REMEDIES: Final[dict[RefusalCode, str]] = {
     ),
 }
 
+_UNREADABLE_CONFIG_TITLE: Final = (
+    "Zof Neutral can't read config.yaml on this host; fix it, then retry."
+)
+
 
 class ModelRelayLaunchRefused(ZofNeutralError):
     """No harness starts without a relay token while the relay is on."""
 
     def __init__(self, relay_code: RefusalCode, detail: str | None = None) -> None:
-        # The start-failure card's headline; a broken config.yaml's detail names its fix.
-        self.title: str | None = detail or _REMEDIES.get(relay_code)
+        # The start-failure card's headline; a broken config.yaml's detail stays in the body.
+        self.title: str | None = (
+            _UNREADABLE_CONFIG_TITLE if detail is not None else _REMEDIES.get(relay_code)
+        )
         if detail is not None:
             message = detail
         elif self.title is not None:
@@ -289,8 +295,12 @@ def relay_credential_env_names() -> frozenset[str]:
     return frozenset(names)
 
 
-def _requested_models(harness: str) -> tuple[str, ...]:
-    """The binding's model list (or its default model); the relay narrows it to its own list."""
+def relay_launch_preflight(harness: str) -> tuple[str, ...]:
+    """The models a relay launch registers, after the checks launch and readiness share.
+
+    :raises ModelRelayLaunchRefused: ``model_relay_misconfigured`` when the binding is missing,
+        isn't a relay provider, or names no model.
+    """
     from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
 
     relay_provider(harness)
@@ -319,7 +329,7 @@ async def ensure_relay_token(session_id: str, harness: str) -> RelayLaunch | Non
     settings = await _settings()
     if settings is None:
         return None
-    models = _requested_models(harness)
+    models = relay_launch_preflight(harness)
     sessions = await _sessions_for(settings)
     return await sessions.ensure(session_id, harness, models)
 

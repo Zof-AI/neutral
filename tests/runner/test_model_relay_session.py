@@ -762,3 +762,12 @@ def test_start_failure_card_names_the_relay_refusal(code: RefusalCode, sentence:
     assert payload["code"] == "harness_not_configured"
     assert payload["title"] == sentence
     assert payload["message"].startswith(f"{sentence} ({code.value})")
+
+
+def test_unreadable_config_card_headline_does_not_repeat_its_detail() -> None:
+    detail = "config.yaml cannot be parsed at line 2, column 3; fix it, then retry."
+
+    refused = ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED, detail)
+
+    assert refused.message == detail
+    assert refused.title == "Zof Neutral can't read config.yaml on this host; fix it, then retry."

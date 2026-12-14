@@ -1878,7 +1878,11 @@ _RELAY_SPELLINGS = ("codex-native", "native-codex", "pi-native", "native-pi", "o
 
 
 def _write_relay_config(
-    config_home: Path, *, relay: bool = True, relay_provider: bool = True
+    config_home: Path,
+    *,
+    relay: bool = True,
+    relay_provider: bool = True,
+    binding: dict[str, object] | None = None,
 ) -> None:
     """Bind every relay harness to one provider and optionally switch the model relay on."""
     provider: dict[str, object] = {"kind": "gateway", "openai": {"models": {"default": "gpt"}}}
@@ -1890,7 +1894,7 @@ def _write_relay_config(
         "providers": {"example": provider},
         "inference": {
             "harnesses": {
-                harness: {"provider": "example"}
+                harness: binding or {"provider": "example", "default_model": "gpt"}
                 for harness in ("codex-native", "opencode-native", "pi-native")
             }
         },
@@ -1941,6 +1945,50 @@ def test_relay_harness_bound_to_a_non_relay_provider_is_not_ready(
     assert {spelling: result[spelling] for spelling in _RELAY_SPELLINGS} == dict.fromkeys(
         _RELAY_SPELLINGS, False
     )
+
+
+def test_relay_harness_whose_binding_names_no_model_is_not_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Launch registers the binding's models with the relay, so a binding with none is refused."""
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path, binding={"provider": "example"})
+
+    result = configured_harness_map()
+
+    assert {spelling: result[spelling] for spelling in _RELAY_SPELLINGS} == dict.fromkeys(
+        _RELAY_SPELLINGS, False
+    )
+
+
+def test_acp_agents_are_not_ready_while_the_relay_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from zof_neutral.onboarding import acp_auth
+
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+    monkeypatch.setattr(acp_auth, "acp_agents", lambda: [Mock(slug="helper")])
+
+    result = configured_harness_map()
+
+    assert result["acp"] is False
+    assert result["acp:helper"] is False
+
+
+def test_windows_native_codex_is_not_ready_while_the_relay_is_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import zof_neutral.onboarding.harness_readiness as readiness
+
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path)
+    monkeypatch.setattr(readiness, "IS_WINDOWS", True)
+
+    result = configured_harness_map()
+
+    assert result["codex-native"] is False
+    assert result["native-codex"] is False
 
 
 @pytest.mark.parametrize("harness", ["claude-native", "claude-sdk", "codex", "pi", "goose-native"])

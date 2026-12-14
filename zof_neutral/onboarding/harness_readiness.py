@@ -1128,6 +1128,7 @@ def _with_tmux_requirement(
 
 # Spellings the last map reported unready only because of the model relay, so the
 # quick probe doesn't take their installed CLI as a reason for a full refresh.
+# It changes only on a full refresh, so a relay switched off shows within that window.
 _relay_refused_spellings: frozenset[str] = frozenset()
 
 
@@ -1146,7 +1147,10 @@ def _model_relay_mode() -> Literal["off", "on", "unreadable"]:
 
 def _relay_harness_availability(canonical: str) -> HarnessAvailability:
     """The relay holds the credential, so a relay harness needs only its CLI and relay binding."""
-    from zof_neutral.runner.model_relay_session import ModelRelayLaunchRefused, relay_provider
+    from zof_neutral.runner.model_relay_session import (
+        ModelRelayLaunchRefused,
+        relay_launch_preflight,
+    )
 
     if IS_WINDOWS and canonical in NATIVE_HARNESSES:
         return False
@@ -1154,19 +1158,19 @@ def _relay_harness_availability(canonical: str) -> HarnessAvailability:
     if binary_state is not True:
         return binary_state
     try:
-        relay_provider(canonical)
+        relay_launch_preflight(canonical)
     except ModelRelayLaunchRefused:
         return False
     return True
 
 
-def _relay_cache_key(spelling: str, relay_mode: str) -> tuple[str, ...] | None:
+def _relay_cache_key(spelling: str) -> tuple[str, ...] | None:
     """The relay probe for *spelling*, or ``None`` when launch would refuse it outright."""
     from zof_neutral.inference_config import normalize_inference_harness
     from zof_neutral.runner.model_relay_session import RELAY_HARNESSES
 
     relay_harness = normalize_inference_harness(spelling)
-    if relay_mode == "on" and relay_harness in RELAY_HARNESSES:
+    if relay_harness in RELAY_HARNESSES:
         return ("relay", relay_harness)
     return None
 
@@ -1221,7 +1225,7 @@ def configured_harness_map() -> dict[str, HarnessAvailability]:
     cache_key_by_spelling: dict[str, tuple[str, ...]] = {}
     for spelling in spellings:
         if relay_mode != "off":
-            relay_key = _relay_cache_key(spelling, relay_mode)
+            relay_key = _relay_cache_key(spelling) if relay_mode == "on" else None
             if relay_key is None:
                 relay_refused.add(spelling)
             else:
