@@ -72,6 +72,8 @@ MEMBER_ROOM_LABEL = "neutral.room"
 MEMBER_KEY_LABEL = "neutral.room_agent"
 SEEN_LABEL_PREFIX = "neutral.seen."
 SNAPSHOT_LABEL = "neutral.snapshot"
+# On an agent's session: the landed commit its branch was last moved onto.
+REBASED_LABEL = "neutral.rebased"
 CHANGES_EVENT = "neutral.room_agent.changes"
 CHANGES_RESOURCE = "room_agent_changes"
 STATUS_EVENT = "room.agent_status"
@@ -129,6 +131,8 @@ MAX_CONFLICT_PATHS = 10
 # (this branch space, or the agent's own branch) is a change to `share_target` alone.
 SHARE_SPACE = "neutral-wip"
 _BASE_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
+# A full commit id, SHA-1 or SHA-256.
+_COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 # Names the room shows instead of an agent's own display name (the web logos use them).
 ROOM_AGENT_NAMES = {"claude-native": "Claude Code", "codex-native": "Codex"}
@@ -1832,6 +1836,8 @@ class RoomService:
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
         _publish_agent_status(room, agent, "working")
         try:
+            if own_session and self.collaboration and not await self._catch_up(app, room, agent):
+                return f"{agent.name} couldn't start from the landed work"
             cursor = await asyncio.to_thread(self._latest_item, session)
             failed_before = await asyncio.to_thread(
                 self.store.get_labels, session, (_LAST_TASK_ERROR_AT_LABEL_KEY,)
@@ -1896,6 +1902,66 @@ class RoomService:
                 _publish_agent_status(room, agent, "idle")
             if own_session:
                 self._schedule_idle_stop(app, agent)
+
+    def _last_landed(self, room: str) -> dict[str, Any] | None:
+        """The newest Land's record in *room*, or ``None`` when nothing has landed."""
+        from zof_neutral.server.neutral_room_land import LANDED_EVENT
+
+        after: str | None = None
+        for _ in range(20):
+            page = self.store.list_items(
+                room, order="desc", type="resource_event", limit=100, after=after
+            ).data
+            for item in page:
+                data = item.data
+                if isinstance(data, ResourceEventData) and data.event_type == LANDED_EVENT:
+                    return data.resource if isinstance(data.resource, dict) else {}
+            if len(page) < 100:
+                return None
+            after = page[-1].id
+        return None
+
+    async def _catch_up(self, app: Any, room: str, agent: RoomAgent) -> bool:
+        """Move *agent* onto the newest landed work before its turn; ``False`` stops the turn.
+
+        Anything short of a clean rebase, an offline or older runner included, says why.
+        """
+        assert agent.session_id is not None
+        landed = await asyncio.to_thread(self._last_landed, room)
+        if landed is None:
+            return True
+        commit, branch = landed.get("commit"), landed.get("branch")
+        if not (
+            isinstance(commit, str)
+            and _COMMIT.fullmatch(commit)
+            and isinstance(branch, str)
+            and _BASE_BRANCH.fullmatch(branch)
+        ):
+            await self.post_zof(
+                room, f"{agent.name} didn't start: Zof couldn't read the last Land."
+            )
+            return False
+        done = await asyncio.to_thread(self.store.get_labels, agent.session_id, (REBASED_LABEL,))
+        if done.get(REBASED_LABEL) == commit:
+            return True
+        payload = {"onto": branch, "ref": f"refs/neutral/{room}/{agent.key}"}
+        answer = await self._runner_call(agent.session_id, "rebase_onto", payload)
+        if answer is None:
+            woke = await self._wake(app, agent.session_id)
+            if isinstance(woke, str):
+                await self.post_zof(room, f"{agent.name} didn't start: {woke}")
+                return False
+            deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
+            while woke and answer is None and time.monotonic() <= deadline:
+                await asyncio.sleep(1)
+                answer = await self._runner_call(agent.session_id, "rebase_onto", payload)
+        if answer is not None and answer.get("rebased") is True and not answer.get("conflicts"):
+            await asyncio.to_thread(
+                self.store.set_labels, agent.session_id, {REBASED_LABEL: commit}
+            )
+            return True
+        await self.post_zof(room, _catch_up_refusal(agent.name, branch, answer))
+        return False
 
     def _share_files(
         self, room: str, session: str, files: list[dict[str, Any]]
@@ -2617,6 +2683,32 @@ def skipped_notice(rest: list[Turn], agents: dict[str, RoomAgent], reason: str) 
     names = list(dict.fromkeys(_step_name(turn, agents) for turn in rest))
     listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     return f"{listed[0].upper()}{listed[1:]} didn't run because {reason}."
+
+
+def _catch_up_refusal(name: str, branch: str, answer: dict[str, Any] | None) -> str:
+    """Why *name* wasn't moved onto the landed work on *branch*, and what to do."""
+    if answer is None:
+        return (
+            f"{name} didn't start: its computer isn't connected, so it can't pick up the "
+            "landed work. Start it, then send the message again."
+        )
+    if answer.get("missing_step"):
+        return (
+            f"{name} didn't start: its computer needs an update to pick up the landed work. "
+            "Update it, then send the message again."
+        )
+    conflicts = answer.get("conflicts")
+    if isinstance(conflicts, list) and conflicts:
+        paths = [str(path) for path in conflicts]
+        shown = ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+        return (
+            f"{name} stopped: its work conflicts with the landed work in {shown}. Nothing was "
+            f"changed and its work is saved. In its copy, merge {branch}, fix those files and "
+            "commit, then send the message again."
+        )
+    if isinstance(answer.get("error"), str) and answer.get("refused"):
+        return f"{name} didn't pick up the landed work: {answer['error']}"
+    return f"{name} couldn't pick up the landed work. Send the message again."
 
 
 def _ledger_sentence(check: Any) -> str:
