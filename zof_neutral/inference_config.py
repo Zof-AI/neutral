@@ -177,7 +177,7 @@ def binding_models(config: dict[str, object], harness: str) -> tuple[str, ...] |
     if not models:
         return None
     default = resolve_bound_model(config, harness, None)
-    if default not in models:
+    if default is None or default not in models:
         return models
     return (default, *(model for model in models if model != default))
 
