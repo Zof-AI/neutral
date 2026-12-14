@@ -5033,6 +5033,30 @@
         "title": "IncompleteEvent",
         "type": "object"
       },
+      "LandStarted": {
+        "description": "A Land run is checking the work; its `room.land_ended` event carries `land_id`.",
+        "properties": {
+          "land_id": {
+            "title": "Land Id",
+            "type": "string"
+          },
+          "landing": {
+            "default": true,
+            "title": "Landing",
+            "type": "boolean"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "land_id",
+          "started_at"
+        ],
+        "title": "LandStarted",
+        "type": "object"
+      },
       "LaunchRunnerRequest": {
         "description": "Request body for `POST /v1/hosts/{host_id}/runners`.",
         "properties": {
@@ -8512,6 +8536,82 @@
         "title": "RoomConflictsEvent",
         "type": "object"
       },
+      "RoomLandEndedEvent": {
+        "description": "A Land press in a room finished: it landed, or Zof said why not.",
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The commit the room folder now holds; `None` when refused.",
+            "title": "Commit"
+          },
+          "conversation_id": {
+            "description": "The room, e.g. `\"conv_abc123\"`.",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "land_id": {
+            "description": "The Land run, as the Land request's answer gave it, e.g. `\"3f2a\u2026\"`.",
+            "title": "Land Id",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "`\"landed\"` or `\"refused\"`.",
+            "enum": [
+              "landed",
+              "refused"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "sentence": {
+            "description": "What Zof posted in the room, e.g. `\"Leila landed Codex's work after Zof's check.\"`.",
+            "title": "Sentence",
+            "type": "string"
+          },
+          "sequence_number": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sequence Number"
+          },
+          "started_at": {
+            "description": "When the press began, ISO 8601 UTC, e.g. `\"2026-12-14T10:00:00Z\"`.",
+            "title": "Started At",
+            "type": "string"
+          },
+          "type": {
+            "const": "room.land_ended",
+            "description": "Always `\"room.land_ended\"`.",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "conversation_id",
+          "land_id",
+          "outcome",
+          "sentence",
+          "started_at"
+        ],
+        "title": "RoomLandEndedEvent",
+        "type": "object"
+      },
       "RoomMembersChangedEvent": {
         "description": "An agent joined or left a shared room; clients read its members again.",
         "properties": {
@@ -9717,6 +9817,7 @@
             "response.retry": "#/components/schemas/RetryEvent",
             "room.agent_status": "#/components/schemas/RoomAgentStatusEvent",
             "room.conflicts": "#/components/schemas/RoomConflictsEvent",
+            "room.land_ended": "#/components/schemas/RoomLandEndedEvent",
             "room.members_changed": "#/components/schemas/RoomMembersChangedEvent",
             "session.agent_changed": "#/components/schemas/SessionAgentChangedEvent",
             "session.background_tasks": "#/components/schemas/SessionBackgroundTasksEvent",
@@ -9826,6 +9927,9 @@
           },
           {
             "$ref": "#/components/schemas/RoomConflictsEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RoomLandEndedEvent"
           },
           {
             "$ref": "#/components/schemas/SessionResourceCreatedEvent"
@@ -27015,9 +27119,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Land Room V1 Sessions  Session Id  Land Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LandStarted"
                 }
               }
             },
