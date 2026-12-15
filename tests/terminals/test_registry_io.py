@@ -25,12 +25,13 @@ import shutil
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
 from zof_neutral.inner.terminal import TerminalInstance
-from zof_neutral.terminals import TerminalRegistry
+from zof_neutral.terminals import TerminalRegistry, registry
 
 pytestmark = pytest.mark.skipif(
     shutil.which("tmux") is None,
@@ -274,3 +275,33 @@ async def test_send_and_read_after_close_report_not_running(
     send_result = await instance.send(text="echo too_late", keys="Enter")
     assert "error" in send_result
     assert "error" in await instance.read()
+
+
+@pytest.mark.parametrize("changes", [[], [False], [False, True]], ids=["closed", "open", "again"])
+async def test_an_agents_terminal_starts_as_its_session_is_by_then(
+    changes: list[bool],
+    reg: TerminalRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shutdown_terminals: None,
+) -> None:
+    """Typing can open or close while the terminal starts; the last change counts."""
+    pending = list(changes)
+
+    def then_change(step: Any) -> Any:
+        async def run(*args: Any) -> bool:
+            done = await step(*args)
+            if pending:
+                reg.set_typing_closed("conv", pending.pop(0))
+            return done
+
+        return run
+
+    for name in ("close_terminal_typing", "reopen_terminal_typing"):
+        monkeypatch.setattr(registry, name, then_change(getattr(registry, name)))
+    reg.set_typing_closed("conv", True)
+    started = await reg.launch("conv", "bash", "s1", _bash_spec(tmp_path), agent_cli=True)
+    off = await started._tmux_output(
+        "display-message", "-p", "-t", started.tmux_target, "#{pane_input_off}"
+    )
+    assert off.strip() == ("0" if changes and not changes[-1] else "1")

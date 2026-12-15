@@ -525,10 +525,16 @@ class TerminalRegistry:
         if refused:
             raise RuntimeError(TYPING_CLOSED)
         if agent_cli and self.typing_closed(conversation_id):
-            done = await close_terminal_typing(winning_instance, conversation_id)
-            if not self.typing_closed(conversation_id):
-                # Typing reopened meanwhile, maybe before this terminal was closed to it.
-                done = await reopen_terminal_typing(winning_instance)
+            # Typing may reopen or close again meanwhile, so the terminal ends as the session is.
+            closed, settled = True, False
+            while not settled:
+                done = (
+                    await close_terminal_typing(winning_instance, conversation_id)
+                    if closed
+                    else await reopen_terminal_typing(winning_instance)
+                )
+                now_closed = self.typing_closed(conversation_id)
+                settled, closed = now_closed is closed, now_closed
             if not done:
                 await self.close(conversation_id, terminal_name, session_key)
                 raise RuntimeError(TYPING_CLOSED)
