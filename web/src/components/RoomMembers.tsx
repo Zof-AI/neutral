@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BotIcon, PlusIcon } from "lucide-react";
-import { SpeakerMark } from "@/components/blocks/ReplySpeakerLogo";
+import { ArrowRightLeftIcon, PlusIcon } from "lucide-react";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { RoomAgentMark } from "@/components/RoomAgentMark";
+import { RoomHandoffDialog } from "@/components/RoomHandoffDialog";
+import { isFeatureEnabled } from "@/lib/capabilities";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
   patchRoomSettings,
   removeRoomAgent,
-  roomAgentSpeaker,
   roomMembersKey,
   roomMemberSummary,
   roomTypingText,
@@ -24,22 +26,7 @@ import {
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
 import { cn } from "@/lib/utils";
 
-/** An agent's logo, or Zof's mark, sized by ``className``. */
-export function RoomAgentMark({
-  harness,
-  zof = false,
-  className,
-}: {
-  harness?: string;
-  zof?: boolean;
-  className?: string;
-}) {
-  const speaker = zof ? "Zof" : harness ? roomAgentSpeaker(harness) : undefined;
-  if (!speaker) {
-    return <BotIcon aria-hidden className={cn("text-slate-500 dark:text-slate-400", className)} />;
-  }
-  return <SpeakerMark speaker={speaker} className={cn("rounded object-contain", className)} />;
-}
+export { RoomAgentMark };
 
 /** A person's initials circle, colored like their messages. */
 export function RoomPersonAvatar({ id, name }: { id: string; name: string }) {
@@ -100,6 +87,8 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
+  const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
   if (!members) return null;
 
   const change = async (action: () => Promise<unknown>) => {
@@ -141,125 +130,143 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   const summary = roomMemberSummary(members);
 
   return (
-    <Popover
-      onOpenChange={(open) => {
-        if (!open) {
-          setChoosing(false);
-          setError(null);
-        }
-      }}
-    >
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="room-members-trigger"
-          aria-label={`Room members: ${summary}`}
-          className="flex shrink-0 items-center gap-2 rounded-md px-1 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <span className="whitespace-nowrap">{summary}</span>
-          <AvatarStack items={stack} overlap />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        data-testid="room-members-panel"
-        className="menu-surface w-80 max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
+    <>
+      <Popover
+        onOpenChange={(open) => {
+          if (!open) {
+            setChoosing(false);
+            setError(null);
+          }
+        }}
       >
-        <div className={SECTION_CLASS}>People</div>
-        {members.people.map((person) => (
-          <div key={person.id} className={ROW_CLASS} data-testid="room-person">
-            <RoomPersonAvatar id={person.id} name={person.name} />
-            <span className="min-w-0 flex-1 truncate">{person.name}</span>
-            {person.role === "owner" && (
-              <span className="shrink-0 text-micro text-muted-foreground">owner</span>
-            )}
-          </div>
-        ))}
-        <div className={cn(SECTION_CLASS, "mt-1")}>Agents</div>
-        {members.zof && (
-          <div className={ROW_CLASS} data-testid="room-agent">
-            <RoomAgentMark zof className="size-5" />
-            <span className="min-w-0 flex-1 truncate">Zof</span>
-          </div>
-        )}
-        {members.agents.map((agent) => (
-          <AgentRow
-            key={agent.key}
-            agent={agent}
-            disabled={busy}
-            onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
-          />
-        ))}
-        {members.addable.length > 0 &&
-          (choosing ? (
-            <div className="mt-1 border-t border-border pt-1">
-              {members.addable.map((choice) => (
-                <button
-                  key={choice.harness}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void change(() => addRoomAgent(sessionId, choice.harness))}
-                  className={cn(
-                    ROW_CLASS,
-                    "w-full text-left hover:bg-muted dark:hover:bg-muted/50",
-                  )}
-                >
-                  <RoomAgentMark harness={choice.harness} className="size-5" />
-                  <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-                </button>
-              ))}
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-testid="room-members-trigger"
+            aria-label={`Room members: ${summary}`}
+            className="flex shrink-0 items-center gap-2 rounded-md px-1 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <span className="whitespace-nowrap">{summary}</span>
+            <AvatarStack items={stack} overlap />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          data-testid="room-members-panel"
+          className="menu-surface w-80 max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
+        >
+          <div className={SECTION_CLASS}>People</div>
+          {members.people.map((person) => (
+            <div key={person.id} className={ROW_CLASS} data-testid="room-person">
+              <RoomPersonAvatar id={person.id} name={person.name} />
+              <span className="min-w-0 flex-1 truncate">{person.name}</span>
+              {person.role === "owner" && (
+                <span className="shrink-0 text-micro text-muted-foreground">owner</span>
+              )}
             </div>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => setChoosing(true)}
-              className="mt-1 w-full justify-start gap-2 px-1.5 text-ui"
-            >
-              <PlusIcon className="size-3.5" aria-hidden />
-              Add agent
-            </Button>
           ))}
-        {members.canManage && members.settings && (
-          <div className="mt-1 border-t border-border pt-1">
-            <label className={cn(ROW_CLASS, "cursor-pointer")}>
-              <span className="min-w-0 flex-1">
-                <span className="block">Share work through the remote</span>
-                <span className="block text-sm text-muted-foreground">
-                  Push each agent&apos;s work after every turn, new and unsaved files included, and
-                  warn early when it conflicts.
-                </span>
-              </span>
-              <Switch
-                aria-label="Share work through the remote"
-                checked={members.settings.push}
+          <div className={cn(SECTION_CLASS, "mt-1")}>Agents</div>
+          {members.zof && (
+            <div className={ROW_CLASS} data-testid="room-agent">
+              <RoomAgentMark zof className="size-5" />
+              <span className="min-w-0 flex-1 truncate">Zof</span>
+            </div>
+          )}
+          {members.agents.map((agent) => (
+            <AgentRow
+              key={agent.key}
+              agent={agent}
+              disabled={busy}
+              onHandOff={collaboration && agent.canHandOff ? () => setHandingOff(agent) : undefined}
+              onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
+            />
+          ))}
+          {members.addable.length > 0 &&
+            (choosing ? (
+              <div className="mt-1 border-t border-border pt-1">
+                {members.addable.map((choice) => (
+                  <button
+                    key={choice.harness}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void change(() => addRoomAgent(sessionId, choice.harness))}
+                    className={cn(
+                      ROW_CLASS,
+                      "w-full text-left hover:bg-muted dark:hover:bg-muted/50",
+                    )}
+                  >
+                    <RoomAgentMark harness={choice.harness} className="size-5" />
+                    <span className="min-w-0 flex-1 truncate">{choice.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
                 disabled={busy}
-                onCheckedChange={(push) =>
-                  void change(() => patchRoomSettings(sessionId, { push }))
-                }
-              />
-            </label>
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </PopoverContent>
-    </Popover>
+                onClick={() => setChoosing(true)}
+                className="mt-1 w-full justify-start gap-2 px-1.5 text-ui"
+              >
+                <PlusIcon className="size-3.5" aria-hidden />
+                Add agent
+              </Button>
+            ))}
+          {members.canManage && members.settings && (
+            <div className="mt-1 border-t border-border pt-1">
+              <label className={cn(ROW_CLASS, "cursor-pointer")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block">Share work through the remote</span>
+                  <span className="block text-sm text-muted-foreground">
+                    Push each agent&apos;s work after every turn, new and unsaved files included,
+                    and warn early when it conflicts.
+                  </span>
+                </span>
+                <Switch
+                  aria-label="Share work through the remote"
+                  checked={members.settings.push}
+                  disabled={busy}
+                  onCheckedChange={(push) =>
+                    void change(() => patchRoomSettings(sessionId, { push }))
+                  }
+                />
+              </label>
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </PopoverContent>
+      </Popover>
+      {handingOff && (
+        <RoomHandoffDialog
+          open
+          onOpenChange={(open) => !open && setHandingOff(null)}
+          sessionId={sessionId}
+          agent={handingOff}
+          addable={members.addable}
+          onStarted={() =>
+            void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) })
+          }
+        />
+      )}
+    </>
   );
 }
 
 function AgentRow({
   agent,
   disabled,
+  onHandOff,
   onRemove,
 }: {
   agent: RoomAgent;
   disabled: boolean;
+  /** Present only when the viewer may hand this agent's work off. */
+  onHandOff?: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -275,10 +282,24 @@ function AgentRow({
           )}
         </div>
         <div className="truncate text-sm text-muted-foreground">
-          {STATUS_LABEL[agent.status]}
+          {agent.handedOff ? "Handed off" : STATUS_LABEL[agent.status]}
           {agent.addedByName && ` · added by ${agent.addedByName}`}
         </div>
       </div>
+      {onHandOff && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={onHandOff}
+          aria-label={`Hand off ${agent.name}`}
+          className="shrink-0 gap-1 px-1.5 text-sm text-muted-foreground"
+        >
+          <ArrowRightLeftIcon className="size-3.5" aria-hidden />
+          Hand off
+        </Button>
+      )}
       {agent.removable && (
         <Button
           type="button"

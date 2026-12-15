@@ -1,0 +1,225 @@
+import { useEffect, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Loader2Icon } from "lucide-react";
+import { RoomAgentMark } from "@/components/RoomAgentMark";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  briefSize,
+  fetchHandoffBrief,
+  HANDOFF_BRIEF_CAP,
+  postHandoff,
+  type RoomAgent,
+  type RoomAgentChoice,
+} from "@/lib/roomMembers";
+import { ApiError } from "@/lib/sessionsApi";
+
+function reason(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.message || fallback;
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+/**
+ * The adder's review before a hand-off: which agent picks the work up and the brief
+ * it starts from. Nothing happens until Start; the server's refusals show here.
+ */
+export function RoomHandoffDialog({
+  open,
+  onOpenChange,
+  sessionId,
+  agent,
+  addable,
+  onStarted,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  sessionId: string;
+  agent: RoomAgent;
+  addable: readonly RoomAgentChoice[];
+  onStarted?: () => void;
+}) {
+  const ids = useId();
+  // Another kind first: handing off to the same kind is the rarer choice.
+  const [harness, setHarness] = useState(
+    () => (addable.find((c) => c.harness !== agent.harness) ?? addable[0])?.harness ?? "",
+  );
+  const [withDiff, setWithDiff] = useState(false);
+  const [brief, setBrief] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const draft = useQuery({
+    queryKey: ["room-handoff", sessionId, agent.key, withDiff],
+    queryFn: ({ signal }) => fetchHandoffBrief(sessionId, agent.key, withDiff, signal),
+    enabled: open,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    // A refetch would overwrite the person's edits.
+    refetchOnWindowFocus: false,
+  });
+  const draftBrief = draft.data?.brief;
+  useEffect(() => {
+    if (draftBrief !== undefined) setBrief(draftBrief);
+  }, [draftBrief]);
+
+  const edited = draftBrief !== undefined && brief !== draftBrief;
+
+  const size = briefSize(brief);
+  const ready = draft.isSuccess;
+  const blocker = !ready
+    ? null
+    : size.over
+      ? `Shorten the brief to ${HANDOFF_BRIEF_CAP.toLocaleString("en-US")} characters or fewer to start.`
+      : brief.trim() === ""
+        ? "Write a brief for the next agent."
+        : null;
+  const nextName = addable.find((c) => c.harness === harness)?.name ?? "The next agent";
+  const shownError =
+    error ?? (draft.isError ? reason(draft.error, "Couldn't build the brief. Try again.") : null);
+
+  const startHandoff = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await postHandoff(sessionId, agent.key, {
+        harness,
+        brief,
+        withDiff,
+      });
+      onStarted?.();
+      onOpenChange(false);
+    } catch (err) {
+      setError(reason(err, "Couldn't reach the server. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+      <DialogContent
+        className="max-h-[85vh] overflow-y-auto sm:max-w-xl"
+        data-testid="room-handoff-dialog"
+      >
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <RoomAgentMark harness={agent.harness} className="size-5" />
+            Hand off {agent.name}&apos;s work
+          </DialogTitle>
+          <DialogDescription>
+            {nextName} picks up on the same branch and files, on the same computer, and runs as you.{" "}
+            {agent.name} stays listed but takes no more work.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-1.5">
+          <label htmlFor={`${ids}-agent`} className="text-sm font-medium">
+            Next agent
+          </label>
+          <Select value={harness} onValueChange={setHarness} disabled={busy}>
+            <SelectTrigger id={`${ids}-agent`} className="w-full text-sm">
+              <SelectValue placeholder="Pick an agent" />
+            </SelectTrigger>
+            <SelectContent>
+              {addable.map((choice) => (
+                <SelectItem key={choice.harness} value={choice.harness}>
+                  <span className="flex items-center gap-2">
+                    <RoomAgentMark harness={choice.harness} className="size-4" />
+                    <span className="text-sm">{choice.name}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid gap-1.5">
+          <label htmlFor={`${ids}-brief`} className="text-sm font-medium">
+            Brief for the next agent
+          </label>
+          {draft.isPending ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+              Building the brief…
+            </p>
+          ) : (
+            <Textarea
+              id={`${ids}-brief`}
+              value={brief}
+              disabled={busy || !ready}
+              onChange={(e) => setBrief(e.target.value)}
+              className="min-h-48 max-h-[45vh] font-mono text-xs"
+            />
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox
+                checked={withDiff}
+                // A new draft would replace the person's edits, so they reset them first.
+                disabled={busy || draft.isFetching || edited}
+                onCheckedChange={(checked) => setWithDiff(checked === true)}
+                aria-label="Include the full diff"
+              />
+              Include the full diff
+            </label>
+            {edited && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => setBrief(draftBrief)}
+              >
+                Reset brief
+              </Button>
+            )}
+            {ready && (
+              <span
+                className={size.over ? "text-sm text-destructive" : "text-sm text-muted-foreground"}
+              >
+                {size.line}
+              </span>
+            )}
+          </div>
+          {blocker && <p className="text-sm text-destructive">{blocker}</p>}
+        </div>
+
+        {shownError && (
+          <p role="alert" className="text-sm text-destructive">
+            {shownError}
+          </p>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={busy || !ready || blocker !== null || harness === ""}
+            onClick={() => void startHandoff()}
+          >
+            {busy && <Loader2Icon className="size-3.5 animate-spin" aria-hidden />}
+            Start
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

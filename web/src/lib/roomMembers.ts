@@ -22,6 +22,10 @@ export interface RoomAgent {
   isDefault: boolean;
   addedByName: string | null;
   removable: boolean;
+  /** The viewer added this agent and it has work to pass on, so they may hand it off. */
+  canHandOff: boolean;
+  /** It handed its work to another agent and now only answers questions. */
+  handedOff: boolean;
 }
 
 export interface RoomAgentChoice {
@@ -66,6 +70,9 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     isDefault: agent.default === true,
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
+    // The server shows the session only to the agent's adder, the one person who may hand off.
+    canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    handedOff: agent.idle === true,
   };
 }
 
@@ -168,6 +175,80 @@ export async function landRoom(sessionId: string): Promise<RoomLandRun | null> {
   if (body === null || typeof body !== "object") return null;
   const { land_id: landId, started_at: startedAt } = body as Record<string, unknown>;
   return nonEmpty(landId) && nonEmpty(startedAt) ? { landId, startedAt } : null;
+}
+
+/** The server's own cap on a hand-off brief; an edited brief over it is refused. */
+export const HANDOFF_BRIEF_CAP = 12_000;
+
+export interface HandoffDraft {
+  brief: string;
+  chars: number;
+  tokens: number;
+}
+
+/** "4,210 characters · about 1,053 tokens", counted in code points as the server counts. */
+export function briefSize(brief: string): {
+  chars: number;
+  tokens: number;
+  line: string;
+  over: boolean;
+} {
+  const chars = [...brief].length;
+  const tokens = Math.ceil(chars / 4);
+  const count = (n: number) => n.toLocaleString("en-US");
+  return {
+    chars,
+    tokens,
+    line: `${count(chars)} characters · about ${count(tokens)} tokens`,
+    over: chars > HANDOFF_BRIEF_CAP,
+  };
+}
+
+const handoffPath = (sessionId: string, key: string) =>
+  `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}/handoff`;
+
+/** The brief the next agent would get, built by the server from the room's record. */
+export async function fetchHandoffBrief(
+  sessionId: string,
+  key: string,
+  withDiff: boolean,
+  signal?: AbortSignal,
+): Promise<HandoffDraft> {
+  const response = await authenticatedFetch(
+    `${handoffPath(sessionId, key)}?with_diff=${withDiff}`,
+    { signal },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  const { brief, chars, tokens } = (body ?? {}) as Record<string, unknown>;
+  if (typeof brief !== "string" || typeof chars !== "number" || typeof tokens !== "number") {
+    throw new Error("The server didn't send the brief. Try again.");
+  }
+  return { brief, chars, tokens };
+}
+
+export interface HandoffStart {
+  harness: string;
+  brief: string;
+  withDiff: boolean;
+}
+
+/** The person's Start: checkpoint the agent's work and start the next agent on it. */
+export async function postHandoff(
+  sessionId: string,
+  key: string,
+  start: HandoffStart,
+): Promise<void> {
+  const response = await authenticatedFetch(handoffPath(sessionId, key), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      harness: start.harness,
+      brief: start.brief,
+      with_diff: start.withDiff,
+    }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
 }
 
 /** What each agent's work changes so far, by agent key. */
