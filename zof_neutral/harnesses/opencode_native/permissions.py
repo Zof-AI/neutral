@@ -173,7 +173,7 @@ class OpenCodePermissionRequest:
     :param request_id: Permission request id, e.g. ``"per_..."``.
     :param session_id: OpenCode session id, e.g. ``"ses_..."``.
     :param action: Permission action, e.g. ``"shell"``, ``"edit"``, or an MCP
-        tool name such as ``"zof_neutral_sys_session_list"``.
+        tool name such as ``"zof-neutral_sys_session_list"``.
     :param resources: Resource strings (command text, relative path, URL, pattern).
     :param metadata: Tool-supplied metadata (e.g. ``{"filepath": ..., "diff": ...}``).
     :param source: ``{"type": "tool", "messageID": ..., "id": ...}`` when raised by a tool.

@@ -70,16 +70,22 @@ async def test_a_new_chat_asks_before_edits_and_commands_only(
     session = await _create(client, await _agent(client))
     assert session["labels"][MODE] == "default"
 
-    for tool in ("read", "grep", "subagent", "zof_neutral_sys_session_list"):
+    for tool in (
+        "read",
+        "grep",
+        "subagent",
+        "zof-neutral_sys_session_list",
+        "zof-neutral_load_skill",
+    ):
         assert await _run(client, session["id"], tool) == "POLICY_ACTION_ALLOW"
     assert asked == []
-    for tool in ("edit", "shell", "other_server_tool", "zof_neutral_sys_os_shell"):
+    for tool in ("edit", "shell", "other_server_tool", "zof-neutral_sys_call_async"):
         assert await _run(client, session["id"], tool) == "POLICY_ACTION_ALLOW"
     assert [message.removeprefix("opencode_native_permission: ") for _, message in asked] == [
         "OpenCode wants to edit a file.",
         "OpenCode wants to run a command.",
         "OpenCode wants to use other_server_tool.",
-        "OpenCode wants to use zof_neutral_sys_os_shell.",
+        "OpenCode wants to use zof-neutral_sys_call_async.",
     ]
     assert {policy for policy, _ in asked} == {"opencode_native_permission"}
 
@@ -92,6 +98,18 @@ async def test_neutrals_own_check_of_a_tool_does_not_ask_twice(
         "POLICY_ACTION_ALLOW"
     )
     assert asked == []
+
+
+@pytest.mark.parametrize(
+    "tool",
+    ["sys_terminal_launch", "sys_terminal_send", "sys_files_download", "sys_agent_download"],
+)
+async def test_neutral_tools_that_write_files_or_run_commands_ask(
+    client: httpx.AsyncClient, asked: list[tuple[str, str]], tool: str
+) -> None:
+    session = await _create(client, await _agent(client))
+    await _run(client, session["id"], f"zof-neutral_{tool}")
+    assert len(asked) == 1
 
 
 async def test_a_chat_started_without_asking_does_not_ask(

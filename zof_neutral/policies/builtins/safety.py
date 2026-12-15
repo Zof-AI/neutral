@@ -384,8 +384,9 @@ _OPENCODE_ACTIONS_WITHOUT_ASKING = frozenset(
         "opencode_read_mcp_resource",
     }
 )
-# Neutral's own tools have their own rules, except the ones that edit files or run commands.
-_OPENCODE_RELAY_PREFIX = "zof_neutral_"
+# Neutral's own tools have their own rules, except the ones that write files or run commands.
+# OpenCode names a server's tool ``<server>_<tool>`` and keeps the server's hyphen.
+_OPENCODE_RELAY_PREFIX = "zof-neutral_"
 _OPENCODE_RELAY_CHANGES = frozenset(
     {
         f"{_OPENCODE_RELAY_PREFIX}{tool}"
@@ -395,6 +396,10 @@ _OPENCODE_RELAY_CHANGES = frozenset(
             "sys_os_shell",
             "sys_terminal_launch",
             "sys_terminal_send",
+            "sys_agent_download",
+            "sys_files_download",
+            # Runs any other tool, and the request doesn't say which.
+            "sys_call_async",
         )
     }
 )

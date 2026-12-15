@@ -6334,8 +6334,10 @@ def register_core_routes(
 
         # A copy that picks a mode or another agent starts like a new chat; any other copy
         # keeps its source's mode, and one from before modes existed still doesn't ask.
-        if (launch_args_set or switching_agent) and await asyncio.to_thread(
-            _agent_forks_opencode_native_session, base_agent
+        if (launch_args_set or switching_agent) and (
+            # A per-session override can make a chat OpenCode when its agent isn't.
+            (not switching_agent and OPENCODE_NATIVE_MODE_LABEL_KEY in source.labels)
+            or await asyncio.to_thread(_agent_forks_opencode_native_session, base_agent)
         ):
             mode_labels = opencode_mode_labels(OPENCODE_NATIVE_HARNESS, override_launch_args)
             if source.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default":
