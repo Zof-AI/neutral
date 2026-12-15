@@ -118,6 +118,23 @@ describe("agentRunMarks", () => {
     expect(marks.get(1)).toMatchObject({ switched: false, agent: { name: "Codex" } });
   });
 
+  it("tells two room agents of one kind apart", () => {
+    const room = (n: string, key: string, name: string) => ({
+      ...reply("room_agent_" + n.repeat(32), "codex-native-ui"),
+      roomAgent: { key, name, failed: false },
+    });
+    const marks = agentRunMarks(
+      [
+        room("a", "codex", "Codex"),
+        room("b", "codex-2", "Codex 2"),
+        room("c", "codex-2", "Codex 2"),
+      ],
+      resolve,
+    );
+    expect([...marks.values()].map((mark) => mark.agent.name)).toEqual(["Codex", "Codex 2"]);
+    expect(marks.get(1)?.agent.icon.harness).toBe("codex-native");
+  });
+
   it("shows nothing when nothing names the agent", () => {
     expect(agentRunMarks([reply("r1")], turnAgentResolver(null)).size).toBe(0);
   });

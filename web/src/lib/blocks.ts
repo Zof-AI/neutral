@@ -3,6 +3,7 @@ import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type {
   AssistantMessagePhase,
   ReplySpeaker,
+  RoomReplyAgent,
   RoomAgentChanges,
   TerminalCommandSubmission,
 } from "./conversationItems";
@@ -412,6 +413,7 @@ export interface TextDone {
   fullText: string;
   hasCodeBlocks: boolean;
   speaker?: ReplySpeaker;
+  roomAgent?: RoomReplyAgent;
   /** True when this persisted assistant text came from an interrupted turn. */
   interrupted?: boolean;
   /** Harness label for the message, when the harness reports one (Codex). */
