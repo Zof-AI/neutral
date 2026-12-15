@@ -179,7 +179,8 @@ ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://
 
 If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
 
-1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
+1. Open the member list at the top of the room and choose **Add agent**.
+   The button beside the message box shows who gets your next message. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once.
 2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 

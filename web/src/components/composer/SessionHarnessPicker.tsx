@@ -42,6 +42,17 @@ import {
 } from "@/lib/composerCapabilities";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { useSessionField } from "@/components/composer/sessionPickerInputs";
+import { RoomRecipientMenu } from "@/components/composer/RoomRecipientMenu";
+import type { RoomAgent } from "@/lib/roomMembers";
+
+/** A room with several agents: who gets the next message, and who else could. */
+export interface RoomRecipientChoice {
+  agents: readonly RoomAgent[];
+  recipient: RoomAgent;
+  onPick: (agentKey: string) => void;
+  /** Left out where the person can't add an agent. */
+  onAdd?: () => void;
+}
 
 /** A model row's label, with a quiet note when the harness vendor hosts the model. */
 function modelChoiceLabel(model: NativeModelLabelFields, note: string | null): ReactNode {
@@ -101,6 +112,7 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
   modelPickerShortcutEnabled = false,
   renderIcon,
   paletteSettingsSource,
+  room,
 }: {
   appearance?: "composer" | "header";
   busy: boolean;
@@ -132,6 +144,8 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
   renderIcon?: (icon: ReactNode) => ReactNode;
   /** Offer Model and Reasoning Effort in ⌘K under this; unset while quick_pick_palette is off. */
   paletteSettingsSource?: string;
+  /** Name the recipient on the button and list the room's agents; unset outside such a room. */
+  room?: RoomRecipientChoice;
 }) {
   const isMobile = useIsMobileViewport();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -227,9 +241,12 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
     if (!disabled && configurable) {
       cancelCycle();
       setMenuOpen(true);
-      setConfigOpen(true);
+      // In a room the shortcut opens on its agents, with the model one row further.
+      setConfigOpen(room === undefined);
+    } else if (room !== undefined) {
+      setMenuOpen(true);
     }
-  }, [openNonce, disabled, configurable, cancelCycle]);
+  }, [openNonce, disabled, configurable, cancelCycle, room]);
   useEffect(() => {
     cancelCycle();
     setMenuOpen(false);
@@ -544,27 +561,28 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
       onDismissCyclePreview={dismissPreview}
       open={menuOpen}
       onOpenChange={(next) => {
-        if (!next || (!disabled && !busy && configurable)) setMenuOpen(next);
+        if (!next || room || (!disabled && !busy && configurable)) setMenuOpen(next);
         if (!next) setConfigOpen(false);
       }}
       trigger={{
         appearance,
-        label: "Configure session",
-        model: label,
-        effort: effortLabel ?? undefined,
+        label: room ? `Send to ${room.recipient.name}` : "Configure session",
+        model: room ? room.recipient.name : label,
+        effort: room ? undefined : (effortLabel ?? undefined),
         icon: (
           <ComposerAgentIcon
-            agent={iconAgent}
+            agent={room ? { name: "", harness: room.recipient.harness } : iconAgent}
             className={appearance === "header" ? "size-5" : undefined}
           />
         ),
-        disabled: busy || !configurable,
-        "aria-disabled": disabled || busy || !configurable,
-        className: disabled ? "cursor-default opacity-50" : undefined,
+        disabled: !room && (busy || !configurable),
+        "aria-disabled": !room && (disabled || busy || !configurable),
+        className: disabled && !room ? "cursor-default opacity-50" : undefined,
         testIdPrefix: "composer",
         "data-testid": "composer-config-gear",
-        loading: modelLabelLoading && !routingOn,
+        loading: !room && modelLabelLoading && !routingOn,
         pending:
+          !room &&
           (sessionModelSeeded || pendingModelChange !== null) &&
           (modelPickerKind === "claude" || modelPickerKind === "codex"),
       }}
@@ -591,19 +609,24 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
           {configContent}
         </HarnessPickerConfigPage>
       ) : (
-        <HarnessPickerConfigRow
-          label={nativeAgent?.displayName ?? harnessLabel ?? "Session"}
-          value={routingOn ? SMART_ROUTING_LABEL : (modelSummary ?? "Default")}
-          open={configOpen}
-          onOpenChange={setConfigOpen}
-          isMobile={isMobile}
-          disabled={busy || pendingModelChange !== null}
-          valueTestId="composer-agent-model-summary"
-          testId="composer-agent-edit"
-          configTestId="composer-agent-config-menu"
-        >
-          {configContent}
-        </HarnessPickerConfigRow>
+        <>
+          {room && <RoomRecipientMenu {...room} />}
+          {(!room || (configurable && !disabled)) && (
+            <HarnessPickerConfigRow
+              label={nativeAgent?.displayName ?? harnessLabel ?? "Session"}
+              value={routingOn ? SMART_ROUTING_LABEL : (modelSummary ?? "Default")}
+              open={configOpen}
+              onOpenChange={setConfigOpen}
+              isMobile={isMobile}
+              disabled={busy || pendingModelChange !== null}
+              valueTestId="composer-agent-model-summary"
+              testId="composer-agent-edit"
+              configTestId="composer-agent-config-menu"
+            >
+              {configContent}
+            </HarnessPickerConfigRow>
+          )}
+        </>
       )}
     </HarnessPicker>
   );

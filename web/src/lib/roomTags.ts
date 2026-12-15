@@ -132,6 +132,11 @@ function splitTurns(text: string, agents: readonly RoomTagAgent[]): Turn[] {
   }));
 }
 
+/** Whether a message opens with a tag the server knows, even for an agent that isn't here. */
+export function startsWithRoomTag(text: string, agents: readonly RoomTagAgent[]): boolean {
+  return splitTurns(text, agents).length > 0;
+}
+
 /** The agents a message's tags send work to, each with its part of the message. */
 export function taggedAgentTurns(
   text: string,

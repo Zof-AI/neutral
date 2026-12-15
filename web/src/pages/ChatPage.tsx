@@ -312,6 +312,8 @@ import {
 import { FileMentionMenu } from "@/components/FileMentionMenu";
 import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
 import { composerMentionTargets, roomTagsOf, useRoomMembers } from "@/lib/roomMembers";
+import { requestAddRoomAgent } from "@/lib/roomAddAgent";
+import { addressMessage, pickRoomRecipient, useRoomRecipient } from "@/lib/roomRecipient";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
 import { FilePathAwareMessageResponse } from "@/components/blocks/ChatMarkdown";
 import { ComposerMicButton } from "@/components/ComposerMicButton";
@@ -3547,6 +3549,22 @@ function ComposerImpl(
   // Sharing keeps this composer and the launcher from drifting. ``setText`` also flags the
   // draft dirty so attach/drill participate in draft persistence.
   const composerRoomMembers = useRoomMembers(conversationId);
+  const recipient = useRoomRecipient(conversationId, composerRoomMembers);
+  const recipientChoice = useMemo(
+    () =>
+      conversationId && recipient && composerRoomMembers
+        ? {
+            agents: composerRoomMembers.agents,
+            recipient,
+            onPick: (agentKey: string) => pickRoomRecipient(conversationId, agentKey),
+            onAdd:
+              composerRoomMembers.addable.length > 0
+                ? () => requestAddRoomAgent(conversationId)
+                : undefined,
+          }
+        : undefined,
+    [conversationId, recipient, composerRoomMembers],
+  );
   const zofInvite = useZofMentionInvite(conversationId ?? null);
   const roomMentions = composerMentionTargets(
     composerRoomMembers,
@@ -4702,11 +4720,13 @@ function ComposerImpl(
     // the harness's "[Attached: <path>]" wording (the vendor reads the on-disk
     // path; no upload), sessions as "[Session: …]". A tagged session also adds
     // one tool hint at the end.
-    const outgoing = buildOutgoingMessage(
+    const addressed = addressMessage(
       draft,
       goalMessage ?? authoredOutgoingText(fullText, trimmed),
-      sendContext,
+      recipient,
+      roomTagsOf(composerRoomMembers, sessionHarness),
     );
+    const outgoing = buildOutgoingMessage(addressed.draft, addressed.plainText, sendContext);
     // Sending while a prior response is streaming is fine — the
     // server queues the message and delivers it to the running task
     // (or starts a fresh one once the current drains). Escape still
@@ -5298,9 +5318,11 @@ function ComposerImpl(
                     ? "Respond to the pending request above to continue"
                     : disabled && sendDisabledReason === null
                       ? "Waiting for agents…"
-                      : isStreaming
-                        ? "Send a follow-up (queued) — Esc to stop"
-                        : readyPlaceholder,
+                      : recipient && !recipient.isDefault
+                        ? `Message ${recipient.name}…`
+                        : isStreaming
+                          ? "Send a follow-up (queued) — Esc to stop"
+                          : readyPlaceholder,
           rows: 1,
           heightMode: draft.quotes.length > 0 && replyDocument === null ? "unbounded" : "compact",
           disabled: inputDisabled,
@@ -5576,6 +5598,7 @@ function ComposerImpl(
                         : undefined
                     }
                     {...sessionHarnessPicker}
+                    room={recipientChoice}
                   />
                 </div>
               </MobileHeaderControlPortal>

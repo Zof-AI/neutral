@@ -27,6 +27,7 @@ import type * as UseSessionLiveMcpServersModule from "@/hooks/useSessionLiveMcpS
 import type * as UseAgentsModule from "@/hooks/useAgents";
 import type { Agent } from "@/hooks/useAgents";
 import type * as RunnerHealthProviderModule from "@/hooks/RunnerHealthProvider";
+import { useAddRoomAgentRequests } from "@/lib/roomAddAgent";
 import type * as RoomMembersModule from "@/lib/roomMembers";
 import type * as AgentLabelsModule from "@/lib/agentLabels";
 import type * as GoalApiModule from "@/lib/goalApi";
@@ -40,7 +41,15 @@ import { insertComposerText } from "@/lib/composerText";
 import { quoteLine } from "@/lib/replyDraftDocument";
 import type * as ComposerMicButtonModule from "@/components/ComposerMicButton";
 
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+  renderHook,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createElement,
@@ -112,6 +121,9 @@ const composerPaletteSettings = vi.hoisted(() => ({ renders: 0 }));
 // The dictation handlers the composer gives its mic button, which renders as usual.
 const mic = vi.hoisted(() => ({
   current: null as ComposerMicButtonModule.ComposerMicButtonProps | null,
+}));
+const roomMembersMock = vi.hoisted(() => ({
+  current: null as RoomMembersModule.RoomMembers | null,
 }));
 vi.mock("@/components/ComposerMicButton", async (importOriginal) => {
   const actual = await importOriginal<typeof ComposerMicButtonModule>();
@@ -297,11 +309,11 @@ vi.mock("@/hooks/useAgents", async (importOriginal) => ({
   ...(await importOriginal<typeof UseAgentsModule>()),
   useSessionAgent: sessionAgentQueryMock,
 }));
-// These sessions aren't shared rooms. A room's members are read by their own tests,
+// These sessions aren't shared rooms unless a test says so. A room's members are read by their own tests,
 // and a members request here would take the responses these tests give to fetch.
 vi.mock("@/lib/roomMembers", async (importOriginal) => ({
   ...(await importOriginal<typeof RoomMembersModule>()),
-  useRoomMembers: () => null,
+  useRoomMembers: () => roomMembersMock.current,
 }));
 vi.mock("@/hooks/RunnerHealthProvider", async (importOriginal) => ({
   ...(await importOriginal<typeof RunnerHealthProviderModule>()),
@@ -1176,6 +1188,91 @@ describe("Composer send shortcut", () => {
     cleanup();
     localStorage.clear();
     clearSessionDrafts();
+  });
+
+  describe("in a room with several agents", () => {
+    const roomAgent = (key: string, name: string, extra: Partial<RoomMembersModule.RoomAgent>) => ({
+      key,
+      name,
+      harness: "claude-native",
+      status: "idle" as const,
+      isDefault: false,
+      addedByName: "Leila Arden",
+      removable: true,
+      canHandOff: false,
+      handedOff: false,
+      ...extra,
+    });
+
+    beforeEach(() => {
+      roomMembersMock.current = {
+        people: [{ id: "u1", name: "Leila Arden", role: "owner" }],
+        agents: [
+          roomAgent("codex", "Codex", { harness: "codex-native", isDefault: true }),
+          roomAgent("menu", "Claude Code · Menu finisher", {}),
+        ],
+        zof: true,
+        addable: [{ harness: "pi-native", name: "Pi" }],
+      };
+    });
+    afterEach(() => {
+      roomMembersMock.current = null;
+    });
+
+    const send = (text: string) => {
+      fireEvent.change(textarea(), { target: { value: text } });
+      fireEvent.keyDown(textarea(), { key: "Enter" });
+    };
+    const trigger = () => screen.getByTestId("composer-config-gear");
+    const pick = async (name: RegExp) => {
+      fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitemradio", { name }));
+    };
+
+    it("sends to the room's own agent until another is picked, then keeps that choice", async () => {
+      const onSend = vi.fn();
+      const view = render(<Composer {...composerProps({ onSend })} />);
+      expect(trigger()).toHaveTextContent("Codex");
+      send("first");
+      expect(onSend).toHaveBeenLastCalledWith("first", undefined);
+
+      await pick(/Menu finisher/);
+      expect(trigger()).toHaveTextContent("Claude Code · Menu finisher");
+      expect(textarea()).toHaveAttribute("placeholder", "Message Claude Code · Menu finisher…");
+      send("second");
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher second", undefined);
+
+      view.unmount();
+      render(<Composer {...composerProps({ onSend })} />);
+      send("third");
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher third", undefined);
+    });
+
+    it("lets a typed tag win for that message only", async () => {
+      const onSend = vi.fn();
+      render(<Composer {...composerProps({ onSend })} />);
+      await pick(/Menu finisher/);
+      send("@Codex, review this");
+      expect(onSend).toHaveBeenLastCalledWith("@Codex, review this", undefined);
+      send("and then?");
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher and then?", undefined);
+    });
+
+    it("says who a message goes to while the room's own agent works", async () => {
+      render(<Composer {...composerProps({ isWorking: true, status: "streaming" })} />);
+      await pick(/Menu finisher/);
+      expect(textarea()).toHaveAttribute("placeholder", "Message Claude Code · Menu finisher…");
+    });
+
+    it("opens the member list at Add agent", async () => {
+      const opened = vi.fn();
+      const stop = renderHook(() => useAddRoomAgentRequests("conv_shortcut", opened));
+      render(<Composer {...composerProps()} />);
+      fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Add agent…" }));
+      expect(opened).toHaveBeenCalledOnce();
+      stop.unmount();
+    });
   });
 
   it("keeps Enter and the legacy Mod+Enter alias in default mode", () => {

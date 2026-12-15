@@ -363,6 +363,17 @@ export function useRoomWork(sessionId: string | null | undefined, enabled: boole
   return data ?? {};
 }
 
+const AGENT_STATE: Record<RoomAgentStatus, string> = {
+  working: "Working",
+  idle: "Idle",
+  offline: "Offline",
+};
+
+/** What an agent is doing, as every list of the room's agents says it. */
+export function roomAgentState(agent: RoomAgent): string {
+  return agent.handedOff ? "Handed off" : AGENT_STATE[agent.status];
+}
+
 /** Agents counted in the header: Zof counts as one when it answers in the room. */
 export function roomAgentCount(members: RoomMembers): number {
   return members.agents.length + (members.zof ? 1 : 0);
