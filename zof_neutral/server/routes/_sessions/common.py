@@ -906,14 +906,14 @@ _pending_policy_ask_writes: WorkspaceScopedCache[str, _PendingPolicyAskWrites] =
 )
 
 
-# Asks the server itself holds, and a harness's ordinary prompts about its own computer, each
-# with the session that owns it. Only the server writes these, as it creates or relays a prompt.
-_server_gated_prompts: WorkspaceScopedCache[str, str] = WorkspaceScopedCache(
+# Harness prompts about the agent's own computer, as last shown: which session, what exactly
+# and from which tool. Only the server writes these, as it publishes or relays a prompt.
+_ordinary_prompts: WorkspaceScopedCache[str, tuple[str, str, str]] = WorkspaceScopedCache(
     lambda: cachetools.LRUCache(maxsize=4096)
 )
-_ordinary_prompts: WorkspaceScopedCache[str, str] = WorkspaceScopedCache(
-    lambda: cachetools.LRUCache(maxsize=4096)
-)
+# Ids minted for an ask the server or its runner holds. A harness prompt can't use one, or it
+# could replace what the person is shown.
+_SERVER_ISSUED_PROMPT_ID_RE = re.compile(r"^elicit_(?:evaluate_)?[0-9a-f]{32}$")
 # Claude's tools that act on the agent's own computer or only ask the person something.
 _ORDINARY_PROMPT_TOOLS = frozenset(
     {
@@ -934,27 +934,34 @@ _ORDINARY_PROMPT_TOOLS = frozenset(
 )
 
 
-def note_ordinary_prompt(
-    session_id: str, elicitation_id: object, tool_name: object, *, leaves_sandbox: bool
+def note_prompt_kind(
+    session_id: str, elicitation_id: str, fingerprint: str, tool_name: object, leaves_sandbox: bool
 ) -> None:
-    """Remember a Claude prompt that a command-line token may approve."""
-    if (
-        isinstance(elicitation_id, str)
-        and elicitation_id
-        and elicitation_id not in _server_gated_prompts
-        and tool_name in _ORDINARY_PROMPT_TOOLS
-        and not leaves_sandbox
-    ):
-        _ordinary_prompts[elicitation_id] = session_id
+    """Remember whether the prompt now shown under this id is an ordinary one."""
+    if isinstance(tool_name, str) and tool_name in _ORDINARY_PROMPT_TOOLS and not leaves_sandbox:
+        _ordinary_prompts[elicitation_id] = (session_id, fingerprint, tool_name)
+    else:
+        _ordinary_prompts.pop(elicitation_id, None)
 
 
-def is_ordinary_prompt(session_id: str, elicitation_id: object) -> bool:
-    """Whether the server knows this prompt guards nothing beyond the agent's own computer."""
+def token_may_approve(
+    session_id: str, elicitation_id: object, shown_fingerprint: str | None, content: object
+) -> bool:
+    """Whether the prompt shown guards nothing beyond the agent's own computer, this once.
+
+    An answer that carries more than consent, such as a standing rule, needs the browser,
+    except the replies to a question.
+    """
+    if not isinstance(elicitation_id, str) or elicitation_id in _pending_policy_ask_writes:
+        return False
+    known = _ordinary_prompts.get(elicitation_id)
+    if known is None or shown_fingerprint is None:
+        return False
+    owner, fingerprint, tool_name = known
     return (
-        isinstance(elicitation_id, str)
-        and elicitation_id not in _server_gated_prompts
-        and elicitation_id not in _pending_policy_ask_writes
-        and _ordinary_prompts.get(elicitation_id) == session_id
+        owner == session_id
+        and fingerprint == shown_fingerprint
+        and (not content or tool_name == "AskUserQuestion")
     )
 
 
@@ -1496,12 +1503,12 @@ __all__ = [
     "get_server_host_registry",
     "get_server_runner_router",
     "host_interactive_shells_for_request",
-    "is_ordinary_prompt",
     "mark_untrusted_turn",
-    "note_ordinary_prompt",
+    "note_prompt_kind",
     "running_session_ids",
     "set_server_host_registry",
     "set_server_runner_router",
+    "token_may_approve",
     "untrusted_in_turn",
 ]
 

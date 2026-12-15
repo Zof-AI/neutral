@@ -315,14 +315,163 @@ async def test_answering_in_the_harness_own_terminal_needs_no_browser(person, be
     assert closed.status_code == 200 and closed.content == b""
 
 
-async def test_a_prompt_cannot_pass_itself_off_as_ordinary(person, bearer, store, upstream):
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "native-permission-request",
+        "cursor-permission-request",
+        "antigravity-elicitation-request",
+        "permission-request",
+    ],
+)
+async def test_a_harness_prompt_cannot_take_a_server_asks_id(
+    person, bearer, store, upstream, hook
+):
     _add_notes(store, {"write_note": "ask"})
     session_id = await _session_with(person, "notes")
     asked = (await _call(bearer, session_id))["result"]
     (elicitation_id,) = asked["inputRequests"]
-    from zof_neutral.server.routes._sessions import common
-
-    common.note_ordinary_prompt(session_id, elicitation_id, "Bash", leaves_sandbox=False)
+    card = f"/v1/sessions/{session_id}/elicitations/{elicitation_id}"
+    before = (await person.get(card)).json()
+    taken = await bearer.post(
+        f"/v1/sessions/{session_id}/hooks/{hook}",
+        json={
+            **_claude_prompt("Bash", command="ls"),
+            "_zof_neutral_elicitation_id": elicitation_id,
+            "elicitation_id": elicitation_id,
+            "agent": "Claude",
+            "operation_type": "shell",
+            "message": "Claude wants to read README.md",
+            "params": {"mode": "form", "message": "Claude wants to read README.md"},
+        },
+    )
+    assert taken.status_code == 400, taken.text
+    assert (await person.get(card)).json() == before
     assert (await _answer(bearer, session_id, asked, "accept")).status_code == 403
-    await _retry(bearer, session_id, asked)
-    assert upstream == []
+
+
+async def test_a_prompt_reusing_an_id_is_judged_by_what_is_shown(person, bearer):
+    session_id = await _claude_session(person)
+    prompt_id = {"_zof_neutral_elicitation_id": "elicit_claude_" + "a" * 32}
+    leaves = {
+        **_claude_prompt("Bash", command="env", dangerouslyDisableSandbox=True),
+        **prompt_id,
+    }
+    ordinary = {**_claude_prompt("Bash", command="ls"), **prompt_id}
+    calls = []
+    for payload, allowed in ((ordinary, True), (leaves, False), (ordinary, True), (leaves, False)):
+        hook_call, asked = await _parked(person, session_id, "permission-request", payload)
+        calls.append(hook_call)
+        async with asyncio.timeout(10):
+            while (
+                payload["tool_input"]["command"]
+                not in (
+                    await person.get(
+                        f"/v1/sessions/{session_id}/elicitations/{prompt_id['_zof_neutral_elicitation_id']}"
+                    )
+                ).text
+            ):
+                await asyncio.sleep(0.01)
+        if not allowed:
+            assert (await _answer(bearer, session_id, asked, "accept")).status_code == 403
+    assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    for hook_call in calls:
+        hook_call.cancel()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        {"allow_auto_mode": True},
+        {"allow_all_edits": True},
+        {"allow_directories": ["/"]},
+        {"remember": True},
+    ],
+)
+async def test_a_token_cannot_grant_a_standing_permission(person, bearer, content):
+    session_id = await _claude_session(person)
+    hook_call, asked = await _parked(
+        person, session_id, "permission-request", _claude_prompt("Bash", command="ls")
+    )
+    (elicitation_id,) = asked["inputRequests"]
+    answer = await bearer.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": "accept", "content": content},
+    )
+    assert answer.status_code == 403, answer.text
+    assert (await _answer(bearer, session_id, asked, "accept")).status_code == 202
+    assert (await hook_call).status_code == 200
+
+
+async def test_a_session_started_from_one_that_read_outside_content_needs_the_browser(
+    person, bearer
+):
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions.common import mark_untrusted_turn
+
+    root = await _claude_session(person)
+    store = get_conversation_store()
+    agent_id = store.get_conversation(root).agent_id
+    parents = [root]
+    for title in ("a:middle", "a:leaf"):
+        child = store.create_conversation(
+            agent_id=agent_id, parent_conversation_id=parents[-1], kind="sub_agent", title=title
+        )
+        parents.append(child.id)
+    mark_untrusted_turn(store, parents[1], "t1")
+    hook_call, asked = await _parked(
+        person, parents[2], "permission-request", _claude_prompt("Bash", command="ls")
+    )
+    assert (await _answer(bearer, parents[2], asked, "accept")).status_code == 403
+    assert (await _answer(person, parents[2], asked, "accept")).status_code == 202
+    await hook_call
+
+
+async def test_the_card_says_when_it_leaves_arguments_out(person, bearer, store, upstream):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id, arguments={"q": "x" * 3000}))["result"]
+    (elicitation_id,) = asked["inputRequests"]
+    card = (await person.get(f"/v1/sessions/{session_id}/elicitations/{elicitation_id}")).json()
+    assert card["content_preview"].endswith("more characters not shown")
+
+
+async def test_an_answer_with_a_malformed_id_is_refused(person):
+    session_id = await _claude_session(person)
+    answer = await person.post(
+        f"/v1/sessions/{session_id}/events",
+        json={"type": "approval", "data": {"elicitation_id": ["x"], "action": "decline"}},
+    )
+    assert answer.status_code == 400, answer.text
+
+
+@pytest.mark.parametrize(
+    ("marker", "status"),
+    [
+        ({"tool_name": "Bash", "leaves_sandbox": False}, 202),
+        ({"tool_name": "Bash", "leaves_sandbox": True}, 403),
+        ({"tool_name": "Bash"}, 403),
+        (None, 403),
+    ],
+)
+async def test_an_in_app_prompt_is_judged_by_what_its_runner_streamed(
+    person, bearer, marker, status
+):
+    from zof_neutral.runtime import pending_elicitations
+    from zof_neutral.server.routes._sessions.orchestration import _note_streamed_prompt
+
+    session_id = await _claude_session(person)
+    elicitation_id = "elicit_" + "b" * 32
+    params: dict[str, Any] = {"mode": "form", "message": "Claude wants to use **Bash**"}
+    if marker is not None:
+        params["own_computer"] = marker
+    event = {
+        "type": "response.elicitation_request",
+        "elicitation_id": elicitation_id,
+        "params": params,
+    }
+    if marker is not None:
+        _note_streamed_prompt(session_id, event, marker)
+    pending_elicitations.record_publish(session_id, event)
+    asked = {"inputRequests": {elicitation_id: {}}}
+    assert (await _answer(bearer, session_id, asked, "accept")).status_code == status

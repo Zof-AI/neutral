@@ -2905,6 +2905,8 @@ def register_events_routes(
             # resolve``) routes through the same helper.
             if not isinstance(request, Request):
                 raise ZofNeutralError("An approval can't be queued", code=ErrorCode.FORBIDDEN)
+            if not isinstance(body.data.get("elicitation_id", ""), str):
+                raise ZofNeutralError("Invalid elicitation id", code=ErrorCode.INVALID_INPUT)
             await _require_approval_source(
                 request, user_id, auth_provider, conv, conversation_store, body.data
             )

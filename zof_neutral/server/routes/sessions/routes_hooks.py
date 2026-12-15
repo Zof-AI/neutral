@@ -6,7 +6,6 @@ import asyncio
 import json
 import math
 import re
-import secrets
 import weakref
 from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
@@ -571,18 +570,11 @@ def register_hooks_routes(
             content_preview=f"{tool_name}({preview_str})",
             **extras,
         )
-        if elicitation_id is None:
-            elicitation_id = f"elicit_{secrets.token_hex(16)}"
-        if is_claude:
-            from zof_neutral.server.routes._sessions.common import note_ordinary_prompt
-
-            note_ordinary_prompt(
-                session_id,
-                elicitation_id,
-                tool_name,
-                leaves_sandbox=not isinstance(tool_input, dict)
-                or bool(tool_input.get("dangerouslyDisableSandbox")),
-            )
+        own_computer = (
+            is_claude
+            and isinstance(tool_input, dict)
+            and not tool_input.get("dangerouslyDisableSandbox")
+        )
         result = await _publish_and_wait_for_harness_elicitation(
             request,
             session_id=session_id,
@@ -591,6 +583,7 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             # Client-minted stable id so a retry re-parks the same elicitation.
             elicitation_id=elicitation_id,
+            own_computer_tool=tool_name if own_computer else None,
             # Tool identity lets a mirrored tool result for this gated
             # tool resolve the prompt promptly when the user answers in
             # Claude's TUI instead of the web UI (terminal-resolved

@@ -296,9 +296,9 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     get_caps,
     get_server_host_registry,
     get_server_runner_router,
-    is_ordinary_prompt,
     session_stream,
     set_server_runner_router,
+    token_may_approve,
     user_session_stream,
 )
 from zof_neutral.server.schemas import (
@@ -10455,6 +10455,26 @@ def _build_policy_engine_from_spec_impl(
     )
 
 
+# A longer or broken chain can't be checked, so it counts as having read outside content.
+_MAX_SESSION_LINEAGE = 32
+
+
+def _read_outside_content(conv: Conversation, conversation_store: ConversationStore) -> bool:
+    """Whether this session, or any it was started from, holds an untrusted tool result."""
+    from zof_neutral.server.routes._sessions.common import _UNTRUSTED_TURN_LABEL
+
+    current: Conversation | None = conv
+    for _ in range(_MAX_SESSION_LINEAGE):
+        if current is None:
+            return True
+        if conversation_store.get_labels(current.id, (_UNTRUSTED_TURN_LABEL,)):
+            return True
+        if current.parent_conversation_id is None:
+            return False
+        current = conversation_store.get_conversation(current.parent_conversation_id)
+    return True
+
+
 async def _require_approval_source(
     request: Request,
     user_id: str | None,
@@ -10475,27 +10495,32 @@ async def _require_approval_source(
 
     if not needs_browser_answer(request, user_id, auth_provider, answer):
         return
-    elicitation_id = answer.get("elicitation_id")
-    reason = ""
-    if is_ordinary_prompt(conv.id, elicitation_id):
-        flagged = False
-        from zof_neutral.server.routes._sessions.common import _UNTRUSTED_TURN_LABEL
+    from pydantic import ValidationError
 
-        for session_id in {conv.id, conv.root_conversation_id or conv.id}:
-            labels = await asyncio.to_thread(
-                conversation_store.get_labels, session_id, (_UNTRUSTED_TURN_LABEL,)
-            )
-            flagged = flagged or bool(labels.get(_UNTRUSTED_TURN_LABEL))
-        if not flagged:
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
+    from zof_neutral.server.schemas import ElicitationRequestParams
+
+    elicitation_id = answer.get("elicitation_id")
+    found = (
+        pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+        if isinstance(elicitation_id, str)
+        else None
+    )
+    params = found[1].get("params") if found is not None else None
+    try:
+        shown = _harness_elicitation_request_fingerprint(
+            ElicitationRequestParams.model_validate(params)
+        )
+    except ValidationError:
+        shown = None
+    reason = ""
+    if token_may_approve(conv.id, elicitation_id, shown, answer.get("content")):
+        if not await asyncio.to_thread(_read_outside_content, conv, conversation_store):
             return
         reason = "This session has read outside content. "
     else:
-        found = (
-            pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
-            if isinstance(elicitation_id, str)
-            else None
-        )
-        params = found[1].get("params") if found is not None else None
         phase = params.get("phase") if isinstance(params, dict) else None
         if isinstance(phase, str) and phase.startswith("codex_") and phase.endswith("_approval"):
             reason = "Codex wants to step outside its sandbox. "

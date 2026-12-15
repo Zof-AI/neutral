@@ -239,6 +239,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _RUNNER_FORWARD_TIMEOUT,
     _RUNNER_RELAY_READY_TIMEOUT_S,
     _RUNNER_SESSION_INIT_TIMEOUT_S,
+    _SERVER_ISSUED_PROMPT_ID_RE,
     _SUBAGENT_FORWARD_RECONNECT_WAIT_S,
     _TERMINAL_RESPONSE_EVENT_TYPES,
     _TURN_ACTOR_LABEL,
@@ -269,7 +270,6 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _runner_status_probe_backoff,
     _runner_status_probe_inflight,
     _RunnerStatusProbeBackoff,
-    _server_gated_prompts,
     _session_active_response_cache,
     _session_background_agents_cache,
     _session_background_task_count_cache,
@@ -284,7 +284,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _unbound_managed_launch_tasks,
     get_caps,
     get_server_runner_router,
-    note_ordinary_prompt,
+    note_prompt_kind,
     session_stream,
     set_server_runner_router,
 )
@@ -554,6 +554,34 @@ def _harness_elicitation_request_fingerprint(params: ElicitationRequestParams) -
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+_SHOWN_ARGUMENTS_MAX_CHARS = 1024
+
+
+def _shown_arguments(text: str) -> str:
+    """Shorten what an approval card shows, saying how much it leaves out."""
+    hidden = len(text) - _SHOWN_ARGUMENTS_MAX_CHARS
+    return text if hidden <= 0 else f"{text[:-hidden]} … {hidden} more characters not shown"
+
+
+def _note_streamed_prompt(
+    session_id: str, event: Mapping[str, Any], own_computer: Mapping[str, Any]
+) -> None:
+    """Remember the kind of a prompt this session's runner streamed from an in-app harness."""
+    elicitation_id = event.get("elicitation_id")
+    try:
+        params = ElicitationRequestParams.model_validate(event.get("params"))
+    except ValidationError:
+        return
+    if isinstance(elicitation_id, str):
+        note_prompt_kind(
+            session_id,
+            elicitation_id,
+            _harness_elicitation_request_fingerprint(params),
+            own_computer.get("tool_name"),
+            own_computer.get("leaves_sandbox") is not False,
+        )
+
+
 async def _publish_and_wait_for_harness_elicitation(
     request: Request,
     *,
@@ -564,6 +592,8 @@ async def _publish_and_wait_for_harness_elicitation(
     elicitation_id: str | None = None,
     tool_name: str | None = None,
     tool_input: dict[str, Any] | None = None,
+    server_issued: bool = False,
+    own_computer_tool: str | None = None,
 ) -> ElicitationResult | None:
     """
     Publish one harness-originated elicitation and wait for web verdict.
@@ -607,11 +637,19 @@ async def _publish_and_wait_for_harness_elicitation(
     :param tool_input: Gated tool input, e.g. ``{"command": "ls"}``,
         used with ``tool_name`` to disambiguate the result when several
         same-named prompts are parked at once.
+    :param server_issued: The ask is the server's own, so it may use an id the server minted.
+    :param own_computer_tool: The tool, when the prompt only concerns the agent's computer.
+    :raises ZofNeutralError: 400 when a harness prompt uses an id kept for the server's asks.
     :returns: Web verdict, or ``None`` on terminal-side resolution,
         timeout, or disconnect.
     """
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    elif not server_issued and (
+        _SERVER_ISSUED_PROMPT_ID_RE.fullmatch(elicitation_id)
+        or elicitation_id in _pending_policy_ask_writes
+    ):
+        raise ZofNeutralError("This elicitation id is taken.", code=ErrorCode.INVALID_INPUT)
     future: asyncio.Future[ElicitationResult] = asyncio.get_running_loop().create_future()
     # ``resolved_elsewhere`` is set when a native-side signal proves the
     # prompt was answered outside the web UI: either a mirrored tool
@@ -650,6 +688,7 @@ async def _publish_and_wait_for_harness_elicitation(
             params=params,
         )
         event_payload = event.model_dump()
+        note_prompt_kind(session_id, elicitation_id, request_fingerprint, own_computer_tool, False)
         session_stream.publish(session_id, event_payload)
         published_request = True
         if conversation_store is not None:
@@ -3278,7 +3317,7 @@ async def _hold_native_ask_gate_impl(
         requestedSchema={},
         phase=phase.value,
         policy_name=result.deciding_policy or "unknown",
-        content_preview=json.dumps(data)[:1024],
+        content_preview=_shown_arguments(json.dumps(data)),
     )
     # Per-policy ``ask_timeout`` override wins over the spec-level default.
     timeout_s = float(resolve_ask_timeout(engine, result))
@@ -3287,7 +3326,6 @@ async def _hold_native_ask_gate_impl(
     # this ASK in the native terminal before parking on the web verdict.
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
-    _server_gated_prompts[elicitation_id] = session_id
     _spawn_native_approval_popup_forward(
         session_id, elicitation_id, params.message, result.deciding_policy
     )
@@ -3300,6 +3338,7 @@ async def _hold_native_ask_gate_impl(
         conversation_store=conversation_store,
         tool_name=tool_name if isinstance(tool_name, str) else None,
         tool_input=tool_input if isinstance(tool_input, dict) else None,
+        server_issued=True,
     )
     # Explicit user decline → raise so callers can abort the turn rather
     # than feeding a DENY message to the LLM and letting it continue.
@@ -11944,12 +11983,7 @@ async def _relay_runner_stream_once(
                         _params = event.get("params")
                         _prompt = isinstance(_params, dict) and _params.get("own_computer")
                         if isinstance(_prompt, dict):
-                            note_ordinary_prompt(
-                                session_id,
-                                event.get("elicitation_id"),
-                                _prompt.get("tool_name"),
-                                leaves_sandbox=_prompt.get("leaves_sandbox") is not False,
-                            )
+                            _note_streamed_prompt(session_id, event, _prompt)
                         session_stream.publish(session_id, event)
                         await asyncio.to_thread(
                             _publish_elicitation_request_to_ancestors,
@@ -12263,7 +12297,7 @@ async def _register_policy_elicitation(
         requested_schema={},
         phase=Phase.TOOL_CALL.value,
         policy_names=result.deciding_policies or ["unknown"],
-        content_preview=arguments_preview[:1024],
+        content_preview=_shown_arguments(arguments_preview),
     )
     # Approval state lives on the runner (in-memory
     # _pending_approvals dict of elicitation_id → Future).
@@ -15632,7 +15666,7 @@ async def _handle_mcp_tools_call(
             elicitation_id = await _register_policy_elicitation(
                 session_id,
                 call_result,
-                json.dumps(arguments)[:1024],
+                json.dumps(arguments),
                 conversation_store,
             )
             # Keep the reviewed call and deferred writes together until approval.
