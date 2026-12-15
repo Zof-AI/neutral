@@ -59,7 +59,7 @@ def test_pi_turn_survives_provider_retry_recovery(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

@@ -108,7 +108,7 @@ class LocalManagedHost(SandboxHostLauncher):
                 [
                     sys.executable,
                     "-m",
-                    "zof-neutral",
+                    "zof_neutral",
                     "host",
                     "--server",
                     url,

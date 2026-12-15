@@ -157,7 +157,7 @@ def test_configuration_save_import_uses_real_cli_and_preserves_local_settings(tm
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "config",
                 "cloud",
                 "--server",

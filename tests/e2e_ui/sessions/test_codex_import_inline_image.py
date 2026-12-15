@@ -97,7 +97,7 @@ def _import_codex_session(live_server: str, codex_home: Path, config_home: Path)
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "import",
             "--harness",
             "codex",

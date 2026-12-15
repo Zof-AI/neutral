@@ -182,7 +182,7 @@ def test_yaml_agent_with_tools(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

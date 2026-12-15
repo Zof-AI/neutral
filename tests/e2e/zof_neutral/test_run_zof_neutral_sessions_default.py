@@ -47,7 +47,7 @@ def _spawn_repl(
         sys.executable,
         [
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

@@ -227,7 +227,7 @@ def test_model_pinned_subagent_first_turn_does_not_respawn(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(polly_dir),
             "--server",

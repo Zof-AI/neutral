@@ -80,7 +80,7 @@ def side_chat_host_session(
             command=[
                 runner_executable(),
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "host",
                 "--server",
                 live_server,

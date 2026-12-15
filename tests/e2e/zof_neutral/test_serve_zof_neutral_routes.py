@@ -50,7 +50,7 @@ def _zof_neutral_serve_zof_neutral(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--agent",
             str(yaml_path),

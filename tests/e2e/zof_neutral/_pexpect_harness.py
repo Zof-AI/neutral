@@ -230,7 +230,7 @@ def spawn_zof_neutral_run(
     else:
         args = [
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

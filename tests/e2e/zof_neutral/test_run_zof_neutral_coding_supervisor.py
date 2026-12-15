@@ -163,7 +163,7 @@ def test_run_zof_neutral_coding_supervisor_oneshot(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             # Ephemeral DBOS state — see comment in
@@ -255,7 +255,7 @@ def test_run_zof_neutral_coding_supervisor_exposes_subagent_tools(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             # Ephemeral DBOS state — see comment in
@@ -376,7 +376,7 @@ def test_run_zof_neutral_coding_supervisor_spawns_codex_worker_to_list_files(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             # Ephemeral DBOS state — see comment in
@@ -575,7 +575,7 @@ def test_run_zof_neutral_coding_supervisor_codex_shell_not_disabled(
             [
                 str(zof_neutral_python),
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "run",
                 str(yaml_path),
                 "-p",

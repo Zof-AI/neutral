@@ -304,7 +304,7 @@ def test_cli_imports_claude_chat_into_live_server(live_server: str, tmp_path: Pa
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "import",
             "--harness",
             "claude",
@@ -376,7 +376,7 @@ def test_cli_imports_recent_claude_chats_as_batch(live_server: str, tmp_path: Pa
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "import",
             "--harness",
             "claude",
@@ -466,7 +466,7 @@ def test_cli_imports_recent_codex_chats_as_batch(live_server: str, tmp_path: Pat
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "import",
             "--harness",
             "codex",
@@ -588,7 +588,7 @@ def test_cli_imports_jsonl_harness_chat_end_to_end(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "import",
             "--harness",
             harness,
@@ -661,7 +661,7 @@ def test_cli_imports_opencode_store_end_to_end(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "import",
             "--harness",
             "opencode",

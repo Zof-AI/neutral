@@ -121,7 +121,7 @@ def test_run_with_claude_alias_produces_output(
         [
             str(python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--harness",

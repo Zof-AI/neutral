@@ -83,7 +83,7 @@ def local_host(live_server: str, tmp_path: Path) -> Iterator[subprocess.Popen[st
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "host",
                 "--server",
                 live_server,

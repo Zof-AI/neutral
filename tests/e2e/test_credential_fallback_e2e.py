@@ -88,7 +88,7 @@ def local_server(tmp_path: Path, mock_llm_server_url: str) -> Iterator[str]:
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--host",
             "127.0.0.1",
@@ -216,7 +216,7 @@ def test_runner_fallback_credentials_head_with_nondefault_provider(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(agent_dir),
             "--server",

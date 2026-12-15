@@ -109,7 +109,7 @@ def test_run_zof_neutral_rejects_unsupported_yaml(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "-p",

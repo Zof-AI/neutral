@@ -519,7 +519,7 @@ def test_per_harness_antigravity_multi_turn_history_retention(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(antigravity_spec),
             "--harness",

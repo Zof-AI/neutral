@@ -136,7 +136,7 @@ def test_pi_run_prompt_settings(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(agent_path),
             "-p",

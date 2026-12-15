@@ -308,7 +308,7 @@ class CodexNativeChildVisibilityE2ETest(unittest.TestCase):
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "codex",
                 "--server",
                 self.server_url,

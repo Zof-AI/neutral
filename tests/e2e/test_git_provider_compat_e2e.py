@@ -195,7 +195,7 @@ def test_github_resources_survive_mixed_versions_and_parked_runner(
             [
                 runner_executable(),
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "session",
                 "export",
                 "--id",

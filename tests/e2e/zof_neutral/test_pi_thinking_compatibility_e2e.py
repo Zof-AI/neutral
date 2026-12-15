@@ -101,7 +101,7 @@ def test_pi_launch_sends_supported_thinking(
         command = [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(agent),
             "-p",

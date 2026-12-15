@@ -134,7 +134,7 @@ def test_per_harness_openai_agents_sdk_one_shot(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

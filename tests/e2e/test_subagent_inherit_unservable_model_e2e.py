@@ -187,7 +187,7 @@ def _observed_child_model_overrides(
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "run",
                 str(polly_dir),
                 "--server",

@@ -87,7 +87,7 @@ def local_polly_server_real(tmp_path: Path) -> Iterator[str]:
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--host",
             "127.0.0.1",
@@ -130,7 +130,7 @@ def test_polly_brain_on_copilot_boots_and_responds(local_polly_server_real: str)
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(_POLLY),
             "--server",

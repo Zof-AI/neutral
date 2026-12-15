@@ -277,7 +277,7 @@ def _antigravity_stack(directory: Path) -> Iterator[AntigravitySession]:
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "server",
                 "--host",
                 "127.0.0.1",

@@ -104,7 +104,7 @@ def _zof_neutral_server(
         [
             str(python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--agent",
             str(agent_path),

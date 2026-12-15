@@ -158,7 +158,7 @@ def test_policy_denies_input_containing_sentinel(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--no-session",
@@ -369,7 +369,7 @@ def test_policy_denies_tool_call_by_name(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--no-session",

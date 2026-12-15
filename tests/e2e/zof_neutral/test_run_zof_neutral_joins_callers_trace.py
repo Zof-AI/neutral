@@ -125,7 +125,7 @@ def _run_with_caller_traceparent(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

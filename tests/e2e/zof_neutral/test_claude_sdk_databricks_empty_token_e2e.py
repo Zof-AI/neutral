@@ -130,7 +130,7 @@ def test_databricks_run_with_empty_helper_token_exits_non_zero(
                 [
                     str(zof_neutral_python),
                     "-m",
-                    "zof-neutral",
+                    "zof_neutral",
                     "run",
                     "--harness",
                     "claude-sdk",

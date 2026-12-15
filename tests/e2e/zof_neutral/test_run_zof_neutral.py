@@ -208,7 +208,7 @@ def test_version_zof_neutral_matches_version(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "version",
         ],
         env={k: v for k, v in os.environ.items() if k != "ZOF_NEUTRAL_RUNTIME"},
@@ -221,7 +221,7 @@ def test_version_zof_neutral_matches_version(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "version",
         ],
         env={**os.environ, "ZOF_NEUTRAL_RUNTIME": "1"},

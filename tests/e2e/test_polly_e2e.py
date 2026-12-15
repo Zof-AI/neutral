@@ -289,7 +289,7 @@ def local_polly_server(tmp_path: Path) -> Iterator[str]:
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--host",
             "127.0.0.1",
@@ -359,7 +359,7 @@ def test_polly_orchestrator_boots_and_responds(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(polly_dir),
             "--server",

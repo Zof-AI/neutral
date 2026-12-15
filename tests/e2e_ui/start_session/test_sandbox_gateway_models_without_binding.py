@@ -105,7 +105,7 @@ def spawn_sandbox_server(
             [
                 server_executable(),
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "server",
                 "-c",
                 str(config_path),

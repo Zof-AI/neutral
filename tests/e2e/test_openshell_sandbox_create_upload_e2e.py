@@ -205,7 +205,7 @@ def _run_sandbox_create(config_home: Path) -> tuple[int | None, str]:
         sys.executable,
         [
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "sandbox",
             "create",
             "--provider",

@@ -123,7 +123,7 @@ def credentialless_host(
             command=[
                 runner_executable(),
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "host",
                 "--server",
                 live_server,
@@ -434,7 +434,7 @@ class _ExpiredLoginHost:
                 [
                     runner_executable(),
                     "-m",
-                    "zof-neutral",
+                    "zof_neutral",
                     "host",
                     "--server",
                     self.base_url,

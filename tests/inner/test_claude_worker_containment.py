@@ -1512,7 +1512,7 @@ def test_zof_neutral_run_cli_with_contained_claude(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(spec_path),
             "-p",

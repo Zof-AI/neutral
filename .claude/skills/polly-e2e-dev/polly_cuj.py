@@ -338,7 +338,7 @@ def _servers(tmp: Path) -> Iterator[_Servers]:
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--host",
             "127.0.0.1",
@@ -381,7 +381,7 @@ def _run_polly(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(bundle),
             "--server",

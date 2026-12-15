@@ -107,7 +107,7 @@ def _run_polly_with_selected_model(
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(polly_dir),
             "--server",

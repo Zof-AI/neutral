@@ -380,7 +380,7 @@ def local_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "server",
             "--host",
             "127.0.0.1",
@@ -708,7 +708,7 @@ def test_subagent_prompt_surfaces_on_parent_and_resolves_via_child(
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "run",
                 str(agent_dir),
                 "--server",

@@ -158,7 +158,7 @@ def test_imported_background_session_resumes_without_reimporting_its_copy(
                 [
                     sys.executable,
                     "-m",
-                    "zof-neutral",
+                    "zof_neutral",
                     "import",
                     "--harness",
                     "claude",

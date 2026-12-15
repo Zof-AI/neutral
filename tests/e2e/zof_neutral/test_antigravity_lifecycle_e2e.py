@@ -263,7 +263,7 @@ def _run_antigravity_turn(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(bundle_dir),
             "--harness",

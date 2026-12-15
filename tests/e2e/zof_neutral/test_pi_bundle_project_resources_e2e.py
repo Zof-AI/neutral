@@ -67,7 +67,7 @@ def test_pi_bundle_project_resources_reach_sandboxed_pi(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(source),
             "-p",

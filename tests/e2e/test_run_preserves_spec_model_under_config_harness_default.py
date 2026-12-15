@@ -129,7 +129,7 @@ def test_run_preserves_model_under_config_harness_default(
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "run",
                 str(agent_dir),
                 "-p",

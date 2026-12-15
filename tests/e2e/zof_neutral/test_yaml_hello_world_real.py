@@ -109,7 +109,7 @@ def test_yaml_hello_world_real(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

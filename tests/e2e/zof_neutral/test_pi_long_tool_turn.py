@@ -148,7 +148,7 @@ def test_pi_survives_long_tool_calling_turn(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--model",

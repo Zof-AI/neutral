@@ -52,7 +52,7 @@ def test_delete_revokes_cookie_and_refresh_on_another_server(tmp_path: Path) -> 
                     [
                         sys.executable,
                         "-m",
-                        "zof-neutral",
+                        "zof_neutral",
                         "server",
                         "--host",
                         "127.0.0.1",

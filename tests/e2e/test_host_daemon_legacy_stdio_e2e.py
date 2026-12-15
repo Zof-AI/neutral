@@ -84,7 +84,7 @@ def test_start_registers_host_daemon_with_cp1252_stdio(live_server: str, tmp_pat
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "start",
                 "--server",
                 live_server,

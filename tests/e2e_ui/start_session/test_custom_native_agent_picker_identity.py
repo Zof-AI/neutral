@@ -159,7 +159,7 @@ def spawn_host(base_url: str, host_tmp: Path) -> HostRig:
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "host",
                 "--server",
                 base_url,

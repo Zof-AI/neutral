@@ -134,7 +134,7 @@ def test_yaml_policies_blocks_canada_input(
         [
             str(zof_neutral_python),
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "run",
             str(yaml_path),
             "--harness",

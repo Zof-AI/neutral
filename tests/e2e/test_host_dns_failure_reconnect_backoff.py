@@ -121,7 +121,7 @@ def test_host_dns_failure_reconnect_backs_off(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "host",
             "--server",
             f"https://{_UNRESOLVABLE_HOST}",
