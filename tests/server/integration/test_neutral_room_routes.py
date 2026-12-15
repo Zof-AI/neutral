@@ -429,7 +429,7 @@ async def test_room_message_with_members_is_routed(
         base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
         async with install_recording_runner(monkeypatch, on_native).client:
             sent = await client.post(
-                f"{base}/events", headers=cookies[leila], json=message("add payment retries")
+                f"{base}/events", headers=cookies["admin"], json=message("add payment retries")
             )
             assert sent.status_code == 202, sent.text
     ((turns, default),) = runs
@@ -452,9 +452,14 @@ async def test_room_session_runner_gets_no_input_once_room_has_members(
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
         async with install_recording_runner(monkeypatch, on_native).client:
-            for text in ("add payment retries", "@Claude Code, hi", "@Codex, review it."):
+            # Each message is from the person whose agent takes it, so none waits for an OK.
+            for who, text in (
+                ("admin", "add payment retries"),
+                ("admin", "@Claude Code, hi"),
+                (leila, "@Codex, review it."),
+            ):
                 sent = await client.post(
-                    f"{base}/events", headers=cookies[leila], json=message(text)
+                    f"{base}/events", headers=cookies[who], json=message(text)
                 )
                 assert sent.status_code == 202, sent.text
             refused = await client.post(
@@ -611,8 +616,12 @@ async def _send_room_kind(app, db_uri, monkeypatch, kind, expected):
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
         async with install_recording_runner(monkeypatch, on_native).client:
+            # From the person whose agent takes it, so it doesn't wait for an OK.
+            owners = isinstance(expected, list) and ("agent", "claude") in expected
             sent = await client.post(
-                f"{base}/events", headers=cookies[leila], json=_room_event(kind)
+                f"{base}/events",
+                headers=cookies["admin" if owners else leila],
+                json=_room_event(kind),
             )
             # Never refused as several messages: only real multi-block messages are.
             assert sent.status_code == 202, sent.text

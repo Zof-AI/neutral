@@ -2725,7 +2725,7 @@ def _typed(text):
     )
 
 
-def _accept(service, store, conv, app, text, *, main_lane=True):
+def _accept(service, store, conv, app, text, *, main_lane=True, actor="theo"):
     from zof_neutral.server.neutral_rooms import default_agent
 
     turns = plan_turns(
@@ -2733,7 +2733,7 @@ def _accept(service, store, conv, app, text, *, main_lane=True):
     )
     assert turns is not None
     request = SimpleNamespace(app=app)
-    return asyncio.run(service.accept(request, conv, _typed(text), "theo", turns))
+    return asyncio.run(service.accept(request, conv, _typed(text), actor, turns))
 
 
 def test_untagged_message_in_room_routes_to_main_lane():
@@ -3390,7 +3390,7 @@ def test_main_lane_of_a_former_owner_is_replaced_as_the_new_owner(store, monkeyp
         return await create(request, adder, body)
 
     app.state.session_create = recording
-    _accept_again(store, conv, service, made, adders, app)
+    _accept(service, store, conv, app, "add payment retries", actor="kai")
     assert adders == ["kai"]
     assert store.get_conversation(conv.id).labels[MAIN_LABEL] != old.session_id
     # The former owner's lane is archived, not left in their list.
