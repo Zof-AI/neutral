@@ -5398,6 +5398,9 @@ def server(
         )
 
     auth_provider = create_auth_provider()
+    from zof_neutral.server.sign_in_proxy import take_secret_from_environment
+
+    take_secret_from_environment()
 
     # Accounts mode: construct the AccountStore (sibling to PermissionStore)
     # here and pass it to create_app explicitly. Any deploy that doesn't run

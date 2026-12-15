@@ -514,6 +514,9 @@ class UnifiedAuthProvider(AuthProvider):
         header_name: str | None = None,
         header_strip_prefix: str | None = None,
     ) -> None:
+        # Imported here because that module reads the runner's environment names.
+        from zof_neutral.server import sign_in_proxy
+
         self._source = source
         self._oidc_config = oidc_config
         self._accounts_config = accounts_config
@@ -526,6 +529,7 @@ class UnifiedAuthProvider(AuthProvider):
             if header_strip_prefix is not None
             else resolve_auth_header_strip_prefix()
         )
+        self._proxy_secret = sign_in_proxy.resolve_secret() if source == "header" else None
         self._cookie_cache: dict[str, tuple[str, float]] = {}
         # Set by create_app when a device-grant store is wired. Returns
         # True if a grant_id has been revoked (or is unknown → fail
@@ -535,6 +539,18 @@ class UnifiedAuthProvider(AuthProvider):
         # Accounts JWTs validate generation and revocation on every request.
         # OIDC and machine principals retain their independent lifecycle.
         self._account_check: Callable[[str, str], bool] | None = None
+
+    @property
+    def sign_in_proxy(self) -> tuple[bytes | None, str]:
+        """The secret the sign-in proxy must send, if any, and the header it names people in."""
+        return self._proxy_secret, self._header_name
+
+    @property
+    def trusts_unproven_header(self) -> bool:
+        """Whether anyone who can reach this shared server can name any person."""
+        return (
+            self._source == "header" and not self._local_single_user and self._proxy_secret is None
+        )
 
     def set_grant_revocation_check(self, check: Callable[[str], bool]) -> None:
         """Wire the device-grant revocation lookup.
@@ -851,6 +867,15 @@ class UnifiedAuthProvider(AuthProvider):
             header is absent on a single-user local runtime; else
             ``None`` (→ 401).
         """
+        from zof_neutral.server.sign_in_proxy import is_proven, proven_user
+
+        decided, user = proven_user(request.scope)
+        if decided:
+            return user
+        if self._proxy_secret is not None and not is_proven(
+            request.scope, self._proxy_secret, self._header_name
+        ):
+            return None
         email = request.headers.get(self._header_name)
         if email:
             if self._header_strip_prefix:

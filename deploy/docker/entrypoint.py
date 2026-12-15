@@ -415,6 +415,9 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
     from zof_neutral.server.auth import create_auth_provider
 
     auth_provider = create_auth_provider()
+    from zof_neutral.server.sign_in_proxy import take_secret_from_environment
+
+    take_secret_from_environment()
     account_store = None
     if isinstance(auth_provider, _UAP) and auth_provider._source == "accounts":
         from zof_neutral.server.accounts_store import SqlAlchemyAccountStore

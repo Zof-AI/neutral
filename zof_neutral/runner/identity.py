@@ -107,8 +107,12 @@ EXECUTION_SOURCES: frozenset[str] = frozenset({"interactive", "automation", "unk
 # spawned child: the agent payload there could use it to impersonate the
 # runner. Stripped at every runner→child spawn boundary via
 # :func:`strip_runner_auth_secrets`.
+# The server's secret for its sign-in proxy. Whoever holds it can be anyone there, so
+# it is stripped at the same boundaries.
+SIGN_IN_PROXY_SECRET_ENV_VAR = "ZOF_NEUTRAL_AUTH_HEADER_SECRET"
 RUNNER_AUTH_SECRET_ENV_VARS: frozenset[str] = frozenset(
     {
+        SIGN_IN_PROXY_SECRET_ENV_VAR,
         RUNNER_INITIAL_AUTH_TOKEN_ENV_VAR,
         RUNNER_TUNNEL_BINDING_TOKEN_ENV_VAR,
     }

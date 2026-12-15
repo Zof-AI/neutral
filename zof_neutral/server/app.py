@@ -6879,6 +6879,16 @@ def create_app(
 
     app.add_middleware(LiveAccessMiddleware)
     app.add_middleware(_RejectInternalPathsMiddleware, base_path=resolved_base_path)
+    if auth_mode(auth_provider) == "header":
+        from zof_neutral.server.sign_in_proxy import SignInProxyMiddleware, missing_secret_warning
+
+        # Outermost, so nothing sees a request it refuses or the headers it drops.
+        app.add_middleware(
+            SignInProxyMiddleware, auth_provider=auth_provider, base_path=resolved_base_path
+        )
+        unproven = missing_secret_warning(auth_provider)
+        if unproven is not None:
+            _logger.warning("%s", unproven)
 
     if plane != "all":
         from zof_neutral.planes.routes import PROJECT_SERVED_NOW, SHARED_ROUTES, route_identity

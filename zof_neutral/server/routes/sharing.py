@@ -25,6 +25,7 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import (
     AuthProvider,
     SharingMode,
+    UnifiedAuthProvider,
     effective_admin,
     local_single_user_enabled,
 )
@@ -68,7 +69,7 @@ class SetSharingRequest(BaseModel):
     sibling_session_destinations: str | None = None
 
 
-def _state_response(request: Request) -> dict[str, Any]:
+def _state_response(request: Request, auth_provider: AuthProvider | None) -> dict[str, Any]:
     """Shape the sharing-settings payload from live ``app.state`` — shared by
     GET and PUT so both reflect any override just written."""
     state = request.app.state
@@ -101,6 +102,9 @@ def _state_response(request: Request) -> dict[str, Any]:
         "sibling_session_destinations": state.sibling_session_destinations().value,
         "sibling_session_destinations_editable": True,
         "sibling_session_destinations_options": [p.value for p in SiblingSessionDestinations],
+        "sign_in_proxy_unproven": (
+            isinstance(auth_provider, UnifiedAuthProvider) and auth_provider.trusts_unproven_header
+        ),
     }
 
 
@@ -138,7 +142,7 @@ def create_sharing_router(
     async def get_sharing(request: Request) -> dict[str, Any]:
         """Report every setting, whether each is editable here, and the options."""
         await _require_admin(request, auth_provider, permission_store)
-        return _state_response(request)
+        return _state_response(request, auth_provider)
 
     @router.put("/sharing")
     async def set_sharing(request: Request, body: SetSharingRequest) -> dict[str, Any]:
@@ -266,6 +270,6 @@ def create_sharing_router(
             await asyncio.to_thread(
                 write_sibling_session_destinations_override, sibling_destinations
             )
-        return _state_response(request)
+        return _state_response(request, auth_provider)
 
     return router
