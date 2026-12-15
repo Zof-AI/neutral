@@ -1,17 +1,19 @@
 <div align="center">
 
-<img src="docs/images/zof-mark.svg" alt="Zof" width="96" />
+<img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
 
 # Neutral
 
 ### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
+
+<sub>Zip, our mascot, keeps an eye on your agents' work.</sub>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
 </div>
 
-Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+Meet Neutral. It is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
@@ -25,10 +27,10 @@ It is for teams that write code with AI coding agents and want one shared place 
 <p align="center">
   <img src="docs/images/neutral-room.png" alt="A room: Codex added a function, then asking @Zof shows the invite to add Zof as a third eye" width="880" />
   <br />
-  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof brings in Lens with an invite to add a third eye.</sub>
+  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof shows an invite to add a third eye.</sub>
 </p>
 
-<img src="docs/images/zof-lens.svg" alt="Lens, Zof's character, waving" width="120" align="right" />
+<img src="docs/images/zip-scan.webp" alt="The mascot scanning a change" width="120" align="right" />
 
 ## Why Neutral
 
@@ -179,7 +181,8 @@ ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://
 
 If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
 
-1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
+1. Open the member list at the top of the room and choose **Add agent**.
+   The button beside the message box shows who gets your next message. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once.
 2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
@@ -661,9 +664,10 @@ From a source checkout, pull the branch and rerun the install commands:
 git pull
 uv sync --extra all --group dev
 pnpm install --frozen-lockfile --filter web
+pnpm --filter web run build
 ```
 
-Then restart the server and host. On a source checkout use `git pull`, not
+The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server and host. On a source checkout use `git pull`, not
 `zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 
