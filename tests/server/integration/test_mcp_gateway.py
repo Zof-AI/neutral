@@ -144,6 +144,11 @@ async def test_gateway_approval_preserves_transformed_arguments(
     assert initial["resultType"] == "input_required"
     backend.call_tool.assert_not_awaited()
     eid = next(iter(initial["inputRequests"]))
+    if decision == "accept":
+        answered = await client.post(
+            f"/v1/sessions/{session_id}/elicitations/{eid}/resolve", json={"action": decision}
+        )
+        assert answered.status_code == 202, answered.text
     try:
         response = await rpc(
             client,

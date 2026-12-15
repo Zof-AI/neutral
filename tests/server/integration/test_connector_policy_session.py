@@ -155,11 +155,20 @@ async def _call(
     return response.json()
 
 
+async def _answer(client, session_id: str, elicitation_id: str, action: str = "accept") -> None:
+    answered = await client.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": action},
+    )
+    assert answered.status_code == 202, answered.text
+
+
 async def _accept(
     client, session_id: str, name: str, asked: dict[str, Any], *, turn: str | None = None
 ) -> dict[str, Any]:
     state = asked["result"]["requestState"]
     elicitation_id = json.loads(state)["elicitation_id"]
+    await _answer(client, session_id, elicitation_id)
     return await _call(
         client,
         session_id,
@@ -383,6 +392,7 @@ async def test_connector_ask_applies_session_state_once(
     assert engine.count == 0
     state = asked["result"]["requestState"]
     elicitation_id = json.loads(state)["elicitation_id"]
+    await _answer(client, session_id, elicitation_id, approval)
     await _call(
         client,
         session_id,
@@ -535,6 +545,7 @@ async def test_connector_rule_keeps_session_labels(
         assert engine.written == []
         state = called["result"]["requestState"]
         elicitation_id = json.loads(state)["elicitation_id"]
+        await _answer(client, session_id, elicitation_id, approval)
         await _call(
             client,
             session_id,
