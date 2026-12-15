@@ -80,7 +80,6 @@ import {
   AGY_NATIVE_DEFAULT_SKIP_MODE,
   AGY_NATIVE_SKIP_MODES,
   AGY_NATIVE_SKIP_VALUE,
-  APPROVAL_SKIPPING_PERMISSION_MODES,
   CODEX_NATIVE_APPROVAL_MODES,
   CODEX_NATIVE_BYPASS_APPROVAL_OPTION,
   CODEX_NATIVE_BYPASS_APPROVAL_VALUE,
@@ -230,7 +229,7 @@ function defaultForkTitle(sourceTitle: string | null | undefined): string {
 const SAME_AS_ORIGINAL = {
   value: "same-as-original",
   label: "Same as original",
-  description: "Keeps the permissions the original chat started with",
+  description: "Follows the original's launch settings, which may not ask first",
 };
 
 function withOriginal<T extends { value: string; label: string; description: string }>(
@@ -426,11 +425,8 @@ export function ForkRunConfig({
     if (sameAgentAsSource) {
       const launched = claudeLaunchPermissionMode(sourceSession?.terminalLaunchArgs);
       const mode = claudePermissionModeFromSession(sourceSession);
-      // A skipping mode carries over only in the launch args, never from the label alone.
-      const carried =
-        mode !== null && APPROVAL_SKIPPING_PERMISSION_MODES.has(mode) && launched !== mode
-          ? null
-          : mode;
+      // Bypass carries over only in the launch args, never from the label alone.
+      const carried = mode === "bypassPermissions" && launched !== mode ? null : mode;
       return CLAUDE_NATIVE_PERMISSION_MODES.some((m) => m.value === carried) && carried
         ? carried
         : SAME_AS_ORIGINAL.value;
@@ -457,14 +453,9 @@ export function ForkRunConfig({
       : hasCursor
         ? CURSOR_NATIVE_DEFAULT_EXEC_MODE
         : AGY_NATIVE_DEFAULT_SKIP_MODE;
-    // Codex bypass rides a LABEL, not launch args, so match it first: a
-    // same-agent fork of a bypass-armed codex source seeds the bypass option.
-    // (The source label is still dropped server-side; re-selecting here is the
-    // explicit opt-in that re-arms it — never automatic.)
-    const bypassed = remembered
-      ? remembered.codexBypassSandbox === true
-      : sameAgentAsSource &&
-        sourceSession?.labels?.["zof_neutral.codex_native.bypass_sandbox"] === "1";
+    // Codex bypass rides a label that every copy drops, so only a remembered
+    // choice, which is sent, starts on it. Copying needs a deliberate opt-in.
+    const bypassed = remembered?.codexBypassSandbox === true;
     if (isCodex && bypassed) {
       return CODEX_NATIVE_BYPASS_APPROVAL_VALUE;
     }

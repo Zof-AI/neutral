@@ -1000,7 +1000,7 @@ def test_envelope_metadata_reads_the_auto_harness_flag(
         (None, ["--model", "opus"], ["--model", "opus"]),
         ("not-a-mode", None, None),
         ("bypassPermissions", [], []),
-        ("dontAsk", None, None),
+        ("dontAsk", None, ["--permission-mode", "dontAsk"]),
         (
             "bypassPermissions",
             ["--permission-mode", "bypassPermissions"],
