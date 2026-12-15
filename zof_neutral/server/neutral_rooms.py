@@ -129,6 +129,9 @@ CONFLICTS_RESOURCE = "room_conflicts"
 CONFLICTS_STREAM = "room.conflicts"
 # With sharing off, each change in the last local combined check (``None`` when unknown).
 LOCAL_CONFLICTS_EVENT = "neutral.room.local_conflicts"
+# An agent's work handed to another agent, for the room's activity.
+HANDOFF_EVENT = "neutral.room.handed_off"
+HANDOFF_RESOURCE = "room_handoff"
 MAX_CONFLICT_PAIRS = 20
 MAX_CONFLICT_PATHS = 10
 # Where each agent's turns are shared on the remote. Changing how a turn is shared
@@ -2740,7 +2743,43 @@ class RoomService:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
 
-        return await start_handoff(self, request, conv, source, target, brief, started_by)
+        handed = next((a for a in room_members(conv.labels) if a.key == source), None)
+        created = await start_handoff(self, request, conv, source, target, brief, started_by)
+        try:
+            await self.record(
+                conv.id,
+                HANDOFF_EVENT,
+                HANDOFF_RESOURCE,
+                {
+                    "from_key": source,
+                    "from_name": handed.name if handed else source,
+                    "to_key": created.key,
+                    "to_name": created.name,
+                    "by": started_by,
+                },
+            )
+        except Exception:
+            # The hand-off is done and the room says so; only the activity entry is missing.
+            _logger.exception("room hand-off event failed room=%s", conv.id)
+        return created
+
+    async def record(
+        self, room: str, event: str, resource_type: str, resource: dict[str, Any]
+    ) -> ConversationItem:
+        """Keep something that happened in *room* as an event, and tell open rooms."""
+        item = NewConversationItem(
+            response_id=DIRECT_RESPONSE_PREFIX + uuid4().hex,
+            type="resource_event",
+            data=ResourceEventData(
+                event_type=event,
+                resource_type=resource_type,
+                resource_id=room,
+                resource=resource,
+            ),
+        )
+        (stored,) = await asyncio.to_thread(self.store.append, room, [item])
+        _publish_item(room, stored)
+        return stored
 
     # -- idle agents --------------------------------------------------------
 

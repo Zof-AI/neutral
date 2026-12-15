@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_room_changes import (
     RoomChangesReader,
     RoomFileChange,
 )
+from zof_neutral.server.neutral_room_feed import RoomFeed, room_feed
 from zof_neutral.server.neutral_room_handoff import (
     PERSON_ONLY,
     HandoffTarget,
@@ -190,6 +191,16 @@ def register_room_routes(
         """One agent's version of a file beside the version its work started from."""
         conv, _ = await room_for(request, session_id, LEVEL_READ)
         return await changes.file(conv, path, author)
+
+    @router.get("/sessions/{session_id}/activity")
+    async def room_activity(
+        request: Request,
+        session_id: str,
+        after: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+    ) -> RoomFeed:
+        """Who changed, landed or handed off what, newest first; *after* reads older entries."""
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        return await asyncio.to_thread(room_feed, rooms, conv, after)
 
     @router.post("/sessions/{session_id}/land", status_code=202)
     async def land_room(request: Request, session_id: str) -> LandStarted:
