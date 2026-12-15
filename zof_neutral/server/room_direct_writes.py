@@ -2,25 +2,31 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import Iterator, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cachetools
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     AGENT_LABEL_PREFIX,
     HANDED_OFF_LABEL,
     MEMBER_ROOM_LABEL,
 )
 
+if TYPE_CHECKING:
+    from zof_neutral.stores import ConversationStore
+
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
-ROOM_SETTINGS_CLOSED = "Change the model or effort in the agent's own session, not in the room."
+ROOM_SETTINGS_CLOSED = "Change an agent's settings in its own session, not in the room."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
@@ -108,6 +114,27 @@ def handed_off_sentence(labels: Mapping[str, str]) -> str:
 def room_closed_sentence(labels: Mapping[str, str], closed: str) -> str:
     """The refusal for a closed session: the hand-off one, else the room's *closed* sentence."""
     return handed_off_sentence(labels) if handed_off(labels) else closed
+
+
+async def refuse_closed_settings(
+    app_state: object, headers: Mapping[str, str], store: ConversationStore, session_id: str
+) -> None:
+    """Refuse a change to the agent of a closed session, which reaches it like a message.
+
+    :raises ZofNeutralError: 409 once closed; a retryable 503 while the first agent joins.
+    """
+    if not collaboration_on(app_state):
+        return
+    conv = await asyncio.to_thread(store.get_conversation, session_id)
+    # Its own runner only reports what the terminal already runs.
+    if conv is None or has_bound_runner_authority(headers, conv):
+        return
+    if room_is_joining(conv.id):
+        raise RetryLater(ROOM_JOINING)
+    if room_closed_to_direct_writes(app_state, conv.labels):
+        raise ZofNeutralError(
+            room_closed_sentence(conv.labels, ROOM_SETTINGS_CLOSED), code=ErrorCode.CONFLICT
+        )
 
 
 def has_bound_runner_authority(headers: Mapping[str, str], conv: Any) -> bool:
