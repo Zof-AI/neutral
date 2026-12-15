@@ -141,6 +141,7 @@ from zof_neutral.server.neutral_rooms import (
     RoomService,
     Turn,
     default_agent,
+    has_room_agents,
     plan_turns,
     room_members,
     split_turns,
@@ -2485,9 +2486,10 @@ def register_events_routes(
         if rooms is not None and human_input and body.type == "message":
             await say_switch(rooms, conv)
         if room_turns and rooms is not None and user_id is not None:
-            if any(turn.kind == "agent" for turn in room_turns):
+            # A chat without other agents needs nothing new from its computer.
+            if rooms.collaboration and has_room_agents(conv.labels):
                 await refuse_older_computer(request.app, conv, user_id)
-            # With rooms off, only Zof's turns get here, and Zof checks this chat alone.
+            # With rooms off, what Zof is asked here is about this chat alone.
             room = conv if rooms.collaboration else as_ordinary_chat(conv)
             return await rooms.accept(request, room, body, user_id, room_turns)
         if (

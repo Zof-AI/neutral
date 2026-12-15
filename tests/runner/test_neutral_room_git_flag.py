@@ -24,6 +24,7 @@ GATED = [
     "ask_tree",
     "drop_tree",
     "trial_merge_local",
+    "combine_local",
     "file_at",
     "rooms_ready",
 ]
@@ -105,6 +106,7 @@ def test_on_reaches_each_collaboration_step(step):
         f"/v1/sessions/s1/neutral/{step}",
         json={
             "commit": "0" * 40,
+            "commits": {},
             "branch": "neutral/room/a",
             "onto": "main",
             "ref": "refs/neutral/room/a",

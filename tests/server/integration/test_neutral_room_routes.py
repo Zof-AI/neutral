@@ -23,6 +23,8 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
+OLDER_COMPUTER = "zof_neutral.server.neutral_room_switch._host_follows"
+
 
 def message(text):
     return {
@@ -230,6 +232,8 @@ async def test_at_zof_without_zof_is_answered_by_neutral_not_the_agent(
     accounts_app, db_uri, monkeypatch
 ):
     monkeypatch.delenv("ZOF_COPILOT_URL", raising=False)
+    # A chat without other agents works on a computer too old for rooms.
+    monkeypatch.setattr(OLDER_COMPUTER, lambda app, conv: False)
     app = accounts_app.app
     transport = httpx.ASGITransport(app=app)
     leila = "leila@example.test"
@@ -465,6 +469,18 @@ async def test_room_message_with_members_is_routed(
     assert _messages(native_inputs) == []
 
 
+async def test_a_room_on_an_older_computer_runs_nothing_and_says_to_update(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr(OLDER_COMPUTER, lambda app, conv: False)
+    sent, runs, native_inputs = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, message("@Codex, add payment retries")
+    )
+    assert sent.status_code == 409, sent.text
+    assert "Update Neutral on the room's computer to use rooms." in sent.text
+    assert runs == [] and _messages(native_inputs) == []
+
+
 async def test_room_session_runner_gets_no_input_once_room_has_members(
     collaboration, accounts_app, db_uri, monkeypatch
 ):
@@ -580,7 +596,7 @@ async def test_rooms_off_leaves_an_ordinary_chat_and_says_so_once(
 
 
 async def test_add_agent_answers_a_retryable_reason_when_the_folder_step_breaks(
-    accounts_app, db_uri, monkeypatch
+    collaboration, accounts_app, db_uri, monkeypatch
 ):
     app = accounts_app.app
     transport = httpx.ASGITransport(app=app)
