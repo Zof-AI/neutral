@@ -14,6 +14,10 @@ MOVED_MODULES: dict[str, str] = {}
 
 # --- finder
 
+# Commands name these, not people: a saved Git credential helper, and the check an older version's
+# upgrade runs. A warning there would only print on every Git call.
+_USED_BY_COMMANDS = frozenset({"zof_neutral.git_credential_github", "zof_neutral.update_check"})
+
 
 def current_path(path: str) -> str | None:
     """Return where the module *path* names lives now, or None if it didn't move."""
@@ -66,11 +70,12 @@ class _MovedModuleFinder:
 
         if find_spec(target) is None:
             return None
-        warnings.warn(
-            f"{fullname} moved to {target}; the old path works until 1.0",
-            DeprecationWarning,
-            stacklevel=2,
-        )
+        if fullname not in _USED_BY_COMMANDS:
+            warnings.warn(
+                f"{fullname} moved to {target}; the old path works until 1.0",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         return ModuleSpec(fullname, _MovedModuleLoader(target))  # type: ignore[arg-type]
 
 

@@ -1,0 +1,36 @@
+[modules]
+remote_launch = "host.remote_launch"
+integration_daemon = "host.integration_daemon"
+git_credential_github = "host.git_credential_github"
+
+# Git runs the helper by this name from a saved ~/.gitconfig, and a server starts it in sandbox
+# images older than itself. Both need the name every version knows.
+[[old_ok]]
+file = "packages/neutral/src/zof_neutral/host/git_credential_github.py"
+name = "zof_neutral.git_credential_github"
+why = "saved in ~/.gitconfig"
+[[old_ok]]
+file = "packages/neutral/src/zof_neutral/onboarding/sandboxes/kubernetes.py"
+name = "zof_neutral.git_credential_github"
+why = "runs inside sandbox images of any version"
+[[old_ok]]
+file = "packages/neutral/src/zof_neutral/sandbox/providers/kubernetes.py"
+name = "zof_neutral.git_credential_github"
+why = "the same file after the sandbox stage"
+[[old_ok]]
+file = "packages/neutral/tests/onboarding/sandboxes/test_kubernetes.py"
+name = "zof_neutral.git_credential_github"
+why = "checks the command above"
+[[old_ok]]
+file = "packages/neutral/tests/onboarding/sandboxes/test_agent_sandbox_warm_pool.py"
+name = "zof_neutral.git_credential_github"
+why = "checks the command above"
+[[old_ok]]
+file = "packages/neutral/tests/e2e/test_sandbox_git_clone.py"
+name = "zof_neutral.git_credential_github"
+why = "runs inside a sandbox image"
+[[old_ok]]
+file = "packages/neutral/tests/test_git_credential_github.py"
+name = "zof_neutral.git_credential_github"
+near = "assert "
+why = "checks the saved command"

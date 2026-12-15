@@ -12,6 +12,17 @@ A stage is ``groups/<nn>-<name>.toml``. Nothing is edited by hand, so the stages
     [[keep]]                  # files whose old names are right as they stand
     file = "..."
     why = "..."
+    [[old_ok]]                # one old name that must stay in one file, on lines holding ``near``
+    file = "..."
+    name = "zof_neutral.git_credential_github"
+    near = "..."              # optional
+    why = "..."
+    [[write]]                 # a new file, written before the moves are rewritten
+    file = "..."
+    text = "..."
+    labels = ["..."]          # strings that only look like a module, such as entry-point groups
+    [package]                 # a module that becomes a package holding it: cli.py -> cli/app.py
+    cli = "app"
 """
 
 from __future__ import annotations
@@ -35,6 +46,7 @@ NEVER = re.compile(
     r"^(LICENSE|NOTICE|CHANGELOG\.md|uv\.lock|pnpm-lock\.yaml)$"
     r"|^scripts/restructure/|^scripts/rename_to_zof_neutral\.py$"
     r"|/db/migrations/versions/|/_moved_modules\.py$|/tests/restructure/"
+    r"|/tests/scripts/test_restructure_"
 )
 
 # The only imports Rewriter.imports has to parse for: relative ones, or a module off its package.
@@ -70,7 +82,14 @@ def move(old: str, new: str) -> None:
 
 
 class Rewriter:
-    def __init__(self, modules: dict[str, str], labels: set[str], sources: set[str]) -> None:
+    def __init__(
+        self,
+        modules: dict[str, str],
+        labels: set[str],
+        sources: set[str],
+        old_ok: list[dict[str, str]] | None = None,
+    ) -> None:
+        self.old_ok = old_ok or []
         self.modules = modules
         self.labels = labels
         self.sources = sources  # every module name before the move
@@ -81,7 +100,11 @@ class Rewriter:
         )
         tails = "|".join(re.escape(m.rpartition(".")[2]) for m in modules)
         self.hint = re.compile(rf"\b(?:{tails})\b")
-        self.path = re.compile(rf"(?<![\w-])zof_neutral/({paths})(?=\.py\b|/)")
+        self.path = re.compile(rf"(?<![\w-])zof_neutral/({paths})(?=\.py\b|/|[`'\")\s,;:]|$)", re.M)
+        # "src" / "zof_neutral" / "chat.py": only under src, as tests also build fake old trees.
+        self.joined = re.compile(
+            r"""(["'])src\1(\s*[,/]\s*)(["'])zof_neutral\3((?:\s*[,/]\s*["'][\w.]+["'])+)"""
+        )
 
     def map(self, dotted: str) -> str:
         """Map a module path below the package, longest moved prefix first."""
@@ -92,8 +115,12 @@ class Rewriter:
                 return ".".join([self.modules[head], *parts[end:]])
         return dotted
 
-    def text(self, text: str) -> str:
+    def text(self, text: str, rel: str = "") -> str:
+        here = [entry for entry in self.old_ok if entry["file"] == rel]
+
         def dotted(match: re.Match[str]) -> str:
+            if here and stays(here, text, match.start(), match.group(0)):
+                return match.group(0)
             token = re.compile(r"zof_neutral(?:\.\w+)+").match(text, match.start())
             if token and token.group(0) in self.labels:
                 return match.group(0)
@@ -103,7 +130,20 @@ class Rewriter:
             old = match.group(1).replace("/", ".")
             return "zof_neutral/" + self.modules[old].replace(".", "/")
 
-        return self.path.sub(path, self.dotted.sub(dotted, text))
+        def joined(match: re.Match[str]) -> str:
+            parts = re.findall(r"""["']([\w.]+)["']""", match.group(4))
+            stem = [*parts[:-1], parts[-1].removesuffix(".py")]
+            new = self.map(".".join(stem)).split(".")
+            if new == stem or ("." in parts[-1] and not parts[-1].endswith(".py")):
+                return match.group(0)
+            if parts[-1].endswith(".py"):
+                new[-1] += ".py"
+            quote, sep = match.group(1), match.group(2)
+            return f"{quote}src{quote}{sep}" + sep.join(
+                f"{quote}{part}{quote}" for part in ["zof_neutral", *new]
+            )
+
+        return self.joined.sub(joined, self.path.sub(path, self.dotted.sub(dotted, text)))
 
     def imports(self, text: str, before: str | None, is_package: bool) -> str:
         """Rewrite imports a dotted search can't see: relative ones and ``from pkg import mod``.
@@ -198,6 +238,47 @@ class Rewriter:
         return f"  # {'; '.join(dict.fromkeys(found))}" if found else ""
 
 
+def stays(entries: list[dict[str, str]], text: str, at: int, name: str) -> bool:
+    """Whether the old *name* at offset *at* is one a stage keeps on purpose."""
+    end = text.find("\n", at)
+    line = text[text.rfind("\n", 0, at) + 1 : end if end != -1 else len(text)]
+    return any(e["name"] == name and e.get("near", "") in line for e in entries)
+
+
+def split_package(module: str, inner: str, files: list[str]) -> None:
+    """Turn ``<module>.py`` into ``<module>/<inner>.py`` and point attribute uses at it.
+
+    ``python -m zof_neutral.<module>`` and the console script keep naming the package.
+    """
+    here = str(HERE.parent.parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    from scripts.restructure import move_map
+
+    source, target = Path(PKG, f"{module}.py"), Path(PKG, module, f"{inner}.py")
+    if target.parent.exists():
+        raise SystemExit(f"{module}: already a package")
+    target.parent.mkdir()
+    git("mv", str(source), str(target))
+    if move_map.codemod_attr_only(Path.cwd(), module, f"{module}.{inner}", files):
+        raise SystemExit(f"{module}: could not rewrite its uses")
+    old, new = f"zof_neutral.{module}", f"zof_neutral.{module}.{inner}"
+    renamed = re.compile(rf"^(\s*)import {re.escape(old)} as (\w+)", re.M)
+    inline = re.compile(rf"\bfrom zof_neutral import {module}(?: as (\w+))?(?=\s*(?:$|[;\\\"']|#))", re.M)
+    quoted = re.compile(rf"(?<=[\s;\"'])from {re.escape(old)} import\b")
+    path = re.compile(rf"(?<![\w-])zof_neutral/{module}\.py\b")
+    for rel in files:
+        file = Path(rel)
+        if file.suffix not in TEXT_SUFFIXES or NEVER.search(rel) or not file.is_file():
+            continue
+        text = file.read_text(errors="surrogateescape")
+        after = renamed.sub(rf"\1import {new} as \2", text)
+        after = inline.sub(lambda m: f"from {old} import {inner} as {m.group(1) or module}", after)
+        after = path.sub(f"zof_neutral/{module}/{inner}.py", quoted.sub(f"from {new} import", after))
+        if after != text:
+            file.write_text(after, errors="surrogateescape")
+
+
 def module_of(rel: str) -> tuple[str | None, bool]:
     if not rel.startswith(PKG + "/") or not rel.endswith((".py", ".pyi")):
         return None, False
@@ -235,6 +316,14 @@ def write_table(modules: dict[str, str]) -> None:
 def run(stage_path: Path) -> int:
     stage = tomllib.loads(stage_path.read_text())
     modules: dict[str, str] = stage.get("modules", {})
+    for module, inner in stage.get("package", {}).items():
+        tracked = [rel for rel in git("ls-files", "-z").split("\0") if rel]
+        split_package(module, inner, [r for r in tracked if not Path(r).is_symlink()])
+    for new_file in stage.get("write", []):
+        path = Path(new_file["file"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new_file["text"])
+        git("add", str(path))
     if modules:
         if Path(git("rev-parse", "--show-toplevel").strip()) != Path.cwd():
             raise SystemExit("run from the checkout root")
@@ -255,8 +344,8 @@ def run(stage_path: Path) -> int:
                 )
         for old, new in modules.items():
             move(old, new)
-        labels = set((HERE / "stored_labels.txt").read_text().split())
-        rewriter = Rewriter(modules, labels, sources)
+        labels = set((HERE / "stored_labels.txt").read_text().split()) | set(stage.get("labels", []))
+        rewriter = Rewriter(modules, labels, sources, stage.get("old_ok"))
         reverse = {new: old for old, new in modules.items()}
         keep = {k["file"] for k in stage.get("keep", [])}
         changed = 0
@@ -279,7 +368,7 @@ def run(stage_path: Path) -> int:
                     back = Rewriter(reverse, set(), set()).map(after)
                     before = back
                 new_text = rewriter.imports(new_text, before, is_package)
-            new_text = rewriter.text(new_text)
+            new_text = rewriter.text(new_text, rel)
             if new_text != text:
                 path.write_text(new_text, errors="surrogateescape")
                 changed += 1
@@ -297,12 +386,11 @@ def run(stage_path: Path) -> int:
 def residue() -> int:
     """Old names left anywhere outside the table, labels, history and the stages' keep lists."""
     table = load_table()
-    keep = {
-        k["file"]
-        for path in sorted((HERE / "groups").glob("*.toml"))
-        for k in tomllib.loads(path.read_text()).get("keep", [])
-    }
+    stages = [tomllib.loads(p.read_text()) for p in sorted((HERE / "groups").glob("*.toml"))]
+    keep = {k["file"] for stage in stages for k in stage.get("keep", [])}
+    old_ok = [entry for stage in stages for entry in stage.get("old_ok", [])]
     labels = set((HERE / "stored_labels.txt").read_text().split())
+    labels |= {label for stage in stages for label in stage.get("labels", [])}
     names = "|".join(re.escape(old) for old in sorted(table, key=len, reverse=True))
     pattern = re.compile(rf"\b(?:{names})\b(?!-)") if names else None
     found = 0
@@ -315,7 +403,10 @@ def residue() -> int:
         for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
             for match in pattern.finditer(line):
                 token = re.compile(r"zof_neutral(?:\.\w+)+").match(line, match.start())
-                if not (token and token.group(0) in labels):
+                if not (token and token.group(0) in labels) and not any(
+                    e["file"] == rel and e["name"] == match.group(0) and e.get("near", "") in line
+                    for e in old_ok
+                ):
                     print(f"{rel}:{number}: {match.group(0)}")
                     found += 1
     print(f"{found} old names left")

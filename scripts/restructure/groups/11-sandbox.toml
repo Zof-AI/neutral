@@ -1,0 +1,113 @@
+[modules]
+cli_sandbox = "sandbox.cli"
+"onboarding.sandboxes" = "sandbox.providers"
+"inner.sandbox" = "sandbox.inner_sandbox" # the package itself is zof_neutral.sandbox
+"inner.bwrap_sandbox" = "sandbox.bwrap_sandbox"
+"inner.seatbelt_sandbox" = "sandbox.seatbelt_sandbox"
+"inner.windows_jobobject_sandbox" = "sandbox.windows_jobobject_sandbox"
+"inner._seccomp" = "sandbox._seccomp"
+"inner._bwrap_request_control" = "sandbox._bwrap_request_control"
+"inner._bwrap_request_init" = "sandbox._bwrap_request_init"
+"inner._bwrap_shell_request" = "sandbox._bwrap_shell_request"
+
+# Importing any sandbox module now runs this package first, so it must load nothing itself.
+[[edit]]
+file = "packages/neutral/src/zof_neutral/sandbox/__init__.py"
+old = '''
+from __future__ import annotations
+
+from zof_neutral.sandbox.inner_sandbox import (
+    SandboxBackend,
+    SandboxPolicy,
+    activate_sandbox,
+    cleanup_private_tmpdir,
+    create_exec_launcher,
+    create_private_tmpdir,
+    get_backend,
+    register_backend,
+    resolve_sandbox,
+    run_launcher,
+    set_temp_env,
+    with_additional_read_roots,
+    with_additional_write_files,
+    with_additional_write_roots,
+    with_denied_unix_sockets,
+    with_spawn_env_allowlist,
+)
+'''
+new = '''
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from zof_neutral.sandbox.inner_sandbox import (
+        SandboxBackend,
+        SandboxPolicy,
+        activate_sandbox,
+        cleanup_private_tmpdir,
+        create_exec_launcher,
+        create_private_tmpdir,
+        get_backend,
+        register_backend,
+        resolve_sandbox,
+        run_launcher,
+        set_temp_env,
+        with_additional_read_roots,
+        with_additional_write_files,
+        with_additional_write_roots,
+        with_denied_unix_sockets,
+        with_spawn_env_allowlist,
+    )
+'''
+[[edit]]
+file = "packages/neutral/src/zof_neutral/sandbox/__init__.py"
+old = '''
+    "with_spawn_env_allowlist",
+]
+'''
+new = '''
+    "with_spawn_env_allowlist",
+]
+
+
+def __getattr__(name: str) -> Any:
+    if name not in __all__:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from zof_neutral.sandbox import inner_sandbox
+
+    value = getattr(inner_sandbox, name)
+    globals()[name] = value
+    return value
+'''
+[[edit]]
+file = "packages/neutral/src/zof_neutral/sandbox/__init__.py"
+old = '''logic. The implementation continues to live under ``inner/`` and
+legacy consumers there keep importing from ``inner.sandbox``
+directly.'''
+new = '''logic, and loads it on first use.'''
+
+# The relay stays in inner/egress.
+[[edit]]
+file = "packages/neutral/src/zof_neutral/sandbox/_bwrap_shell_request.py"
+old = '''Path(__file__).resolve().with_name("egress") / "relay.py"'''
+new = '''Path(__file__).resolve().parents[1] / "inner" / "egress" / "relay.py"'''
+[[edit]]
+file = "packages/neutral/tests/inner/test_bwrap_shell_request.py"
+old = '''Path(shell_request.__file__).resolve().with_name("egress") / "relay.py"'''
+new = '''Path(shell_request.__file__).resolve().parents[1] / "inner" / "egress" / "relay.py"'''
+
+# The launchers keep the lint exceptions they had under onboarding/.
+[[edit]]
+file = "pyproject.toml"
+old = '''"packages/neutral/src/zof_neutral/onboarding/**/*.py" = [
+    "ARG001", "ARG002", "BLE001", "B008", "RUF012",
+]
+'''
+new = '''"packages/neutral/src/zof_neutral/onboarding/**/*.py" = [
+    "ARG001", "ARG002", "BLE001", "B008", "RUF012",
+]
+"packages/neutral/src/zof_neutral/sandbox/providers/**/*.py" = [
+    "ARG001", "ARG002", "BLE001", "B008", "RUF012",
+]
+'''
