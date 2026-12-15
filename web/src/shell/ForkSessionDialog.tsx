@@ -530,6 +530,10 @@ export function ForkRunConfig({
     if (!touched.mode) setMode(seededModeValue);
   }, [seededModeValue, touched.mode]);
 
+  // Nothing carries a mode over from another agent or an unread source, so the
+  // mode on screen is sent rather than left to Claude's own settings.
+  const carriesMode = sameAgentAsSource && claudePermissionModeFromSession(sourceSession) !== null;
+
   // Report the ready-to-send value on every change. Each field is included
   // ONLY when its control was touched (see `touched` above); an untouched
   // section therefore emits `{}` and the server inherits/resets as it would
@@ -543,11 +547,8 @@ export function ForkRunConfig({
       value.reasoningEffort = selectedEffort === EFFORT_SELECT_NONE ? "default" : selectedEffort;
     }
     if (hasPermission) {
-      if (touched.permission || reportAll) {
-        value.terminalLaunchArgs =
-          permission === CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE
-            ? []
-            : ["--permission-mode", permission];
+      if (touched.permission || reportAll || !carriesMode) {
+        value.terminalLaunchArgs = ["--permission-mode", permission];
       }
     } else if (hasApproval && (touched.mode || reportAll)) {
       if (isCodex && mode === CODEX_NATIVE_BYPASS_APPROVAL_VALUE) {
@@ -576,6 +577,7 @@ export function ForkRunConfig({
     model,
     selectedEffort,
     permission,
+    carriesMode,
     mode,
     touched,
     reportAll,

@@ -992,6 +992,43 @@ def test_envelope_metadata_reads_the_auto_harness_flag(
 
 
 @pytest.mark.parametrize(
+    ("shown", "stored", "expected"),
+    [
+        ("default", None, ["--permission-mode", "default"]),
+        ("auto", ["--", "hi"], ["--permission-mode", "auto", "--", "hi"]),
+        ("default", ["--permission-mode", "plan"], ["--permission-mode", "plan"]),
+        (None, ["--model", "opus"], ["--model", "opus"]),
+        ("not-a-mode", None, None),
+    ],
+    ids=["shown-only", "before-positionals", "stored-wins", "never-shown", "unknown"],
+)
+def test_a_relaunch_uses_the_permission_mode_the_app_shows(
+    shown: str | None, stored: list[str] | None, expected: list[str] | None
+) -> None:
+    """Claude's settings can change between runs, so the shown mode is passed."""
+    from zof_neutral.runner.session_init_protocol import (
+        SESSION_INIT_PROTOCOL_VERSION,
+        RunnerSessionInitEnvelope,
+    )
+
+    labels = {} if shown is None else {"zof_neutral.claude_native.permission_mode": shown}
+    envelope = RunnerSessionInitEnvelope(
+        protocol_version=SESSION_INIT_PROTOCOL_VERSION,
+        server_version="test",
+        session_id="conv_abc",
+        agent_id="agent",
+        snapshot={
+            "created_at": 0,
+            "updated_at": 0,
+            "labels": labels,
+            "terminal_launch_args": stored,
+        },
+    )
+
+    assert _claude_launch_metadata_from_envelope(envelope).terminal_launch_args == expected
+
+
+@pytest.mark.parametrize(
     ("labels", "harness_override", "expected"),
     [
         ({AUTO_HARNESS_LABEL_KEY: "1"}, None, True),

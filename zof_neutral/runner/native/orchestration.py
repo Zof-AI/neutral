@@ -142,6 +142,8 @@ _NATIVE_TERMINAL_LIFECYCLE_ERROR_CODES = {
 _REPL_TERMINAL_NAME = "tui"
 _REPL_TERMINAL_SESSION_KEY = "main"
 _NO_BODY_STATUS_CODES = {204, 304}
+# Set by the server to the mode the app shows for a Claude Code session.
+_CLAUDE_PERMISSION_MODE_LABEL_KEY = "zof_neutral.claude_native.permission_mode"
 
 
 class _EnsureCommentRelay(Protocol):
@@ -1367,6 +1369,26 @@ async def _fetch_native_launch_snapshot(
     return snapshot
 
 
+def _claude_args_in_shown_mode(
+    launch_args: list[str] | None, labels: dict[str, Any]
+) -> list[str] | None:
+    """Relaunch Claude in the mode the app shows when the stored args name none.
+
+    Claude's own settings may have changed since that mode was last seen, so
+    leaving it out could reopen a "Manual" session in one that edits unasked.
+    """
+    from zof_neutral.harnesses.claude_native.bridge import claude_launch_permission_mode
+
+    if launch_args is not None and not isinstance(launch_args, list):
+        return launch_args
+    shown = claude_launch_permission_mode(
+        ["--permission-mode", str(labels.get(_CLAUDE_PERMISSION_MODE_LABEL_KEY, ""))]
+    )
+    if shown is None or claude_launch_permission_mode(launch_args) is not None:
+        return launch_args
+    return ["--permission-mode", shown, *(launch_args or [])]
+
+
 def _factory_launch_args(snapshot: dict[str, Any], harness: str) -> list[str] | None:
     """Apply the role policy only to sessions carrying role approval labels."""
     from zof_neutral.stores.conversation_store import (
@@ -1379,6 +1401,8 @@ def _factory_launch_args(snapshot: dict[str, Any], harness: str) -> list[str] | 
     if not isinstance(labels, dict) or not (
         PROJECT_IDENTITY_LABEL_KEY in labels or ROLE_APPROVAL_REQUIRED_LABEL_KEY in labels
     ):
+        if harness == "claude-native" and isinstance(labels, dict):
+            return _claude_args_in_shown_mode(launch_args, labels)
         return launch_args
 
     from zof_neutral.factory.role_launch import role_relaunch_args

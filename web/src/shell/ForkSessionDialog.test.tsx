@@ -1037,15 +1037,13 @@ describe("ForkSessionDialog", () => {
     // Switching to a same-family native target forwards agent_id so the
     // server clones that agent and marks the fork for native rebuild. The
     // name was left blank (optional) → undefined so the server derives it.
-    // Switching reveals the run-config section, but no control was touched, so
-    // it emits `{}` — the server inherits/resets per its own family rule
-    // rather than the dialog racing the async model catalog and sending an
-    // explicit "default" that would clear the source's model.
+    // Switching reveals the run-config section. Untouched model and effort are
+    // left out, so the server inherits them; the shown mode is always sent.
     expect(forkSessionMock).toHaveBeenCalledWith("conv_src", {
       title: undefined,
       agentId: "ag_claude_native",
       upToResponseId: undefined,
-      config: {},
+      config: { terminalLaunchArgs: ["--permission-mode", "default"] },
       sandbox: undefined,
     });
   });
@@ -3351,7 +3349,9 @@ describe("ForkSessionDialog", () => {
         fireEvent.click(screen.getByTestId("fork-session-submit"));
 
         await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
-        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({});
+        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({
+          terminalLaunchArgs: ["--permission-mode", "default"],
+        });
       });
 
       it("keeps a source's saved inference settings instead of offering the provider's models", async () => {
@@ -3375,7 +3375,9 @@ describe("ForkSessionDialog", () => {
         fireEvent.click(screen.getByTestId("fork-session-submit"));
 
         await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
-        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({});
+        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({
+          terminalLaunchArgs: ["--permission-mode", "default"],
+        });
         expect(fetchMock).not.toHaveBeenCalledWith(
           expect.stringContaining("/model-options"),
           expect.anything(),

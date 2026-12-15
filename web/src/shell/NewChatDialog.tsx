@@ -6872,11 +6872,12 @@ function NewChatLandingContent({
             [CLIENT_CREATE_TOKEN_LABEL]: createToken,
           },
           // Permission / approval / cursor mode → CLI flag pair, persisted as
-          // terminal_launch_args. Omitted for the default and non-native agents.
+          // terminal_launch_args. Omitted for non-native agents, and for a
+          // "Default" that names the CLI's own settings. A named mode is always
+          // sent: those settings may otherwise start the session in another one.
           terminal_launch_args: smartRoutingHarnessSelected
             ? undefined
-            : agentSupportsPermissionMode &&
-                permissionMode !== CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE
+            : agentSupportsPermissionMode
               ? ["--permission-mode", permissionMode]
               : agentSupportsApprovalMode && approvalMode !== CODEX_NATIVE_DEFAULT_APPROVAL_MODE
                 ? (CODEX_NATIVE_APPROVAL_MODES.find((m) => m.value === approvalMode)?.args ?? [])
@@ -6884,8 +6885,7 @@ function NewChatLandingContent({
                   ? (CURSOR_NATIVE_EXEC_MODES.find((m) => m.value === cursorExecMode)?.args ?? [])
                   : agentSupportsAgySkip && agySkipMode !== AGY_NATIVE_DEFAULT_SKIP_MODE
                     ? (AGY_NATIVE_SKIP_MODES.find((m) => m.value === agySkipMode)?.args ?? [])
-                    : agentSupportsDevinPermission &&
-                        devinPermissionMode !== DEVIN_NATIVE_DEFAULT_PERMISSION_MODE
+                    : agentSupportsDevinPermission
                       ? (DEVIN_NATIVE_PERMISSION_MODES.find((m) => m.value === devinPermissionMode)
                           ?.args ?? [])
                       : undefined,
