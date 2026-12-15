@@ -514,6 +514,7 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
         description="Show the workspace sidebar as tabs: Files, Changes and pull request pages",
         owner="web",
         review_by_release="0.26.0",
+        default_enabled=True,
     ),
     FeatureDefinition(
         feature=Feature.SIDEBAR_SAVED_VIEWS,
