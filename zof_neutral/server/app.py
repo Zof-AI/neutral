@@ -258,6 +258,7 @@ from zof_neutral.stores.user_settings_store import (
     session_owner_title_instructions,
 )
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
+from zof_neutral.util.checkout import source_checkout_root
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
 
 if TYPE_CHECKING:
@@ -6954,8 +6955,8 @@ class _SPAStaticFiles(StaticFiles):
         index_file = Path(self.directory) / "index.html"  # type: ignore[arg-type]
         if index_file.is_file():
             html = _rewrite_web_ui_index(index_file.read_text(encoding="utf-8"), base_path)
-            checkout = Path(__file__).resolve().parents[2]
-            if stale_web_ui_warning(index_file.parent, checkout) is not None:
+            checkout = source_checkout_root()
+            if checkout and stale_web_ui_warning(index_file.parent, checkout) is not None:
                 html = with_stale_notice(html)
             self._index_html = html.encode("utf-8")
             self._index_etag = f'"{hashlib.sha256(self._index_html).hexdigest()}"'

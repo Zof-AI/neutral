@@ -5856,9 +5856,10 @@ def stop(force: bool) -> None:
 
 def _uninstall_script_path() -> Path:
     """Return an executable uninstall script path for source and wheel installs."""
-    from zof_neutral.util.checkout import checkout_path
+    from zof_neutral.util.checkout import source_checkout_root
 
-    repo_script = checkout_path("scripts", "uninstall_oss.sh")
+    root = source_checkout_root(needs_git=False)
+    repo_script = root / "scripts" / "uninstall_oss.sh" if root is not None else None
     if repo_script is not None and repo_script.exists():
         return repo_script
     try:

@@ -47,7 +47,7 @@ def _zof_neutral_repo_root() -> Path:
     cwd = Path.cwd().resolve()
     candidates: list[Path] = [cwd, *cwd.parents]
     # A wheel install has no source checkout, so this adds nothing and we raise.
-    source_root = source_checkout_root()
+    source_root = source_checkout_root(needs_git=False)
     if source_root is not None:
         candidates.append(source_root)
     for candidate in candidates:

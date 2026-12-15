@@ -113,7 +113,7 @@ def test_session_user_setting_reaches_the_runner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_url: str | None
 ) -> None:
     """The host's session user crosses both env strips and is read by the runner."""
-    project = Path(__file__).resolve().parents[2]
+    project = REPO_ROOT
     env = {
         "PATH": os.defpath,
         "HOME": str(tmp_path),

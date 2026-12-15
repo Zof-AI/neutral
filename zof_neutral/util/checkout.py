@@ -20,16 +20,22 @@ _PARTS: dict[str, tuple[str, ...]] = {
 PACKAGE_DIRS = ("packages/neutral/src/zof_neutral", "zof_neutral")
 
 
-def find_checkout_root(start: Path | None = None) -> Path | None:
-    """Return the nearest directory at or above *start* holding every checkout marker."""
+def find_checkout_root(start: Path | None = None, *, needs_git: bool = True) -> Path | None:
+    """Return the nearest directory at or above *start* holding every checkout marker.
+
+    Pass ``needs_git=False`` to accept an unpacked source archive, which has no ``.git``.
+    """
+    markers = _MARKERS if needs_git else tuple(m for m in _MARKERS if m != ".git")
     here = (start if start is not None else Path(__file__)).resolve()
     for candidate in (here, *here.parents):
-        if all((candidate / marker).exists() for marker in _MARKERS):
+        if all((candidate / marker).exists() for marker in markers):
             return candidate
     return None
 
 
-def source_checkout_root(package_dir: Path | None = None) -> Path | None:
+def source_checkout_root(
+    package_dir: Path | None = None, *, needs_git: bool = True
+) -> Path | None:
     """Return the checkout this package runs from, or ``None`` for an installed wheel.
 
     The package must sit at a known place in the checkout: a wheel in a venv inside some
@@ -37,7 +43,7 @@ def source_checkout_root(package_dir: Path | None = None) -> Path | None:
     """
     default = Path(zof_neutral.__file__).parent
     package = (package_dir if package_dir is not None else default).resolve()
-    root = find_checkout_root(package)
+    root = find_checkout_root(package, needs_git=needs_git)
     if root is None or package not in {root / rel for rel in PACKAGE_DIRS}:
         return None
     return root

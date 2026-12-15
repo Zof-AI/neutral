@@ -18,7 +18,7 @@ from zof_neutral.inner import loader
 from zof_neutral.onboarding.sandboxes import registry
 from zof_neutral.spec import legacy_names
 from zof_neutral.util import checkout
-from zof_neutral.util.checkout import checkout_path, find_checkout_root
+from zof_neutral.util.checkout import checkout_path, find_checkout_root, source_checkout_root
 
 _OLD_PACKAGE = ("zof_neutral",)
 _NEW_PACKAGE = ("packages", "neutral", "src", "zof_neutral")
@@ -66,6 +66,29 @@ def test_none_without_git(tmp_path: Path) -> None:
     site_packages = tmp_path / "lib" / "python3.12" / "site-packages"
     package_dir = _checkout(site_packages, _OLD_PACKAGE, git=False)
     assert find_checkout_root(package_dir / "update_check.py") is None
+
+
+def test_an_unpacked_source_archive_counts_only_when_git_is_not_needed(tmp_path: Path) -> None:
+    package_dir = _checkout(tmp_path / "repo", _OLD_PACKAGE, git=False)
+    assert source_checkout_root(package_dir) is None
+    assert source_checkout_root(package_dir, needs_git=False) == tmp_path / "repo"
+
+
+def test_commands_that_never_needed_git_work_from_a_source_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zof_neutral import cli, cli_sandbox
+
+    package_dir = _checkout(tmp_path / "repo", _OLD_PACKAGE, git=False)
+    script = tmp_path / "repo" / "scripts" / "uninstall_oss.sh"
+    script.parent.mkdir()
+    script.touch()
+    (tmp_path / "repo" / "sdks" / "python-client").mkdir(parents=True)
+    monkeypatch.setattr(checkout.zof_neutral, "__file__", str(package_dir / "__init__.py"))
+    monkeypatch.chdir(tmp_path)
+
+    assert cli._uninstall_script_path() == script
+    assert cli_sandbox._zof_neutral_repo_root() == tmp_path / "repo"
 
 
 def test_finds_this_checkout() -> None:
