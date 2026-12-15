@@ -94,5 +94,18 @@ old = '''tmp_path / "zof_neutral" / "update_check.py"'''
 new = '''tmp_path / "zof_neutral" / "cli" / "update_check.py"'''
 [[edit]]
 file = "packages/neutral/tests/cli/test_update_check.py"
-old = '''pkg_dir / "update_check.py"'''
-new = '''pkg_dir / "cli" / "update_check.py"'''
+old = '''
+    fake_file = pkg_dir / "update_check.py"
+'''
+new = '''
+    fake_file = pkg_dir / "cli" / "update_check.py"
+    fake_file.parent.mkdir()
+'''
+[[edit]]
+file = "packages/neutral/tests/util/test_checkout.py"
+old = '''_find_repo_root(package_dir / "update_check.py")'''
+new = '''_find_repo_root(package_dir / "cli" / "update_check.py")'''
+[[edit]]
+file = "packages/neutral/tests/util/test_checkout.py"
+old = '''_find_repo_root(site / "update_check.py")'''
+new = '''_find_repo_root(site / "cli" / "update_check.py")'''
