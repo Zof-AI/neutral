@@ -10,9 +10,7 @@ from zof_neutral.server.neutral_rooms import _item_text
 
 BRIEF_CAP = 12_000
 CUT = "(cut)"
-CLOSING_LINE = (
-    "Read files in your copy for detail; ask in the room if something is unclear."
-)
+CLOSING_LINE = "Read files in your copy for detail; ask in the room if something is unclear."
 # Fixed text first and no timestamps, so harnesses that cache prompt prefixes reuse it.
 _HEADER = (
     "Hand-off brief\n"
