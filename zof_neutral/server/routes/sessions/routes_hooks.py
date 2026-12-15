@@ -240,10 +240,14 @@ def _is_own_mcp_tool(
     if name is None:
         return False
     if name.startswith("mcp__"):
-        return True
+        # Only Claude Code and Codex let the runner tell a look-alike of our own server apart.
+        return not name.startswith("mcp__zof-neutral__") or harness_account_key(harness) in (
+            "claude",
+            "codex",
+        )
     if broad:
         # Pi says where each of its tools comes from, so a name isn't enough.
-        if harness_account_key(harness) == "pi":
+        if canonicalize_harness(harness) == "pi-native":
             return True
         return name not in _OPENCODE_BUILTIN_TOOLS and (
             is_result or not name.startswith("zof-neutral_")

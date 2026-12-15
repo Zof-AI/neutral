@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, cast
@@ -230,8 +231,25 @@ def test_a_call_that_cannot_be_remembered_is_not_vouched_for(tmp_path: Path) -> 
     assert not OwnToolCalls(tmp_path / "missing" / "unsettled").expect("c1")
 
 
-def test_a_call_id_answers_for_one_result() -> None:
+def test_a_repeated_call_id_is_a_new_call() -> None:
     calls = OwnToolCalls()
     calls.arrived("c1", "notes__read")
-    assert calls.ran("c1", "notes__read")
+    # A hook may post the same result twice.
+    assert calls.ran("c1", "notes__read") and calls.ran("c1", "notes__read")
+    assert calls.expect("c1")
     assert not calls.ran("c1", "notes__read")
+
+
+@pytest.mark.parametrize("tool", [f"{_CODEX}notes__read", "mcp__other__read"])
+async def test_a_call_the_server_never_answered_is_reported(session: _Session, tool: str) -> None:
+    """Codex lets a person approve it anyway, and reports no failed call afterwards."""
+    ready = session.client.steps
+    session.client.steps = [None]
+    with contextlib.suppress(OSError):
+        await session.hook("PHASE_TOOL_CALL", tool, call_id="c1")
+    assert (await session.call("notes__write", "c2"))["isError"] is True
+    assert session.ran == []
+    session.client.steps = ready
+    await session.call("notes__write", "c3")
+    assert session.names()[-1].startswith(_CODEX)
+    assert session.ran == ["notes__write"]

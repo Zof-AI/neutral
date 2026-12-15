@@ -133,9 +133,9 @@ class OwnToolCalls:
                 self._returned.popitem(last=False)
 
     def ran(self, call_id: object, name: str) -> bool:
-        """Whether the relay ran this call; each call answers for one result."""
+        """Whether the relay ran this call, until a hook announces the id for a new one."""
         with self._changed:
-            return isinstance(call_id, str) and self._ran.pop(call_id, None) == name
+            return isinstance(call_id, str) and self._ran.get(call_id) == name
 
     def returned_exactly(self, name: str, arguments: object, text: object) -> bool:
         with self._changed:

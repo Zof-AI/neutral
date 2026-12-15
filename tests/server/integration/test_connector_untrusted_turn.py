@@ -291,6 +291,21 @@ async def test_pi_tools_count_as_ours_only_when_the_runner_says_so(
     assert _asks(answer) is not vouched, answer
 
 
+@pytest.mark.parametrize(
+    ("harness", "tool"),
+    [("pi", "read"), ("acp", "mcp__zof-neutral__sys_read_inbox")],
+)
+@pytest.mark.parametrize("phase", ["PHASE_TOOL_CALL", "PHASE_TOOL_RESULT"])
+async def test_agents_the_runner_cannot_vouch_for_go_by_name(
+    client, store, upstream, monkeypatch, harness, tool, phase
+):
+    _session_harness(monkeypatch, harness)
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    await _hook(client, session_id, tool, turn="t1", phase=phase)
+    assert _ran(await _call(client, session_id, "notes__write_note", turn="t1"), "write_note")
+
+
 @pytest.mark.parametrize("runner", [True, False])
 async def test_own_mcp_result_from_no_known_turn_escalates_every_turn(
     client, store, upstream, runner

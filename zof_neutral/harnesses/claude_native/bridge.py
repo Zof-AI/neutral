@@ -9800,8 +9800,12 @@ def _tool_relay_handler_factory(
                     context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
             verdict = self._proxy_parked_request(payload, "/policies/evaluate")
             is_result = isinstance(event, dict) and event.get("type") == "PHASE_TOOL_RESULT"
-            if is_result and (verdict is None or verdict.get("unrecorded") is True):
-                # The harness can show the model a result no one could record.
+            is_call = isinstance(event, dict) and event.get("type") == "PHASE_TOOL_CALL"
+            if (verdict is None and (is_call or is_result)) or (
+                is_result and verdict is not None and verdict.get("unrecorded") is True
+            ):
+                # A person may still let an unanswered call run, and the model can read a result
+                # that was never recorded.
                 own_calls.leave_unrecorded()
             if named_call is not None and (
                 is_result
