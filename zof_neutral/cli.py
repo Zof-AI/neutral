@@ -5415,7 +5415,7 @@ def server(
 
     server_log_path = configure_process_logging(
         "server",
-        logger_names=("zof-neutral", "uvicorn", "uvicorn.error", "uvicorn.access"),
+        logger_names=("zof_neutral", "uvicorn", "uvicorn.error", "uvicorn.access"),
     )
 
     app = create_app(

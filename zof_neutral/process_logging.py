@@ -1036,7 +1036,7 @@ def configure_process_logging(
     log_path: str | Path | None = None,
     level: int | None = None,
     log_to_stderr: bool | None = None,
-    logger_names: Sequence[str] = ("zof-neutral",),
+    logger_names: Sequence[str] = ("zof_neutral",),
     root: bool = True,
     force: bool = False,
     debug_log_send: Callable[[list[dict[str, object]]], None] | None = None,
