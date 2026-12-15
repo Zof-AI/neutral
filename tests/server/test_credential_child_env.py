@@ -15,6 +15,12 @@ from typing import Any
 import pytest
 from click.testing import CliRunner
 
+from tests.deploy.test_databricks_app_lakebase_cold_start import (  # noqa: F401 — registers the fixture
+    _APP_MODULE,
+    _patch_migrations,
+    _stub_downstream_boot,
+    boot_exit_codes,
+)
 from zof_neutral.inner import _proc
 from zof_neutral.runner.identity import strip_runner_auth_secrets
 from zof_neutral.server import web_ui_freshness
@@ -106,18 +112,25 @@ def test_the_server_command_keeps_bearers_out_of_every_child(
         observed["bearer"] = asyncio.run(control_plane_bearer())
 
     monkeypatch.setattr(uvicorn.server.Server, "run", serve)
-    result = CliRunner().invoke(
-        cli,
-        [
-            "server",
-            "--port",
-            "0",
-            "--database-uri",
-            f"sqlite:///{tmp_path / 'server.db'}",
-            "--artifact-location",
-            str(tmp_path / "artifacts"),
-        ],
-    )
+    names_before = set(os.environ)
+    try:
+        result = CliRunner().invoke(
+            cli,
+            [
+                "server",
+                "--port",
+                "0",
+                "--database-uri",
+                f"sqlite:///{tmp_path / 'server.db'}",
+                "--artifact-location",
+                str(tmp_path / "artifacts"),
+            ],
+        )
+    finally:
+        # The command sets server defaults, such as the local credential cipher, straight into
+        # os.environ. Left there, they change how a later boot in this session starts.
+        for name in set(os.environ) - names_before:
+            del os.environ[name]
 
     assert result.exit_code == 0, result.exception or result.output
     _assert_no_bearer(observed["children"])
@@ -144,6 +157,25 @@ def test_the_docker_entrypoint_takes_bearers_before_it_starts(
         entrypoint.main()
 
     _assert_no_bearer(observed["children"])
+
+
+def test_the_databricks_app_takes_bearers_before_it_starts(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The Databricks Apps entry point boots at import; children start during its migrations."""
+    exit_codes = request.getfixturevalue("boot_exit_codes")
+    observed: dict[str, Any] = {}
+
+    def migrate(_attempt: int) -> None:
+        observed["children"] = _children(tmp_path)
+
+    _patch_migrations(monkeypatch, migrate)
+    _stub_downstream_boot(monkeypatch)
+    importlib.import_module(_APP_MODULE)
+
+    assert exit_codes == []
+    _assert_no_bearer(observed["children"])
+    assert asyncio.run(control_plane_bearer()) == OVERRIDE  # the app itself still has it
 
 
 def test_taking_keeps_the_bearer_for_the_server(tmp_path: Path) -> None:

@@ -79,7 +79,7 @@ describe("ThirdEyeInviteCard", () => {
     render(<ThirdEyeInviteCard variant="connect" onNotNow={() => {}} />);
     expect(screen.getByRole("link", { name: "Connect Zof" })).toHaveAttribute(
       "href",
-      "/settings/integrations",
+      "/settings/integrations?tab=accounts",
     );
     expect(
       screen.getByText("Takes a minute: you approve it in your Zof Console."),
@@ -97,7 +97,7 @@ describe("ThirdEyeInviteCard", () => {
     });
 
     expect(copyTextMock).toHaveBeenCalledWith(
-      expect.stringContaining(`${window.location.origin}/settings/integrations`),
+      expect.stringContaining(`${window.location.origin}/settings/integrations?tab=accounts`),
     );
     expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
@@ -112,7 +112,7 @@ describe("ThirdEyeInviteCard", () => {
 
     expect(screen.getByText(/Couldn’t copy/)).toBeInTheDocument();
     const note = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note for your admin" });
-    expect(note.value).toContain(`${window.location.origin}/settings/integrations`);
+    expect(note.value).toContain(`${window.location.origin}/settings/integrations?tab=accounts`);
   });
 
   it("gives every action a touch target of at least 44px", () => {

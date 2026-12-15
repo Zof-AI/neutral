@@ -1,20 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type * as ConnectorsApiModule from "@/lib/connectorsApi";
-import { McpRegistryConnections, McpRegistryPicker } from "./McpRegistry";
+import { McpRegistryPicker } from "./McpRegistry";
 import { authorizeRegistryService, registryRequest } from "@/lib/mcpRegistry";
-import { ConnectorsApiError, startConnectorSignIn } from "@/lib/connectorsApi";
-import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 vi.mock("@/lib/mcpRegistry", () => ({
   registryRequest: vi.fn(),
   authorizeRegistryService: vi.fn(),
 }));
-vi.mock("@/lib/connectorsApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof ConnectorsApiModule>()),
-  startConnectorSignIn: vi.fn(),
-}));
-vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: vi.fn(() => false) }));
 
 const service = {
   id: "tracker",
@@ -30,110 +22,22 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-describe("MCP account connections", () => {
-  it("renders each service's rows from the Settings catalog", async () => {
-    vi.mocked(registryRequest).mockResolvedValue({ data: [service] });
-    render(<McpRegistryConnections />);
-    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
-    expect(document.querySelector('[data-settings-region="mcp-services:services"]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-row-action="connect"]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-row-field="token"]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-row-action="saveToken"]')).not.toBeNull();
-  });
-
-  it.each(["github", "databricks"])(
-    "links shared %s accounts to their provider controls",
-    async (auth) => {
-      vi.mocked(registryRequest).mockResolvedValue({ data: [{ ...service, auth }] });
-      render(<McpRegistryConnections />);
-      expect(
-        await screen.findByRole("link", { name: "Manage account in Sandbox Integrations" }),
-      ).toHaveAttribute("href", "/settings/integrations");
-    },
-  );
-
-  it("saves a personal token, clears it, and tests the connected service", async () => {
-    vi.mocked(registryRequest)
-      .mockResolvedValueOnce({ data: [service] })
-      .mockResolvedValueOnce({ connected: true })
-      .mockResolvedValueOnce({ data: [{ ...service, connected: true }] })
-      .mockResolvedValueOnce({ tools: ["read_ticket"] });
-    render(<McpRegistryConnections />);
-    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
-    const input = screen.getByLabelText("Token for Work tracker");
-    expect(input.getAttribute("type")).toBe("password");
-    fireEvent.change(input, { target: { value: "test-personal-token" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
-    await screen.findByText("Connected");
-    expect(screen.queryByLabelText("Token for Work tracker")).toBeNull();
-    expect(registryRequest).toHaveBeenCalledWith(
-      "/tracker/connection",
-      expect.objectContaining({
-        method: "PUT",
-        body: JSON.stringify({ token: "test-personal-token" }),
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Tool discovery succeeded. Tools: read_ticket. Individual calls may require additional permissions.",
-    );
-  });
-
-  it("shows a connection failure and keeps the account controls usable", async () => {
-    vi.mocked(registryRequest)
-      .mockResolvedValueOnce({ data: [{ ...service, connected: true }] })
-      .mockRejectedValueOnce(new Error("Reconnect your account"));
-    render(<McpRegistryConnections />);
-    fireEvent.click(await screen.findByRole("button", { name: "Test connection" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Reconnect your account");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Disconnect" })).not.toBeDisabled(),
-    );
-  });
-});
-
-describe("workspace connectors in MCP accounts", () => {
-  const connector = {
-    ...service,
-    id: "notes",
-    title: "Notes",
-    auth: "oauth",
-    connect_provider: "oauth",
-  };
-
-  it("starts a workspace connector's sign-in at its connect route, not a missing provider", async () => {
-    vi.mocked(registryRequest).mockResolvedValue({ data: [connector] });
-    vi.mocked(startConnectorSignIn).mockRejectedValue(
-      new ConnectorsApiError(409, "oauth_client_required", "An admin must set an OAuth app first."),
-    );
-    render(<McpRegistryConnections />);
-    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "An admin must set an OAuth app first.",
-    );
-    expect(startConnectorSignIn).toHaveBeenCalledWith("notes", window.location.pathname);
-  });
-
-  it("gives admins a link to manage connectors", async () => {
-    vi.mocked(useIsAdmin).mockReturnValue(true);
-    vi.mocked(registryRequest).mockResolvedValue({ data: [] });
-    render(<McpRegistryConnections />);
-    expect(await screen.findByRole("link", { name: "Manage connectors" })).toHaveAttribute(
-      "href",
-      "/settings/mcp#connectors",
-    );
-  });
-
-  it("shows members no connector management link", async () => {
-    vi.mocked(useIsAdmin).mockReturnValue(false);
-    vi.mocked(registryRequest).mockResolvedValue({ data: [] });
-    render(<McpRegistryConnections />);
-    await screen.findByText(/No managed services/);
-    expect(screen.queryByRole("link", { name: "Manage connectors" })).toBeNull();
-  });
-});
-
 describe("MCP service selection", () => {
+  it("shows a ready-made app's logo, and a letter for any other server", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({
+      data: [{ ...service, id: "chat", title: "Team chat", template_id: "slack" }, service],
+    });
+    const { container } = render(
+      <McpRegistryPicker attached={[]} onToggle={vi.fn()} busy={false} />,
+    );
+    await screen.findByRole("switch", { name: "Team chat" });
+    const logos = [...container.querySelectorAll("[data-integration-logo]")];
+    expect(logos.map((logo) => logo.getAttribute("data-integration-logo"))).toEqual([
+      "slack",
+      "letter",
+    ]);
+  });
+
   it("shows selected services and toggles membership without disconnecting the account", async () => {
     vi.mocked(registryRequest).mockResolvedValue({
       data: [
@@ -156,7 +60,7 @@ describe("MCP service selection", () => {
     expect(registryRequest).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("link", { name: "Manage MCP accounts" })).toHaveAttribute(
       "href",
-      "/settings/mcp",
+      "/settings/integrations?tab=apps",
     );
   });
 

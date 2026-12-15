@@ -670,6 +670,20 @@ def create_connectors_router(
         """Runs create's probe and defaults without saving, so the admin sees tools first."""
         admin = await admin_of(request)
         body = await _parse(request, CheckUrl)
+        try:
+            return await checked(body, admin)
+        except (ConnectorApiError, ConnectorNotFoundError):
+            raise
+        except Exception as exc:  # Nothing is saved, so say the check failed, not the save.
+            _logger.warning("Connector check failed: %s", type(exc).__name__)
+            raise ConnectorApiError(
+                503,
+                "check_failed",
+                "The server could not be checked. Try again in a moment.",
+                retry_after=_STORE_RETRY_AFTER_S,
+            ) from exc
+
+    async def checked(body: CheckUrl, admin: str) -> dict[str, Any]:
         url, query = normalise_url(
             body.url, allow_http=plain_http_allowed(registry.egress, body.url.strip())
         )

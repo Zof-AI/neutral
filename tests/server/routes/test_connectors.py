@@ -807,6 +807,9 @@ async def test_registry_catalog_includes_connector_rules_for_the_caller(
     assert services["tracker"]["tool_rules"] == {
         "x": {"rule": "allow", "reason": "Workspace rule: allow"}
     }
+    # Only a connector made from a packaged template names one.
+    assert services["notes"]["template_id"] is None
+    assert services["tracker"]["template_id"] is None
 
 
 QUERY_SECRET = "vendor-query-secret-48ab"
@@ -1162,6 +1165,22 @@ async def test_check_unreachable_is_503_with_retry_after(
     assert_refusal(response, 503, "unreachable")
     assert int(response.headers["Retry-After"]) > 0
     assert UPSTREAM_SECRET not in response.text
+    assert_nothing_stored(registry)
+
+
+async def test_check_unexpected_failure_is_a_check_answer_not_a_save_one(
+    client: httpx.AsyncClient,
+    registry: McpRegistry,
+    prober: FakeProber,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken(self: FakeProber, url: str, boundary: EgressBoundary, **kwargs: Any) -> Any:
+        raise RuntimeError(UPSTREAM_SECRET)
+
+    monkeypatch.setattr(FakeProber, "__call__", broken)
+    body = assert_refusal(await check(client), 503, "check_failed")
+    assert "saved" not in body["message"]
+    assert UPSTREAM_SECRET not in body["message"]
     assert_nothing_stored(registry)
 
 

@@ -1,5 +1,6 @@
 import { ChatPullRequestReferenceScope } from "@/shell/pullRequestReferences/ChatPullRequestReferenceScope";
 import { clearLocalReviewContexts, usePendingLocalReviewContexts } from "@/lib/localReviewContext";
+import { serviceSettingsPath } from "@/lib/integrationsPaths";
 import { buildOutgoingMessage, carriesMessageContext } from "@/lib/outgoingComposerMessage";
 import { useWarmSwitchConversationId } from "@/lib/warmSessionSwitch";
 import { ApprovalAnswerableContext } from "@/components/blocks/ApprovalCard";
@@ -1018,7 +1019,7 @@ export function ChatPage() {
     hostOnline: reconnectHostOnline,
     isOwner: isOwnerLevel(permissionLevel),
   });
-  // A message to an offline Arca host reconnects it from the desktop and waits
+  // A message to an offline cloud workspace host reconnects it from the desktop and waits
   // in the queue until the host is back.
   const sendReconnectsArca = isUnreachable && liveness.kind === "host_offline" && reconnectsArca;
 
@@ -1471,7 +1472,7 @@ interface MainAgentSurfaceProps {
   onSendSlashCommand?: (name: string, args: string) => void;
   onStop: () => void;
   onShowReconnectHelp: () => void;
-  /** Sending reconnects the offline Arca host, so the composer stays enabled. */
+  /** Sending reconnects the offline cloud workspace host, so the composer stays enabled. */
   sendReconnectsArca: boolean;
   /** Reconnect host is waking this session's sandbox; the composer host dot spins. */
   sandboxStarting: boolean;
@@ -2292,7 +2293,7 @@ interface ComposerProps {
    */
   unreachable?: boolean;
   /**
-   * Sending reconnects the session's offline Arca host: the textarea stays
+   * Sending reconnects the session's offline cloud workspace host: the textarea stays
    * enabled while `unreachable`, and the placeholder says so.
    */
   sendReconnectsArca?: boolean;
@@ -4095,7 +4096,7 @@ function ComposerImpl(
     dirtyRef.current = true;
   };
 
-  // Commands can't wait in the queue for the host, so they stay here while Arca reconnects.
+  // Commands can't wait in the queue for the host, so they stay here while the cloud workspace reconnects.
   const holdCommandForArca = () => {
     onShowReconnectHelp?.();
     setCommandError("Send this command again once Arca is back online.");
@@ -4223,7 +4224,7 @@ function ComposerImpl(
             // A token or workspace URL has to be typed, which the panel has no room for.
             row.signIn =
               service.auth === "bearer" || service.auth === "databricks"
-                ? { kind: "settings", href: "/settings/mcp" }
+                ? { kind: "settings", href: serviceSettingsPath(service) }
                 : { kind: "inline" };
           }
         } else {

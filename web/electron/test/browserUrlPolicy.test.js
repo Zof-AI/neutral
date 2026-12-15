@@ -308,7 +308,7 @@ describe("browserUrlPolicy — DNS-aware agent navigation", () => {
     // Only the final label decides; a public domain containing "localhost" still resolves.
     assert.equal((await checkAgentNavigation("http://localhost.lvh.me/", arca)).ok, false);
     assert.deepEqual(lookups, ["localhost.lvh.me"]);
-    // A DNS alias for loopback is not part of the Arca exception.
+    // A DNS alias for loopback is not part of the cloud workspace exception.
     assert.equal((await checkAgentNavigation("http://lvh.me:5173/", arca)).ok, false);
   });
 });

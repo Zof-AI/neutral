@@ -157,23 +157,23 @@ describe("MarkdownComposer completion", () => {
 
   it("puts the PR's people ahead of closer matches from the organization, but not the writer", () => {
     reads.more = [
-      { login: "girija-c_data", kind: "user", name: "Girija C" },
-      { login: "gilad-lev_data", kind: "user", name: "Gilad Lev" },
+      { login: "gildas-x_data", kind: "user", name: "Gildas X" },
+      { login: "gimli-sam_data", kind: "user", name: "Gimli Sam" },
     ];
     mount("", {
       ...SOURCE,
       participants: [
-        { login: "gilles-peiffer_data", kind: "user", name: null },
-        { login: "gina-yuan_data", kind: "user", name: null },
+        { login: "gimble-example_data", kind: "user", name: null },
+        { login: "giga-user_data", kind: "user", name: null },
       ],
-      viewer: "Gina-Yuan_data",
+      viewer: "Giga-User_data",
     });
     type("@gi");
     expect(options()).toEqual([
-      "@gilles-peiffer_data",
-      "@girija-c_dataGirija C",
-      "@gilad-lev_dataGilad Lev",
-      "@gina-yuan_data",
+      "@gimble-example_data",
+      "@gildas-x_dataGildas X",
+      "@gimli-sam_dataGimli Sam",
+      "@giga-user_data",
     ]);
   });
 

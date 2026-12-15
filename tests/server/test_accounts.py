@@ -894,7 +894,7 @@ def test_resolve_admin_username_falls_back_to_os_user(
     """With no env override, the OS user (via getpass) is the admin name.
 
     This is the laptop-UX win — running ``zof-neutral server`` as
-    ``dhruv.gupta`` creates a ``dhruv.gupta`` admin, so the CLI
+    ``jane.doe`` creates a ``jane.doe`` admin, so the CLI
     and the web UI share one identity from the start (no
     separate "local" / "admin" split).
     """
@@ -903,9 +903,9 @@ def test_resolve_admin_username_falls_back_to_os_user(
     # across CI runners with different $USER values.
     import getpass
 
-    monkeypatch.setattr(getpass, "getuser", lambda: "dhruv.gupta")
+    monkeypatch.setattr(getpass, "getuser", lambda: "jane.doe")
 
-    assert resolve_admin_username() == "dhruv.gupta"
+    assert resolve_admin_username() == "jane.doe"
 
 
 def test_resolve_admin_username_falls_back_to_admin_on_reserved_name(
@@ -1504,7 +1504,7 @@ def test_admin_can_delete_former_admin_when_others_exist(
     Earlier iterations hard-coded "can't delete the user named
     'admin'", which made sense when the bootstrap username was
     always the literal "admin". Now the bootstrap defaults to
-    the OS user (``dhruv.gupta`` etc.) so the check generalized
+    the OS user (``jane.doe`` etc.) so the check generalized
     to "would this leave zero admins". As long as another admin
     exists, the original bootstrap row IS deletable — admins
     might want to rename or rotate it.

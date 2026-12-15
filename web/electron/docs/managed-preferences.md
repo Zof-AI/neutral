@@ -58,26 +58,25 @@ is opened or the connect screen is loaded.
 
 When `databricksInternalFeaturesEnabled` is `true` **and** the window is
 connected to an eligible HTTPS server, the new-session host picker offers
-**Run on Arca**, which connects the user's Arca instance to the current server
-as a host. On any other server
-the Arca option is disabled. Selecting it opens a connect console that shows the
+to run on the user's managed cloud workspace, which connects it to the current
+server as a host. On any other server that option is disabled. Selecting it opens a connect console that shows the
 exact command. After confirmation, the command's live output streams into an
 embedded terminal pane. A connect already in flight is re-surfaced (console
 focused, outcome shared) rather than refused, and the run has a hard timeout so
 a stalled connection always settles. Once connected, the option disappears and
-the box's host row is tagged **Arca instance** (recognized by the host id
+the workspace's host row is tagged (recognized by the host id
 remembered at connect time). Like the server list, the flag is read from macOS
 on demand, so profile changes apply without a restart.
 
-In those same windows, **Run on Arca** replaces connecting a machine over SSH:
+In those same windows, that option replaces connecting a machine over SSH:
 the SSH field under **Connect a host** is hidden and the app refuses an SSH
 connect. Everywhere else, including flagged Macs on a self-hosted server, the
 SSH field stays.
 
 Remote hosts need their own renewable **Zof Neutral** OAuth grant. Desktop browser
 sign-in does not replace it. During explicit runner setup, an
-authentication-required result starts `isaac omni login <server-url>` on Arca
-and retries the noninteractive host command once after sign-in. The connect
+authentication-required result starts the CLI's `login <server-url>` on the cloud
+workspace and retries the noninteractive host command once after sign-in. The connect
 console does the same after the same consent click. Tokens and login output are
 not forwarded to the desktop renderer. Closing the sign-in console cancels the
 command. Passive auto-connect never starts login.

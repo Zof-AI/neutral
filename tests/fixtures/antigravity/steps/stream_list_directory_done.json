@@ -31,7 +31,7 @@
     "toolAction": "Listing project directory contents"
   },
   "listDirectory": {
-    "directoryPathUri": "file:///Users/bryanli/.gemini/antigravity-cli/scratch",
+    "directoryPathUri": "file:///Users/example/.gemini/antigravity-cli/scratch",
     "results": [
       {
         "name": ".eslintrc.json",

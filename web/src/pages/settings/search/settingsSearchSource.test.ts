@@ -145,7 +145,7 @@ describe("Settings source guard", () => {
   );
 
   it(
-    "finds an owner for every control Git and Sandbox Integrations render",
+    "finds an owner for every control Git and Integrations render",
     () => {
       expect(
         unexpectedViolations(
@@ -161,18 +161,11 @@ describe("Settings source guard", () => {
   );
 
   it(
-    "finds an owner for every control MCP and Account render",
+    "finds an owner for every control Account renders",
     () => {
       expect(
         unexpectedViolations(
-          violationsFrom([
-            pageFunction("SettingsPage.tsx", "AccountSection"),
-            // MCP's section renders this component alone.
-            {
-              file: path.join(WEB_ROOT, "src/components/McpRegistry.tsx"),
-              name: "McpRegistryConnections",
-            },
-          ]),
+          violationsFrom([pageFunction("SettingsPage.tsx", "AccountSection")]),
           false,
         ),
       ).toEqual([]);

@@ -1316,7 +1316,7 @@ describe("Arca auto-connect wiring", () => {
       sender: h.webContents,
       senderFrame: { url: `file://${h.api.SETUP_PAGE}` },
     };
-    // Onboarding connects Arca to the pick, then opens it; sign-in lands on the workspace host.
+    // Onboarding connects the cloud workspace to the pick, then opens it; sign-in lands on the workspace host.
     const setupPage = { send() {}, once() {}, removeListener() {}, isDestroyed: () => false };
     const connected = await h.ipc.get("zof-neutral:connect-runner")(
       { sender: setupPage, senderFrame: setupEvent.senderFrame },
@@ -1332,7 +1332,7 @@ describe("Arca auto-connect wiring", () => {
     const take = h.ipc.get("zof-neutral:take-onboarding-runner");
     assert.equal(take({ sender: h.webContents, senderFrame: { url: workspace } }), "remote");
 
-    // Next launch opens the saved workspace host, and Arca still targets the pick.
+    // Next launch opens the saved workspace host, and the cloud workspace still targets the pick.
     const relaunched = loadNavigationHarness({ ...options, serverUrl: workspace });
     t.after(relaunched.cleanup);
     fs.copyFileSync(h.settingsPath, relaunched.settingsPath);
@@ -7788,7 +7788,7 @@ describe("SSH connect IPC", () => {
     assert.deepEqual(h.calls.sshConnects, []);
   });
 
-  // Run on Arca replaces SSH connect where it is offered: the managed features flag on a managed server.
+  // The cloud workspace option replaces SSH connect where it is offered: the managed features flag on a managed server.
   const managed = "https://workspace.cloud.databricks.com/omnigent";
   const arcaCases = {
     "a laptop with managed features on a managed server, which offers Run on Arca": [

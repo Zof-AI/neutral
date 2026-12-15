@@ -1639,6 +1639,7 @@ class SessionResourceRegistry:
         parent_os_env: OSEnvSpec | None = None,
         resource_role: str | None = None,
         prepare_terminal: Callable[[TerminalInstance], Awaitable[None]] | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Launch a terminal required for the owning session to execute.
 
@@ -1648,6 +1649,10 @@ class SessionResourceRegistry:
         Use this when the terminal process is the session runtime, or an
         essential part of that runtime. This is agent-independent: callers
         declare a lifecycle relationship, not a vendor or harness type.
+
+        ``user_command`` marks a command that came from a request or a declared
+        terminal rather than runner code. It runs as the session user on a root
+        runner even under a framework ``resource_role``.
         """
         return await self._launch_terminal_with_lifecycle(
             TerminalLifecycle.REQUIRED,
@@ -1660,6 +1665,7 @@ class SessionResourceRegistry:
             parent_os_env=parent_os_env,
             resource_role=resource_role,
             prepare_terminal=prepare_terminal,
+            user_command=user_command,
         )
 
     async def launch_auxiliary_terminal(
@@ -1674,6 +1680,7 @@ class SessionResourceRegistry:
         parent_os_env: OSEnvSpec | None = None,
         resource_role: str | None = None,
         prepare_terminal: Callable[[TerminalInstance], Awaitable[None]] | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Launch a terminal resource attached to the owning session.
 
@@ -1683,6 +1690,10 @@ class SessionResourceRegistry:
         Use this for terminals that provide UI access, logs, debugging, REPLs,
         or optional interaction. This is agent-independent: callers declare a
         lifecycle relationship, not a vendor or harness type.
+
+        ``user_command`` marks a command that came from a request or a declared
+        terminal rather than runner code. It runs as the session user on a root
+        runner even under a framework ``resource_role``.
         """
         return await self._launch_terminal_with_lifecycle(
             TerminalLifecycle.AUXILIARY,
@@ -1695,6 +1706,7 @@ class SessionResourceRegistry:
             parent_os_env=parent_os_env,
             resource_role=resource_role,
             prepare_terminal=prepare_terminal,
+            user_command=user_command,
         )
 
     async def _launch_terminal_with_lifecycle(
@@ -1710,6 +1722,7 @@ class SessionResourceRegistry:
         parent_os_env: OSEnvSpec | None = None,
         resource_role: str | None = None,
         prepare_terminal: Callable[[TerminalInstance], Awaitable[None]] | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Launch a terminal, then observe it with the requested lifecycle."""
         if self._terminal_registry is None:
@@ -1734,6 +1747,10 @@ class SessionResourceRegistry:
                 parent_os_env=parent_os_env,
                 cwd_override=cwd_override,
                 sandbox_override=sandbox_override,
+                # Runner code that launches an agent CLI under a framework role keeps
+                # the runner's user until agents get their own. A command from a
+                # request or a declared terminal is a user command, whatever its role.
+                agent_cli=resource_role is not None and not user_command,
                 **launch_options,
             )
         except TerminalExitedDuringLaunch as exc:

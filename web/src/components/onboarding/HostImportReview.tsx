@@ -103,7 +103,7 @@ function resolveReviewTarget(
   if (runner === "local") {
     return identity.hostId ? { status: "found", hostId: identity.hostId } : { status: "abandoned" };
   }
-  // The shell hands "remote" over once Arca reports online, so a lone other host is Arca.
+  // The shell hands "remote" over once the cloud workspace reports online, so a lone other host is the cloud workspace.
   const resolved = resolveRunnerHost("remote", identity.hostId, hosts);
   if (resolved.ambiguous) return { status: "abandoned" };
   return resolved.hostId ? { status: "found", hostId: resolved.hostId } : { status: "waiting" };

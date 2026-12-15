@@ -27,8 +27,8 @@ review ids, and the final pushed head (step 8).
    explain the blocker and continue independent authorized work. Do not dismiss
    or silently override human reviews.
 4. Complete the shared impact assessment for the full PR, including your
-   remediation edits, and run its focused checks. Commit as the agent's bot
-   identity (Resolve: `zof-neutral-resolve-agent[bot]`), and push directly to the
+   remediation edits, and run its focused checks. Commit as the agent's
+   own GitHub App identity, and push directly to the
    existing PR branch using the workflow-provided push command. For a
    contributor fork, use only that fixed-target command; never inspect or export
    its credential source.

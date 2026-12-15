@@ -67,6 +67,8 @@ export interface MessageItem extends BaseItem {
   stream_message_id?: string;
   /** Assistant-only harness label as stored, e.g. Codex `commentary`; may be newer than this client. */
   phase?: string;
+  /** The room agent that wrote a reply mirrored into its room; see `roomReplyAgent`. */
+  room_agent?: unknown;
 }
 
 /** Turn id of a message routed to, or answered by, one agent in a shared room. */
@@ -95,6 +97,26 @@ export function replySpeaker(item: {
     return "Claude Agent SDK";
   if (item.model === "zof" && /^zof_speaker_[0-9a-f]{32}$/.test(item.response_id)) return "Zof";
   return undefined;
+}
+
+/** Which of a room's agents wrote a reply, told apart from others of its kind. */
+export interface RoomReplyAgent {
+  key: string;
+  name: string;
+  /** Its turn ended in an error, which the reply explains. */
+  failed: boolean;
+}
+
+/** A room reply's agent; only the server issues room turn ids, so other messages name none. */
+export function roomReplyAgent(item: {
+  room_agent?: unknown;
+  response_id?: unknown;
+}): RoomReplyAgent | undefined {
+  if (typeof item.response_id !== "string" || !ROOM_AGENT_TURN.test(item.response_id)) return;
+  if (item.room_agent === null || typeof item.room_agent !== "object") return;
+  const { key, name, failed } = item.room_agent as Record<string, unknown>;
+  if (typeof key !== "string" || !key || typeof name !== "string" || !name) return;
+  return { key, name, failed: failed === true };
 }
 
 /** Codex `MessagePhase`: progress narration vs. (partial or final) answer text. */

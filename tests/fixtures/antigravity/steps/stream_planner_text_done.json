@@ -35,7 +35,7 @@
     }
   },
   "plannerResponse": {
-    "modifiedResponse": "Here is a status summary of your workspace:\n\n### \ud83d\udcc1 **Repository & Branch**\n- **Project**: [`kyoto-studio`](file:///Users/bryanli/.gemini/antigravity-cli/scratch) (Next.j",
+    "modifiedResponse": "Here is a status summary of your workspace:\n\n### \ud83d\udcc1 **Repository & Branch**\n- **Project**: [`kyoto-studio`](file:///Users/example/.gemini/antigravity-cli/scratch) (Next.j",
     "messageId": "bot-8aa1ae92-622b-46ad-b13b-f6ee0bbbf11b",
     "stopReason": "STOP_REASON_STOP_PATTERN"
   }

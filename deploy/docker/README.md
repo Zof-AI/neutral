@@ -501,6 +501,40 @@ docker build -t zof-neutral-host:latest --target host \
              -f deploy/docker/Dockerfile .
 ```
 
+### Shells as an unprivileged user
+
+When `zof-neutral host` runs as root, a shell tab would be a root shell, able
+to read the runner's homes, provider keys and bridge files. Set
+`ZOF_NEUTRAL_SESSION_USER=zof-session` and the host starts every shell tab, and
+every terminal an agent declares, as the image's unprivileged `zof-session`
+account instead, with no supplementary groups and `no_new_privs` set, so a
+setuid program in the shell can't regain root. The runner also talks to those
+shells' tmux servers as that account. Agent CLIs and the Zof Neutral TUI still
+run as the host's own user until agents get a separate OS user.
+
+Keep the workspace somewhere `zof-session` can reach: the image's `/workspace`
+is group-owned by `zof-session` and setgid. Start the host with `umask 0002` so
+files the runner creates there stay editable from a shell:
+
+```bash
+docker run ... -e ZOF_NEUTRAL_SESSION_USER=zof-session -w /workspace \
+  zof-neutral-host:latest sh -c 'umask 0002; exec zof-neutral host --server "$URL"'
+```
+
+The host passes the setting to every runner it starts. A root host fails closed:
+with the setting unset, a missing account, or one with uid or gid 0, no shell
+tab or declared terminal starts, and the owner-only
+`POST .../environments/{id}/shell` route answers `403 shell_unavailable`. That
+route runs commands as the runner itself, so it stays refused while shells run
+as `zof-session` too. Set `ZOF_NEUTRAL_SESSION_USER=root` only to allow root
+shells on purpose; the runner logs a warning. A host that does not run as root
+ignores the setting, so laptops are unchanged.
+
+A terminal launched through the API is a user command even when it carries the
+`bridge_inject_dir` marker, so it drops too. Only agent CLIs that runner code
+starts keep the host's user, and a command that is an interactive shell (`bash`,
+`zsh`, `sh` and others) drops even then.
+
 ### Baking in extra harness CLIs
 
 A harness whose CLI isn't in the image fails closed with

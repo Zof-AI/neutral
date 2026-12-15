@@ -244,7 +244,7 @@ describe("ImportReviewGate", () => {
       );
       expect(await screen.findByText("Connecting to Arca…")).toBeTruthy();
 
-      // A slow Arca start outlasts the picker's grace period.
+      // A slow cloud workspace start outlasts the picker's grace period.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(ONBOARDING_RUNNER_GRACE_MS + 1_000);
       });
@@ -297,7 +297,7 @@ describe("ImportReviewGate", () => {
     });
     expect(screen.getByText("/from-arca")).toBeTruthy();
 
-    // With Arca offline, the lone online candidate is box; the review still waits for Arca.
+    // With the cloud workspace offline, the lone online candidate is box; the review still waits for the cloud workspace.
     serve([host("laptop"), host("arca", { status: "offline" }), host("box")], {
       arca: ["from-arca"],
       box: ["from-box"],
@@ -373,7 +373,7 @@ describe("ImportReviewGate with a requested host", () => {
   });
 
   it("shows the target's imports once it connects", async () => {
-    // Not registered yet (Arca's tunnel lags its daemon), then online.
+    // Not registered yet (the cloud workspace's tunnel lags its daemon), then online.
     serve([host("other")], { target: ["t"], other: ["o"] });
     requestImportReview({ hostId: "target", runner: "remote" });
     const { client } = renderWithClient(<ImportReviewGate />);

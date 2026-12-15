@@ -363,7 +363,7 @@ describe("a row on one of its section's pages", () => {
 describe("the catalog's harness rows", () => {
   const ALL_SECTIONS = [
     { id: "harnesses", label: "Harnesses" },
-    { id: "mcp", label: "MCP" },
+    { id: "integrations", label: "Integrations" },
     ...SECTIONS,
   ] as const;
   const shown = { ...SHOWN, integrationProviders: { github: true, databricks: true, zof: true } };

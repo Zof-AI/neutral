@@ -1,19 +1,14 @@
 {
   "_readme": [
-    "Central area / codeowner map. Single source of truth for BOTH issue triage",
-    "(.github/workflows/issue-triage.yml) and PR reviewer assignment",
-    "(.github/workflows/auto-assign-reviewer.js). Replaces the old .github/reviewers",
-    "and .github/ISSUE_ASSIGNEES files.",
+    "Central area map: which paths belong to which comp:* label, and how much",
+    "each area weighs in the issue-priority score.",
     "",
     "It is .json (not .yaml) on purpose: the github-script sandbox has no YAML parser",
     "and the CI runner has no PyYAML, so JSON is read natively by both the JS",
     "(JSON.parse) and Python (json.load) with zero dependencies.",
     "",
-    "assignment_paused - GitHub logins temporarily excluded by issue triage",
-    "  (legacy + v2), auto-assign-reviewer (including linked issues), and",
-    "  Waiting on Author review re-requests.",
-    "  Other workflows do not use this list. Remove a login to resume.",
-    "  Existing assignments and review requests are not removed by the pause.",
+    "assignment_paused - GitHub logins skipped when a pull request goes back to its",
+    "  reviewers (.github/scripts/waiting_on_author.py). Remove a login to resume.",
     "",
     "Each area:",
     "  key        - stable identifier (not user-facing)",
@@ -30,7 +25,7 @@
     "               (designs/prioritization). Discrete bands 1.4/1.2/1.1/1.0/0.9. Applies",
     "               to EVERY area, harness or not -- it is the unified component-weight",
     "               axis, replacing the harness-only tier. See weight_source.",
-    "  weight_source - 'telemetry' (harness areas, seeded from LJ Sessions by Harness)",
+    "  weight_source - 'telemetry' (harness areas, seeded from session counts by harness)",
     "               or 'editorial' (maintainer judgment; no per-component usage signal",
     "               exists). Refresh telemetry weights periodically.",
     "  definition - prose the LLM reads to route issues/PRs to this area.",
@@ -39,24 +34,9 @@
     "               MUST come before their more-specific children:",
     "                 - 'web/' before 'web/electron/' and 'web/ios/'",
     "                 - 'zof_neutral/inner/' before every 'zof_neutral/inner/<harness>_'.",
-    "  owners     - candidate reviewers/assignees. Must be maintainers in",
-    "               .github/MAINTAINER. 2+ each incl. owners_paused. Edit these freely: the",
-    "               reviewer-logic tests run against a frozen fixture",
-    "               (auto-assign-reviewer.fixture.json), so ownership changes here",
-    "               do not churn them. areas.test.js validates this file (every",
-    "               owner in MAINTAINER, real comp:* label, 2+ owners, path",
-    "               resolution).",
-    "  owners_paused - optional. Owners temporarily benched (e.g. OOO). Ignored by",
-    "               every reader -- only `owners` is used for routing -- so this is",
-    "               the 'commented out, not deleted' form: to re-activate someone,",
-    "               move their login from owners_paused back into owners."
+    "  owners     - GitHub logins to review the area. Empty: any maintainer."
   ],
-  "assignment_paused": [
-    "bbqiu",
-    "aravind-segu",
-    "Edwinhe03",
-    "PattaraS"
-  ],
+  "assignment_paused": [],
   "areas": [
     {
       "key": "repo-automation",
@@ -68,10 +48,7 @@
       "paths": [
         ".github/"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata"
-      ]
+      "owners": []
     },
     {
       "key": "web",
@@ -83,10 +60,7 @@
       "paths": [
         "web/"
       ],
-      "owners": [
-        "serena-ruan",
-        "daniellok-db"
-      ]
+      "owners": []
     },
     {
       "key": "desktop-app",
@@ -98,11 +72,7 @@
       "paths": [
         "web/electron/"
       ],
-      "owners": [
-        "fanzeyi",
-        "serena-ruan",
-        "daniellok-db"
-      ]
+      "owners": []
     },
     {
       "key": "mobile-app",
@@ -114,11 +84,7 @@
       "paths": [
         "web/ios/"
       ],
-      "owners": [
-        "serena-ruan",
-        "fanzeyi",
-        "daniellok-db"
-      ]
+      "owners": []
     },
     {
       "key": "android-app",
@@ -130,11 +96,7 @@
       "paths": [
         "web/android/"
       ],
-      "owners": [
-        "serena-ruan",
-        "fanzeyi",
-        "daniellok-db"
-      ]
+      "owners": []
     },
     {
       "key": "inner",
@@ -146,16 +108,7 @@
       "paths": [
         "zof_neutral/inner/"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "runner",
@@ -167,15 +120,7 @@
       "paths": [
         "zof_neutral/runner/"
       ],
-      "owners": [
-        "dhruv0811",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "runtime",
@@ -187,15 +132,7 @@
       "paths": [
         "zof_neutral/runtime/"
       ],
-      "owners": [
-        "dhruv0811",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "server",
@@ -207,16 +144,7 @@
       "paths": [
         "zof_neutral/server/"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "auth",
@@ -236,11 +164,7 @@
         "zof_neutral/server/routes/auth.py",
         "zof_neutral/server/routes/device_auth.py"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "fanzeyi"
-      ]
+      "owners": []
     },
     {
       "key": "onboarding",
@@ -252,10 +176,7 @@
       "paths": [
         "zof_neutral/onboarding/"
       ],
-      "owners": [
-        "dhruv0811",
-        "fanzeyi"
-      ]
+      "owners": []
     },
     {
       "key": "policies",
@@ -267,12 +188,7 @@
       "paths": [
         "zof_neutral/policies/"
       ],
-      "owners": [
-        "TomeHirata"
-      ],
-      "owners_paused": [
-        "ckcuslife-source"
-      ]
+      "owners": []
     },
     {
       "key": "spec",
@@ -284,11 +200,7 @@
       "paths": [
         "zof_neutral/spec/"
       ],
-      "owners": [
-        "TomeHirata",
-        "bbqiu",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "llms",
@@ -300,10 +212,7 @@
       "paths": [
         "zof_neutral/llms/"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata"
-      ]
+      "owners": []
     },
     {
       "key": "host",
@@ -315,12 +224,7 @@
       "paths": [
         "zof_neutral/host/"
       ],
-      "owners": [
-        "fanzeyi",
-        "dhruv0811",
-        "bbqiu",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "sandbox",
@@ -332,11 +236,7 @@
       "paths": [
         "zof_neutral/sandbox/"
       ],
-      "owners": [
-        "dhruv0811",
-        "fanzeyi",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "db",
@@ -348,15 +248,7 @@
       "paths": [
         "zof_neutral/db/"
       ],
-      "owners": [
-        "bbqiu",
-        "fanzeyi",
-        "dhruv0811",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "stores",
@@ -368,18 +260,7 @@
       "paths": [
         "zof_neutral/stores/"
       ],
-      "owners": [
-        "bbqiu",
-        "fanzeyi",
-        "dhruv0811",
-        "serena-ruan",
-        "daniellok-db",
-        "TomeHirata",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "terminals",
@@ -391,15 +272,7 @@
       "paths": [
         "zof_neutral/terminals/"
       ],
-      "owners": [
-        "fanzeyi",
-        "dhruv0811",
-        "bbqiu",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "tools",
@@ -411,16 +284,7 @@
       "paths": [
         "zof_neutral/tools/"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "entities",
@@ -432,10 +296,7 @@
       "paths": [
         "zof_neutral/entities/"
       ],
-      "owners": [
-        "daniellok-db",
-        "TomeHirata"
-      ]
+      "owners": []
     },
     {
       "key": "repl",
@@ -447,13 +308,7 @@
       "paths": [
         "zof_neutral/repl/"
       ],
-      "owners": [
-        "dhruv0811",
-        "fanzeyi",
-        "serena-ruan",
-        "daniellok-db",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "resources",
@@ -465,11 +320,7 @@
       "paths": [
         "zof_neutral/resources/"
       ],
-      "owners": [
-        "fanzeyi",
-        "serena-ruan",
-        "daniellok-db"
-      ]
+      "owners": []
     },
     {
       "key": "deploy",
@@ -481,10 +332,7 @@
       "paths": [
         "deploy/"
       ],
-      "owners": [
-        "dhruv0811",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "sdks",
@@ -496,16 +344,7 @@
       "paths": [
         "sdks/"
       ],
-      "owners": [
-        "dhruv0811",
-        "fanzeyi",
-        "TomeHirata",
-        "bbqiu",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "harness-claude",
@@ -518,16 +357,7 @@
         "zof_neutral/inner/claude_",
         "zof_neutral/claude_native"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "harness-codex",
@@ -542,16 +372,7 @@
         "zof_neutral/inner/open_responses_sdk.py",
         "zof_neutral/codex_native"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "bbqiu",
-        "fanzeyi",
-        "dbczumar"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "harness-cursor",
@@ -564,10 +385,7 @@
         "zof_neutral/inner/cursor_",
         "zof_neutral/cursor_native"
       ],
-      "owners": [
-        "dhruv0811",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "harness-antigravity",
@@ -582,10 +400,7 @@
         "zof_neutral/onboarding/antigravity_auth.py",
         "zof_neutral/onboarding/gemini_auth.py"
       ],
-      "owners": [
-        "TomeHirata",
-        "fanzeyi"
-      ]
+      "owners": []
     },
     {
       "key": "harness-goose",
@@ -599,10 +414,7 @@
         "zof_neutral/goose_native",
         "zof_neutral/onboarding/goose_auth.py"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata"
-      ]
+      "owners": []
     },
     {
       "key": "harness-hermes",
@@ -615,10 +427,7 @@
         "zof_neutral/inner/hermes_",
         "zof_neutral/hermes_native"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata"
-      ]
+      "owners": []
     },
     {
       "key": "harness-kimi",
@@ -631,13 +440,7 @@
         "zof_neutral/inner/kimi_",
         "zof_neutral/kimi_native"
       ],
-      "owners": [
-        "dhruv0811",
-        "fanzeyi"
-      ],
-      "owners_paused": [
-        "aravind-segu"
-      ]
+      "owners": []
     },
     {
       "key": "harness-kiro",
@@ -650,10 +453,7 @@
         "zof_neutral/inner/kiro_",
         "zof_neutral/kiro_native"
       ],
-      "owners": [
-        "TomeHirata",
-        "dhruv0811"
-      ]
+      "owners": []
     },
     {
       "key": "harness-opencode",
@@ -667,11 +467,7 @@
         "zof_neutral/opencode_",
         "zof_neutral/onboarding/opencode_auth.py"
       ],
-      "owners": [
-        "dhruv0811",
-        "TomeHirata",
-        "dbczumar"
-      ]
+      "owners": []
     },
     {
       "key": "harness-pi",
@@ -684,10 +480,7 @@
         "zof_neutral/inner/pi_",
         "zof_neutral/pi_native"
       ],
-      "owners": [
-        "TomeHirata",
-        "dhruv0811"
-      ]
+      "owners": []
     },
     {
       "key": "harness-qwen",
@@ -700,11 +493,7 @@
         "zof_neutral/inner/qwen_",
         "zof_neutral/qwen_native"
       ],
-      "owners": [
-        "serena-ruan",
-        "dhruv0811",
-        "TomeHirata"
-      ]
+      "owners": []
     },
     {
       "key": "harness-copilot",
@@ -717,10 +506,7 @@
         "zof_neutral/inner/copilot_",
         "zof_neutral/onboarding/copilot_auth.py"
       ],
-      "owners": [
-        "TomeHirata",
-        "dhruv0811"
-      ]
+      "owners": []
     }
   ]
 }

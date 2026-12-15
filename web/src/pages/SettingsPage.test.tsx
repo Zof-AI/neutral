@@ -313,10 +313,6 @@ vi.mock("@/pages/PoliciesPage", () => ({
 vi.mock("@/pages/AdminGeneralPage", () => ({
   AdminGeneralPage: () => <div>admin-general-page-stub</div>,
 }));
-vi.mock("@/components/McpRegistry", () => ({
-  McpRegistryConnections: () => <div>mcp-accounts-stub</div>,
-}));
-
 import { SettingsPage } from "./SettingsPage";
 
 function conv(id: string, partial: Partial<Conversation> = {}): Conversation {
@@ -334,7 +330,14 @@ function conv(id: string, partial: Partial<Conversation> = {}): Conversation {
 
 /** Exposes the router location so navigation assertions read the real URL. */
 function LocationProbe() {
-  return <span data-testid="location">{useLocation().pathname}</span>;
+  const { pathname, search, hash } = useLocation();
+  return (
+    <>
+      <span data-testid="location">{pathname}</span>
+      <span data-testid="location-search">{search}</span>
+      <span data-testid="location-hash">{hash}</span>
+    </>
+  );
 }
 
 /** Whether Settings search offers the Admin view row, read beside the page that shows it. */
@@ -487,22 +490,29 @@ describe("Zof Neutral Advisor", () => {
   });
 });
 
-describe("MCP settings", () => {
-  it("renders configured MCP accounts at their own URL", () => {
-    mocks.enabledConnections = ["mcp"];
-    renderPage("/settings/mcp");
-    expect(screen.getByText("mcp-accounts-stub")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "MCP" })).toBeInTheDocument();
-  });
+describe("Integrations settings", () => {
+  it.each(["mcp", "connectors"])(
+    "sends /settings/%s to Integrations, keeping its query and hash",
+    async (old) => {
+      mocks.enabledConnections = ["mcp"];
+      renderPage(`/settings/${old}?tab=mcp#connectors`);
+      await waitFor(() =>
+        expect(screen.getByTestId("location")).toHaveTextContent("/settings/integrations"),
+      );
+      expect(screen.getByTestId("location-search")).toHaveTextContent("?tab=mcp");
+      expect(screen.getByTestId("location-hash")).toHaveTextContent("#connectors");
+      expect(screen.getByRole("heading", { name: "Integrations" })).toBeInTheDocument();
+    },
+  );
 
-  it("explains a deep link when MCP is not configured", () => {
-    renderPage("/settings/mcp");
+  it("explains a deep link when connectors are not configured", () => {
+    mocks.me = { id: "admin", is_admin: true };
+    renderPage("/settings/integrations");
     expect(screen.getByText("Connectors are off on this server.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "How to turn on connectors" })).toHaveAttribute(
       "href",
       "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine",
     );
-    expect(screen.queryByText("mcp-accounts-stub")).not.toBeInTheDocument();
   });
 });
 
@@ -2425,7 +2435,20 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
   });
 
-  it("renders the Sandbox Integrations rows from their Settings catalog entries", async () => {
+  it.each([
+    ["github", "Couldn't connect your GitHub account"],
+    ["databricks", "Couldn't connect"],
+  ])("shows a failed %s sign-in once, then takes it out of the URL", async (marker, text) => {
+    mocks.enabledConnections = ["mcp", "github", "databricks"];
+    renderPage(`/settings/integrations?${marker}=error`);
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    // It stays on Accounts, which the marker alone had opened.
+    expect(screen.getByTestId("location-search")).toHaveTextContent(/^\?tab=accounts$/);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP servers" }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent(/^\?tab=mcp$/);
+  });
+
+  it("renders the account connection rows from their Settings catalog entries", async () => {
     mocks.enabledConnections = ["github", "databricks"];
     renderPage("/settings/integrations");
     expect(await screen.findByTestId("github-connect")).toBeInTheDocument();
