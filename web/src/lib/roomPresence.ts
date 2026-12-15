@@ -1,7 +1,7 @@
 // Which agents are changing each file of a shared room, as marks for its Files tree.
 
 import type { FileTreeRowDecoration } from "@/components/file-tree/vendored";
-import type { RoomChangeAuthor, RoomChanges } from "./roomChanges";
+import { type RoomChangeAuthor, type RoomChanges, shortAgentName } from "./roomChanges";
 
 /** Two agents in one file: their work may conflict. */
 const OVERLAP_COLOR = "var(--warning)";
@@ -9,12 +9,6 @@ const OVERLAP_COLOR = "var(--warning)";
 export interface RoomPresence {
   /** The agents changing each file, by its path in the tree. */
   files: ReadonlyMap<string, readonly RoomChangeAuthor[]>;
-}
-
-/** An agent's name in a narrow row: the name it was given, else its kind, e.g. "Codex 2". */
-export function shortAgentName(name: string): string {
-  const given = name.split(" · ").at(1);
-  return given ?? name.replace(/^Claude Code/, "Claude");
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RoomChanges } from "./roomChanges";
-import { presenceDecoration, roomPresence, shortAgentName } from "./roomPresence";
+import { presenceDecoration, roomPresence } from "./roomPresence";
 
 const author = (key: string, name: string, addedByName: string) => ({
   key,
@@ -76,10 +76,4 @@ describe("roomPresence", () => {
     ] as const)
       expect(roomPresence(changes, room, tree).files.size).toBe(0);
   });
-});
-
-it("shortens an agent's name for a narrow row", () => {
-  expect(
-    ["Claude Code", "Claude Code 2", "Claude Code · web", "Codex"].map(shortAgentName),
-  ).toEqual(["Claude", "Claude 2", "web", "Codex"]);
 });
