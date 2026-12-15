@@ -269,8 +269,8 @@ describe("Settings > Integrations > Apps", () => {
     await userEvent.click(within(details).getByRole("button", { name: "Connect" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("An admin must set an OAuth app first.");
-    expect(where()).toBe("/settings/integrations?tab=apps&item=slack");
-    expect(screen.getByRole("button", { name: "Set OAuth app" })).toBeVisible();
+    await waitFor(() => expect(where()).toBe("/settings/integrations?tab=apps&item=slack"));
+    expect(await screen.findByRole("button", { name: "Set OAuth app" })).toBeVisible();
     // An open item hides the list on narrow screens, so the reason must sit outside both.
     expect(alert.closest("[class*='@container/integrations']")).toBeNull();
   });
