@@ -24,7 +24,11 @@ from zof_neutral.server.neutral_room_handoff import (
 from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
-from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
+from zof_neutral.server.routes._auth_helpers import (
+    get_user_id,
+    require_access,
+    require_workspace_files,
+)
 from zof_neutral.server.routes._browser_session import require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -216,7 +220,12 @@ def register_room_routes(
     @router.get("/sessions/{session_id}/agents/work")
     async def room_agents_work(request: Request, session_id: str) -> dict[str, Any]:
         """What each agent is changing, and the last conflicts found between them."""
-        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        try:
+            await asyncio.to_thread(require_workspace_files, user_id, conv, permissions, store)
+        except ZofNeutralError:
+            # The room itself is theirs to read, so they get no files rather than an error.
+            return {"paths": {}, "conflicts": None}
         conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
 

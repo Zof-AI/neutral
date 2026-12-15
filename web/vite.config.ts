@@ -350,6 +350,41 @@ function buildInfo(): Plugin {
   };
 }
 
+// The opening screen's character is part of the page, so it needs no request of its own.
+function openingScreenArt(): Plugin {
+  const art = path.resolve(__dirname, "src/components/zip/art");
+  return {
+    name: "opening-screen-art",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) =>
+        html.replace(/%ZIP_(\w+)%/g, (_, part: string) => {
+          const file = `opening-${part.toLowerCase().replace("_", "-")}.webp`;
+          return `data:image/webp;base64,${readFileSync(path.join(art, file), "base64")}`;
+        }),
+    },
+  };
+}
+
+// A stylesheet in <head> holds back the first paint. After the opening screen, whose own
+// styles are inline, it holds back only the app.
+function stylesheetsAfterOpeningScreen(): Plugin {
+  return {
+    name: "stylesheets-after-opening-screen",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        const links = html.match(/<link rel="stylesheet"[^>]*>/g) ?? [];
+        const root = '<div id="root">';
+        if (!html.includes(root)) throw new Error("index.html has no #root to place styles before");
+        const rest = links.reduce((page, link) => page.replace(link, ""), html);
+        return rest.replace(root, () => links.join("") + root);
+      },
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => ({
   // Relative asset base for production builds so the SPA can be served under
   // any path prefix (e.g. code-server's `/proxy/6767/`), decided purely at
@@ -362,6 +397,8 @@ export default defineConfig(({ command, mode }) => ({
   base: command === "build" ? "./" : "/",
   plugins: [
     buildInfo(),
+    openingScreenArt(),
+    stylesheetsAfterOpeningScreen(),
     devProxyAuth(),
     safariLookbehindWorkarounds(),
     react(),

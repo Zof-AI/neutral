@@ -19,7 +19,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import _bwrap_request_init
-from ._bwrap_request_control import BwrapRequestControl, BwrapRequestResult, RequestCancelled
+from ._bwrap_request_control import (
+    BwrapRequestControl,
+    BwrapRequestResult,
+    RequestCancelled,
+    _pidfd_identity,
+)
 from .bwrap_sandbox import BwrapRequestFds, BwrapSandboxBackend
 from .sandbox import SandboxPolicy
 
@@ -70,6 +75,8 @@ def request_launcher(policy: SandboxPolicy, *, executable: str | None = None) ->
         descriptor = os.pidfd_open(os.getpid())
         try:
             signal.pidfd_send_signal(descriptor, 0)
+            # Linux 5.4 has pidfds but doesn't report their namespace ids, which a request needs.
+            _pidfd_identity(descriptor)
         finally:
             os.close(descriptor)
         descriptor = os.memfd_create("shell-capability", os.MFD_CLOEXEC)

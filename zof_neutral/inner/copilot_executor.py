@@ -67,6 +67,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import signal
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -234,6 +235,10 @@ async def _mint_gateway_token(command: str) -> str:
         raise
     token = stdout.decode().strip()
     if process.returncode != 0 or not token:
+        if shutil.which("jq") is None:
+            from .databricks_executor import JQ_MISSING
+
+            raise RuntimeError(JQ_MISSING)
         raise RuntimeError(
             "the Databricks gateway token command returned no token; "
             "run `databricks auth login` for this workspace and retry"

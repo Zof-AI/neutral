@@ -195,6 +195,7 @@ from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     SessionAccess,
     require_access_and_level_sync,
+    workspace_files_shared,
 )
 from zof_neutral.server.routes._auth_helpers import (
     attribution_user as _attribution_user,
@@ -473,6 +474,7 @@ from zof_neutral.server.subagent_activity import (
     record_claude_subagent_return,
     record_subagent_activity,
 )
+from zof_neutral.server.terminal_addresses import hide_closed_item_addresses
 from zof_neutral.session_event_batch import MAX_SESSION_EVENT_REQUEST_BYTES
 from zof_neutral.session_level_cap import ZOF_TURNS_LABEL
 from zof_neutral.spec.types import (
@@ -16708,6 +16710,10 @@ async def _get_session_snapshot(
         response.labels["zof_neutral.codex_native.side_chat_resume"] = (
             "true" if supported else "false"
         )
+    if request is not None:
+        response.items = await hide_closed_item_addresses(
+            request.app.state, conv_store, session_id, response.items, headers=request.headers
+        )
     response.inference_configured = inference_configured
     response.inference_error = inference_error
     response.usage_included = include_usage
@@ -16768,6 +16774,10 @@ def _read_session_snapshot_inputs(
             conv = conversation_store.get_conversation(session_id)
         if conv is None:
             raise _session_not_found()
+        # The page offers the files this person can open, so it needs the deciding chat's answer.
+        conv = dataclasses.replace(
+            conv, share_workspace_files=workspace_files_shared(conv, conversation_store)
+        )
         agent: Agent | None = None
         if conv.agent_id is not None:
             try:

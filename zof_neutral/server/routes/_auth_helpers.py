@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 
 from fastapi import Request
 from starlette.requests import HTTPConnection
 
-from zof_neutral.db.utils import shared_read_scope
+from zof_neutral.db.utils import rollback_shared_reads, shared_read_scope
 from zof_neutral.entities import Conversation
 from zof_neutral.entities.agent import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -45,6 +46,8 @@ from zof_neutral.server.permissions import (
 )
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
+
+_logger = logging.getLogger(__name__)
 
 _LEVEL_NAMES = {1: "read", 2: "edit", 3: "manage", 4: "owner"}
 
@@ -245,6 +248,61 @@ def keep_signed_in(
         )
 
 
+def workspace_files_shared(
+    conversation: Conversation, conversation_store: ConversationStore
+) -> bool:
+    """Whether view-only people may read this session's workspace files.
+
+    The chat people share decides: a sub-agent's top-level chat, and for a room
+    agent's own session its room. ``False`` when that chat can't be read.
+    """
+    from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
+
+    chat: Conversation | None = conversation
+    try:
+        if conversation.parent_conversation_id is not None:
+            chat = conversation_store.get_conversation(conversation.root_conversation_id)
+        if chat is not None and (room := chat.labels.get(MEMBER_ROOM_LABEL)):
+            chat = conversation_store.get_conversation(room)
+    except Exception:
+        rollback_shared_reads()
+        _logger.warning("could not read the chat a workspace is shared through", exc_info=True)
+        return False
+    return chat is not None and chat.share_workspace_files
+
+
+def require_workspace_files(
+    user_id: str | None,
+    conversation: Conversation,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+) -> None:
+    """Refuse workspace files to a person who may only view the session, unless shared.
+
+    Blocking. The caller has already checked they may read the session itself.
+
+    :raises ZofNeutralError: 403 without edit access or file sharing.
+    """
+    if (
+        permission_store is None
+        or check_session_access(
+            user_id,
+            conversation.id,
+            LEVEL_EDIT,
+            permission_store,
+            conversation_store,
+            conversation=conversation,
+        )
+        or workspace_files_shared(conversation, conversation_store)
+    ):
+        return
+    raise ZofNeutralError(
+        f"{user_id!r} needs edit access to browse the workspace of session "
+        f"{conversation.id!r}, or the owner must enable file sharing",
+        code=ErrorCode.FORBIDDEN,
+    )
+
+
 def keep_access(
     connection: HTTPConnection,
     user_id: str | None,
@@ -268,23 +326,18 @@ def keep_access(
         return
 
     def check() -> None:
-        level = required_level
         with shared_read_scope():
             require_still_signed_in(connection, auth_provider)
-            if workspace_files:
-                # The file routes' own gate, which lets a sub-agent's inherited access in.
-                conversation = conversation_store.get_conversation(conversation_id)
-                inherited = (
-                    conversation is not None
-                    and conversation.parent_conversation_id is not None
-                    and permission_store.get_permission_level(user_id, conversation_id) is None
-                )
-                shared = conversation is not None and conversation.share_workspace_files
-                if not (inherited or shared):
-                    level = max(level, LEVEL_EDIT)
             _require_access_sync(
-                user_id, conversation_id, level, permission_store, conversation_store
+                user_id, conversation_id, required_level, permission_store, conversation_store
             )
+            if workspace_files:
+                conversation = conversation_store.get_conversation(conversation_id)
+                if conversation is None:
+                    raise ZofNeutralError("Conversation not found", code=ErrorCode.NOT_FOUND)
+                require_workspace_files(
+                    user_id, conversation, permission_store, conversation_store
+                )
 
     keep_checking(connection, check, user_id=user_id, session_id=conversation_id)
 
