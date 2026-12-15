@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { watchAttention } from "@/components/useEyeTracking";
 import { cn } from "@/lib/utils";
 import bodyArt from "./art/body.webp";
@@ -57,6 +57,8 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
   const puppetRef = useRef<ZipPuppet | null>(null);
   const directorRef = useRef<ZipDirector | null>(null);
   directorRef.current ??= new ZipDirector();
+  const arrivedInRef = useRef<ZipScene | null>(null);
+  const [moving, setMoving] = useState(true);
   const onCueRef = useRef(onCue);
   onCueRef.current = onCue;
 
@@ -75,11 +77,10 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
 
     let onScreen = true;
     function update() {
-      const still = !mayMove();
       const paused = !onScreen || document.hidden;
-      root!.toggleAttribute("data-still", still);
       root!.toggleAttribute("data-paused", paused);
       puppet.setPaused(paused);
+      setMoving(mayMove());
     }
     onStage.push(update);
     for (const refresh of onStage) refresh();
@@ -113,6 +114,7 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
       for (const refresh of onStage) refresh();
       puppet.stop();
       puppetRef.current = null;
+      arrivedInRef.current = null;
     };
   }, [alwaysMoves]);
 
@@ -130,8 +132,7 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
       const { idle: choices, idleEverySeconds } = spec;
       if (!choices || !idleEverySeconds) return;
       later(director.wait(idleEverySeconds), () => {
-        const busy = root.hasAttribute("data-paused") || root.hasAttribute("data-still");
-        const actions = busy ? null : director.pick(choices);
+        const actions = root.hasAttribute("data-paused") ? null : director.pick(choices);
         const ms = actions ? puppet.play(actions) : 0;
         later(ms, idle);
       });
@@ -141,14 +142,22 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
       idle();
     };
 
+    if (!moving) {
+      // Another Zip moves now: keep the scene's pose, without its motion.
+      puppet.stop();
+      if (spec.hold) puppet.play(spec.hold, { hold: true, angle: pointAngle });
+      return;
+    }
     puppet.rest();
-    const arrives = spec.enter && (!spec.enterOncePerDay || firstTimeToday());
+    const isNew = arrivedInRef.current !== scene;
+    arrivedInRef.current = scene;
+    const arrives = isNew && spec.enter && (!spec.enterOncePerDay || firstTimeToday());
     const actions = arrives && spec.enter ? director.pick(spec.enter) : null;
-    if (spec.cue && (!spec.enter || arrives)) onCueRef.current?.(spec.cue);
+    if (spec.cue && isNew && (!spec.enter || arrives)) onCueRef.current?.(spec.cue);
     if (actions) later(puppet.play(actions), settle);
     else settle();
     return () => window.clearTimeout(timer);
-  }, [scene, pointAngle]);
+  }, [scene, pointAngle, moving]);
 
   return (
     <span
@@ -156,6 +165,7 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
       className={cn("zip", className)}
       style={{ width: size, fontSize: size / 12 }}
       data-zip-scene={scene}
+      data-still={moving ? undefined : ""}
       role={label && !onTap ? "img" : undefined}
       aria-label={label && !onTap ? label : undefined}
       aria-hidden={label || onTap ? undefined : true}

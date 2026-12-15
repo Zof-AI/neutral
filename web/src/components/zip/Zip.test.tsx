@@ -120,6 +120,24 @@ describe("Zip", () => {
     expect(first.container.firstChild).not.toHaveAttribute("data-still");
   });
 
+  it("stops a held scene while another Zip is on, then carries on without arriving again", () => {
+    render(<Zip scene="checking" size={100} />);
+    expect(partsMoving()).toContain("beam");
+    const later = render(<Zip scene="failed" size={100} />);
+    const loops = () => running().filter(({ iterations }) => iterations === Infinity);
+    expect(loops()).toEqual([]);
+    later.unmount();
+    expect(loops().map(({ part }) => part)).toContain("beam");
+    cleanup();
+
+    animations = [];
+    render(<Zip scene="passed" size={100} />);
+    const other = render(<Zip scene="failed" size={100} />);
+    animations = [];
+    other.unmount();
+    expect(animations).toEqual([]);
+  });
+
   it("is decoration unless it is the only status or can be clicked", () => {
     const view = render(<Zip scene="asleep" size={100} />);
     expect(view.container.firstChild).toHaveAttribute("aria-hidden", "true");

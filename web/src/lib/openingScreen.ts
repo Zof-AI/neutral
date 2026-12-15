@@ -49,6 +49,37 @@ export function releaseBootOpeningScreen(): void {
   settle();
 }
 
+/** Whether the last visit got into the app, rather than being sent to sign in. */
+export const REACHED_APP_KEY = "zof-neutral:reached-app";
+
+/**
+ * Keeps the screen up until sign-in is settled, so a signed-out visitor doesn't see the app
+ * flash by. Someone who got in last time isn't kept waiting.
+ */
+export function holdOpeningScreenForSignIn(
+  settled: Promise<unknown>,
+  leavingForSignIn: () => boolean,
+): void {
+  let reachedBefore = false;
+  try {
+    reachedBefore = localStorage.getItem(REACHED_APP_KEY) === "true";
+  } catch {
+    // Without storage, treat it as a first visit.
+  }
+  const release = reachedBefore ? null : holdOpeningScreen();
+  void settled.then(() => {
+    const leaving = leavingForSignIn();
+    try {
+      if (leaving) localStorage.removeItem(REACHED_APP_KEY);
+      else localStorage.setItem(REACHED_APP_KEY, "true");
+    } catch {
+      // As above.
+    }
+    // On the way out the screen stays until the next page replaces it.
+    if (!leaving) release?.();
+  });
+}
+
 /** Saves the palette's colors on leaving, so the next opening screen starts in them. */
 export function rememberOpeningColors(): void {
   window.addEventListener("pagehide", () => {

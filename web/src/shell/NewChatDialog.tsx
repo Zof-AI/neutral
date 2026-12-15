@@ -7790,29 +7790,30 @@ function NewChatLandingContent({
             push Send below the keyboard. */
           <div className="mb-6 flex w-full flex-1 flex-col items-center justify-center gap-3.5 max-md:min-h-0 max-md:overflow-hidden md:flex-none">
             {siblingSourceId ? (
-              <div aria-hidden="true" className="flex h-16 shrink-0 items-center">
+              <div aria-hidden="true" className="flex h-26 shrink-0 items-center">
                 <span className="flex size-14 items-center justify-center rounded-xl bg-tag-pink">
                   <PlusIcon className="size-6 text-brand-accent" />
                 </span>
               </div>
             ) : selectedProject ? (
-              // Landing inside a project: swap Otto's eyes for the project's
-              // icon — the default pink folder, or a chosen emoji — and name the
-              // project. Sized to Otto's h-16 box so the centered composer doesn't
-              // shift when toggling between the two landings.
-              <ProjectLandingIcon
-                projectId={configProjectId}
-                projectName={selectedProject}
-                config={storedProjectConfig}
-                // Gate editing until the config resolves: the PATCH replaces the
-                // whole blob, so a write before the name→id and config have loaded
-                // would wipe the project's other defaults. A label-only folder
-                // (`configProjectId === null`) has no first-class config to lose.
-                configReady={
-                  !projectListLoading &&
-                  (configProjectId === null || storedProjectConfig !== undefined)
-                }
-              />
+              // Landing inside a project: swap the mascot for the project's icon — the
+              // default pink folder, or a chosen emoji — and name the project. The box is
+              // the mascot's height so the centered composer doesn't shift between them.
+              <div className="flex h-26 shrink-0 items-center">
+                <ProjectLandingIcon
+                  projectId={configProjectId}
+                  projectName={selectedProject}
+                  config={storedProjectConfig}
+                  // Gate editing until the config resolves: the PATCH replaces the
+                  // whole blob, so a write before the name→id and config have loaded
+                  // would wipe the project's other defaults. A label-only folder
+                  // (`configProjectId === null`) has no first-class config to lose.
+                  configReady={
+                    !projectListLoading &&
+                    (configProjectId === null || storedProjectConfig !== undefined)
+                  }
+                />
+              </div>
             ) : (
               <NewChatMascot />
             )}

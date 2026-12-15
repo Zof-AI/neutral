@@ -59,9 +59,9 @@
         text-align: center;
       }
       #opening.leaving {
-        opacity: 0;
         pointer-events: none;
-        transition: opacity 0.16s ease-out;
+        /* Not a transition: the theme provider turns those off just as the app arrives. */
+        animation: opening-leave 0.16s ease-out forwards;
       }
       /* An app that is ready within 200 ms never shows the character. */
       .opening-content {
@@ -215,6 +215,11 @@
         transform-origin: 28% 82%;
         animation: opening-shrug-right 1.8s ease-in-out;
       }
+      @keyframes opening-leave {
+        to {
+          opacity: 0;
+        }
+      }
       @keyframes opening-appear {
         from {
           opacity: 0;
@@ -306,7 +311,7 @@
           animation: none !important;
         }
         #opening.leaving {
-          transition: none;
+          animation-duration: 1ms;
         }
       }
       /* The desktop's New Agent panel boots out of sight: only its background. */
@@ -387,6 +392,16 @@
           message.textContent = text;
           retry.hidden = state !== "failed";
         };
+        const remove = () => {
+          clearTimeout(removeTimer);
+          screen.remove();
+          // The saved colors are for the first paint; by now the theme may have changed.
+          root.style.removeProperty("--opening-background");
+          root.style.removeProperty("--opening-foreground");
+        };
+        screen.addEventListener("animationend", (event) => {
+          if (event.target === screen) remove();
+        });
         const waitForSlow = () => {
           slowTimer = setTimeout(() => say("slow", "Still connecting…"), 8000);
         };
@@ -406,11 +421,12 @@
             root.classList.remove("opening");
             // Nothing to fade while the character hasn't appeared yet.
             if (getComputedStyle(screen.firstElementChild).opacity === "0") {
-              screen.remove();
+              remove();
               return;
             }
             screen.classList.add("leaving");
-            removeTimer = setTimeout(() => screen.remove(), 160);
+            // In case the browser never reports the end of the fade.
+            removeTimer = setTimeout(remove, 1000);
           },
         };
         // The app's own script didn't load, or stopped before showing anything.

@@ -26,7 +26,11 @@ import { applyDesktopAppAttribute } from "./lib/desktopAppLayout";
 import { applyMacElectronShellAttribute } from "./lib/nativeBridge";
 import { applyMobileAppTargetAttribute } from "./lib/mobileAppTargets";
 import { initNativeInsets } from "./lib/nativeInsets";
-import { releaseBootOpeningScreen, rememberOpeningColors } from "./lib/openingScreen";
+import {
+  holdOpeningScreenForSignIn,
+  releaseBootOpeningScreen,
+  rememberOpeningColors,
+} from "./lib/openingScreen";
 import { initBrowserTelemetry } from "./lib/telemetry";
 import {
   applyStoredUiFontSize,
@@ -196,6 +200,8 @@ function RootApp({ initialInfo }: { initialInfo: ServerInfo | "loading" }) {
     </CapabilitiesProvider>
   );
 }
+
+holdOpeningScreenForSignIn(bootIdentityGate, isLoginRedirectPending);
 
 // Mount immediately so the shell renders before the server probes settle.
 // The CapabilitiesProvider starts with "loading"; bootServerInfo.settled

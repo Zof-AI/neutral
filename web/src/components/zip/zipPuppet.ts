@@ -25,12 +25,13 @@ export class ZipPuppet {
   private readonly parts = new Map<ZipPart, HTMLElement>();
   private readonly held = new Set<Running>();
   private readonly running = new Set<Running>();
+  private readonly root: HTMLElement;
+  private readonly motionAllowed: () => boolean;
   private paused = false;
 
-  constructor(
-    private readonly root: HTMLElement,
-    private readonly motionAllowed: () => boolean,
-  ) {
+  constructor(root: HTMLElement, motionAllowed: () => boolean) {
+    this.root = root;
+    this.motionAllowed = motionAllowed;
     for (const element of root.querySelectorAll<HTMLElement>("[data-zip-part]")) {
       this.parts.set(element.dataset.zipPart as ZipPart, element);
     }
@@ -126,7 +127,7 @@ export class ZipPuppet {
 
   private sparks(): void {
     const size = this.root.clientWidth;
-    if (size < 64) return;
+    if (size < 64 || !this.root.animate) return;
     for (let index = 0; index < SPARK_COUNT; index += 1) {
       const spark = document.createElement("span");
       spark.className = "zip-spark";

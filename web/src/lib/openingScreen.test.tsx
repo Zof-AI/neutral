@@ -11,6 +11,8 @@ const ZIP_CSS = readFileSync(path.resolve(__dirname, "../components/zip/zip.css"
 
 let PageLoading: typeof PageLoadingComponent;
 let releaseBootOpeningScreen: typeof OpeningScreen.releaseBootOpeningScreen;
+let holdOpeningScreenForSignIn: typeof OpeningScreen.holdOpeningScreenForSignIn;
+let REACHED_APP_KEY: string;
 let rememberOpeningColors: typeof OpeningScreen.rememberOpeningColors;
 let listeners: AbortController;
 
@@ -41,7 +43,12 @@ beforeEach(async () => {
   listeners = new AbortController();
   localStorage.clear();
   ({ PageLoading } = await import("@/components/PageLoading"));
-  ({ releaseBootOpeningScreen, rememberOpeningColors } = await import("./openingScreen"));
+  ({
+    holdOpeningScreenForSignIn,
+    REACHED_APP_KEY,
+    releaseBootOpeningScreen,
+    rememberOpeningColors,
+  } = await import("./openingScreen"));
 });
 
 afterEach(() => {
@@ -98,8 +105,53 @@ describe("opening screen", () => {
     await act(async () => releaseBootOpeningScreen());
     expect(opening()).toHaveClass("leaving");
     expect(document.documentElement).not.toHaveClass("opening");
-    vi.advanceTimersByTime(160);
+    opening()!.dispatchEvent(new Event("animationend"));
     expect(opening()).toBeNull();
+  });
+
+  it("fades with an animation, which the theme provider's transition block can't stop", () => {
+    const leaving = INDEX_HTML.split("#opening.leaving {")[1]!.split("}")[0]!;
+    expect(leaving).toContain("animation: opening-leave");
+    expect(leaving).not.toContain("transition");
+  });
+
+  it("is gone even if the browser never reports the end of the fade", async () => {
+    openPage();
+    await act(async () => releaseBootOpeningScreen());
+    vi.advanceTimersByTime(1000);
+    expect(opening()).toBeNull();
+  });
+
+  it("waits for sign-in on a first visit, and stays on the way there", async () => {
+    openPage();
+    const hide = vi.spyOn(window.zofNeutralOpening!, "hide");
+    let answer = () => {};
+    const settled = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    holdOpeningScreenForSignIn(settled, () => true);
+    await act(async () => releaseBootOpeningScreen());
+    expect(hide).not.toHaveBeenCalled();
+    await act(async () => answer());
+    expect(hide).not.toHaveBeenCalled();
+  });
+
+  it("leaves once a first visitor turns out to be signed in, and doesn't wait next time", async () => {
+    openPage();
+    const hide = vi.spyOn(window.zofNeutralOpening!, "hide");
+    holdOpeningScreenForSignIn(Promise.resolve(), () => false);
+    await act(async () => releaseBootOpeningScreen());
+    expect(hide).toHaveBeenCalledOnce();
+    expect(localStorage.getItem(REACHED_APP_KEY)).toBe("true");
+  });
+
+  it("doesn't keep someone waiting who got in last time", async () => {
+    localStorage.setItem("zof-neutral:reached-app", "true");
+    openPage();
+    const hide = vi.spyOn(window.zofNeutralOpening!, "hide");
+    holdOpeningScreenForSignIn(new Promise(() => {}), () => false);
+    await act(async () => releaseBootOpeningScreen());
+    expect(hide).toHaveBeenCalledOnce();
   });
 
   it("is gone at once when the app is ready before the character appears", async () => {
@@ -127,7 +179,7 @@ describe("opening screen", () => {
 
     view.rerender(<p>ready</p>);
     await act(async () => {});
-    vi.advanceTimersByTime(160);
+    vi.advanceTimersByTime(1000);
     expect(opening()).toBeNull();
   });
 
