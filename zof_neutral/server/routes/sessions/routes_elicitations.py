@@ -250,6 +250,7 @@ def register_elicitations_routes(
                     "native_delivery",
                     "permission_directories",
                     "file_edit",
+                    "cwd",
                     DIGEST_KEY,
                     SHORTENED_KEY,
                 )

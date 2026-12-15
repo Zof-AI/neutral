@@ -212,6 +212,9 @@ def extract_elicitation_request(
     mode = params.get("mode")
     digest = params.get("request_digest")
     questions = _parse_ask_user_question(params.get("ask_user_question"))
+    if questions:
+        # The form lists every question, so a long preview hides nothing the person answers.
+        digest = params.get("whole_form_digest") or digest
     # A non-empty requestedSchema means the server wants typed/structured input.
     # AskUserQuestion (parsed into `questions`) is the one such shape we render;
     # anything else with a schema we can't collect via buttons.

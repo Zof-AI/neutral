@@ -13,8 +13,10 @@ from zof_neutral.runtime import pending_elicitations
 SHOWN_REQUEST_MAX_CHARS: Final = 1024
 DIGEST_KEY: Final = "request_digest"
 SHORTENED_KEY: Final = "request_shortened"
+# Approves a shortened request, for a client that draws all of it in a form of its own.
+WHOLE_FORM_KEY: Final = "whole_form_digest"
 # Set by the server alone, so a prompt that arrives with one can't vouch for itself.
-_SERVER_KEYS = frozenset({DIGEST_KEY, SHORTENED_KEY, "target_session_id"})
+_SERVER_KEYS = frozenset({DIGEST_KEY, SHORTENED_KEY, WHOLE_FORM_KEY, "target_session_id"})
 
 REQUEST_CHANGED = "This request changed. Reload to see the current request."
 REQUEST_NOT_NAMED = "This page is out of date. Reload to see the current request."
@@ -41,13 +43,13 @@ def shown_arguments(text: str, limit: int = SHOWN_REQUEST_MAX_CHARS) -> str:
 
 
 def _has_whole_form(params: Mapping[str, Any]) -> bool:
-    """Whether the card shows the request in a form of its own, so a cut preview hides nothing."""
+    """Whether the web card can draw the request in a form that shows what a cut preview hides."""
     edit = params.get("file_edit")
     change = edit.get("tool_input") if isinstance(edit, Mapping) else None
     plan = params.get("exit_plan_mode")
     questions = params.get("ask_user_question")
     return (
-        bool(params.get("command"))
+        (params.get("phase") == "codex_command_approval" and bool(params.get("command")))
         or (isinstance(questions, Mapping) and bool(questions.get("questions")))
         or (isinstance(plan, Mapping) and isinstance(plan.get("plan"), str))
         or (isinstance(change, Mapping) and _shows_as_diff(change))
@@ -60,9 +62,8 @@ def _shows_as_diff(change: Mapping[str, Any]) -> bool:
     return replaces or isinstance(change.get("content"), str) or bool(change.get("edits"))
 
 
-def _plan_asks_for_more(params: Mapping[str, Any]) -> bool:
+def plan_asks_for_more(plan: object) -> bool:
     """Whether a plan asks for something its card doesn't show, such as allowed prompts."""
-    plan = params.get("exit_plan_mode")
     return isinstance(plan, Mapping) and any(
         value and key not in ("plan", "planFilePath") for key, value in plan.items()
     )
@@ -71,6 +72,7 @@ def _plan_asks_for_more(params: Mapping[str, Any]) -> bool:
 def _full_request_text(params: Mapping[str, Any]) -> str:
     lines = [str(params.get("content_preview") or "")]
     for key, label in (
+        ("action_description", "Description"),
         ("cwd", "Working folder"),
         ("permission_mode", "Permission mode"),
         ("reason", "Reason"),
@@ -97,8 +99,8 @@ def seal_request(
 ) -> dict[str, Any]:
     """Return the prompt as it must be published, naming exactly what an answer approves.
 
-    Every prompt passes through here. Pass the whole preview: a long one is cut here, and the
-    card then can't approve it until the person opens the full text.
+    Every prompt passes through here. Pass the whole preview: a long one is cut here, and a
+    client then can't approve it until the person opens the full text or sees all of it drawn.
 
     :param source: What opened the prompt; nothing else may replace it while it is open.
     :param effect: What the server will act on, when the card's own fields don't say it all.
@@ -123,12 +125,13 @@ def seal_request(
     full_text = _full_request_text(params)
     if cut:
         params["content_preview"] = shown_arguments(str(preview))
-    shortened = (
-        card_hides_details or _plan_asks_for_more(params) or (cut and not _has_whole_form(params))
-    )
+    hides_details = card_hides_details or plan_asks_for_more(params.get("exit_plan_mode"))
+    shortened = hides_details or cut
     params[DIGEST_KEY] = _shortened_digest(digest) if shortened else digest
     if shortened:
         params[SHORTENED_KEY] = True
+        if not hides_details and _has_whole_form(params):
+            params[WHOLE_FORM_KEY] = digest
     elicitation_id = event.get("elicitation_id")
     if isinstance(elicitation_id, str):
         pending_elicitations.remember_full_request(

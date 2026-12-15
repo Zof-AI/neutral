@@ -455,6 +455,8 @@ interface ApprovalCardProps {
   requestDigest?: string;
   /** The card shows only part of the request, so approving waits for the full text. */
   requestShortened?: boolean;
+  /** Approves a shortened request when this card draws all of it, such as a whole diff or plan. */
+  wholeFormDigest?: string;
   /** Session that owns the request, for opening it in full. */
   requestSessionId?: string | null;
   elicitationId: string;
@@ -563,6 +565,7 @@ export function ApprovalCard({
   nativeDelivery,
   requestDigest,
   requestShortened = false,
+  wholeFormDigest,
   requestSessionId,
   elicitationId,
   message,
@@ -593,8 +596,35 @@ export function ApprovalCard({
   const [opened, setOpened] = useState<(FullRequest & { shownDigest?: string }) | null>(null);
   // A request that replaced this one must be opened again.
   const fullRequest = opened && opened.shownDigest === requestDigest ? opened : null;
-  const mustOpen = requestShortened && fullRequest === null;
-  const answeredDigest = fullRequest?.digest ?? requestDigest;
+  // Mode detection. Prefer the server-stamped structured payload
+  // (full, non-truncated); fall back to parsing the content_preview
+  // JSON for backwards compatibility with elicitations published
+  // before the structured field was added.
+  const askPayload: AskUserQuestionPayload | null = useMemo(
+    () => askUserQuestionPayloadOf({ askUserQuestion, contentPreview }),
+    [askUserQuestion, contentPreview],
+  );
+  // ExitPlanMode plan review: the server stamps the full tool_input
+  // as `exit_plan_mode`; a usable plan card needs the `plan` markdown
+  // string. Anything else falls back to the binary card.
+  const planMarkdown = exitPlanModePlan(exitPlanMode);
+  const isExitPlanMode = planMarkdown !== null;
+  const isAskUserQuestion = askPayload !== null;
+  const isCodexCommandApproval = codexCommand !== null && codexCommand !== undefined;
+  const fileEditDiff = useMemo(
+    () => (fileEdit ? getFileEditDiff(fileEdit.toolName, fileEdit.toolInput) : null),
+    [fileEdit],
+  );
+  // Only a card that draws the request's own form shows what the cut preview leaves out.
+  const drawnDigest =
+    (askUserQuestion && isAskUserQuestion) ||
+    isExitPlanMode ||
+    isCodexCommandApproval ||
+    fileEditDiff !== null
+      ? wholeFormDigest
+      : undefined;
+  const mustOpen = requestShortened && !drawnDigest && fullRequest === null;
+  const answeredDigest = fullRequest?.digest ?? drawnDigest ?? requestDigest;
   useApprovalPromptOnScreen(elicitationId, inChat && status === "pending", {
     digest: answeredDigest,
     approvable: !mustOpen,
@@ -698,26 +728,12 @@ export function ApprovalCard({
     submit(elicitationId, "decline", trimmed ? { feedback: trimmed } : undefined);
   };
 
-  // Mode detection. Prefer the server-stamped structured payload
-  // (full, non-truncated); fall back to parsing the content_preview
-  // JSON for backwards compatibility with elicitations published
-  // before the structured field was added.
-  const askPayload: AskUserQuestionPayload | null = useMemo(
-    () => askUserQuestionPayloadOf({ askUserQuestion, contentPreview }),
-    [askUserQuestion, contentPreview],
-  );
   // Remount the question form when the same elicitation carries new questions.
   const askQuestionsKey = useMemo(
     () => (askPayload ? askUserQuestionSignature(askPayload.questions) : ""),
     [askPayload],
   );
-  // ExitPlanMode plan review: the server stamps the full tool_input
-  // as `exit_plan_mode`; a usable plan card needs the `plan` markdown
-  // string. Anything else falls back to the binary card.
-  const planMarkdown = exitPlanModePlan(exitPlanMode);
-  const isExitPlanMode = planMarkdown !== null;
   const optionLabels = askPayload === null ? extractOptionLabels(requestedSchema) : [];
-  const isAskUserQuestion = askPayload !== null;
   const isMultiChoice = optionLabels.length > 0;
   // Any other schema that names fields: a free-form string, several
   // properties, an enum under a name other than ``answer``. These used to
@@ -725,7 +741,6 @@ export function ApprovalCard({
   const schemaFormFields =
     askPayload === null && !isMultiChoice ? schemaFields(requestedSchema) : [];
   const isSchemaForm = schemaFormFields.length > 0;
-  const isCodexCommandApproval = codexCommand !== null && codexCommand !== undefined;
   // External URL: the elicitation points to a third-party page (OAuth,
   // external MCP server, etc.) — show a link. Our own /approve/...
   // paths are handled inline with approve/reject buttons.
@@ -744,13 +759,8 @@ export function ApprovalCard({
   const showPhase = phase !== "" && !isNativePolicy;
   const askUserQuestionTitle = questionPromptTitle(policyName, phase, message);
 
-  const fileEditDiff = useMemo(
-    () => (fileEdit ? getFileEditDiff(fileEdit.toolName, fileEdit.toolInput) : null),
-    [fileEdit],
-  );
   // Hide the raw JSON preview for AskUserQuestion (the form already
-  // renders the questions + options structurally) and for option-
-  // button mode (the buttons render the choices). Codex command
+  // renders the questions + options structurally). Codex command
   // approvals get a dedicated command render below, so showing the
   // transport JSON would expose unrelated ids and duplicate details.
   // A Bash prompt shows its command as text with real line breaks, not as the JSON preview.
@@ -761,10 +771,10 @@ export function ApprovalCard({
   const formattedPreview =
     isAskUserQuestion ||
     isExitPlanMode ||
-    isMultiChoice ||
-    isSchemaForm ||
     isCodexCommandApproval ||
-    fileEditDiff !== null
+    fileEditDiff !== null ||
+    // A plain question sends its own text as the preview.
+    ((isMultiChoice || isSchemaForm) && contentPreview.trim() === message.trim())
       ? ""
       : formatPreview(fullRequest?.text ?? contentPreview);
   const execPolicyAmendment =
@@ -1461,6 +1471,7 @@ export function ElicitationCard({
       nativeDelivery={item.nativeDelivery}
       requestDigest={item.requestDigest}
       requestShortened={item.requestShortened}
+      wholeFormDigest={item.wholeFormDigest}
       requestSessionId={item.targetSessionId ?? conversationId}
       message={item.message}
       phase={item.phase}

@@ -391,6 +391,7 @@ async def test_share_with_a_mixed_case_machine_subject_reaches_the_machine(
                 "/auth/login", json={"username": "admin", "password": "admin-pw-12345"}
             )
             assert signed_in.status_code == 200, signed_in.text
+            admin_browser = {"Cookie": signed_in.headers["set-cookie"].split(";", 1)[0]}
             invite = await human.post("/auth/invite", json={})
             assert invite.status_code == 200, invite.text
             registered = await human.post(
@@ -420,7 +421,7 @@ async def test_share_with_a_mixed_case_machine_subject_reaches_the_machine(
             shared = await client.put(
                 f"/v1/sessions/{session_id}/permissions",
                 json={"user_id": "BuildBot", "level": 1},
-                headers=admin_auth,
+                headers=admin_browser,
             )
 
             assert shared.status_code == 200, shared.text

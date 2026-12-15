@@ -15469,16 +15469,11 @@ async def _handle_mcp_tools_call(
         unavailable, or the underlying MCP call fails.
     """
 
-    from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+    from zof_neutral.native.turn_identity import TURN_PARAMS, requested_turn
 
-    raw_turn_id = params.get(TURN_ID_PARAM)
-    raw_carried_turn_ids = params.get(CARRIED_TURN_IDS_PARAM)
+    raw_turn_id, raw_carried_turn_ids = requested_turn(params, params=True)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
-    params = {
-        key: value
-        for key, value in params.items()
-        if key not in (TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM)
-    }
+    params = {key: value for key, value in params.items() if key not in TURN_PARAMS}
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")

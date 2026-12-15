@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from zof_neutral_client._errors import ZofNeutralError
 from zof_neutral_client._query import QueryResult, QueryStream
 from zof_neutral_client._sessions import Session, SessionsNamespace
 from zof_neutral_client._sessions_chat import (
@@ -710,6 +711,41 @@ async def test_send_routes_elicitation_hook_to_resolve_endpoint(shortened: bool)
             request_digest="full" if shortened else "shown",
         )
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 404, 409])
+@pytest.mark.parametrize("refuses", ["get_elicitation", "resolve_elicitation"])
+async def test_an_answer_the_server_refuses_does_not_end_the_stream(
+    monkeypatch: pytest.MonkeyPatch, status: int, refuses: str
+) -> None:
+    """Someone answered first, or only a browser may: the turn itself is still running."""
+    session = _make_session()
+    request = ElicitationRequestEvent(
+        type="response.elicitation_request",
+        elicitation_id="elicit_1",
+        params=ElicitationRequestParams(
+            message="Approve this?", request_digest="shown", request_shortened=True
+        ),
+    )
+    ns = _FakeNamespace(
+        stream_scripts=[_StreamScript(events=[_created_event(), request, _completed_event()])],
+        session_obj=session,
+    )
+
+    async def refuse(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise ZofNeutralError("no", status_code=status)
+
+    monkeypatch.setattr(ns, refuses, refuse)
+    chat = SessionsChat(
+        namespace=ns,
+        files_uploader=None,
+        files_getter=None,
+        session=session,
+        hooks=StreamHooks(on_elicitation_request=lambda _ctx: True),
+    )
+    events = [event async for event in chat.send("hi")]
+    assert events[-1].type == "response.completed"
 
 
 @pytest.mark.asyncio

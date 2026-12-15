@@ -40,6 +40,7 @@ interface ElicitationData {
   content_preview?: string;
   native_delivery?: NativePermissionDelivery;
   permission_directories?: string[];
+  cwd?: string;
   file_edit?: unknown;
   request_digest?: string;
   request_shortened?: boolean;
@@ -263,6 +264,7 @@ export function ApprovePage() {
           nativeDelivery={state.data.native_delivery}
           permissionDirectories={state.data.permission_directories}
           fileEdit={fileEdit}
+          cwd={state.data.cwd}
           requestDigest={state.data.request_digest}
           onSubmit={(_id, action, content, meta) => void submit(action, content, meta)}
         />
