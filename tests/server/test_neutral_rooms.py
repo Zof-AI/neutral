@@ -1847,8 +1847,17 @@ def test_tag_by_name_and_kind_dash_name_routes():
         ("claude-2", "Pick another name: claude-2 is taken."),
         # Would share the "@Claude-frontend" tag of the agent named frontend.
         ("claude-frontend", "Pick another name: claude-frontend is taken."),
-        ("Front End", None),
+        # The same key as the agent named frontend.
+        ("Frontend", "Pick another name: Frontend is taken."),
+        # Would take "@Zof check this", "@Codex help" or "@frontend two" from their owners.
+        ("Zof check", "Pick another name: Zof check is taken."),
+        ("Codex help", "Pick another name: Codex help is taken."),
+        ("frontend two", "Pick another name: frontend two is taken."),
         ("-front", None),
+        ("   ", None),
+        ("front\nend", None),
+        ("front: end", None),
+        ("@front", None),
         ("a" * 25, None),
     ],
 )
@@ -1863,6 +1872,35 @@ def test_name_taken_or_reserved_refused(store, name, sentence):
     assert refused.value.code == ErrorCode.INVALID_INPUT
     if sentence is not None:
         assert str(refused.value) == sentence
+
+
+@pytest.mark.parametrize(
+    ("typed", "label", "key"),
+    [
+        ("Menu finisher", "Menu finisher", "menu-finisher"),
+        ("  Menu   finisher ", "Menu finisher", "menu-finisher"),
+        ("Café tests", "Café tests", "cafe-tests"),
+        # No letter a branch name can use, so it is keyed like an unnamed agent.
+        ("菜单", "菜单", "claude"),
+    ],
+)
+def test_friendly_name_is_kept_and_its_key_is_a_slug(store, typed, label, key):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent = _add_named(service, store, room, "claude-native", name=typed)
+    assert (agent.key, agent.label) == (key, label)
+    assert agent.name == f"Claude Code · {label}"
+    assert room_members(store.get_conversation(room.id).labels) == [agent]
+    assert service.member_git(room, agent.key).branch_name == f"neutral/{room.id}/{key}"
+
+
+def test_friendly_name_is_a_tag():
+    codex = RoomAgent("codex", "codex-native", "leila", "room", default=True)
+    named = RoomAgent("menu-finisher", "claude-native", "theo", "s2", label="Menu finisher")
+    for tag in ("@Menu finisher", "@menu finisher", "@menu-finisher"):
+        assert plan_turns(f"{tag}, add a test.", codex, [named]) == [
+            Turn("agent", "menu-finisher", f"{tag}, add a test.")
+        ]
 
 
 def test_unnamed_second_agent_keeps_numbered_key(store):

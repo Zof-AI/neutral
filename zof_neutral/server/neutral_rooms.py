@@ -20,6 +20,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -140,8 +141,8 @@ _COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 # Names the room shows instead of an agent's own display name (the web logos use them).
 ROOM_AGENT_NAMES = {"claude-native": "Claude Code", "codex-native": "Codex"}
-# A named agent's name is its key and branch segment, so it must stay a safe slug.
-_AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
+# A name is shown and tagged as typed, so it has no punctuation that could end a tag.
+_AGENT_NAME = re.compile(r"[^\W_](?:[^\W_]|[ -]){0,23}")
 # Names the room or its git branches already use.
 _RESERVED_NAMES = frozenset({"zof", "combined", "main", "remote"})
 _RESERVED_NAME_PREFIXES = ("side-", "import-")
@@ -184,7 +185,7 @@ class RoomAgent:
     :param added_by: The person whose host and login run it.
     :param session_id: Its session; the room itself for the default agent, ``None``
         for a member that hasn't been tagged yet.
-    :param label: The name the person gave it, e.g. ``"frontend"``; also its key.
+    :param label: The name the person gave it, e.g. ``"Menu finisher"``; its slug is the key.
     :param main_lane: The default agent, working in its own session and worktree.
     :param idle: It handed its work to *handed_to*; it stays listed but takes no turns.
     """
@@ -238,6 +239,12 @@ def addable_agents(agent_store: Any) -> list[Any]:
         if seeded_agent_allowed(native.agent_name, allowlist)
         and agent_store.get_by_name(native.agent_name) is not None
     ]
+
+
+def _name_key(name: str) -> str:
+    """The slug a name is keyed and branched by; empty without an ASCII letter or digit."""
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9-]+", "-", ascii_name).strip("-")[:24]
 
 
 def _reserved_name(name: str) -> bool:
@@ -482,7 +489,7 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
         names = {agent.name, agent.key}
         if agent.label:
             # A named agent answers only to its own name, never to its kind's tags.
-            names.add(f"{agent.kind_name.split()[0]}-{agent.label}")
+            names |= {agent.label, f"{agent.kind_name.split()[0]}-{agent.label}"}
         elif not agent.key.rpartition("-")[2].isdigit():
             native = native_coding_agent_for_harness(agent.harness)
             if native is not None:
@@ -510,6 +517,13 @@ def _tags_clash(agents: list[RoomAgent]) -> bool:
         ):
             return True
     return False
+
+
+def _takes_tagged_text(name: str, key: str, agents: list[RoomAgent]) -> bool:
+    """Whether *name* extends another tag, or the reverse, so "@Zof check" would miss Zof."""
+    new = name.casefold()
+    others = (alias.casefold() for alias, turn in _aliases(agents) if turn.target != key)
+    return any(new.startswith(f"{tag} ") or tag.startswith(f"{new} ") for tag in others)
 
 
 def _tag_at(text: str, at: int, aliases: list[tuple[str, Turn]]) -> tuple[Turn, int] | None:
@@ -1304,11 +1318,13 @@ class RoomService:
             raise ZofNeutralError(
                 "This agent can't join a room yet.", code=ErrorCode.INVALID_INPUT
             )
-        if name is not None and not _AGENT_NAME.fullmatch(name):
-            raise ZofNeutralError(
-                "Use up to 24 lowercase letters, numbers or dashes for the name.",
-                code=ErrorCode.INVALID_INPUT,
-            )
+        if name is not None:
+            name = re.sub(r" +", " ", name.strip(" "))
+            if not _AGENT_NAME.fullmatch(name):
+                raise ZofNeutralError(
+                    "Use up to 24 letters, numbers, spaces or dashes for the name.",
+                    code=ErrorCode.INVALID_INPUT,
+                )
         if default_agent(conv, None) is None:
             raise ZofNeutralError(
                 "Agents can join only a room that runs a coding agent.",
@@ -1320,8 +1336,9 @@ class RoomService:
         taken = {agent.key for agent in members} | ({default.key} if default else set())
         if model is None and default is not None and default.harness == harness:
             model = conv.model_override
+        slug = _name_key(name) if name is not None else ""
         agent = RoomAgent(
-            name or next_key(harness, taken),
+            slug or next_key(harness, taken),
             harness,
             actor,
             None,
@@ -1330,7 +1347,12 @@ class RoomService:
             label=name,
         )
         room = [*([default] if default else []), *members, agent]
-        if name is not None and (name in taken or _reserved_name(name) or _tags_clash(room)):
+        if name is not None and (
+            agent.key in taken
+            or (slug and _reserved_name(slug))
+            or _tags_clash(room)
+            or _takes_tagged_text(name, agent.key, room)
+        ):
             raise ZofNeutralError(
                 f"Pick another name: {name} is taken.", code=ErrorCode.INVALID_INPUT
             )

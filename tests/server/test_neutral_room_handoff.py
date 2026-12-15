@@ -749,10 +749,14 @@ def test_a_server_that_cannot_stop_agents_refuses_the_handoff(store):
     _refused_and_restored(service, store, conv, member, app, message=STOP_FAILED)
 
 
-def test_a_server_without_managed_sandboxes_can_stop_agents(app):
+async def test_a_server_without_managed_sandboxes_can_stop_agents(app, db_uri):
     # The real wiring: a self-hosted server has no startup queue but must still stop agents.
+    from zof_neutral.server.neutral_room_handoff import _stop_source
+
     assert app.state.startup_inputs is None
-    assert callable(app.state.post_session_event)
+    session = SqlAlchemyConversationStore(db_uri).create_conversation(title="Agent")
+    agent = RoomAgent("claude", "claude-native", "theo", session.id)
+    assert await _stop_source(app, agent) is True
 
 
 def test_a_handed_off_agent_is_never_woken(store):
