@@ -1561,6 +1561,8 @@ export interface ChatActions {
     // the active conversation; a side-chat approval card passes its child id so
     // the verdict resolves the CHILD's elicitation, not the main conversation's.
     conversationId?: string,
+    // The request the card showed; the server refuses an answer to any other.
+    requestDigest?: string,
   ) => Promise<void>;
   /**
    * Set the effort of *sessionId*, or of the active session when omitted.
@@ -4195,7 +4197,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     }
   },
 
-  submitApproval: async (elicitationId, action, content, meta, conversationId) => {
+  submitApproval: async (elicitationId, action, content, meta, conversationId, requestDigest) => {
     // Operate on the passed conversation (a side-chat child) or the active one.
     // A side-chat pane renders the same approval card but its elicitation lives
     // in the CHILD's entry, so reading/writing the active conversation's blocks
@@ -4269,6 +4271,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { _meta: meta }),
+        ...(requestDigest === undefined ? {} : { request_digest: requestDigest }),
       });
       acknowledgeLocalElicitationResolution(elicitationId, holdToken);
       clearAskUserQuestionDraft(elicitationId);
@@ -4304,6 +4307,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
             : b,
         ),
       }));
+      // Put the request that is waiting now on the card, so it can be answered without a reload.
+      if (sendFailure.reason === "changed") {
+        void recheckAnsweredElicitation(sessionId, elicitationId);
+      }
     } finally {
       elicitationVerdictsInFlight.delete(elicitationId);
       elicitationRechecksAfterVerdict.delete(elicitationId);
@@ -6889,10 +6896,9 @@ function reconcileElicitationBlocks(
       currentDelivery !== undefined &&
       !b.nativeDelivery &&
       preGapCards.get(b.elicitationId) === b &&
-      currentDelivery.codexCommand?.requestFingerprint &&
-      currentDelivery.codexCommand.requestFingerprint !== b.codexCommand?.requestFingerprint
+      namesAnotherRequest(currentDelivery, b)
     ) {
-      // A reused id now carries a different Codex command request.
+      // A reused id now carries a different request.
       changed = true;
       return { ...currentDelivery, ctx: b.ctx };
     }
@@ -7676,6 +7682,13 @@ export async function startStreamPump(
 
         if (controller.signal.aborted || isConversationDisposed(id)) break;
         if (!streamRes.ok || !streamRes.body) {
+          // A chat that was open and is now the server's own "not found", not a
+          // proxy's bare 404, was unshared or deleted. Retrying cannot help.
+          if (hasConnected && streamRes.status === 404 && (await isServerNotFound(streamRes))) {
+            failUnavailableStream(set, null, NO_ACCESS_NOTICE);
+            set({ status: "idle" });
+            break;
+          }
           // Release the unconsumed error-response body so the underlying fetch
           // connection is freed promptly rather than lingering across retries.
           void streamRes.body?.cancel().catch(() => {});
@@ -8512,6 +8525,15 @@ async function recheckAnsweredElicitation(
   if (current) revivePendingElicitationBlock(setterFor(conversationId), elicitationId, current);
 }
 
+/** Whether two requests under one id differ, so the card must show the incoming one. */
+function namesAnotherRequest(incoming: ElicitationBlock, shown: ElicitationBlock): boolean {
+  const incomingCodex = incoming.codexCommand?.requestFingerprint;
+  return (
+    (incoming.requestDigest !== undefined && incoming.requestDigest !== shown.requestDigest) ||
+    (Boolean(incomingCodex) && incomingCodex !== shown.codexCommand?.requestFingerprint)
+  );
+}
+
 /**
  * Flip a responded ApprovalCard back to answerable, in place, when the
  * server re-publishes `response.elicitation_request` for its id; see
@@ -8534,12 +8556,9 @@ function revivePendingElicitationBlock(
       const updated = { ...incoming, ctx: target.ctx };
       return { blocks: [...s.blocks.slice(0, idx), updated, ...s.blocks.slice(idx + 1)] };
     }
-    // A reused id carrying a different Codex command request replaces the card,
-    // including a pending card or one with an in-flight verdict for the old request.
-    const changedCodexRequest =
-      incoming.codexCommand?.requestFingerprint &&
-      incoming.codexCommand.requestFingerprint !== target.codexCommand?.requestFingerprint;
-    if (changedCodexRequest) {
+    // A reused id carrying a different request replaces the card, including a
+    // pending card or one with an in-flight verdict for the old request.
+    if (namesAnotherRequest(incoming, target)) {
       const updated: ElicitationBlock = {
         ...incoming,
         ctx: target.ctx,
@@ -11159,6 +11178,23 @@ const SIGN_IN_NOTICE: StreamNotice = {
   title: "Your sign-in expired",
   message: "Reload the page to sign in again.",
 };
+
+/** The person was removed from the chat, or its sharing was turned off, while it was open. */
+const NO_ACCESS_NOTICE: StreamNotice = {
+  code: "chat_access_lost",
+  title: "You no longer have access to this chat",
+  message: "Its owner may have stopped sharing it or deleted it.",
+};
+
+/** Whether a failed response carries this server's own `not_found` error. */
+async function isServerNotFound(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown } } | null;
+    return body?.error?.code === "not_found";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Whether repeated failed opens point at an expired sign-in, which retrying cannot

@@ -37,6 +37,7 @@ const item = (resource: Record<string, unknown> = {}) => ({
     text: ASKED,
     files: [],
     file_names: [],
+    request_digest: "d1",
     expires_at: "2026-12-16T10:00:00Z",
     ...resource,
   },
@@ -102,7 +103,9 @@ describe("RoomRequestCard", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Sending…");
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(fetch.mock.calls[0]?.[0]).toBe(`/v1/sessions/${ROOM}/requests/req1`);
-    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ decision: "approve" }));
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ decision: "approve", request_digest: "d1" }),
+    );
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Approved by Leila"));
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -145,6 +148,7 @@ describe("RoomRequestCard", () => {
   it("drops a request it can't show in full, so nobody approves it blind", () => {
     expect(roomRequestItem(item({ text: null }))).toBeNull();
     expect(roomRequestItem(item({ file_names: "x" }))).toBeNull();
+    expect(roomRequestItem(item({ request_digest: null }))).toBeNull();
     // A card that names another request would approve that one.
     expect(roomRequestItem(item({ id: "req2" }))).toBeNull();
     expect(roomRequestItem(item({ expires_at: "soon" }))).toBeNull();

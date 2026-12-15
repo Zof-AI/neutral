@@ -1219,6 +1219,10 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
           : null,
       fileEdit: fileEditRequestFromWire(p.file_edit),
       ...(typeof cwd === "string" && cwd ? { cwd } : {}),
+      ...(typeof p.request_digest === "string" && p.request_digest
+        ? { requestDigest: p.request_digest }
+        : {}),
+      ...(p.request_shortened === true ? { requestShortened: true } : {}),
       codexCommand:
         phase === "codex_command_approval" && typeof command === "string" && command
           ? {

@@ -29,7 +29,7 @@ from zof_neutral.native.native_coding_agents import native_coding_agent_for_harn
 from zof_neutral.server.agent_session_scope import agent_scope_enabled, require_session_scope
 from zof_neutral.server.auth import LEVEL_OWNER, AuthProvider
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
-from zof_neutral.server.routes._auth_helpers import require_access, require_user
+from zof_neutral.server.routes._auth_helpers import keep_signed_in, require_access, require_user
 from zof_neutral.server.routes._content_type import require_json_content_type
 from zof_neutral.server.routes._host_launch import host_absent_error, resolve_host_owner
 from zof_neutral.server.routes._session_create_validation import resolve_project_session_create
@@ -890,6 +890,7 @@ def create_imports_router(
                 }
             )
 
+        keep_signed_in(request, user_id, auth_provider)
         return StreamingResponse(_events(), media_type="application/x-ndjson")
 
     return router

@@ -28,7 +28,6 @@ _POLL_INTERVAL_S = 0.4
 _POST_TIMEOUT_S = 86400.0
 _DELIVERY_CONFIRM_TIMEOUT_S = 5.0
 _RECEIPT_RETRY_MAX_S = 30.0
-_PREVIEW_MAX = 1024
 _SUPPORTED_ACCEPT_OPTION = "allow_once"
 _SUPPORTED_DECLINE_OPTION = "reject_once"
 
@@ -46,7 +45,7 @@ class KiroPermissionRequest:
 
     @property
     def preview(self) -> str:
-        return self.title[:_PREVIEW_MAX]
+        return self.title
 
 
 @dataclass(frozen=True)

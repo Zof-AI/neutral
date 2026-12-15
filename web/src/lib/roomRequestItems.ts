@@ -11,6 +11,8 @@ export interface RoomRequest {
   files: string[];
   /** Unix epoch milliseconds. */
   expiresAt: number;
+  /** Names exactly this request; an answer sends it back. */
+  digest: string;
 }
 
 export type RoomRequestStatus = "approved" | "declined" | "expired" | "void";
@@ -44,7 +46,7 @@ export function roomRequestItem(item: Record<string, unknown>): RoomRequest | nu
   if (id !== item.id) return null;
   if (typeof raw.text !== "string" || !Array.isArray(raw.file_names)) return null;
   const expiresAt = typeof raw.expires_at === "string" ? Date.parse(raw.expires_at) : NaN;
-  if (Number.isNaN(expiresAt)) return null;
+  if (Number.isNaN(expiresAt) || !nonEmpty(raw.request_digest)) return null;
   return {
     id: id as string,
     agentName: agentName as string,
@@ -54,6 +56,7 @@ export function roomRequestItem(item: Record<string, unknown>): RoomRequest | nu
     text: raw.text,
     files: raw.file_names.map((name: unknown) => (nonEmpty(name) ? name : "Unnamed file")),
     expiresAt,
+    digest: raw.request_digest,
   };
 }
 

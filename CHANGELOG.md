@@ -35,17 +35,24 @@ Unreleased until it ships to `main`.
 
 ### Changed
 
+- The cards under "See what Zof can test" now say **Learn more** and explain the
+  test in a window over the page, with one next step: Connect Zof, or the Zof
+  console once it is connected.
 - The README calls the product Neutral, and its quick start matches what a
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with
   room collaboration on).
-- Creating an invite or resetting a member's password needs a browser sign-in.
-  A script that does either with a token now gets a 403: "sign in to the web app
-  with your password to do this". Use **Settings → Members** instead.
-  `zof-neutral login` works as before.
+- With accounts sign-in, creating an invite or resetting a member's password
+  needs a browser sign-in. A script that does either with a token now gets a 403:
+  "sign in to the web app with your password to do this". Use **Settings →
+  Members** instead. `zof-neutral login` works as before.
 - After a tool returns outside content, connector writes keep asking until you
-  send new messages from the web app. On a server without sign-in they keep
-  asking for the rest of that session.
+  send new messages from the web app. Without sign-in, or behind a proxy header
+  or custom sign-in, they keep asking for the rest of that session.
+- With sign-in, approving a connector write or anything a server policy asks
+  about needs the web app. The command-line chat, the terminal pop-up and Slack
+  show the link, and can still decline. Claude Code's ordinary prompts about
+  commands and files can still be approved from the command line.
 
 ### Fixed
 

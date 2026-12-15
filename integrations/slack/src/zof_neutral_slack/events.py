@@ -21,6 +21,10 @@ class ZofNeutralError(RuntimeError):
     """Base error for the Zof Neutral client and its event parsing."""
 
 
+class BrowserAnswerRequired(ZofNeutralError):
+    """The server takes this approval only from a signed-in browser."""
+
+
 @dataclass(frozen=True, slots=True)
 class ElicitationOption:
     """One selectable choice in an ``AskUserQuestion`` form question."""
@@ -70,6 +74,8 @@ class ElicitationRequest:
     # True when the elicitation asks for typed/structured input we can't collect
     # with Slack buttons (a non-empty requestedSchema that isn't AskUserQuestion).
     needs_typed_input: bool = False
+    # Names exactly this request; the server refuses an answer without it.
+    request_digest: str | None = None
 
     @property
     def is_form(self) -> bool:
@@ -204,6 +210,7 @@ def extract_elicitation_request(
     policy_name = params.get("policy_name")
     content_preview = params.get("content_preview")
     mode = params.get("mode")
+    digest = params.get("request_digest")
     questions = _parse_ask_user_question(params.get("ask_user_question"))
     # A non-empty requestedSchema means the server wants typed/structured input.
     # AskUserQuestion (parsed into `questions`) is the one such shape we render;
@@ -219,6 +226,7 @@ def extract_elicitation_request(
         mode=mode if isinstance(mode, str) and mode else "form",
         questions=questions,
         needs_typed_input=needs_typed_input,
+        request_digest=digest if isinstance(digest, str) else None,
     )
 
 

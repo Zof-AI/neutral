@@ -4890,6 +4890,24 @@ async def test_an_automation_cannot_continue_a_room_with_agents(
             assert resp.status_code == 200, resp.text
 
 
+@pytest.mark.parametrize("state", ROOM_STATES)
+async def test_an_automation_cannot_copy_a_room_with_agents(
+    auth_app: FastAPI, auth_client: httpx.AsyncClient, db_uri: str, state: str
+) -> None:
+    """Each run would repeat the room's history, which holds messages nobody approved."""
+    from zof_neutral.server.room_direct_writes import ROOM_AUTOMATION_COPY_CLOSED
+
+    room = _session_with_history(db_uri, labels=room_state(auth_app.state, state))
+    created = await auth_client.post(
+        "/v1/scheduled-tasks", json=_create_body(source_session_id=room), headers=_headers()
+    )
+    if state == "closed":
+        assert created.status_code == 409, created.text
+        assert created.json()["error"]["message"] == ROOM_AUTOMATION_COPY_CLOSED
+    else:
+        assert created.status_code == 200, created.text
+
+
 async def test_only_a_task_without_a_session_inherits_its_agents_mode(
     auth_client: httpx.AsyncClient, db_uri: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

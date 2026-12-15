@@ -75,6 +75,7 @@ import { splitSentSessionMentions } from "@/lib/composerMentions";
 import { isNativePolicyName, nativeCodingAgentForPolicyName } from "@/lib/nativeCodingAgents";
 import { type BashCommandSubject, bashCommandOf } from "@/lib/approvalSubject";
 import { formatPreview } from "@/lib/previewFormat";
+import { type FullRequest, getFullRequest } from "@/lib/sessionsApi";
 import type { RenderItem } from "@/lib/renderItems";
 import { Link, useLocation } from "@/lib/routing";
 import { WORKFLOW_QUESTION_PHASE } from "@/lib/sessionJournal";
@@ -180,6 +181,8 @@ export type SubmitApprovalFn = (
   action: "accept" | "decline" | "cancel",
   content?: Record<string, unknown>,
   meta?: Record<string, unknown>,
+  /** The request that was on the card when the person answered. */
+  requestDigest?: string,
 ) => void;
 
 /** Sub-agent session behind a prompt mirrored into an ancestor's view. */
@@ -387,6 +390,58 @@ function WorkingDirectory({ cwd }: { cwd: string }) {
   );
 }
 
+/** Opens the whole request; approving waits for it, rejecting doesn't. */
+function OpenFullRequest({
+  sessionId,
+  elicitationId,
+  onOpen,
+  onReject,
+}: {
+  sessionId: string | null;
+  elicitationId: string;
+  onOpen: (full: FullRequest) => void;
+  onReject: () => void;
+}) {
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+  const open = async () => {
+    if (!sessionId) return;
+    setState("loading");
+    const full = await getFullRequest(sessionId, elicitationId).catch(() => null);
+    if (full) onOpen(full);
+    else setState("failed");
+  };
+  return (
+    <>
+      {state === "failed" && (
+        <p className="text-sm text-destructive">
+          Couldn't show the full request. Try again, or reject it.
+        </p>
+      )}
+      <div className={cn("flex flex-wrap gap-2 pt-1", MOBILE_CHOICE_LIST_CLASS)}>
+        <Button
+          size="sm"
+          className={MOBILE_CHOICE_CLASS}
+          disabled={state === "loading"}
+          onClick={() => void open()}
+          componentId="approval.show_full_request"
+        >
+          Show full request
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className={MOBILE_CHOICE_CLASS}
+          onClick={onReject}
+          componentId="approval.reject"
+        >
+          <XIcon className="mr-1 size-3.5" />
+          Reject
+        </Button>
+      </div>
+    </>
+  );
+}
+
 interface ApprovalCardProps {
   /** Shown in the open chat, where Esc declines it; not its copy in Inbox. */
   inChat?: boolean;
@@ -395,6 +450,12 @@ interface ApprovalCardProps {
   /** The verdict the server didn't take, kept so the card can offer Retry. */
   sendFailure?: ApprovalSendFailure | null;
   nativeDelivery?: NativePermissionDelivery;
+  /** Names exactly the request this card shows; every answer carries it. */
+  requestDigest?: string;
+  /** The card shows only part of the request, so approving waits for the full text. */
+  requestShortened?: boolean;
+  /** Session that owns the request, for opening it in full. */
+  requestSessionId?: string | null;
   elicitationId: string;
   message: string;
   phase: string;
@@ -499,6 +560,9 @@ export function ApprovalCard({
   answerable: answerableProp,
   sendFailure = null,
   nativeDelivery,
+  requestDigest,
+  requestShortened = false,
+  requestSessionId,
   elicitationId,
   message,
   phase,
@@ -525,21 +589,35 @@ export function ApprovalCard({
 }: ApprovalCardProps) {
   // Only the prompt that ⌘↵ and Esc act on names them on its buttons.
   const hotkeyTarget = useApprovesOnHotkey(elicitationId, status === "pending");
-  useApprovalPromptOnScreen(elicitationId, inChat && status === "pending");
+  const [opened, setOpened] = useState<(FullRequest & { shownDigest?: string }) | null>(null);
+  // A request that replaced this one must be opened again.
+  const fullRequest = opened && opened.shownDigest === requestDigest ? opened : null;
+  const mustOpen = requestShortened && fullRequest === null;
+  const answeredDigest = fullRequest?.digest ?? requestDigest;
+  useApprovalPromptOnScreen(elicitationId, inChat && status === "pending", {
+    digest: answeredDigest,
+    approvable: !mustOpen,
+  });
   const approveKeys = hotkeyTarget ? APPROVE_KEYS : undefined;
   const declineKeys = hotkeyTarget && inChat ? DECLINE_KEYS : undefined;
   // In a side-chat pane this resolves to the child id, so the verdict targets
   // the child's elicitation rather than the main conversation's. null (the main
   // transcript) leaves submitApproval on its active-conversation default.
   const scopedConversationId = useContext(ConversationScopeContext);
+  const activeConversationId = useChatStore((state) => state.conversationId);
   const answerableFromContext = useContext(ApprovalAnswerableContext);
   const answerable = answerableProp ?? answerableFromContext;
   // A send the server refused as forbidden means the viewer can't answer either.
   const readOnly = !answerable || sendFailure?.reason === "forbidden";
   const submitVerdict: SubmitApprovalFn =
     onSubmit ??
-    ((id, action, content, meta) => {
+    ((id, action, content, meta, digest) => {
       const store = useChatStore.getState();
+      if (digest) {
+        const conversationId = scopedConversationId ?? undefined;
+        void store.submitApproval(id, action, content, meta, conversationId, digest);
+        return;
+      }
       // Keep the exact call shape for the main chat (no scope); pass the child
       // id only when scoped so a side-chat verdict targets the child.
       if (scopedConversationId) {
@@ -551,12 +629,17 @@ export function ApprovalCard({
       }
     });
   const submit: SubmitApprovalFn = (...args) => {
-    if (!nativeDelivery) return submitVerdict(...args);
     const [id, action, content, meta] = args;
-    submitVerdict(id, action, content, {
-      ...meta,
-      native_delivery_attempt: nativeDelivery.attempt,
-    });
+    if (mustOpen && action === "accept") return;
+    if (!nativeDelivery && !answeredDigest) {
+      submitVerdict(...args);
+      return;
+    }
+    const sentMeta = nativeDelivery
+      ? { ...meta, native_delivery_attempt: nativeDelivery.attempt }
+      : meta;
+    if (answeredDigest) submitVerdict(id, action, content, sentMeta, answeredDigest);
+    else submitVerdict(id, action, content, sentMeta);
   };
   const submitBinary = (action: "accept" | "decline") => {
     submit(elicitationId, action);
@@ -890,8 +973,12 @@ export function ApprovalCard({
   const waitingForEditor = (
     <span className="text-sm text-muted-foreground">Waiting for an editor.</span>
   );
-  const sendFailureText =
-    sendFailure?.reason === "offline" ? "Not sent. You're offline." : "Not sent. Couldn't send.";
+  const requestChanged = sendFailure?.reason === "changed";
+  const sendFailureText = requestChanged
+    ? "Not sent. This request changed. Reload to see the current request."
+    : sendFailure?.reason === "offline"
+      ? "Not sent. You're offline."
+      : "Not sent. Couldn't send.";
   const sendFailureNotice =
     sendFailure && !readOnly ? (
       <div
@@ -899,9 +986,11 @@ export function ApprovalCard({
         className="flex flex-wrap items-center gap-2 text-sm text-destructive"
       >
         <span>{sendFailureText}</span>
-        <Button size="sm" variant="outline" onClick={retrySend} componentId="approval.retry_send">
-          Retry
-        </Button>
+        {!requestChanged && (
+          <Button size="sm" variant="outline" onClick={retrySend} componentId="approval.retry_send">
+            Retry
+          </Button>
+        )}
       </div>
     ) : null;
 
@@ -1183,7 +1272,32 @@ export function ApprovalCard({
       </AlertTitle>
       <AlertDescription className="flex flex-col gap-2">
         {requesterLine}
-        {isExitPlanMode ? (
+        {fullRequest && (
+          <pre
+            data-testid="approval-full-request"
+            className="max-h-96 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words"
+          >
+            {formatPreview(fullRequest.text)}
+          </pre>
+        )}
+        {mustOpen ? (
+          <>
+            <ElicitationMessage message={message} className="whitespace-pre-line" />
+            <pre className="max-h-64 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words">
+              {isCodexCommandApproval ? codexCommand.command : contentPreview}
+            </pre>
+            {readOnly ? (
+              waitingForEditor
+            ) : (
+              <OpenFullRequest
+                sessionId={requestSessionId ?? scopedConversationId ?? activeConversationId}
+                elicitationId={elicitationId}
+                onOpen={(full) => setOpened({ ...full, shownDigest: requestDigest })}
+                onReject={() => submitBinary("decline")}
+              />
+            )}
+          </>
+        ) : isExitPlanMode ? (
           <>
             <span>Claude finished planning and wants to proceed.</span>
             {readOnly ? (
@@ -1341,6 +1455,9 @@ export function ElicitationCard({
       inChat
       elicitationId={item.elicitationId}
       nativeDelivery={item.nativeDelivery}
+      requestDigest={item.requestDigest}
+      requestShortened={item.requestShortened}
+      requestSessionId={item.targetSessionId ?? conversationId}
       message={item.message}
       phase={item.phase}
       policyName={item.policyName}

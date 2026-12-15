@@ -3169,3 +3169,73 @@ describe("ApprovalCard — shell command and working directory", () => {
     expect(screen.getByTestId("approval-card-cwd")).toHaveTextContent("cwd: /work/project");
   });
 });
+
+describe("ApprovalCard — naming the request it shows", () => {
+  const shown = {
+    elicitationId: "elic_x",
+    message: "Allow?",
+    phase: "tool_call",
+    policyName: "connector",
+    contentPreview: "notes__write_note({})",
+    requestedSchema: {},
+    status: "pending" as const,
+    response: null,
+    requestSessionId: "conv_a",
+  };
+
+  it("sends the digest of the request on the card with each answer", () => {
+    const onSubmit = vi.fn();
+    render(<ApprovalCard {...shown} requestDigest="d1" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      "elic_x",
+      "accept",
+      undefined,
+      undefined,
+      "d1",
+    );
+  });
+
+  it("offers Approve for a cut request only once its full text is open", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ full_request: "everything THE END", request_digest: "full" }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const onSubmit = vi.fn();
+    const card = (digest: string) => (
+      <ApprovalCard {...shown} requestDigest={digest} requestShortened onSubmit={onSubmit} />
+    );
+    const { rerender } = render(card("cut"));
+    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show full request" }));
+    expect(await screen.findByText(/THE END/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      "elic_x",
+      "accept",
+      undefined,
+      undefined,
+      "full",
+    );
+
+    // A different request under the same id has to be opened again.
+    rerender(card("other"));
+    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    fetched.mockRestore();
+  });
+
+  it("says the request changed, without offering to send the old answer again", () => {
+    render(
+      <ApprovalCard
+        {...shown}
+        requestDigest="d1"
+        onSubmit={vi.fn()}
+        sendFailure={{ reason: "changed", action: "accept" }}
+      />,
+    );
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent("This request changed");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+});

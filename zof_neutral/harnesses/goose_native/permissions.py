@@ -136,7 +136,7 @@ def parse_goose_approval_prompt(pane: str) -> GooseApprovalPrompt | None:
         cleaned = _CLICLACK_PREFIX_RE.sub("", ln).strip()
         if cleaned:
             subject_lines.append(cleaned)
-    subject = " | ".join(subject_lines[-3:])[:1024]
+    subject = " | ".join(subject_lines[-3:])
 
     digest_src = subject or tail
     block_hash = hashlib.sha256(digest_src.encode("utf-8")).hexdigest()[:16]

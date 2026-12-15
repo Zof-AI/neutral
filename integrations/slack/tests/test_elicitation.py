@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -9,7 +10,7 @@ from zof_neutral_slack.elicitation import (
     ElicitationTurnState,
     PendingElicitation,
 )
-from zof_neutral_slack.events import ElicitationRequest
+from zof_neutral_slack.events import BrowserAnswerRequired, ElicitationRequest
 from zof_neutral_slack.models import SlackTurn, ThreadKey
 
 _KEY = ThreadKey(team_id="T1", channel_id="C1", thread_ts="100.1")
@@ -126,3 +127,36 @@ async def test_finish_pending_no_redecline_when_verdict_delivered() -> None:
     await controller.finish_pending(zof_neutral, _turn(), state)  # type: ignore[arg-type]
 
     assert zof_neutral.resolve_calls == []
+
+
+async def test_approve_shows_the_neutral_link_and_decline_still_works() -> None:
+    controller, turn, pending = _controller(), _turn(), _pending()
+    calls: list[bool] = []
+
+    class _SignedInServer:
+        async def resolve_elicitation(
+            self, session_id: str, elicitation_id: str, *, accepted: bool, content: Any = None
+        ) -> None:
+            calls.append(accepted)
+            if accepted:
+                raise BrowserAnswerRequired("Approve this in Neutral")
+
+    coordinator = controller._coordinator
+    coordinator.register("conv_1", "el_1")
+    resolver = asyncio.create_task(
+        controller._resolve_verdict(_SignedInServer(), pending.request, pending, turn)  # type: ignore[arg-type]
+    )
+    assert coordinator.resolve("conv_1", "el_1", Verdict(accepted=True))
+    updates = turn.slack_client.updates  # type: ignore[attr-defined]
+    async with asyncio.timeout(5):
+        while not updates:
+            await asyncio.sleep(0)
+    section, actions = updates[0]["blocks"]
+    link = "<http://zof-neutral.test/approve/conv_1/el_1|Approve this in Neutral>"
+    assert link in section["text"]["text"]
+    assert [button["text"]["text"] for button in actions["elements"]] == ["Decline"]
+    assert pending.verdict is None and not pending.delivery_failed
+    assert coordinator.resolve("conv_1", "el_1", Verdict(accepted=False))
+    await asyncio.wait_for(resolver, 5)
+    assert calls == [True, False]
+    assert pending.verdict == Verdict(accepted=False)

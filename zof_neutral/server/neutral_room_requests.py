@@ -7,6 +7,7 @@ decision. Their ids are derived, so a message makes one request and a request ru
 from __future__ import annotations
 
 import asyncio
+import hmac
 import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -17,6 +18,12 @@ from zof_neutral.entities.conversation import (
     ResourceEventData,
 )
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.server.shown_requests import (
+    DIGEST_KEY,
+    REQUEST_CHANGED,
+    REQUEST_NOT_NAMED,
+    request_digest,
+)
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 from zof_neutral.zof.room_requests import (
     DECISION_EVENT,
@@ -134,6 +141,22 @@ def request_item(
         )
     ident = request_id(room, source)
     now = _now()
+    resource: dict[str, Any] = {
+        "id": ident,
+        "source": source,
+        "agent": agent.key,
+        "agent_name": agent.name,
+        "agent_added_at": agent.added_at,
+        "adder": adder,
+        "adder_name": names.get(adder, adder),
+        "from": actor,
+        "from_name": names.get(actor, actor),
+        "text": turn.text,
+        "files": files,
+        "file_names": file_names,
+        "created_at": _iso(now),
+        "expires_at": _iso(now + EXPIRES_AFTER),
+    }
     return NewConversationItem(
         response_id=DIRECT_RESPONSE_PREFIX + ident,
         type="resource_event",
@@ -142,24 +165,15 @@ def request_item(
             event_type=REQUEST_EVENT,
             resource_type=REQUEST_RESOURCE,
             resource_id=ident,
-            resource={
-                "id": ident,
-                "source": source,
-                "agent": agent.key,
-                "agent_name": agent.name,
-                "agent_added_at": agent.added_at,
-                "adder": adder,
-                "adder_name": names.get(adder, adder),
-                "from": actor,
-                "from_name": names.get(actor, actor),
-                "text": turn.text,
-                "files": files,
-                "file_names": file_names,
-                "created_at": _iso(now),
-                "expires_at": _iso(now + EXPIRES_AFTER),
-            },
+            resource={**resource, DIGEST_KEY: _digest(room, resource)},
         ),
     )
+
+
+def _digest(room: str, asked: dict[str, Any]) -> str:
+    """Names everything the card shows and the server acts on, so an answer fits only this."""
+    request = {key: value for key, value in asked.items() if key != DIGEST_KEY}
+    return request_digest({"session_id": room, "source": REQUEST_EVENT, "request": request})
 
 
 class RoomRequests:
@@ -169,9 +183,18 @@ class RoomRequests:
         self.rooms = rooms
 
     async def decide(
-        self, request: Any, conv: Conversation, ident: str, decision: Decision, actor: str
+        self,
+        request: Any,
+        conv: Conversation,
+        ident: str,
+        decision: Decision,
+        actor: str,
+        shown: str | None,
     ) -> dict[str, Any]:
-        """Record *actor*'s decision; an approval runs the stored text as their agent's turn."""
+        """Record *actor*'s decision; an approval runs the stored text as their agent's turn.
+
+        :param shown: The digest on the card they answered; it must name the stored request.
+        """
         asked = await self._event(conv.id, ident, REQUEST_EVENT)
         if asked is None:
             raise ZofNeutralError(NOT_FOUND, code=ErrorCode.NOT_FOUND)
@@ -180,6 +203,11 @@ class RoomRequests:
                 f"Only {asked['adder_name']}, who added {asked['agent_name']}, can decide this.",
                 code=ErrorCode.FORBIDDEN,
             )
+        if not shown:
+            raise ZofNeutralError(REQUEST_NOT_NAMED, code=ErrorCode.CONFLICT)
+        # Worked out again from what would run, never read back from the record.
+        if not hmac.compare_digest(shown.encode(), _digest(conv.id, asked).encode()):
+            raise ZofNeutralError(REQUEST_CHANGED, code=ErrorCode.CONFLICT)
         wanted = "approved" if decision == "approve" else "declined"
         decided = await self._event(conv.id, decision_id(ident), DECISION_EVENT)
         if decided is not None:

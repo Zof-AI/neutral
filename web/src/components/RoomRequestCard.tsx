@@ -57,7 +57,7 @@ export function RoomRequestCard({ request }: { request: RoomRequest }) {
     setBusy(true);
     setError(null);
     try {
-      const status = await decideRoomRequest(room, request.id, choice);
+      const status = await decideRoomRequest(room, request, choice);
       // Everyone else hears it from the room; this page may have missed that event.
       recordRoomRequestDecision({ id: request.id, status, reason: null });
     } catch (err) {
