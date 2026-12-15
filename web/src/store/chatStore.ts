@@ -117,6 +117,7 @@ import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import { describeSendFailure } from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
+import { invalidateRoomChanges } from "@/lib/roomChanges";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
 import { isRetryableRequestError, queryRetryDelay } from "@/lib/queryRetry";
@@ -10032,17 +10033,22 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       });
       return;
     case "room_agent_status":
-      if (event.conversationId === sourceConversationId && queryClient)
+      if (event.conversationId === sourceConversationId && queryClient) {
         applyRoomAgentStatus(queryClient, event.conversationId, event.agentKey, event.status);
+        invalidateRoomChanges(queryClient, event.conversationId);
+      }
       return;
     case "room_land_ended": {
       const room = event.conversationId ?? sourceConversationId;
       if (room) recordRoomLandEnd(room, event);
+      if (room && queryClient) invalidateRoomChanges(queryClient, room);
       return;
     }
     case "room_members_changed":
-      if (event.conversationId === sourceConversationId && queryClient)
+      if (event.conversationId === sourceConversationId && queryClient) {
         void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });
+        invalidateRoomChanges(queryClient, event.conversationId);
+      }
       return;
     case "session_presence":
       // Full-state replacement — every presence event carries the

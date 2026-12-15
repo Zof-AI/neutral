@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CompactShortcutKeys } from "@/components/ui/kbd";
 import { turnChangesIn } from "@/lib/blocks";
 import { cn } from "@/lib/utils";
+import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
 import { shortcutKeys } from "@/lib/shortcuts/registry";
 import { useChatStore } from "@/store/chatStore";
 import { requestFileFinder, useFileFinderAvailable } from "@/store/fileFinder";
@@ -72,6 +73,9 @@ const RoutedPullRequestPlaceView = lazy(() => import("./RoutedPullRequestPlaceVi
 // Loaded only where the Diffs tab setting picks Changes review, with the review it shares.
 const TurnDiffReview = lazy(() =>
   import("@/shell/TurnDiffReview").then((module) => ({ default: module.TurnDiffReview })),
+);
+const RoomChangesReview = lazy(() =>
+  import("@/shell/RoomChangesReview").then((module) => ({ default: module.RoomChangesReview })),
 );
 const ChangesReview = lazy(() =>
   import("@/shell/ChangesReview").then((module) => ({ default: module.ChangesReview })),
@@ -370,12 +374,19 @@ function FilesPlaceView({
   );
 }
 
-/** The Changes tab: one turn's changes, or every changed file of the session. */
+/** The Changes tab: one turn's changes, a room's by author, or every changed file of the session. */
 function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace }) {
-  return props.place.turn === undefined ? (
-    <SessionChangesPlaceView {...props} />
-  ) : (
-    <TurnChangesPlaceView {...props} turn={props.place.turn} />
+  const { place, conversationId, active } = props;
+  const room = useRoomHasAgentCopies(conversationId);
+  if (place.turn !== undefined) return <TurnChangesPlaceView {...props} turn={place.turn} />;
+  // A link to a comparison still shows it, of the room's own folder.
+  if (!room || place.range || place.comparison) return <SessionChangesPlaceView {...props} />;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
+      <Suspense fallback={null}>
+        <RoomChangesReview room={conversationId} revealPath={place.path} active={active} />
+      </Suspense>
+    </div>
   );
 }
 
