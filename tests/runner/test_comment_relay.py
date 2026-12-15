@@ -1224,20 +1224,32 @@ async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("message", "running", "dropped"),
+    ("message", "identity", "running", "dropped"),
     [
-        ({"person_input": True}, False, True),
+        ({"person_input": True}, {"pending_id": "pending"}, False, True),
+        ({"person_input": True}, {"persisted_item_id": "item"}, False, True),
         # A steer joins the running turn.
-        ({"person_input": True}, True, False),
+        ({"person_input": True}, {"pending_id": "pending"}, True, False),
         # An agent, workflow or older server.
-        ({}, False, False),
-        ({"person_input": "yes"}, False, False),
+        ({}, {"pending_id": "pending"}, False, False),
+        ({"person_input": "yes"}, {"pending_id": "pending"}, False, False),
+        # The same message delivered again, also under a new delivery attempt.
+        ({"person_input": True, "pending_id": "pending"}, {}, False, False),
+        (
+            {"person_input": True, "pending_id": "pending"},
+            {"delivery_attempt_id": "attempt", "stable_id": "stable"},
+            False,
+            False,
+        ),
+        # Nothing tells two deliveries apart.
+        ({"person_input": True}, {}, False, False),
     ],
 )
 async def test_only_a_persons_message_to_an_idle_session_drops_named_turns(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     message: dict[str, object],
+    identity: dict[str, str],
     running: bool,
     dropped: bool,
 ) -> None:
@@ -1270,12 +1282,13 @@ async def test_only_a_persons_message_to_an_idle_session_drops_named_turns(
             assert launched.status_code == 200, launched.text
             turn_identity.write_native_turn_id(bridge_dir, "turn_flagged")
             turn_identity.name_runner_turn(bridge_dir)
-            for _ in range(2):
+            for index in range(2):
                 sent = await c.post(
                     f"/v1/sessions/{session_id}/events",
                     json={
                         "type": "message",
                         "content": [{"type": "input_text", "text": "next"}],
+                        **{key: f"{value}_{index}" for key, value in identity.items()},
                         **message,
                     },
                 )

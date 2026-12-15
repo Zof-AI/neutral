@@ -7,7 +7,7 @@ import os
 import re
 import secrets
 import threading
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -128,6 +128,8 @@ class _RunnerTurns:
     carried_in: list[str] = field(default_factory=list)
     # A new record starts as if it had just named the turns before it.
     named: list[str] = field(default_factory=lambda: [RUNNER_START_TURN])
+    # Never trimmed, so an old message delivered again can't count as new.
+    person_messages: set[str] = field(default_factory=set)
 
 
 # The runner's own record of the turns it named per bridge dir. The agent's shell can rewrite
@@ -150,16 +152,21 @@ def _bounded(turns: Iterable[str]) -> list[str]:
     return unique if len(unique) <= MAX_CARRIED_TURN_IDS else [RUNNER_START_TURN]
 
 
-def start_person_turn(bridge_dir: Path) -> None:
+def note_person_message(
+    bridge_dir: Path, identities: Collection[str], *, session_idle: bool
+) -> None:
     """Start a turn for a person's message this runner is about to deliver to an idle session.
 
     The only place an earlier turn is dropped. The agent holds the relay token and can post any
     hook event, so hooks and relay requests must never call this. What the last turn named is
-    carried for one more.
+    carried for one more. A message counts once however often it is delivered, a steer never,
+    and one with no identity can't be told from a repeat.
     """
     with _runner_turns_lock:
-        entry = _runner_turns.get(os.path.abspath(bridge_dir))
-        if entry is not None:
+        entry = _runner_entry(bridge_dir)
+        is_new = bool(identities) and entry.person_messages.isdisjoint(identities)
+        entry.person_messages.update(identities)
+        if is_new and session_idle:
             entry.carried_in = entry.named
             entry.named = []
 
