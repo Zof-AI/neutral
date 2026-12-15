@@ -163,6 +163,42 @@ def test_damaged_or_cleared_native_turn_id_is_unknown(tmp_path: Path) -> None:
     assert read_native_turn_id(tmp_path) is None
 
 
+# Bytes an agent's shell can write that are not UTF-8: plain junk, and encoded surrogates.
+_UNDECODABLE = [b"\xff\xfe\x80", b"\x80turn_1", b"\xed\xa0\x80", b"turn_\xed\xb2\x80"]
+
+
+@pytest.mark.parametrize("raw", _UNDECODABLE)
+def test_undecodable_native_turn_id_is_unknown(tmp_path: Path, raw: bytes) -> None:
+    write_native_turn_id(tmp_path, "turn_1")
+    name_runner_turn(tmp_path)
+    (tmp_path / "native_turn_id").write_bytes(raw)
+    assert read_native_turn_id(tmp_path) is None
+    assert name_runner_turn(tmp_path) == (None, ())
+    # A first hook replaces it rather than trusting it.
+    write_native_turn_id(tmp_path, "turn_2")
+    assert read_native_turn_id(tmp_path) == "turn_2"
+
+
+@pytest.mark.parametrize("raw", _UNDECODABLE)
+def test_undecodable_carry_names_no_turn(tmp_path: Path, raw: bytes) -> None:
+    ensure_native_turn_id(tmp_path)
+    (tmp_path / "native_turn_carry").write_bytes(raw)
+    assert read_native_turn(tmp_path) == (None, ())
+    assert name_runner_turn(tmp_path) == (None, ())
+
+
+@pytest.mark.parametrize("raw", _UNDECODABLE)
+def test_undecodable_files_at_a_turn_end_name_no_turn(tmp_path: Path, raw: bytes) -> None:
+    ensure_native_turn_id(tmp_path)
+    (tmp_path / "native_turn_carry").write_bytes(raw)
+    _end_turn(tmp_path, continued=True)
+    assert read_native_turn(tmp_path) == (None, ())
+    note_native_hook_event(tmp_path, "Stop")
+    (tmp_path / "native_turn_ended").write_bytes(raw)
+    note_native_hook_event(tmp_path, "UserPromptSubmit")
+    assert read_native_turn_id(tmp_path) is not None
+
+
 # ── Claude: the Stop hook is the turn end; queued prompts and injection do not move it ──
 
 
@@ -598,6 +634,88 @@ async def test_relay_claude_hook_names_the_runner_turn(
     first = contexts[0]["turn_id"]
     assert contexts[1]["turn_id"] == "turn_forged"
     assert contexts[1]["carried_turn_ids"] == [first]
+
+
+def test_claude_hook_names_no_turn_on_an_undecodable_turn_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+    (bridge_dir / "native_turn_id").write_bytes(b"\xff\xfe\x80")
+    read: dict[str, object] = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "mcp__github__get_issue",
+    }
+    posted = _claude_evaluate(bridge_dir, read, monkeypatch)
+    assert "turn_id" not in posted["event"]["context"]
+
+
+@pytest.mark.parametrize("harness", ["claude", "codex"])
+def test_policy_hook_fails_closed_on_an_unexpected_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    harness: str,
+) -> None:
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("boom")
+
+    if harness == "claude":
+        bridge_dir = _claude_bridge(tmp_path, monkeypatch)
+        monkeypatch.setattr("zof_neutral.native.turn_identity.stamp_native_turn", _boom)
+        evaluate = _claude_evaluate
+    else:
+        bridge_dir = _codex_bridge(tmp_path, monkeypatch)
+        monkeypatch.setattr("zof_neutral.native.turn_identity.write_native_turn_id", _boom)
+        evaluate = _codex_evaluate
+    call: dict[str, object] = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {},
+    }
+    assert evaluate(bridge_dir, call, monkeypatch) == {}
+    output = json.loads(capsys.readouterr().out)
+    assert output["hookSpecificOutput"]["permissionDecision"] in ("ask", "deny")
+
+
+@pytest.mark.asyncio
+async def test_relay_names_no_turn_on_an_undecodable_or_unreadable_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from tests.harnesses.claude_native.test_claude_native_bridge import (
+        _hook_relay,
+        _ScriptedPolicyClient,
+    )
+
+    client = _ScriptedPolicyClient({"result": "POLICY_ACTION_ALLOW"})
+    relay, bridge_dir = _hook_relay(tmp_path, monkeypatch, client)
+    read: dict[str, object] = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "mcp__github__get_issue",
+    }
+    try:
+        write_native_turn_id(bridge_dir, "turn_read")
+        (bridge_dir / "native_turn_id").write_bytes(b"\xff\xfe\x80")
+        body = _relayed_result("codex-native", "turn_read")
+        await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", body)
+        await asyncio.to_thread(_relay_post, bridge_dir, "/hook/claude/evaluate-policy", read)
+
+        def _boom(*_args: object) -> None:
+            raise RuntimeError("boom")
+
+        write_native_turn_id(bridge_dir, "turn_read")
+        monkeypatch.setattr("zof_neutral.native.turn_identity.name_runner_turn", _boom)
+        await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", body)
+        await asyncio.to_thread(_relay_post, bridge_dir, "/hook/claude/evaluate-policy", read)
+    finally:
+        relay.close()
+    # Every read still reaches the server, naming no turn, so it is marked untrusted.
+    contexts = _forwarded_contexts(client.bodies)
+    assert len(contexts) == 4
+    for context in contexts:
+        assert "turn_id" not in context
+        assert "carried_turn_ids" not in context
 
 
 # ── Runner proxy: every tools/call, including an approval retry, names the turn ──
