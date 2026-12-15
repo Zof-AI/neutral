@@ -52,6 +52,7 @@ from zof_neutral.inner.claude_model_access import ClaudeModelAccess
 from zof_neutral.inner.datamodel import OSEnvSpec, TerminalEnvSpec
 from zof_neutral.inner.os_env import OSEnvironment
 from zof_neutral.inner.sandbox import _default_sandbox_for_platform
+from zof_neutral.inner.session_user import configured_session_user
 from zof_neutral.inner.terminal import (
     TerminalInstance,
     build_terminal_os_env_spec,
@@ -269,6 +270,7 @@ class TerminalRegistry:
         program_status_app: str | None = None,
         prepare_terminal: Callable[[TerminalInstance], Awaitable[None]] | None = None,
         model_access_factory: Callable[[], ClaudeModelAccess | None] | None = None,
+        run_as_session_user: bool = True,
     ) -> TerminalInstance:
         """Launch a terminal session, or return the existing one.
 
@@ -303,6 +305,10 @@ class TerminalRegistry:
             ``allow_cwd_override`` flag.
         :param sandbox_override: Optional sandbox override, already
             vetted against ``allow_sandbox_override``.
+        :param run_as_session_user: Run the pane as the configured session
+            user when the runner is root (see
+            :mod:`zof_neutral.inner.session_user`). ``False`` only for a
+            terminal that runs a framework role, such as an agent CLI.
         :returns: The (possibly newly created) :class:`TerminalInstance`.
         :raises RuntimeError: If tmux isn't on PATH or the launch
             fails. Inner code surfaces a clear error; the caller
@@ -324,6 +330,7 @@ class TerminalRegistry:
         # terminal spawns globally. Instead we re-check after the
         # spawn completes.
         timings = StageTimings()
+        session_user = configured_session_user() if run_as_session_user else None
         environment_spec = build_terminal_os_env_spec(
             spec,
             parent_os_env_spec=parent_os_env,
@@ -380,6 +387,7 @@ class TerminalRegistry:
                 sandbox_override=sandbox_override,
                 conversation_link=self.conversation_link_for_id(conversation_id),
                 model_access=model_access,
+                session_user=session_user,
             )
         )
         try:

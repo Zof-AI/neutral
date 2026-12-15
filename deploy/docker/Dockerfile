@@ -238,6 +238,17 @@ RUN apt-get update \
 RUN groupadd -g 1000660000 sandbox \
  && useradd -m -d /sandbox -u 1000660000 -g sandbox sandbox
 
+# Unprivileged account for user shells. A host that runs as root starts every
+# shell tab as this account when ZOF_NEUTRAL_SESSION_USER=zof-session is set
+# (zof_neutral/inner/session_user.py), so an editor's shell can't read the
+# runner's homes, keys or bridge files. Its group owns /workspace, which is
+# setgid so files the runner creates there stay editable from a shell when the
+# host runs with umask 0002. util-linux's setpriv, in the base image, does the drop.
+RUN groupadd -g 1000670000 zof-session \
+ && useradd -l -m -d /home/zof-session -s /bin/bash -u 1000670000 -g zof-session zof-session \
+ && install -d -m 2775 -o root -g zof-session /workspace \
+ && command -v setpriv >/dev/null
+
 # Git credential helper for private repositories over HTTPS: answers
 # `git credential get` from GIT_TOKEN / GIT_USERNAME in the
 # environment (injected via Modal secrets — see deploy/modal/README.md

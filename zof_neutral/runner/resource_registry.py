@@ -1734,6 +1734,9 @@ class SessionResourceRegistry:
                 parent_os_env=parent_os_env,
                 cwd_override=cwd_override,
                 sandbox_override=sandbox_override,
+                # A framework role (an agent CLI or the Zof Neutral TUI) keeps the
+                # runner's user until agents get their own; other terminals are shells.
+                run_as_session_user=resource_role is None,
                 **launch_options,
             )
         except TerminalExitedDuringLaunch as exc:
