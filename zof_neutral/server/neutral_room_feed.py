@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_rooms import (
     CONFLICTS_EVENT,
     HANDOFF_EVENT,
     LOCAL_CONFLICTS_EVENT,
+    UNDONE_EVENT,
     RoomAgent,
     _display_names,
 )
@@ -33,7 +34,7 @@ _MAX_FILES = 20
 _CONFLICT_EVENTS = (CONFLICTS_EVENT, LOCAL_CONFLICTS_EVENT)
 
 FeedKind = Literal[
-    "changed", "conflict", "conflict_cleared", "landed", "land_stopped", "handed_off"
+    "changed", "conflict", "conflict_cleared", "landed", "land_stopped", "handed_off", "undone"
 ]
 
 
@@ -170,6 +171,17 @@ def _entry(
     if event == LAND_ENDED_EVENT and resource.get("outcome") != "landed":
         # The reason stays in the room's chat, where Zof said it.
         return FeedEntry(**base, kind="land_stopped")
+    if event == UNDONE_EVENT:
+        agent = names.agent(resource.get("agent_key"), resource.get("agent_name"))
+        files, more = _files(resource.get("files"))
+        return FeedEntry(
+            **base,
+            kind="undone",
+            person=names.person(resource.get("by")),
+            agents=[agent] if agent is not None else [],
+            files=files,
+            more_files=more,
+        )
     if event == HANDOFF_EVENT:
         moved = [
             names.agent(resource.get(f"{side}_key"), resource.get(f"{side}_name"))

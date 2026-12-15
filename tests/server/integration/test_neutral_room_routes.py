@@ -1427,3 +1427,21 @@ async def test_changes_are_refused_while_collaboration_is_off(accounts_app, db_u
         base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
         listed = await client.get(f"{base}/changes", headers=cookies[leila])
         assert listed.status_code == 409, listed.text
+
+
+async def test_undo_needs_a_person_who_may(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/undo"
+        body = {"commit": "a" * 40, "paths": ["pay.py"]}
+        by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER}, json=body)
+        assert by_agent.status_code == 403, by_agent.text
+        by_other = await client.post(url, headers=cookies[theo], json=body)
+        assert by_other.status_code == 403, by_other.text
+        nothing_yet = await client.post(url, headers=cookies[leila], json=body)
+        assert nothing_yet.status_code == 409, nothing_yet.text
+        for bad in ({**body, "paths": []}, {**body, "commit": "HEAD"}):
+            refused = await client.post(url, headers=cookies[leila], json=bad)
+            assert refused.status_code in {400, 422}, refused.text

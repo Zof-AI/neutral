@@ -132,6 +132,9 @@ LOCAL_CONFLICTS_EVENT = "neutral.room.local_conflicts"
 # An agent's work handed to another agent, for the room's activity.
 HANDOFF_EVENT = "neutral.room.handed_off"
 HANDOFF_RESOURCE = "room_handoff"
+# An agent's files put back by a person.
+UNDONE_EVENT = "neutral.room.undone"
+UNDONE_RESOURCE = "room_undo"
 MAX_CONFLICT_PAIRS = 20
 MAX_CONFLICT_PATHS = 10
 # Where each agent's turns are shared on the remote. Changing how a turn is shared
@@ -828,6 +831,8 @@ class RoomService:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._idle: dict[str, asyncio.TimerHandle] = {}
         self._working: dict[tuple[str, str], int] = {}
+        # Held while an agent's files are put back, so its next turn starts after.
+        self._copy_locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._check_locks: dict[str, asyncio.Lock] = {}
         # The Land running in each room; a second press joins it instead of running twice.
         self._landing: dict[str, Any] = {}
@@ -1883,6 +1888,9 @@ class RoomService:
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
         _publish_agent_status(room, agent, "working")
         try:
+            # Marked working first, so an undo that hasn't started yet refuses instead.
+            async with self.copy_lock(room, agent.key):
+                pass
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
             cursor = await asyncio.to_thread(self._latest_item, session)
@@ -1949,6 +1957,9 @@ class RoomService:
                 _publish_agent_status(room, agent, "idle")
             if own_session:
                 self._schedule_idle_stop(app, agent)
+
+    def copy_lock(self, room: str, key: str) -> asyncio.Lock:
+        return self._copy_locks.setdefault((room, key), asyncio.Lock())
 
     def _last_landed(self, room: str) -> tuple[str, str] | None:
         """The newest Land in *room* as ``(branch, commit)``; no label means nothing landed."""

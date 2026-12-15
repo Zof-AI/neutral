@@ -44,6 +44,10 @@ class ChangeAuthor(BaseModel):
     harness: str
     added_by: str | None
     added_by_name: str | None
+    # The work listed here; an undo names it, so it never puts back files nobody was shown.
+    commit: str
+    # Whether the viewer may put this agent's files back: its adder or the room's owner.
+    can_undo: bool = False
     files: int
     # Files past the listing's limit.
     more: int = 0
@@ -173,8 +177,9 @@ class RoomChangesReader:
         self._last: dict[str, RoomWork] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
-    async def changes(self, conv: Conversation) -> RoomChanges:
+    async def changes(self, conv: Conversation, viewer: str | None = None) -> RoomChanges:
         agents = self._writers(conv)
+        owner = await asyncio.to_thread(self.rooms.owner, conv.id)
         read = await self.read(conv)
         names = await asyncio.to_thread(
             _display_names,
@@ -189,6 +194,8 @@ class RoomChangesReader:
                     harness=agent.harness,
                     added_by=agent.added_by,
                     added_by_name=names.get(agent.added_by or "", agent.added_by),
+                    commit=read.work[agent.key].commit,
+                    can_undo=viewer is not None and viewer in {agent.added_by, owner},
                     files=len(read.work[agent.key].files) + read.work[agent.key].more,
                     more=read.work[agent.key].more,
                 )

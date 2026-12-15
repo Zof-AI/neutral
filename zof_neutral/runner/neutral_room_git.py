@@ -165,6 +165,7 @@ COLLABORATION_STEPS = frozenset(
         "trial_merge_local",
         "file_at",
         "room_work",
+        "undo_work",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
@@ -1320,7 +1321,7 @@ def _sort_restore_path(
         missing.append(path)
 
 
-def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
+def _restore_sync(workspace: Path, paths: list[str], source: str = "HEAD") -> dict[str, list[str]]:
     if not workspace.is_dir():
         raise RoomGitError("The agent's workspace is not available on its host.")
     top_result = _git_sync(["rev-parse", "--show-toplevel"], workspace)
@@ -1340,7 +1341,7 @@ def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
                 found[name] = meta.split()[1]
         return found
 
-    in_head = names(["ls-tree", "-z", "HEAD"])
+    in_head = names(["ls-tree", "-z", source])
     in_index = names(["ls-files", "-z", "--stage"])
     tracked: list[str] = []
     untracked: list[Path] = []
@@ -1353,7 +1354,7 @@ def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
             raise RoomGitError("A chosen file can't be read in the agent's copy.") from exc
     if tracked:
         result = _git_sync(
-            ["restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked],
+            ["restore", f"--source={source}", "--staged", "--worktree", "--", *tracked],
             top,
             env=_LITERAL,
         )
@@ -1371,6 +1372,70 @@ async def restore(workspace: Path, paths: object) -> dict[str, list[str]]:
     """Put the named files back as the last commit has them; new files are removed."""
     chosen = _restore_paths(paths)
     return await asyncio.to_thread(_restore_sync, workspace, chosen)
+
+
+_WORK_MOVED = "This agent's files changed since you looked, so nothing was undone. Look again."
+
+
+def _undo_sync(
+    top: Path, paths: list[str], source: str, expected: str, head: str
+) -> dict[str, Any]:
+    if _rebase_in_progress(top):
+        raise RoomGitError("Git is in the middle of a rebase in this agent's copy. Try later.")
+
+    def changed(before: str, after: str) -> set[str]:
+        found = _git_sync(
+            ["diff", "--name-only", "-z", "--no-renames", before, after, "--", *paths],
+            top,
+            env=_LITERAL,
+        )
+        if found.code != 0:
+            raise RoomGitError("Git couldn't compare this agent's files.")
+        return {path for path in found.stdout.split("\x00") if path}
+
+    # Only files listed as this agent's work: never an ignored file such as local settings.
+    if changed(source, expected) != set(paths) or changed(expected, _tree_now(top, head)):
+        raise RoomGitError(_WORK_MOVED)
+    # Keeps the undone version in the repository, so nothing is lost for good.
+    kept = _git_sync(["update-ref", f"refs/neutral/undone/{expected}", expected], top)
+    if kept.code != 0:
+        raise RoomGitError("Git couldn't save this agent's files first, so nothing was undone.")
+    before = _tree_now(top, head)
+    try:
+        done = _restore_sync(top, paths, source)
+    except RoomGitError as exc:
+        if _tree_now(top, head) != before:
+            raise RoomGitError(
+                "Git stopped partway, so only some files went back. Check the list first."
+            ) from exc
+        raise
+    # Landed work the agent isn't moved onto yet: its last turn must stay the landed one.
+    landed = _git_sync(["merge-base", "--is-ancestor", source, head], top).code != 0
+    return {"undone": done["restored"], "landed": landed}
+
+
+async def undo_work(
+    workspace: Path, room: str, key: str, commit: str, paths: object, folder: object, base: str
+) -> dict[str, Any]:
+    """Put *paths* in an agent's copy back to before its unlanded work, if nothing moved.
+
+    *commit* is the work a person was shown; the room's own folder is always refused.
+    """
+    chosen = _restore_paths(paths)
+    if not _SHA.fullmatch(commit) or not _AGENT_KEY.fullmatch(key):
+        raise RoomGitError("Invalid revision.")
+    top = (await _top_level(workspace)).resolve()
+    room_head = await _room_head(folder)
+    if room_head is None or top == (await _top_level(Path(str(folder)))).resolve():
+        raise RoomGitError("The room's folder changes only through Land.")
+    known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if known.code != 0:
+        raise RoomGitError(_WORK_MOVED)
+    start = await _work_start(top, room, key, commit, room_head, base)
+    if start is None:
+        raise RoomGitError("Git couldn't tell where this agent's work starts.")
+    head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
+    return await asyncio.to_thread(_undo_sync, top, chosen, start, commit, head)
 
 
 async def _json_body(request: Request) -> dict[str, Any]:
@@ -1572,6 +1637,25 @@ def register_neutral_room_routes(
                 await workspace(session_id),
                 str(data.get("room", "")),
                 data.get("commits"),
+                data.get("folder"),
+                str(data.get("base") or ""),
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/undo_work")
+    async def neutral_undo_work(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration:
+            return _collaboration_off()
+        data = await body(request)
+        try:
+            result = await undo_work(
+                await workspace(session_id),
+                str(data.get("room", "")),
+                str(data.get("key", "")),
+                str(data.get("commit", "")),
+                data.get("paths"),
                 data.get("folder"),
                 str(data.get("base") or ""),
             )

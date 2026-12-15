@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.runner.neutral_room_git import MAX_PATHS
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_changes import (
@@ -23,6 +24,7 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
@@ -70,6 +72,16 @@ class StartHandoff(BaseModel):
     with_diff: bool = False
 
 
+class UndoAgentWork(BaseModel):
+    """The files to put back, and the work (from ``/changes``) the person was shown."""
+
+    model_config = ConfigDict(extra="forbid")
+    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    paths: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(
+        min_length=1, max_length=MAX_PATHS
+    )
+
+
 class RoomSettingsPatch(BaseModel):
     """A change to the room's settings; a field left out keeps its value."""
 
@@ -103,13 +115,18 @@ def register_room_routes(
             raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
         return conv, user_id
 
-    async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
-        # An agent's request never starts a hand-off, even with its person's sign-in.
+    async def person_in_room(
+        request: Request,
+        session_id: str,
+        person_only: str = PERSON_ONLY,
+        signed_out: str = "Sign in to hand off an agent's work.",
+    ) -> tuple[Any, str]:
+        # An agent's request never does this, even with its person's sign-in.
         if is_agent_connection(request):
-            raise ZofNeutralError(PERSON_ONLY, code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError(person_only, code=ErrorCode.FORBIDDEN)
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
-            raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError(signed_out, code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -178,8 +195,8 @@ def register_room_routes(
     @router.get("/sessions/{session_id}/changes")
     async def room_changes(request: Request, session_id: str) -> RoomChanges:
         """The room's work that hasn't landed, by file, with the agents that changed each."""
-        conv, _ = await room_for(request, session_id, LEVEL_READ)
-        return await changes.changes(conv)
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        return await changes.changes(conv, user_id)
 
     @router.get("/sessions/{session_id}/changes/file")
     async def room_changed_file(
@@ -219,6 +236,22 @@ def register_room_routes(
         conv, user_id = await person_in_room(request, session_id)
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
+
+    @router.post("/sessions/{session_id}/agents/{key}/undo")
+    async def undo_room_agent_work(
+        request: Request, session_id: str, key: str, body: UndoAgentWork
+    ) -> RoomUndo:
+        """Put files in this agent's copy back; its adder or the room's owner only."""
+        conv, user_id = await person_in_room(
+            request,
+            session_id,
+            "Only a person can undo an agent's work.",
+            "Sign in to undo an agent's work.",
+        )
+        paths = list(dict.fromkeys(body.paths))
+        result = await undo_agent_work(rooms, request.app, conv, key, user_id, body.commit, paths)
+        changes.forget(conv.id)
+        return result
 
     @router.post("/sessions/{session_id}/agents/{key}/handoff", status_code=201)
     async def start_room_agent_handoff(
