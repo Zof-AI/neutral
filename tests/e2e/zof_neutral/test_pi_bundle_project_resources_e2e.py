@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import bwrap_namespace_unavailable_reason, cli_unavailable_reason
 from tests.e2e.conftest import get_mock_requests
 from tests.e2e.zof_neutral._pi_mock_gateway import (
@@ -29,7 +30,7 @@ _MARKERS = (
 )
 
 # A checkout-wide grant masks its .venv; grant only the Python runtime and source.
-_RUNTIME_READ_PATHS = [str(Path(__file__).resolve().parents[3] / "zof_neutral"), sys.prefix]
+_RUNTIME_READ_PATHS = [str(REPO_ROOT / "zof_neutral"), sys.prefix]
 
 
 @pytest.mark.skipif(

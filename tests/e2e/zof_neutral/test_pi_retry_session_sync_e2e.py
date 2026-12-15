@@ -17,6 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import skip_if_harness_cli_missing
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests, reset_mock_llm
 from zof_neutral.inner.executor import (
@@ -277,7 +278,7 @@ async def test_pi_session_stays_in_sync_after_retry_recovery(
                     "sandbox": {
                         "type": "darwin_seatbelt" if sys.platform == "darwin" else "linux_bwrap",
                         # The editable Python install is outside the workspace.
-                        "read_paths": [str(Path(__file__).resolve().parents[3] / "zof_neutral")],
+                        "read_paths": [str(REPO_ROOT / "zof_neutral")],
                     },
                 }
             ),

@@ -21,8 +21,9 @@ from typing import Any
 import pytest
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 
-_HOOKS = Path(__file__).resolve().parents[3] / "deploy" / "aws-lambda-microvm" / "hooks_server.py"
+_HOOKS = REPO_ROOT / "deploy" / "aws-lambda-microvm" / "hooks_server.py"
 
 
 def _load_hooks() -> Any:

@@ -14,11 +14,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.db.db_models import ConversationBase
 
-_SCRIPT = (
-    Path(__file__).resolve().parents[2] / "dev/zof_neutral_dev/fixtures/seed_sidebar_metadata.py"
-)
+_SCRIPT = REPO_ROOT / "dev/zof_neutral_dev/fixtures/seed_sidebar_metadata.py"
 _REPO_0 = "zof_neutral.sandbox.repo.0"
 _REPO_1 = "zof_neutral.sandbox.repo.1"
 

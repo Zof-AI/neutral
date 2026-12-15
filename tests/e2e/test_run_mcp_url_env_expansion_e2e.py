@@ -31,10 +31,11 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests, reset_mock_llm
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _FIXTURES = _REPO_ROOT / "tests" / "tools" / "fixtures"
 _ECHO_HTTP_MCP_SERVER = _FIXTURES / "echo_http_mcp_server.py"
 _ENV_PROBE_STDIO_MCP_SERVER = _FIXTURES / "env_probe_stdio_mcp_server.py"

@@ -43,13 +43,13 @@ import tarfile
 import threading
 import time
 import uuid
-from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -61,7 +61,7 @@ from tests.e2e.conftest import (
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The elicitation fixture server.
 _ELICITATION_MCP_SERVER = (

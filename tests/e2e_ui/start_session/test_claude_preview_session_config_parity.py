@@ -37,9 +37,10 @@ import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.onboarding.ambient import claude_managed_gateway_routes
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 pytestmark = [
     pytest.mark.skipif(

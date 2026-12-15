@@ -10,6 +10,8 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytest_plugins = ["pytester"]
 
 
@@ -157,7 +159,7 @@ def test_diagnostic_io_failure_does_not_replace_original_error(
 def test_progress_hook_dispatch_isolates_sut_mocks_and_preserves_failure(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, primitive: str
 ) -> None:
-    root = str(Path(__file__).resolve().parents[2])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTEST_ADDOPTS", "")

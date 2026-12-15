@@ -21,6 +21,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from tests._helpers.polling import poll_until_async
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.helpers import make_test_terminal_instance
 from zof_neutral.debug_logging import record_to_row
 from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
@@ -130,7 +131,7 @@ def _claude_osc_spec(
             cwd=str(tmp_path),
             sandbox=OSEnvSandboxSpec(
                 type=sandbox_type,
-                read_paths=[str(Path(__file__).resolve().parents[2])],
+                read_paths=[str(REPO_ROOT)],
                 write_paths=[str(tmp_path)],
             ),
         ),
@@ -3769,7 +3770,7 @@ def test_session_workspace_uses_platform_temp_default(
     tmpdir = tmp_path / "tmpdir"
     tmpdir.mkdir()
     explicit_root = tmp_path / "explicit-root"
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = {**os.environ, "TEMP": str(native_temp), "TMP": str(native_temp)}
     env.pop("TMPDIR", None)
     env.pop("ZOF_NEUTRAL_RUNNER_OS_ENV_ROOT", None)

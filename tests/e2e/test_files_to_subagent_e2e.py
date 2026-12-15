@@ -28,11 +28,11 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from pathlib import Path
 
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     create_runner_bound_session,
@@ -43,7 +43,7 @@ from tests.e2e.conftest import (
 )
 from tests.e2e.helpers import POLL_INTERVAL_S
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _TEST_MD_PATH = _REPO_ROOT / "tests" / "resources" / "test.md"
 
 # Each flow is several serial mock-LLM turns (parent dispatch, child turn,

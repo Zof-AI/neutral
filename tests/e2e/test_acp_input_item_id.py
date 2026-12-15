@@ -11,6 +11,7 @@ import yaml
 
 from tests._helpers.acp_agent import FAKE_ACP_AGENT_SCRIPT
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import (
     bind_session_runner,
@@ -83,7 +84,7 @@ def test_acp_prompt_names_readable_input_item(tmp_path: Path) -> None:
             ),
         }
     )
-    repo = Path(__file__).resolve().parents[2]
+    repo = REPO_ROOT
     env = {
         "ZOF_NEUTRAL_AUTH_PROVIDER": "header",
         "ZOF_NEUTRAL_AUTH_ENABLED": "0",

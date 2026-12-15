@@ -36,6 +36,7 @@ import psutil
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -48,7 +49,7 @@ from tests.e2e.conftest import (
 )
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN, token_bound_runner_id
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = REPO_ROOT
 _CHILD_MODEL = "pi-startup-child"
 _PARENT_MODEL = "pi-startup-parent"
 _FOLLOWUP = "PI_STARTUP_FOLLOWUP: report the heartbeat result when it finishes."

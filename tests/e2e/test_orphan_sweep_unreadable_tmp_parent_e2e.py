@@ -17,8 +17,9 @@ import httpx
 import pytest
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # A failing boot dies in a few seconds; a healthy boot serves /health well
 # under this ceiling even on a contended CI box.

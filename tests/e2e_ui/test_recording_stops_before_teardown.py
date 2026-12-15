@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.helpers.ui_recording import extract_frames, fraction_near
 
 pytest_plugins = ["pytester"]
@@ -116,7 +117,7 @@ def _configure(
     *,
     record_dir: Path | None,
 ) -> Path:
-    root = str(Path(__file__).resolve().parents[2])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", _browsers_path())

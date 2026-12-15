@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files, post_session_bundle
 from tests.e2e._claude_host_support import (
     _send_user_message,
@@ -48,7 +49,7 @@ pytestmark = [
     pytest.mark.timeout(240),
 ]
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _READ_ID = "toolu_deleted_cwd_read"
 
 

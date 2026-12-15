@@ -33,6 +33,7 @@ import psutil
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.harnesses.codex_native import bridge as codex_native_bridge
 from zof_neutral.native.native_coding_agents import CODEX_NATIVE_AGENT_NAME
@@ -55,7 +56,7 @@ def _spawn_host_daemon(
     :param live_server: Test server base URL.
     :returns: The spawned daemon subprocess handle.
     """
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = os.environ.copy()
     codex_home_source = env.get("CODEX_HOME") or str(Path.home() / ".codex")
     env["HOME"] = str(home_dir)

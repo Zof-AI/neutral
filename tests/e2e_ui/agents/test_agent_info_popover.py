@@ -25,7 +25,6 @@ import re
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from pathlib import Path
 
 import httpx
 import pytest
@@ -33,6 +32,7 @@ from playwright.sync_api import Page, Route, expect
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from pytest_playwright.pytest_playwright import CreateContextCallback
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.collaboration._multi_user_server import (
     ADMIN_EMAIL,
     MultiUserServer,
@@ -43,7 +43,7 @@ from tests.e2e_ui.conftest import fetch_with_retry
 _COMPOSER = "Send a message…"
 _AGENT_INFO_TRIGGER = '[data-testid="agent-info-trigger"]'
 _AGENT_INFO_PANEL = '[data-testid="agent-info-panel"]'
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # Time for the popover's open animation (Radix ``duration-150`` zoom/slide) to
 # settle so an in-panel button is at rest before we click it. Spent while the

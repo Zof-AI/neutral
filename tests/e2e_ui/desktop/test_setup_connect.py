@@ -19,15 +19,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Repo-root-relative path to the Electron setup page. Loading it via file://
 # resolves the page's relative ``<script src="../src/url.js">`` against
 # web/electron/src/url.js, so window.zofNeutralUrl is the real shared module.
-_SETUP_PAGE = Path(__file__).resolve().parents[3] / "web" / "electron" / "setup" / "index.html"
+_SETUP_PAGE = REPO_ROOT / "web" / "electron" / "setup" / "index.html"
 
 # The setup page expects the Electron preload bridge (window.zofNeutralSetup),
 # which is absent in a plain browser. Stub it: reads feed page load, while

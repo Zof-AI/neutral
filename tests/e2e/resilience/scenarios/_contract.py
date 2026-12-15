@@ -14,10 +14,10 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass
-from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.resilience.lab.driver import SessionDriver, Turn
 from tests.e2e.resilience.lab.lab import Harness, Lab, wait_for
 from tests.e2e.resilience.lab.observe import SessionWatcher
@@ -29,7 +29,7 @@ from zof_neutral.stores.conversation_store import RUNNER_LIVENESS_TTL_S
 FULL = os.environ.get("ZOF_NEUTRAL_E2E_RESILIENCE_FULL") == "1"
 #: ``1`` or ``chat`` records the chat view, ``both`` also the terminal view.
 VIDEO_ENV = "ZOF_NEUTRAL_RESILIENCE_VIDEO"
-_WEB_UI = Path(__file__).resolve().parents[4] / "zof_neutral" / "server" / "static" / "web-ui"
+_WEB_UI = REPO_ROOT / "zof_neutral" / "server" / "static" / "web-ui"
 GRACE_S = float(RUNNER_LIVENESS_TTL_S)
 #: Time after recovery for reconnects and retried deliveries to settle.
 SETTLE_S = 15.0

@@ -49,7 +49,9 @@ from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # The whole journey is "daemon spawns, server crashes at import, daemon
 # exits, CLI reports" — observed ~4-10s. The CLI's own discovery timeout

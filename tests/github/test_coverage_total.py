@@ -10,7 +10,9 @@ from pathlib import Path
 import coverage
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".github/scripts/ci/coverage-total.py"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / ".github/scripts/ci/coverage-total.py"
 
 
 def _run(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:

@@ -10,14 +10,14 @@ from __future__ import annotations
 import base64
 import importlib.util
 import sys
-from pathlib import Path
 
 import pytest
 import yaml
 
 import dev.lint.lint_young_dependency_floor as lint
+from tests._helpers.repo_paths import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 SCRIPTS = ROOT / ".github/scripts"
 REPO = "example/project"
 LABEL = {"dependency-floor-approved"}

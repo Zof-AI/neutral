@@ -10,7 +10,9 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/open-code-review.yml").read_text())
 AUTHORIZE = WORKFLOW["jobs"]["request"]["steps"][0]["with"]["script"]
 ACKNOWLEDGE = WORKFLOW["jobs"]["request"]["steps"][1]

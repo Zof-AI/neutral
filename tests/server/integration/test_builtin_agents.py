@@ -20,6 +20,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.server.helpers import build_agent_bundle
 from zof_neutral.db.utils import builtin_agent_id
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -149,7 +150,7 @@ async def test_zof_pilot_agent_discovery_tracks_service_on_same_store(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Seed the actual pilot bundle while off, then toggle the live catalog.
-    source = Path(__file__).resolve().parents[3] / "deploy/azure/agents/zof"
+    source = REPO_ROOT / "deploy/azure/agents/zof"
     monkeypatch.setenv("ZOF_NEUTRAL_BUILTIN_AGENT_DIRS", str(source))
     monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
     monkeypatch.setenv("ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL", "zni_" + "f" * 43)
