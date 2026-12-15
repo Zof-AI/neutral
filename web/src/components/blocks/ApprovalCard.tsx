@@ -41,6 +41,7 @@ import {
   type ReactNode,
   useContext,
   useMemo,
+  useState,
 } from "react";
 import {
   CheckIcon,
@@ -975,7 +976,7 @@ export function ApprovalCard({
   );
   const requestChanged = sendFailure?.reason === "changed";
   const sendFailureText = requestChanged
-    ? "Not sent. This request changed. Reload to see the current request."
+    ? `Not sent. ${sendFailure.detail ?? "This request changed. Reload to see the current request."}`
     : sendFailure?.reason === "offline"
       ? "Not sent. You're offline."
       : "Not sent. Couldn't send.";

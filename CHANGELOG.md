@@ -29,7 +29,8 @@ Unreleased until it ships to `main`.
   checked by Zof. Where Zof is connected, its check is still required.
 - In a room with agents, a message to an agent someone else added waits for that
   person. They see the exact text and approve or decline it; an approval runs it
-  once on their account. Still behind the room collaboration flag.
+  once on their account. Still behind the room collaboration flag. Turning
+  rooms off expires every request still waiting.
 - A copy of a room with agents leaves out requests nobody approved, and Zof's
   answers don't see them either.
 
@@ -53,6 +54,17 @@ Unreleased until it ships to `main`.
   about needs the web app. The command-line chat, the terminal pop-up and Slack
   show the link, and can still decline. Claude Code's ordinary prompts about
   commands and files can still be approved from the command line.
+- An answer to an approval now names the exact request it was given for. If the
+  request changed in the meantime, the answer is refused with "This request
+  changed. Reload to see the current request." Reload web tabs that were open
+  during the update. A script that answers approvals must send the card's
+  `params.request_digest` back as `request_digest`. A long request shows only
+  its start, and can be approved once its full text is opened.
+- One switch for rooms. `room_collaboration` on the server now decides for
+  every agent's computer, so hosts need no setting. If a computer is too old,
+  Neutral says to update it before an agent is added. Turning rooms off leaves each
+  room an ordinary chat with its own agent. The other agents keep their chats,
+  copies and branches. While rooms are off, nobody can add an agent.
 
 ### Fixed
 

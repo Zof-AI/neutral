@@ -30,6 +30,7 @@ class _RecordingZofNeutral:
         *,
         accepted: bool,
         content: dict[str, Any] | None = None,
+        request_digest: str | None = None,
     ) -> None:
         self.resolve_calls.append((session_id, elicitation_id, accepted))
         if self._fail_resolve:
@@ -135,7 +136,13 @@ async def test_approve_shows_the_neutral_link_and_decline_still_works() -> None:
 
     class _SignedInServer:
         async def resolve_elicitation(
-            self, session_id: str, elicitation_id: str, *, accepted: bool, content: Any = None
+            self,
+            session_id: str,
+            elicitation_id: str,
+            *,
+            accepted: bool,
+            content: Any = None,
+            request_digest: str | None = None,
         ) -> None:
             calls.append(accepted)
             if accepted:

@@ -4,12 +4,15 @@ import { MOBILE_CHOICE_CLASS } from "@/components/blocks/mobileChoiceClasses";
 import { useScopedConversationId } from "@/components/chat/conversationScope";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { isFeatureEnabled } from "@/lib/capabilities";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { getCurrentUserId, subscribeIdentity } from "@/lib/identity";
 import type { RoomRequest, RoomRequestDecision } from "@/lib/roomRequestItems";
 import { decideRoomRequest } from "@/lib/roomRequests";
 import { recordRoomRequestDecision, useRoomRequestDecision } from "@/store/roomRequestStore";
 
 const EXPIRED = "Expired after 24 hours";
+const ROOMS_OFF = "Rooms are turned off on this server, so this request expired.";
 // Longer waits overflow setTimeout and would fire at once.
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -33,6 +36,8 @@ function outcome(request: RoomRequest, decision: RoomRequestDecision | null): st
       return `Declined by ${request.adderName}`;
     case "void":
       return decision.reason ?? "This request can't run anymore.";
+    case "expired":
+      return decision.reason ?? EXPIRED;
     default:
       return EXPIRED;
   }
@@ -45,11 +50,15 @@ function outcome(request: RoomRequest, decision: RoomRequestDecision | null): st
 export function RoomRequestCard({ request }: { request: RoomRequest }) {
   const room = useScopedConversationId();
   const viewer = useSyncExternalStore(subscribeIdentity, getCurrentUserId);
+  const info = useServerInfo();
+  // Until the server has said, the card shows as usual; the server refuses an answer anyway.
+  const roomsOn = info === "loading" || isFeatureEnabled(info, "room_collaboration");
   const decision = useRoomRequestDecision(request.id);
   const expired = useExpired(request.expiresAt);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const open = !decision && !expired;
+  const off = !decision && !roomsOn;
+  const open = !decision && !expired && !off;
   const mine = viewer !== null && viewer === request.adder;
 
   const decide = async (choice: "approve" | "decline") => {
@@ -112,7 +121,7 @@ export function RoomRequestCard({ request }: { request: RoomRequest }) {
           </>
         )}
         <p role="status" className="text-sm">
-          {!open && outcome(request, decision)}
+          {off ? ROOMS_OFF : !open && outcome(request, decision)}
           {open && !mine && `Waiting for ${request.adderName} to approve`}
           {open && mine && busy && "Sending…"}
         </p>

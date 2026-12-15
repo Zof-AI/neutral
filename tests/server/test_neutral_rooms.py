@@ -1449,7 +1449,7 @@ def test_a_runner_without_the_local_step_answers_404_distinctly(store, monkeypat
     import httpx
 
     class _Client:
-        async def post(self, url, json, timeout):
+        async def post(self, url, json, timeout, headers=None):
             return httpx.Response(404, json={"detail": "Not Found"})
 
     async def runner(session):
@@ -2112,6 +2112,8 @@ class _FolderRoom(RoomService):
         self.calls: list[tuple[str, str, dict]] = []
 
     async def _runner_call(self, session, step, payload):
+        if step == "rooms_ready":
+            return {"ready": True}
         self.calls.append((session, step, payload))
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
@@ -2582,7 +2584,7 @@ def test_an_older_runner_without_the_step_is_marked_missing(store, monkeypatch):
     service = RoomService(store, None)
 
     class _Client:
-        async def post(self, url, json, timeout):
+        async def post(self, url, json, timeout, headers=None):
             return httpx.Response(404, json={"detail": "Not Found"})
 
     async def runner(session):
@@ -2597,7 +2599,7 @@ def _recording_runner(service, monkeypatch, posted):
     import httpx
 
     class _Client:
-        async def post(self, url, json, timeout):
+        async def post(self, url, json, timeout, headers=None):
             posted.append(url)
             return httpx.Response(200, json={"ok": True})
 
@@ -3192,7 +3194,7 @@ class _RoomRunner:
         self.fail = fail
         self.status = status
 
-    async def post(self, path, json, timeout):
+    async def post(self, path, json, timeout, headers=None):
         if self.fail:
             raise ConnectionError("tunnel closed")
         self.posts.append((path, json))

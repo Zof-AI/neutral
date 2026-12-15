@@ -61,6 +61,14 @@ class _PopupHarness:
 
     config_file: Path
     captured: _CapturedRequest | None = field(default=None)
+    card: Any = field(
+        default_factory=lambda: {
+            "status": "pending",
+            "message": _MESSAGE,
+            "full_request": "Bash(make release)",
+            "request_digest": "shown",
+        }
+    )
 
 
 class _FakeResponse:
@@ -69,8 +77,12 @@ class _FakeResponse:
     :param status: HTTP status code the fake returns, e.g. ``202``.
     """
 
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, body: object = None) -> None:
         self.status = status
+        self._body = body
+
+    def read(self) -> bytes:
+        return json.dumps(self._body).encode()
 
     def __enter__(self) -> _FakeResponse:
         return self
@@ -120,6 +132,8 @@ def _install_popup_harness(
     monkeypatch.setattr("builtins.input", _fake_input)
 
     def _fake_urlopen(req: request.Request, timeout: float | None = None) -> _FakeResponse:
+        if req.get_method() == "GET":
+            return _FakeResponse(200, harness.card)
         harness.captured = _CapturedRequest(
             url=req.full_url,
             method=req.get_method(),
@@ -205,7 +219,7 @@ def test_main_posts_verdict_to_resolve_endpoint(
     assert harness.captured.method == "POST"
     # Body is the MCP ElicitationResult action; if this maps wrong, an
     # approve could decline (stop) the session or vice versa.
-    assert harness.captured.body == {"action": expected_action}
+    assert harness.captured.body == {"action": expected_action, "request_digest": "shown"}
     # Auth header from the config file must be forwarded so the
     # owner-gated resolve endpoint accepts the call.
     assert harness.captured.headers.get("Authorization") == "Bearer test-token"
@@ -218,7 +232,11 @@ def test_main_shows_the_page_when_only_a_browser_may_approve(
 
     harness = _install_popup_harness(monkeypatch, tmp_path, answer="y")
 
-    def _refuse(req: Any, **_kwargs: Any) -> Any:
+    answer_card = native_cost_popup.request.urlopen
+
+    def _refuse(req: Any, **kwargs: Any) -> Any:
+        if req.get_method() == "GET":
+            return answer_card(req, **kwargs)
         raise HTTPError(req.full_url, 403, "Forbidden", {}, None)  # type: ignore[arg-type]
 
     monkeypatch.setattr(native_cost_popup.request, "urlopen", _refuse)
@@ -226,6 +244,28 @@ def test_main_shows_the_page_when_only_a_browser_may_approve(
     shown = capsys.readouterr().out
     assert f"{_AP_URL}/approve/{_SESSION_ID}/{_ELICITATION_ID}" in shown
     assert "Approved" not in shown
+
+
+def test_main_shows_the_whole_request_before_asking(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    harness = _install_popup_harness(monkeypatch, tmp_path, answer="n")
+    # A terminal escape must not be able to hide or redraw what is asked.
+    harness.card["full_request"] = "echo " + "a" * 3000 + "\x1b[2J THE END"
+    _run_main(harness)
+    shown = capsys.readouterr().out
+    assert "THE END" in shown and "\\x1b[2J" in shown and "\x1b" not in shown
+
+
+@pytest.mark.parametrize("card", [{"status": "resolved"}, ["unexpected"]])
+def test_main_asks_nothing_when_the_request_cannot_be_shown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, card: Any
+) -> None:
+    harness = _install_popup_harness(monkeypatch, tmp_path, answer="y")
+    harness.card = card
+    with pytest.raises(SystemExit):
+        _run_main(harness)
+    assert harness.captured is None
 
 
 def test_main_dismissal_issues_no_request(

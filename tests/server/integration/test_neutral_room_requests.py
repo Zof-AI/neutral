@@ -21,6 +21,7 @@ from zof_neutral.entities.conversation import ResourceEventData
 from zof_neutral.server import neutral_room_requests
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 LEILA, THEO = "leila@example.test", "theo@example.test"
 ASKED = "@Codex, delete the old retries."
@@ -201,7 +202,7 @@ async def test_an_answer_must_name_the_request_it_was_shown(collaboration, room,
         json={"decision": decision},
     )
     assert unnamed.status_code == 409 and "which request" in unnamed.text
-    for shown in (other["request_digest"], "0" * 64, "\u00e9"):
+    for shown in (other["request_digest"], "0" * 64, "\u00e9", "\ud800"):
         refused = await room.decide(LEILA, first["id"], decision, shown=shown)
         assert refused.status_code == 409 and "This request changed." in refused.text
     assert room.runs == []
@@ -442,9 +443,6 @@ def test_ordinary_writing_isnt_hidden_text(text):
 
 async def test_a_waiting_message_isnt_background_for_the_agent(collaboration, room, db_uri):
     from zof_neutral.server.neutral_rooms import unseen_context
-    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
-        SqlAlchemyConversationStore,
-    )
 
     await room.say(LEILA, "@Codex, hello there")
     await room.say(THEO, ASKED)
@@ -465,3 +463,112 @@ async def test_an_id_taken_by_something_else_answers_plainly(collaboration, room
         refused = await room.decide(LEILA, ident, decision)
         assert refused.status_code == 409 and "can't be decided" in refused.text
     assert room.runs == []
+
+
+@pytest.mark.parametrize("decision", ["approve", "decline"])
+async def test_turning_rooms_off_expires_a_waiting_request_for_good(
+    collaboration, room, monkeypatch, decision
+):
+    from zof_neutral.server.neutral_room_requests import RoomRequests
+
+    await room.say(THEO, ASKED)
+    ident = (await room.request())["id"]
+    init = RoomRequests.__init__
+
+    def switched_off(self, rooms):
+        init(self, rooms)
+        monkeypatch.setattr(rooms, "collaboration", False)
+
+    with monkeypatch.context() as off:
+        off.setattr(RoomRequests, "__init__", switched_off)
+        refused = await room.decide(LEILA, ident, decision)
+    assert refused.status_code == 409 and "Rooms were turned off" in refused.text
+    (decided,) = await room.events(neutral_room_requests.DECISION_EVENT)
+    assert (decided["status"], decided["reason"]) == (
+        "expired",
+        neutral_room_requests.ROOMS_WERE_OFF,
+    )
+    assert room.runs == [] and room.made == []
+
+
+async def test_a_request_from_before_rooms_were_off_stays_expired(collaboration, room, db_uri):
+    """Nobody opened the room while rooms were off; turning them on again revives nothing."""
+    from zof_neutral.server.neutral_room_switch import note_switch
+
+    store = SqlAlchemyConversationStore(db_uri)
+    await room.say(THEO, "@Codex, one.")
+    note_switch(store, on=False)
+    # A server still running with rooms on takes one more while the new one is already up.
+    await room.say(THEO, "@Codex, two.")
+    cards = await room.events(neutral_room_requests.REQUEST_EVENT)
+    by_text = {card["text"]: card["id"] for card in cards}
+    # That server can't approve either while another runs with rooms off.
+    refused = await room.decide(LEILA, by_text["@Codex, one."])
+    assert refused.status_code == 409 and "Rooms were turned off" in refused.text
+    note_switch(store, on=True)
+    for ident in by_text.values():
+        assert (await room.decide(LEILA, ident)).status_code == 409
+    assert room.runs == []
+    # One asked after they are back on is answered as usual, also after another restart.
+    await room.say(THEO, "@Codex, three.")
+    note_switch(store, on=True)
+    cards = await room.events(neutral_room_requests.REQUEST_EVENT)
+    after = next(card["id"] for card in cards if card["text"] == "@Codex, three.")
+    assert (await room.decide(LEILA, after)).status_code == 200
+    assert [run[0] for run in room.runs] == [[("codex", "@Codex, three.")]]
+
+
+def test_the_switch_record_fails_closed(db_uri):
+    from zof_neutral.server import neutral_room_switch as switch
+
+    store, then = SqlAlchemyConversationStore(db_uri), datetime.now(UTC)
+    # A server that always had rooms on writes nothing.
+    switch.note_switch(store, on=True)
+    assert store.get_labels(switch._SWITCH_ID, (switch._SWITCH_LABEL,)) == {}
+    assert not switch.rooms_off_since(store, then)
+    for unreadable in ("off", "on", "on soon", "on 2026-12-15T10:00:00", "2026-12-15T10:00:00Z"):
+        store.set_labels(switch._SWITCH_ID, {switch._SWITCH_LABEL: unreadable})
+        assert switch.rooms_off_since(store, then), unreadable
+        # The next start with rooms on closes it, from that moment.
+        switch.note_switch(store, on=True)
+        assert switch.rooms_off_since(store, then)
+        assert not switch.rooms_off_since(store, datetime.now(UTC) + timedelta(seconds=1))
+
+
+async def test_recording_the_switch_is_retried_until_it_works(db_uri, monkeypatch):
+    from zof_neutral.server import neutral_room_switch as switch
+
+    tries = []
+
+    def flaky(store, *, on):
+        tries.append(on)
+        if len(tries) < 3:
+            raise RuntimeError("database went away")
+
+    monkeypatch.setattr(switch, "note_switch", flaky)
+    monkeypatch.setattr(switch, "_RETRY_S", 0)
+    await switch.keep_noting_switch(SqlAlchemyConversationStore(db_uri), on=False)
+    assert tries == [False, False, False]
+
+
+async def _started(app, monkeypatch):
+    from zof_neutral.server import neutral_room_switch as switch
+
+    noted = []
+    monkeypatch.setattr(switch, "note_switch", lambda store, *, on: noted.append(on))
+    async with app.router.lifespan_context(app):
+        for _ in range(100):
+            if noted:
+                break
+            await asyncio.sleep(0.01)
+    return noted
+
+
+async def test_a_server_records_that_it_started_with_rooms_off(accounts_app, monkeypatch):
+    assert await _started(accounts_app.app, monkeypatch) == [False]
+
+
+async def test_a_server_records_that_it_started_with_rooms_on(
+    collaboration, accounts_app, monkeypatch
+):
+    assert await _started(accounts_app.app, monkeypatch) == [True]

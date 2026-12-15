@@ -204,6 +204,77 @@ describe("RoomHandoffDialog", () => {
     expect(start()).toBeDisabled();
   });
 
+  describe("while the agent still runs a command", () => {
+    const sentence = "Codex still has a command running: npm run build. Handing off would stop it.";
+    const running = () =>
+      Response.json(
+        { error: { code: "background_work_running", message: sentence } },
+        { status: 409 },
+      );
+    const posts = (fetch: ReturnType<typeof serve>) =>
+      fetch.mock.calls
+        .filter(([, init]) => init?.method === "POST")
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+    const stopButton = () => screen.findByRole("button", { name: "Stop it and hand off" });
+    const pressStop = async () => {
+      const stop = await stopButton();
+      await waitFor(() => expect(stop).toBeEnabled(), { timeout: 5000 });
+      fireEvent.click(stop);
+    };
+
+    it("ignores a second tap on Start that lands on Stop", async () => {
+      const fetch = serve(running);
+      renderDialog();
+      expect(await brief()).toHaveValue("Goal");
+      fireEvent.click(start());
+      const stop = await stopButton();
+      expect(stop).toBeDisabled();
+      fireEvent.click(stop);
+      expect(posts(fetch)).toHaveLength(1);
+    });
+
+    it("says what runs, and Wait is the default and changes nothing", async () => {
+      const fetch = serve(running);
+      const onOpenChange = renderDialog();
+      expect(await brief()).toHaveValue("Goal");
+      fireEvent.click(start());
+      expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+      expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+      const wait = screen.getByRole("button", { name: "Wait" });
+      await waitFor(() => expect(wait).toHaveFocus());
+      fireEvent.click(wait);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(posts(fetch)).toHaveLength(1);
+      expect(posts(fetch)[0]).not.toHaveProperty("stop_background");
+    });
+
+    it("stops it and hands off only once the person chooses to", async () => {
+      let tries = 0;
+      const fetch = serve(() =>
+        ++tries === 1 ? running() : Response.json(codex, { status: 201 }),
+      );
+      const onOpenChange = renderDialog();
+      fireEvent.change(await brief(), { target: { value: "My edits" } });
+      fireEvent.click(start());
+      await pressStop();
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(posts(fetch)[1]).toMatchObject({ brief: "My edits", stop_background: true });
+    });
+
+    it("goes back to Start when the second try is refused for another reason", async () => {
+      let tries = 0;
+      serve(() => (++tries === 1 ? running() : refusal("Codex is working.")));
+      renderDialog();
+      expect(await brief()).toHaveValue("Goal");
+      fireEvent.click(start());
+      await pressStop();
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Codex is working."));
+      expect(start()).toBeEnabled();
+    });
+  });
+
   it("keeps the dialog open with the server's reason when Start is refused", async () => {
     serve(() => refusal("Codex is working. Hand off when its turn ends."));
     const onOpenChange = renderDialog();
