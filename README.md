@@ -182,6 +182,9 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
 2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
+4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as above). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
 ## Connectors on your machine
 
