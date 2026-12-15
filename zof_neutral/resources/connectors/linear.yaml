@@ -1,5 +1,5 @@
 id: linear
-version: 1.0.0
+version: 1.1.0
 title: Linear
 description: Find and read issues, projects, teams and cycles in Linear.
 vendor: Linear
@@ -14,6 +14,13 @@ tools:
   list_cycles: read
   list_users: read
   list_customer_needs: read
+tool_titles:
+  list_issues: List issues
+  list_teams: List teams
+  get_team: See a team
+  list_cycles: List cycles
+  list_users: List people
+  list_customer_needs: List customer requests
 egress_host: mcp.linear.app
 # Verified by docs and probe; no member sign-in yet.
 verified: probe

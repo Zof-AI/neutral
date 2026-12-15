@@ -5078,6 +5078,75 @@
         "title": "IncompleteEvent",
         "type": "object"
       },
+      "LandPress": {
+        "additionalProperties": false,
+        "description": "A press of Land; `confirm` is the preview a person OKed for an unchecked Land.",
+        "properties": {
+          "confirm": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm"
+          }
+        },
+        "title": "LandPress",
+        "type": "object"
+      },
+      "LandPreview": {
+        "description": "What an unchecked Land would land; `confirm` is null when no one needs to OK it.",
+        "properties": {
+          "added": {
+            "default": 0,
+            "format": "int64",
+            "title": "Added",
+            "type": "integer"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/LandingAgent"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "confirm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm"
+          },
+          "files": {
+            "default": 0,
+            "format": "int64",
+            "title": "Files",
+            "type": "integer"
+          },
+          "removed": {
+            "default": 0,
+            "format": "int64",
+            "title": "Removed",
+            "type": "integer"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "title": "LandPreview",
+        "type": "object"
+      },
       "LandStarted": {
         "description": "A Land run is checking the work; its `room.land_ended` event carries `land_id`.",
         "properties": {
@@ -5100,6 +5169,48 @@
           "started_at"
         ],
         "title": "LandStarted",
+        "type": "object"
+      },
+      "LandingAgent": {
+        "description": "What one agent's work adds to the room folder.",
+        "properties": {
+          "added": {
+            "format": "int64",
+            "title": "Added",
+            "type": "integer"
+          },
+          "files": {
+            "format": "int64",
+            "title": "Files",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "removed": {
+            "format": "int64",
+            "title": "Removed",
+            "type": "integer"
+          },
+          "working": {
+            "title": "Working",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "working",
+          "files",
+          "added",
+          "removed"
+        ],
+        "title": "LandingAgent",
         "type": "object"
       },
       "LaunchRunnerRequest": {
@@ -8617,6 +8728,19 @@
       "RoomLandEndedEvent": {
         "description": "A Land press in a room finished: it landed, or Zof said why not.",
         "properties": {
+          "checked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`True` when Zof's check passed, `False` when it landed without Zof; `None` when nothing landed.",
+            "title": "Checked"
+          },
           "commit": {
             "anyOf": [
               {
@@ -27426,7 +27550,7 @@
     },
     "/v1/sessions/{session_id}/land": {
       "post": {
-        "description": "Check the agents' combined work with Zof, then land it in the room's folder.",
+        "description": "Check the agents' combined work with Zof, then land it in the room's folder.\n\nWithout Zof, only the conflict check runs, and a person must confirm the preview.",
         "operationId": "land_room_v1_sessions__session_id__land_post",
         "parameters": [
           {
@@ -27439,6 +27563,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LandPress"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "content": {
@@ -27462,6 +27603,49 @@
           }
         },
         "summary": "Land Room",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/land/preview": {
+      "post": {
+        "description": "What would land without Zof's check, for a person to confirm; writes nothing.",
+        "operationId": "preview_land_v1_sessions__session_id__land_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Land",
         "tags": [
           "sessions"
         ]

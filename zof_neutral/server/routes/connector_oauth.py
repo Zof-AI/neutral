@@ -44,6 +44,7 @@ from zof_neutral.server.ws_origin import (
     parse_allowed_origins,
 )
 from zof_neutral.stores.connector_store import MEMBER_CONNECTED
+from zof_neutral.tools.connectors.app_setup import check_app
 from zof_neutral.tools.connectors.oauth_discovery import (
     ClientSlots,
     OAuthClient,
@@ -51,6 +52,7 @@ from zof_neutral.tools.connectors.oauth_discovery import (
     client_for,
     discover,
     load_client,
+    mark_client_needed,
     store_admin_client,
     token_request,
 )
@@ -74,6 +76,9 @@ _FLOW_ANSWERS: dict[str, tuple[int, str]] = {
     "registration_failed": (409, "oauth_registration_failed"),
     "oauth_client_required": (409, "oauth_client_required"),
     "token_rejected": (409, "oauth_token_rejected"),
+    "client_id_rejected": (400, "client_id_rejected"),
+    "client_secret_rejected": (400, "client_secret_rejected"),
+    "client_rejected": (400, "client_rejected"),
 }
 
 
@@ -94,6 +99,17 @@ class OAuthClientBody(_Body):
         return value
 
 
+class CheckClientBody(OAuthClientBody):
+    """Exactly one of the two: the app may be checked before its connector is added."""
+
+    template_id: str | None = Field(default=None, min_length=1, max_length=64)
+    connector_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+def template_client_provider(template_id: str) -> str:
+    return f"mcp-client:{template_id}"
+
+
 def client_slots(connector: Connector) -> ClientSlots:
     """An admin's client serves only its workspace; a template's registration is shared."""
     workspace_id = current_workspace_id()
@@ -101,7 +117,8 @@ def client_slots(connector: Connector) -> ClientSlots:
         # Apart from the entered slot, so workspace 0's own client is never shared.
         registered = (0, f"mcp-client-registered:{connector.template_id}")
         return ClientSlots(
-            entered=(workspace_id, f"mcp-client:{connector.template_id}"), registered=registered
+            entered=(workspace_id, template_client_provider(connector.template_id)),
+            registered=registered,
         )
     provider = custom_client_provider(connector.id)
     return ClientSlots(entered=(workspace_id, provider), registered=(workspace_id, provider))
@@ -155,7 +172,7 @@ def create_connector_oauth_router(
             ) from None
         if connector is None or connector.disabled:
             raise ConnectorApiError(404, "connector_not_found", "No such connector.")
-        if connector.sign_in is not SignIn.OAUTH:
+        if registry.catalog.sign_in(connector) is not SignIn.OAUTH:
             raise ConnectorApiError(
                 400, "oauth_not_applicable", "This connector does not sign in with OAuth."
             )
@@ -198,6 +215,8 @@ def create_connector_oauth_router(
             )
         except OAuthFlowError as exc:
             _logger.warning("Connector %s sign-in could not start: %s", connector_id, exc.reason)
+            if exc.reason == "oauth_client_required":
+                await asyncio.to_thread(mark_client_needed, credentials, slots.entered)
             raise _flow_error(exc) from None
         template = registry.catalog.templates.get(connector.template_id or "")
         scopes = (
@@ -422,6 +441,45 @@ def create_connector_oauth_router(
                 )
 
         await asyncio.to_thread(save)
+
+    @router.post("/connectors/oauth-client/check")
+    @_handled
+    async def check_oauth_client(request: Request) -> Any:
+        """Asks the provider whether it knows this app; saves nothing and echoes nothing."""
+        await require_admin(request, auth_provider, permission_store)
+        body = _validate(CheckClientBody, await _json_object(request))
+        if (body.template_id is None) == (body.connector_id is None):
+            raise ConnectorApiError(
+                400, "invalid_request", "Name one connector or one ready-made app."
+            )
+        url: str | None = None
+        template_id = body.template_id
+        if body.connector_id is not None:
+            connector = await asyncio.to_thread(oauth_connector, body.connector_id)
+            url = connector.url
+            if connector.source is ConnectorSource.TEMPLATE:
+                template_id = connector.template_id
+        template = registry.catalog.templates.get(template_id or "")
+        if body.template_id is not None and template is None:
+            raise ConnectorApiError(404, "template_not_found", "No such ready-made connector.")
+        upstream = registry.upstream(await _tls_context())
+        setup = template.setup if template is not None else None
+        try:
+            info = None
+            if setup is None:
+                info = await discover(url or str(template.url if template else ""), upstream)
+            accepted = await check_app(
+                setup,
+                info,
+                body.client_id,
+                body.client_secret,
+                registry.connector_redirect_uri(),
+                upstream,
+            )
+        except OAuthFlowError as exc:
+            _logger.warning("App check failed: %s", exc.reason)
+            raise _flow_error(exc) from None
+        return {"accepted": accepted}
 
     @router.put("/connectors/{connector_id}/oauth-client")
     @_handled

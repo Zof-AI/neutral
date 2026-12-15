@@ -12,6 +12,10 @@ export const UNOWNED_CONTROLS: Readonly<Record<string, { count: number; reason: 
     count: 1,
     reason: 'Model field\'s combobox; its accessible name includes "*".',
   },
+  "src/components/integrations/IntegrationDialog.tsx › IntegrationDialog › DialogContent": {
+    count: 1,
+    reason: "The details dialog holds a row of its own; a card or a link opens it, not a part.",
+  },
   "src/components/theme/ThemeColorPicker.tsx › ThemeColorPicker › button": {
     count: 1,
     reason: "Theme color picker popover internals, not named by a row.",

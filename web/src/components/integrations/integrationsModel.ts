@@ -2,10 +2,12 @@ import type {
   ConnectorEntry,
   ConnectorTemplate,
   ConnectorView,
+  SignIn,
   ToolRisk,
+  ToolRule,
   UnreadableConnector,
 } from "@/lib/connectorsApi";
-import { isUnreadable } from "@/lib/connectorsApi";
+import { asToolRule, isUnreadable } from "@/lib/connectorsApi";
 import type { IntegrationsTabId } from "@/lib/integrationsPaths";
 import type { RegistryService } from "@/lib/mcpRegistry";
 
@@ -28,6 +30,8 @@ export interface IntegrationItem {
   /** Which logo to show, by ready-made template id. */
   logoId: string | null;
   status: IntegrationStatus;
+  /** An admin must set up the provider's app before anyone can connect. */
+  needsSetup: boolean;
   connector?: ConnectorView;
   service?: RegistryService;
   template?: ConnectorTemplate;
@@ -96,6 +100,7 @@ export function integrationLists({
       description: template?.description ?? service?.description ?? hostOf(entry.url),
       logoId: entry.template_id,
       status: connectorStatus(entry, service),
+      needsSetup: entry.needs_setup === true,
       connector: entry,
       service,
       template,
@@ -115,6 +120,7 @@ export function integrationLists({
       description: service.description,
       logoId: null,
       status: serviceStatus(service),
+      needsSetup: false,
       service,
     });
   }
@@ -127,6 +133,7 @@ export function integrationLists({
         description: template.description,
         logoId: template.id,
         status: "not_added",
+        needsSetup: template.needs_setup === true,
         template,
       });
     }
@@ -165,6 +172,74 @@ export function splitApps(items: readonly IntegrationItem[]): {
 /** A tool's group: only a known read is read-only; unknown and destructive tools make changes. */
 export function toolGroup(risk: ToolRisk | null): "read" | "change" {
   return risk === "read" ? "read" : "change";
+}
+
+/** One thing an agent can do with an app or server. */
+export interface ItemTool {
+  name: string;
+  /** What it does, for people. */
+  label: string;
+  risk: ToolRisk | null;
+  /** The rule in force; before an app is added, the one it would start with. */
+  rule: string | null;
+  /** The loosest rule this person may pick: the admin's, or anything for an admin. */
+  limit: ToolRule;
+  needsReview: boolean;
+}
+
+/** `getJiraIssue` or `slack_get_file` as words, without the app's own name in front. */
+export function humanToolName(name: string, title: string): string {
+  const words = name
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .split(/[\s_.\-/]+/)
+    .filter(Boolean);
+  if (words.length > 1 && words[0]!.toLowerCase() === title.toLowerCase()) words.shift();
+  const text = words
+    .map((word) => (/^[A-Z\d]{2,}$/.test(word) ? word : word.toLowerCase()))
+    .join(" ");
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : name;
+}
+
+export function itemTools(item: IntegrationItem, isAdmin: boolean): ItemTool[] {
+  const { connector, template, service, title } = item;
+  const label = (tool: { name: string; title?: string | null }) =>
+    tool.title || humanToolName(tool.name, title);
+  if (connector) {
+    return connector.tools.map((tool) => ({
+      name: tool.name,
+      label: label(tool),
+      risk: tool.risk,
+      // An admin sets everyone's rule, so that is what the choice must show.
+      rule: isAdmin ? tool.workspace_rule : tool.effective_rule,
+      // A missing or unreadable rule counts as block, as it does on the server.
+      limit: isAdmin ? "allow" : (asToolRule(tool.workspace_rule) ?? "block"),
+      needsReview: tool.needs_review,
+    }));
+  }
+  if (template) {
+    return template.tools.map((tool) => ({
+      name: tool.name,
+      label: label(tool),
+      risk: tool.risk,
+      rule: tool.default_rule,
+      limit: "allow",
+      needsReview: false,
+    }));
+  }
+  // Services the server's own file lists carry no risk or rule: the person who runs it chose them.
+  return (service?.tools ?? []).map((name) => ({
+    name,
+    label: label({ name }),
+    risk: null,
+    rule: "allow",
+    limit: "allow",
+    needsReview: false,
+  }));
+}
+
+export function signInOf(item: IntegrationItem): SignIn | "databricks" | undefined {
+  return item.connector?.sign_in ?? item.template?.sign_in ?? item.service?.auth;
 }
 
 export function parseTab(raw: string | null): IntegrationsTab | null {

@@ -30,6 +30,7 @@ export function recordRoomLandEnd(room: string, end: RoomLandEnd): void {
         sentence: end.sentence,
         commit: end.commit,
         startedAt: end.startedAt,
+        checked: end.checked,
       },
     },
   });

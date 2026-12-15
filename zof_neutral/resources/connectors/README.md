@@ -1,7 +1,7 @@
 # Connector catalog entries
 
 Each `<id>.yaml` file here is a ready-made connector that a workspace admin can add from
-Settings > Connectors. Entries are loaded at server start by
+Settings > Integrations. Entries are loaded at server start by
 `zof_neutral/tools/connectors/templates.py`; an invalid file stops the server from starting,
 so the tests catch it before a release.
 
@@ -29,13 +29,19 @@ oauth_scopes: [notes:read]    # optional
 tools:                        # known tools and their risk: read | write | destructive
   search: read
   create_note: write
+tool_titles:                  # optional: what a tool does, in a person's words
+  search: Search notes
+setup:                        # only when the vendor registers no apps itself; see slack.yaml
+  app_url: https://vendor.example.com/apps/new
+  ...
 egress_host: mcp.example.com  # the host the server calls go to
 verified: probe               # probe (docs + unauthenticated probe) or sign_in
 ```
 
-`sign_in: github` reuses the member's built-in GitHub connection instead of a new credential.
+`sign_in: github` reuses the member's built-in GitHub connection when the server has a GitHub
+App; otherwise it needs `setup`, and members sign in through the app an admin makes.
 `sign_in: oauth` endpoints are discovered at sign-in from the server's metadata, and the
-server registers one client per deployment when it allows registration; otherwise an admin
-enters the vendor app's client id and secret once in Settings.
+server registers one client per deployment when it allows registration; otherwise add
+`setup`: an admin follows its three steps and enters the app's client id and secret once.
 Unknown fields, plain HTTP URLs, a duplicate id or a file name that differs from the id are
 refused.

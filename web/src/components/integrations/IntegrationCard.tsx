@@ -29,19 +29,28 @@ export function AppCard({
   selected,
   connecting,
   canConnect,
+  isAdmin,
+  error,
   onOpen,
   onConnect,
+  onSetUp,
 }: {
   item: IntegrationItem;
   selected: boolean;
   connecting: boolean;
   /** Whether this viewer can start a Connect here; members can't add an app. */
   canConnect: boolean;
+  isAdmin: boolean;
+  /** Why this app's last Connect failed. */
+  error: string | null;
   onOpen: () => void;
   onConnect: () => void;
+  onSetUp: () => void;
 }) {
   const descriptionId = useId();
   const reconnect = item.status === "reconnect";
+  const setUp = item.needsSetup && isAdmin;
+  const waiting = item.needsSetup && !isAdmin && item.status !== "connected";
   const needsConnect = item.status === "not_connected" || item.status === "not_added";
   return (
     <li data-settings-region-row className="relative min-w-0">
@@ -64,6 +73,16 @@ export function AppCard({
           {reconnect && (
             <span className="block text-xs font-medium text-destructive">Reconnect needed</span>
           )}
+          {waiting && (
+            <span className="block text-xs font-medium">
+              Your admin needs to set up {item.title} first
+            </span>
+          )}
+          {error && (
+            <span role="alert" className="block text-xs text-destructive">
+              {error}
+            </span>
+          )}
         </span>
       </button>
       <div className="absolute top-3 right-3">
@@ -80,13 +99,24 @@ export function AppCard({
             Reconnect
           </Button>
         )}
-        {needsConnect && canConnect && (
+        {needsConnect && setUp && (
+          <Button
+            size="xs"
+            variant="outline"
+            data-settings-row-action="setUp"
+            aria-describedby={descriptionId}
+            onClick={onSetUp}
+          >
+            Set up
+          </Button>
+        )}
+        {needsConnect && !setUp && canConnect && (
           <Button
             size="xs"
             variant="outline"
             data-settings-row-action="connect"
             aria-describedby={descriptionId}
-            disabled={connecting}
+            disabled={connecting || waiting}
             onClick={onConnect}
           >
             Connect

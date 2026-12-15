@@ -320,6 +320,13 @@ class FixedRepositories:
         return Allowed(self.repo.lower(), None)
 
 
+def lookup_configured() -> bool:
+    """Whether "not connected" comes from a real lookup, not from one that was never set up."""
+    if os.environ.get(CONTROL_PLANE_URL_ENV, "").strip():
+        return True
+    return REPOSITORY.fullmatch(os.environ.get(DEV_ONLY_REPO_ENV, "").strip()) is not None
+
+
 async def lookup_from_env() -> RepositoryLookup:
     """Read at the point of use so a configuration change applies without a restart."""
     origin = os.environ.get(CONTROL_PLANE_URL_ENV, "").strip()

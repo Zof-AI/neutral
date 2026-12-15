@@ -1,7 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as identity from "./identity";
 import {
   applyRoomAgentStatus,
+  briefSize,
+  fetchHandoffBrief,
+  HANDOFF_BRIEF_CAP,
+  parseRoomAgent,
+  postHandoff,
   parseRoomMembers,
   roomMembersKey,
   roomMemberSummary,
@@ -47,6 +53,9 @@ describe("parseRoomMembers", () => {
           isDefault: false,
           addedByName: "Leila Arden",
           removable: true,
+          // Only the adder sees the session, so only they may hand its work off.
+          canHandOff: false,
+          handedOff: false,
         },
       ],
       zof: true,
@@ -235,5 +244,90 @@ describe("room agent status", () => {
     applyRoomAgentStatus(client, "room", "cursor", "working");
     expect(client.getQueryState(roomMembersKey("room"))?.isInvalidated).toBe(true);
     client.clear();
+  });
+});
+
+describe("hand-off", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lets only the adder hand off a started, non-default agent that hasn't handed off", () => {
+    const row = (extra: Record<string, unknown>) =>
+      parseRoomAgent({ ...agent("codex", "Codex", "codex-native"), ...extra });
+    expect(row({ session_id: "s1" })).toMatchObject({ canHandOff: true, handedOff: false });
+    expect(row({ session_id: null })?.canHandOff).toBe(false);
+    expect(row({ session_id: "s1", idle: true })).toMatchObject({
+      canHandOff: false,
+      handedOff: true,
+    });
+    expect(
+      parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), session_id: "s" })
+        ?.canHandOff,
+    ).toBe(false);
+  });
+
+  it("sizes a brief in characters and about a quarter as many tokens", () => {
+    expect(briefSize("x".repeat(4210))).toEqual({
+      chars: 4210,
+      tokens: 1053,
+      line: "4,210 characters · about 1,053 tokens",
+      over: false,
+    });
+    // Counted like the server: one character per code point.
+    expect(briefSize("😀").chars).toBe(1);
+    expect(briefSize("x".repeat(HANDOFF_BRIEF_CAP + 1)).over).toBe(true);
+    expect(briefSize("x".repeat(HANDOFF_BRIEF_CAP)).over).toBe(false);
+  });
+
+  it("reads the draft and posts the Start to the agent's hand-off route", async () => {
+    const fetch = vi
+      .spyOn(identity, "authenticatedFetch")
+      .mockImplementation(async (_path, init) =>
+        init?.method === "POST"
+          ? Response.json(
+              { key: "codex-2", name: "Codex 2", harness: "codex-native" },
+              { status: 201 },
+            )
+          : Response.json({ brief: "Goal", chars: 4, tokens: 1 }),
+      );
+    expect(await fetchHandoffBrief("room 1", "co/dex", true)).toEqual({
+      brief: "Goal",
+      chars: 4,
+      tokens: 1,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "/v1/sessions/room%201/agents/co%2Fdex/handoff?with_diff=true",
+      {
+        signal: undefined,
+      },
+    );
+    await postHandoff("room 1", "co/dex", {
+      harness: "codex-native",
+      brief: "Goal",
+      withDiff: false,
+    });
+    expect(fetch).toHaveBeenLastCalledWith("/v1/sessions/room%201/agents/co%2Fdex/handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ harness: "codex-native", brief: "Goal", with_diff: false }),
+    });
+  });
+
+  it("refuses a draft the server didn't send in full", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json({ chars: 3 }));
+    await expect(fetchHandoffBrief("r", "k", false)).rejects.toThrow(
+      "The server didn't send the brief. Try again.",
+    );
+  });
+
+  it("carries the server's reason when the Start is refused", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(
+      Response.json(
+        { error: { code: "conflict", message: "Codex is working. Hand off when its turn ends." } },
+        { status: 409 },
+      ),
+    );
+    await expect(
+      postHandoff("r", "k", { harness: "claude-native", brief: "b", withDiff: false }),
+    ).rejects.toThrow("Codex is working. Hand off when its turn ends.");
   });
 });

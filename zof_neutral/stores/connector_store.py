@@ -105,6 +105,7 @@ def _to_tool(row: SqlConnectorTool) -> ConnectorTool:
         first_seen_at=row.first_seen_at,
         needs_review=row.needs_review,
         removed=row.removed,
+        title=row.title,
     )
 
 
@@ -129,6 +130,7 @@ def _tool_row(tool: ConnectorTool) -> SqlConnectorTool:
         first_seen_at=tool.first_seen_at,
         needs_review=tool.needs_review,
         removed=tool.removed,
+        title=tool.title,
     )
 
 
@@ -390,6 +392,7 @@ class ConnectorStore:
             row.schema_sha256 = new.schema_sha256
             row.needs_review = new.needs_review
             row.removed = new.removed
+            row.title = new.title
         gone = sorted(name for name in existing if name not in listed)
         for name in gone:
             existing[name].removed = True
@@ -505,35 +508,49 @@ class ConnectorStore:
         self._write("set_connector_shared_account", work)
 
     def set_rule(self, row: RuleRow) -> None:
-        if (row.scope == "user") != (row.user_id is not None) or row.scope not in (
-            "workspace",
-            "user",
-        ):
-            raise ValueError("a user rule needs a user id and a workspace rule must not have one")
+        self.set_rules([row])
+
+    def set_rules(self, rows: builtins.list[RuleRow]) -> None:
+        """Save several rules of one connector together: all of them, or none."""
+        if not rows or len({r.connector_id for r in rows}) != 1:
+            raise ValueError("rules are saved for one connector at a time")
+        for row in rows:
+            if (row.scope == "user") != (row.user_id is not None) or row.scope not in (
+                "workspace",
+                "user",
+            ):
+                raise ValueError(
+                    "a user rule needs a user id and a workspace rule must not have one"
+                )
 
         def work(session: Session) -> None:
-            self._row(session, row.connector_id)
-            session.add(_rule_row(row, _next_id(session, SqlConnectorRule.id)))
-            if row.scope == "workspace":
-                # An admin's rule is the review a new or changed tool was waiting for.
-                session.execute(
-                    sql_update(SqlConnectorTool)
-                    .where(
-                        SqlConnectorTool.workspace_id == current_workspace_id(),
-                        SqlConnectorTool.connector_id == row.connector_id,
-                        SqlConnectorTool.name == row.tool,
-                    )
-                    .values(needs_review=False)
-                )
-            self._event(
-                session,
-                row.connector_id,
-                "connector.rule_set",
-                row.set_by,
-                {"tool": row.tool, "scope": row.scope, "user_id": row.user_id, "rule": row.rule},
-            )
+            self._row(session, rows[0].connector_id)
+            next_id = _next_id(session, SqlConnectorRule.id)
+            for offset, row in enumerate(rows):
+                self._add_rule(session, row, next_id + offset)
 
         self._write("set_connector_rule", work)
+
+    def _add_rule(self, session: Session, row: RuleRow, row_id: int) -> None:
+        session.add(_rule_row(row, row_id))
+        if row.scope == "workspace":
+            # An admin's rule is the review a new or changed tool was waiting for.
+            session.execute(
+                sql_update(SqlConnectorTool)
+                .where(
+                    SqlConnectorTool.workspace_id == current_workspace_id(),
+                    SqlConnectorTool.connector_id == row.connector_id,
+                    SqlConnectorTool.name == row.tool,
+                )
+                .values(needs_review=False)
+            )
+        self._event(
+            session,
+            row.connector_id,
+            "connector.rule_set",
+            row.set_by,
+            {"tool": row.tool, "scope": row.scope, "user_id": row.user_id, "rule": row.rule},
+        )
 
     def rules(self, connector_id: str, user_id: str | None) -> builtins.list[RuleRow]:
         """The newest rule per tool at workspace scope and, when given, for this user."""
