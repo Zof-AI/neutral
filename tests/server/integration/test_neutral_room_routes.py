@@ -1508,7 +1508,8 @@ def _agent_changes():
     """One PATCH for every field and label that reaches a session's agent, new ones included."""
     from zof_neutral.server.routes.sessions.routes_core import _AGENT_LABELS, _ROOM_FIELDS
 
-    samples = {"str": "auto", "bool": True, "list": ["--verbose"], "int": 1}
+    # A list of strings also names its "str", so lists come first.
+    samples = {"list": ["--verbose"], "str": "auto", "bool": True, "int": 1}
     for name, field in UpdateSessionRequest.model_fields.items():
         if name not in _ROOM_FIELDS:
             kind = next(key for key in samples if key in str(field.annotation))
