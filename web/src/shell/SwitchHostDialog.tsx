@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { parentOf, resolveWorkspacePath } from "./WorkspacePicker";
+import { listedDirectory, resolveWorkspacePath } from "./WorkspacePicker";
 import { WorkspacePickerDialog } from "./WorkspacePickerDialog";
 import { WorkspacePathField } from "./WorkspacePathField";
 import { HostLabel } from "./HostLabel";
@@ -188,10 +188,7 @@ function SupportedSwitchHostDialog({
     selectedHostId,
     selectedHostId === null ? null : "",
   );
-  // Entries share one parent, so the home listing's first entry resolves the
-  // host's absolute home directory.
-  const firstHomeEntry = homeListing && !isPlaceholderData ? homeListing.entries[0] : undefined;
-  const resolvedHome = firstHomeEntry ? parentOf(firstHomeEntry.path) : null;
+  const resolvedHome = isPlaceholderData ? null : listedDirectory(homeListing);
 
   // A path is meaningless on a machine it didn't come from, so clear the
   // field whenever the target changes and let the default below refill it.

@@ -110,6 +110,7 @@ from zof_neutral.host.workspace_pull_requests import (
 from zof_neutral.host.workspace_search import search_files, search_text
 from zof_neutral.host.workspace_tokens import WorkspaceGrant, verify_token
 from zof_neutral.inner.async_utils import run_sync_on_thread
+from zof_neutral.inner.session_user import expand_user_path
 from zof_neutral.util.uvicorn_server import NoSignalServer
 from zof_neutral.workspace_fs import ListedEntry, WorkspaceReader, WorkspaceReaderError
 
@@ -599,7 +600,7 @@ def _reader_at(
     reader_for_workspace: Callable[[str], WorkspaceReader], workspace: str
 ) -> WorkspaceReader:
     """Return the reader for a recorded workspace that exists on this host."""
-    expanded = os.path.expanduser(workspace)
+    expanded = expand_user_path(workspace)
     if not os.path.isdir(expanded):
         raise ConnectError(Code.NOT_FOUND, "The session's workspace is not on this host")
     return reader_for_workspace(expanded)
