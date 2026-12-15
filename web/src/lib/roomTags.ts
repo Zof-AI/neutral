@@ -132,6 +132,17 @@ function splitTurns(text: string, agents: readonly RoomTagAgent[]): Turn[] {
   }));
 }
 
+/** The tag a message opens with, if the server knows it, even for an agent that isn't here. */
+export function openingRoomTag(
+  text: string,
+  agents: readonly RoomTagAgent[],
+): { kind: "zof" | "agent" | "absent"; tag: string; rest: string } | null {
+  const start = text.length - text.trimStart().length;
+  const found = tagAt(text, start, aliasesOf(agents));
+  if (!found) return null;
+  return { kind: found.alias.kind, tag: text.slice(start, found.end), rest: text.slice(found.end) };
+}
+
 /** The agents a message's tags send work to, each with its part of the message. */
 export function taggedAgentTurns(
   text: string,
