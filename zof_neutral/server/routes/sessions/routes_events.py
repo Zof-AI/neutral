@@ -3763,6 +3763,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE:

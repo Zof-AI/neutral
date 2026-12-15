@@ -3110,6 +3110,8 @@ async def _persist_external_codex_collaboration_mode_change(
     conv: Conversation,
     body: SessionEventInput,
     conversation_store: ConversationStore,
+    *,
+    unverified: bool = False,
 ) -> None:
     """
     Persist Codex's collaboration mode kind as an internal session label.
@@ -3120,6 +3122,8 @@ async def _persist_external_codex_collaboration_mode_change(
     :param body: External Codex mode-change event body. ``data.mode`` must be
         ``"default"`` or ``"plan"``.
     :param conversation_store: Store used to upsert the mode label.
+    :param unverified: Whether the report could be a program's, on a server with sign-in. A
+        relaunch then keeps the mode chosen here.
     :returns: None.
     :raises ZofNeutralError: If ``data.mode`` is missing or unsupported.
     """
@@ -3136,13 +3140,14 @@ async def _persist_external_codex_collaboration_mode_change(
             f"{sorted(_CODEX_NATIVE_COLLABORATION_MODES)}; got {mode!r}",
             code=ErrorCode.INVALID_INPUT,
         )
-    if conv.labels.get(_CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY) == mode:
+    key = _CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY
+    if unverified:
+        from zof_neutral.stores.conversation_store import CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY
+
+        key = CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY
+    if conv.labels.get(key) == mode:
         return
-    await asyncio.to_thread(
-        conversation_store.set_labels,
-        session_id,
-        {_CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY: mode},
-    )
+    await asyncio.to_thread(conversation_store.set_labels, session_id, {key: mode})
     _publish_collaboration_mode(session_id, mode)
 
 

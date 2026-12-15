@@ -337,6 +337,7 @@ from zof_neutral.stores.comment_store import CommentStore
 from zof_neutral.stores.conversation_store import (
     CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
     CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
     MUTED_LABEL_KEY,
     PINNED_LABEL_KEY,
     PROJECT_IDENTITY_LABEL_KEY,
@@ -5755,9 +5756,10 @@ def register_core_routes(
         for _mode_key, _reported_key in (
             (_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY, CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY),
             (_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY, CODEX_NATIVE_REPORTED_MODE_LABEL_KEY),
+            (_CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY, CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY),
         ):
             # A switch made here replaces whatever the terminal had reported.
-            if _mode_key in labels_to_set and _reported_key in updated.labels:
+            if _mode_key in labels_to_set and has_sign_in(auth_provider):
                 await asyncio.to_thread(conversation_store.delete_label, session_id, _reported_key)
         if landed_elsewhere is not None:
             if wrapper_for_permission_mode != _CLAUDE_NATIVE_WRAPPER_LABEL_VALUE:

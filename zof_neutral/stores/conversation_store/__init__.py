@@ -110,6 +110,7 @@ CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY = "zof_neutral.codex_native.collaborat
 # word. Shown as a report; it never selects a mode.
 CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY = "zof_neutral.claude_native.reported_permission_mode"
 CODEX_NATIVE_REPORTED_MODE_LABEL_KEY = "zof_neutral.codex_native.reported_approval_mode"
+CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY = "zof_neutral.codex_native.reported_collaboration_mode"
 
 # Reserved label key that stores a session's sidebar "project" membership
 # (implicit collections — a project exists while ≥1 session carries this key).
@@ -348,6 +349,7 @@ _FORK_ONLY_DROPPED_LABEL_KEYS = IMPORT_PROVENANCE_LABEL_KEYS | {
     # What the source's terminal reported says nothing about the fork's.
     CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
     CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
     # Pending inputs do not move to forks, so their outstanding caps cannot move either,
     # and neither does the closure of the source's queue during a continuation.
     "zof_neutral.factory_forwarded_caps",

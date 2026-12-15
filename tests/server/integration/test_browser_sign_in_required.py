@@ -504,6 +504,22 @@ async def test_a_codex_report_is_recorded_but_selects_nothing(person, token):
     assert labels.get(CODEX_MODE) != "full-access"
 
 
+async def test_a_report_that_codex_left_plan_mode_does_not_change_a_relaunch(
+    person, token, harness
+):
+    session_id = await _native(person, CODEX, [])
+    path, kind = f"/v1/sessions/{session_id}", "external_codex_collaboration_mode_change"
+    chosen = "zof_neutral.codex_native.collaboration_mode"
+    reported = "zof_neutral.codex_native.reported_collaboration_mode"
+    assert (await person.patch(path, json={"collaboration_mode": "plan"})).status_code == 200
+    await _report(token, session_id, kind, mode="default")
+    labels, _ = await _state(person, session_id)
+    assert (labels[chosen], labels[reported]) == ("plan", "default")
+    assert (await person.patch(path, json={"collaboration_mode": "default"})).status_code == 200
+    labels, _ = await _state(person, session_id)
+    assert (labels[chosen], labels.get(reported)) == ("default", None)
+
+
 async def test_a_mode_the_runner_landed_in_by_itself_is_only_a_report(person, monkeypatch):
     from zof_neutral.server.routes.sessions import routes_core
 

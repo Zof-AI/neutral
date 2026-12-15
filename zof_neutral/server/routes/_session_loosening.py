@@ -20,6 +20,7 @@ from zof_neutral.stores.conversation_store import (
     CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
     CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
     CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
 )
 
 _logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ _MODE_LABEL_KEYS = frozenset(
         CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
         CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
         CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+        CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
         WRAPPER_LABEL_KEY,
         _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
         _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
@@ -94,7 +96,7 @@ def edit_loosens(
         session, "codex-native", body.approval_mode
     ):
         return True
-    # Codex edits nothing while planning; the stored mode can be a report, so it isn't compared.
+    # Codex edits nothing while planning, so a program may only start that.
     if body.collaboration_mode not in (None, "plan"):
         return True
     if body.terminal_launch_args is not None and body.terminal_launch_args != list(

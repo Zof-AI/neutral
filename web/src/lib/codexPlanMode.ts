@@ -15,5 +15,8 @@ export function codexPlanModeFromLabels(
 }
 
 export function codexPlanModeFromSession(source: CodexPlanModeLabelSource): boolean {
-  return isCodexNativeSession(source) && codexPlanModeFromLabels(source?.labels);
+  if (!isCodexNativeSession(source)) return false;
+  // What Codex's own terminal last reported, where the server keeps that apart from the choice.
+  const reported = source?.labels?.["zof_neutral.codex_native.reported_collaboration_mode"];
+  return reported ? reported === "plan" : codexPlanModeFromLabels(source?.labels);
 }

@@ -290,8 +290,9 @@ def confirmed_permission_mode(session: Conversation, harness: str) -> str | None
 
 
 def unverified_permission_mode(session: Conversation, harness: str) -> str | None:
-    """The different mode *session*'s own terminal reported, if any."""
-    return session.labels.get(_UNVERIFIED_MODE_LABEL_KEYS.get(harness, ""))
+    """The mode *session*'s own terminal reported, when it isn't the confirmed one."""
+    reported = session.labels.get(_UNVERIFIED_MODE_LABEL_KEYS.get(harness, ""))
+    return None if reported == confirmed_permission_mode(session, harness) else reported
 
 
 def stricter_reported_mode(session: Conversation, harness: str, mode: str | None) -> str | None:
