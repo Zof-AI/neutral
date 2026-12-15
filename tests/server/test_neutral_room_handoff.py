@@ -481,7 +481,13 @@ def _runs_in_background(store, session, *commands):
     ("commands", "named"),
     [
         (["npm run build"], "still has a command running: npm run build."),
-        (["npm   run\n build -- --watch"], "still has a command running: npm run build."),
+        (["npm   run  build -- --watch"], "still has a command running: npm run build."),
+        # More than one command: its first words would name the wrong one.
+        (["cd web && npm run build"], "still has something running in the background."),
+        (["sleep 5; npm test"], "still has something running in the background."),
+        (["npm test | tee log"], "still has something running in the background."),
+        (["npm test\nnpm run build"], "still has something running in the background."),
+        (["(npm test)"], "still has something running in the background."),
         # Only the words a command opens with: options and variables are where secrets go.
         (["curl -u leila:hunter2 https://x.test"], "still has a command running: curl."),
         (["docker login -p hunter2"], "still has a command running: docker login."),

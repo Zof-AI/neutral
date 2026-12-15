@@ -69,8 +69,16 @@ export function RoomHandoffDialog({
   const [wouldStop, setWouldStop] = useState(false);
   const mainButton = useRef<HTMLButtonElement>(null);
   // Enter then means Wait, so nobody ends the command by accident.
+  const [canStop, setCanStop] = useState(false);
   useEffect(() => {
-    if (wouldStop) mainButton.current?.focus();
+    if (!wouldStop) return;
+    mainButton.current?.focus();
+    // On a phone it can appear where Start was: a second tap there must not press it.
+    const timer = setTimeout(() => setCanStop(true), 700);
+    return () => {
+      clearTimeout(timer);
+      setCanStop(false);
+    };
   }, [wouldStop]);
 
   const draft = useQuery({
@@ -239,6 +247,7 @@ export function RoomHandoffDialog({
           // Away from where Cancel was, so an impatient click there never ends the command.
           <Button
             variant="outline"
+            disabled={!canStop}
             onClick={() => void startHandoff(true)}
             className="mobile-touch-target justify-self-start"
           >

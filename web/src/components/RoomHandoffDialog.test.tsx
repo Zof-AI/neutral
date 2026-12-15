@@ -216,6 +216,24 @@ describe("RoomHandoffDialog", () => {
         .filter(([, init]) => init?.method === "POST")
         .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
 
+    const stopButton = () => screen.findByRole("button", { name: "Stop it and hand off" });
+    const pressStop = async () => {
+      const stop = await stopButton();
+      await waitFor(() => expect(stop).toBeEnabled(), { timeout: 5000 });
+      fireEvent.click(stop);
+    };
+
+    it("ignores a second tap on Start that lands on Stop", async () => {
+      const fetch = serve(running);
+      renderDialog();
+      expect(await brief()).toHaveValue("Goal");
+      fireEvent.click(start());
+      const stop = await stopButton();
+      expect(stop).toBeDisabled();
+      fireEvent.click(stop);
+      expect(posts(fetch)).toHaveLength(1);
+    });
+
     it("says what runs, and Wait is the default and changes nothing", async () => {
       const fetch = serve(running);
       const onOpenChange = renderDialog();
@@ -240,7 +258,7 @@ describe("RoomHandoffDialog", () => {
       const onOpenChange = renderDialog();
       fireEvent.change(await brief(), { target: { value: "My edits" } });
       fireEvent.click(start());
-      fireEvent.click(await screen.findByRole("button", { name: "Stop it and hand off" }));
+      await pressStop();
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
       expect(posts(fetch)[1]).toMatchObject({ brief: "My edits", stop_background: true });
     });
@@ -251,7 +269,7 @@ describe("RoomHandoffDialog", () => {
       renderDialog();
       expect(await brief()).toHaveValue("Goal");
       fireEvent.click(start());
-      fireEvent.click(await screen.findByRole("button", { name: "Stop it and hand off" }));
+      await pressStop();
       await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Codex is working."));
       expect(start()).toBeEnabled();
     });

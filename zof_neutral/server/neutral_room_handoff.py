@@ -58,6 +58,7 @@ OTHER_HOST_NOT_READY = (
     "room's folder. The work is saved on the remote; pick this computer to continue."
 )
 # A program or subcommand, e.g. "npm" or "test:unit"; no option, variable or address.
+_SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
 _COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
 PERSON_ONLY = "Only a person can start a hand-off."
 CHECKPOINT_MESSAGE = "handoff checkpoint"
@@ -376,13 +377,16 @@ def _still_running(agent: RoomAgent, own: Conversation) -> str | None:
 
 
 def _command_words(command: str | None) -> str | None:
-    """The plain words a command opens with, e.g. ``"npm run build"``.
+    """The plain words a single command opens with, e.g. ``"npm run build"``.
 
-    Never its options, variables or addresses, which is where secrets go.
+    Options, variables and addresses are left out, as secrets usually sit there. Several
+    commands in one line give ``None``: the first words could name one that has ended.
     """
     from zof_neutral.process_logging import redact_log_text
 
-    words = list(itertools.takewhile(_COMMAND_WORD.fullmatch, (command or "").split()))[:3]
+    if not command or _SEVERAL_COMMANDS.search(command.strip()):
+        return None
+    words = list(itertools.takewhile(_COMMAND_WORD.fullmatch, command.split()))[:3]
     text = " ".join(words)
     if not text or redact_log_text(text, include_whitespace_credentials=True) != text:
         return None
