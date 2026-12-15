@@ -15,20 +15,29 @@ and magic-link mint + redeem.
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import secrets
 import threading
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock
 from urllib.parse import urlparse
 
 import httpx
+import jwt
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI, Request
 
+from tests.server.helpers import create_test_session
+from zof_neutral.server import browser_session_key
+from zof_neutral.server.accounts_secret import load_or_generate_cookie_secret
 from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
 from zof_neutral.server.auth import create_auth_provider
+from zof_neutral.server.oidc import mint_session_token
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     SqlAlchemyPermissionStore,
 )
@@ -865,3 +874,179 @@ async def test_unauthenticated_cannot_mint_magic_link(
     """POST /auth/magic without a session returns 401."""
     resp = await client.post("/auth/magic")
     assert resp.status_code == 401
+
+
+# ── Browser session proof ─────────────────────────────────
+# An agent that can read the cookie secret still cannot pass as a person.
+
+_SECRET_ENV = "ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET"
+_CREDENTIALS = {"username": _ADMIN_USERNAME, "password": _ADMIN_PASSWORD}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_browser_key() -> Any:
+    browser_session_key.reset_for_tests()
+    yield
+    browser_session_key.reset_for_tests()
+
+
+def _secret_as_agent_reads_it(source: str, data_dir: Path) -> bytes:
+    """Read the cookie secret the two ways a same-user agent could before this fix."""
+    if source == "environment":
+        return bytes.fromhex(os.environ[_SECRET_ENV])
+    # The server persists the secret here when no operator value is set.
+    configured = os.environ.pop(_SECRET_ENV)
+    try:
+        (data_dir / "accounts-cookie-secret").write_text(configured + "\n")
+        return bytes.fromhex(load_or_generate_cookie_secret(data_dir))
+    finally:
+        os.environ[_SECRET_ENV] = configured
+
+
+def _forge(bearer: str, secret: bytes, **extra: Any) -> str:
+    claims = jwt.decode(bearer, options={"verify_signature": False})
+    return jwt.encode({**claims, "browser_session": True, **extra}, secret, algorithm="HS256")
+
+
+async def _forwarded_person_input(
+    client: httpx.AsyncClient,
+    session_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+    senders: list[tuple[str, dict[str, str]]],
+) -> dict[str, Any]:
+    from zof_neutral.server.routes import sessions
+
+    forwarded: list[dict[str, Any]] = []
+    refused: dict[str, int] = {}
+
+    def runner(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/events"):
+            forwarded.append(json.loads(request.content))
+        return httpx.Response(202, json={"queued": True})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(runner), base_url="http://runner"
+    ) as runner_client:
+        monkeypatch.setattr(sessions, "_get_runner_client", AsyncMock(return_value=runner_client))
+        monkeypatch.setattr(sessions, "_ensure_runner_relay_ready", AsyncMock())
+        for label, headers in senders:
+            client.cookies.clear()
+            response = await client.post(
+                f"/v1/sessions/{session_id}/events",
+                headers=headers,
+                json={
+                    "type": "message",
+                    "data": {"role": "user", "content": [{"type": "input_text", "text": label}]},
+                },
+            )
+            refused[label] = response.status_code
+            if response.is_success:
+                del refused[label]
+    person_input = {body["content"][0]["text"]: body.get("person_input") for body in forwarded}
+    return {**person_input, **{label: f"refused {code}" for label, code in refused.items()}}
+
+
+@pytest.mark.parametrize("source", ["environment", "file"])
+async def test_cookie_secret_cannot_forge_a_browser_session(
+    client: httpx.AsyncClient,
+    accounts_app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    source: str,
+) -> None:
+    browser = await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD)
+    session_id = (await create_test_session(client))["id"]
+    client.cookies.clear()
+    bearer = (
+        await client.post("/auth/login", json={**_CREDENTIALS, "issue_refresh": True})
+    ).json()["token"]
+    secret = _secret_as_agent_reads_it(source, tmp_path)
+    config = accounts_app.state.mcp_registry_auth._accounts_config
+    assert secret == config.cookie_secret
+
+    def as_cookie(token: str) -> dict[str, str]:
+        return {"cookie": f"{config.session_cookie_name}={token}"}
+
+    # A proof copied from the browser cookie is bound to that cookie's claims, so it
+    # cannot carry onto a token the agent signed with a later expiry.
+    copied = jwt.decode(browser[config.session_cookie_name], options={"verify_signature": False})
+    result = await _forwarded_person_input(
+        client,
+        session_id,
+        monkeypatch,
+        [
+            ("person", _cookie_header(browser)),
+            ("bearer", {"authorization": f"Bearer {bearer}"}),
+            ("forged", as_cookie(_forge(bearer, secret))),
+            (
+                "forged_copied_proof",
+                as_cookie(
+                    _forge(
+                        bearer,
+                        secret,
+                        browser_proof=copied["browser_proof"],
+                        exp=copied["exp"] + 3600,
+                    )
+                ),
+            ),
+        ],
+    )
+
+    assert result["person"] is True
+    assert result["bearer"] is None
+    # Each forged cookie is refused outright, so it never reaches the runner.
+    assert result["forged"] == "refused 401"
+    assert result["forged_copied_proof"] == "refused 401"
+
+
+async def test_forged_cookie_is_refused_and_cannot_invite(
+    client: httpx.AsyncClient, accounts_app: FastAPI
+) -> None:
+    bearer = (
+        await client.post("/auth/login", json={**_CREDENTIALS, "issue_refresh": True})
+    ).json()["token"]
+    client.cookies.clear()
+    config = accounts_app.state.mcp_registry_auth._accounts_config
+    forged = {"cookie": f"{config.session_cookie_name}={_forge(bearer, config.cookie_secret)}"}
+
+    assert (await client.get("/auth/me", headers=forged)).status_code == 401
+    invite = await client.post("/auth/invite", headers=forged, json={"username": "new-person"})
+    assert invite.status_code in (401, 403)
+
+
+async def test_browser_sign_in_survives_until_restart_and_works_after(
+    client: httpx.AsyncClient, accounts_app: FastAPI
+) -> None:
+    browser = await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD)
+    client.cookies.clear()
+    bearer = (
+        await client.post("/auth/login", json={**_CREDENTIALS, "issue_refresh": True})
+    ).json()["token"]
+    client.cookies.clear()
+    assert (await client.get("/auth/me", headers=_cookie_header(browser))).status_code == 200
+
+    browser_session_key.reset_for_tests()  # what a server restart does
+
+    # The browser session from before the restart ends; the person signs in again.
+    assert (await client.get("/auth/me", headers=_cookie_header(browser))).status_code == 401
+    # CLI and host tokens are signed with the persisted secret and keep working.
+    me = await client.get("/auth/me", headers={"authorization": f"Bearer {bearer}"})
+    assert me.status_code == 200
+    again = await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD)
+    client.cookies.clear()
+    assert (await client.get("/auth/me", headers=_cookie_header(again))).status_code == 200
+
+
+def test_browser_proof_binds_the_token_claims() -> None:
+    secret = b"k" * 32
+    token = mint_session_token("alice@example.com", secret, 600, "accounts", browser_session=True)
+    claims = jwt.decode(token, secret, algorithms=["HS256"])
+    assert browser_session_key.is_proven(claims)
+    assert not browser_session_key.is_proven({**claims, "sub": "bob@example.com"})
+    assert not browser_session_key.is_proven({**claims, "exp": claims["exp"] + 1})
+    plain = jwt.decode(
+        mint_session_token("alice@example.com", secret, 600, "accounts"),
+        secret,
+        algorithms=["HS256"],
+    )
+    assert "browser_proof" not in plain

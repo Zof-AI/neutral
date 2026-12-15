@@ -135,6 +135,10 @@ def mint_session_token(
         payload["account_generation"] = account_generation
     if cli_login_ticket is not None:
         payload["cli_login_ticket"] = cli_login_ticket
+    if browser_session:
+        from zof_neutral.server import browser_session_key
+
+        payload[browser_session_key.BROWSER_PROOF_CLAIM] = browser_session_key.proof_for(payload)
     return jwt.encode(payload, cookie_secret, algorithm="HS256")
 
 

@@ -4922,6 +4922,10 @@ def server(
     child_transport = supervisor.consume_child_transport(supervised=plane_child)
     if child_transport is not None:
         supervisor.watch_parent(child_transport.parent_fd)
+        if child_transport.browser_session_key is not None:
+            from zof_neutral.server import browser_session_key
+
+            browser_session_key.install(child_transport.browser_session_key)
         database_uri = child_transport.database_uri or database_uri
         conversation_database_uri = (
             child_transport.conversation_database_uri or conversation_database_uri
@@ -5398,6 +5402,9 @@ def server(
         )
 
     auth_provider = create_auth_provider()
+    from zof_neutral.server.browser_session_key import take_server_secrets_from_environment
+
+    take_server_secrets_from_environment()
 
     # Accounts mode: construct the AccountStore (sibling to PermissionStore)
     # here and pass it to create_app explicitly. Any deploy that doesn't run
