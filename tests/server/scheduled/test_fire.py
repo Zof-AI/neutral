@@ -4274,7 +4274,7 @@ async def test_a_continued_dispatch_that_fails_keeps_the_label_honest(
     store = FakeScheduledTaskStore(rows=tasks)
     sent: list[str] = []
 
-    async def _runner_start(conv_id: str, *args: Any) -> None:
+    async def _runner_start(conv_id: str, *args: Any, **kwargs: Any) -> None:
         if failure == "after_a_later_stamp":
             real.set_labels(conv_id, {SCHEDULED_TASK_RUN_LABEL_KEY: run_c})
         if failure == "cancelled_before_send":
