@@ -119,8 +119,9 @@ vi.mock("./useTerminalStatuses", () => ({
 vi.mock("@/hooks/useIsMobileViewport", () => ({ useIsMobileViewport: () => false }));
 vi.mock("@/lib/capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof CapabilitiesModule>()),
-  // Every feature but spaces, whose tabs this suite doesn't cover.
-  isFeatureEnabled: (_info: unknown, key: string) => key !== "spaces",
+  // Every feature but spaces, whose tabs this suite doesn't cover, and chrome_browser, which keeps the
+  // classic sidebar and so has no panes view.
+  isFeatureEnabled: (_info: unknown, key: string) => key !== "spaces" && key !== "chrome_browser",
 }));
 
 const TERMINALS: TerminalInfo[] = [
