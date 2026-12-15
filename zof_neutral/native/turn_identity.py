@@ -19,10 +19,13 @@ TURN_ID_CONTEXT_KEY = "turn_id"
 CARRIED_TURN_IDS_PARAM = "_zof_neutral_carried_turn_ids"
 #: Key in ``event.context`` carrying the same list.
 CARRIED_TURN_IDS_CONTEXT_KEY = "carried_turn_ids"
-#: More carried turns than this and the request names no turn at all (fail closed).
+#: Past this the runner carries ``RUNNER_START_TURN`` instead, and a hook's file names no turn.
 MAX_CARRIED_TURN_IDS = 8
-#: Stands for every turn named before this runner process: while it is named or carried, any
-#: turn the server flagged as untrusted counts, since this process can't say which one ended.
+#: Field on a message the server forwards to the runner: a person wrote it, not an agent,
+#: workflow or runner. The server always sets or removes it, so no caller can supply it.
+PERSON_INPUT_FIELD = "person_input"
+#: Stands for turns the runner can't list: those named before this process, or too many to
+#: carry. While it is named or carried, any turn the server flagged as untrusted counts.
 RUNNER_START_TURN = "runner_start"
 
 # The native harness's current turn, kept in its bridge directory for hooks and the relay.
@@ -141,18 +144,24 @@ def _unique(turns: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(turns))
 
 
-def _start_runner_turn(bridge_dir: Path, carry: Iterable[str], *, continued: bool) -> None:
-    """Begin a turn this process saw start: what it named last turn is carried for one turn."""
+def _bounded(turns: Iterable[str]) -> list[str]:
+    """Drop repeats; a list too long to carry becomes the marker that covers every turn."""
+    unique = _unique(turns)
+    return unique if len(unique) <= MAX_CARRIED_TURN_IDS else [RUNNER_START_TURN]
+
+
+def start_person_turn(bridge_dir: Path) -> None:
+    """Start a turn for a person's message this runner is about to deliver to an idle session.
+
+    The only place an earlier turn is dropped. The agent holds the relay token and can post any
+    hook event, so hooks and relay requests must never call this. What the last turn named is
+    carried for one more.
+    """
     with _runner_turns_lock:
-        entry = _runner_entry(bridge_dir)
-        kept = entry.carried_in if continued else []
-        entry.carried_in = _unique([*kept, *entry.named, *carry])
-        entry.named = []
-
-
-def start_runner_turn(bridge_dir: Path) -> None:
-    """Start a turn at a prompt the relay forwarded; a mid-turn steer also lands here."""
-    _start_runner_turn(bridge_dir, (), continued=False)
+        entry = _runner_turns.get(os.path.abspath(bridge_dir))
+        if entry is not None:
+            entry.carried_in = entry.named
+            entry.named = []
 
 
 def name_runner_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
@@ -165,16 +174,11 @@ def name_runner_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
         return None, ()
     with _runner_turns_lock:
         entry = _runner_entry(bridge_dir)
-        if _CARRY_OVERFLOW in entry.carried_in:
-            return None, ()
-        entry.carried_in = _unique([*entry.carried_in, *carried])
+        entry.carried_in = _bounded([*entry.carried_in, *carried])
         if turn not in entry.named:
-            entry.named.append(turn)
-        earlier = tuple(t for t in _unique([*entry.carried_in, *entry.named]) if t != turn)
-        if len(earlier) > MAX_CARRIED_TURN_IDS:
-            entry.carried_in = [_CARRY_OVERFLOW]
-            return None, ()
-        return turn, earlier
+            entry.named = _bounded([*entry.named, turn])
+        earlier = [t for t in _unique([*entry.carried_in, *entry.named]) if t != turn]
+        return turn, tuple(_bounded(earlier))
 
 
 def stamp_runner_turn(context: dict[str, object], bridge_dir: Path) -> None:
@@ -215,7 +219,6 @@ def _rotate(bridge_dir: Path, *, continued: bool) -> None:
     else:
         path.unlink(missing_ok=True)
     write_native_turn_id(bridge_dir, secrets.token_hex(16))
-    _start_runner_turn(bridge_dir, carry, continued=continued)
 
 
 def note_native_hook_event(

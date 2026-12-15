@@ -26,6 +26,7 @@ from zof_neutral.harnesses.codex_native.app_server import (
 from zof_neutral.inner.codex_executor import (
     CODEX_PROVIDER_KEY_ENV,
     _provider_codex_config_overrides,
+    drop_unpaired_codex_model,
 )
 from zof_neutral.spec.types import AgentSpec, ApiKeyAuth, ExecutorSpec, ProviderAuth
 
@@ -1093,3 +1094,171 @@ def test_global_api_key_routes_without_model_or_cli_login(
     assert "model" not in config
     assert launch.model is None
     assert launch.login_required is False
+
+
+# ── A launch never asks one provider for another provider's model ──
+
+_AZURE_CONFIG = (
+    'model_provider = "azure"\nmodel = "gpt-6-astra"\nmodel_context_window = 1000\n'
+    'sandbox_mode = "read-only"\n'
+    '[model_providers.azure]\nname = "Azure"\nbase_url = "https://azure.example.com/v1"\n'
+    'env_key = "AZURE_OPENAI_API_KEY"\n'
+)
+
+
+def _codex_homes(home: Path, config: str) -> Path:
+    _write_codex_login(home, logged_in=True)
+    (home / ".codex" / "config.toml").write_text(config)
+    private = home / "private"
+    private.mkdir()
+    (private / "config.toml").write_text(config)
+    return private
+
+
+def test_chatgpt_login_launch_drops_the_custom_providers_model(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    launch = resolve_native_codex_launch(model=None)
+    assert launch.config_overrides == ['model_provider="openai"']
+
+    drop_unpaired_codex_model(private, _isolated / ".codex", launch.config_overrides)
+    config = tomllib.loads((private / "config.toml").read_text())
+    assert "model" not in config and "model_context_window" not in config
+    assert config["sandbox_mode"] == "read-only"
+    # The user's own file is never touched.
+    assert (_isolated / ".codex" / "config.toml").read_text() == _AZURE_CONFIG
+
+
+def test_codex_model_probe_drops_the_custom_providers_model(_isolated: Path) -> None:
+    from zof_neutral.harnesses.codex_native.app_server import _probe_codex_home
+
+    _codex_homes(_isolated, _AZURE_CONFIG)
+    probe = _probe_codex_home(['model_provider="openai"'])
+    assert "model" not in tomllib.loads((probe / "config.toml").read_text())
+    probe = _probe_codex_home(['model_provider="azure"'])
+    assert tomllib.loads((probe / "config.toml").read_text())["model"] == "gpt-6-astra"
+
+
+@pytest.mark.parametrize(
+    ("config", "overrides"),
+    [
+        # The config is used as it is, provider and model together.
+        (_AZURE_CONFIG, []),
+        (_AZURE_CONFIG, ['model_provider="azure"']),
+        # No provider set means OpenAI.
+        ('model = "gpt-5.5"\n', ['model_provider="openai"']),
+        # Without a provider of its own, the model is the user's choice for a key or gateway.
+        ('model = "gpt-5.5"\n', ['model_provider="zof_neutral_provider"']),
+    ],
+)
+def test_codex_config_model_is_kept_with_its_own_provider(
+    _isolated: Path, config: str, overrides: list[str]
+) -> None:
+    private = _codex_homes(_isolated, config)
+    drop_unpaired_codex_model(private, _isolated / ".codex", overrides)
+    assert (private / "config.toml").read_text() == config
+
+
+def test_active_codex_profile_model_is_dropped_with_its_provider(_isolated: Path) -> None:
+    private = _codex_homes(
+        _isolated,
+        'profile = "work"\n[profiles.work]\nmodel_provider = "azure"\nmodel = "gpt-6-astra"\n'
+        '[profiles.home]\nmodel = "gpt-5.5"\n',
+    )
+    drop_unpaired_codex_model(private, _isolated / ".codex", ['model_provider="openai"'])
+    profiles = tomllib.loads((private / "config.toml").read_text())["profiles"]
+    assert profiles == {"work": {"model_provider": "azure"}, "home": {"model": "gpt-5.5"}}
+
+
+async def test_native_codex_start_never_pairs_chatgpt_with_the_azure_model(
+    _isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from zof_neutral.harnesses.codex_native import app_server
+
+    _write_codex_login(_isolated, logged_in=True)
+    (_isolated / ".codex" / "config.toml").write_text(_AZURE_CONFIG)
+    monkeypatch.setattr(app_server, "_codex_cli_version", AsyncMock(return_value=(0, 152, 1)))
+    monkeypatch.setattr(app_server, "acquire_codex_native_process_owner_lock", lambda: None)
+
+    class _SpawnObserved(Exception):
+        pass
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(side_effect=_SpawnObserved))
+    launch = resolve_native_codex_launch(model=None)
+    server = build_codex_native_server(
+        socket_path=_isolated / "codex.sock",
+        codex_home=_isolated / "session-home",
+        cwd=_isolated,
+        model=launch.model,
+        profile=launch.profile,
+        extra_config_overrides=launch.config_overrides,
+        bridge_dir=_isolated / "bridge",
+        codex_path="/test/codex",
+        reconcile_process_registry=False,
+    )
+    with pytest.raises(_SpawnObserved):
+        await server.start()
+    assert 'model_provider="openai"' in server.config_overrides
+    assert "model" not in tomllib.loads((server.codex_home / "config.toml").read_text())
+
+
+def test_gateway_launch_drops_the_custom_providers_model(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    drop_unpaired_codex_model(
+        private, _isolated / ".codex", ['model_provider="zof_neutral_provider"']
+    )
+    assert "model" not in tomllib.loads((private / "config.toml").read_text())
+
+
+def test_a_model_the_launch_names_keeps_none_of_the_custom_models_limits(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    drop_unpaired_codex_model(
+        private, _isolated / ".codex", ['model_provider="openai"', 'model="gpt-5.5"']
+    )
+    assert "model_context_window" not in tomllib.loads((private / "config.toml").read_text())
+
+
+def test_relaunch_keeps_a_model_picked_since_the_first_launch(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    overrides = ['model_provider="openai"']
+    config_path = private / "config.toml"
+    drop_unpaired_codex_model(private, _isolated / ".codex", overrides)
+    without_model = config_path.read_text()
+    config_path.write_text('model = "gpt-5.5"\n' + without_model)
+    drop_unpaired_codex_model(private, _isolated / ".codex", overrides)
+    assert tomllib.loads(config_path.read_text())["model"] == "gpt-5.5"
+
+
+def test_relaunch_keeps_a_model_picked_after_a_launch_that_named_one(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    source = _isolated / ".codex"
+    drop_unpaired_codex_model(private, source, ['model_provider="openai"', 'model="gpt-5.5"'])
+    picked = _AZURE_CONFIG.replace("gpt-6-astra", "gpt-5.6-sol")
+    (private / "config.toml").write_text(picked)
+    drop_unpaired_codex_model(private, source, ['model_provider="openai"'])
+    assert tomllib.loads((private / "config.toml").read_text())["model"] == "gpt-5.6-sol"
+
+
+def test_launch_profile_files_model_is_dropped_with_its_provider(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, "")
+    source = _isolated / ".codex"
+    (source / "config.toml").write_text("")
+    (source / "work.config.toml").write_text(_AZURE_CONFIG)
+    # Start folds the selected profile file into the session's private config.
+    (private / "config.toml").write_text(_AZURE_CONFIG)
+    drop_unpaired_codex_model(private, source, ['model_provider="openai"'], config_profile="work")
+    assert "model" not in tomllib.loads((private / "config.toml").read_text())
+
+
+def test_codex_model_probe_follows_an_edited_source_model(_isolated: Path) -> None:
+    from zof_neutral.harnesses.codex_native.app_server import _probe_codex_home
+
+    _codex_homes(_isolated, _AZURE_CONFIG)
+    for model in ("az-one", "az-two"):
+        (_isolated / ".codex" / "config.toml").write_text(
+            _AZURE_CONFIG.replace("gpt-6-astra", model)
+        )
+        probe = _probe_codex_home(['model_provider="openai"'])
+        assert "model" not in tomllib.loads((probe / "config.toml").read_text())

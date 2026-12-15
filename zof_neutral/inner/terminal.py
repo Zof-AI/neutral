@@ -68,6 +68,7 @@ from .sandbox import (
     with_additional_write_roots,
     with_denied_unix_sockets,
 )
+from .session_user import SessionUser, tmux_client_argv
 from .tcp_egress import TcpEgressBroker, apply_tcp_egress_env, start_tcp_egress_broker
 from .terminal_clipboard import TerminalClipboardBridge
 from .terminal_lifecycle import (
@@ -98,6 +99,8 @@ _TMUX_START_ON_ATTACH_CHANNEL = "zof-neutral-start-on-attach"
 # can reap tmux servers whose owner died without graceful shutdown
 # (``reap_orphaned_terminals``).
 _TERMINAL_DIR_PREFIX = "zof-neutral-terminal-"
+# Subdirectory of a terminal's private dir that holds a session user's tmux socket.
+_SESSION_USER_SOCKET_DIR = "tmux"
 # Bound for each ``tmux kill-server`` in the orphan sweep; a wedged
 # tmux must not stall runner startup.
 _REAP_KILL_TIMEOUT_S = 10.0
@@ -1044,17 +1047,20 @@ def reap_orphaned_terminals() -> int:
         claim = owner_claim.read_owner_claim(entry)
         if claim is None or not owner_claim.owner_is_gone(claim, process_alive=_process_alive):
             continue
-        socket_path = entry / "tmux.sock"
+        socket_path = next(
+            (path for path in _instance_socket_paths(entry) if path.exists()),
+            entry / "tmux.sock",
+        )
         had_socket = socket_path.exists()
         if had_socket:
             try:
                 result = subprocess.run(
-                    ["tmux", "-S", str(socket_path), "kill-server"],
+                    [*tmux_client_argv("tmux", socket_path), "kill-server"],
                     check=False,
                     capture_output=True,
                     timeout=_REAP_KILL_TIMEOUT_S,
                 )
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 logger.warning(
                     "Could not reap terminal %s; preserving its socket for retry", entry
                 )
@@ -1205,6 +1211,8 @@ class TerminalInstance:
         tmux passthrough escapes to query/control the attached terminal.
     :param tmux_start_on_attach: Whether to delay command startup until
         the first tmux client attaches to the session.
+    :param session_user: Unprivileged account the pane runs as, or ``None``
+        to run it as the runner's own user.
     :param running: Whether the tmux server is currently expected to
         be alive.
     """
@@ -1245,6 +1253,9 @@ class TerminalInstance:
     # Enabled for the claude-native agent terminal so a single inner-CLI exit no
     # longer reaps the server and cascades into ``no server running`` (#540).
     keep_alive_after_exit: bool = False
+    # Unprivileged account whose tmux server runs this terminal, or ``None`` for
+    # the runner's own; see :mod:`zof_neutral.inner.session_user`.
+    session_user: SessionUser | None = None
     running: bool = False
     launch_cwd: str | None = None
     # Runtime-owned observation; never part of the portable terminal spec.
@@ -1749,7 +1760,7 @@ class TerminalInstance:
                     self._tmux_output_sync("run-shell", "-b", ":")
             time.sleep(min(_EXIT_STATUS_POLL_SECONDS, remaining))
 
-    def _tmux_base_cmd(self, path_env: str | None = None) -> list[str]:
+    def _tmux_base_cmd(self, path_env: str | None = None, *, keep_env: bool = False) -> list[str]:
         """
         Build the tmux argv prefix for this instance's private server.
 
@@ -1763,8 +1774,12 @@ class TerminalInstance:
             means the runner's own ``PATH``, which the cached resolver tracks.
             Launch passes the terminal's effective ``PATH`` because its
             subprocess runs with that environment; empty means bare ``tmux``.
+        :param keep_env: Keep the caller's environment when the client runs as
+            the session user; only the launch, which passes the pane's own
+            environment, sets it.
         :returns: Base argv for subprocess calls, e.g.
-            ``["tmux", "-S", "/tmp/.../tmux.sock", "-f", "/dev/null"]``.
+            ``["tmux", "-S", "/tmp/.../tmux.sock", "-f", "/dev/null"]``, behind a
+            ``setpriv`` prefix when the server belongs to the session user.
         """
         if path_env is None:
             executable = _tmux_executable()
@@ -1772,7 +1787,11 @@ class TerminalInstance:
             # An empty launch PATH must stay bare so the spawn fails like it
             # would without the cache, instead of finding the runner's tmux.
             executable = _tmux_executable_for_path(path_env) if path_env else "tmux"
-        return [executable, "-S", str(self.socket_path), "-f", _TMUX_CONFIG_PATH]
+        return [
+            *tmux_client_argv(executable, self.socket_path, keep_env=keep_env),
+            "-f",
+            _TMUX_CONFIG_PATH,
+        ]
 
     async def set_conversation_link(self, conversation_link: str | None) -> None:
         """
@@ -1880,6 +1899,8 @@ class TerminalInstance:
             launch_environment=launch_environment,
             sandbox_policy=self.sandbox_policy,
         )
+        if self.session_user is not None:
+            env.update(self.session_user.environment())
         if self._clipboard_bridge is not None:
             self._clipboard_bridge.prepare_environment(env)
 
@@ -1959,6 +1980,10 @@ class TerminalInstance:
             )
             with os.fdopen(descriptor, "wb") as script:
                 script.write(os.fsencode(f"exec {inner_str}\n"))
+            if self.session_user is not None:
+                # The pane runs as the session user, which must read its script.
+                os.chown(self._launch_command_tmpdir, self.session_user.uid, self.session_user.gid)
+                os.chown(script_path, self.session_user.uid, self.session_user.gid)
             inner_str = shlex.join(["/bin/sh", script_path])
         if self.tmux_start_on_attach:
             inner_str = f"tmux wait-for {_TMUX_START_ON_ATTACH_CHANNEL}; exec {inner_str}"
@@ -1995,7 +2020,7 @@ class TerminalInstance:
             else []
         )
         cmd = [
-            *self._tmux_base_cmd(path_env=env.get("PATH", "")),
+            *self._tmux_base_cmd(path_env=env.get("PATH", ""), keep_env=True),
             *_tmux_command_sequence(
                 [
                     *option_commands,
@@ -2336,8 +2361,11 @@ class TerminalInstance:
         :raises StagingRefused: When this terminal can't take staged files.
         """
         from zof_neutral.process_logging import data_dir
-        from zof_neutral.terminals.file_staging import staging_area_for
+        from zof_neutral.terminals.file_staging import StagingRefused, staging_area_for
 
+        if self.session_user is not None:
+            # Staged files land in the runner's data dir, which the session user can't read.
+            raise StagingRefused("failed")
         policy = self.sandbox_policy
         sandboxed = policy is not None and policy.active
         return staging_area_for(
@@ -3276,6 +3304,32 @@ class TerminalCreateResult:
     cwd: Path
 
 
+def _session_user_socket_path(private_dir: Path, session_user: SessionUser) -> Path:
+    """Give the session user's tmux server a socket directory of its own.
+
+    The private dir stays the runner's and becomes traversable only, so the
+    server can reach its own directory but nothing else the runner keeps there.
+
+    :param private_dir: The terminal's private dir, e.g. ``/tmp/zof-neutral-terminal-x``.
+    :param session_user: The account the tmux server runs as.
+    :returns: The socket path, e.g. ``/tmp/zof-neutral-terminal-x/tmux/tmux.sock``.
+    """
+    socket_dir = private_dir / _SESSION_USER_SOCKET_DIR
+    socket_dir.mkdir(mode=0o700)
+    os.chown(socket_dir, session_user.uid, session_user.gid)
+    private_dir.chmod(0o711)
+    return socket_dir / "tmux.sock"
+
+
+def _instance_socket_paths(private_dir: Path) -> tuple[Path, ...]:
+    """Where a terminal instance dir may hold its tmux socket.
+
+    :param private_dir: A terminal instance dir, e.g. ``/tmp/zof-neutral-terminal-x``.
+    :returns: The runner-owned and the session-user socket locations.
+    """
+    return (private_dir / "tmux.sock", private_dir / _SESSION_USER_SOCKET_DIR / "tmux.sock")
+
+
 def create_terminal_instance(
     name: str,
     session_key: str,
@@ -3287,6 +3341,7 @@ def create_terminal_instance(
     sandbox_override: str | None = None,
     conversation_link: str | None = None,
     model_access: ClaudeModelAccess | None = None,
+    session_user: SessionUser | None = None,
 ) -> TerminalCreateResult:
     """Create a terminal instance from a spec.
 
@@ -3314,6 +3369,9 @@ def create_terminal_instance(
         conversation, e.g. ``"/c/conv_abc123"``.
     :param model_access: Parent-owned model authority used to validate the
         original fork source before copying any files.
+    :param session_user: Unprivileged account the pane runs as, or ``None``
+        for the runner's own. Its tmux socket then sits in a subdirectory that
+        account owns, inside a private dir it can traverse but not list or write.
     :returns: A :class:`TerminalCreateResult` carrying the new instance
         and the resolved cwd to pass to ``launch()``.
     """
@@ -3356,6 +3414,8 @@ def create_terminal_instance(
     try:
         # The owner claim lets startup reap a tmux server after an abrupt parent exit.
         owner_claim.write_owner_claim(private_dir)
+        if session_user is not None:
+            socket_path = _session_user_socket_path(private_dir, session_user)
         if effective_os_env_spec.fork:
             # Copy the directory tree for fork isolation.
             fork_root = private_dir / "root"
@@ -3443,8 +3503,13 @@ def create_terminal_instance(
             tmux_allow_passthrough=spec.tmux_allow_passthrough,
             tmux_start_on_attach=spec.tmux_start_on_attach,
             keep_alive_after_exit=spec.keep_alive_after_exit,
+            session_user=session_user,
         )
-        instance._clipboard_bridge = TerminalClipboardBridge(private_dir, socket_path)
+        instance._clipboard_bridge = TerminalClipboardBridge(
+            private_dir,
+            socket_path,
+            pane_owner=None if session_user is None else (session_user.uid, session_user.gid),
+        )
 
         return TerminalCreateResult(instance=instance, cwd=cwd)
     except BaseException:

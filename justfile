@@ -33,7 +33,7 @@ _ensure-ios:
 # --- zof-neutral-dev Rust dev tool ---
 
 _install-zof-neutral-dev:
-    cargo install --path dev/zof-neutral-dev --locked --force
+    cargo install --path dev/zof_neutral_dev --locked --force
 
 _check-zof-neutral-dev:
     command -v zof-neutral-dev >/dev/null 2>&1
@@ -43,16 +43,16 @@ _check-zof-neutral-dev:
 _ensure-zof-neutral-dev:
     #!/usr/bin/env bash
     set -euo pipefail
-    untracked() { git ls-files --others --exclude-standard -- dev/zof-neutral-dev; }
+    untracked() { git ls-files --others --exclude-standard -- dev/zof_neutral_dev; }
     reported_id() { zof-neutral-dev --source-id 2>/dev/null | sed -n "s/^zof-neutral-dev-source-id //p"; }
     if [ ! -e .git ]; then
         # Not a git checkout (e.g. a source archive): nothing to compare, so keep an installed binary.
         if command -v zof-neutral-dev >/dev/null 2>&1; then exit 0; fi
         source_id=unknown
-    elif ! source_id=$({ git rev-parse HEAD:dev/zof-neutral-dev \
-        && git diff --no-ext-diff --no-textconv --no-color --binary HEAD -- dev/zof-neutral-dev \
+    elif ! source_id=$({ git rev-parse HEAD:dev/zof_neutral_dev \
+        && git diff --no-ext-diff --no-textconv --no-color --binary HEAD -- dev/zof_neutral_dev \
         && untracked && untracked | git hash-object --stdin-paths; } | git hash-object --stdin); then
-        echo "warning: could not fingerprint dev/zof-neutral-dev, so zof-neutral-dev is rebuilt on every run" >&2
+        echo "warning: could not fingerprint dev/zof_neutral_dev, so zof-neutral-dev is rebuilt on every run" >&2
         # One-off ID: never matches an installed binary, yet still lets the check below verify this build.
         source_id="unfingerprinted-$$-$(date +%s)"
     fi
