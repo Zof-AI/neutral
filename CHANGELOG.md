@@ -45,7 +45,7 @@ Unreleased until it ships to `main`.
 - Codex keeps the model provider key away from tool shells, hooks and workspace
   MCP servers, and the agent can't write to Codex's own home folder.
 - An agent can no longer reset the marker that says its turn read untrusted
-  content, and a damaged marker file now blocks instead of passing.
+  content. If the marker file is damaged, the agent must ask first.
 - A connector's OAuth app saved by one workspace's admin is never used to sign
   in people from another workspace.
 
@@ -54,8 +54,8 @@ Unreleased until it ships to `main`.
 ### Added
 
 - Connectors that admins can allow, ask about or block, with a catalog, sign-in
-  for the first official connectors, scheduled token refresh and a
-  Settings > Connectors page.
+  for the first official connectors, tool lists that refresh on
+  a schedule, and a Settings > Connectors page.
 - Each reply shows the agent's name, and a "Hosted by" note shows where the
   model runs.
 - The Files tree can be pinned beside an open file.
@@ -108,13 +108,40 @@ Unreleased until it ships to `main`.
 - A Tests section on the home page that connects to Zof's test types.
 - A check that a workspace's repository is connected to Zof.
 
-## [2026-12-12] — First release
+## [2026-12-12] — New names for settings and folders
 
 ### Changed
 
-- The product has its own name. The command is `zof-neutral`, environment
-  variables start with `ZOF_NEUTRAL_`, the state folder is `~/.zof-neutral` and
-  the desktop app id is `ai.zof.neutral`.
+- Environment variables start with `ZOF_NEUTRAL_`, the state folder is
+  `~/.zof-neutral` and the desktop app id is `ai.zof.neutral`.
 - Data saved before the rename keeps loading. To upgrade an older install, stop
   every server, rename its environment variables to the `ZOF_NEUTRAL_` prefix,
   move its state folder to `~/.zof-neutral`, then migrate the database.
+
+## [2026-12-11] — The `zof-neutral` command
+
+### Added
+
+- Zof is always first in the @ menu. Picking it before Zof is connected opens
+  the setup card.
+- Names, colors and avatars show who is speaking in a room.
+- The server warns when the web app's build is older than the source checkout.
+
+### Changed
+
+- The command is `zof-neutral`.
+- Telemetry is off, and telemetry and update checks point only at Zof.
+- A link to another session reads as "history" instead of an @-tag.
+
+## [2026-12-11] — First release: Zof in shared rooms
+
+### Added
+
+- Start a message with `@Zof` in a room and Zof answers there under its own
+  name, next to people and coding agents.
+- Reply `@Zof, check this` to a posted commit link and Zof checks that exact
+  commit, then shows a receipt.
+- Zof chats for questions and diff reviews, with every answer marked as
+  advisory.
+- An Azure Container Apps recipe for an invite-only pilot.
+- Codex, Claude Code and Zof replies show the product's logo.

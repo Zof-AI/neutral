@@ -193,10 +193,10 @@ def test_github_account_preference_round_trip(tmp_path: Path) -> None:
 def test_set_github_account_preference_preserves_other_workspaces(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     set_github_account_preference("/Users/jane.doe/zof-neutral", "example-user", cfg)
-    set_github_account_preference("/Users/jane.doe/mlflow", "daniel-lok_data", cfg)
+    set_github_account_preference("/Users/jane.doe/mlflow", "other-user_data", cfg)
     # A second workspace's pref doesn't clobber the first.
     assert github_account_preference("/Users/jane.doe/zof-neutral", cfg) == "example-user"
-    assert github_account_preference("/Users/jane.doe/mlflow", cfg) == "daniel-lok_data"
+    assert github_account_preference("/Users/jane.doe/mlflow", cfg) == "other-user_data"
 
 
 def test_set_github_account_preference_clear(tmp_path: Path) -> None:

@@ -497,7 +497,7 @@ def _write_parent_with_sub_agents(
 def test_load_drops_invalid_sub_agent_when_pruning(tmp_path: Path) -> None:
     """An unknown-harness sub-agent is dropped; the parent still loads.
 
-    This is matei's scenario: a newer server's bundle declares a
+    This is the reported scenario: a newer server's bundle declares a
     sub-agent whose harness this (older) client doesn't recognize. With
     pruning on (the runner/AgentCache execution path), the bad sub-agent
     is dropped — along with its ``tools.agents`` reference — and the

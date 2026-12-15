@@ -337,19 +337,17 @@ class TestBridge:
         assert (bridge_dir / "bridge.json").read_text(encoding="utf-8") == first
 
     def test_cursor_project_key_matches_cursor_workspace_state(self) -> None:
-        assert cursor_project_key(Path("/Users/corey.zumar")) == "Users-corey.zumar"
+        assert cursor_project_key(Path("/Users/jane.doe")) == "Users-jane.doe"
 
     def test_enable_mcp_for_workspace_removes_disabled_entry(
         self, tmp_path: Path, monkeypatch
     ) -> None:
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        disabled_path = (
-            tmp_path / ".cursor" / "projects" / "Users-corey.zumar" / "mcp-disabled.json"
-        )
+        disabled_path = tmp_path / ".cursor" / "projects" / "Users-jane.doe" / "mcp-disabled.json"
         disabled_path.parent.mkdir(parents=True)
         disabled_path.write_text('["zof-neutral", "other"]\n', encoding="utf-8")
 
-        enable_mcp_for_workspace(Path("/Users/corey.zumar"))
+        enable_mcp_for_workspace(Path("/Users/jane.doe"))
 
         assert json.loads(disabled_path.read_text(encoding="utf-8")) == ["other"]
 

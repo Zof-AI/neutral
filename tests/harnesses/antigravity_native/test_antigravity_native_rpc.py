@@ -32,8 +32,8 @@ from tests._helpers.live_server import terminate_process
 # spike output (``docs/claude/antigravity-sidecar-spike.md``).
 _LSOF_TWO_PORTS = (
     "COMMAND   PID    USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME\n"
-    "agy     72753 bryanli    8u  IPv4 0x7a69608b086a898d      0t0  TCP 127.0.0.1:52549 (LISTEN)\n"
-    "agy     72753 bryanli    9u  IPv4 0x9fe8e4e3d01a00bd      0t0  TCP 127.0.0.1:52548 (LISTEN)\n"
+    "agy     72753 example    8u  IPv4 0x7a69608b086a898d      0t0  TCP 127.0.0.1:52549 (LISTEN)\n"
+    "agy     72753 example    9u  IPv4 0x9fe8e4e3d01a00bd      0t0  TCP 127.0.0.1:52548 (LISTEN)\n"
 )
 
 _CONVERSATION_ID = "90468e33-38c3-4e48-ae9f-03c843196227"

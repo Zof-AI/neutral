@@ -2,7 +2,7 @@
 Unit tests for ``_build_close_hint`` and ``_abbreviate_key`` in
 ``zof_neutral_ui_sdk.terminal._host``.
 
-Covers the close-hint rendering bug from Kasey's bug report:
+Covers the close-hint rendering bug from a user bug report:
 auto-generated footer mixed long names (``escape``), single
 letters (``q``), and prompt-toolkit shorthand (``c-i``)
 arbitrarily, with no override hook.
