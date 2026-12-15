@@ -1,6 +1,7 @@
 import type {
   AssistantMessagePhase,
   ReplySpeaker,
+  RoomReplyAgent,
   RoomAgentChanges,
   TerminalCommandSubmission,
 } from "./conversationItems";
@@ -346,6 +347,9 @@ export interface NativeToolCall {
 export interface MessageDone {
   type: "message_done";
   speaker?: ReplySpeaker;
+  /** Recorded agent name of a room agent's reply, which no streamed response announces. */
+  agent?: string;
+  roomAgent?: RoomReplyAgent;
   content: Record<string, unknown>[];
   itemId: string;
   responseId: string;

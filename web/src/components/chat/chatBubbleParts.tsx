@@ -68,6 +68,7 @@ import {
 import { SystemMessageView } from "@/components/blocks/SystemMessage";
 import { PrivateWorkspaceAnswer } from "@/components/blocks/PrivateWorkspaceAnswer";
 import { RoomAgentChangesView } from "@/components/blocks/RoomAgentChanges";
+import { RoomAgentSessionLink } from "@/components/blocks/RoomAgentSessionLink";
 import { ActivityNotice } from "@/components/blocks/TaskActivityMessage";
 import { TicketUpdatePreview } from "./TicketUpdateCards";
 import { parseTicketUpdateMessage } from "@/lib/ticketUpdateMessage";
@@ -1068,13 +1069,16 @@ export const BubbleView = memo(
       );
     }
     return (
-      <AssistantBubble
-        bubble={bubble}
-        isLastAssistant={isLastAssistant}
-        showsWorking={showsWorking}
-        actionsPersistent={actionsPersistent}
-        recoveryDisabled={recoveryDisabled}
-      />
+      <>
+        <AssistantBubble
+          bubble={bubble}
+          isLastAssistant={isLastAssistant}
+          showsWorking={showsWorking}
+          actionsPersistent={actionsPersistent}
+          recoveryDisabled={recoveryDisabled}
+        />
+        {bubble.roomAgent?.failed && <RoomAgentSessionLink agent={bubble.roomAgent} />}
+      </>
     );
   },
   (prev, next) =>

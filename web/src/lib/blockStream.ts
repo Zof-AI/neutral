@@ -39,7 +39,11 @@ import {
   slashCommandEchoText,
   structuredErrorFields,
 } from "./blocks";
-import type { AssistantMessagePhase, ReplySpeaker } from "./conversationItems";
+import {
+  ROOM_AGENT_TURN,
+  type AssistantMessagePhase,
+  type ReplySpeaker,
+} from "./conversationItems";
 import type { StreamEvent } from "./events";
 import { routingExtras } from "./routingDecision";
 import { subagentHandbackReport } from "./subagentHandback";
@@ -755,15 +759,21 @@ function* processEvent(
     case "message_done": {
       // A direct room answer can arrive during a native agent turn. Leave
       // that turn's open text, tools and response id intact.
-      if (event.speaker === "Zof") {
+      const roomReply = ROOM_AGENT_TURN.test(event.responseId);
+      if (event.speaker === "Zof" || roomReply) {
         const text = outputTextFromMessageContent(event.content);
         if (text)
           yield {
             type: "text_done",
-            ctx: { ...ctx(state, event.itemId, event.responseId), agent: "zof", depth: 0 },
+            ctx: {
+              ...ctx(state, event.itemId, event.responseId),
+              agent: roomReply ? (event.agent ?? null) : "zof",
+              depth: 0,
+            },
             fullText: text,
             hasCodeBlocks: text.includes("```"),
-            speaker: event.speaker,
+            ...(event.speaker && { speaker: event.speaker }),
+            ...(event.roomAgent && { roomAgent: event.roomAgent }),
             ...(event.phase !== undefined && { phase: event.phase }),
           } satisfies TextDone;
         return;

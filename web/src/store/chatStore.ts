@@ -73,7 +73,7 @@ import {
   type ConversationItem,
   type MessageItem,
 } from "@/lib/conversationItems";
-import { buildBubbles } from "@/lib/renderItems";
+import { buildBubbles, isDirectReplyBlock } from "@/lib/renderItems";
 import { emitBrowserActionRequest } from "@/lib/browserActionBus";
 import {
   acknowledgeLocalElicitationResolution,
@@ -8732,7 +8732,7 @@ export async function pumpStreamEvents(
       if (controller.signal.aborted) return "aborted";
       if (isConversationDisposed(id)) return "switched";
 
-      if (block.type === "text_done" && block.speaker === "Zof") {
+      if (isDirectReplyBlock(block)) {
         // The room reply does not finish or supersede a native agent's live preview.
         flush(block);
         continue;
