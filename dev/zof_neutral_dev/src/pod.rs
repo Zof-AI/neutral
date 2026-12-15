@@ -135,7 +135,7 @@ impl Pod {
             self.profile
                 .as_ref()
                 .map(|profile| profile.backend_dir.as_path())
-                .unwrap_or_else(|| Path::new("zof-neutral")),
+                .unwrap_or_else(|| Path::new("zof_neutral")),
         )
     }
 

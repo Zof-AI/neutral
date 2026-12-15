@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import logging
 import os
-import pwd
 import shutil
 import stat
 from collections.abc import Sequence
@@ -30,6 +29,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from zof_neutral._platform import IS_POSIX
+
+if IS_POSIX:
+    import pwd  # Windows has no pwd, and host code imports this module there.
 
 logger = logging.getLogger(__name__)
 

@@ -47,6 +47,20 @@ function press(
   );
 }
 
+/** Binds the keys with a card on screen for every pending prompt. */
+function bindWithCards(
+  isMac: boolean,
+  shown: { digest?: string; approvable: boolean } = { approvable: true },
+) {
+  return renderHook(() => {
+    for (const block of blocks) {
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- the list doesn't change here
+      useApprovalPromptOnScreen(block.elicitationId as string, block.status === "pending", shown);
+    }
+    useApproveHotkey(isMac);
+  });
+}
+
 beforeEach(() => {
   submitApproval.mockClear();
   blocks = [];
@@ -71,7 +85,7 @@ describe("useApproveHotkey", () => {
     // keystroke that accepts anyway walks around that gate and sends the
     // server none of what it asked for.
     blocks = [{ ...pending, requestedSchema: FIELD_SCHEMA }];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).not.toHaveBeenCalled();
   });
@@ -83,7 +97,7 @@ describe("useApproveHotkey", () => {
       { type: "elicitation", elicitationId: "old", status: "pending" },
       { ...pending, elicitationId: "form", requestedSchema: FIELD_SCHEMA },
     ];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).not.toHaveBeenCalled();
   });
@@ -95,7 +109,7 @@ describe("useApproveHotkey", () => {
         { ...pending, elicitationId: "older", nativeDelivery: { state: "ready" } },
         { ...pending, elicitationId: "newer", nativeDelivery: { state } },
       ];
-      renderHook(() => useApproveHotkey(true));
+      bindWithCards(true);
       press();
       if (state === "ready") {
         expect(submitApproval).toHaveBeenCalledExactlyOnceWith("newer", "accept");
@@ -105,30 +119,54 @@ describe("useApproveHotkey", () => {
     },
   );
 
+  it("answers for the request the card shows", () => {
+    blocks = [pending];
+    bindWithCards(true, { digest: "shown", approvable: true });
+    press();
+    expect(submitApproval).toHaveBeenCalledExactlyOnceWith(
+      "e1",
+      "accept",
+      undefined,
+      undefined,
+      undefined,
+      "shown",
+    );
+  });
+
+  it("does not accept a prompt that isn't on screen or is cut short", () => {
+    blocks = [pending];
+    const { unmount } = renderHook(() => useApproveHotkey(true));
+    press();
+    unmount();
+    bindWithCards(true, { digest: "shown", approvable: false });
+    press();
+    expect(submitApproval).not.toHaveBeenCalled();
+  });
+
   it("still accepts a bare consent prompt that names no fields", () => {
     blocks = [{ ...pending, requestedSchema: { type: "object" } }];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).toHaveBeenCalledWith("e1", "accept");
   });
 
   it("Cmd+Enter accepts the pending approval (macOS)", () => {
     blocks = [pending];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).toHaveBeenCalledWith("e1", "accept");
   });
 
   it("Ctrl+Enter accepts on Windows/Linux", () => {
     blocks = [pending];
-    renderHook(() => useApproveHotkey(false));
+    bindWithCards(false);
     press({ ctrlKey: true });
     expect(submitApproval).toHaveBeenCalledWith("e1", "accept");
   });
 
   it("ignores Ctrl+Enter on macOS (only ⌘↵ fires there)", () => {
     blocks = [pending];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press({ ctrlKey: true });
     expect(submitApproval).not.toHaveBeenCalled();
   });
@@ -139,28 +177,28 @@ describe("useApproveHotkey", () => {
       { type: "text" },
       { type: "elicitation", elicitationId: "new", status: "pending" },
     ];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).toHaveBeenCalledWith("new", "accept");
   });
 
   it("ignores already-responded prompts", () => {
     blocks = [{ type: "elicitation", elicitationId: "e1", status: "responded" }];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).not.toHaveBeenCalled();
   });
 
   it("skips AskUserQuestion (needs an explicit choice)", () => {
     blocks = [{ type: "elicitation", elicitationId: "q1", status: "pending", askUserQuestion: {} }];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press();
     expect(submitApproval).not.toHaveBeenCalled();
   });
 
   it("ignores bare Enter and Alt/Shift-modified Enter", () => {
     blocks = [pending];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     press({}); // bare Enter
     press({ metaKey: true, shiftKey: true });
     press({ metaKey: true, altKey: true });
@@ -172,7 +210,7 @@ describe("useApproveHotkey", () => {
     // send chord (the ONLY one under the Mod+Enter preference); it must
     // never resolve a prompt that mounted moments earlier.
     blocks = [pending];
-    renderHook(() => useApproveHotkey(false));
+    bindWithCards(false);
     const ta = document.createElement("textarea");
     ta.value = "deploying the fix, hold on";
     document.body.appendChild(ta);
@@ -196,7 +234,7 @@ describe("useApproveHotkey", () => {
     // composer sendable with an empty value, and it advertises that via
     // data-has-draft. The chord is still a send intent there, not a verdict.
     blocks = [pending];
-    renderHook(() => useApproveHotkey(false));
+    bindWithCards(false);
     const ta = document.createElement("textarea");
     ta.dataset.hasDraft = "true";
     document.body.appendChild(ta);
@@ -220,7 +258,7 @@ describe("useApproveHotkey", () => {
     // chord from there is a verdict, not a send intent, and must not be
     // suppressed by the drafting guard.
     blocks = [pending];
-    renderHook(() => useApproveHotkey(false));
+    bindWithCards(false);
     const box = document.createElement("input");
     box.type = "checkbox";
     document.body.appendChild(box);
@@ -243,7 +281,7 @@ describe("useApproveHotkey", () => {
     // Post-send, focus can legitimately sit in the cleared composer; an
     // empty field carries no draft, so the chord keeps meaning "approve".
     blocks = [pending];
-    renderHook(() => useApproveHotkey(false));
+    bindWithCards(false);
     const ta = document.createElement("textarea");
     document.body.appendChild(ta);
     try {
@@ -268,7 +306,7 @@ describe("useApproveHotkey Esc", () => {
   let card: { unmount: () => void };
 
   beforeEach(() => {
-    card = renderHook(() => useApprovalPromptOnScreen("e1", true));
+    card = renderHook(() => useApprovalPromptOnScreen("e1", true, { approvable: true }));
   });
 
   afterEach(() => {
@@ -520,7 +558,7 @@ describe("useApproveHotkey with an owner of ⌘↵", () => {
 
   it("accepts from an empty CodeMirror chat composer, which doesn't own the chord", () => {
     blocks = [pending];
-    renderHook(() => useApproveHotkey(true));
+    bindWithCards(true);
     const { container } = render(
       <CodeMirrorComposerInput aria-label="Message the agent" value="" />,
     );

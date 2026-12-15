@@ -140,7 +140,7 @@ class HostUser(HttpUser):
             [
                 sys.executable,
                 "-m",
-                "zof-neutral",
+                "zof_neutral",
                 "host",
                 "--server",
                 self._server,

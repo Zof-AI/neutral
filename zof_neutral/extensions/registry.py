@@ -405,7 +405,7 @@ def _entry_point_asset_package(entry_point: Any) -> str | None:
             return None
         module = value.partition(":")[0]
     package = module.split(".", 1)[0]
-    if package == "zof-neutral":
+    if package == "zof_neutral":
         return None
 
     dist = getattr(entry_point, "dist", None)

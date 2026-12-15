@@ -28,7 +28,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
@@ -265,6 +265,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _UPLOAD_READ_CHUNK_BYTES,
     COST_CONTROL_OVERRIDE_VALUES,
     SUBAGENT_ROUTING_OVERRIDE_VALUES,
+    ApprovalAnswer,
     _catalog_prefetch_tasks,
     _logger,
     _managed_launch_tasks,
@@ -297,6 +298,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     get_server_runner_router,
     session_stream,
     set_server_runner_router,
+    token_may_approve,
     user_session_stream,
 )
 from zof_neutral.server.schemas import (
@@ -350,6 +352,12 @@ from zof_neutral.server.schemas import (
 from zof_neutral.server.session_instructions import with_session_instructions
 from zof_neutral.server.session_metadata_logging import harness_attributes
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.server.shown_requests import (
+    DIGEST_KEY,
+    REQUEST_CHANGED,
+    require_shown_request,
+    shown_digest,
+)
 from zof_neutral.server.startup_inputs import ManagedStartupInputs, StartupInputContext
 from zof_neutral.spec.types import (
     AgentSpec,
@@ -389,6 +397,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
 
     from zof_neutral.inner.native_attachments import FilesystemAttachmentPolicy
+    from zof_neutral.server.auth import AuthProvider
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
     from zof_neutral.session_recovery import SessionRecovery
 
@@ -1906,6 +1915,17 @@ def _ancestor_session_ids(
 _ancestor_elicitation_mirror_lock = threading.Lock()
 
 
+def _shows_child_prompt(ancestor_id: str, elicitation_id: object, child_id: str) -> bool:
+    """Whether a child may draw or clear this card: never one that isn't its own."""
+    if not isinstance(elicitation_id, str):
+        return True
+    found = pending_elicitations.lookup(elicitation_id, conversation_id=ancestor_id)
+    if found is None:
+        return True
+    params = found[1].get("params")
+    return isinstance(params, dict) and params.get("target_session_id") == child_id
+
+
 def _publish_elicitation_request_to_ancestors(
     conv_store: ConversationStore,
     session_id: str,
@@ -1938,6 +1958,8 @@ def _publish_elicitation_request_to_ancestors(
             event = current[1]
         mirrored = _targeted_elicitation_event(event, target_session_id=session_id)
         for ancestor_id in ancestor_ids:
+            if not _shows_child_prompt(ancestor_id, event.get("elicitation_id"), session_id):
+                continue
             session_stream.publish(ancestor_id, mirrored)
             if ancestor_id in roots:
                 pending_elicitations.record_root(ancestor_id, roots[ancestor_id])
@@ -1968,6 +1990,8 @@ def _publish_elicitation_resolved_to_ancestors(
         if pending_elicitations.lookup(elicitation_id, conversation_id=session_id) is not None:
             return  # The child re-asked under this id; its request mirror owns the card.
         for ancestor_id in ancestor_ids:
+            if not _shows_child_prompt(ancestor_id, elicitation_id, session_id):
+                continue
             _publish_elicitation_resolved(
                 ancestor_id, elicitation_id, action=action, reason=reason
             )
@@ -10454,6 +10478,144 @@ def _build_policy_engine_from_spec_impl(
     )
 
 
+# A longer or broken chain can't be checked, so it counts as having read outside content.
+_MAX_SESSION_LINEAGE = 32
+
+
+def _read_outside_content(conv: Conversation, conversation_store: ConversationStore) -> bool:
+    """Whether this session, or any it was started from, holds an untrusted tool result."""
+    from zof_neutral.server.routes._sessions.common import _UNTRUSTED_TURN_LABEL
+
+    current: Conversation | None = conv
+    for _ in range(_MAX_SESSION_LINEAGE):
+        if current is None:
+            return True
+        if conversation_store.get_labels(current.id, (_UNTRUSTED_TURN_LABEL,)):
+            return True
+        if current.parent_conversation_id is None:
+            return False
+        current = conversation_store.get_conversation(current.parent_conversation_id)
+    return True
+
+
+async def _require_approval_source(
+    request: Request,
+    user_id: str | None,
+    auth_provider: AuthProvider | None,
+    conv: Conversation,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> None:
+    """Refuse an approval a bearer token may not give, naming the page where a person can.
+
+    A token may still approve a prompt about the agent's own computer, where the agent already
+    runs as that person, unless the session or the one it came from read outside content.
+
+    :raises ZofNeutralError: 403 with the reason and the link.
+    """
+    from zof_neutral.server.auth import UnifiedAuthProvider
+    from zof_neutral.zof.human_input import needs_browser_answer
+
+    if not needs_browser_answer(request, user_id, auth_provider, answer):
+        return
+    from pydantic import ValidationError
+
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
+    from zof_neutral.server.schemas import ElicitationRequestParams
+
+    elicitation_id = answer.get("elicitation_id")
+    found = (
+        pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+        if isinstance(elicitation_id, str)
+        else None
+    )
+    params = found[1].get("params") if found is not None else None
+    try:
+        shown = _harness_elicitation_request_fingerprint(
+            ElicitationRequestParams.model_validate(params)
+        )
+    except ValidationError:
+        shown = None
+    reason = ""
+    if token_may_approve(
+        conv.id, elicitation_id, shown, answer.get("content") or answer.get("_meta")
+    ):
+        if not await asyncio.to_thread(_read_outside_content, conv, conversation_store):
+            return
+        reason = "This session has read outside content. "
+    else:
+        phase = params.get("phase") if isinstance(params, dict) else None
+        if isinstance(phase, str) and phase.startswith("codex_") and phase.endswith("_approval"):
+            reason = "Codex wants to step outside its sandbox. "
+    base = auth_provider.public_url if isinstance(auth_provider, UnifiedAuthProvider) else ""
+    page = "/".join(urllib.parse.quote(str(part), safe="") for part in (conv.id, elicitation_id))
+    raise ZofNeutralError(
+        f"{reason}Approve this in the browser: {base}/approve/{page}", code=ErrorCode.FORBIDDEN
+    )
+
+
+async def _require_answerable(
+    request: Request,
+    user_id: str | None,
+    auth_provider: AuthProvider | None,
+    conv: Conversation,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Return the verdict once this caller may give it and it names the request now shown.
+
+    :raises ZofNeutralError: 403 when it needs the browser; 404 or 409 when it names a request
+        that is gone or changed.
+    """
+    elicitation_id = answer.get("elicitation_id")
+
+    def _now_shown() -> str | None:
+        if not isinstance(elicitation_id, str):
+            return None
+        found = pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+        return shown_digest(found[1]) if found is not None else None
+
+    checked = _now_shown()
+    await _require_approval_source(
+        request, user_id, auth_provider, conv, conversation_store, answer
+    )
+    # Last and without yielding, so what was checked is what gets answered.
+    require_shown_request(conv.id, elicitation_id, answer)
+    if _now_shown() != checked:
+        raise ZofNeutralError(REQUEST_CHANGED, code=ErrorCode.CONFLICT)
+    return {key: value for key, value in answer.items() if key != DIGEST_KEY}
+
+
+def _record_approval_answer(
+    session_id: str, data: Mapping[str, Any], answered_by: str | None
+) -> None:
+    """Keep the answer to a gated MCP call where its retry looks, before anyone can retry.
+
+    The first answer stands. It belongs to the one call, tool and arguments that were shown.
+    """
+    elicitation_id = data.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return
+    pending = _pending_policy_ask_writes.get(elicitation_id)
+    if (
+        pending is None
+        or pending.answer is not None
+        or pending.mcp_call_identity is None
+        or pending.mcp_call_identity[0] != session_id
+    ):
+        return
+    _pending_policy_ask_writes[elicitation_id] = replace(
+        pending,
+        answer=ApprovalAnswer(
+            accepted=data.get("action") == "accept",
+            answered_by=answered_by,
+            answered_at=time.monotonic(),
+        ),
+    )
+
+
 async def _apply_pending_policy_ask_writes(
     session_id: str,
     conv: Conversation,
@@ -13989,6 +14151,7 @@ __all__ = [
     "_query_host_runner_status",
     "_read_state_entry",
     "_read_upload_capped",
+    "_record_approval_answer",
     "_record_daily_cost",
     "_registered_runner_id",
     "_reject_reserved_cost_control_label_seed",
@@ -13998,6 +14161,8 @@ __all__ = [
     "_remove_session_worktree_best_effort",
     "_repl_terminal_ui_labels",
     "_replace_text_in_message_body",
+    "_require_answerable",
+    "_require_approval_source",
     "_require_codex_approval_mode_forward",
     "_require_collaboration_mode_forward",
     "_require_cost_control_label_authority",

@@ -112,19 +112,19 @@ Use two terminals, both in the `zof-neutral` folder.
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://localhost:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below.
+The server prints its URL, usually `http://127.0.0.1:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below. A restart keeps the same port when it is free. Always open the address the server printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed one.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
 ```bash
 # Terminal 2: sign in from the CLI, then register this machine as a host
-uv run zof-neutral login http://localhost:6767
-uv run zof-neutral host --server http://localhost:6767
+uv run zof-neutral login http://127.0.0.1:6767
+uv run zof-neutral host --server http://127.0.0.1:6767
 ```
 
 A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://localhost:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
@@ -182,6 +182,9 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
 2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
+4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as above). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
 ## Connectors on your machine
 
@@ -203,6 +206,8 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 1. Open **Settings → Integrations**. Only admins can add a connector.
 2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
 3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
+
+   When a tool asks first, only a person signed in to the web app can approve it; a token, such as the one `zof-neutral login` saves, can only decline. The command-line chat and Slack show the link to approve. **Without sign-in** (or behind a proxy header), the server can't tell a person from an agent on the same machine. There, "ask first" is a prompt, not a security boundary: block what an agent must never do.
 4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
 
 ### Sign in to a connector
@@ -658,9 +663,10 @@ From a source checkout, pull the branch and rerun the install commands:
 git pull
 uv sync --extra all --group dev
 pnpm install --frozen-lockfile --filter web
+pnpm --filter web run build
 ```
 
-Then restart the server and host. On a source checkout use `git pull`, not
+The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server and host. On a source checkout use `git pull`, not
 `zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 

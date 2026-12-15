@@ -254,6 +254,10 @@ export interface ElicitationRequest {
    * structured command details that let the UI render the approval
    * without dumping the full Codex JSON-RPC payload.
    */
+  /** Names exactly this request; an answer must carry it. */
+  requestDigest?: string;
+  /** The card shows only part of the request, so it can't be approved until opened in full. */
+  requestShortened?: boolean;
   /** Working directory the gated tool runs in, when the producer sent one (Claude prompts). */
   cwd?: string | null;
   codexCommand?: {

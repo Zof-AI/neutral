@@ -134,6 +134,25 @@ describe("RoomMembersButton", () => {
     );
   });
 
+  it("keeps the list open behind Land's dialog, so a refusal after the OK is seen", async () => {
+    const sentence = "The work changed since you looked, so nothing landed. Press Land again.";
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
+      if (String(path).endsWith("/land/preview"))
+        return Response.json({ confirm: "ok-1", agents: [], files: 1, added: 1, removed: 0 });
+      if (String(path).endsWith("/land"))
+        return Response.json({ error: { code: "conflict", message: sentence } }, { status: 409 });
+      return Response.json({ ...members, zof: false, can_manage: true });
+    });
+    renderButton({ compact: true });
+    const panel = await openPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Land" }));
+    const dialog = await screen.findByTestId("room-land-confirm");
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Land" }));
+    expect(await within(panel).findByText(sentence)).toBeVisible();
+    expect(screen.getByTestId("room-members-panel")).toBe(panel);
+  });
+
   it("renders nothing when the server has no shared rooms", async () => {
     const fetch = vi
       .spyOn(identity, "authenticatedFetch")

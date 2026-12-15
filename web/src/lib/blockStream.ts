@@ -1027,6 +1027,8 @@ function* processEvent(
         exitPlanMode: event.exitPlanMode,
         fileEdit: event.fileEdit,
         ...(event.cwd ? { cwd: event.cwd } : {}),
+        ...(event.requestDigest ? { requestDigest: event.requestDigest } : {}),
+        ...(event.requestShortened ? { requestShortened: true } : {}),
         codexCommand: event.codexCommand,
         allowAllEdits: event.allowAllEdits,
         allowAutoMode: event.allowAutoMode,

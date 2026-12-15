@@ -159,6 +159,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     is_session_owner as _is_session_owner,
 )
+from zof_neutral.server.routes._auth_helpers import keep_access as _keep_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access as _require_access,
 )
@@ -283,7 +284,9 @@ from zof_neutral.server.routes._sessions.helpers import (
     _publish_session_superseded,
     _publish_status,
     _query_host_runner_status,
+    _record_approval_answer,
     _remove_session_worktree_best_effort,
+    _require_answerable,
     _require_external_status_forward,
     _require_filesystem_attachment_harness,
     _resolve_harness,
@@ -359,6 +362,7 @@ from zof_neutral.server.session_orchestration import (
     peer_message_context,
     require_orchestration_source,
 )
+from zof_neutral.server.shown_requests import seal_request
 from zof_neutral.server.startup_inputs import StartupDispatch, StartupInputContext, session_inputs
 from zof_neutral.server.subagent_activity import (
     native_subagent_terminal_status,
@@ -2903,11 +2907,19 @@ def register_events_routes(
             # to the runner for runner-side (policy) elicitations.
             # The dedicated URL endpoint (``.../elicitations/{eid}/
             # resolve``) routes through the same helper.
-            await _resolve_elicitation(session_id, body.data, runner_router, conversation_store)
+            if not isinstance(request, Request):
+                raise ZofNeutralError("An approval can't be queued", code=ErrorCode.FORBIDDEN)
+            if not isinstance(body.data.get("elicitation_id", ""), str):
+                raise ZofNeutralError("Invalid elicitation id", code=ErrorCode.INVALID_INPUT)
+            verdict = await _require_answerable(
+                request, user_id, auth_provider, conv, conversation_store, body.data
+            )
+            _record_approval_answer(session_id, verdict, user_id)
+            await _resolve_elicitation(session_id, verdict, runner_router, conversation_store)
             # Apply any policy writes deferred by the relay tool-call ASK gate
             # (e.g. a cost-budget checkpoint) now that the verdict is in.
             await _apply_pending_policy_ask_writes(
-                session_id, conv, conversation_store, agent_store, body.data
+                session_id, conv, conversation_store, agent_store, verdict
             )
             return {"queued": False}
         if body.type == _MCP_ELICITATION_TYPE:
@@ -2932,7 +2944,13 @@ def register_events_routes(
                 elicitation_id=elicit_id,
                 params=elicit_params,
             )
-            _mcp_elicit_payload = event.model_dump()
+            _mcp_elicit_payload = seal_request(
+                session_id,
+                event.model_dump(),
+                source="mcp_server",
+                agent_id=conv.agent_id,
+                asked_by=user_id,
+            )
             from zof_neutral.server.routes import sessions as _sessions_facade
 
             _sessions_facade.session_stream.publish(session_id, _mcp_elicit_payload)
@@ -4904,6 +4922,15 @@ def register_events_routes(
             events.append(presence.snapshot(conv.root_conversation_id, session_id))
             return events
 
+        _keep_access(
+            request,
+            user_id,
+            session_id,
+            LEVEL_READ,
+            permission_store,
+            conversation_store,
+            auth_provider=auth_provider,
+        )
         return StreamingResponse(
             _stream_live_events(
                 request,

@@ -1042,22 +1042,27 @@ class ExecutorAdapter(HarnessApp):
         Approve/Reject; with *ask_user_question* it renders that question form;
         without either, the usual binary card.
         """
-        # Build a concise preview: truncate long args so the UI widget
-        # stays readable. 300 chars matches AP's policy-engine preview.
+        # Sent whole: the server shortens what the card shows and keeps the rest to open.
         try:
             preview = json.dumps(tool_input, ensure_ascii=False)
         except (TypeError, ValueError):
             preview = repr(tool_input)
-        preview = preview[:300]
 
         label = self._harness_label
         # Extra field, stamped only when present so other cards serialize unchanged.
         extras: dict[str, Any] = (
             {"ask_user_question": ask_user_question} if ask_user_question else {}
         )
+        if label == "Claude":
+            # Lets the server tell a prompt about this computer from one it can't place.
+            extras["own_computer"] = {
+                "tool_name": tool_name,
+                "leaves_sandbox": bool(tool_input.get("dangerouslyDisableSandbox")),
+            }
         return ElicitationRequestParams(
             mode="form",
-            message=f"{label} wants to use **{tool_name}**",
+            message=f"{label} wants to use **{tool_name}**"
+            + (" outside its sandbox" if tool_input.get("dangerouslyDisableSandbox") else ""),
             requestedSchema=requested_schema,
             url=None,
             phase=phase,

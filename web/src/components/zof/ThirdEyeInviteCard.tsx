@@ -62,7 +62,14 @@ function AskAnAdmin() {
   );
 }
 
-function PrimaryAction({ variant }: { variant: ThirdEyeVariant }) {
+/** The step that connects Zof for this viewer; `serverLabel` names it when the server needs setup. */
+export function ZofConnectAction({
+  variant,
+  serverLabel = "Set up Zof",
+}: {
+  variant: ThirdEyeVariant;
+  serverLabel?: string;
+}) {
   if (variant === "member") return <AskAnAdmin />;
   const external = variant === "server";
   return (
@@ -71,7 +78,7 @@ function PrimaryAction({ variant }: { variant: ThirdEyeVariant }) {
         href={external ? ZOF_SETUP_GUIDE_URL : withBasePath(ZOF_SETTINGS_PATH)}
         {...(external && { target: "_blank", rel: "noopener noreferrer" })}
       >
-        {external ? "Set up Zof" : "Connect Zof"}
+        {external ? serverLabel : "Connect Zof"}
       </a>
     </Button>
   );
@@ -118,7 +125,7 @@ export function ThirdEyeInviteCard({
       {variant && (
         <>
           <div className="flex flex-wrap gap-2">
-            <PrimaryAction variant={variant} />
+            <ZofConnectAction variant={variant} />
             <Button variant="outline" className={PILL} onClick={onNotNow}>
               Not now
             </Button>

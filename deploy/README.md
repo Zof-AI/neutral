@@ -538,6 +538,15 @@ fetch/push.
 
 See the [`modal`](modal/README.md), [`daytona`](daytona/README.md), [`blaxel`](blaxel/README.md), and [`islo`](islo/README.md) guides for provider setup and troubleshooting.
 
+## Approvals with several server copies
+
+Run one server copy, or send everything about a session to the same copy. A
+request that needs a person's approval, and the answer to it, live in the memory
+of the copy that created it. If the answer or the retried call reaches another
+copy, or the server restarts in between, the tool doesn't run: the agent is told
+to run it again, which asks again. The [NGINX example](kubernetes/multi_replica/README.md)
+routes by host ID, which keeps a session on one copy.
+
 ## Auth
 
 Auth is driven by a single switch, `ZOF_NEUTRAL_AUTH_ENABLED`. The framework

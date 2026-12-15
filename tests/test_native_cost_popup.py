@@ -211,6 +211,23 @@ def test_main_posts_verdict_to_resolve_endpoint(
     assert harness.captured.headers.get("Authorization") == "Bearer test-token"
 
 
+def test_main_shows_the_page_when_only_a_browser_may_approve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from urllib.error import HTTPError
+
+    harness = _install_popup_harness(monkeypatch, tmp_path, answer="y")
+
+    def _refuse(req: Any, **_kwargs: Any) -> Any:
+        raise HTTPError(req.full_url, 403, "Forbidden", {}, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(native_cost_popup.request, "urlopen", _refuse)
+    assert _run_main(harness) == 0
+    shown = capsys.readouterr().out
+    assert f"{_AP_URL}/approve/{_SESSION_ID}/{_ELICITATION_ID}" in shown
+    assert "Approved" not in shown
+
+
 def test_main_dismissal_issues_no_request(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
