@@ -183,16 +183,16 @@ Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as above). Without
 
 **A room's agents run on the room's computer**: the one you picked when you started the chat. They use its files and the sign-ins of the agents installed there. So only the person whose computer it is can add agents.
 
-Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Neutral doesn't ask you first yet. Share a room only with people you trust with that.
+Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Neutral doesn't ask you first yet. While the room has only its first agent, they can also answer its permission questions, like whether to run a command. Share a room only with people you trust with that.
 
 ### What you can do
 
 - **Add agents.** Open the member list at the top of the room and choose **Add agent**. You can name them, like "Menu finisher", and have several of one kind. Agents that can't run on that computer say why.
 - **Choose who gets a message.** The button beside the message box shows who gets your next one. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once. A message that starts with a name nobody in the room has is held until you choose.
-- **Let them work side by side.** Each agent works in its own copy of the folder, so they don't overwrite each other. If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`. When two agents' changes don't fit together, the room says which agents, files and lines.
-- **See who changed what.** Each reply names its agent and lists the files it changed. The Changes tab shows one turn, one agent or everything.
+- **Let them work side by side.** Once a second agent joins, each works in its own copy of the folder, so they don't overwrite each other. If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`. When two agents' changes don't fit together, the room says which agents, files and lines.
+- **See who changed what.** Each reply names its agent and lists the files it changed. In the Changes tab, pick a turn to see what it changed. **All changes** shows the room's folder, so work that hasn't landed isn't in it.
 - **Hand work over.** Choose **Hand off** next to an agent you added, pick the next agent, check the brief and press **Start**. The next agent continues on the same branch and files, and the first takes no more work. If it may still be running a command, Neutral asks before stopping it.
-- **Land the work.** **Land** puts the agents' work in the room's folder. It's at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can use it. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
+- **Land the work.** **Land** puts the agents' work in the room's folder. It's at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can use it. Zof checks the work first; for that, Neutral pushes the combined work to a new branch on the folder's git remote. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows whose work will land and how many files it changes, and lands it once you confirm. The room then says the work was not checked by Zof.
 
 An agent stops after 15 idle minutes to free memory. The room says so, and your next message starts it again. Claude Code and Codex are left running while they report a command in the background. Other agents can't report one, so a command they left running can stop with them.
 
@@ -200,7 +200,7 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 - Agents that run on each person's own computer.
 - Asking you before a teammate's request runs on your account.
-- Switching a room's main agent to another kind, or bringing in a Claude Code or Codex session you started outside Neutral.
+- Switching a room's main agent to another kind, or adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
 
 ## Connectors on your machine
 
