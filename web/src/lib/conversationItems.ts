@@ -284,6 +284,7 @@ export function parseRoomLandEnd(
     sentence,
     commit: typeof commit === "string" && commit ? commit : null,
     startedAt,
+    checked: typeof fields.checked === "boolean" ? fields.checked : null,
   };
 }
 

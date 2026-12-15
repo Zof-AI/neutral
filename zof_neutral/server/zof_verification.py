@@ -102,6 +102,14 @@ def verification_configured() -> bool:
     return _service_settings() is not None
 
 
+def verification_started() -> bool:
+    """Whether any verification setting is present, so a broken setup isn't read as "no Zof"."""
+    return any(
+        os.environ.get(name, "").strip()
+        for name in ("ZOF_VERIFICATION_URL", "ZOF_VERIFICATION_TOKEN")
+    )
+
+
 def _service_settings() -> tuple[str, str] | None:
     origin = os.environ.get("ZOF_VERIFICATION_URL", "").rstrip("/")
     token = os.environ.get("ZOF_VERIFICATION_TOKEN", "")
