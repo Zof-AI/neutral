@@ -28,6 +28,9 @@ ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your ow
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
 ROOM_SETTINGS_CLOSED = "Change an agent's settings in its own session, not in the room."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
+ROOM_AUTOMATION_COPY_CLOSED = (
+    "Automations can't start from a room with agents. Start one in a new session instead."
+)
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
 ROOM_JOINING = "An agent is joining this room. Send it again in a moment."

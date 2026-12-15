@@ -1587,6 +1587,24 @@ describe("HarnessFixDialog", () => {
     expect(props.onFixed).not.toHaveBeenCalled();
   });
 
+  it("waits for Update when the person only asked how to set the agent up", async () => {
+    vi.mocked(authenticatedFetch).mockImplementation(async (input) => {
+      if (String(input) === "/v1/harnesses") return json(catalog);
+      throw new Error(`Unexpected URL: ${String(input)}`);
+    });
+    renderDialog({
+      mode: "update",
+      startsUpdate: false,
+      harness: "opencode-native",
+      harnessLabel: "OpenCode",
+    });
+
+    expect(await screen.findByRole("button", { name: /update/i })).toBeVisible();
+    expect(
+      vi.mocked(authenticatedFetch).mock.calls.filter(([url]) => String(url).endsWith("/install")),
+    ).toEqual([]);
+  });
+
   it("passes the installed version to the ready notice", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input) => {
       const url = String(input);
