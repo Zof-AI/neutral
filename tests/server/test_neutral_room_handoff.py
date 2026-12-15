@@ -1,6 +1,7 @@
 """Handing an agent's work to another agent: a person's Start, a checkpoint, the same branch."""
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 
 import httpx
@@ -514,6 +515,24 @@ def test_handoff_stops_a_background_command_once_the_person_chose_to(store):
     app = _app(store, [])
     _start(service, store, conv, app=app, stop_background=True)
     assert app.stops == [("theo", member.session_id, "stop_session")]
+    assert _member(store, conv.id, "claude").idle is True
+
+
+def test_handoff_asks_when_the_agents_kind_never_reports_background_work(store):
+    conv, member, _, _ = _room(store)
+    cursor = replace(member, harness="cursor-native")
+    store.set_labels(conv.id, {member_label("claude"): encode_member(cursor)})
+    conv = store.get_conversation(conv.id)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv)
+    assert (refused.value.code, refused.value.message) == (
+        "background_work_running",
+        "Zof can't tell whether Cursor still runs something in the background. "
+        "Handing off would stop it.",
+    )
+    assert service.calls == []
+    _start(service, store, conv, stop_background=True)
     assert _member(store, conv.id, "claude").idle is True
 
 

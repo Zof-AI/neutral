@@ -25,6 +25,7 @@ from zof_neutral.server.neutral_room_brief import (
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
+    REPORTS_BACKGROUND_WORK,
     RoomAgent,
     Turn,
     _display_names,
@@ -339,7 +340,15 @@ async def _settled(
             "or press Stop to clear it.",
             code=ErrorCode.CONFLICT,
         )
-    if own is not None and has_background_work(own) and not stop_background:
+    if stop_background:
+        return
+    if agent.harness not in REPORTS_BACKGROUND_WORK:
+        raise ZofNeutralError(
+            f"Zof can't tell whether {agent.name} still runs something in the background. "
+            "Handing off would stop it.",
+            code=ErrorCode.BACKGROUND_WORK_RUNNING,
+        )
+    if own is not None and has_background_work(own):
         command = _background_command(agent.session_id)
         running = f"a command running: {command}" if command else "a background command running"
         raise ZofNeutralError(

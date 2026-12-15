@@ -304,11 +304,15 @@ def _plain_agent_tag(name: str) -> bool:
     return False
 
 
+# Agent kinds whose runner tells the server when a background command starts and ends.
+REPORTS_BACKGROUND_WORK = frozenset({"claude-native", "codex-native"})
+
+
 def has_background_work(conv: Conversation) -> bool:
     """Whether a command outlives this agent's turn, so stopping the agent would end it.
 
-    The runner keeps the flag current. It is empty only before a first turn or once the
-    runner is gone, and neither has anything left to stop.
+    Only kinds in ``REPORTS_BACKGROUND_WORK`` ever set this. For them an empty flag means no
+    turn yet or a runner that is gone, and neither has anything left to stop.
     """
     return conv.background_work_running is True
 
