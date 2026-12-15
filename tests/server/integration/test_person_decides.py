@@ -19,7 +19,11 @@ from tests.server.integration.test_scheduled_tasks_routes import (
     _session_with_history,
 )
 from tests.spaces.grant_store import SpaceGrantStore
-from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER, RUNNER_TUNNEL_TOKEN_HEADER
+from zof_neutral.runner.identity import (
+    ORCHESTRATION_SOURCE_HEADER,
+    RUNNER_TUNNEL_TOKEN_HEADER,
+    token_bound_runner_id,
+)
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, UnifiedAuthProvider
 from zof_neutral.server.neutral_rooms import RoomAgent, RoomService
 from zof_neutral.server.oidc import mint_session_cookie
@@ -31,6 +35,17 @@ PASSWORD = "fixture-password-123"
 SITE = "http://localhost:8000"
 IN_BROWSER = ", sign in to the web app in your browser and open"
 HANDOFF = {"harness": "claude-native", "brief": "Keep the retries idempotent."}
+IMPORTED = {
+    "source": "claude",
+    "external_session_id": "an-old-session",
+    "items": [
+        {
+            "type": "message",
+            "response_id": "resp_1",
+            "data": {"role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+        }
+    ],
+}
 FEATURES = "automations_v2,workflows,spaces,space_sharing,room_collaboration"
 
 
@@ -213,6 +228,9 @@ async def test_server_sharing_settings_need_a_person(server):
         {"sibling_session_destinations": "all"},
     ):
         await server.refuses("PUT", "/v1/sharing", "/settings/sharing", body)
+    # The rooms switch shares this route, so a token is refused before its value is read.
+    for rooms in (False, True):
+        await server.refuses("PUT", "/v1/sharing", "/settings/sharing", {"rooms": rooms})
     assert (await server.client.get("/v1/sharing", headers=server.token)).json() == before
     changed = await server.client.put(
         "/v1/sharing", headers=server.person, json={"sharing_mode": "read_only"}
@@ -417,19 +435,9 @@ async def test_moving_work_into_a_shared_project_needs_a_person(server, db_uri):
         403,
         f"To move this session's history into a shared project{IN_BROWSER} {SITE}/projects/Shared",
     )
-    imported = {
-        "source": "claude",
-        "external_session_id": "an-old-session",
-        "items": [
-            {
-                "type": "message",
-                "response_id": "resp_1",
-                "data": {"role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-            }
-        ],
-        "project_id": project,
-    }
-    await server.refuses("POST", "/v1/imports", "/projects/Shared", imported, token)
+    await server.refuses(
+        "POST", "/v1/imports", "/projects/Shared", {**IMPORTED, "project_id": project}, token
+    )
     # Nesting under a session that is in the project would move it there too.
     inside, outside = await _session(server), await _session(server)
     filed = await server.client.patch(f"/v1/sessions/{inside}", headers=server.person, json=body)
@@ -543,3 +551,53 @@ async def test_without_sign_in_only_an_agents_request_is_refused(
             f"{base}/permissions", headers=runner, json=_grant(FRIEND, LEVEL_READ)
         )
         assert lowered.status_code == 200, lowered.text
+
+
+async def test_behind_a_proxy_an_agent_cant_import_into_its_shared_project(
+    runtime_init, db_uri, tmp_path, monkeypatch
+):
+    from zof_neutral.runtime import get_conversation_store
+
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / ".zof-neutral"))
+    permissions = SpaceGrantStore(db_uri)
+    for user in (OWNER, FRIEND):
+        permissions.ensure_user(user, is_admin=user == OWNER)
+    auth = UnifiedAuthProvider(source="header")
+    app = _app(db_uri, tmp_path, auth, permissions, features="factory,automations_v2")
+    person = {"X-Forwarded-Email": OWNER}
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client,
+    ):
+        server = Server(client, permissions, person, person)
+        project, sid = await _project(server, db_uri, "Shared"), await _session(server)
+        shared = await client.put(
+            f"/v1/projects/{project}/factory/shares/{FRIEND}",
+            headers=person,
+            json={"level": "viewer"},
+        )
+        assert shared.status_code == 200, shared.text
+        moved = await client.patch(
+            f"/v1/sessions/{sid}", headers=person, json={"project_id": project}
+        )
+        assert moved.status_code == 200, moved.text
+        # A verified agent, whose imports go to its own session's project.
+        runner_token = "a-runner-token"
+        get_conversation_store().set_runner_id(sid, token_bound_runner_id(runner_token))
+        agent = {
+            **person,
+            ORCHESTRATION_SOURCE_HEADER: sid,
+            RUNNER_TUNNEL_TOKEN_HEADER: runner_token,
+        }
+        refused = await client.post("/v1/imports", headers=agent, json=IMPORTED)
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["error"]["message"] == (
+            "To import a session into a shared project, "
+            "open http://test/projects/Shared in your browser"
+        )
+        imported = await client.post(
+            "/v1/imports", headers=person, json={**IMPORTED, "project_id": project}
+        )
+        assert imported.status_code == 201, imported.text

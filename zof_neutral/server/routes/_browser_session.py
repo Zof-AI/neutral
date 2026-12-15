@@ -105,13 +105,13 @@ def require_person(
 async def require_person_to_share_into(
     request: Request, auth_provider: AuthProvider | None, project: Project, action: str
 ) -> None:
-    """Refuse a token's request to put existing work where a project's people can read it."""
+    """Refuse a program's request to put existing work where a project's people can read it."""
     factory = getattr(request.app.state, "factory", None)
-    if factory is None or not needs_browser_session(request, auth_provider):
+    if factory is None or not needs_person(request, auth_provider):
         return
     shares = await asyncio.to_thread(factory.project_grants, project, after=None, limit=1)
     if shares.items or shares.next_cursor is not None:
-        require_browser_session(request, auth_provider, action, project_page(project))
+        require_person(request, auth_provider, action, project_page(project))
 
 
 async def require_person_to_move_into(
@@ -127,7 +127,7 @@ async def require_person_to_move_into(
 
     :param page: Where to send the caller when the project can't be looked up for them.
     """
-    if not needs_browser_session(request, auth_provider):
+    if not needs_person(request, auth_provider):
         return
     project = (
         await asyncio.to_thread(project_store.get, project_id, user_id=owner)
@@ -135,6 +135,6 @@ async def require_person_to_move_into(
         else None
     )
     if project is None:
-        require_browser_session(request, auth_provider, action, page)
+        require_person(request, auth_provider, action, page)
     else:
         await require_person_to_share_into(request, auth_provider, project, action)
