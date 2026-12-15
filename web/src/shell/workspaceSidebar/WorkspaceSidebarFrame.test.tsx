@@ -756,3 +756,20 @@ describe("a tab that comes back while it is leaving", () => {
     }
   });
 });
+
+describe("WorkspaceSidebarTabPanel", () => {
+  it("hides a tab whose content makes itself visible again, as an open diff does", () => {
+    const panel = (selected: boolean) => (
+      <WorkspaceSidebarTabPanel tabId="file:README.md" selected={selected}>
+        <div data-testid="diff" style={{ visibility: "visible" }} />
+      </WorkspaceSidebarTabPanel>
+    );
+    const view = render(panel(false));
+    const wrapper = screen.getByTestId("diff").parentElement;
+    expect(wrapper).toHaveClass("invisible", "opacity-0", "pointer-events-none");
+
+    view.rerender(panel(true));
+    expect(wrapper).not.toHaveClass("opacity-0");
+    expect(wrapper).not.toHaveClass("pointer-events-none");
+  });
+});
