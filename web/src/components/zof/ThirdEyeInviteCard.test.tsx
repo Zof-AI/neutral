@@ -29,12 +29,6 @@ function stubReducedMotion(reduce: boolean) {
 const BODY =
   "Your agents built it. Zof runs the change and checks it really works, with the evidence to show for it. Zof isn’t connected in this room yet.";
 
-function arm(container: HTMLElement): Element {
-  const element = container.querySelector("[data-lens-arm]");
-  if (!element) throw new Error("Lens rendered no arm");
-  return element;
-}
-
 describe("ThirdEyeInviteCard", () => {
   it("sits on the shared borderless card surface", () => {
     render(<ThirdEyeInviteCard variant="connect" onNotNow={() => {}} />);
@@ -55,9 +49,9 @@ describe("ThirdEyeInviteCard", () => {
     expect(screen.getByText("Zof isn’t connected to this workspace yet.")).toBeInTheDocument();
   });
 
-  it("introduces Zof with the Lens character, heading and body", () => {
-    render(<ThirdEyeInviteCard variant="member" onNotNow={() => {}} />);
-    expect(screen.getByRole("img", { name: "Zof" })).toBeInTheDocument();
+  it("introduces Zof with the mascot pointing at the way in, heading and body", () => {
+    const { container } = render(<ThirdEyeInviteCard variant="member" onNotNow={() => {}} />);
+    expect(container.querySelector("[data-zip-scene='connect']")).not.toBeNull();
     expect(
       screen.getByRole("heading", { name: "Add a third eye before you ship" }),
     ).toBeInTheDocument();
@@ -153,20 +147,5 @@ describe("ThirdEyeInviteCard", () => {
     expect(screen.getByText("Zof isn’t connected in this room yet.")).toHaveClass(
       "text-muted-foreground",
     );
-  });
-
-  it("waves once on first appearance", () => {
-    vi.useFakeTimers();
-    stubReducedMotion(false);
-    const { container } = render(<ThirdEyeInviteCard variant="member" onNotNow={() => {}} />);
-    expect(arm(container)).toHaveAttribute("data-waving", "true");
-    act(() => vi.advanceTimersByTime(1400));
-    expect(arm(container)).toHaveAttribute("data-waving", "false");
-  });
-
-  it("does not wave under reduced motion", () => {
-    stubReducedMotion(true);
-    const { container } = render(<ThirdEyeInviteCard variant="member" onNotNow={() => {}} />);
-    expect(arm(container)).toHaveAttribute("data-waving", "false");
   });
 });

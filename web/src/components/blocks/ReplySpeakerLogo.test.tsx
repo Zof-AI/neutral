@@ -48,10 +48,10 @@ describe("ReplySpeakerHeader", () => {
     expect(screen.getByTestId("speaker-rule")).toHaveStyle({ backgroundColor: hue });
   });
 
-  it("shows Zof as the scanner mark with no hue rule", () => {
+  it("shows Zof as the mascot's head with no hue rule", () => {
     const { container } = render(<ReplySpeakerHeader speaker="Zof" />);
     expect(screen.getByText("Zof")).toBeVisible();
-    const mark = container.querySelector('svg[data-mascot="zof-scanner"]');
+    const mark = container.querySelector('svg[data-mascot="zip-head"]');
     expect(mark).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector("img")).toBeNull();
     expect(screen.queryByTestId("speaker-rule")).toBeNull();
@@ -59,7 +59,7 @@ describe("ReplySpeakerHeader", () => {
 
   it("scans only while Zof is working", () => {
     const { container, rerender } = render(<ReplySpeakerHeader speaker="Zof" working />);
-    const mark = () => container.querySelector('svg[data-mascot="zof-scanner"]');
+    const mark = () => container.querySelector('svg[data-mascot="zip-head"]');
     expect(mark()).toHaveAttribute("data-scanning", "true");
     rerender(<ReplySpeakerHeader speaker="Zof" />);
     expect(mark()).not.toHaveAttribute("data-scanning");

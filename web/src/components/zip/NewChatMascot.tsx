@@ -1,24 +1,74 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useAppName, useLogoUrl } from "@/lib/branding";
+import { useDictating } from "@/lib/dictationActivity";
 import { Zip, type ZipHandle } from "./Zip";
+import { playZipCue } from "./zipSound";
+import { ZipSoundButton } from "./ZipSoundButton";
 
 // A server branded with one of our own names still shows our character, not a logo file.
 const OUR_NAMES = new Set(["Zof", "Neutral", "Zof Neutral"]);
 
+export const FALLS_ASLEEP_MS = 4 * 60_000;
+const ACTIVITY = ["pointermove", "pointerdown", "keydown"] as const;
+
+/** Awake until nobody has touched the page for a while, then asleep until someone does. */
+function usePresence(): "here" | "away" | "back" {
+  const [presence, setPresence] = useState<"here" | "away" | "back">("here");
+  useEffect(() => {
+    let timer = 0;
+    let lastRestart = 0;
+    const restart = () => {
+      // Pointer moves come in floods; a second's accuracy is plenty.
+      const now = performance.now();
+      if (timer && now - lastRestart < 1000) return;
+      lastRestart = now;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setPresence("away"), FALLS_ASLEEP_MS);
+      setPresence((before) => (before === "away" ? "back" : before));
+    };
+    restart();
+    for (const type of ACTIVITY) window.addEventListener(type, restart, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      for (const type of ACTIVITY) window.removeEventListener(type, restart);
+    };
+  }, []);
+  return presence;
+}
+
+function NewChatZip() {
+  const zipRef = useRef<ZipHandle>(null);
+  const presence = usePresence();
+  const dictating = useDictating();
+  const scene = dictating
+    ? "listening"
+    : presence === "away"
+      ? "asleep"
+      : presence === "back"
+        ? "back"
+        : "new-chat";
+  return (
+    <div className="relative shrink-0">
+      <Zip
+        ref={zipRef}
+        scene={scene}
+        size={104}
+        label="Say hello"
+        onTap={() => {
+          zipRef.current?.play(["wave", "wink"]);
+          playZipCue("tap");
+        }}
+      />
+      <ZipSoundButton className="absolute -right-6 bottom-0" />
+    </div>
+  );
+}
+
 /** Zip above a new chat, or the operator's logo on a server with its own brand. */
 export function NewChatMascot() {
-  const zipRef = useRef<ZipHandle>(null);
   const appName = useAppName();
   const hasOwnBrand = useLogoUrl("main") !== null && !OUR_NAMES.has(appName);
   if (hasOwnBrand) return <BrandLogo variant="eyes" className="h-14 w-auto shrink-0" />;
-  return (
-    <Zip
-      ref={zipRef}
-      scene="new-chat"
-      size={104}
-      label="Say hello"
-      onTap={() => zipRef.current?.play(["wave", "wink"])}
-    />
-  );
+  return <NewChatZip />;
 }

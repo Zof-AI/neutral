@@ -96,6 +96,7 @@ import {
   ElicitationSchemaForm,
   schemaFields,
 } from "./ElicitationSchemaForm";
+import { useAttentionCue } from "@/components/zip/useAttentionCue";
 import { ExitPlanModeReview } from "./ExitPlanModeReview";
 import { FileEditDiffView } from "./FileEditBody";
 import { ToolValueView } from "./ToolValueView";
@@ -526,6 +527,7 @@ export function ApprovalCard({
   // Only the prompt that ⌘↵ and Esc act on names them on its buttons.
   const hotkeyTarget = useApprovesOnHotkey(elicitationId, status === "pending");
   useApprovalPromptOnScreen(elicitationId, inChat && status === "pending");
+  useAttentionCue(elicitationId, inChat && status === "pending");
   const approveKeys = hotkeyTarget ? APPROVE_KEYS : undefined;
   const declineKeys = hotkeyTarget && inChat ? DECLINE_KEYS : undefined;
   // In a side-chat pane this resolves to the child id, so the verdict targets

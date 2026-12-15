@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { useVoiceDictationHotkey, VOICE_DICTATION_KEYS } from "@/hooks/useVoiceDictationHotkey";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { markDictating } from "@/lib/dictationActivity";
 import { DictationBusyError, DictationSession } from "@/lib/dictation";
 import { isElectronShell, startSystemDictation, supportsSystemDictation } from "@/lib/nativeBridge";
 import { cn } from "@/lib/utils";
@@ -148,6 +149,7 @@ export const ComposerMicButton = memo(function ComposerMicButton({
   const serverAvailableRef = useRef(serverAvailable);
   serverAvailableRef.current = serverAvailable;
   const [isListening, setIsListening] = useState(false);
+  useEffect(() => (isListening ? markDictating() : undefined), [isListening]);
   // Server-path only: the take has started but audio isn't flowing yet (the
   // first take cold-loads the model, up to ~40s). Shows a spinner so the click
   // isn't a dead-looking button until it flips to listening.

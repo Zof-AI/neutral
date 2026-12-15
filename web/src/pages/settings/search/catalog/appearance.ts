@@ -275,6 +275,15 @@ export const DENSITY_ENTRY = settingsEntry({
   choices: ["Compact", "Comfortable", "Spacious"],
 });
 
+export const MASCOT_SOUND_ENTRY = settingsEntry({
+  id: "mascot-sound",
+  section: "appearance",
+  label: "Zip's sounds",
+  description:
+    "A short, quiet sound when a check finishes, an agent needs you, or our mascot says hello.",
+  keywords: ["zip", "sound", "mute", "quiet", "audio", "mascot", "notification"],
+});
+
 export const APPEARANCE_SETTINGS = [
   THEME_MODE_ENTRY,
   TERMINAL_THEME_ENTRY,
@@ -283,6 +292,7 @@ export const APPEARANCE_SETTINGS = [
   UI_FONT_SIZE_ENTRY,
   UI_FONT_FAMILY_ENTRY,
   DENSITY_ENTRY,
+  MASCOT_SOUND_ENTRY,
   CODE_FONT_SIZE_ENTRY,
   CODE_FONT_FAMILY_ENTRY,
   CODE_FONT_WEIGHT_ENTRY,

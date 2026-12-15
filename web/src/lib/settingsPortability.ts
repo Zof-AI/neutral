@@ -37,6 +37,7 @@ import {
   resetSessionWorkspaceTabSelections,
   unpinSessionWorkspaceTabs,
 } from "./sessionWorkspaceState";
+import { MASCOT_SOUND_STORAGE_KEY, notifyMascotSoundChanged } from "./mascotSoundPreference";
 import { DENSITY_STORAGE_KEY } from "./densityPreferences";
 import { notifyTerminalThemeChanged } from "./terminalThemePreferences";
 import {
@@ -51,6 +52,7 @@ const EXPORTABLE_KEYS = [
   "zof-neutral:ui-font-size",
   "zof-neutral:ui-font-family",
   DENSITY_STORAGE_KEY,
+  MASCOT_SOUND_STORAGE_KEY,
   "zof-neutral:code-font-size",
   "zof-neutral:code-font-family",
   "zof-neutral:code-font-weight",
@@ -197,6 +199,7 @@ export function applyImportedSettings(imported: ExportedSettings): number {
   notifyCodeBlockWordWrapChanged();
   notifyPeerSessionMessageDisplayChanged();
   notifySessionRowQuickActionsChanged();
+  notifyMascotSoundChanged();
   notifyTerminalThemeChanged();
   const nextPins = readPinnedWorkspaceTabs();
   const removedPins = previousPins.filter((tab) => !nextPins.includes(tab));
