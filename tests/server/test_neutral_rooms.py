@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_rooms import (
     RoomAgent,
     RoomService,
     Turn,
+    add_blocked_reason,
     encode_member,
     member_label,
     next_key,
@@ -1834,12 +1835,40 @@ def test_addable_lists_every_registered_native_agent(store):
     room = _codex_room(store)
     agent_store = _registered("cursor-native", "claude-native", "codex-native")
     assert service.members(room, "leila", agent_store=agent_store)["addable"] == [
-        {"harness": "claude-native", "name": "Claude Code"},
-        {"harness": "codex-native", "name": "Codex"},
-        {"harness": "cursor-native", "name": "Cursor"},
+        {"harness": "claude-native", "name": "Claude Code", "blocked": None},
+        {"harness": "codex-native", "name": "Codex", "blocked": None},
+        {"harness": "cursor-native", "name": "Cursor", "blocked": None},
     ]
     # Without the agent list, nothing can be offered.
     assert service.members(room, "leila", agent_store=None)["addable"] == []
+
+
+@pytest.mark.parametrize(
+    ("readiness", "blocked"),
+    [
+        (True, None),
+        ("cli-unresponsive", None),
+        ("binary-missing", "Not installed on Laptop"),
+        (False, "Not set up on Laptop"),
+        ("needs-auth", "Not signed in on Laptop"),
+        ("version-too-low", "Needs an update on Laptop"),
+    ],
+)
+def test_an_agent_the_rooms_computer_cant_run_says_why_to_its_owner(readiness, blocked):
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"cursor-native": readiness}
+    )
+    assert add_blocked_reason("cursor-native", host, "leila") == blocked
+    # Sharing a room doesn't share what its computer has set up.
+    assert add_blocked_reason("cursor-native", host, "theo") is None
+    assert add_blocked_reason("cursor-native", None, "leila") is None
+
+
+def test_pi_is_never_called_signed_out_since_its_own_login_is_unseen():
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"pi-native": "needs-auth"}
+    )
+    assert add_blocked_reason("pi-native", host, "leila") is None
 
 
 def test_add_any_registered_native_harness(store):

@@ -1703,7 +1703,7 @@ class _SessionCreateRequestBase(_SandboxProfileSelection):
         ``host_type: "managed"``; ``None`` takes the server's first.
     :param workspace: Where the session works. For external hosts:
         an absolute path on the host where the runner should start,
-        e.g. ``"/Users/corey/universe/src/foo"``. Required when
+        e.g. ``"/Users/you/monorepo/src/foo"``. Required when
         ``host_id`` is set; the server validates that the path
         exists, falls within the agent's ``os_env.cwd`` boundary,
         and contains any subdirectory the agent expects (per
@@ -2030,7 +2030,7 @@ class SessionCreateMetadata(_SandboxProfileSelection):
         instead names the NEW sandbox host (32 lowercase hex, as on
         the JSON create) and is moved to ``requested_host_id``.
     :param workspace: Absolute path on the host where the runner
-        should start, e.g. ``"/Users/corey/universe/src/foo"``.
+        should start, e.g. ``"/Users/you/monorepo/src/foo"``.
         Required when ``host_id`` is set; validated against the
         uploaded agent's ``os_env.cwd`` boundary at session create
         (per designs/SESSION_WORKSPACE_SELECTION.md). Optional
@@ -2584,7 +2584,7 @@ class SessionResponse(BaseModel):
         of the transcript items saved just before it (newest first) and just
         after it (oldest first). Empty when nothing failed.
     :param workspace: Absolute path on disk where the runner cd's,
-        e.g. ``"/Users/corey/universe/src/foo"``. Set when the
+        e.g. ``"/Users/you/monorepo/src/foo"``. Set when the
         session was bound to a host workspace at create-time, or
         when the CLI captured ``os.getcwd()`` at session-create.
         Always ``None`` when not yet validated against a host. When a
@@ -3994,7 +3994,7 @@ class SessionListItem(BaseModel):
         when no web card exists for the prompt. ``None`` when it is not parked
         or its runner is offline.
     :param workspace: Absolute path on disk where the runner cd's,
-        e.g. ``"/Users/corey/universe/src/foo"``. ``None`` for
+        e.g. ``"/Users/you/monorepo/src/foo"``. ``None`` for
         sessions that haven't been bound to a host workspace.
     :param git_branch: Git branch checked out in the session's
         worktree, e.g. ``"feature/login"``. Set only when the

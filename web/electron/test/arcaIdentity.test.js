@@ -26,7 +26,7 @@ const daemon = {
 const output = (rows) =>
   `connect output\n${IDENTITY_START}\n${JSON.stringify({ daemons: rows })}\n${IDENTITY_END}\n`;
 
-describe("Arca daemon identity", () => {
+describe("Cloud workspace daemon identity", () => {
   it("captures the live remote daemon and binds the selected workspace", () => {
     assert.deepEqual(readArcaIdentity(output([daemon]), SERVER), identity);
     assert.notEqual(arcaTarget(SERVER), arcaTarget(SERVER.replace("123", "456")));

@@ -9670,14 +9670,10 @@ def _tool_relay_handler_factory(
                     CARRIED_TURN_IDS_CONTEXT_KEY,
                     TURN_ID_CONTEXT_KEY,
                     stamp_runner_turn,
-                    start_runner_turn,
                 )
 
                 # The hook read its turn from files the agent can write; the relay names its own.
-                prompt = event.get("type") == "PHASE_REQUEST"
                 try:
-                    if prompt and context.get("harness") == "codex-native":
-                        start_runner_turn(bridge_dir)
                     if TURN_ID_CONTEXT_KEY in context:
                         stamp_runner_turn(context, bridge_dir)
                     else:

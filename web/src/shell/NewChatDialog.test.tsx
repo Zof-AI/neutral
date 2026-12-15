@@ -633,7 +633,7 @@ describe("resolveThisMachineHostId", () => {
 // Keep the submit gate aligned with the server's workspace validation.
 describe("isValidWorkspace", () => {
   it("accepts a fully absolute path", () => {
-    expect(isValidWorkspace("/Users/corey/projects/myapp")).toBe(true);
+    expect(isValidWorkspace("/Users/you/projects/myapp")).toBe(true);
   });
 
   it("accepts root path", () => {
@@ -644,8 +644,8 @@ describe("isValidWorkspace", () => {
 
   it("trims whitespace before checking", () => {
     // Browsers paste with stray whitespace; trim must run before
-    // the shape check or "  /Users/corey  " would be rejected.
-    expect(isValidWorkspace("  /Users/corey  ")).toBe(true);
+    // the shape check or "  /Users/you  " would be rejected.
+    expect(isValidWorkspace("  /Users/you  ")).toBe(true);
   });
 
   it("rejects empty string", () => {
@@ -900,7 +900,7 @@ describe("sandbox repository helpers", () => {
       name: "existing linked worktree",
       workspace: "/Volumes/worktrees/auth-refresh",
       worktrees: [
-        { path: "/Users/corey/projects/alpha", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/projects/alpha", branch: "main", is_main: true, detached: false },
         {
           path: "/Volumes/worktrees/auth-refresh",
           branch: "auth-refresh",
@@ -921,7 +921,7 @@ describe("sandbox repository helpers", () => {
       name: "proposed branch from an existing worktree",
       workspace: "/Volumes/worktrees/auth-refresh",
       worktrees: [
-        { path: "/Users/corey/projects/alpha", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/projects/alpha", branch: "main", is_main: true, detached: false },
         {
           path: "/Volumes/worktrees/auth-refresh",
           branch: "auth-refresh",
@@ -940,9 +940,9 @@ describe("sandbox repository helpers", () => {
     },
     {
       name: "auto-seeded branch",
-      workspace: "/Users/corey/projects/alpha",
+      workspace: "/Users/you/projects/alpha",
       worktrees: [
-        { path: "/Users/corey/projects/alpha", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/projects/alpha", branch: "main", is_main: true, detached: false },
       ],
       worktreesResolved: true,
       branchName: "worktree-1234abcd",
@@ -955,9 +955,9 @@ describe("sandbox repository helpers", () => {
     },
     {
       name: "main repository",
-      workspace: "/Users/corey/projects/alpha",
+      workspace: "/Users/you/projects/alpha",
       worktrees: [
-        { path: "/Users/corey/projects/alpha", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/projects/alpha", branch: "main", is_main: true, detached: false },
       ],
       worktreesResolved: true,
       branchName: "",
@@ -972,7 +972,7 @@ describe("sandbox repository helpers", () => {
       name: "detached linked worktree",
       workspace: "/Volumes/worktrees/review",
       worktrees: [
-        { path: "/Users/corey/projects/alpha", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/projects/alpha", branch: "main", is_main: true, detached: false },
         {
           path: "/Volumes/worktrees/review",
           branch: null,
@@ -991,7 +991,7 @@ describe("sandbox repository helpers", () => {
     },
     {
       name: "plain directory with no worktree state",
-      workspace: "/Users/corey/Documents",
+      workspace: "/Users/you/Documents",
       worktrees: [],
       worktreesResolved: true,
       branchName: "",
@@ -1004,10 +1004,10 @@ describe("sandbox repository helpers", () => {
     },
     {
       name: "explicit branch request from the main repository",
-      workspace: "/Users/corey/current-repo",
+      workspace: "/Users/you/current-repo",
       worktrees: [
         {
-          path: "/Users/corey/current-repo",
+          path: "/Users/you/current-repo",
           branch: "main",
           is_main: true,
           detached: false,
@@ -1029,11 +1029,11 @@ describe("sandbox repository helpers", () => {
   it.each([
     {
       name: "stale placeholder data",
-      workspace: "/Users/corey/current-repo",
+      workspace: "/Users/you/current-repo",
       worktrees: [
-        { path: "/Users/corey/old-repo", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/old-repo", branch: "main", is_main: true, detached: false },
         {
-          path: "/Users/corey/current-repo",
+          path: "/Users/you/current-repo",
           branch: "old-branch",
           is_main: false,
           detached: false,
@@ -1050,7 +1050,7 @@ describe("sandbox repository helpers", () => {
     },
     {
       name: "explicit branch request while worktrees load",
-      workspace: "/Users/corey/current-repo",
+      workspace: "/Users/you/current-repo",
       worktrees: [],
       worktreesResolved: false,
       branchName: "feature/new-ui",
@@ -1063,7 +1063,7 @@ describe("sandbox repository helpers", () => {
     },
     {
       name: "auto-seeded branch request while worktrees load",
-      workspace: "/Users/corey/current-repo",
+      workspace: "/Users/you/current-repo",
       worktrees: [],
       worktreesResolved: false,
       branchName: "worktree-1234abcd",
@@ -1085,8 +1085,8 @@ describe("sandbox repository helpers", () => {
 // and the one case it can't resolve (empty home → null → blank field).
 describe("deriveHomeDir", () => {
   it("returns the parent directory of the first entry", () => {
-    expect(deriveHomeDir([fsEntry("/Users/corey/projects"), fsEntry("/Users/corey/Desktop")])).toBe(
-      "/Users/corey",
+    expect(deriveHomeDir([fsEntry("/Users/you/projects"), fsEntry("/Users/you/Desktop")])).toBe(
+      "/Users/you",
     );
   });
 
@@ -1393,7 +1393,7 @@ function setupLandingMocks() {
   localStorage.clear();
   // host_1's most-recent workspace seeds the field (so submit can enable
   // without manual picks). Tests that exercise the home fallback clear this.
-  localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/Users/corey/repo"] }));
+  localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/Users/you/repo"] }));
   useDirectorySessionsMock.mockReturnValue({
     data: [],
   } as unknown as ReturnType<typeof useDirectorySessions>);
@@ -3192,7 +3192,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
         ...SUCCESS_QUERY_STATE,
         data: {
           host_id: "host_1",
-          workspace: "/Users/corey/repo",
+          workspace: "/Users/you/repo",
           agent_id: "a1",
           model: "sonnet",
         },
@@ -3403,7 +3403,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
     );
     const snapshot = seedResolvedPicker();
     expect(readNewChatPermissionCache(snapshot.key)?.row?.value).toBe("Plan");
-    expect(readNewChatWorkspaceCache(snapshot.key)?.workspace).toBe("/Users/corey/repo");
+    expect(readNewChatWorkspaceCache(snapshot.key)?.workspace).toBe("/Users/you/repo");
     mockAgents(undefined);
     mockHosts(undefined);
     mockModelQueries(() => pendingModels);
@@ -3415,7 +3415,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
 
     const workspace = screen.getByTestId("new-chat-landing-workspace-chip");
     const permission = screen.getByTestId("new-chat-landing-permission-chip");
-    expect(workspace).toHaveAccessibleName("Working directory: /Users/corey/repo");
+    expect(workspace).toHaveAccessibleName("Working directory: /Users/you/repo");
     expect(permission).toHaveTextContent("Plan");
     for (const control of [workspace, permission]) {
       expect(control).toHaveAttribute("aria-busy", "true");
@@ -3745,7 +3745,7 @@ describe("Run on this machine (desktop host enrollment)", () => {
   });
 });
 
-describe("Run on Arca (flag-gated)", () => {
+describe("Run on a cloud workspace (flag-gated)", () => {
   beforeEach(() => {
     setupLandingMocks();
     mockHosts([]);
@@ -3789,7 +3789,7 @@ describe("Run on Arca (flag-gated)", () => {
     expect(screen.queryByTestId("new-chat-landing-run-on-arca")).toBeNull();
   });
 
-  it("lists the remembered online host under My machines and hides Run on Arca", async () => {
+  it("lists the remembered online host under My machines and hides Run on a cloud workspace", async () => {
     // The row is recognized by the host id remembered at connect time — a
     // host's name (machine hostname) is deliberately not matched against
     // anything from `arca status`.
@@ -3816,7 +3816,7 @@ describe("Run on Arca (flag-gated)", () => {
     );
   });
 
-  it("keeps Run on Arca visible in an older shell without preview recovery", async () => {
+  it("keeps Run on a cloud workspace visible in an older shell without preview recovery", async () => {
     vi.mocked(getDesktopFeatures).mockResolvedValue({ databricksInternalFeatures: true });
     localStorage.setItem("zof-neutral:arca-host-id", "arca-1");
     mockHosts([{ host_id: "arca-1", name: "remote-box", owner: "me", status: "online" }]);
@@ -3824,7 +3824,7 @@ describe("Run on Arca (flag-gated)", () => {
     await openHostMenu();
 
     expect(await screen.findByTestId("new-chat-landing-run-on-arca")).toHaveTextContent(
-      /^Run on Arca$/,
+      /^Run on a cloud workspace$/,
     );
     // The host row itself still lists under My machines.
     const row = await screen.findByTestId("new-chat-landing-host-arca-1");
@@ -3844,7 +3844,7 @@ describe("Run on Arca (flag-gated)", () => {
     });
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByText("Run on Arca"));
+    fireEvent.click(await screen.findByText("Run on a cloud workspace"));
     await waitFor(() =>
       expect(localStorage.getItem("zof-neutral:last-host-choice")).toBe("actual-arca"),
     );
@@ -3859,20 +3859,20 @@ describe("Run on Arca (flag-gated)", () => {
     vi.mocked(connectArcaHost).mockResolvedValue({
       ok: false,
       shownInConsole: true,
-      error: "Couldn't reach the Arca instance.",
+      error: "Couldn't reach the cloud workspace.",
     });
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByText("Run on Arca"));
+    fireEvent.click(await screen.findByText("Run on a cloud workspace"));
     await waitFor(() => expect(connectArcaHost).toHaveBeenCalledTimes(1));
     await openHostMenu();
-    fireEvent.click(await screen.findByText("Run on Arca"));
+    fireEvent.click(await screen.findByText("Run on a cloud workspace"));
     await waitFor(() => expect(connectArcaHost).toHaveBeenCalledTimes(2));
     expect(localStorage.getItem("zof-neutral:last-host-choice")).toBe("arca-1");
   });
 
   it.each(["missing", "offline"] as const)(
-    "shows Run on Arca when the remembered host is %s",
+    "shows Run on a cloud workspace when the remembered host is %s",
     async (status) => {
       localStorage.setItem("zof-neutral:arca-host-id", "arca-1");
       mockHosts(
@@ -3884,19 +3884,19 @@ describe("Run on Arca (flag-gated)", () => {
       await openHostMenu();
 
       expect(await screen.findByTestId("new-chat-landing-run-on-arca")).toHaveTextContent(
-        /^Run on Arca$/,
+        /^Run on a cloud workspace$/,
       );
       // A stopped instance is reached through the cloud workspace option, not a dead Cloud row.
       expect(screen.queryByTestId("new-chat-landing-host-arca-1")).toBeNull();
     },
   );
 
-  it("shows a plain Run on Arca item (no status line) while not connected", async () => {
+  it("shows a plain Run on a cloud workspace item (no status line) while not connected", async () => {
     renderLanding();
     await openHostMenu();
 
     const item = await screen.findByTestId("new-chat-landing-run-on-arca");
-    expect(item).toHaveTextContent(/^Run on Arca$/);
+    expect(item).toHaveTextContent(/^Run on a cloud workspace$/);
     expect(screen.queryByTestId("new-chat-landing-arca-subtitle")).toBeNull();
   });
 
@@ -3915,7 +3915,7 @@ describe("Run on Arca (flag-gated)", () => {
     await expectNoArcaError({
       ok: false,
       canceled: true,
-      error: "Connecting Arca wasn't approved.",
+      error: "Connecting the cloud workspace wasn't approved.",
     });
   });
 
@@ -3923,21 +3923,21 @@ describe("Run on Arca (flag-gated)", () => {
     await expectNoArcaError({
       ok: false,
       shownInConsole: true,
-      error: "Couldn't reach the Arca instance.",
+      error: "Couldn't reach the cloud workspace.",
     });
   });
 
   it("surfaces a gate failure (no console shown) with a retry", async () => {
     vi.mocked(connectArcaHost).mockResolvedValue({
       ok: false,
-      error: "Couldn't reach the Arca instance.",
+      error: "Couldn't reach the cloud workspace.",
     });
     renderLanding();
     await openHostMenu();
     fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-arca"));
 
     const err = await screen.findByTestId("new-chat-landing-arca-error");
-    expect(err.textContent).toContain("Couldn't reach the Arca instance.");
+    expect(err.textContent).toContain("Couldn't reach the cloud workspace.");
     expect(vi.mocked(connectArcaHost)).toHaveBeenCalledTimes(1);
 
     // Retry re-invokes the connect.
@@ -3955,7 +3955,7 @@ describe("Run on Arca (flag-gated)", () => {
     // No 30s poll, no error — an explanatory toast instead.
     await waitFor(() =>
       expect(showToastMock).toHaveBeenCalledWith(
-        "Arca is already connected to this server — pick its host from the list.",
+        "The cloud workspace is already connected to this server — pick its host from the list.",
       ),
     );
     expect(vi.mocked(fetchHosts)).not.toHaveBeenCalled();
@@ -4067,7 +4067,7 @@ describe("NewChatLandingScreen", () => {
       localStorage.setItem("zof-neutral:last-host-choice", "host_2");
       localStorage.setItem(
         RECENT_KEY,
-        JSON.stringify({ host_1: ["/Users/corey/repo"], host_2: ["/work/repo"] }),
+        JSON.stringify({ host_1: ["/Users/you/repo"], host_2: ["/work/repo"] }),
       );
       mockHosts([host("online", 1), host("offline", 2), host("offline", 3)]);
       renderLanding({ managed_sandboxes_enabled: managedSandboxesEnabled });
@@ -4335,7 +4335,7 @@ describe("NewChatLandingScreen", () => {
     useHostWorktreesMock.mockReturnValue({
       data: [
         {
-          path: "/Users/corey/repo",
+          path: "/Users/you/repo",
           branch: "main",
           is_main: true,
           detached: false,
@@ -4578,7 +4578,7 @@ describe("NewChatLandingScreen", () => {
         ...SUCCESS_QUERY_STATE,
         data: [
           {
-            path: "/Users/corey/repo",
+            path: "/Users/you/repo",
             branch: "main",
             is_main: true,
             detached: false,
@@ -4612,7 +4612,7 @@ describe("NewChatLandingScreen", () => {
   );
 
   it("keeps the verified worktree control visible while a nested repo path loads", async () => {
-    const repo = "/Users/corey/repo";
+    const repo = "/Users/you/repo";
     const nested = `${repo}/src/components`;
     localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: [repo, nested] }));
     useHostWorktreesMock.mockImplementation(
@@ -4643,8 +4643,8 @@ describe("NewChatLandingScreen", () => {
   });
 
   describe("worktree choices after workspace changes", () => {
-    const gitWorkspace = "/Users/corey/repo";
-    const nextWorkspace = "/Users/corey/next-workspace";
+    const gitWorkspace = "/Users/you/repo";
+    const nextWorkspace = "/Users/you/next-workspace";
     const branchName = "feature/workspace-switch";
     const mainWorktree = {
       path: gitWorkspace,
@@ -5568,7 +5568,7 @@ describe("NewChatLandingScreen", () => {
   it("shows recent workspaces first and opens WorkspacePicker only from Open folder", () => {
     localStorage.setItem(
       RECENT_KEY,
-      JSON.stringify({ host_1: ["/Users/corey/repo", "/Users/corey/other"] }),
+      JSON.stringify({ host_1: ["/Users/you/repo", "/Users/you/other"] }),
     );
     renderLanding();
 
@@ -5580,8 +5580,8 @@ describe("NewChatLandingScreen", () => {
     const firstRecent = screen.getByTestId("recent-workspace-select-0");
     const secondRecent = screen.getByTestId("recent-workspace-select-1");
     expect(firstRecent).toHaveClass("py-[3px]", "text-ui");
-    expect(firstRecent).toHaveTextContent("/Users/corey/repo");
-    expect(secondRecent).toHaveTextContent("/Users/corey/other");
+    expect(firstRecent).toHaveTextContent("/Users/you/repo");
+    expect(secondRecent).toHaveTextContent("/Users/you/other");
     expect(
       firstRecent.compareDocumentPosition(secondRecent) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -5607,7 +5607,7 @@ describe("NewChatLandingScreen", () => {
   it("browses a recent folder provisionally without selecting it", () => {
     localStorage.setItem(
       RECENT_KEY,
-      JSON.stringify({ host_1: ["/Users/corey/repo", "/Users/corey/other"] }),
+      JSON.stringify({ host_1: ["/Users/you/repo", "/Users/you/other"] }),
     );
     renderLanding();
 
@@ -5616,12 +5616,12 @@ describe("NewChatLandingScreen", () => {
     fireEvent.click(screen.getByTestId("recent-workspace-browse-1"));
 
     expect(screen.getByTestId("workspace-picker")).toBeVisible();
-    expect(screen.getByTestId("workspace-picker-path-input")).toHaveValue("/Users/corey/other");
-    expect(workspace).toHaveAccessibleName("Working directory: /Users/corey/repo");
+    expect(screen.getByTestId("workspace-picker-path-input")).toHaveValue("/Users/you/other");
+    expect(workspace).toHaveAccessibleName("Working directory: /Users/you/repo");
 
     fireEvent.click(screen.getByTestId("workspace-picker-cancel"));
     expect(screen.queryByTestId("workspace-picker")).toBeNull();
-    expect(workspace).toHaveAccessibleName("Working directory: /Users/corey/repo");
+    expect(workspace).toHaveAccessibleName("Working directory: /Users/you/repo");
   });
 
   it("separates the zero-session import action from an empty notice slot", () => {
@@ -5731,7 +5731,7 @@ describe("NewChatLandingScreen", () => {
     const hostTrigger = screen.getByTestId("new-chat-landing-host-chip");
     const workspaceTrigger = screen.getByTestId("new-chat-landing-workspace-chip");
     expect(hostTrigger).toHaveAccessibleName(`Host: ${label}, Online`);
-    expect(workspaceTrigger).toHaveAccessibleName("Working directory: /Users/corey/repo");
+    expect(workspaceTrigger).toHaveAccessibleName("Working directory: /Users/you/repo");
     expect(hostTrigger).not.toHaveAttribute("title");
     expect(within(hostTrigger).getByTestId("new-chat-landing-host-status")).toHaveClass(
       "bg-success",
@@ -5748,9 +5748,9 @@ describe("NewChatLandingScreen", () => {
   it("keeps placeholder worktrees from relabeling the selected directory", async () => {
     let worktreeResult = {
       data: [
-        { path: "/Users/corey/legacy", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/legacy", branch: "main", is_main: true, detached: false },
         {
-          path: "/Users/corey/repo",
+          path: "/Users/you/repo",
           branch: "legacy-branch",
           is_main: false,
           detached: false,
@@ -5768,7 +5768,7 @@ describe("NewChatLandingScreen", () => {
     worktreeResult = {
       data: [
         {
-          path: "/Users/corey/repo",
+          path: "/Users/you/repo",
           branch: "main",
           is_main: true,
           detached: false,
@@ -5788,7 +5788,7 @@ describe("NewChatLandingScreen", () => {
       ),
     );
     expect(workspaceTrigger).toHaveTextContent("repo");
-    expect(workspaceTrigger).toHaveAccessibleName("Working directory: /Users/corey/repo");
+    expect(workspaceTrigger).toHaveAccessibleName("Working directory: /Users/you/repo");
   });
 
   it("dismisses sibling popovers and restores each trigger's focus on Escape", async () => {
@@ -5799,7 +5799,7 @@ describe("NewChatLandingScreen", () => {
 
     await user.hover(workspaceTrigger);
     expect(await screen.findByRole("tooltip", {}, { timeout: 3000 })).toHaveTextContent(
-      "Working directory: /Users/corey/repo",
+      "Working directory: /Users/you/repo",
     );
     fireEvent.click(workspaceTrigger);
     expect(screen.getByTestId("new-chat-landing-workspace-open-folder")).toBeVisible();
@@ -6257,7 +6257,7 @@ describe("NewChatLandingScreen", () => {
       git?: unknown;
     };
     expect(body.host_id).toBe("host_1");
-    expect(body.workspace).toBe("/Users/corey/repo");
+    expect(body.workspace).toBe("/Users/you/repo");
     expect(body).not.toHaveProperty("git");
   });
 
@@ -6721,7 +6721,7 @@ describe("NewChatLandingScreen", () => {
 
   it("seeds the working directory from the host's most-recent path", async () => {
     renderLanding();
-    // host_1's recent ("/Users/corey/repo") seeds the field; the chip shows
+    // host_1's recent ("/Users/you/repo") seeds the field; the chip shows
     // the basename. A regression in the seed effect leaves it "Working
     // directory" and submit stuck disabled.
     await waitFor(() =>
@@ -7312,10 +7312,10 @@ describe("NewChatLandingScreen", () => {
   });
 
   it("shows a conflict banner in the file browser for an occupied directory", async () => {
-    // A live session in the seeded workspace ("/Users/corey/repo") on the
+    // A live session in the seeded workspace ("/Users/you/repo") on the
     // auto-selected host occupies the directory the picker opens at.
     useDirectorySessionsMock.mockReturnValue({
-      data: [conv({ id: "s1", host_id: "host_1", workspace: "/Users/corey/repo" })],
+      data: [conv({ id: "s1", host_id: "host_1", workspace: "/Users/you/repo" })],
     } as unknown as ReturnType<typeof useDirectorySessions>);
     useRunnerHealthMock.mockReturnValue(new Map([["s1", true]]));
     renderLanding();
@@ -7978,7 +7978,7 @@ describe("NewChatLandingScreen", () => {
 
   it("suppresses the conflict banner once a git branch is named", async () => {
     useDirectorySessionsMock.mockReturnValue({
-      data: [conv({ id: "s1", host_id: "host_1", workspace: "/Users/corey/repo" })],
+      data: [conv({ id: "s1", host_id: "host_1", workspace: "/Users/you/repo" })],
     } as unknown as ReturnType<typeof useDirectorySessions>);
     useRunnerHealthMock.mockReturnValue(new Map([["s1", true]]));
     renderLanding();
@@ -8002,14 +8002,14 @@ describe("NewChatLandingScreen", () => {
       useHostWorktreesMock.mockReturnValue({
         data: [
           {
-            path: "/Users/corey/repo",
+            path: "/Users/you/repo",
             branch: "main",
             is_main: true,
             detached: false,
             ...(remoteProvider === undefined ? {} : { remote_provider: remoteProvider }),
           },
           {
-            path: "/Users/corey/repo-worktrees/feature-x",
+            path: "/Users/you/repo-worktrees/feature-x",
             branch: "feature/x",
             is_main: false,
             detached: false,
@@ -8127,7 +8127,7 @@ describe("NewChatLandingScreen", () => {
       // bind mode (`existing_worktree`): no worktree is created, but the
       // worktree's branch rides along as `branch_name` so the sidebar shows it
       // and the delete flow can offer to remove it. No base_branch on a bind.
-      expect(body.workspace).toBe("/Users/corey/repo-worktrees/feature-x");
+      expect(body.workspace).toBe("/Users/you/repo-worktrees/feature-x");
       expect(body.git?.existing_worktree).toBe(true);
       expect(body.git?.branch_name).toBe("feature/x");
       expect(body.git?.base_branch).toBeUndefined();
@@ -8138,13 +8138,13 @@ describe("NewChatLandingScreen", () => {
     useHostWorktreesMock.mockReturnValue({
       data: [
         {
-          path: "/Users/corey/repo",
+          path: "/Users/you/repo",
           branch: "main",
           is_main: true,
           detached: false,
         },
         ...Array.from({ length: 12 }, (_, index) => ({
-          path: `/Users/corey/repo-worktrees/feature-${index}`,
+          path: `/Users/you/repo-worktrees/feature-${index}`,
           branch: `feature/${index}`,
           is_main: false,
           detached: false,
@@ -8181,7 +8181,7 @@ describe("NewChatLandingScreen", () => {
     useHostWorktreesMock.mockReturnValue({
       data: [
         {
-          path: "/Users/corey/repo-worktrees/feature-x",
+          path: "/Users/you/repo-worktrees/feature-x",
           branch: "feature/x",
           is_main: false,
           detached: false,
@@ -8233,18 +8233,18 @@ describe("NewChatLandingScreen", () => {
   it("announces and creates a new worktree branch from a detached worktree", async () => {
     localStorage.setItem(
       RECENT_KEY,
-      JSON.stringify({ host_1: ["/Users/corey/repo-worktrees/review"] }),
+      JSON.stringify({ host_1: ["/Users/you/repo-worktrees/review"] }),
     );
     useHostWorktreesMock.mockReturnValue({
       data: [
         {
-          path: "/Users/corey/repo",
+          path: "/Users/you/repo",
           branch: "main",
           is_main: true,
           detached: false,
         },
         {
-          path: "/Users/corey/repo-worktrees/review",
+          path: "/Users/you/repo-worktrees/review",
           branch: null,
           is_main: false,
           detached: true,
@@ -8261,7 +8261,7 @@ describe("NewChatLandingScreen", () => {
     const worktreeTrigger = screen.getByTestId("new-chat-landing-branch-chip");
     await waitFor(() =>
       expect(worktreeTrigger).toHaveAccessibleName(
-        "Existing detached worktree: /Users/corey/repo-worktrees/review",
+        "Existing detached worktree: /Users/you/repo-worktrees/review",
       ),
     );
 
@@ -8289,13 +8289,13 @@ describe("NewChatLandingScreen", () => {
     useHostWorktreesMock.mockReturnValue({
       data: [
         {
-          path: "/Users/corey/repo-worktrees/feature-x",
+          path: "/Users/you/repo-worktrees/feature-x",
           branch: "feature/x",
           is_main: false,
           detached: false,
         },
         {
-          path: "/Users/corey/repo-worktrees/bugfix-login",
+          path: "/Users/you/repo-worktrees/bugfix-login",
           branch: "bugfix/login",
           is_main: false,
           detached: false,
@@ -8381,7 +8381,7 @@ describe("NewChatLandingScreen", () => {
   it("commits the browsed working directory with Select", async () => {
     // The picker lists a child folder under the seeded workspace.
     useHostFilesystemMock.mockReturnValue({
-      data: { entries: [fsEntry("/Users/corey/repo/src")], truncated: false },
+      data: { entries: [fsEntry("/Users/you/repo/src")], truncated: false },
       isLoading: false,
       error: null,
       isPlaceholderData: false,
@@ -9651,7 +9651,9 @@ describe("NewChatLandingScreen skills menu", () => {
     typeMessage("/arc");
     expect(screen.queryByTestId("slash-menu-item-arca-review")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Connect your Arca to discover skills before the sandbox starts."),
+      screen.getByText(
+        "Connect your cloud workspace to discover skills before the sandbox starts.",
+      ),
     ).toBeInTheDocument();
     expect(useSkills).toHaveBeenLastCalledWith({ target: null, enabled: false, starting: false });
   });
@@ -9734,7 +9736,7 @@ describe("NewChatLandingScreen skills menu", () => {
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
     expect(authenticatedFetchMock).toHaveBeenCalledTimes(1);
     expect(authenticatedFetchMock.mock.calls[0]![0]).toContain(
-      "/v1/skills?host_id=host_1&harness=claude-native&path=%2FUsers%2Fcorey%2Frepo",
+      "/v1/skills?host_id=host_1&harness=claude-native&path=%2FUsers%2Fyou%2Frepo",
     );
     await act(async () =>
       resolveSkills({
@@ -9926,7 +9928,7 @@ describe("NewChatLandingScreen skills menu", () => {
         target: {
           hostId: "host_1",
           harness: "claude-sdk",
-          path: "/Users/corey/repo",
+          path: "/Users/you/repo",
           agentId: "ag_skilled",
         },
         enabled: false,
@@ -10596,7 +10598,7 @@ describe("NewChatLandingScreen paste", () => {
 // exists yet) and its paths are converted from the host's absolute form to
 // workspace-relative for the chip and the "[Attached: …]" marker.
 describe("NewChatLandingScreen @-file-mention", () => {
-  const ROOT = "/Users/corey/repo";
+  const ROOT = "/Users/you/repo";
   function dir(path: string): HostFilesystemEntry {
     return {
       name: path.split("/").pop() ?? "",
@@ -10751,7 +10753,7 @@ describe("NewChatLandingScreen @-file-mention", () => {
 
     // The contract: the first message carries "[Attached: <relpath>]" so the
     // runner (rooted at the workspace) reads the on-disk file — relative, never
-    // the "/Users/corey/repo/…" absolute path the host filesystem returned.
+    // the "/Users/you/repo/…" absolute path the host filesystem returned.
     await waitFor(() => expect(setPendingInitialPromptMock).toHaveBeenCalled());
     const [, payload] = setPendingInitialPromptMock.mock.calls[0]!;
     expect((payload as { text: string }).text).toBe("[Attached: zof-neutral/cli.py] explain this");
@@ -12974,7 +12976,7 @@ describe("NewChatLandingScreen bundle-agent Smart Routing", () => {
       );
       expect(composerContextMetadata).toEqual({
         version: 1,
-        working_directory: { path: "/Users/corey/repo" },
+        working_directory: { path: "/Users/you/repo" },
         worktree: { mode: "none" },
       });
       expect(body.terminal_launch_args).toBeUndefined();
@@ -14380,7 +14382,7 @@ describe("NewChatLandingScreen picker curation", () => {
 });
 
 describe("NewChatLandingScreen composer highlight", () => {
-  const ROOT = "/Users/corey/repo";
+  const ROOT = "/Users/you/repo";
   beforeEach(() => {
     setupLandingMocks();
     setPendingInitialPromptMock.mockReset();

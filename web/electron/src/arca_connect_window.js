@@ -138,7 +138,8 @@ function createArcaConnectFlow({
       if (activeRun.target !== arcaTarget(serverUrl)) {
         return Promise.resolve({
           ok: false,
-          error: "An Arca connection to another server is in progress. Try again when it finishes.",
+          error:
+            "A cloud workspace connection to another server is in progress. Try again when it finishes.",
         });
       }
       try {
@@ -170,7 +171,10 @@ function createArcaConnectFlow({
         fullscreenable: false,
         resizable: false,
         show: false,
-        title: options.reason === "preview-reconnect" ? "Reconnect Arca" : "Connect Arca",
+        title:
+          options.reason === "preview-reconnect"
+            ? "Reconnect cloud workspace"
+            : "Connect cloud workspace",
         webPreferences: {
           preload: preloadPath,
           contextIsolation: true,
@@ -264,7 +268,11 @@ function createArcaConnectFlow({
       const sendInit = (reason) => {
         try {
           if (win.isDestroyed()) return;
-          win.setTitle?.(reason === "preview-reconnect" ? "Reconnect Arca" : "Connect Arca");
+          win.setTitle?.(
+            reason === "preview-reconnect"
+              ? "Reconnect cloud workspace"
+              : "Connect cloud workspace",
+          );
           win.webContents.send("arca-connect:init", {
             serverUrl,
             command: commandLine(serverUrl),
@@ -317,7 +325,10 @@ function createArcaConnectFlow({
           phase = result.ok === true ? "done" : "failed";
           send("arca-connect:done", {
             ok: result.ok === true,
-            error: result.ok === true ? null : (result.error ?? "Connecting to Arca failed."),
+            error:
+              result.ok === true
+                ? null
+                : (result.error ?? "Connecting to the cloud workspace failed."),
           });
           lastResult = { ...result, shownInConsole: true };
           if (result.ok === true) settle(lastResult);
@@ -361,7 +372,11 @@ function createArcaConnectFlow({
           connect.cancel();
           // The canceled command's exit settles via the promise above; as a
           // belt-and-brace, settle here too (settle() is idempotent).
-          settle({ ok: false, canceled: true, error: "Connecting to Arca was canceled." });
+          settle({
+            ok: false,
+            canceled: true,
+            error: "Connecting to the cloud workspace was canceled.",
+          });
           return;
         }
         if (lastResult) {
@@ -371,7 +386,11 @@ function createArcaConnectFlow({
         // Declining the console is a deliberate user choice, not a failure —
         // `canceled` tells the picker to stay silent instead of rendering a
         // red error with a retry.
-        settle({ ok: false, canceled: true, error: "Connecting Arca wasn't approved." });
+        settle({
+          ok: false,
+          canceled: true,
+          error: "Connecting the cloud workspace wasn't approved.",
+        });
       });
 
       // did-finish-load fires after the page's top-level script ran, so its

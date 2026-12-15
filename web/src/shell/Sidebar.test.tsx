@@ -1174,6 +1174,24 @@ describe("Sidebar session list", () => {
     },
   );
 
+  it.each([
+    ["lists what others share, also after New session, on a server they use", false],
+    ["starts on own sessions on a single-user server", true],
+  ])("%s", (_name, singleUser) => {
+    mockConversations([
+      conv("conv_mine", "Claude Code"),
+      conv("conv_shared", "Claude Code", { owner: "other@example.com" }),
+    ]);
+    const info = { ...FALLBACK_SERVER_INFO, single_user: singleUser };
+    renderSidebar(true, "/", undefined, info);
+    const newSession = within(screen.getByTestId("new-chat-button")).getByText("New session");
+    fireEvent.click(newSession);
+    cleanup();
+    renderSidebar(true, "/", undefined, info);
+    expect(screen.getByText("conv_mine")).toBeInTheDocument();
+    expect(screen.queryByText("conv_shared") === null).toBe(singleUser);
+  });
+
   it("keeps the picked filter across a remount", () => {
     localStorage.clear();
     mockConversations([
@@ -6947,6 +6965,7 @@ describe("sidebar_grouping_ui release flag", () => {
   });
 
   it("files no shared runs on My sessions when it doesn't load shared sessions", () => {
+    localStorage.setItem("zof-neutral:sidebar-owner", "mine");
     projectsMock.push("Alpha");
     mockScopedConversations(SHARED_RUNS);
     const view = renderGroupingSidebar({ ...sidebarConfig, inboxIncludesShared: false });

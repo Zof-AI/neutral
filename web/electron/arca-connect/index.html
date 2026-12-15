@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-  Arca connect console — a SHELL-OWNED modal page (see src/arca_connect_window.js
-  for the trust model). Shows the exact command that will run on the user's Arca
+  Cloud workspace connect console — a SHELL-OWNED modal page (see its window
+  module in src/ for the trust model). Shows the exact command that will run on the user's cloud
   instance, then streams its live output into the terminal pane below, so
   enrollment is fully transparent. All dynamic values are set via textContent —
   never innerHTML — since the server URL is remote-influenced data.
@@ -13,7 +13,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline' 'self'; script-src 'self'; font-src 'self'"
     />
-    <title>Connect Arca</title>
+    <title>Connect cloud workspace</title>
     <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css" />
     <style>
       :root {

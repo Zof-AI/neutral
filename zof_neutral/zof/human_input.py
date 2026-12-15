@@ -28,6 +28,36 @@ def browser_identity(actor: str, generation: str | None) -> str:
     return hashlib.sha256(json.dumps([actor, generation]).encode()).hexdigest()
 
 
+def person_wrote(
+    request: Request,
+    actor: str | None,
+    event: SessionEventInput,
+    auth_provider: AuthProvider | None,
+) -> bool:
+    """Whether a person sent this message, so it may start a turn that drops untrusted ones.
+
+    With accounts or OIDC only a browser session counts: a host and its agent hold the owner's
+    bearer token. Other modes have no browser credential to check.
+    """
+    if (
+        is_agent_connection(request)
+        or event.type != "message"
+        or event.created_by is not None
+        or event.workflow_run_id is not None
+        or current_scheduled_run() is not None
+        or event.data.get("role", "user") != "user"
+        or event.data.get("is_meta")
+        or any(event.data.get(key) is not None for key in ("origin", "subagent_return_id"))
+    ):
+        return False
+    if isinstance(auth_provider, UnifiedAuthProvider) and auth_mode(auth_provider) in (
+        "accounts",
+        "oidc",
+    ):
+        return actor is not None and auth_provider.has_browser_session(request, actor)
+    return True
+
+
 async def browser_chat_actor(
     request: Request,
     actor: str | None,

@@ -63,6 +63,7 @@ from zof_neutral.stores.conversation_store import (
 )
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX, ROOM_AGENT_RESPONSE_PREFIX
 
 _logger = logging.getLogger(__name__)
@@ -239,6 +240,39 @@ def addable_agents(agent_store: Any) -> list[Any]:
         if seeded_agent_allowed(native.agent_name, allowlist)
         and agent_store.get_by_name(native.agent_name) is not None
     ]
+
+
+def add_blocked_reason(harness: str, host: Any, viewer: str | None) -> str | None:
+    """Why *harness* can't join from the room's *host*; ``None`` when it can or isn't known.
+
+    Only the host's owner is told: sharing a room doesn't share its computer's setup.
+    """
+    from zof_neutral.harness_availability import (
+        HARNESS_BINARY_MISSING,
+        HARNESS_CLI_UNRESPONSIVE,
+        HARNESS_NEEDS_AUTH,
+        HARNESS_TMUX_UNAVAILABLE,
+        HARNESS_VERSION_TOO_LOW,
+        reported_harness_availability,
+    )
+
+    if host is None or viewer is None or host.user_id != viewer:
+        return None
+    available, reason = reported_harness_availability(harness, host.configured_harnesses)
+    if available is not False or reason == HARNESS_CLI_UNRESPONSIVE:
+        return None
+    if reason == HARNESS_NEEDS_AUTH:
+        # The host can't see Pi's own login, so Pi may well be signed in.
+        if harness == "pi-native":
+            return None
+        return f"Not signed in on {host.name}"
+    if reason == HARNESS_VERSION_TOO_LOW:
+        return f"Needs an update on {host.name}"
+    if reason == HARNESS_TMUX_UNAVAILABLE:
+        return f"Needs tmux {MIN_TMUX_VERSION_HINT} or newer on {host.name}"
+    if reason == HARNESS_BINARY_MISSING:
+        return f"Not installed on {host.name}"
+    return f"Not set up on {host.name}"
 
 
 def _reserved_name(name: str) -> bool:
@@ -955,7 +989,12 @@ class RoomService:
         }
 
     def members(
-        self, conv: Conversation, viewer: str | None, *, agent_store: Any = None
+        self,
+        conv: Conversation,
+        viewer: str | None,
+        *,
+        agent_store: Any = None,
+        host_store: Any = None,
     ) -> dict[str, Any]:
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -963,12 +1002,17 @@ class RoomService:
         default = default_agent(conv, owner, main_lane=self.collaboration)
         agents = ([default] if default else []) + room_members(conv.labels)
         settings = room_settings(conv.labels)
+        host = host_store.get_host(conv.host_id) if host_store and conv.host_id else None
         return {
             "people": self.people(conv.id),
             "agents": [self.describe(conv.id, agent, viewer, owner) for agent in agents],
             "zof": load_settings() is not None or _verification_configured(),
             "addable": [
-                {"harness": native.harness, "name": room_agent_title(native.harness)}
+                {
+                    "harness": native.harness,
+                    "name": room_agent_title(native.harness),
+                    "blocked": add_blocked_reason(native.harness, host, viewer),
+                }
                 for native in addable_agents(agent_store)
             ],
             "settings": {"push": settings.push, "base": settings.base},

@@ -256,7 +256,7 @@ class Conversation:
         internal wiring through. See
         designs/NATIVE_RUNNER_SERVER_LAUNCH.md.
     :param workspace: Absolute path on disk where the runner cd's,
-        e.g. ``"/Users/corey/universe/src/foo"``. Required when
+        e.g. ``"/Users/you/monorepo/src/foo"``. Required when
         ``host_id`` is set (enforced by a check constraint at the
         DB layer); optional for CLI-launched sessions that record
         their starting cwd for display. Stored as the canonicalized

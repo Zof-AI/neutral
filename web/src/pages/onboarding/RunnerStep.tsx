@@ -72,7 +72,7 @@ export function RunnerStep({
             />
             <span className="flex items-center justify-center gap-1">
               <Cloud className="size-4" aria-hidden />
-              Arca
+              Cloud workspace
             </span>
           </Card>
         </label>

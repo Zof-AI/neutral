@@ -143,6 +143,7 @@ def register_room_routes(
             conv,
             user_id,
             agent_store=getattr(request.app.state, "agent_store", None),
+            host_store=getattr(request.app.state, "host_store", None),
         )
 
     @router.post("/sessions/{session_id}/agents", status_code=201)

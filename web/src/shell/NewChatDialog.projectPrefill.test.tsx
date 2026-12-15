@@ -74,8 +74,8 @@ vi.mock("@/lib/sandboxProfilesApi", async (importOriginal) => ({
 }));
 
 const RECENT_KEY = "zof-neutral:recent-workspaces";
-const RECENT_WORKSPACE = "/Users/corey/universe/src/foo";
-const REPO = "/Users/corey/projects/alpha";
+const RECENT_WORKSPACE = "/Users/you/monorepo/src/foo";
+const REPO = "/Users/you/projects/alpha";
 
 // Mutable so a test can simulate clicking another project's pencil (the
 // screen stays mounted; only the param changes).
@@ -399,7 +399,7 @@ describe("NewChatLandingScreen project prefill", () => {
   });
 
   it("discards project A's parked draft slots so project B's remount seeds B's defaults", async () => {
-    const BETA_REPO = "/Users/corey/projects/beta";
+    const BETA_REPO = "/Users/you/projects/beta";
     // Distinct stored defaults per project: Alpha pins ag_other + its repo,
     // Beta pins ag_hello + a different repo.
     vi.mocked(useProjectConfig).mockImplementation((id) => {
@@ -644,7 +644,7 @@ describe("NewChatLandingScreen project prefill", () => {
   });
 
   it("reseeds from the new project when another pencil is clicked while mounted", async () => {
-    const BETA_REPO = "/Users/corey/projects/beta";
+    const BETA_REPO = "/Users/you/projects/beta";
     vi.mocked(useProjectConfig).mockImplementation((id) => {
       const data =
         id === "proj_beta"
@@ -728,7 +728,7 @@ describe("NewChatLandingScreen project prefill", () => {
   });
 
   it("reseeds the SAME project after its stored defaults change (edited then re-opened)", async () => {
-    const EDITED_REPO = "/Users/corey/projects/alpha-edited";
+    const EDITED_REPO = "/Users/you/projects/alpha-edited";
     // First open reads the original config.
     setProjectConfig({ host_id: "host_1", workspace: REPO });
     const { rerender } = renderLanding();
@@ -774,8 +774,8 @@ describe("NewChatLandingScreen project prefill", () => {
   // A repo with a main work tree plus one linked worktree. `git worktree list`
   // returns both for any path inside the repo, so the probe (keyed on the
   // recent-workspace path) and the post-redirect main query both resolve here.
-  const MAIN_REPO = "/Users/corey/projects/gamma";
-  const LINKED_WORKTREE = "/Users/corey/projects/gamma-worktrees/feature-x";
+  const MAIN_REPO = "/Users/you/projects/gamma";
+  const LINKED_WORKTREE = "/Users/you/projects/gamma-worktrees/feature-x";
   const WORKTREE_LIST: HostWorktree[] = [
     {
       path: MAIN_REPO,
@@ -1327,7 +1327,7 @@ describe("NewChatLandingScreen project prefill", () => {
   }
 
   it("reopens a project on its last start after a later start in another project", async () => {
-    const BETA_REPO = "/Users/corey/projects/beta";
+    const BETA_REPO = "/Users/you/projects/beta";
     setCodexAgentAndModels(["low", "medium", "high"]);
     vi.mocked(useProjectConfig).mockImplementation(
       (id) =>

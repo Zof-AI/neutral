@@ -1445,7 +1445,7 @@ class SqlAlchemyConversationStore(ConversationStore):
             this session, e.g. ``"host_a1b2c3d4..."``. ``None``
             for CLI-initiated sessions.
         :param workspace: Absolute path on disk where the runner
-            should start, e.g. ``"/Users/corey/universe/src/foo"``.
+            should start, e.g. ``"/Users/you/monorepo/src/foo"``.
             Required when ``host_id`` is set (DB check constraint
             ``ck_conversations_workspace_required_for_host``);
             optional for CLI-launched sessions that record their
@@ -6955,7 +6955,7 @@ class SqlAlchemyConversationStore(ConversationStore):
             ``"host_a1b2c3d4..."``.
         :param workspace: Optional canonical absolute workspace
             path to set alongside ``host_id``, e.g.
-            ``"/Users/corey/projects/myapp"``. ``None`` (default)
+            ``"/Users/you/projects/myapp"``. ``None`` (default)
             leaves the existing workspace value untouched —
             useful when the workspace was set at session create.
         :param git_branch: Optional git branch checked out in a
@@ -7139,7 +7139,7 @@ class SqlAlchemyConversationStore(ConversationStore):
             means use the agent default.
         :param workspace: Optional starting cwd to record on the
             session for display, e.g.
-            ``"/Users/corey/projects/myapp"``. CLI-launched
+            ``"/Users/you/projects/myapp"``. CLI-launched
             sessions populate this with ``os.getcwd()``;
             multipart bundle uploads from the Web UI may pass
             ``None`` — but only when ``host_id`` is also unset (the

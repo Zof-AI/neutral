@@ -158,12 +158,12 @@ export function useSessionReconnect({
     setReconnecting(true);
     setError(null);
     try {
-      operation.progressToast = toast.loading("Reconnecting Arca…");
+      operation.progressToast = toast.loading("Reconnecting the cloud workspace…");
       const result = await connectArcaHost();
       if (inFlight.current !== operation) return;
       if (!result.ok) {
         if (!result.canceled && !result.shownInConsole) {
-          setError(result.error ?? "Couldn't reconnect Arca. Try again.");
+          setError(result.error ?? "Couldn't reconnect the cloud workspace. Try again.");
         }
         setDialogOpen(true);
         return;
@@ -180,13 +180,17 @@ export function useSessionReconnect({
       }
       if (!hosts.some((host) => host.host_id === hostId && host.status === "online")) {
         setError(
-          "This session's host is still offline. If Arca came back as a different host, use Switch host to move the session.",
+          "This session's host is still offline. If the cloud workspace came back as a different host, use Switch host to move the session.",
         );
         setDialogOpen(true);
         return;
       }
       setDialogOpen(false);
-      toast.success(result.alreadyRunning ? "Arca is already online." : "Arca is back online.");
+      toast.success(
+        result.alreadyRunning
+          ? "The cloud workspace is already online."
+          : "The cloud workspace is back online.",
+      );
     } finally {
       if (inFlight.current === operation) {
         if (operation.progressToast !== undefined) toast.dismiss(operation.progressToast);
