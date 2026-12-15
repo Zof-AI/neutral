@@ -38,7 +38,8 @@ from zof_neutral.runner.resource_registry import (
     SessionResourceRegistry,
 )
 from zof_neutral.server.feature_flags import FEATURES_ENV_VAR, Feature, FeatureFlags
-from zof_neutral.server.neutral_rooms import RoomService, has_room_agents
+from zof_neutral.server.neutral_room_handoff import _close_terminals
+from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, has_room_agents
 from zof_neutral.server.room_direct_writes import room_typing_refusal
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.terminals import TerminalRegistry
@@ -740,3 +741,26 @@ def test_the_runner_waits_out_the_slowest_join() -> None:
     from zof_neutral.server import neutral_rooms
 
     assert room_typing._CHECK_AFTER_S > 2 * neutral_rooms._CLOSE_TO_SAVE_S
+
+
+async def test_a_hand_off_already_ends_every_terminal_of_its_source(room: _Room) -> None:
+    """It closes them outright, so an attached launcher or tab has nothing left to type into."""
+    launcher, in_shell = room.attach(), room.attach(name="bash", key="s1")
+    assert await room.lands(launcher, "before-launcher")
+    assert await room.lands(in_shell, "before-shell")
+    own, shell = room.instance(), room.instance("bash", "s1")
+    source = RoomAgent("claude", "claude-native", "leila", room.conv.id)
+    async with websockets.connect(f"{room.url}/{OWN}/attach") as tab:
+        await tab.recv()
+        assert await _close_terminals(room.service, source)
+        with contextlib.suppress(websockets.ConnectionClosed):
+            for _ in range(5):
+                await tab.send(b"echo after >> typed\r")
+                await asyncio.sleep(0.1)
+    assert not await room.lands(launcher, "after", within=1.0)
+    assert not await room.lands(in_shell, "after", within=1.0)
+    assert not (await own.is_alive() or await shell.is_alive())
+    async with websockets.connect(f"{room.url}/{OWN}/attach") as again:
+        with pytest.raises(websockets.ConnectionClosed) as closed:
+            await again.recv()
+    assert closed.value.rcvd is not None and closed.value.rcvd.code == 4404
