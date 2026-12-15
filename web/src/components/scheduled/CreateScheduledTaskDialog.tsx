@@ -125,6 +125,7 @@ import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { McpRegistryPicker } from "@/components/McpRegistry";
 import { useMcpRegistryCatalog, useRegistrySignIn } from "@/hooks/useMcpRegistry";
 import { withBasePath } from "@/lib/basePath";
+import { serviceSettingsPath } from "@/lib/integrationsPaths";
 import { isBootFallbackInfo } from "@/lib/bootCapabilities";
 import { isFeatureEnabled, pickerCuration, sandboxOptionLabel } from "@/lib/capabilities";
 import {
@@ -1632,7 +1633,7 @@ function ScheduledTaskDialogContent({
           // A pasted token has no sign-in popup, so it is connected in settings.
           settingsHref:
             !triggerMcp.connected && triggerMcp.auth === "bearer"
-              ? withBasePath("/settings/mcp")
+              ? withBasePath(serviceSettingsPath(triggerMcp))
               : undefined,
           onAdd: () => {
             clearMcpSignInError();

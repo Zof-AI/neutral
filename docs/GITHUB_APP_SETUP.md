@@ -189,7 +189,7 @@ nor `ZOF_NEUTRAL_DOMAIN`), the feature logs a warning and **stays disabled**.
 
 ## Verify
 
-1. Sign in to Zof Neutral as a real user, open **Settings → Sandbox Integrations**.
+1. Sign in to Zof Neutral as a real user, open **Settings → Integrations → Accounts**.
    The **Connect GitHub** control appears (the nav link only shows when the App
    is configured — driven by `github_app_enabled` in `/v1/info`).
 2. Click **Connect GitHub** → GitHub's authorize screen → back to Zof Neutral with

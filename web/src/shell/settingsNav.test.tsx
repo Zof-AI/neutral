@@ -166,13 +166,15 @@ describe("settingsNavGroups", () => {
     expect(singleUserAdmin?.items.map((i) => i.id)).toEqual(["policies"]);
   });
 
-  it("includes the Sandbox Integrations item only when a connection is enabled", () => {
-    const item = (providers: string[]) =>
-      settingsNavGroups(false, false, false, false, providers)
+  it("includes Integrations when a connection or connectors are on, or for an admin", () => {
+    const item = (providers: string[], mcp = false, admin = false) =>
+      settingsNavGroups(false, false, admin, false, providers, false, mcp)
         .flatMap((g) => g.items)
         .find((i) => i.id === "integrations");
     expect(item([])).toBeUndefined();
-    expect(item(["github"])).toMatchObject({ id: "integrations", label: "Sandbox Integrations" });
+    expect(item(["github"])).toMatchObject({ id: "integrations", label: "Integrations" });
+    expect(item([], true)).toMatchObject({ label: "Integrations" });
+    expect(item([], false, true)).toMatchObject({ label: "Integrations" });
   });
 });
 
@@ -237,31 +239,38 @@ describe("SettingsSidebarBody", () => {
   );
 
   it.each([
-    { connections: [], mcp: false, integrations: false },
-    { connections: ["mcp"], mcp: true, integrations: false },
-    { connections: ["github", "mcp"], mcp: true, integrations: true },
-    { connections: ["github"], mcp: false, integrations: true },
+    { connections: [], shown: false },
+    { connections: ["mcp"], shown: true },
+    { connections: ["github", "mcp"], shown: true },
+    { connections: ["github"], shown: true },
   ])(
-    "separates MCP navigation from sandbox accounts: $connections",
-    ({ connections, mcp, integrations }) => {
+    "puts apps, MCP servers and accounts on one Integrations page: $connections",
+    ({ connections, shown }) => {
       mocks.enabledConnections = connections;
       renderBody();
-      expect(!!screen.queryByTestId("settings-nav-mcp")).toBe(mcp);
-      expect(!!screen.queryByTestId("settings-nav-integrations")).toBe(integrations);
-      if (mcp)
-        expect(screen.getByTestId("settings-nav-mcp")).toHaveAttribute("href", "/settings/mcp");
+      expect(screen.queryByTestId("settings-nav-mcp")).toBeNull();
+      expect(!!screen.queryByTestId("settings-nav-integrations")).toBe(shown);
+      if (shown) {
+        expect(screen.getByTestId("settings-nav-integrations")).toHaveAttribute(
+          "href",
+          "/settings/integrations",
+        );
+      }
     },
   );
 
   it.each([
     { isAdmin: true, shown: true },
     { isAdmin: false, shown: false },
-  ])("shows MCP to admins when connectors are off: admin=$isAdmin", ({ isAdmin, shown }) => {
-    mocks.enabledConnections = [];
-    mocks.isAdmin = isAdmin;
-    renderBody();
-    expect(!!screen.queryByTestId("settings-nav-mcp")).toBe(shown);
-  });
+  ])(
+    "shows Integrations to admins when connectors are off: admin=$isAdmin",
+    ({ isAdmin, shown }) => {
+      mocks.enabledConnections = [];
+      mocks.isAdmin = isAdmin;
+      renderBody();
+      expect(!!screen.queryByTestId("settings-nav-integrations")).toBe(shown);
+    },
+  );
 
   it("renders Back as a standard sidebar row without a collapse button", () => {
     renderBody();

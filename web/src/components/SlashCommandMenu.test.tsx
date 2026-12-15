@@ -551,7 +551,7 @@ describe("/mcp panel connection state", () => {
         {
           name: "wiki",
           connection: "sign-in-required",
-          signIn: { kind: "settings", href: "/settings/mcp" },
+          signIn: { kind: "settings", href: "/settings/integrations" },
         },
       ],
       onMcpSignIn: vi.fn(),
@@ -559,7 +559,7 @@ describe("/mcp panel connection state", () => {
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
     expect(screen.getByRole("link", { name: "Sign in from Settings" })).toHaveAttribute(
       "href",
-      "/settings/mcp",
+      "/settings/integrations",
     );
   });
 

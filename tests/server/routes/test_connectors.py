@@ -1165,6 +1165,22 @@ async def test_check_unreachable_is_503_with_retry_after(
     assert_nothing_stored(registry)
 
 
+async def test_check_unexpected_failure_is_a_check_answer_not_a_save_one(
+    client: httpx.AsyncClient,
+    registry: McpRegistry,
+    prober: FakeProber,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken(self: FakeProber, url: str, boundary: EgressBoundary, **kwargs: Any) -> Any:
+        raise RuntimeError(UPSTREAM_SECRET)
+
+    monkeypatch.setattr(FakeProber, "__call__", broken)
+    body = assert_refusal(await check(client), 503, "check_failed")
+    assert "saved" not in body["message"]
+    assert UPSTREAM_SECRET not in body["message"]
+    assert_nothing_stored(registry)
+
+
 async def test_check_is_for_admins_only(
     client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
 ) -> None:

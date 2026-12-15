@@ -177,7 +177,7 @@ export function dismissThirdEyeNudge(sessionId: string): void {
   }
 }
 
-export const ZOF_SETTINGS_PATH = "/settings/integrations";
+export const ZOF_SETTINGS_PATH = "/settings/integrations?tab=accounts";
 
 // The repo's self-hosting guide; the web app does not serve docs/.
 export const ZOF_SETUP_GUIDE_URL =

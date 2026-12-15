@@ -178,18 +178,18 @@ You don't need to set anything when `zof-neutral server` runs on `localhost`, as
 
 Keep both files with `chat.db`. If you delete `credential-key`, everyone has to connect each connector again.
 
-A server that others can reach (bound to `0.0.0.0`, or run in Docker) never makes its own key. Set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data. Until a key is set, **Settings → MCP** tells admins that connectors are off and what to set.
+A server that others can reach (bound to `0.0.0.0`, or run in Docker) never makes its own key. Set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data. Until a key is set, **Settings → Integrations** tells admins that connectors are off and what to set.
 
 ### Add a connector
 
-1. Open **Settings → MCP → Add connector**. Only admins can add one.
-2. Pick a **ready-made** connector (Atlassian, GitHub, Linear, Notion, Sentry or Slack), or add a server by its HTTPS URL. Zof checks the server and lists its tools.
+1. Open **Settings → Integrations**. Only admins can add a connector.
+2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
 3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
 4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
 
 ### Sign in to a connector
 
-- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the callback. After you sign in, the browser lands on the server's API address. Open `http://127.0.0.1:5173/settings/mcp` again; the connector now shows as connected (`localhost` and `127.0.0.1` are the same server).
+- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the callback. After you sign in, the browser lands on the server's API address. Open `http://127.0.0.1:5173/settings/integrations` again; the app now shows as connected (`localhost` and `127.0.0.1` are the same server).
 - **GitHub** uses this server's GitHub App connection. Set the app up first; [docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md) has the steps.
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
 

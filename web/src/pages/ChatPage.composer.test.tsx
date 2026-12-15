@@ -5537,7 +5537,9 @@ describe("Composer MCP status command", () => {
       fireEvent.change(textarea(), { target: { value: "/mcp" } });
       expect(await screen.findByRole("link", { name: "Sign in from Settings" })).toHaveAttribute(
         "href",
-        "/settings/mcp",
+        auth === "databricks"
+          ? "/settings/integrations?tab=accounts"
+          : "/settings/integrations?tab=mcp&item=wiki",
       );
       expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
     },
