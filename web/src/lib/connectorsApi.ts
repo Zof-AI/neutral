@@ -153,6 +153,13 @@ function jsonInit(method: string, body?: unknown): RequestInit {
   };
 }
 
+/** A connector failure as the page shows it: the server's own words, or a plain fallback. */
+export function connectorErrorText(error: unknown): string {
+  if (error instanceof ConnectorsApiError) return error.message;
+  if (error instanceof Error && error.message) return error.message;
+  return "Something went wrong. Try again in a moment.";
+}
+
 export function isUnreadable(entry: ConnectorEntry): entry is UnreadableConnector {
   return "unreadable" in entry && entry.unreadable === true;
 }

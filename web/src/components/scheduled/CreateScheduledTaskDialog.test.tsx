@@ -8705,7 +8705,7 @@ describe("CreateScheduledTaskDialog MCP services", () => {
     renderTrigger("slack", [github, { ...slack, auth: "bearer", connected: false }]);
     const add = await screen.findByTestId("task-trigger-mcp-add");
     expect(add).toHaveTextContent("Add Slack MCP");
-    expect(add).toHaveAttribute("href", "/settings/mcp");
+    expect(add).toHaveAttribute("href", "/settings/integrations");
     fireEvent.click(add);
     expect(authorizeRegistryService).not.toHaveBeenCalled();
   });

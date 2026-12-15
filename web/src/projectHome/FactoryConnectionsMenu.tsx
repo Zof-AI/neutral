@@ -233,10 +233,10 @@ function SourceConnections({
         const accountPath =
           provider === "github"
             ? connections.includes("github")
-              ? "/settings/integrations"
+              ? "/settings/integrations?tab=accounts"
               : null
             : connections.includes("mcp")
-              ? "/settings/mcp"
+              ? "/settings/integrations"
               : null;
         return (
           <section

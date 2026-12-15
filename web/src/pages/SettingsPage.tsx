@@ -158,11 +158,6 @@ import {
   WORKSPACE_TABS_ENTRY,
 } from "@/pages/settings/search/catalog/appearance";
 import {
-  CONNECTORS_ENTRY,
-  CONNECTORS_OFF_ENTRY,
-  MCP_SERVICES_ENTRY,
-} from "@/pages/settings/search/catalog/mcp";
-import {
   ACCOUNT_PASSWORD_ENTRY,
   ACCOUNT_SIGN_OUT_ENTRY,
 } from "@/pages/settings/search/catalog/account";
@@ -176,8 +171,7 @@ import {
   GITHUB_CONNECTION_ENTRY,
 } from "@/pages/settings/search/catalog/integrations";
 import { SessionTitleInstructionsControl } from "@/components/SessionTitleInstructionsControl";
-import { McpRegistryConnections } from "@/components/McpRegistry";
-import { ConnectorsSection } from "@/components/connectors/ConnectorsSettings";
+import { IntegrationsSettings } from "@/components/integrations/IntegrationsSettings";
 import { ThemeColorPicker } from "@/components/theme/ThemeColorPicker";
 import { CardRadioGroup } from "@/components/theme/CardRadioGroup";
 import { IconSegmentedControl } from "@/components/theme/IconSegmentedControl";
@@ -227,11 +221,8 @@ import {
 import { useAdminViewSwitchShown } from "@/hooks/useAdminViewSwitchShown";
 import { isAdminViewEnabled, setAdminViewEnabled } from "@/lib/adminView";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
-import {
-  isFeatureEnabled,
-  settingsIntegrationProviders,
-  settingsIntegrationTitle,
-} from "@/lib/capabilities";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { isFeatureEnabled, settingsIntegrationProviders } from "@/lib/capabilities";
 import { isBootFallbackInfo } from "@/lib/bootCapabilities";
 import { useZofNeutralAnalytics, useZofNeutralPageView } from "@/lib/analytics";
 import {
@@ -246,7 +237,7 @@ import {
 import { conversationDisplayLabel } from "@/shell/sidebarNav";
 import { absoluteTime } from "@/lib/relativeTime";
 import { useLocation, useNavigate } from "@/lib/routing";
-import { useSettingsRoute } from "@/shell/settingsNav";
+import { LEGACY_MCP_SECTION, useSettingsRoute } from "@/shell/settingsNav";
 import { ImportSessionsPanel } from "@/shell/ImportSessionsPanel";
 import { isThemeMode, normalizeThemeMode, type ThemeMode } from "@/components/theme/themeMode";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
@@ -492,6 +483,7 @@ export function SettingsPage() {
   // login_url; gates the Account section so SSO users get it too.
   const hasAuthSession = info !== "loading" && info.login_url !== null;
   const { section } = useSettingsRoute();
+  useLegacySettingsRedirect();
   // Per-section page view: `settings.appearance`, `settings.account`, etc. The
   // hook re-keys on pathname, so switching sections re-fires under the new id.
   // `section` is a closed SettingsSectionId union (no PII / unbounded values).
@@ -527,7 +519,8 @@ export function SettingsPage() {
 
   return (
     <PageScroll
-      maxWidthClassName="max-w-4xl"
+      // Integrations shows a list beside its details, so it gets a wider column.
+      maxWidthClassName={section === "integrations" ? "max-w-6xl" : "max-w-4xl"}
       contentClassName="px-4 md:px-8"
       extraBottom="2.5rem"
       extraTop="0.75rem"
@@ -541,29 +534,6 @@ export function SettingsPage() {
       {section === "custom-agents" && <SettingsCustomAgentsSection />}
       {section === "git" && <GitSection />}
       {section === "integrations" && <IntegrationsSection />}
-      {section === "mcp" &&
-        (info !== "loading" && info.enabled_connections?.includes("mcp") ? (
-          <>
-            <SettingsItem entry={MCP_SERVICES_ENTRY}>
-              <Section title="MCP">
-                <McpRegistryConnections />
-              </Section>
-            </SettingsItem>
-            <SettingsItem entry={CONNECTORS_ENTRY}>
-              <ConnectorsSection />
-            </SettingsItem>
-          </>
-        ) : (
-          <Section title="MCP">
-            {info === "loading" ? (
-              <p className="text-sm text-muted-foreground">Loading MCP services…</p>
-            ) : (
-              <SettingsItem entry={CONNECTORS_OFF_ENTRY}>
-                <ConnectorsOffNotice />
-              </SettingsItem>
-            )}
-          </Section>
-        ))}
       {section === "shortcuts" && <ShortcutsSection />}
       {section === "import" && <ImportSection />}
       {section === "account" && hasAuthSession && <AccountSection />}
@@ -574,32 +544,15 @@ export function SettingsPage() {
   );
 }
 
-const CONNECTORS_LOCAL_DOCS = "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine";
-
-/** Connectors need the credential store's key; say how to get one instead of hiding the page. */
-function ConnectorsOffNotice() {
-  return (
-    <div className="space-y-2 text-sm text-muted-foreground">
-      <p className="text-foreground">Connectors are off on this server.</p>
-      <p>
-        They need a key to encrypt each sign-in. <code>zof-neutral server</code> makes one for you
-        when it runs on this machine (localhost). On a shared server, set{" "}
-        <code>ZOF_NEUTRAL_CREDENTIAL_CIPHER</code> to <code>vault</code>, <code>kms</code>,{" "}
-        <code>azure</code> or <code>local</code>, and{" "}
-        <code>ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET</code> for sign-ins, then restart the server. If
-        they are set, the server log says what failed.
-      </p>
-      <a
-        {...settingsControlProps(CONNECTORS_OFF_ENTRY)}
-        className="underline"
-        href={CONNECTORS_LOCAL_DOCS}
-        target="_blank"
-        rel="noreferrer"
-      >
-        How to turn on connectors
-      </a>
-    </div>
-  );
+/** The old MCP page moved into Integrations; its links keep their query and hash. */
+function useLegacySettingsRedirect() {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const legacy = new RegExp(`/settings/${LEGACY_MCP_SECTION}(?=/|$)`);
+  const target = legacy.test(pathname) ? pathname.replace(legacy, "/settings/integrations") : null;
+  useEffect(() => {
+    if (target) navigate({ pathname: target, search, hash }, { replace: true });
+  }, [navigate, target, search, hash]);
 }
 
 /** Shared section shell: a title + optional description above the body. */
@@ -1667,17 +1620,37 @@ const CONNECTION_PANELS: Record<string, ComponentType<{ configured: boolean }>> 
 
 function IntegrationsSection() {
   const info = useServerInfo();
+  const isAdmin = useIsAdmin();
   const providers = settingsIntegrationProviders(info);
-  const configured = info === "loading" ? [] : (info.enabled_connections ?? []);
+  if (info === "loading") {
+    return <p className="text-sm text-muted-foreground">Loading integrations…</p>;
+  }
   return (
-    <Section
-      title={settingsIntegrationTitle(providers)}
-      description={
-        providers.includes("zof")
+    <IntegrationsSettings
+      mcpOn={(info.enabled_connections ?? []).includes("mcp")}
+      isAdmin={isAdmin}
+      providers={providers}
+      accounts={<SandboxAccounts providers={providers} info={info} />}
+    />
+  );
+}
+
+/** The accounts sandboxes use on the viewer's behalf, one panel per provider the server lists. */
+function SandboxAccounts({
+  providers,
+  info,
+}: {
+  providers: readonly string[];
+  info: Exclude<ReturnType<typeof useServerInfo>, "loading">;
+}) {
+  const configured = info.enabled_connections ?? [];
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        {providers.includes("zof")
           ? "Manage your connected accounts."
-          : "External accounts your sandboxes use on your behalf."
-      }
-    >
+          : "External accounts your sandboxes use on your behalf."}
+      </p>
       <SettingsGroup title="Connections" testId="settings-group-integrations">
         {providers.map((provider) => {
           const Panel = CONNECTION_PANELS[provider];
@@ -1688,7 +1661,7 @@ function IntegrationsSection() {
           ) : null;
         })}
       </SettingsGroup>
-    </Section>
+    </div>
   );
 }
 

@@ -17,7 +17,6 @@ import {
   KeyboardIcon,
   PaletteIcon,
   PanelRightOpenIcon,
-  PlugIcon,
   SettingsIcon,
   Share2Icon,
   ShieldCheckIcon,
@@ -34,7 +33,6 @@ import {
   customAgentsSettingsEnabled,
   isSingleUserMode,
   settingsIntegrationProviders,
-  settingsIntegrationTitle,
 } from "@/lib/capabilities";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { isElectronShell } from "@/lib/nativeBridge";
@@ -48,7 +46,6 @@ export type SettingsSectionId =
   | "general"
   | "git"
   | "integrations"
-  | "mcp"
   | "shortcuts"
   | "import"
   | "account"
@@ -67,7 +64,6 @@ const SECTION_IDS: readonly SettingsSectionId[] = [
   "general",
   "git",
   "integrations",
-  "mcp",
   "shortcuts",
   "import",
   "account",
@@ -79,6 +75,9 @@ const SECTION_IDS: readonly SettingsSectionId[] = [
   "cli",
   "updates",
 ];
+
+/** The old MCP page's section segment, which now opens Integrations. */
+export const LEGACY_MCP_SECTION = "mcp";
 
 /** Where a section lives; the sidebar link and its ⌘K command both go here. */
 export function settingsSectionPath(id: SettingsSectionId): string {
@@ -132,17 +131,10 @@ export function settingsNavGroups(
     { id: "import", label: "Import sessions", icon: DownloadIcon },
   ];
   if (!customAgentsEnabled && harnessesOffered) general.splice(2, 0, harnesses);
-  // Provider credentials and MCP accounts have separate settings pages.
-  if (integrationProviders.length > 0) {
-    general.splice(2, 0, {
-      id: "integrations",
-      label: settingsIntegrationTitle(integrationProviders),
-      icon: BlocksIcon,
-    });
-  }
-  // Admins see it even when off, so the page can say what turns connectors on.
-  if (mcpEnabled || isAdmin) {
-    general.splice(2, 0, { id: "mcp", label: "MCP", icon: PlugIcon });
+  // One page holds apps, MCP servers and sandbox accounts. Admins see it even when connectors
+  // are off, so the page can say what turns them on.
+  if (integrationProviders.length > 0 || mcpEnabled || isAdmin) {
+    general.splice(2, 0, { id: "integrations", label: "Integrations", icon: BlocksIcon });
   }
   if (hasAuthSession) {
     // Account leads the group when present — it's the most-visited section
@@ -223,7 +215,13 @@ export function useSettingsRoute(): {
     !(singleUser && (next === "members" || next === "sharing")) &&
     !(next === "admin" && !adminGeneralSettingsAvailable(info)) &&
     !(next === "custom-agents" && !customAgentsSettingsEnabled(info));
-  const section = isValidSection ? (next as SettingsSectionId) : defaultSection;
+  // The old MCP page is now the Integrations page; SettingsPage rewrites the URL.
+  const section =
+    next === LEGACY_MCP_SECTION
+      ? "integrations"
+      : isValidSection
+        ? (next as SettingsSectionId)
+        : defaultSection;
   const harness = section === "harnesses" ? segments[idx + 2] : undefined;
   if (section === "custom-agents" && segments[idx + 2]) {
     try {

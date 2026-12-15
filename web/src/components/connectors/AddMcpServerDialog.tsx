@@ -8,15 +8,15 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   checkConnector,
+  connectorErrorText,
   createFromUrl,
   startConnectorSignIn,
   type ConnectorCheck,
   type SignIn,
   type ToolRule,
 } from "@/lib/connectorsApi";
-import { CONNECTORS_ENTRY } from "@/pages/settings/search/catalog/mcp";
+import { MCP_SERVERS_ENTRY } from "@/pages/settings/search/catalog/integrations";
 import { settingsControlProps } from "@/pages/settings/search/settingsControl";
-import { errorText } from "./ConnectorCard";
 
 export const SIGN_IN_WORDS: Record<SignIn, string> = {
   none: "None needed",
@@ -103,13 +103,13 @@ function McpServerForm({
       values={JSON.stringify([url.trim(), key])}
       check={async () => testSummary(await checkConnector({ url, key: key || undefined }))}
       onAdd={add}
-      errorText={errorText}
+      errorText={connectorErrorText}
     >
       <AddFlowField label="Name" error={titleError}>
         {(field) => (
           <Input
             {...field}
-            {...settingsControlProps(CONNECTORS_ENTRY, "title")}
+            {...settingsControlProps(MCP_SERVERS_ENTRY, "title")}
             placeholder="Team notes"
             maxLength={80}
             value={title}
@@ -121,7 +121,7 @@ function McpServerForm({
         {(field) => (
           <Input
             {...field}
-            {...settingsControlProps(CONNECTORS_ENTRY, "url")}
+            {...settingsControlProps(MCP_SERVERS_ENTRY, "url")}
             inputMode="url"
             placeholder="https://mcp.example.com/mcp"
             value={url}
@@ -137,7 +137,7 @@ function McpServerForm({
         {(field) => (
           <Input
             {...field}
-            {...settingsControlProps(CONNECTORS_ENTRY, "key")}
+            {...settingsControlProps(MCP_SERVERS_ENTRY, "key")}
             type="password"
             autoComplete="off"
             value={key}

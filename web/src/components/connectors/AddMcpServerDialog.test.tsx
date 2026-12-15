@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type * as IdentityModule from "@/lib/identity";
 import { authenticatedFetch } from "@/lib/identity";
-import { fakeServer, json, notesTemplate, tracker } from "@/test/connectorsTestServer";
-import { AddConnectorDialog } from "./AddConnectorDialog";
+import { fakeServer, json, tracker } from "@/test/connectorsTestServer";
+import { AddMcpServerDialog } from "./AddMcpServerDialog";
 
 vi.mock("@/lib/identity", async (importOriginal) => ({
   ...(await importOriginal<typeof IdentityModule>()),
@@ -26,7 +26,6 @@ const FOUND = {
 };
 
 async function openServerForm() {
-  await userEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
   await userEvent.type(screen.getByLabelText("Name"), "Docs");
   await userEvent.type(
     screen.getByLabelText("Server URL"),
@@ -43,14 +42,8 @@ it("tests an MCP server, shows what it found, then adds it and closes", async ()
   const onAdded = vi.fn(async () => {});
   const onOpenChange = vi.fn();
   render(
-    <AddConnectorDialog
-      open
-      templates={[notesTemplate]}
-      onOpenChange={onOpenChange}
-      onAdded={onAdded}
-    />,
+    <AddMcpServerDialog open onOpenChange={onOpenChange} onAdded={onAdded} navigate={vi.fn()} />,
   );
-  expect(screen.getByText("Verified by probe, sign-in pending")).toBeVisible();
   await openServerForm();
   expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
   await userEvent.click(screen.getByRole("button", { name: "Test" }));
@@ -80,9 +73,8 @@ it("offers Connect after adding a server that signs in with OAuth", async () => 
   const navigate = vi.fn();
   const onOpenChange = vi.fn();
   render(
-    <AddConnectorDialog
+    <AddMcpServerDialog
       open
-      templates={[]}
       onOpenChange={onOpenChange}
       onAdded={vi.fn(async () => {})}
       navigate={navigate}
@@ -112,11 +104,11 @@ it("explains a failed test in plain words and never echoes the token", async () 
   });
   vi.mocked(authenticatedFetch).mockImplementation(server.fetcher);
   render(
-    <AddConnectorDialog
+    <AddMcpServerDialog
       open
-      templates={[]}
       onOpenChange={vi.fn()}
       onAdded={vi.fn(async () => {})}
+      navigate={vi.fn()}
     />,
   );
   await openServerForm();
@@ -133,53 +125,4 @@ it("explains a failed test in plain words and never echoes the token", async () 
     key: "example-token-value",
   });
   expect(document.body.textContent).not.toContain("example-token-value");
-});
-
-it("closes the whole add when the server form is cancelled", async () => {
-  const onOpenChange = vi.fn();
-  render(
-    <AddConnectorDialog
-      open
-      templates={[]}
-      onOpenChange={onOpenChange}
-      onAdded={vi.fn(async () => {})}
-    />,
-  );
-  await userEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
-  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(onOpenChange).toHaveBeenCalledWith(false);
-});
-
-it("explains a failed ready-made add with the server's message", async () => {
-  const server = fakeServer({
-    "POST /v1/connectors": json(
-      { reason: "connector_exists", message: "That id is in use or was used before." },
-      409,
-    ),
-  });
-  vi.mocked(authenticatedFetch).mockImplementation(server.fetcher);
-  render(
-    <AddConnectorDialog
-      open
-      templates={[notesTemplate]}
-      onOpenChange={vi.fn()}
-      onAdded={vi.fn(async () => {})}
-    />,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Add Notes" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "That id is in use or was used before.",
-  );
-});
-
-it("says what to do when the server has no ready-made entries", () => {
-  render(
-    <AddConnectorDialog
-      open
-      templates={[]}
-      onOpenChange={vi.fn()}
-      onAdded={vi.fn(async () => {})}
-    />,
-  );
-  expect(screen.getByText(/no ready-made connectors. Add an MCP server/)).toBeVisible();
 });

@@ -1632,7 +1632,7 @@ function ScheduledTaskDialogContent({
           // A pasted token has no sign-in popup, so it is connected in settings.
           settingsHref:
             !triggerMcp.connected && triggerMcp.auth === "bearer"
-              ? withBasePath("/settings/mcp")
+              ? withBasePath("/settings/integrations")
               : undefined,
           onAdd: () => {
             clearMcpSignInError();

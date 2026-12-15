@@ -30,7 +30,7 @@ export function authorizeRegistryService(
   if (service.auth === "databricks" && !workspace?.trim()) {
     return Promise.reject(new Error("Enter your Databricks workspace URL."));
   }
-  const returnTo = withBasePath("/settings/mcp");
+  const returnTo = withBasePath("/settings/integrations");
   const workspaceConnector = isWorkspaceOAuthConnector(service);
   const url = workspaceConnector
     ? null
@@ -93,4 +93,35 @@ export function authorizeRegistryService(
       );
     }
   });
+}
+
+function accountPath(serviceId: string): string {
+  return `/${encodeURIComponent(serviceId)}/connection`;
+}
+
+/** Saves the caller's own key or token for a service; it is never read back. */
+export async function saveAccountKey(serviceId: string, token: string): Promise<void> {
+  await registryRequest(accountPath(serviceId), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+}
+
+/** Forgets the caller's own account for a service. */
+export async function disconnectAccount(serviceId: string): Promise<void> {
+  await registryRequest(accountPath(serviceId), { method: "DELETE" });
+}
+
+/** Lists a connected service's tools with the caller's account, to show the account works. */
+export function testAccount(serviceId: string): Promise<{ tools: string[] }> {
+  return registryRequest(`/${encodeURIComponent(serviceId)}/test`, { method: "POST" });
+}
+
+/** Where the browser goes to sign a service's account in, coming back to `returnTo`. */
+export async function accountSignInUrl(service: RegistryService, returnTo: string) {
+  if (isWorkspaceOAuthConnector(service)) return startConnectorSignIn(service.id, returnTo);
+  return withBasePath(
+    `/v1/connections/${encodeURIComponent(service.connect_provider)}/connect?return_to=${encodeURIComponent(returnTo)}`,
+  );
 }

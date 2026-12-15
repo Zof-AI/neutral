@@ -203,3 +203,30 @@ it("adds with no test step when the flow has nothing to test", async () => {
   await userEvent.click(addButton());
   expect(onAdd).toHaveBeenCalledTimes(1);
 });
+
+it("makes Add the main button once a test passes, with Test secondary", async () => {
+  render(<Harness />);
+  const test = () => screen.getByRole("button", { name: "Test" });
+  await userEvent.type(screen.getByLabelText("Address"), "https://example.com");
+  expect(test()).toHaveAttribute("data-variant", "default");
+  expect(addButton()).not.toHaveAttribute("data-variant", "default");
+  await userEvent.click(test());
+  await screen.findByRole("region", { name: "What was found" });
+  expect(addButton()).toHaveAttribute("data-variant", "default");
+  expect(test()).toHaveAttribute("data-variant", "outline");
+});
+
+it("forgets the earlier passed result when a new test starts", async () => {
+  const check = vi
+    .fn<() => Promise<AddFlowSummary>>()
+    .mockResolvedValueOnce(FOUND)
+    .mockRejectedValueOnce(new Error("Server went away"));
+  render(<Harness check={check} />);
+  await userEvent.type(screen.getByLabelText("Address"), "https://example.com");
+  await userEvent.click(screen.getByRole("button", { name: "Test" }));
+  await waitFor(() => expect(addButton()).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Test" }));
+  expect(await screen.findByText("Server went away")).toBeVisible();
+  expect(addButton()).toBeDisabled();
+  expect(screen.queryByRole("region", { name: "What was found" })).toBeNull();
+});
