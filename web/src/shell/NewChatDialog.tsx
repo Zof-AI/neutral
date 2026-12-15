@@ -1601,7 +1601,9 @@ export function AgentHarnessPicker({
         isMobile={isMobile}
         disabled={unavailable}
         onSetUp={
-          blockedReason === undefined && onSetUpAgent ? () => onSetUpAgent(agent) : undefined
+          blockedReason === undefined && host && agent.harness && onSetUpAgent
+            ? () => onSetUpAgent(agent)
+            : undefined
         }
         tooltip={unavailable ? warningMessage : undefined}
         tooltipTestId={unavailable ? `new-chat-landing-agent-tooltip-${agent.id}` : undefined}
@@ -3288,6 +3290,8 @@ function NewChatLandingContent({
     nativeAgent: ReturnType<typeof nativeCodingAgentForAvailableAgent>;
     harness: string | null;
     host: Host | undefined | null;
+    /** Whether the person already asked for the update; picking a row only asks how. */
+    startsUpdate: boolean;
   } | null>(null);
 
   const fixStatus = setupTarget?.nativeAgent
@@ -6201,8 +6205,9 @@ function NewChatLandingContent({
   // harness override from the user's last pick for that agent (so a
   // returning user lands on the harness they used last); explicit picks
   // persist via localStorage.
-  const openAgentSetup = (agent: AvailableAgent | undefined) =>
+  const openAgentSetup = (agent: AvailableAgent | undefined, startsUpdate: boolean) =>
     setSetupTarget({
+      startsUpdate,
       agentName: agent?.display_name,
       nativeAgent: nativeCodingAgentForAvailableAgent(agent),
       harness: agent?.harness ?? null,
@@ -8509,7 +8514,7 @@ function NewChatLandingContent({
                           cacheKey={pickerCacheKey}
                           host={harnessWarningHost}
                           onSelectAgent={handleSelectAgent}
-                          onSetUpAgent={openAgentSetup}
+                          onSetUpAgent={(agent) => openAgentSetup(agent, false)}
                           pendingAgent={pendingAgentAllowedOnTarget ? pendingAgent : null}
                           pendingAgentId={PENDING_AGENT_ID}
                           onSelectPending={handleSelectPending}
@@ -8701,7 +8706,7 @@ function NewChatLandingContent({
               harness={selectedAgent?.harness ?? null}
               reason={harnessUnavailableReasonOnHost(selectedAgent?.harness, harnessWarningHost)}
               featureEnabled={harnessInstallEnabled}
-              onSetup={() => openAgentSetup(selectedAgent)}
+              onSetup={() => openAgentSetup(selectedAgent, true)}
             />
           )}
 
@@ -8870,6 +8875,7 @@ function NewChatLandingContent({
           open
           onOpenChange={(open) => !open && setSetupTarget(null)}
           mode={fixTarget.mode}
+          startsUpdate={setupTarget?.startsUpdate}
           host={fixTarget.host}
           harness={fixTarget.harness}
           harnessLabel={fixTarget.label}

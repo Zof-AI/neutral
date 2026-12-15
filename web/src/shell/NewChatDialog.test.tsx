@@ -7523,6 +7523,41 @@ describe("NewChatLandingScreen", () => {
     expect(screen.getByTestId("new-chat-landing-agent-select")).not.toHaveAccessibleName(/Codex/);
   });
 
+  it("doesn't start an update when an outdated agent is only picked", () => {
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: { "claude-native": true, "codex-native": "version-too-low" },
+      } as Host,
+    ]);
+    renderLanding({
+      harness_install_enabled: true,
+      installable_harnesses: ["codex", "codex-native"],
+    });
+
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
+    fireEvent.click(screen.getByTestId("new-chat-landing-agent-a2"));
+
+    expect(fixDialogProps).toMatchObject({ mode: "update", startsUpdate: false });
+  });
+
+  it("leaves a row without a known harness inert", () => {
+    mockAgents([
+      DEFAULT_LANDING_AGENTS[0],
+      testAgent("a_broken", "broken", { display_name: "Broken", harness: null }),
+    ]);
+    renderLanding();
+
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-custom-agents"));
+    const row = screen.getByTestId("new-chat-landing-agent-a_broken");
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(row);
+
+    expect(screen.queryByTestId("harness-setup-dialog")).toBeNull();
+  });
+
   it("shows setup-required harness badges with a real tooltip", async () => {
     mockHosts([
       { ...host("online"), configured_harnesses: { "codex-native": "needs-auth" } } as Host,
