@@ -1048,6 +1048,68 @@ describe("ForkSessionDialog", () => {
     });
   });
 
+  describe("permissions of a copy that keeps the agent", () => {
+    const MODE_LABEL = "zof_neutral.claude_native.permission_mode";
+    it.each([
+      {
+        name: "a mode never seen, with other launch args",
+        agent: "claude",
+        labels: {},
+        args: ["--add-dir", "/x", "--settings", "/s.json"],
+        shown: "Same as original",
+      },
+      {
+        name: "the joined flag",
+        agent: "claude",
+        labels: {},
+        args: ["--permission-mode=plan"],
+        shown: "Plan",
+      },
+      {
+        name: "bypass known only from the label",
+        agent: "claude",
+        labels: { [MODE_LABEL]: "bypassPermissions" },
+        args: ["--verbose"],
+        shown: "Same as original",
+      },
+      {
+        name: "a mode seen running",
+        agent: "claude",
+        labels: { [MODE_LABEL]: "auto" },
+        args: [],
+        shown: "Auto",
+      },
+      {
+        name: "full access set while Codex was running",
+        agent: "codex",
+        labels: {},
+        args: ["-c", 'default_permissions=":danger-full-access"', "-c", 'approval_policy="never"'],
+        shown: "Same as original",
+      },
+      { name: "Codex on its own settings", agent: "codex", labels: {}, args: [], shown: "Default" },
+    ])("shows $shown for $name and sends nothing", async ({ agent, labels, args, shown }) => {
+      const harness = `${agent}-native`;
+      setAgents(AVAILABLE_AGENTS, harness);
+      useSessionAgentMock.mockReturnValue({
+        data: { id: `ag_${agent}_native`, name: `${harness}-ui`, harness },
+      } as unknown as ReturnType<typeof useSessionAgent>);
+      useSessionMock.mockReturnValue({
+        session: { labels, terminalLaunchArgs: args },
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useSession>);
+      forkSessionMock.mockResolvedValue({ id: "conv_fork" } as ForkResponse);
+      renderDialog();
+
+      const field = agent === "claude" ? "permission" : "approval";
+      expect(screen.getByTestId(`fork-session-config-${field}`)).toHaveTextContent(shown);
+      fireEvent.click(screen.getByTestId("fork-session-submit"));
+
+      await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
+      expect(forkSessionMock.mock.calls[0]![1]?.config?.terminalLaunchArgs).toBeUndefined();
+    });
+  });
+
   it("emits only the run-config fields the user actually changed", async () => {
     forkSessionMock.mockResolvedValue({
       id: "conv_fork",
@@ -3349,9 +3411,7 @@ describe("ForkSessionDialog", () => {
         fireEvent.click(screen.getByTestId("fork-session-submit"));
 
         await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
-        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({
-          terminalLaunchArgs: ["--permission-mode", "default"],
-        });
+        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({});
       });
 
       it("keeps a source's saved inference settings instead of offering the provider's models", async () => {
@@ -3375,9 +3435,7 @@ describe("ForkSessionDialog", () => {
         fireEvent.click(screen.getByTestId("fork-session-submit"));
 
         await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
-        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({
-          terminalLaunchArgs: ["--permission-mode", "default"],
-        });
+        expect(forkSessionMock.mock.calls[0]![1]?.config).toEqual({});
         expect(fetchMock).not.toHaveBeenCalledWith(
           expect.stringContaining("/model-options"),
           expect.anything(),

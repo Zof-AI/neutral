@@ -73,12 +73,14 @@ import {
 import {
   CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE,
   CLAUDE_NATIVE_PERMISSION_MODES,
+  claudeLaunchPermissionMode,
   claudePermissionModeFromSession,
 } from "@/lib/claudePermissionMode";
 import {
   AGY_NATIVE_DEFAULT_SKIP_MODE,
   AGY_NATIVE_SKIP_MODES,
   AGY_NATIVE_SKIP_VALUE,
+  APPROVAL_SKIPPING_PERMISSION_MODES,
   CODEX_NATIVE_APPROVAL_MODES,
   CODEX_NATIVE_BYPASS_APPROVAL_OPTION,
   CODEX_NATIVE_BYPASS_APPROVAL_VALUE,
@@ -222,6 +224,20 @@ function splitWorktreePath(workspace: string): { repo: string; branchDir: string
 function defaultForkTitle(sourceTitle: string | null | undefined): string {
   const trimmed = sourceTitle?.trim();
   return trimmed ? `Fork of ${trimmed}` : "";
+}
+
+/** Starting value when the original's mode can't be named; it sends nothing, so the copy keeps it. */
+const SAME_AS_ORIGINAL = {
+  value: "same-as-original",
+  label: "Same as original",
+  description: "Keeps the permissions the original chat started with",
+};
+
+function withOriginal<T extends { value: string; label: string; description: string }>(
+  options: readonly T[],
+  seeded: string,
+): (T | typeof SAME_AS_ORIGINAL)[] {
+  return seeded === SAME_AS_ORIGINAL.value ? [SAME_AS_ORIGINAL, ...options] : [...options];
 }
 
 /**
@@ -408,9 +424,16 @@ export function ForkRunConfig({
     // Seed on the same rule (not harness equality) so the displayed mode can't
     // diverge from what a same-harness/different-agent fork actually launches.
     if (sameAgentAsSource) {
-      return (
-        claudePermissionModeFromSession(sourceSession) ?? CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE
-      );
+      const launched = claudeLaunchPermissionMode(sourceSession?.terminalLaunchArgs);
+      const mode = claudePermissionModeFromSession(sourceSession);
+      // A skipping mode carries over only in the launch args, never from the label alone.
+      const carried =
+        mode !== null && APPROVAL_SKIPPING_PERMISSION_MODES.has(mode) && launched !== mode
+          ? null
+          : mode;
+      return CLAUDE_NATIVE_PERMISSION_MODES.some((m) => m.value === carried) && carried
+        ? carried
+        : SAME_AS_ORIGINAL.value;
     }
     return CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE;
   }, [remembered, sameAgentAsSource, sourceSession]);
@@ -450,6 +473,8 @@ export function ForkRunConfig({
     const match = [...table]
       .sort((a, b) => b.args.length - a.args.length)
       .find((m) => m.args.length > 0 && m.args.every((arg) => source.includes(arg)));
+    // Copied args no preset names could be anything, full access included.
+    if (!match && !remembered && source.length > 0) return SAME_AS_ORIGINAL.value;
     return match?.value ?? dflt;
   }, [remembered, isCodex, sameAgentAsSource, sourceSession, hasApproval, hasCursor, hasAgySkip]);
 
@@ -530,16 +555,13 @@ export function ForkRunConfig({
     if (!touched.mode) setMode(seededModeValue);
   }, [seededModeValue, touched.mode]);
 
-  // Nothing carries a mode over from another agent or an unread source, so the
-  // mode on screen is sent rather than left to Claude's own settings.
-  const carriesMode = sameAgentAsSource && claudePermissionModeFromSession(sourceSession) !== null;
-
   // Report the ready-to-send value on every change. Each field is included
   // ONLY when its control was touched (see `touched` above); an untouched
   // section therefore emits `{}` and the server inherits/resets as it would
   // for a fork that sent no run-config at all.
   useEffect(() => {
     const value: ForkRunConfigValue = {};
+    const sendsMode = (touched.mode || reportAll) && mode !== SAME_AS_ORIGINAL.value;
     if (showModel && (touched.model || reportAll)) {
       value.modelOverride = model === MODEL_SELECT_DEFAULT ? "default" : model;
     }
@@ -547,10 +569,15 @@ export function ForkRunConfig({
       value.reasoningEffort = selectedEffort === EFFORT_SELECT_NONE ? "default" : selectedEffort;
     }
     if (hasPermission) {
-      if (touched.permission || reportAll || !carriesMode) {
+      // Another agent copies no launch args, so the mode on screen is sent rather
+      // than left to Claude's own settings.
+      if (
+        (touched.permission || reportAll || !sameAgentAsSource) &&
+        permission !== SAME_AS_ORIGINAL.value
+      ) {
         value.terminalLaunchArgs = ["--permission-mode", permission];
       }
-    } else if (hasApproval && (touched.mode || reportAll)) {
+    } else if (hasApproval && sendsMode) {
       if (isCodex && mode === CODEX_NATIVE_BYPASS_APPROVAL_VALUE) {
         // Bypass is a LABEL, not launch args: clear any preset flags and set
         // the dedicated opt-in the server turns into the bypass label.
@@ -560,9 +587,9 @@ export function ForkRunConfig({
         value.terminalLaunchArgs =
           CODEX_NATIVE_APPROVAL_MODES.find((m) => m.value === mode)?.args ?? [];
       }
-    } else if (hasCursor && (touched.mode || reportAll)) {
+    } else if (hasCursor && sendsMode) {
       value.terminalLaunchArgs = CURSOR_NATIVE_EXEC_MODES.find((m) => m.value === mode)?.args ?? [];
-    } else if (hasAgySkip && (touched.mode || reportAll)) {
+    } else if (hasAgySkip && sendsMode) {
       value.terminalLaunchArgs = AGY_NATIVE_SKIP_MODES.find((m) => m.value === mode)?.args ?? [];
     }
     onChange(value);
@@ -577,7 +604,7 @@ export function ForkRunConfig({
     model,
     selectedEffort,
     permission,
-    carriesMode,
+    sameAgentAsSource,
     mode,
     touched,
     reportAll,
@@ -653,7 +680,7 @@ export function ForkRunConfig({
           <DescribedSelect
             value={permission}
             onValueChange={changePermission}
-            options={CLAUDE_NATIVE_PERMISSION_MODES}
+            options={withOriginal(CLAUDE_NATIVE_PERMISSION_MODES, seededPermission)}
             testId="fork-session-config-permission"
             ariaLabel="Permissions"
             triggerClassName="text-sm"
@@ -673,11 +700,12 @@ export function ForkRunConfig({
               // as the new-session dialog does; other approval harnesses list
               // only the three presets. Selecting it arms bypass on the fork
               // (a fresh, deliberate opt-in — the source's is always dropped).
-              options={
+              options={withOriginal(
                 isCodex
                   ? [...CODEX_NATIVE_APPROVAL_MODES, CODEX_NATIVE_BYPASS_APPROVAL_OPTION]
-                  : CODEX_NATIVE_APPROVAL_MODES
-              }
+                  : CODEX_NATIVE_APPROVAL_MODES,
+                seededModeValue,
+              )}
               testId="fork-session-config-approval"
               ariaLabel="Approval"
               triggerClassName="text-sm"
@@ -706,7 +734,7 @@ export function ForkRunConfig({
           <DescribedSelect
             value={mode}
             onValueChange={changeMode}
-            options={CURSOR_NATIVE_EXEC_MODES}
+            options={withOriginal(CURSOR_NATIVE_EXEC_MODES, seededModeValue)}
             testId="fork-session-config-cursor-mode"
             ariaLabel="Mode"
             triggerClassName="text-sm"
@@ -722,7 +750,7 @@ export function ForkRunConfig({
             <DescribedSelect
               value={mode}
               onValueChange={changeMode}
-              options={AGY_NATIVE_SKIP_MODES}
+              options={withOriginal(AGY_NATIVE_SKIP_MODES, seededModeValue)}
               testId="fork-session-config-agy-skip"
               ariaLabel="Permissions"
               triggerClassName="text-sm"

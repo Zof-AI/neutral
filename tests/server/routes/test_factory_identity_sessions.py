@@ -4318,3 +4318,49 @@ async def test_role_start_distinguishes_an_absent_agent_from_a_deleted_selection
         )
         assert session is not None
         assert session.agent_id == (PROJECT_AGENT_ID if project_default else NATIVE_AGENT_ID)
+
+
+@pytest.mark.parametrize(
+    ("mode", "status"), [("default", 201), ("plan", 201), ("bypassPermissions", 400)]
+)
+async def test_copying_a_role_into_claude_takes_the_safe_mode_shown(
+    client_for, db_uri, mode: str, status: int
+) -> None:
+    """The copy dialog sends the mode it shows; one that skips approval is still refused."""
+    client = client_for("factory")
+    project_id, identity_id = await _project_with_identity(client, db_uri, factory_on=True)
+    spec = _spec("copied-role", "harness: claude-sdk\n    permission_mode: default")
+    uploaded = await client.post(
+        "/v1/sessions",
+        data={"metadata": "{}"},
+        files={
+            "bundle": ("agent.tar.gz", bundle_files({"config.yaml": spec}), "application/gzip")
+        },
+        headers=HEADERS,
+    )
+    store = SqlAlchemyConversationStore(db_uri)
+    agent_id = store.get_conversation(uploaded.json()["session_id"]).agent_id
+    role = await client.post(
+        "/v1/sessions",
+        json={
+            "project_id": project_id,
+            "project_identity_id": identity_id,
+            "agent_id": agent_id,
+        },
+        headers=HEADERS,
+    )
+    assert role.status_code == 201, role.text
+
+    copied = await client.post(
+        f"/v1/sessions/{role.json()['id']}/fork",
+        json={
+            "agent_id": NATIVE_AGENT_ID,
+            "terminal_launch_args": ["--permission-mode", mode],
+        },
+        headers=HEADERS,
+    )
+
+    assert copied.status_code == status, copied.text
+    if status == 201:
+        fork = store.get_conversation(copied.json()["id"])
+        assert fork.terminal_launch_args == ["--permission-mode", mode]
