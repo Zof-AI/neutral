@@ -188,9 +188,9 @@ export const GLOBAL_SHORTCUT_ENTRY = settingsEntry({
   id: "global-shortcut",
   available: (availability) => availability.globalShortcut,
   section: "general",
-  label: "Show Neutral from anywhere",
+  label: "Show Zof Neutral from anywhere",
   description:
-    "A system-wide shortcut: it brings Neutral to the front from any app, even when Neutral is in the background.",
+    "A system-wide shortcut: it brings Zof Neutral to the front from any app, even when Zof Neutral is in the background.",
   keywords: [
     "shortcut",
     "hotkey",
@@ -220,7 +220,7 @@ export const FLOATING_COMPOSER_SHORTCUT_ENTRY = settingsEntry({
   section: "general",
   label: "Open New Agent from anywhere",
   description:
-    "A system-wide shortcut: it opens the New Agent panel from any app, even when Neutral is in the background.",
+    "A system-wide shortcut: it opens the New Agent panel from any app, even when Zof Neutral is in the background.",
   keywords: [
     "shortcut",
     "hotkey",

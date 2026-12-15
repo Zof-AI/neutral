@@ -468,7 +468,7 @@ export function resolveSetupSteps(
       title: `Install tmux ${MIN_TMUX_VERSION} or newer`,
       detail:
         "Native terminals run in tmux on the host. On Linux, use your package manager. " +
-        "If Neutral still can't find tmux after you install it, quit and reopen the Zof Neutral app.",
+        "If Neutral still can't find tmux after you install it, quit and reopen the desktop app.",
       action: "command",
       command: "brew install tmux",
       status: "todo",

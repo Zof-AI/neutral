@@ -7633,7 +7633,7 @@ describe("NewChatLandingScreen", () => {
       badgeName: "needs tmux",
       warning:
         "Devin needs tmux 3.3 or newer on machine-1. Install it (macOS: brew install tmux), " +
-        "then check again. If Neutral still can't find it, quit and reopen the Zof Neutral app.",
+        "then check again. If Neutral still can't find it, quit and reopen the desktop app.",
     },
     {
       id: "a_polly",

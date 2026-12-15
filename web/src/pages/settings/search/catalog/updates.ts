@@ -5,7 +5,7 @@ import { settingsEntry } from "./types";
 /** How often the app looks for updates, as the Update mode menu names each choice. */
 export const UPDATE_MODE_LABELS: Readonly<Record<UpdateMode, string>> = {
   default: "Automatic (check periodically, ask before installing)",
-  start: "Check when Neutral starts",
+  start: "Check when Zof Neutral starts",
   manual: "Manual only",
   none: "Off",
 };

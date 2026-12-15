@@ -64,7 +64,7 @@ describe("RunPlanButton", () => {
       "plan_1",
     );
     expect(api.sendUserMessage.mock.calls[0]![1]).toContain("Resume or restart");
-    expect(api.sendUserMessage.mock.calls[0]![1]).toContain("Neutral sessions");
+    expect(api.sendUserMessage.mock.calls[0]![1]).toContain("Zof Neutral sessions");
     expect(api.sendUserMessage.mock.calls[0]![1]).toContain("recursively");
     expect(api.interrupt).not.toHaveBeenCalled();
   });
@@ -82,7 +82,7 @@ describe("RunPlanButton", () => {
       ),
     );
     const message = api.sendUserMessage.mock.calls[0]![1] as string;
-    expect(message).toContain("background tasks, subagents, and other Neutral sessions");
+    expect(message).toContain("background tasks, subagents, and other Zof Neutral sessions");
     expect(message).toContain("recursively");
     expect(message).toContain("verify");
     expect(api.interrupt).not.toHaveBeenCalled();

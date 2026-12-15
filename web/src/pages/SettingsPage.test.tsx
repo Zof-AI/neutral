@@ -669,7 +669,7 @@ describe("SettingsPage", () => {
     };
     renderPage("/settings/general");
     expect(
-      await screen.findByRole("switch", { name: "Show Neutral from anywhere" }),
+      await screen.findByRole("switch", { name: "Show Zof Neutral from anywhere" }),
     ).toBeInTheDocument();
   });
 
@@ -701,7 +701,7 @@ describe("SettingsPage", () => {
     const oldShellFeatures = shell(false);
     renderPage("/settings/general");
     expect(
-      await screen.findByRole("switch", { name: "Show Neutral from anywhere" }),
+      await screen.findByRole("switch", { name: "Show Zof Neutral from anywhere" }),
     ).toBeInTheDocument();
     // Let the New Agent row's own check answer before asserting it stayed away.
     await waitFor(() => expect(oldShellFeatures).toHaveBeenCalled());
@@ -713,7 +713,7 @@ describe("SettingsPage", () => {
     mocks.floatingComposer = false;
     shell(true);
     renderPage("/settings/general");
-    await screen.findByRole("switch", { name: "Show Neutral from anywhere" });
+    await screen.findByRole("switch", { name: "Show Zof Neutral from anywhere" });
     expect(screen.queryByRole("switch", newAgent)).toBeNull();
     cleanup();
 
