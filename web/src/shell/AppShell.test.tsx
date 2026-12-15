@@ -834,8 +834,10 @@ function deferredRequest<T>() {
   return { promise, resolve, reject };
 }
 
-function withWindowOrigin(origin: string, run: () => void) {
+function withWindowOrigin<T>(origin: string, run: () => T): T {
   const originalLocation = window.location;
+  const restore = () =>
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
   Object.defineProperty(window, "location", {
     configurable: true,
     value: {
@@ -844,11 +846,16 @@ function withWindowOrigin(origin: string, run: () => void) {
       href: `${origin}/`,
     },
   });
+  let result: T;
   try {
-    run();
-  } finally {
-    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    result = run();
+  } catch (error) {
+    restore();
+    throw error;
   }
+  if (result instanceof Promise) return result.finally(restore) as T;
+  restore();
+  return result;
 }
 
 beforeEach(() => {
