@@ -26,6 +26,13 @@ import {
   stopFilePosition,
 } from "./filePositionState";
 import { toast } from "sonner";
+import { fileContentText } from "@/lib/workspaceSidebarSource";
+import {
+  type CommentSelectionRequest,
+  isCommentSelectionTaken,
+  resolveCommentSelection,
+  takeCommentSelection,
+} from "./commentSelectionHandoff";
 import {
   lazy,
   Suspense,
@@ -392,6 +399,8 @@ interface FileViewerProps {
   syncUrl?: boolean;
   /** A comment whose thread opens with the file, as a `?comment=` link asks for. */
   linkedCommentId?: string;
+  /** A selection made in another view, to start a comment on once the file's text has loaded. */
+  commentSelection?: CommentSelectionRequest;
   agentId?: string | null;
   position?: FilePosition;
   open: boolean;
@@ -502,6 +511,7 @@ function BesideSidebarContent({ beside, children }: { beside: boolean; children:
 function FileViewerBody({
   syncUrl = true,
   linkedCommentId,
+  commentSelection,
   position,
   open,
   mediaActive = true,
@@ -878,6 +888,28 @@ function FileViewerBody({
     });
   }, [openComments]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Start the comment another view handed over, once per request.
+  const reread = useRef<CommentSelectionRequest | null>(null);
+  useEffect(() => {
+    if (!commentSelection || !fileQuery.data || isCommentSelectionTaken(commentSelection)) return;
+    const outcome = resolveCommentSelection(
+      commentSelection,
+      fileContentText(fileQuery.data) ?? "",
+    );
+    if (outcome.kind === "moved") {
+      // The text may be newer than this read, kept from an earlier visit: read again before refusing.
+      if (fileQuery.isFetching) return;
+      if (reread.current !== commentSelection) {
+        reread.current = commentSelection;
+        void fileQuery.refetch();
+        return;
+      }
+    }
+    takeCommentSelection(commentSelection);
+    if (outcome.kind === "apply") handleSetActiveSelection(outcome.selection);
+    else toast.error("The file changed since you selected this. Select the text again to comment.");
+  }, [commentSelection, fileQuery.data, fileQuery.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Find-in-file state lifted here so the toolbar button can open it.
   const [searchOpen, setSearchOpen] = useState(false);
   // Bumped on every Cmd+F so the Monaco surfaces re-run find (refocusing its
@@ -1054,7 +1086,9 @@ function FileViewerBody({
     () => initialDiffRef.current || persistedPrefsRef.current.diffActive,
   );
   // A comment link shows the file its thread is on, this visit only; the saved preference stays.
-  const [commentLinkFileView, setCommentLinkFileView] = useState(linkedCommentId !== undefined);
+  const [commentLinkFileView, setCommentLinkFileView] = useState(
+    linkedCommentId !== undefined || commentSelection !== undefined,
+  );
   const effectiveDiffActive = (diffActive && !commentLinkFileView) || isDeletedFile;
   const requestedDiff =
     open && isActiveViewport && effectiveDiffActive && !isImage && !isPdf && !isVideo && !isModel;
@@ -1101,7 +1135,7 @@ function FileViewerBody({
   // the deep-linked path (not a boolean) so a navigate-away-and-back doesn't
   // re-trigger the bias on the wrong file.
   const [deepLinkBiasPath, setDeepLinkBiasPath] = useState<string | null>(() =>
-    initialCommentIdRef.current ? path : null,
+    initialCommentIdRef.current || commentSelection ? path : null,
   );
   // A data table's or chart's pull toward Source (from a picked comment) belongs
   // to one visit: opening another file or conversation ends it, so coming back

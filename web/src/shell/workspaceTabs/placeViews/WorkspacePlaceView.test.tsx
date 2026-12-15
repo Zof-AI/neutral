@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { useContext, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnyBlock } from "@/lib/blocks";
+import type { TurnDiffReview } from "@/shell/TurnDiffReview";
+import { useChatStore } from "@/store/chatStore";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ReviewFilterMemoryScope } from "@/components/diff-review/reviewFilterMemory";
@@ -100,6 +103,13 @@ vi.mock("@/pullRequestPage/PullRequestPageBody", () => ({
     captured.page = props;
     return <div data-testid="pull-request-page" />;
   },
+}));
+vi.mock("@/shell/TurnDiffReview", () => ({
+  TurnDiffReview: ({ files, revealPath }: ComponentProps<typeof TurnDiffReview>) => (
+    <div data-testid="turn-diff">
+      {files.map((file) => file.path).join(",")} at {revealPath}
+    </div>
+  ),
 }));
 vi.mock("@/shell/ChangesReview", () => ({
   ChangesReview: (props: ComponentProps<typeof ChangesReview>) => {
@@ -811,6 +821,58 @@ describe("pull request tab", () => {
       { kind: "pull", url: PR, view: "changes" },
       { replace: true },
     );
+  });
+});
+
+function turnBlock(itemId: string, agentName: string, path: string): AnyBlock {
+  return {
+    type: "room_agent_changes",
+    ctx: { itemId },
+    changes: {
+      agentName,
+      files: [{ path, change: "modified", added: 1, removed: 0, patch: "", truncated: false }],
+    },
+  } as unknown as AnyBlock;
+}
+
+describe("a turn's changes", () => {
+  afterEach(() => useChatStore.setState({ conversationId: null, blocks: [] }));
+
+  it("shows the turn's files at the one chosen, and switches to another agent's", async () => {
+    useChatStore.setState({
+      conversationId: "conv_1",
+      blocks: [turnBlock("evt_1", "Codex", "a.ts"), turnBlock("evt_2", "Cursor", "b.ts")],
+    });
+    const { onNavigate } = renderView({ kind: "changes", turn: "evt_1", path: "a.ts" });
+    expect(await screen.findByTestId("turn-diff")).toHaveTextContent("a.ts at a.ts");
+    const scope = screen.getByRole("combobox", { name: "Changes to show" });
+    expect(scope).toHaveTextContent("Codex's last turn");
+    scope.focus();
+    fireEvent.keyDown(scope, { key: "Enter" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Last turn · Cursor",
+      "Codex's last turn",
+      "All changes",
+    ]);
+    fireEvent.click(screen.getByRole("option", { name: "Last turn · Cursor" }));
+    expect(onNavigate).toHaveBeenCalledWith({ kind: "changes", turn: "evt_2" }, { replace: false });
+  });
+
+  it("offers the turns above the session's own changes", async () => {
+    useChatStore.setState({
+      conversationId: "conv_1",
+      blocks: [turnBlock("evt_1", "Codex", "a.ts")],
+    });
+    renderView({ kind: "changes" });
+    expect(await screen.findByTestId("changes-review")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Changes to show" })).toHaveTextContent(
+      "All changes",
+    );
+  });
+
+  it("says how to find a turn the chat hasn't loaded", () => {
+    renderView({ kind: "changes", turn: "evt_old" });
+    expect(screen.getByText(/This turn isn't loaded in the chat/)).toBeInTheDocument();
   });
 });
 

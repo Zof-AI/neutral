@@ -8,8 +8,18 @@ import { lazy, Suspense, useCallback, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CompactShortcutKeys } from "@/components/ui/kbd";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { type AnyBlock, turnChangesIn } from "@/lib/blocks";
+import { turnScopes } from "@/lib/turnScopes";
 import { cn } from "@/lib/utils";
 import { shortcutKeys } from "@/lib/shortcuts/registry";
+import { useChatStore } from "@/store/chatStore";
 import { requestFileFinder, useFileFinderAvailable } from "@/store/fileFinder";
 import { useShowIgnoredFiles, writeShowIgnoredFiles } from "@/lib/filesTreeIgnoredPreferences";
 import type { ChangedSort } from "@/lib/changedSort";
@@ -68,6 +78,9 @@ import {
 const RoutedPullRequestPlaceView = lazy(() => import("./RoutedPullRequestPlaceView"));
 
 // Loaded only where the Diffs tab setting picks Changes review, with the review it shares.
+const TurnDiffReview = lazy(() =>
+  import("@/shell/TurnDiffReview").then((module) => ({ default: module.TurnDiffReview })),
+);
 const ChangesReview = lazy(() =>
   import("@/shell/ChangesReview").then((module) => ({ default: module.ChangesReview })),
 );
@@ -106,6 +119,8 @@ export interface WorkspacePlaceViewProps {
   files: PlaceViewFileSettings;
   /** A citation's position for a file, which the tab's request gives; else the place's line. */
   position?: FilePosition;
+  /** A selection to start a comment on in the file this shows. */
+  commentSelection?: CommentSelectionRequest;
   /** Registers the question the tab asks before it leaves a file's unsaved edits. */
   registerLeaveGuard?: (guard: FilesPageLeaveGuard) => () => void;
 }
@@ -212,6 +227,8 @@ function FilesPlaceView({
   onOpen,
   files,
   position,
+  commentSelection,
+  onCommentOnFile,
   registerLeaveGuard,
   filesTab,
   keyboardTarget = true,
@@ -338,6 +355,8 @@ function FilesPlaceView({
           registerLeaveGuard={registerLeaveGuard}
           permissionLevel={files.permissionLevel}
           commentId={place.comment}
+          commentSelection={commentSelection}
+          onCommentOnFile={onCommentOnFile}
           onOpenComment={(comment) =>
             onNavigate({ kind: "files", path: place.path, comment }, { replace: false })
           }
@@ -365,8 +384,103 @@ function FilesPlaceView({
   );
 }
 
-/** The Diffs tab: Changes review over every changed file. */
-function ChangesPlaceView({
+/** The Changes tab: one turn's changes, or every changed file of the session. */
+function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace }) {
+  const { place, onNavigate } = props;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
+      <ChangesScopeBar
+        conversationId={props.conversationId}
+        turn={place.turn}
+        onNavigate={onNavigate}
+      />
+      {place.turn === undefined ? (
+        <SessionChangesPlaceView {...props} />
+      ) : (
+        <TurnChangesPlaceView {...props} turn={place.turn} />
+      )}
+    </div>
+  );
+}
+
+const ALL_CHANGES = "all";
+const NO_BLOCKS: readonly AnyBlock[] = [];
+
+/** Which changes the tab shows: the session's, or one turn's. Absent where no turn lists any. */
+function ChangesScopeBar({
+  conversationId,
+  turn,
+  onNavigate,
+}: {
+  conversationId: string;
+  turn: string | undefined;
+  onNavigate: WorkspacePlaceViewProps["onNavigate"];
+}) {
+  const blocks = useChatStore((state) =>
+    state.conversationId === conversationId ? state.blocks : NO_BLOCKS,
+  );
+  const scopes = useMemo(() => turnScopes(blocks, turn), [blocks, turn]);
+  if (scopes.length === 0) return null;
+  return (
+    <div className="flex shrink-0 items-center border-b border-border px-2 py-1">
+      <Select
+        value={turn ?? ALL_CHANGES}
+        onValueChange={(value) =>
+          onNavigate(
+            value === ALL_CHANGES ? { kind: "changes" } : { kind: "changes", turn: value },
+            { replace: false },
+          )
+        }
+      >
+        <SelectTrigger
+          aria-label="Changes to show"
+          className="h-7 w-auto max-w-full border-0 bg-transparent px-2 shadow-none dark:bg-transparent"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" align="start">
+          {scopes.map((scope) => (
+            <SelectItem key={scope.turn} value={scope.turn}>
+              {scope.label}
+            </SelectItem>
+          ))}
+          <SelectItem value={ALL_CHANGES}>All changes</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function TurnChangesPlaceView({
+  conversationId,
+  place,
+  turn,
+  active,
+}: WorkspacePlaceViewProps & { place: ChangesPlace; turn: string }) {
+  const changes = useChatStore((state) =>
+    state.conversationId === conversationId ? turnChangesIn(state.blocks, turn) : null,
+  );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {changes ? (
+        <Suspense fallback={null}>
+          <TurnDiffReview
+            turnId={turn}
+            files={changes.files}
+            revealPath={place.path}
+            active={active}
+          />
+        </Suspense>
+      ) : (
+        <p className="px-6 py-8 text-center text-ui text-muted-foreground">
+          This turn isn&apos;t loaded in the chat. Scroll up to its reply, then choose View changes.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SessionChangesPlaceView({
   conversationId,
   place,
   active,
@@ -383,7 +497,7 @@ function ChangesPlaceView({
   const linePosition = usePosition(place.line);
   const revealPosition = position ?? linePosition;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
+    <div className="flex min-h-0 flex-1 flex-col">
       <Suspense fallback={null}>
         <ChangesReview
           conversationId={conversationId}

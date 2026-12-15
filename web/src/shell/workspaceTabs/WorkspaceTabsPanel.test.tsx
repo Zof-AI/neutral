@@ -407,6 +407,23 @@ describe("WorkspaceTabsPanel keyboard target", () => {
   });
 });
 
+describe("a viewer without the session's files", () => {
+  it("still sees a turn's changes, which come with the chat", async () => {
+    const id = "conv_no_files";
+    renderPanels([{ conversationId: id, showFilesPanel: false }]);
+    const { store } = workspaceTabsSession(id);
+    await act(async () => {
+      await store.open({ place: { kind: "changes" } }, { opener: "user" });
+    });
+    expect(screen.getByText("This session has no changes to show.")).toBeInTheDocument();
+    await act(async () => {
+      await store.open({ place: { kind: "changes", turn: "evt_1" } }, { opener: "user" });
+    });
+    expect(screen.queryByText("This session has no changes to show.")).toBeNull();
+    expect(placeViews.bySession.get(id)?.place).toMatchObject({ turn: "evt_1" });
+  });
+});
+
 describe("the panel's placement", () => {
   const workspace = () => screen.getByRole("complementary", { name: "Workspace", hidden: true });
 

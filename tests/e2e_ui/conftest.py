@@ -1132,6 +1132,12 @@ def live_server(
         compat_server_python() is None or meets_min_server_version(compat_version, "0.23.0")
     ):
         features = ",".join(filter(None, (features, "workflows")))
+    # These suites drive the previous sidebar; the ones for the tabs start their own server.
+    # The flag is on by default from 0.25.0, and off before that.
+    if "workspace_sidebar_v2" not in features and (
+        compat_server_python() is None or meets_min_server_version(compat_version, "0.25.0")
+    ):
+        features = ",".join(filter(None, (features, "-workspace_sidebar_v2")))
     # Files sent to terminals are taken only by a server with the flag, new in 0.25.0.
     if "terminal_file_upload" not in features and (
         compat_server_python() is None or meets_min_server_version(compat_version, "0.25.0")

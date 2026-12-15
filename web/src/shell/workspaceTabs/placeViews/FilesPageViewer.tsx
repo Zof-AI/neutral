@@ -1,5 +1,6 @@
 // A file in a workspace Files tab: text in the CodeMirror editor, which saves as it goes,
-// and Markdown (rich preview and edit), images, PDFs, 3D models and binaries in the app's viewer.
+// and Markdown (rich preview and edit), HTML, notebooks, data tables, images, PDFs, 3D models and
+// binaries in the app's viewer.
 
 import { FileDiffIcon } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import { useFileContent } from "@/hooks/useFileContent";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { useStickyScroll } from "@/lib/fileViewPreferences";
+import { randomUUID } from "@/lib/randomUUID";
 import { fileContentText } from "@/lib/workspaceSidebarSource";
 import { isFileComment } from "@/lib/localReviewComments";
 import { isOwnerLevel } from "@/lib/permissionsApi";
@@ -43,8 +45,11 @@ import {
   isBinaryPath,
   isImageFile,
   isModelFile,
+  isNotebookPath,
   isPdfFile,
 } from "@/shell/codeViewerHelpers";
+import type { CommentSelectionRequest } from "@/shell/commentSelectionHandoff";
+import { isDataTablePath } from "@/shell/dataTable";
 import { workspaceFolderName } from "@/shell/breadcrumbPaths";
 import { FileBreadcrumbs } from "@/shell/FileBreadcrumbs";
 import { FileViewer } from "@/shell/FileViewer";
@@ -82,12 +87,20 @@ export interface FilesPageViewerProps {
   commentId?: string;
   /** Opens a saved comment's thread, from a click on its mark in the text editor. */
   onOpenComment?: (commentId: string) => void;
+  /** A selection to comment on; the app's viewer takes it, since the editor has no threads. */
+  commentSelection?: CommentSelectionRequest;
+  /** Starts a comment on a selection made in the text editor; without it, there's no Add comment. */
+  onCommentOnFile?: (request: CommentSelectionRequest) => void;
 }
 
 /** Whether the app's own viewer shows `path` rather than the text editor. */
 export function showsInFileViewer(path: string, contentType: string | null | undefined): boolean {
+  const language = detectLang(path);
   return (
-    detectLang(path) === "markdown" ||
+    language === "markdown" ||
+    language === "html" ||
+    isNotebookPath(path) ||
+    isDataTablePath(path) ||
     isImageFile(path, contentType) ||
     isPdfFile(path, contentType) ||
     isModelFile(path, contentType) ||
@@ -108,6 +121,8 @@ export function FilesPageViewer({
   permissionLevel,
   commentId,
   onOpenComment,
+  commentSelection,
+  onCommentOnFile,
 }: FilesPageViewerProps) {
   const { root: workspaceRoot } = useWorkspacePaths();
   // The path as breadcrumbs, each folder listing the files beside it.
@@ -129,10 +144,12 @@ export function FilesPageViewer({
   const rich =
     file.data != null &&
     (commentId !== undefined ||
+      commentSelection !== undefined ||
       showsInFileViewer(path, contentType) ||
       (chartsEnabled && isVegaLitePath(path)));
   const viewerProps: AppViewerProps = {
     linkedCommentId: commentId,
+    commentSelection,
     conversationId,
     path,
     position,
@@ -153,7 +170,9 @@ export function FilesPageViewer({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   // A rich file, or bytes that aren't text under a name that doesn't say so, has one toolbar
   // row: the app viewer's. Another linked comment opens its thread afresh.
-  if (file.data && text === null) return <ComparisonFileViewer key={commentId} {...viewerProps} />;
+  if (file.data && text === null) {
+    return <ComparisonFileViewer key={commentSelection?.id ?? commentId} {...viewerProps} />;
+  }
   // A failed refresh keeps the last content, so an open editor and its edits stay.
   if (file.isError && !file.data) {
     return (
@@ -223,6 +242,9 @@ export function FilesPageViewer({
           onSearchOpenChange={setSearchOpen}
           onSaveStatusChange={setSaveStatus}
           onOpenComment={onOpenComment}
+          onCommentOnFile={
+            permissionLevel == null || permissionLevel >= 2 ? onCommentOnFile : undefined
+          }
         />
       )}
     </FilesPage>
@@ -304,6 +326,7 @@ function TextFile({
   onSearchOpenChange,
   onSaveStatusChange,
   onOpenComment,
+  onCommentOnFile,
 }: {
   conversationId: string;
   path: string;
@@ -318,13 +341,16 @@ function TextFile({
   onSearchOpenChange: (open: boolean) => void;
   onSaveStatusChange: (status: SaveStatus) => void;
   onOpenComment?: (commentId: string) => void;
+  onCommentOnFile?: (request: CommentSelectionRequest) => void;
 }) {
   const [dirty, setDirty] = useState(false);
   const openComments = useOpenFileComments(conversationId, path, content);
   // Comments anchor to the saved file, and opening one leaves the editor, so unsaved edits
   // show no marks and a click opens nothing.
   const comments = dirty ? NO_COMMENTS : openComments;
-  // Marks only: a click on one opens its thread; new comments start in the app's viewer.
+  // A cut file's offsets stop short of the file, so it takes no new comments.
+  const startComment = dirty || truncated ? undefined : onCommentOnFile;
+  // A click on a mark opens its thread, and a new comment starts in the app's viewer.
   const commentOptions = useMemo(
     () => ({
       comments,
@@ -339,10 +365,13 @@ function TextFile({
               comment.end_index === selection.end_index,
           );
         if (clicked) onOpenComment?.(clicked.id);
+        else if (selection) {
+          startComment?.({ id: randomUUID(), path, text: content, ...selection });
+        }
       },
-      canComment: false,
+      canComment: startComment !== undefined,
     }),
-    [comments, onOpenComment],
+    [comments, onOpenComment, startComment, path, content],
   );
   const stickyScroll = useStickyScroll();
   const leave = useUnsavedChangesQuestion();

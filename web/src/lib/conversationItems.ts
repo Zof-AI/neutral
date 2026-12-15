@@ -352,8 +352,10 @@ export function zofCheckMarker(
 
 export interface RoomAgentFileChange {
   path: string;
+  change: "added" | "modified" | "deleted";
   added: number;
   removed: number;
+  /** The file's unified diff hunks, cut short when `truncated`. */
   patch: string;
   truncated: boolean;
 }
@@ -388,6 +390,7 @@ export function roomAgentChanges(item: Record<string, unknown>): RoomAgentChange
     return [
       {
         path: file.path,
+        change: file.status === "added" || file.status === "deleted" ? file.status : "modified",
         added: lineCount(file.added),
         removed: lineCount(file.removed),
         patch: typeof file.patch === "string" ? file.patch : "",
