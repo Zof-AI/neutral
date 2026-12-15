@@ -171,6 +171,12 @@ export async function fetchRoomFileText(
   return { before, after };
 }
 
+/** An agent's name in a narrow space: the name it was given, else its kind, e.g. "Codex 2". */
+export function shortAgentName(name: string): string {
+  const given = name.split(" · ").at(1);
+  return given ?? name.replace(/^Claude Code/, "Claude");
+}
+
 /** The agents a filter covers. */
 export function filterAuthors(
   authors: readonly RoomChangeAuthor[],

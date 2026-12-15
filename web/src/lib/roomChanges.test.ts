@@ -6,6 +6,7 @@ import {
   parseFilterValue,
   parseRoomChanges,
   filterValue,
+  shortAgentName,
   shownFiles,
 } from "./roomChanges";
 
@@ -68,6 +69,12 @@ describe("shownFiles", () => {
       ["c.ts", "api"],
     ]);
   });
+});
+
+it("shortens an agent's name for a narrow space", () => {
+  expect(
+    ["Claude Code", "Claude Code 2", "Claude Code · web", "Codex"].map(shortAgentName),
+  ).toEqual(["Claude", "Claude 2", "web", "Codex"]);
 });
 
 it("lists each person once", () => {

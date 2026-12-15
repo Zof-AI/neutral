@@ -30,6 +30,7 @@ import {
   parseFilterValue,
   type RoomAuthorFilter,
   type RoomChanges,
+  shortAgentName,
   shownFiles,
   useRoomChanges,
 } from "@/lib/roomChanges";
@@ -220,18 +221,17 @@ function RoomDiff({
   const files = useMemo(
     () =>
       listed.map(({ path, shown, others }) => {
-        const author = names.get(shown.key);
-        const by = author?.addedByName
-          ? `${author.name}, added by ${author.addedByName}`
-          : (author?.name ?? shown.key);
-        const also = others.map((key) => names.get(key)?.name ?? key);
+        // Short, so a file's name keeps its room in a narrow header; the filter has full names.
+        const [by, ...also] = [shown.key, ...others].map((key) =>
+          shortAgentName(names.get(key)?.name ?? key),
+        );
         return {
           ...reviewFile(path, shown.change, {
             additions: shown.additions,
             deletions: shown.deletions,
             isBinary: shown.additions === null && shown.deletions === null,
           }),
-          notes: also.length > 0 ? [by, `Also changed by ${also.join(", ")}`] : [by],
+          notes: [also.length > 0 ? `${by}, also ${also.join(", ")}` : by!],
         };
       }),
     [listed, names],
