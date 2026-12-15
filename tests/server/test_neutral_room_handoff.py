@@ -128,7 +128,7 @@ def _app(store, created, hosts=None, *, stop_fails=False):
     )
 
 
-def _room(store):
+def _room(store, *, reported: bool | None = False):
     """A Codex room where theo's Claude Code worked in its own worktree on the room's host."""
     from zof_neutral.harness_plugins import CODEX_NATIVE_CODING_AGENT
 
@@ -145,6 +145,9 @@ def _room(store):
         git_branch=branch,
     ).id
     store.set_labels(session, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    if reported is not None:
+        # As after a real turn: its runner said whether something runs in the background.
+        store.set_background_work_running(session, reported)
     member = RoomAgent("claude", "claude-native", "theo", session, added_at=1)
     store.set_labels(room, {member_label("claude"): encode_member(member)})
     return store.get_conversation(room), member, worktree, branch
@@ -477,18 +480,17 @@ def _runs_in_background(store, session, *commands):
 @pytest.mark.parametrize(
     ("commands", "named"),
     [
-        (["npm run build"], "a command running: npm run build"),
-        (["npm   run\n build"], "a command running: npm run build"),
-        (["x" * 200], f"a command running: {'x' * 79}…"),
-        # Never shown: it holds a credential, hides characters, or isn't known for sure.
-        (
-            ["curl -H 'Authorization: Bearer abcdef0123456789abcdef'"],
-            "a background command running",
-        ),
-        (["echo \u202e hidden"], "a background command running"),
-        (["npm test", "npm run build"], "a background command running"),
-        ([None], "a background command running"),
-        ([], "a background command running"),
+        (["npm run build"], "still has a command running: npm run build."),
+        (["npm   run\n build -- --watch"], "still has a command running: npm run build."),
+        # Only the words a command opens with: options and variables are where secrets go.
+        (["curl -u leila:hunter2 https://x.test"], "still has a command running: curl."),
+        (["docker login -p hunter2"], "still has a command running: docker login."),
+        (["DB_PASS=hunter2 npm test"], "still has something running in the background."),
+        (["\u202eecho hidden"], "still has something running in the background."),
+        # Not known for sure which one still runs.
+        (["npm test", "npm run build"], "still has something running in the background."),
+        ([None], "still has something running in the background."),
+        ([], "still has something running in the background."),
     ],
 )
 def test_handoff_waits_for_the_persons_choice_while_a_command_runs(store, commands, named):
@@ -501,11 +503,36 @@ def test_handoff_waits_for_the_persons_choice_while_a_command_runs(store, comman
         _start(service, store, conv, created=created, app=app)
     assert (refused.value.code, refused.value.message) == (
         "background_work_running",
-        f"Claude Code still has {named}. Handing off would stop it.",
+        f"Claude Code {named} Handing off would stop it.",
     )
     # Nothing was saved, stopped or started, so waiting changes nothing.
     assert service.calls == [] and created == [] and app.stops == []
     assert _member(store, conv.id, "claude").idle is False
+
+
+@pytest.mark.parametrize(
+    ("flag", "count"),
+    [
+        # Its status file was never found, so nothing was ever reported.
+        (None, 0),
+        # An older Claude Code reports a background shell as idle; its last turn counted one.
+        (False, 1),
+    ],
+)
+def test_handoff_asks_when_claudes_report_may_have_missed_a_command(store, flag, count):
+    from zof_neutral.server.routes._sessions.helpers import _store_background_task_tally
+
+    conv, member, _, _ = _room(store, reported=flag)
+    _store_background_task_tally(member.session_id, count, None)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv)
+    assert (refused.value.code, refused.value.message) == (
+        "background_work_running",
+        "Neutral can't tell whether Claude Code is still running something. "
+        "Handing off would stop it.",
+    )
+    assert service.calls == []
 
 
 def test_handoff_stops_a_background_command_once_the_person_chose_to(store):

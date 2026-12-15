@@ -309,10 +309,10 @@ REPORTS_BACKGROUND_WORK = frozenset({"claude-native", "codex-native"})
 
 
 def has_background_work(conv: Conversation) -> bool:
-    """Whether a command outlives this agent's turn, so stopping the agent would end it.
+    """Whether the runner says a command outlives this agent's turn.
 
-    Only kinds in ``REPORTS_BACKGROUND_WORK`` ever set this. For them an empty flag means no
-    turn yet or a runner that is gone, and neither has anything left to stop.
+    ``False`` isn't proof of the opposite: only kinds in ``REPORTS_BACKGROUND_WORK`` report
+    at all, and their report can be missing.
     """
     return conv.background_work_running is True
 

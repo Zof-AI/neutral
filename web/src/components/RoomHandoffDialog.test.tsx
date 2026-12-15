@@ -223,6 +223,7 @@ describe("RoomHandoffDialog", () => {
       fireEvent.click(start());
       expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
       expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
       const wait = screen.getByRole("button", { name: "Wait" });
       await waitFor(() => expect(wait).toHaveFocus());
       fireEvent.click(wait);

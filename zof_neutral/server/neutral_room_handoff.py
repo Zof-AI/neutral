@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import logging
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -55,8 +57,8 @@ OTHER_HOST_NOT_READY = (
     "Hand off to another computer isn't ready yet: that computer has no copy of this "
     "room's folder. The work is saved on the remote; pick this computer to continue."
 )
-# Long enough to recognise a command, short enough for one line.
-_COMMAND_CHARS = 80
+# A program or subcommand, e.g. "npm" or "test:unit"; no option, variable or address.
+_COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
 PERSON_ONLY = "Only a person can start a hand-off."
 CHECKPOINT_MESSAGE = "handoff checkpoint"
 _ROOM_MESSAGES = 200
@@ -340,37 +342,51 @@ async def _settled(
             "or press Stop to clear it.",
             code=ErrorCode.CONFLICT,
         )
-    if stop_background:
+    if stop_background or own is None:
         return
-    if agent.harness not in REPORTS_BACKGROUND_WORK:
+    running = _still_running(agent, own)
+    if running is not None:
         raise ZofNeutralError(
-            f"Neutral can't tell whether {agent.name} is still running something. "
-            "Handing off would stop it.",
-            code=ErrorCode.BACKGROUND_WORK_RUNNING,
-        )
-    if own is not None and has_background_work(own):
-        command = _background_command(agent.session_id)
-        running = f"a command running: {command}" if command else "a background command running"
-        raise ZofNeutralError(
-            f"{agent.name} still has {running}. Handing off would stop it.",
-            code=ErrorCode.BACKGROUND_WORK_RUNNING,
+            f"{running} Handing off would stop it.", code=ErrorCode.BACKGROUND_WORK_RUNNING
         )
 
 
-def _background_command(session: str) -> str | None:
-    """The command *session* still runs, if it is the only one known and safe to show."""
-    from zof_neutral.process_logging import redact_log_text
-    from zof_neutral.server.routes._sessions.common import _session_background_tasks_cache
+def _still_running(agent: RoomAgent, own: Conversation) -> str | None:
+    """What *agent* runs in the background, in a sentence; ``None`` only when it is surely nothing.
 
-    tasks = _session_background_tasks_cache.get(session) or []
-    command = " ".join((tasks[0].command or "").split()) if len(tasks) == 1 else ""
-    if (
-        not command
-        or not command.isprintable()
-        or redact_log_text(command, include_whitespace_credentials=True) != command
-    ):
+    The flag alone can miss a command: some kinds never report one, an older Claude Code
+    can't, and its status file may never be found. Its last turn's count then still hints at it.
+    """
+    from zof_neutral.server.routes._sessions.common import (
+        _session_background_task_count_cache,
+        _session_background_tasks_cache,
+    )
+
+    count = _session_background_task_count_cache.get(own.id, 0)
+    if has_background_work(own):
+        tasks = _session_background_tasks_cache.get(own.id) or []
+        command = _command_words(tasks[0].command) if count == len(tasks) == 1 else None
+        if command:
+            return f"{agent.name} still has a command running: {command}."
+        return f"{agent.name} still has something running in the background."
+    reported = agent.harness in REPORTS_BACKGROUND_WORK and own.background_work_running is not None
+    if reported and count == 0:
         return None
-    return command if len(command) <= _COMMAND_CHARS else command[: _COMMAND_CHARS - 1] + "…"
+    return f"Neutral can't tell whether {agent.name} is still running something."
+
+
+def _command_words(command: str | None) -> str | None:
+    """The plain words a command opens with, e.g. ``"npm run build"``.
+
+    Never its options, variables or addresses, which is where secrets go.
+    """
+    from zof_neutral.process_logging import redact_log_text
+
+    words = list(itertools.takewhile(_COMMAND_WORD.fullmatch, (command or "").split()))[:3]
+    text = " ".join(words)
+    if not text or redact_log_text(text, include_whitespace_credentials=True) != text:
+        return None
+    return text
 
 
 def _ready(agent: RoomAgent, conv: Conversation) -> None:

@@ -235,20 +235,20 @@ export function RoomHandoffDialog({
             )}
           </p>
         )}
+        {wouldStop && (
+          // Away from where Cancel was, so an impatient click there never ends the command.
+          <Button
+            variant="outline"
+            onClick={() => void startHandoff(true)}
+            className="mobile-touch-target justify-self-start"
+          >
+            Stop it and hand off
+          </Button>
+        )}
 
         <DialogFooter>
-          {wouldStop ? (
+          {!wouldStop && (
             <Button
-              key="stop"
-              variant="outline"
-              onClick={() => void startHandoff(true)}
-              className="mobile-touch-target"
-            >
-              Stop it and hand off
-            </Button>
-          ) : (
-            <Button
-              key="cancel"
               variant="outline"
               disabled={busy}
               onClick={() => onOpenChange(false)}
