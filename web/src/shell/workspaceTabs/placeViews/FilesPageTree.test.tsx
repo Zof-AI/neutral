@@ -16,6 +16,7 @@ import {
   useWorkspaceFileSearch,
 } from "@/hooks/useWorkspaceChangedFiles";
 import type * as WorkspaceChangedFilesModule from "@/hooks/useWorkspaceChangedFiles";
+import * as identity from "@/lib/identity";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   rememberBrowseLocation,
@@ -88,6 +89,8 @@ vi.mock("@/shell/fileTree/FilesTreeMatches", () => ({
     </div>
   ),
 }));
+const roomCopies = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/hooks/useRoomHasAgentCopies", () => ({ useRoomHasAgentCopies: roomCopies }));
 vi.mock("@/hooks/useSession", () => ({
   useSession: () => ({ session: { permissionLevel: null } }),
 }));
@@ -211,6 +214,37 @@ afterEach(() => {
 });
 
 describe("FilesPageTree", () => {
+  it("marks the files a room's agents are changing, and nothing outside a room", async () => {
+    const fetch = vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+      String(path).endsWith("/members")
+        ? Response.json({ people: [], agents: [], folder: "/work/repo" })
+        : Response.json({
+            authors: [
+              { key: "codex", name: "Codex", harness: "codex-native", added_by_name: "Theo" },
+            ],
+            files: [{ path: "src/a.ts", authors: [{ key: "codex", change: "modified" }] }],
+            unavailable: [],
+          }),
+    );
+    renderTree(listed([entry("src/a.ts")]));
+    expect(captured.tree?.rowDecoration).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    cleanup();
+
+    roomCopies.mockReturnValue(true);
+    renderTree(listed([entry("src/a.ts")]));
+    await waitFor(() => expect(captured.tree?.rowDecoration).toBeDefined());
+    const row = { path: "src/a.ts", kind: "file" } as Parameters<
+      NonNullable<NonNullable<typeof captured.tree>["rowDecoration"]>
+    >[0];
+    expect(captured.tree!.rowDecoration!(row)).toEqual({
+      text: "Codex",
+      title: "Being changed by Codex (added by Theo)",
+    });
+    roomCopies.mockReturnValue(false);
+    fetch.mockRestore();
+  });
+
   it("says it's loading until the listing arrives", () => {
     renderTree({ isPending: true });
     expect(screen.getByRole("status")).toHaveTextContent("Loading files…");

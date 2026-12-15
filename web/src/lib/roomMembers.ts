@@ -46,6 +46,8 @@ export interface RoomMembers {
   zof: boolean;
   addable: RoomAgentChoice[];
   settings?: RoomSettings;
+  /** The room's folder on its computer, once an agent has needed a copy of it. */
+  folder?: string | null;
   /** The viewer owns or manages the room, so may change its settings. */
   canManage?: boolean;
 }
@@ -101,6 +103,7 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
       return nonEmpty(harness) && nonEmpty(name) ? { harness, name } : null;
     }),
     settings: parseRoomSettings(body.settings),
+    folder: nonEmpty(body.folder) ? body.folder : null,
     canManage: body.can_manage === true,
   };
 }
