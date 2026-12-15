@@ -1,13 +1,18 @@
-// Requests from an agent that arrived while the app was open and haven't been announced. One
-// that was already waiting when its chat opened is never in here.
-const fresh = new Set<string>();
+// When each request from an agent arrived, until it's announced. One that was already waiting
+// when its chat opened is never in here.
+const arrivals = new Map<string, number>();
 
-/** The live stream calls this when an agent asks for something. */
+/** Long enough to draw the card; a chat opened later shows an old request. */
+export const FRESH_REQUEST_MS = 5000;
+
+/** The live stream calls this when an agent asks for something, also for a chat off screen. */
 export function noteRequestArrived(requestId: string): void {
-  fresh.add(requestId);
+  arrivals.set(requestId, Date.now());
 }
 
 /** Whether the request just arrived; true only once, so a card that mounts again stays quiet. */
 export function takeFreshRequest(requestId: string): boolean {
-  return fresh.delete(requestId);
+  const arrivedAt = arrivals.get(requestId);
+  arrivals.delete(requestId);
+  return arrivedAt !== undefined && Date.now() - arrivedAt < FRESH_REQUEST_MS;
 }

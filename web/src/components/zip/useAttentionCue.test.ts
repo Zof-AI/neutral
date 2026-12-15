@@ -1,5 +1,6 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { FRESH_REQUEST_MS } from "@/lib/freshRequests";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent } from "@/store/chatStore";
 import { useAttentionCue } from "./useAttentionCue";
@@ -9,6 +10,7 @@ vi.mock("./zipSound", () => ({ playZipCue: vi.fn() }));
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -34,5 +36,13 @@ it("stays quiet for a request that was already waiting, or that someone else ans
   renderHook(() => useAttentionCue("old", true));
   arrives("e2");
   renderHook(() => useAttentionCue("e2", false));
+  expect(playZipCue).not.toHaveBeenCalled();
+});
+
+it("stays quiet when a chat that was off screen is opened long after its request", () => {
+  vi.useFakeTimers();
+  arrives("e3");
+  vi.advanceTimersByTime(FRESH_REQUEST_MS);
+  renderHook(() => useAttentionCue("e3", true));
   expect(playZipCue).not.toHaveBeenCalled();
 });

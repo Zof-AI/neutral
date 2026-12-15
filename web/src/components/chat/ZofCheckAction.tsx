@@ -31,7 +31,6 @@ import { ReadAloudButton } from "@/components/ReadAloudButton";
 import { Zip } from "@/components/zip/Zip";
 import { zofCheckSpeech } from "@/lib/readAloud";
 import { CheckingRow, checkLabel, EvidenceTable, ZofResultCard } from "./ZofResultCard";
-
 import { useWatchChecks } from "./watchedZofChecks";
 
 export { checkLabel };

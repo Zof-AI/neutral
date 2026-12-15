@@ -12,7 +12,6 @@ import {
   shortCommit,
   totalsByCurrency,
 } from "@/lib/zofEvidence";
-
 import { useAwaitedResult } from "./watchedZofChecks";
 
 export { evidenceRows, formatAmount, resultWord } from "@/lib/zofEvidence";

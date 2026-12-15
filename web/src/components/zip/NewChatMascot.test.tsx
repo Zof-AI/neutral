@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ServerInfo } from "@/lib/capabilities";
+import { CapabilitiesContext } from "@/lib/CapabilitiesContext";
 import { markDictating } from "@/lib/dictationActivity";
 import { readMascotSound } from "@/lib/mascotSoundPreference";
 import { FALLS_ASLEEP_MS, NewChatMascot } from "./NewChatMascot";
@@ -53,6 +55,29 @@ it("listens while dictation is on", () => {
   expect(scene()).toBe("listening");
   act(() => stop());
   expect(scene()).toBe("new-chat");
+});
+
+const brand = (app_name: string | null) =>
+  ({
+    branding: {
+      app_name,
+      heading: null,
+      logos: { main: "/v1/branding/logo/main", loading: null, favicon: null },
+      powered_by: true,
+    },
+  }) as ServerInfo;
+
+it.each([
+  ["a logo without a name", brand(null), undefined],
+  ["another company's name", brand("Acme"), undefined],
+  ["our own name", brand("Neutral"), "new-chat"],
+])("shows the right face on a server with %s", (_name, info, expected) => {
+  render(
+    <CapabilitiesContext.Provider value={info}>
+      <NewChatMascot />
+    </CapabilitiesContext.Provider>,
+  );
+  expect(scene()).toBe(expected);
 });
 
 it("has its sound one click away, and remembers the choice", () => {
