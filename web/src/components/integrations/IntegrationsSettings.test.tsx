@@ -13,6 +13,9 @@ vi.mock("@/lib/identity", async (importOriginal) => ({
   authenticatedFetch: vi.fn(),
 }));
 
+const server = vi.hoisted(() => ({ login_url: "/login" as string | null }));
+vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => server }));
+
 const chatTemplate: ConnectorTemplate = {
   ...notesTemplate,
   id: "slack",
@@ -475,5 +478,18 @@ describe("Settings > Integrations > links from elsewhere", () => {
     renderPage("/settings/integrations?tab=mcp&item=tracker");
     expect(await screen.findByRole("heading", { name: "Work tracker" })).toBeVisible();
     expect(screen.getByRole("tab", { name: "Apps" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("what Ask is worth", () => {
+  it.each([
+    ["/login", false],
+    [null, true],
+  ])("with sign-in at %s, warns that Ask is only a reminder: %s", async (loginUrl, warns) => {
+    server.login_url = loginUrl;
+    serve({ "GET /v1/connectors": json({ data: [app("notes", "Notes", notesTemplate.id)] }) });
+    renderPage(`/settings/integrations?tab=apps&item=${notesTemplate.id}`);
+    await screen.findByRole("heading", { name: "Tools" });
+    expect(screen.queryAllByText(/Ask is only a reminder/)).toHaveLength(warns ? 1 : 0);
   });
 });

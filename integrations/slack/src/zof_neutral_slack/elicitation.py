@@ -27,10 +27,12 @@ from zof_neutral_slack.approvals import (
     ElicitationCoordinator,
     ElicitationOutcome,
     Verdict,
+    browser_answer_card_blocks,
     elicitation_card_blocks,
     resolve_form_answers,
     resolved_card_blocks,
 )
+from zof_neutral_slack.events import BrowserAnswerRequired
 from zof_neutral_slack.models import SlackTurn, ThreadKey
 from zof_neutral_slack.zof_neutral import ElicitationRequest, ZofNeutralClient
 
@@ -231,7 +233,7 @@ class ElicitationController:
             return
         pending = PendingElicitation(request=request, card_ts=card_ts)
         state.pending[request.elicitation_id] = pending
-        resolver = asyncio.create_task(self._resolve_verdict(zof_neutral, request, pending))
+        resolver = asyncio.create_task(self._resolve_verdict(zof_neutral, request, pending, turn))
         pending.resolver = resolver
         # Track for shutdown cancellation; drop from the set when it finishes.
         self._resolvers.add(resolver)
@@ -273,6 +275,7 @@ class ElicitationController:
         zof_neutral: ZofNeutralClient,
         request: ElicitationRequest,
         pending: PendingElicitation,
+        turn: SlackTurn,
     ) -> None:
         """Resolver task: await the Slack verdict, then POST it to the server.
 
@@ -313,6 +316,12 @@ class ElicitationController:
                 accepted=verdict.accepted,
                 content=content,
             )
+        except BrowserAnswerRequired:
+            # Still open: it can be approved from the link or declined here.
+            self._coordinator.register(request.session_id, request.elicitation_id)
+            await self._show_browser_link(turn, pending)
+            await self._resolve_verdict(zof_neutral, request, pending, turn)
+            return
         except Exception:
             pending.delivery_failed = True
             self._logger.warning(
@@ -324,6 +333,22 @@ class ElicitationController:
             )
             return
         pending.verdict = verdict
+
+    async def _show_browser_link(self, turn: SlackTurn, pending: PendingElicitation) -> None:
+        """Swap Approve for the page where a person can approve; Decline stays."""
+        if pending.card_ts is None:
+            return
+        request = pending.request
+        link = self._approve_link(request.session_id, request.elicitation_id)
+        try:
+            await turn.slack_client.chat_update(
+                channel=turn.key.channel_id,
+                ts=pending.card_ts,
+                text=f"Approve this in Neutral: {link}",
+                blocks=browser_answer_card_blocks(request, turn.owner_user_id, link),
+            )
+        except Exception:
+            self._logger.warning("Approval link not shown thread=%s", turn.key.display())
 
     async def on_resolved(
         self, turn: SlackTurn, elicitation_id: str, state: ElicitationTurnState

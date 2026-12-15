@@ -28,7 +28,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
@@ -265,6 +265,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _UPLOAD_READ_CHUNK_BYTES,
     COST_CONTROL_OVERRIDE_VALUES,
     SUBAGENT_ROUTING_OVERRIDE_VALUES,
+    ApprovalAnswer,
     _catalog_prefetch_tasks,
     _logger,
     _managed_launch_tasks,
@@ -295,6 +296,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     get_caps,
     get_server_host_registry,
     get_server_runner_router,
+    is_ordinary_prompt,
     session_stream,
     set_server_runner_router,
     user_session_stream,
@@ -389,6 +391,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
 
     from zof_neutral.inner.native_attachments import FilesystemAttachmentPolicy
+    from zof_neutral.server.auth import AuthProvider
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
     from zof_neutral.session_recovery import SessionRecovery
 
@@ -10452,6 +10455,85 @@ def _build_policy_engine_from_spec_impl(
     )
 
 
+async def _require_approval_source(
+    request: Request,
+    user_id: str | None,
+    auth_provider: AuthProvider | None,
+    conv: Conversation,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> None:
+    """Refuse an approval a bearer token may not give, naming the page where a person can.
+
+    A token may still approve a prompt about the agent's own computer, where the agent already
+    runs as that person, unless the session or the one it came from read outside content.
+
+    :raises ZofNeutralError: 403 with the reason and the link.
+    """
+    from zof_neutral.server.auth import UnifiedAuthProvider
+    from zof_neutral.zof.human_input import needs_browser_answer
+
+    if not needs_browser_answer(request, user_id, auth_provider, answer):
+        return
+    elicitation_id = answer.get("elicitation_id")
+    reason = ""
+    if is_ordinary_prompt(conv.id, elicitation_id):
+        flagged = False
+        from zof_neutral.server.routes._sessions.common import _UNTRUSTED_TURN_LABEL
+
+        for session_id in {conv.id, conv.root_conversation_id or conv.id}:
+            labels = await asyncio.to_thread(
+                conversation_store.get_labels, session_id, (_UNTRUSTED_TURN_LABEL,)
+            )
+            flagged = flagged or bool(labels.get(_UNTRUSTED_TURN_LABEL))
+        if not flagged:
+            return
+        reason = "This session has read outside content. "
+    else:
+        found = (
+            pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+            if isinstance(elicitation_id, str)
+            else None
+        )
+        params = found[1].get("params") if found is not None else None
+        phase = params.get("phase") if isinstance(params, dict) else None
+        if isinstance(phase, str) and phase.startswith("codex_") and phase.endswith("_approval"):
+            reason = "Codex wants to step outside its sandbox. "
+    base = auth_provider.public_url if isinstance(auth_provider, UnifiedAuthProvider) else ""
+    page = "/".join(urllib.parse.quote(str(part), safe="") for part in (conv.id, elicitation_id))
+    raise ZofNeutralError(
+        f"{reason}Approve this in the browser: {base}/approve/{page}", code=ErrorCode.FORBIDDEN
+    )
+
+
+def _record_approval_answer(
+    session_id: str, data: Mapping[str, Any], answered_by: str | None
+) -> None:
+    """Keep the answer to a gated MCP call where its retry looks, before anyone can retry.
+
+    The first answer stands. It belongs to the one call, tool and arguments that were shown.
+    """
+    elicitation_id = data.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return
+    pending = _pending_policy_ask_writes.get(elicitation_id)
+    if (
+        pending is None
+        or pending.answer is not None
+        or pending.mcp_call_identity is None
+        or pending.mcp_call_identity[0] != session_id
+    ):
+        return
+    _pending_policy_ask_writes[elicitation_id] = replace(
+        pending,
+        answer=ApprovalAnswer(
+            accepted=data.get("action") == "accept",
+            answered_by=answered_by,
+            answered_at=time.monotonic(),
+        ),
+    )
+
+
 async def _apply_pending_policy_ask_writes(
     session_id: str,
     conv: Conversation,
@@ -13987,6 +14069,7 @@ __all__ = [
     "_query_host_runner_status",
     "_read_state_entry",
     "_read_upload_capped",
+    "_record_approval_answer",
     "_record_daily_cost",
     "_registered_runner_id",
     "_reject_reserved_cost_control_label_seed",
@@ -13996,6 +14079,7 @@ __all__ = [
     "_remove_session_worktree_best_effort",
     "_repl_terminal_ui_labels",
     "_replace_text_in_message_body",
+    "_require_approval_source",
     "_require_codex_approval_mode_forward",
     "_require_collaboration_mode_forward",
     "_require_cost_control_label_authority",

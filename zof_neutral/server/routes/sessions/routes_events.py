@@ -283,7 +283,9 @@ from zof_neutral.server.routes._sessions.helpers import (
     _publish_session_superseded,
     _publish_status,
     _query_host_runner_status,
+    _record_approval_answer,
     _remove_session_worktree_best_effort,
+    _require_approval_source,
     _require_external_status_forward,
     _require_filesystem_attachment_harness,
     _resolve_harness,
@@ -2901,6 +2903,12 @@ def register_events_routes(
             # to the runner for runner-side (policy) elicitations.
             # The dedicated URL endpoint (``.../elicitations/{eid}/
             # resolve``) routes through the same helper.
+            if not isinstance(request, Request):
+                raise ZofNeutralError("An approval can't be queued", code=ErrorCode.FORBIDDEN)
+            await _require_approval_source(
+                request, user_id, auth_provider, conv, conversation_store, body.data
+            )
+            _record_approval_answer(session_id, body.data, user_id)
             await _resolve_elicitation(session_id, body.data, runner_router, conversation_store)
             # Apply any policy writes deferred by the relay tool-call ASK gate
             # (e.g. a cost-budget checkpoint) now that the verdict is in.

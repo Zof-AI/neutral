@@ -39,6 +39,7 @@ import shlex
 import sys
 import threading
 import time
+from http import HTTPStatus
 from pathlib import Path
 from urllib import error, request
 
@@ -474,6 +475,10 @@ def _show_notice(message: str, *, policy_name: str | None = None) -> None:
         input()
 
 
+class BrowserAnswerRequired(Exception):
+    """The server takes this approval only from a signed-in browser."""
+
+
 def _post_verdict(
     *,
     ap_server_url: str,
@@ -502,7 +507,8 @@ def _post_verdict(
     :param elicitation_id: Correlation id of the outstanding
         elicitation, e.g. ``"elicit_deadbeef"``.
     :param action: MCP action verb — ``"accept"`` or ``"decline"``.
-    :raises SystemExit: On a transport error or non-2xx response, with a
+    :raises BrowserAnswerRequired: When the server has sign-in and *action* approves.
+    :raises SystemExit: On a transport error or other non-2xx response, with a
         short message (the popup closes; the web card remains usable).
     """
     url = (
@@ -519,6 +525,8 @@ def _post_verdict(
         with request.urlopen(req, timeout=10.0):
             pass
     except error.HTTPError as exc:
+        if exc.code == HTTPStatus.FORBIDDEN:
+            raise BrowserAnswerRequired from exc
         raise SystemExit(f"cost-approval popup: resolve rejected (HTTP {exc.code})") from exc
     except error.URLError as exc:
         raise SystemExit(f"cost-approval popup: resolve unreachable ({exc.reason})") from exc
@@ -634,13 +642,21 @@ def main(argv: list[str] | None = None) -> int:
         # the server-side approval timeout.
         print("\n  Dismissed — answer in the web UI or it will time out.\n")
         return 0
-    _post_verdict(
-        ap_server_url=ap_server_url,
-        auth_headers=auth_headers,
-        session_id=args.session_id,
-        elicitation_id=args.elicitation_id,
-        action=action,
-    )
+    try:
+        _post_verdict(
+            ap_server_url=ap_server_url,
+            auth_headers=auth_headers,
+            session_id=args.session_id,
+            elicitation_id=args.elicitation_id,
+            action=action,
+        )
+    except BrowserAnswerRequired:
+        page = f"{ap_server_url.rstrip('/')}/approve/{args.session_id}/{args.elicitation_id}"
+        print(f"\n  Approve this in the browser:\n  {page}\n")
+        # The watcher closes this popup once it is answered there.
+        with contextlib.suppress(EOFError, KeyboardInterrupt):
+            input("  Press Enter to close this and answer later. ")
+        return 0
     print(
         "\n  Approved — continuing.\n"
         if action == "accept"

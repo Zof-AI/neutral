@@ -1,0 +1,328 @@
+"""An approval is answered by a person the server saw, never by whoever repeats the call."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.server.helpers import TEST_RUNNER_TOKEN
+from tests.server.integration import test_connector_policy_session as _policy
+from tests.server.integration.test_connector_policy_session import _add_notes, _session_with
+from tests.server.test_credential_store import _FakeCipher
+
+pytestmark = pytest.mark.asyncio
+
+store = _policy.store
+upstream = _policy.upstream
+
+_ADMIN = {"username": "owner", "password": "owner-pw-12345"}
+
+
+@pytest.fixture
+def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
+    """The connector app, with accounts sign-in."""
+    from zof_neutral.runtime import get_agent_cache, get_agent_store, get_conversation_store
+    from zof_neutral.server import mcp_registry
+    from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
+    from zof_neutral.server.app import create_app
+    from zof_neutral.server.auth import create_auth_provider
+    from zof_neutral.stores.artifact_store.local import LocalArtifactStore
+    from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    example = request.config.rootpath / "examples" / "mcp-registry" / "registry.yaml"
+    for name, value in {
+        "HOME": str(tmp_path),
+        "ZOF_NEUTRAL_AUTH_PROVIDER": "accounts",
+        "ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET": "ab" * 32,
+        "ZOF_NEUTRAL_ACCOUNTS_BASE_URL": "http://localhost:8000",
+        "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_USERNAME": _ADMIN["username"],
+        "ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD": _ADMIN["password"],
+        "ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH": str(tmp_path / "admin-creds"),
+        "ZOF_NEUTRAL_ACCOUNTS_AUTO_OPEN": "0",
+        "ZOF_NEUTRAL_MCP_REGISTRY": str(example),
+        "ZOF_NEUTRAL_MCP_OAUTH_STATE_SECRET": "s" * 32,
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("ZOF_NEUTRAL_OIDC_ISSUER", raising=False)
+    monkeypatch.setattr(mcp_registry, "build_secret_cipher", _FakeCipher)
+    return create_app(
+        agent_store=get_agent_store(),
+        conversation_store=get_conversation_store(),
+        agent_cache=get_agent_cache(),
+        artifact_store=LocalArtifactStore(str(tmp_path / "artifacts")),
+        file_store=SqlAlchemyFileStore(db_uri),
+        permission_store=SqlAlchemyPermissionStore(db_uri),
+        auth_provider=create_auth_provider(),
+        account_store=SqlAlchemyAccountStore(db_uri),
+        mcp_registry=mcp_registry.build_mcp_registry_from_env(db_uri),
+        runner_tunnel_tokens=frozenset({TEST_RUNNER_TOKEN}),
+    )
+
+
+def _client(app, **headers: str) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test", headers=headers
+    )
+
+
+@pytest.fixture
+async def person(app) -> AsyncIterator[httpx.AsyncClient]:
+    """A person signed in to the web app."""
+    async with _client(app) as signed_in:
+        answer = await signed_in.post("/auth/login", json=_ADMIN)
+        assert answer.status_code == 200, answer.text
+        yield signed_in
+
+
+@pytest.fixture
+async def bearer(app) -> AsyncIterator[httpx.AsyncClient]:
+    """What a host and its agent hold: the owner's command-line token."""
+    async with _client(app) as login:
+        answer = await login.post("/auth/login", json={**_ADMIN, "issue_refresh": True})
+        assert answer.status_code == 200, answer.text
+    async with _client(app, authorization=f"Bearer {answer.json()['token']}") as holder:
+        yield holder
+
+
+async def _call(client: httpx.AsyncClient, session_id: str, **extra: Any) -> dict[str, Any]:
+    response = await client.post(
+        f"/v1/sessions/{session_id}/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "notes__write_note", "arguments": {"q": "x"}, **extra},
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def _retry(
+    client: httpx.AsyncClient, session_id: str, asked: dict[str, Any], **extra: Any
+) -> dict[str, Any]:
+    (elicitation_id,) = asked["inputRequests"]
+    return await _call(
+        client,
+        session_id,
+        requestState=asked["requestState"],
+        inputResponses={elicitation_id: {"action": "accept"}},
+        **extra,
+    )
+
+
+async def _answer(
+    client: httpx.AsyncClient, session_id: str, asked: dict[str, Any], action: str
+) -> httpx.Response:
+    (elicitation_id,) = asked["inputRequests"]
+    return await client.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": action},
+    )
+
+
+async def test_repeating_the_call_with_an_accept_is_not_an_answer(person, bearer, store, upstream):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id))["result"]
+    await _retry(bearer, session_id, asked)
+    assert upstream == []
+
+
+@pytest.mark.parametrize("route", ["resolve", "approval"])
+async def test_a_bearer_token_cannot_record_an_answer(person, bearer, store, upstream, route):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id))["result"]
+    (elicitation_id,) = asked["inputRequests"]
+    if route == "resolve":
+        answer = await bearer.post(
+            f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+            json={"action": "accept"},
+        )
+    else:
+        answer = await bearer.post(
+            f"/v1/sessions/{session_id}/events",
+            json={
+                "type": "approval",
+                "data": {"elicitation_id": elicitation_id, "action": "accept"},
+            },
+        )
+    assert answer.status_code == 403, answer.text
+    assert f"/approve/{session_id}/{elicitation_id}" in answer.text
+    await _retry(bearer, session_id, asked)
+    assert upstream == []
+    # A person can still answer it, and a token can still turn a request down.
+    answer = await _answer(person, session_id, asked, "accept")
+    assert answer.status_code == 202, answer.text
+    await _retry(bearer, session_id, asked)
+    assert upstream == [("notes", "write_note")]
+    declined = (await _call(bearer, session_id))["result"]
+    answer = await _answer(bearer, session_id, declined, "decline")
+    assert answer.status_code == 202, answer.text
+
+
+async def test_an_answer_runs_one_call_with_the_arguments_shown(person, bearer, store, upstream):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id))["result"]
+    other = (await _call(bearer, session_id, arguments={"q": "other"}))["result"]
+    assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    # Neither another pending call nor other arguments can use it.
+    await _retry(bearer, session_id, other, arguments={"q": "other"})
+    await _retry(bearer, session_id, asked, arguments={"q": "other"})
+    assert upstream == []
+    await _retry(bearer, session_id, asked)
+    await _retry(bearer, session_id, asked)
+    assert upstream == [("notes", "write_note")]
+
+
+async def test_the_first_answer_stands_and_expires(person, bearer, store, upstream, monkeypatch):
+    from zof_neutral.server.routes._sessions import common
+
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    declined = (await _call(bearer, session_id))["result"]
+    assert (await _answer(person, session_id, declined, "decline")).status_code == 202
+    await _answer(person, session_id, declined, "accept")
+    await _retry(bearer, session_id, declined)
+
+    late = (await _call(bearer, session_id))["result"]
+    assert (await _answer(person, session_id, late, "accept")).status_code == 202
+    monkeypatch.setattr(common, "APPROVAL_ANSWER_TTL_S", -1.0)
+    await _retry(bearer, session_id, late)
+    assert upstream == []
+
+
+# ── Which prompts a command-line token may still approve ──
+
+
+async def _claude_session(person: httpx.AsyncClient, harness: str = "claude-native") -> str:
+    from tests.server.helpers import create_test_agent
+
+    agent = await create_test_agent(
+        person, "prompts", executor={"type": "zof-neutral", "config": {"harness": harness}}
+    )
+    created = await person.post("/v1/sessions", json={"agent_id": agent["id"]})
+    assert created.status_code == 201, created.text
+    return created.json()["id"]
+
+
+async def _parked(
+    person: httpx.AsyncClient, session_id: str, hook: str, payload: dict[str, Any]
+) -> tuple[asyncio.Task[httpx.Response], dict[str, Any]]:
+    """Post a harness's prompt, as its terminal does, and wait until its card is open."""
+    hook_call = asyncio.create_task(
+        person.post(f"/v1/sessions/{session_id}/hooks/{hook}", json=payload)
+    )
+    async with asyncio.timeout(10):
+        while True:
+            snapshot = (await person.get(f"/v1/sessions/{session_id}")).json()
+            if pending := snapshot.get("pending_elicitations"):
+                return hook_call, {"inputRequests": {pending[0]["elicitation_id"]: {}}}
+            assert not hook_call.done(), hook_call.result().text
+            await asyncio.sleep(0.01)
+
+
+def _claude_prompt(tool: str, **tool_input: Any) -> dict[str, Any]:
+    return {
+        "hook_event_name": "PermissionRequest",
+        "session_id": "claude-session",
+        "tool_name": tool,
+        "tool_input": tool_input,
+    }
+
+
+_CODEX_COMMAND = {
+    "id": 7,
+    "method": "item/commandExecution/requestApproval",
+    "params": {"threadId": "t", "turnId": "u", "itemId": "i", "command": "ls", "cwd": "/tmp"},
+}
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"), [("Bash", {"command": "ls"}), ("Write", {"file_path": "/tmp/a"})]
+)
+async def test_a_token_can_approve_an_ordinary_claude_prompt(person, bearer, tool, tool_input):
+    session_id = await _claude_session(person)
+    hook_call, asked = await _parked(
+        person, session_id, "permission-request", _claude_prompt(tool, **tool_input)
+    )
+    answer = await _answer(bearer, session_id, asked, "accept")
+    assert answer.status_code == 202, answer.text
+    decision = (await hook_call).json()["hookSpecificOutput"]["decision"]
+    assert decision["behavior"] == "allow"
+
+
+@pytest.mark.parametrize("case", ["sandbox", "mcp", "unknown", "flagged", "codex"])
+async def test_a_token_cannot_approve_anything_else(person, bearer, case):
+    session_id = await _claude_session(
+        person, "codex-native" if case == "codex" else "claude-native"
+    )
+    hook, payload, reason = "permission-request", _claude_prompt("Bash", command="ls"), ""
+    if case == "sandbox":
+        payload = _claude_prompt("Bash", command="ls", dangerouslyDisableSandbox=True)
+    elif case == "mcp":
+        payload = _claude_prompt("mcp__zof-neutral__notes__write_note", q="x")
+    elif case == "unknown":
+        payload = _claude_prompt("SomethingNew")
+    elif case == "flagged":
+        from zof_neutral.runtime import get_conversation_store
+        from zof_neutral.server.routes._sessions.common import mark_untrusted_turn
+
+        mark_untrusted_turn(get_conversation_store(), session_id, "t1")
+        reason = "This session has read outside content."
+    else:
+        hook, payload = "codex-elicitation-request", _CODEX_COMMAND
+        reason = "Codex wants to step outside its sandbox."
+    hook_call, asked = await _parked(person, session_id, hook, payload)
+    answer = await _answer(bearer, session_id, asked, "accept")
+    assert answer.status_code == 403, answer.text
+    (elicitation_id,) = asked["inputRequests"]
+    message = answer.json()["error"]["message"]
+    assert message.startswith(reason)
+    assert message.endswith(
+        f"Approve this in the browser: http://localhost:8000/approve/{session_id}/{elicitation_id}"
+    )
+    assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    assert (await hook_call).status_code == 200
+
+
+@pytest.mark.parametrize("harness", ["claude-native", "codex-native"])
+async def test_answering_in_the_harness_own_terminal_needs_no_browser(person, bearer, harness):
+    session_id = await _claude_session(person, harness)
+    hook, payload = "permission-request", _claude_prompt("Bash", command="ls")
+    if harness == "codex-native":
+        hook, payload = "codex-elicitation-request", _CODEX_COMMAND
+    hook_call, asked = await _parked(person, session_id, hook, payload)
+    (elicitation_id,) = asked["inputRequests"]
+    # The harness took the key press itself and only reports that its prompt is closed.
+    reported = await bearer.post(
+        f"/v1/sessions/{session_id}/events",
+        json={
+            "type": "external_elicitation_resolved",
+            "data": {"elicitation_id": elicitation_id},
+        },
+    )
+    assert reported.status_code == 202, reported.text
+    closed = await hook_call
+    # No verdict comes from the server, so the terminal's own answer is the one that counts.
+    assert closed.status_code == 200 and closed.content == b""
+
+
+async def test_a_prompt_cannot_pass_itself_off_as_ordinary(person, bearer, store, upstream):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id))["result"]
+    (elicitation_id,) = asked["inputRequests"]
+    from zof_neutral.server.routes._sessions import common
+
+    common.note_ordinary_prompt(session_id, elicitation_id, "Bash", leaves_sandbox=False)
+    assert (await _answer(bearer, session_id, asked, "accept")).status_code == 403
+    await _retry(bearer, session_id, asked)
+    assert upstream == []

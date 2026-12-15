@@ -1055,6 +1055,12 @@ class ExecutorAdapter(HarnessApp):
         extras: dict[str, Any] = (
             {"ask_user_question": ask_user_question} if ask_user_question else {}
         )
+        if label == "Claude":
+            # Lets the server tell a prompt about this computer from one it can't place.
+            extras["own_computer"] = {
+                "tool_name": tool_name,
+                "leaves_sandbox": bool(tool_input.get("dangerouslyDisableSandbox")),
+            }
         return ElicitationRequestParams(
             mode="form",
             message=f"{label} wants to use **{tool_name}**",

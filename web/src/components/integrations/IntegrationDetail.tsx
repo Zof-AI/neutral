@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToolRuleSelect } from "@/components/connectors/ToolRuleSelect";
 import { withBasePath } from "@/lib/basePath";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
 import {
   asToolRule,
   connectorErrorText,
@@ -623,6 +624,8 @@ export function IntegrationDetail({
   onChanged: () => Promise<void>;
 }) {
   const titleId = useId();
+  const server = useServerInfo();
+  const noSignIn = server !== "loading" && server.login_url === null;
   const { connector } = item;
   return (
     <div className="space-y-5 rounded-xl border border-border bg-card p-4">
@@ -688,6 +691,12 @@ export function IntegrationDetail({
             ? "Choose which tools run, ask first, or stay blocked for everyone."
             : "You can make a tool stricter for yourself."}
         </p>
+        {noSignIn && (
+          <p className="text-xs text-muted-foreground">
+            This server has no sign-in, so Ask is only a reminder: an agent on this machine could
+            approve its own request. Use Block for anything it must not do.
+          </p>
+        )}
         <ToolGroups item={item} isAdmin={isAdmin} onChanged={onChanged} />
       </div>
     </div>

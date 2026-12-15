@@ -626,6 +626,12 @@ class UnifiedAuthProvider(AuthProvider):
             return self._check_cookie(request)
         return self._check_header(request)
 
+    @property
+    def public_url(self) -> str | None:
+        """Where people reach this server in a browser, when it has sign-in."""
+        config = self._oidc_config if self._source == "oidc" else self._accounts_config
+        return config.base_url.rstrip("/") if config is not None else None
+
     def has_browser_session(self, request: HTTPConnection, user_id: str) -> bool:
         """Verify the browser-only credential for an already authenticated sender."""
         import jwt

@@ -2139,6 +2139,21 @@ class _SessionsChatReplAdapter:
             )
         )
 
+    def _emit_browser_approval(self, message: str) -> None:
+        """Show the page where the open request can be approved."""
+        if self._on_event is None:
+            return
+
+        from zof_neutral.server.schemas import ErrorEvent, RetryErrorDetail
+
+        self._on_event(
+            ErrorEvent(
+                type="response.error",
+                source="execution",
+                error=RetryErrorDetail(code="approve_in_browser", message=message),
+            )
+        )
+
     def _emit_elicitation_resolve_error(self, exc: Exception) -> None:
         """
         Render an undeliverable elicitation verdict in the error panel.
@@ -2814,6 +2829,10 @@ class _SessionsChatReplAdapter:
                 if exc.code == "not_found":
                     # Another client may have resolved it while the terminal
                     # prompt was open, or the first POST reached the server.
+                    return
+                if exc.code == "forbidden" and resolve_payload["action"] == "accept":
+                    # Still open on the server; the turn goes on once it is approved there.
+                    self._emit_browser_approval(str(exc))
                     return
                 raise
             except Exception as exc:

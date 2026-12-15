@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import re
+import secrets
 import weakref
 from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
@@ -570,6 +571,18 @@ def register_hooks_routes(
             content_preview=f"{tool_name}({preview_str})",
             **extras,
         )
+        if elicitation_id is None:
+            elicitation_id = f"elicit_{secrets.token_hex(16)}"
+        if is_claude:
+            from zof_neutral.server.routes._sessions.common import note_ordinary_prompt
+
+            note_ordinary_prompt(
+                session_id,
+                elicitation_id,
+                tool_name,
+                leaves_sandbox=not isinstance(tool_input, dict)
+                or bool(tool_input.get("dangerouslyDisableSandbox")),
+            )
         result = await _publish_and_wait_for_harness_elicitation(
             request,
             session_id=session_id,

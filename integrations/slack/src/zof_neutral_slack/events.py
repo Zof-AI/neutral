@@ -21,6 +21,10 @@ class ZofNeutralError(RuntimeError):
     """Base error for the Zof Neutral client and its event parsing."""
 
 
+class BrowserAnswerRequired(ZofNeutralError):
+    """The server takes this approval only from a signed-in browser."""
+
+
 @dataclass(frozen=True, slots=True)
 class ElicitationOption:
     """One selectable choice in an ``AskUserQuestion`` form question."""

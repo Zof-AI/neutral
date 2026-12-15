@@ -844,6 +844,22 @@ _recent_mirrored_tool_calls: WorkspaceScopedCache[str, _MirroredToolCall] = Work
 )
 
 
+# How long an accepted call may take to come back and run.
+APPROVAL_ANSWER_TTL_S = 600.0
+
+
+@dataclass(frozen=True)
+class ApprovalAnswer:
+    """One answer the server took itself: who gave it, what it was and when."""
+
+    accepted: bool
+    answered_by: str | None
+    answered_at: float
+
+    def allows_run(self) -> bool:
+        return self.accepted and time.monotonic() - self.answered_at <= APPROVAL_ANSWER_TTL_S
+
+
 @dataclass(frozen=True)
 class _PendingPolicyAskWrites:
     """Policy writes deferred until a relay-path tool-call ASK is approved.
@@ -870,6 +886,7 @@ class _PendingPolicyAskWrites:
     :param reviewed_arguments: Original MCP arguments shown for approval.
     :param transformed_arguments: Policy transform stored with that approval.
     :param mcp_call_identity: Session, tool, policy actor and credential user.
+    :param answer: What was answered for exactly this tool and these arguments.
     """
 
     state_updates: list[StateUpdate] | None
@@ -878,6 +895,8 @@ class _PendingPolicyAskWrites:
     reviewed_arguments: dict[str, Any] | None = None
     transformed_arguments: dict[str, Any] | None = None
     mcp_call_identity: tuple[str, str, str | None, str | None] | None = None
+    # Set once, by the route a person answers on; the caller's own word never counts.
+    answer: ApprovalAnswer | None = None
 
 
 # Workspace-scoped: keyed by a harness elicitation id, which can be
@@ -885,6 +904,58 @@ class _PendingPolicyAskWrites:
 _pending_policy_ask_writes: WorkspaceScopedCache[str, _PendingPolicyAskWrites] = (
     WorkspaceScopedCache(lambda: cachetools.LRUCache(maxsize=512))
 )
+
+
+# Asks the server itself holds, and a harness's ordinary prompts about its own computer, each
+# with the session that owns it. Only the server writes these, as it creates or relays a prompt.
+_server_gated_prompts: WorkspaceScopedCache[str, str] = WorkspaceScopedCache(
+    lambda: cachetools.LRUCache(maxsize=4096)
+)
+_ordinary_prompts: WorkspaceScopedCache[str, str] = WorkspaceScopedCache(
+    lambda: cachetools.LRUCache(maxsize=4096)
+)
+# Claude's tools that act on the agent's own computer or only ask the person something.
+_ORDINARY_PROMPT_TOOLS = frozenset(
+    {
+        "AskUserQuestion",
+        "Bash",
+        "Edit",
+        "ExitPlanMode",
+        "Glob",
+        "Grep",
+        "KillShell",
+        "LS",
+        "MultiEdit",
+        "NotebookEdit",
+        "PowerShell",
+        "Read",
+        "Write",
+    }
+)
+
+
+def note_ordinary_prompt(
+    session_id: str, elicitation_id: object, tool_name: object, *, leaves_sandbox: bool
+) -> None:
+    """Remember a Claude prompt that a command-line token may approve."""
+    if (
+        isinstance(elicitation_id, str)
+        and elicitation_id
+        and elicitation_id not in _server_gated_prompts
+        and tool_name in _ORDINARY_PROMPT_TOOLS
+        and not leaves_sandbox
+    ):
+        _ordinary_prompts[elicitation_id] = session_id
+
+
+def is_ordinary_prompt(session_id: str, elicitation_id: object) -> bool:
+    """Whether the server knows this prompt guards nothing beyond the agent's own computer."""
+    return (
+        isinstance(elicitation_id, str)
+        and elicitation_id not in _server_gated_prompts
+        and elicitation_id not in _pending_policy_ask_writes
+        and _ordinary_prompts.get(elicitation_id) == session_id
+    )
 
 
 _TURN_ACTOR_LABEL = "zof_neutral.turn_actor"
@@ -1425,7 +1496,9 @@ __all__ = [
     "get_server_host_registry",
     "get_server_runner_router",
     "host_interactive_shells_for_request",
+    "is_ordinary_prompt",
     "mark_untrusted_turn",
+    "note_ordinary_prompt",
     "running_session_ids",
     "set_server_host_registry",
     "set_server_runner_router",

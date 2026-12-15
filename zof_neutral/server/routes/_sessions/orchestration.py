@@ -269,6 +269,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _runner_status_probe_backoff,
     _runner_status_probe_inflight,
     _RunnerStatusProbeBackoff,
+    _server_gated_prompts,
     _session_active_response_cache,
     _session_background_agents_cache,
     _session_background_task_count_cache,
@@ -283,6 +284,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _unbound_managed_launch_tasks,
     get_caps,
     get_server_runner_router,
+    note_ordinary_prompt,
     session_stream,
     set_server_runner_router,
 )
@@ -3285,6 +3287,7 @@ async def _hold_native_ask_gate_impl(
     # this ASK in the native terminal before parking on the web verdict.
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    _server_gated_prompts[elicitation_id] = session_id
     _spawn_native_approval_popup_forward(
         session_id, elicitation_id, params.message, result.deciding_policy
     )
@@ -11938,6 +11941,15 @@ async def _relay_runner_stream_once(
                                 },
                             }
                     if evt_type == "response.elicitation_request":
+                        _params = event.get("params")
+                        _prompt = isinstance(_params, dict) and _params.get("own_computer")
+                        if isinstance(_prompt, dict):
+                            note_ordinary_prompt(
+                                session_id,
+                                event.get("elicitation_id"),
+                                _prompt.get("tool_name"),
+                                leaves_sandbox=_prompt.get("leaves_sandbox") is not False,
+                            )
                         session_stream.publish(session_id, event)
                         await asyncio.to_thread(
                             _publish_elicitation_request_to_ancestors,
@@ -15487,9 +15499,17 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(
                 rpc_id, -32000, "Retry arguments do not match the approved request"
             )
+        # What the caller says about the answer counts only when it turns the call down.
         approval = input_responses.get(elicitation_id_from_state) or {}
         if approval.get("action") != "accept":
             return _mcp_error_response(rpc_id, -32000, "Tool call denied by user")
+        if pending.answer is None:
+            return _mcp_error_response(rpc_id, -32000, "Nobody has approved this tool call yet")
+        if not pending.answer.allows_run():
+            _pending_policy_ask_writes.pop(elicitation_id_from_state, None)
+            return _mcp_error_response(
+                rpc_id, -32000, "The approval was declined or has expired. Run the tool again."
+            )
 
         # A connector rule tightened while the card was open still wins over the approval.
         connector_action, connector_reason = await _connector_action()

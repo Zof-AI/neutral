@@ -16,6 +16,7 @@ import httpx
 # and pool here build on them. Re-exported below so existing
 # ``from zof_neutral_slack.zof_neutral import extract_delta`` sites keep working.
 from zof_neutral_slack.events import (
+    BrowserAnswerRequired,
     ElicitationOption,
     ElicitationQuestion,
     ElicitationRequest,
@@ -536,6 +537,8 @@ class ZofNeutralClient:
         )
         if response.status_code in (200, 202, 404, 409):
             return
+        if response.status_code == 403 and accepted:
+            raise BrowserAnswerRequired("Approve this in Neutral")
         await _raise_for_status(response)
 
     async def launch_runner(

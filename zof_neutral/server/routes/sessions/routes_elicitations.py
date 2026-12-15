@@ -52,6 +52,8 @@ from zof_neutral.server.routes._sessions.common import (
 )
 from zof_neutral.server.routes._sessions.helpers import (
     _apply_pending_policy_ask_writes,
+    _record_approval_answer,
+    _require_approval_source,
 )
 from zof_neutral.server.routes._sessions.orchestration import (
     _resolve_elicitation,
@@ -164,6 +166,10 @@ def register_elicitations_routes(
                 room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
             )
         _resolve_data = {"elicitation_id": elicitation_id, **body.model_dump(exclude_none=True)}
+        await _require_approval_source(
+            request, user_id, auth_provider, conv, conversation_store, _resolve_data
+        )
+        _record_approval_answer(session_id, _resolve_data, user_id)
         await _resolve_elicitation(session_id, _resolve_data, runner_router, conversation_store)
         # Apply any policy writes deferred by the relay tool-call ASK gate
         # (e.g. a cost-budget checkpoint) now that the verdict is in.
