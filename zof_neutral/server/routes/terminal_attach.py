@@ -300,6 +300,9 @@ def create_terminal_attach_router(
                     )
             return
 
+        if typing_gate is not None:
+            # This server runs the terminal itself and checks no frame, so note it here.
+            await typing_gate()
         try:
             terminal_registry = get_terminal_registry()
         except RuntimeError:
