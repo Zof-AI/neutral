@@ -50,7 +50,9 @@ function outcome(request: RoomRequest, decision: RoomRequestDecision | null): st
 export function RoomRequestCard({ request }: { request: RoomRequest }) {
   const room = useScopedConversationId();
   const viewer = useSyncExternalStore(subscribeIdentity, getCurrentUserId);
-  const roomsOn = isFeatureEnabled(useServerInfo(), "room_collaboration");
+  const info = useServerInfo();
+  // Until the server has said, the card shows as usual; the server refuses an answer anyway.
+  const roomsOn = info === "loading" || isFeatureEnabled(info, "room_collaboration");
   const decision = useRoomRequestDecision(request.id);
   const expired = useExpired(request.expiresAt);
   const [busy, setBusy] = useState(false);
