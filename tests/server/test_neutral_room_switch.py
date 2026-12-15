@@ -25,7 +25,13 @@ from zof_neutral.server.neutral_room_switch import (
     refuse_older_computer,
     say_switch,
 )
-from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, encode_member, member_label
+from zof_neutral.server.neutral_rooms import (
+    RoomAgent,
+    RoomService,
+    Turn,
+    encode_member,
+    member_label,
+)
 
 UPDATE = "Update Neutral on Studio to use rooms."
 
@@ -170,3 +176,37 @@ def test_a_room_hears_about_the_switch_once_each_time_it_goes_off(store):
     say(on)
     say(off)
     assert told() == 2
+
+
+def test_a_damaged_or_unreadable_setting_never_turns_rooms_on(monkeypatch, tmp_path):
+    from zof_neutral.server import sharing_settings
+
+    monkeypatch.setattr(sharing_settings, "resolve_data_dir", lambda: tmp_path)
+    assert sharing_settings.rooms_enabled(COLLABORATION)
+    assert not sharing_settings.rooms_enabled(FeatureFlags())
+    (tmp_path / "rooms").write_text("maybe")
+    assert not sharing_settings.rooms_enabled(COLLABORATION)
+    (tmp_path / "rooms").unlink()
+    (tmp_path / "rooms").mkdir()
+    assert not sharing_settings.rooms_enabled(COLLABORATION)
+
+
+def test_steps_waiting_when_rooms_go_off_do_not_start(store, monkeypatch):
+    service, app, conv = _case(store)
+    claude = RoomAgent("claude", "claude-native", "leila", "member", added_at=1)
+    ran, on = [], [True]
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: on[0])
+
+    async def agent_turn(app, room, agent, text, actor, files=None):
+        ran.append(text)
+        on[0] = False  # An admin turns rooms off while this step runs.
+
+    service.agent_turn = agent_turn
+    turns = [Turn("agent", "claude", "first"), Turn("agent", "claude", "second")]
+    asyncio.run(service._run(app, conv.id, turns, "leila", "source", None, [claude]))
+
+    assert ran == ["first"]
+    (said,) = [
+        item.data.content[0]["text"] for item in store.list_items(conv.id, type="message").data
+    ]
+    assert said == "Claude Code's turn didn't run because rooms were turned off on this server."

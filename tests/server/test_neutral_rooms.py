@@ -2691,7 +2691,7 @@ class _LaneRoom(_FolderRoom):
 
     def __init__(self, store, answers=(_FOLDER,), features=COLLABORATION):
         super().__init__(store, list(answers))
-        self.collaboration = features.enabled(Feature.ROOM_COLLABORATION)
+        self.features = features
         self.runs: list[tuple[list[Turn], RoomAgent | None]] = []
 
     def owner(self, room):  # type: ignore[override]

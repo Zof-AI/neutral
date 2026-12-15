@@ -10,12 +10,13 @@ import cachetools
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
-from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.feature_flags import FeatureFlags
 from zof_neutral.server.neutral_rooms import (
     AGENT_LABEL_PREFIX,
     HANDED_OFF_LABEL,
     MEMBER_ROOM_LABEL,
 )
+from zof_neutral.server.sharing_settings import rooms_enabled
 
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
@@ -74,9 +75,9 @@ def room_is_joining(room: str) -> bool:
 
 
 def collaboration_on(app_state: object) -> bool:
-    """Whether the server's ``room_collaboration`` feature is on."""
+    """Whether rooms are on here: the server's flag, unless an admin turned them off."""
     flags = getattr(app_state, "feature_flags", None)
-    return isinstance(flags, FeatureFlags) and flags.enabled(Feature.ROOM_COLLABORATION)
+    return isinstance(flags, FeatureFlags) and rooms_enabled(flags)
 
 
 def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -> bool:

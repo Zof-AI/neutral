@@ -108,7 +108,7 @@ async def test_info_returns_expected_fields(client: httpx.AsyncClient) -> None:
         "project_repository_creation": True,
         "quick_pick_palette": False,
         "workspace_sidebar_v2": True,
-        "room_collaboration": False,
+        "room_collaboration": True,
         "spaces": False,
         # On: it follows workspace_sidebar_v2 while no deployment names it.
         "floating_panes": True,

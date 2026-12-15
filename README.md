@@ -169,15 +169,11 @@ If a repository is disconnected while a check runs, Zof doesn't show its result.
 
 ## Agents working together
 
-Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server from the [Quick start](#quick-start), then start it with `room_collaboration` turned on. The server decides for every computer, so the host needs no setting:
-
-```bash
-ZOF_NEUTRAL_FEATURES=room_collaboration ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
-```
+Several coding agents can work in one room, each in its own copy of the folder. They can pass work to each other, and you choose when it lands. This is on by default: the server decides for every computer, so hosts need no setting.
 
 If adding an agent says to update Neutral on a computer, update it there and restart its host.
 
-If you turn rooms off again, each room becomes an ordinary chat with its own agent. Nothing is deleted: every other agent keeps its chat, its copy and its branch, and the person who added it can continue it from their chats.
+An admin can turn this off in **Settings > Sharing** with **Agents working together**, without a restart. Each room then becomes an ordinary chat with its own agent. Nothing is deleted: every other agent keeps its chat, its copy and its branch, and the person who added it can continue it from their chats. To turn it off for good, start the server with `ZOF_NEUTRAL_FEATURES=-room_collaboration`. Admins can't turn it back on then.
 
 If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
 
@@ -187,7 +183,7 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
 
-Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as above). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
+Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick start](#quick-start)). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
 ## Connectors on your machine
 

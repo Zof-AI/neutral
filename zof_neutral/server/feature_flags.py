@@ -621,6 +621,7 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
         ),
         owner="server",
         review_by_release="0.32.0",
+        default_enabled=True,
     ),
 )
 

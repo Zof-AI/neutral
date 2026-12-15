@@ -84,7 +84,7 @@ def test_unset_or_empty_uses_feature_defaults(environ: dict[str, str]) -> None:
         "factory": False,
         "terminal_theme_colors": False,
         "terminal_file_upload": False,
-        "room_collaboration": False,
+        "room_collaboration": True,
     }
 
 
@@ -105,6 +105,7 @@ def test_resolves_comma_separated_enabled_set() -> None:
         "peer_session_messaging",
         "project_kanban",
         "project_repository_creation",
+        "room_collaboration",
         "scripted_sessions",
         "session_orchestration",
         "sibling_sessions",
@@ -162,6 +163,7 @@ def test_explicit_disable_wins_and_preserves_other_features(override: str, featu
         "peer_session_messaging",
         "project_kanban",
         "project_repository_creation",
+        "room_collaboration",
         "scripted_sessions",
         "session_orchestration",
         "sibling_sessions",
@@ -190,6 +192,7 @@ def test_default_off_features_can_also_be_explicitly_disabled(feature: str) -> N
         "peer_session_messaging",
         "project_kanban",
         "project_repository_creation",
+        "room_collaboration",
         "scripted_sessions",
         "session_orchestration",
         "sibling_sessions",
@@ -256,6 +259,7 @@ def test_canvas_is_a_frontend_visible_feature() -> None:
         "peer_session_messaging",
         "project_kanban",
         "project_repository_creation",
+        "room_collaboration",
         "scripted_sessions",
         "session_orchestration",
         "sibling_sessions",
@@ -315,14 +319,14 @@ def test_terminal_theme_colors_is_an_opt_in_frontend_feature() -> None:
     assert flags.frontend_dict()["terminal_theme_colors"] is True
 
 
-def test_room_collaboration_is_an_opt_in_frontend_feature() -> None:
-    assert not resolve_feature_flags({}).enabled(Feature.ROOM_COLLABORATION)
-    assert resolve_feature_flags({}).frontend_dict()["room_collaboration"] is False
+def test_room_collaboration_is_on_unless_the_deployment_turns_it_off() -> None:
+    assert resolve_feature_flags({}).enabled(Feature.ROOM_COLLABORATION)
+    assert resolve_feature_flags({}).frontend_dict()["room_collaboration"] is True
 
-    flags = resolve_feature_flags({FEATURES_ENV_VAR: "room_collaboration"})
+    flags = resolve_feature_flags({FEATURES_ENV_VAR: "-room_collaboration"})
 
-    assert flags.enabled(Feature.ROOM_COLLABORATION)
-    assert flags.frontend_dict()["room_collaboration"] is True
+    assert not flags.enabled(Feature.ROOM_COLLABORATION)
+    assert flags.frontend_dict()["room_collaboration"] is False
 
 
 def test_terminal_file_upload_is_an_opt_in_frontend_feature() -> None:
