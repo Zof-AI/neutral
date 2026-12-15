@@ -78,6 +78,52 @@ def _normalize_server_url(server_url: str) -> str:
     return server_url.rstrip("/")
 
 
+# Every name this machine answers to on loopback. A server on one loopback
+# port is the same server whichever name reaches it.
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _server_identity(server_url: str) -> str:
+    """Return the one form that says which server a URL names.
+
+    Loading and clearing a record compare URLs through this. It
+    strips trailing slashes, lowercases the scheme and host, and writes every
+    loopback host as ``127.0.0.1``. So ``http://localhost:6767`` and
+    ``http://127.0.0.1:6767`` name one server: the local server stores its
+    CLI token under ``127.0.0.1`` while people type ``localhost``.
+
+    :param server_url: The server URL, e.g. ``"http://localhost:6767"``.
+    :returns: The URL's identity, e.g. ``"http://127.0.0.1:6767"``.
+    """
+    stripped = _normalize_server_url(server_url)
+    try:
+        parts = urlsplit(stripped)
+        port = parts.port
+    except ValueError:
+        return stripped
+    host = parts.hostname
+    if not parts.scheme or host is None:
+        return stripped
+    if host in _LOOPBACK_HOSTS:
+        host = "127.0.0.1"
+    elif ":" in host:
+        host = f"[{host}]"
+    netloc = host if port is None else f"{host}:{port}"
+    if parts.username is not None or parts.password is not None:
+        netloc = f"{parts.netloc.rsplit('@', 1)[0]}@{netloc}"
+    return parts._replace(scheme=parts.scheme.lower(), netloc=netloc).geturl()
+
+
+def _matching_keys(data: dict[str, Any], server_url: str) -> list[str]:
+    """Return the stored keys that name the same server as ``server_url``.
+
+    A record is keyed by the URL it was stored for, so a token stored for
+    ``http://127.0.0.1:6767`` is found when ``http://localhost:6767`` is asked.
+    """
+    wanted = _server_identity(server_url)
+    return [key for key in data if _server_identity(key) == wanted]
+
+
 def _safe_log_url(url: str) -> str:
     """Strip credential-bearing parts from a URL before it reaches a log.
 
@@ -296,7 +342,10 @@ def _load_entry(server_url: str) -> dict[str, str | float] | None:
     # a bare string) is corrupt, not fatal — read as "nothing stored".
     if not isinstance(data, dict):
         return None
-    entry = data.get(_normalize_server_url(server_url))
+    # An exact key wins; another spelling of the same server is the fallback.
+    exact = _normalize_server_url(server_url)
+    keys = sorted(_matching_keys(data, server_url), key=lambda key: key != exact)
+    entry = data[keys[0]] if keys else None
     return entry if isinstance(entry, dict) else None
 
 
@@ -1014,7 +1063,8 @@ def clear_token(server_url: str) -> None:
     except (json.JSONDecodeError, OSError):
         return
 
-    key = _normalize_server_url(server_url)
-    if key in data:
-        del data[key]
+    keys = _matching_keys(data, server_url) if isinstance(data, dict) else []
+    if keys:
+        for key in keys:
+            del data[key]
         _write_tokens_file(path, data)
