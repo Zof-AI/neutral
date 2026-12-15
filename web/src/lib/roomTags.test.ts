@@ -136,11 +136,26 @@ describe("named agents", () => {
     harness: "claude-native",
   };
 
-  it("answers to its name as typed, its key and its kind-dash-name, as the server does", () => {
+  it("answers to its name as typed and its key, and to its kind-dash-name without a space", () => {
     const tags: RoomTags = { ...room, agents: [codex, named] };
-    for (const tag of ["@Menu finisher", "@menu-finisher", "@Claude-Menu finisher"]) {
+    for (const tag of ["@Menu finisher", "@menu-finisher"]) {
       expect(routed(`${tag}, add a test.`, tags)).toEqual([`agent:${tag}`]);
     }
+    const tests = { key: "tests", name: "Claude Code · tests", harness: "claude-native" };
+    expect(routed("@Claude-tests, go.", { ...room, agents: [codex, tests] })).toEqual([
+      "agent:@Claude-tests",
+    ]);
+  });
+
+  it("never takes a plain agent's dashed tag", () => {
+    const review = {
+      key: "code-review",
+      name: "Claude Code · Code review",
+      harness: "claude-native",
+    };
+    expect(taggedAgentTurns("@claude-code review this", [codex, claude, review])).toEqual([
+      { key: "claude", text: "@claude-code review this" },
+    ]);
   });
 
   it("leaves its kind's own tags to the unnamed agent", () => {

@@ -74,7 +74,8 @@ function aliasesOf(agents: readonly RoomTagAgent[]): Alias[] {
     const label = agent.name.split(" · ")[1];
     if (label) {
       names.add(label);
-      names.add(`${agent.name.split(" ")[0]}-${label}`);
+      // Not with a space: "Claude-Code review" would take "@claude-code review this".
+      if (!label.includes(" ")) names.add(`${agent.name.split(" ")[0]}-${label}`);
     } else if (!/^\d+$/.test(agent.key.split("-").at(-1)!)) {
       for (const name of nativeNames(agent.harness)) names.add(name);
     }
