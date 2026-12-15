@@ -666,6 +666,8 @@ def _room_event(kind):
 MAIN = [("agent", "claude")]
 ZOF = [("zof", "zof")]
 RUNNER = None
+# Nobody here has the name, and only a browser gets Zof's answer saying so.
+UNKNOWN_NAME = "unknown_room_name"
 
 
 KINDS = [
@@ -676,7 +678,7 @@ KINDS = [
     ("@Zof review this diff", MAIN, RUNNER),
     ("@Zof test this change", ZOF, ZOF),
     ("@Zof hi", ZOF, ZOF),
-    ("@Cursor, help with this", MAIN, RUNNER),
+    ("@Cursor, help with this", UNKNOWN_NAME, RUNNER),
 ]
 
 
@@ -697,8 +699,11 @@ async def _send_room_kind(app, db_uri, monkeypatch, kind, expected):
                 f"{base}/events", headers=cookies[leila], json=_room_event(kind)
             )
             # Never refused as several messages: only real multi-block messages are.
-            assert sent.status_code == 202, sent.text
-    if expected is RUNNER:
+            assert sent.status_code == (400 if expected is UNKNOWN_NAME else 202), sent.text
+    if expected is UNKNOWN_NAME:
+        assert sent.json()["error"]["code"] == UNKNOWN_NAME
+        assert runs == [] and _messages(native_inputs) == []
+    elif expected is RUNNER:
         assert runs == []
         assert len(_messages(native_inputs)) == 1
     else:
@@ -1590,8 +1595,9 @@ async def test_a_named_agents_kind_is_held_only_while_rooms_are_on(
             assert "Menu finisher?" in sent.json()["error"]["message"]
             assert native_inputs == []
         else:
-            # An ordinary chat again: its own agent or Zof answers, and nothing is refused.
+            # An ordinary chat again, so its own agent gets the message.
             assert sent.status_code == 202, sent.text
+            assert len(native_inputs) == 1
 
 
 async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(
