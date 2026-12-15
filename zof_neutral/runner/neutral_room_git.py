@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -165,9 +166,12 @@ COLLABORATION_STEPS = frozenset(
         "trial_merge_local",
         "combine_local",
         "file_at",
+        "rooms_ready",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
+# Sent by the server with each of those steps, only while its rooms are on.
+ROOMS_ON_HEADER = "X-Neutral-Rooms"
 
 
 class RoomGitError(Exception):
@@ -1364,8 +1368,17 @@ def register_neutral_room_routes(
     :param workspace_for: ``async (session_id) -> str | None``, the session's workspace.
     """
     # The routes stay registered while off: a 404 would read as an older runner.
-    collaboration = (features or resolve_feature_flags()).enabled(Feature.ROOM_COLLABORATION)
+    local = (features or resolve_feature_flags()).enabled(Feature.ROOM_COLLABORATION)
+
+    def collaboration(request: Request) -> bool:
+        # The server decides. An older server sends nothing, so this computer's own flag answers.
+        return request.headers.get(ROOMS_ON_HEADER) == "on" or local
+
     _register_ask_tree_routes(app, workspace_for, collaboration)
+
+    @app.post("/v1/sessions/{session_id}/neutral/rooms_ready")
+    async def neutral_rooms_ready(request: Request) -> JSONResponse:
+        return JSONResponse({"ready": True}) if collaboration(request) else _collaboration_off()
 
     async def workspace(session_id: str) -> Path:
         value = await workspace_for(session_id)
@@ -1440,7 +1453,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/checkpoint")
     async def neutral_checkpoint(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         message = data.get("message", "handoff checkpoint")
@@ -1454,7 +1467,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/push_branch")
     async def neutral_push_branch(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1465,7 +1478,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/fetch_branch")
     async def neutral_fetch_branch(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1476,7 +1489,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/branch_from")
     async def neutral_branch_from(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         commit, branch = data.get("commit"), data.get("branch")
@@ -1505,7 +1518,7 @@ def register_neutral_room_routes(
     # Its own route, so an older runner answers 404 instead of merging stale remote heads.
     @app.post("/v1/sessions/{session_id}/neutral/trial_merge_local")
     async def neutral_trial_merge_local(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         keys = data.get("keys")
@@ -1521,7 +1534,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/combine_local")
     async def neutral_combine_local(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         folder, commits = data.get("folder"), data.get("commits")
@@ -1550,7 +1563,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/file_at")
     async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         commit, path = data.get("commit"), data.get("path")
@@ -1576,7 +1589,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/rebase_onto")
     async def neutral_rebase_onto(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         onto, ref = data.get("onto"), data.get("ref")
@@ -1590,7 +1603,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/land")
     async def neutral_land(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         folder, commit, head = data.get("folder"), data.get("commit"), data.get("expected_head")
@@ -1606,7 +1619,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/restore")
     async def neutral_restore(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1747,7 +1760,9 @@ async def drop_tree(path: str) -> dict[str, bool]:
         raise RoomGitError("Zof couldn't remove that question copy on this host.") from exc
 
 
-def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: bool) -> None:
+def _register_ask_tree_routes(
+    app: FastAPI, workspace_for: Any, collaboration: Callable[[Request], bool]
+) -> None:
     body = _json_body
 
     def failed(detail: str) -> JSONResponse:
@@ -1755,7 +1770,7 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: b
 
     @app.post("/v1/sessions/{session_id}/neutral/ask_tree")
     async def neutral_ask_tree(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         commit = (await body(request)).get("commit")
         try:
@@ -1773,7 +1788,7 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: b
 
     @app.post("/v1/sessions/{session_id}/neutral/drop_tree")
     async def neutral_drop_tree(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         path = (await body(request)).get("path")
         try:

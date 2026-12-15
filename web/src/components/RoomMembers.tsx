@@ -13,18 +13,19 @@ import { RoomAgentMark } from "@/components/RoomAgentMark";
 import { RoomHandoffDialog } from "@/components/RoomHandoffDialog";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { useAddRoomAgentRequests } from "@/lib/roomAddAgent";
 import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
   patchRoomSettings,
   removeRoomAgent,
+  roomAgentState,
   roomMembersKey,
   roomMemberSummary,
   roomTypingText,
   useRoomMembers,
   useRoomWork,
   type RoomAgent,
-  type RoomAgentStatus,
 } from "@/lib/roomMembers";
 import { Link } from "@/lib/routing";
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
@@ -72,12 +73,6 @@ export function RoomPersonInitials({
   );
 }
 
-const STATUS_LABEL: Record<RoomAgentStatus, string> = {
-  working: "Working",
-  idle: "Idle",
-  offline: "Offline",
-};
-
 const SECTION_CLASS = "px-1.5 pt-1 pb-0.5 text-sm font-medium text-muted-foreground";
 const ROW_CLASS = "flex items-center gap-2 rounded-md px-1.5 py-1 text-ui text-foreground";
 
@@ -98,7 +93,15 @@ export function RoomMembersButton({
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  useAddRoomAgentRequests(
+    sessionId,
+    useCallback(() => {
+      setOpen(true);
+      setChoosing(true);
+    }, []),
+  );
   const [name, setName] = useState("");
   const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
   const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
@@ -150,8 +153,10 @@ export function RoomMembersButton({
 
   return (
     <Popover
-      onOpenChange={(open) => {
-        if (open) {
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
           // An agent installed or signed in since the last read can now be added.
           void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
         } else {
@@ -317,7 +322,7 @@ export function RoomMembersButton({
       {handingOff && (
         <RoomHandoffDialog
           open
-          onOpenChange={(open) => !open && setHandingOff(null)}
+          onOpenChange={(next) => !next && setHandingOff(null)}
           sessionId={sessionId}
           agent={handingOff}
           addable={members.addable}
@@ -370,7 +375,7 @@ function AgentRow({
           )}
         </div>
         <div className="truncate text-sm text-muted-foreground">
-          {agent.handedOff ? "Handed off" : STATUS_LABEL[agent.status]}
+          {roomAgentState(agent)}
           {agent.addedByName && ` · added by ${agent.addedByName}`}
         </div>
       </div>

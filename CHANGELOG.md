@@ -57,6 +57,11 @@ Unreleased until it ships to `main`.
   during the update. A script that answers approvals must send the card's
   `params.request_digest` back as `request_digest`. A long request shows only
   its start, and can be approved once its full text is opened.
+- One switch for rooms. `room_collaboration` on the server now decides for
+  every agent's computer, so hosts need no setting. If a computer is too old,
+  Neutral says to update it before an agent is added. Turning rooms off leaves each
+  room an ordinary chat with its own agent. The other agents keep their chats,
+  copies and branches. While rooms are off, nobody can add an agent.
 
 ### Fixed
 
