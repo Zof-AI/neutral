@@ -10,7 +10,6 @@ import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
-from uuid import NAMESPACE_OID, uuid5
 
 from zof_neutral.entities.conversation import (
     ConversationItem,
@@ -19,15 +18,20 @@ from zof_neutral.entities.conversation import (
 )
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
+from zof_neutral.zof.room_requests import (
+    DECISION_EVENT,
+    REQUEST_EVENT,
+    approved_request,
+    decision_id,
+    request_id,
+)
 
 if TYPE_CHECKING:
     from zof_neutral.entities.conversation import Conversation
     from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
     from zof_neutral.stores import ConversationStore
 
-REQUEST_EVENT = "neutral.room.request"
 REQUEST_RESOURCE = "room_request"
-DECISION_EVENT = "neutral.room.request_decided"
 DECISION_RESOURCE = "room_request_decision"
 EXPIRES_AFTER = timedelta(hours=24)
 EXPIRED = "This request expired after 24 hours. Ask for a new one."
@@ -75,8 +79,17 @@ def has_hidden_text(text: str) -> bool:
     return _HIDDEN.search(text) is not None
 
 
-def _request_id(room: str, source: str) -> str:
-    return uuid5(NAMESPACE_OID, f"neutral-room-request:{room}:{source}").hex
+def approved_step(store: ConversationStore, room: str, source: str) -> dict[str, Any] | None:
+    """The request that was approved for the waiting message *source*, if one was; blocking."""
+
+    def resource_of(ident: str, event_type: str) -> dict[str, Any] | None:
+        item = store.get_item(room, ident)
+        data = item.data if item is not None else None
+        if not isinstance(data, ResourceEventData) or data.event_type != event_type:
+            return None
+        return data.resource
+
+    return approved_request(room, source, resource_of)
 
 
 def approved_text(store: ConversationStore, room: str, source: str, agent_key: str) -> str | None:
@@ -84,27 +97,8 @@ def approved_text(store: ConversationStore, room: str, source: str, agent_key: s
 
     Never the whole message: its other steps were not part of the approval.
     """
-    ident = _request_id(room, source)
-    found = []
-    for item in (store.get_item(room, ident), store.get_item(room, _decision_id(ident))):
-        data = item.data if item is not None else None
-        found.append(data if isinstance(data, ResourceEventData) else None)
-    asked, decided = found
-    if (
-        asked is None
-        or asked.event_type != REQUEST_EVENT
-        or (asked.resource or {}).get("agent") != agent_key
-        or decided is None
-        or decided.event_type != DECISION_EVENT
-        or (decided.resource or {}).get("status") != "approved"
-    ):
-        return None
-    text = (asked.resource or {}).get("text")
-    return text if isinstance(text, str) else None
-
-
-def _decision_id(request: str) -> str:
-    return uuid5(NAMESPACE_OID, f"neutral-room-request-decision:{request}").hex
+    asked = approved_step(store, room, source)
+    return None if asked is None or asked.get("agent") != agent_key else str(asked["text"])
 
 
 def request_item(
@@ -138,7 +132,7 @@ def request_item(
             "This message's files aren't in the room anymore. Attach them again.",
             code=ErrorCode.CONFLICT,
         )
-    ident = _request_id(room, source)
+    ident = request_id(room, source)
     now = _now()
     return NewConversationItem(
         response_id=DIRECT_RESPONSE_PREFIX + ident,
@@ -187,7 +181,7 @@ class RoomRequests:
                 code=ErrorCode.FORBIDDEN,
             )
         wanted = "approved" if decision == "approve" else "declined"
-        decided = await self._event(conv.id, _decision_id(ident), DECISION_EVENT)
+        decided = await self._event(conv.id, decision_id(ident), DECISION_EVENT)
         if decided is not None:
             return _same(decided, wanted)
         if _now() >= datetime.fromisoformat(asked["expires_at"]):
@@ -259,7 +253,7 @@ class RoomRequests:
         item = NewConversationItem(
             response_id=DIRECT_RESPONSE_PREFIX + asked["id"],
             type="resource_event",
-            stable_id=_decision_id(asked["id"]),
+            stable_id=decision_id(asked["id"]),
             data=ResourceEventData(
                 event_type=DECISION_EVENT,
                 resource_type=DECISION_RESOURCE,

@@ -30,6 +30,8 @@ Unreleased until it ships to `main`.
 - In a room with agents, a message to an agent someone else added waits for that
   person. They see the exact text and approve or decline it; an approval runs it
   once on their account. Still behind the room collaboration flag.
+- A copy of a room with agents leaves out requests nobody approved, and Zof's
+  answers don't see them either.
 
 ### Changed
 

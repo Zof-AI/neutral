@@ -410,7 +410,7 @@ async def test_a_waiting_message_isnt_background_for_the_agent(collaboration, ro
 async def test_an_id_taken_by_something_else_answers_plainly(collaboration, room):
     await room.say(THEO, ASKED)
     ident = (await room.request())["id"]
-    taken = neutral_room_requests._decision_id(ident)
+    taken = neutral_room_requests.decision_id(ident)
     assert (await room.say(THEO, "@Claude Code, hi", stable_id=taken)).status_code == 202
     for decision in ("approve", "decline"):
         refused = await room.decide(LEILA, ident, decision)
