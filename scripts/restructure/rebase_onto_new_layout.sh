@@ -17,11 +17,13 @@ for ref in "$branch" "$pre_move" "$move"; do
   git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "unknown ref: $ref" >&2; exit 1; }
 done
 
-git switch -c "$branch-relayout" "$branch"
+# A rerun after resolving conflicts continues on the same copy.
+target="${branch%-relayout}-relayout"
+if [ "$branch" = "$target" ]; then git switch "$target"; else git switch -c "$target" "$branch"; fi
 
 # Ordinary conflicts first, while paths still match the branch.
 if ! git merge --no-edit "$pre_move"; then
-  echo "resolve the conflicts with $pre_move, commit, then run this script again on $branch-relayout" >&2
+  echo "resolve the conflicts with $pre_move, commit, then run this script again on $target" >&2
   exit 1
 fi
 
@@ -58,7 +60,7 @@ git diff "$move" -- . ':!scripts/restructure' | grep -nE '^\+.*(^|[^/A-Za-z_])(w
 cat <<EOF
 
 Next:
-  1. resolve anything listed above and commit on $branch-relayout;
+  1. resolve anything listed above and commit on $target;
   2. git merge origin/dev;
   3. uv sync --extra all --group dev   (pip editable install: pip install -e . again; the old install points at the old root);
   4. run the gates.

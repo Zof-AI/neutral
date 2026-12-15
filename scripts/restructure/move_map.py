@@ -554,6 +554,13 @@ def new_prefix(rule: Rule) -> str:
     return (rule.dest_dir if rule.is_dir else rule.dest) + "/"
 
 
+def apply_edit(text: str, old: str, new: str) -> str:
+    """Replace ``old``; where ``new`` contains it, skip edited text so a rerun changes nothing."""
+    if old not in new:
+        return text.replace(old, new)
+    return new.join(part.replace(old, new) for part in text.split(new))
+
+
 def cmd_refs(args: argparse.Namespace, rules: list[Rule]) -> int:
     refs = load_refs(args.refs)
     tree = Tree(args.repo, None)
@@ -573,13 +580,11 @@ def cmd_refs(args: argparse.Namespace, rules: list[Rule]) -> int:
         if only is not None and rel not in only and edit["file"] not in only:
             continue
         text = path.read_text() if path.exists() else None
-        if text is None or edit["old"] not in text:
-            if text is not None and edit["new"] in text:
-                continue
+        if text is None or (edit["old"] not in text and edit["new"] not in text):
             print(f"{edit['file']}: no match for {edit['old']!r}")
             status = 1
             continue
-        path.write_text(text.replace(edit["old"], edit["new"]))
+        path.write_text(apply_edit(text, edit["old"], edit["new"]))
     for rewrite in refs.rewrites:
         excluded = set(expand(rules, tree, list(rewrite.get("exclude", []))))  # type: ignore[arg-type]
         for rel in expand(rules, tree, list(rewrite["files"])):  # type: ignore[arg-type]
