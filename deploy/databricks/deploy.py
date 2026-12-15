@@ -77,7 +77,7 @@ _ENV_VARS_TO_CLEAR = (
 # Must match the `resources.apps.<key>` and `bundle.name` in databricks.yml.
 _BUNDLE_RESOURCE_KEY = "zof-neutral"
 
-_WHEEL_PREFIXES = ("zof-neutral-", "zof_neutral_client-", "zof_neutral_ui_sdk-")
+_WHEEL_PREFIXES = ("zof_neutral-", "zof_neutral_client-", "zof_neutral_ui_sdk-")
 
 
 def _log(msg: str) -> None:
@@ -325,7 +325,7 @@ class _ClassifiedWheels:
 
 
 def _classify_wheels(wheels: Iterable[Path]) -> _ClassifiedWheels:
-    main_wheel = next(w for w in wheels if w.name.startswith("zof-neutral-"))
+    main_wheel = next(w for w in wheels if w.name.startswith("zof_neutral-"))
     small: list[Path] = []
     oversize: list[Path] = []
     for wheel in wheels:
@@ -363,8 +363,8 @@ def _wheel_version(wheel: Path, prefix: str) -> str:
     """Extract a deploy version from a Zof Neutral wheel filename.
 
     :param wheel: Built wheel path, e.g.
-        ``dist/zof-neutral-0.1.0.post123-py3-none-any.whl``.
-    :param prefix: Expected wheel filename prefix, e.g. ``"zof-neutral-"``.
+        ``dist/zof_neutral-0.1.0.post123-py3-none-any.whl``.
+    :param prefix: Expected wheel filename prefix, e.g. ``"zof_neutral-"``.
     :returns: Version embedded in the wheel filename, e.g.
         ``"0.1.0.post123"``.
     :raises RuntimeError: If the wheel filename does not match the
@@ -385,7 +385,7 @@ def _derive_deploy_version_from_wheels(wheels: list[Path]) -> str:
     :raises RuntimeError: If any required wheel is missing or the
         wheel versions do not match.
     """
-    expected_prefixes = ("zof-neutral-", "zof_neutral_client-", "zof_neutral_ui_sdk-")
+    expected_prefixes = ("zof_neutral-", "zof_neutral_client-", "zof_neutral_ui_sdk-")
     versions = []
     for prefix in expected_prefixes:
         matching = [wheel for wheel in wheels if wheel.name.startswith(prefix)]
@@ -476,7 +476,7 @@ def _toml_string(value: str) -> str:
     """Return ``value`` encoded as a TOML basic string.
 
     :param value: String to encode for generated TOML, e.g.
-        ``"./zof-neutral-0.1.0-py3-none-any.whl"``.
+        ``"./zof_neutral-0.1.0-py3-none-any.whl"``.
     :returns: TOML string literal with quotes and backslashes escaped.
     """
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -486,7 +486,7 @@ def _wheel_source_path(wheel: Path) -> str:
     """Return the path Databricks Apps should use for a wheel source.
 
     :param wheel: Built wheel path, e.g.
-        ``dist/zof-neutral-0.1.0-py3-none-any.whl``.
+        ``dist/zof_neutral-0.1.0-py3-none-any.whl``.
     :returns: Relative source path for bundled wheels.
     :raises SystemExit: If ``wheel`` is oversize.
     """
@@ -519,7 +519,7 @@ def _uv_source_lines(
     """Build ``[tool.uv.sources]`` lines for the three deploy wheels.
 
     :param main_wheel: Top-level ``zof-neutral`` wheel path, e.g.
-        ``dist/zof-neutral-0.1.0-py3-none-any.whl``.
+        ``dist/zof_neutral-0.1.0-py3-none-any.whl``.
     :param small_wheels: Wheels copied into the app source directory.
     :param oversize_wheels: Wheels too large for the app source directory.
     :returns: TOML lines mapping package names to wheel paths.
@@ -529,7 +529,7 @@ def _uv_source_lines(
         raise RuntimeError(f"main wheel {main_wheel.name} was not classified for deployment")
     source_lines = []
     for package_name, wheel_prefix in (
-        ("zof-neutral", "zof-neutral-"),
+        ("zof-neutral", "zof_neutral-"),
         ("zof-neutral-client", "zof_neutral_client-"),
         ("zof-neutral-ui-sdk", "zof_neutral_ui_sdk-"),
     ):
@@ -564,7 +564,7 @@ def build_uv_pyproject(
     """Compose the app-level ``pyproject.toml`` for Databricks Apps.
 
     :param main_wheel: Top-level ``zof-neutral`` wheel path, e.g.
-        ``dist/zof-neutral-0.1.0-py3-none-any.whl``.
+        ``dist/zof_neutral-0.1.0-py3-none-any.whl``.
     :param small_wheels: Wheels copied into the app source directory.
     :param oversize_wheels: Wheels too large for the app source directory.
     :param deploy_version: Version stamped into the wheels, e.g.
@@ -643,7 +643,7 @@ def write_uv_dependency_files(
 
     :param src: App source directory, e.g. ``deploy/databricks/src``.
     :param main_wheel: Top-level ``zof-neutral`` wheel path, e.g.
-        ``dist/zof-neutral-0.1.0-py3-none-any.whl``.
+        ``dist/zof_neutral-0.1.0-py3-none-any.whl``.
     :param small_wheels: Wheels copied into ``src``.
     :param oversize_wheels: Wheels too large for ``src``.
     :param deploy_version: Version stamped into the wheels, e.g.
