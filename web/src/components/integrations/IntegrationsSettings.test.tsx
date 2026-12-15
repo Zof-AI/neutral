@@ -556,6 +556,7 @@ describe("Settings > Integrations > apps an admin must set up", () => {
       "https://chat.example.com/apps?new_app=1",
     );
     expect(within(dialog).getByText(REDIRECT)).toBeVisible();
+    expect(within(dialog).queryByText(/asks for an https address/)).toBeNull();
     expect(within(dialog).getByText("search:read, users:read")).toBeVisible();
     expect(within(dialog).getByLabelText("Client secret for Team chat")).toHaveAttribute(
       "type",
@@ -634,7 +635,12 @@ describe("Settings > Integrations > apps an admin must set up", () => {
     serveSetup({}, "http://127.0.0.1:6767/v1/connectors/oauth/callback");
     renderPage("/settings/integrations");
     const dialog = await openSetup();
-    expect(within(dialog).getByText(/only sends people back to an https address/)).toBeVisible();
+    const warning = within(dialog).getByText(/This one is http:\/\/127\.0\.0\.1:6767/);
+    const steps = within(dialog).getByRole("list");
+    expect(warning.compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      within(dialog).getByRole("link", { name: "How to use an https address" }),
+    ).toHaveAttribute("href", "https://github.com/Zof-AI/zof-neutral#set-up-slack");
   });
 
   it("tells a member to wait for their admin instead of failing after a click", async () => {

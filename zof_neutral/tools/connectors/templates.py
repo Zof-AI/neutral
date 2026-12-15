@@ -40,7 +40,7 @@ class AppSetup(BaseModel):
     steps: tuple[str, str, str]
     #: Repository permissions for a provider whose apps have those instead of scopes.
     permissions: dict[str, Literal["read", "write"]] = Field(default_factory=dict)
-    #: The provider refuses a plain HTTP redirect URL, even on this machine.
+    #: The provider's docs ask for an HTTPS redirect URL, so a plain HTTP one may be refused.
     requires_https: bool = False
     #: Answers a made-up code or token by first naming a wrong client id or secret.
     check_url: HttpUrl

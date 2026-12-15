@@ -26,6 +26,7 @@ setup:
     - Open Slack's new-app page, pick your workspace and create the app. The redirect URL and scopes are already filled in.
     - Under Agents, check that the Slack Model Context Protocol (MCP) Server is on. Then, under Install App, install it to your workspace.
     - Under Basic Information, find App Credentials. Copy the Client ID and Client Secret into the fields below.
+  # docs.slack.dev/authentication/installing-with-oauth: "A Redirect URL must also use HTTPS."
   requires_https: true
   # Checks the client id, then the secret, then the token.
   check_url: https://slack.com/api/oauth.v2.exchange

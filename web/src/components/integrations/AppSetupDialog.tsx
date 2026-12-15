@@ -22,6 +22,8 @@ import { INTEGRATION_DETAIL_ENTRY } from "@/pages/settings/search/catalog/integr
 import { settingsControlProps } from "@/pages/settings/search/settingsControl";
 import type { IntegrationItem } from "./integrationsModel";
 
+const SETUP_DOCS = "https://github.com/Zof-AI/zof-neutral";
+
 function genericSteps(title: string): string[] {
   return [
     `In ${title}'s developer settings, create an app for Zof Neutral.`,
@@ -175,10 +177,19 @@ export function AppSetupDialog({
           who runs it to set the address.
         </p>
       )}
-      {insecure && (
+      {insecure && template && (
         <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
-          {title} only sends people back to an https address, and this one starts with http. Open
-          Zof Neutral at an https address first, such as a tunnel to this machine.
+          {title} asks for an https address. This one is {new URL(redirectUri!).origin}, so {title}{" "}
+          may refuse it. Give Zof Neutral an https address before you create the app.{" "}
+          <a
+            {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "setupHelp")}
+            className="font-medium underline underline-offset-2"
+            href={`${SETUP_DOCS}#set-up-${template.id}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            How to do that
+          </a>
         </p>
       )}
       <ol className="space-y-2.5 text-sm">

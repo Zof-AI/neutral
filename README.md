@@ -198,7 +198,7 @@ Sign-in needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AU
 
 ### Set up Slack
 
-Slack only accepts an `https` redirect URL. On your own machine, put an HTTPS tunnel in front of the server first, and start the server with `ZOF_NEUTRAL_ACCOUNTS_BASE_URL` set to the tunnel's address.
+Slack's guide says an app's redirect URLs [must use HTTPS](https://docs.slack.dev/authentication/installing-with-oauth/), so it may refuse a plain `http://` address. On your own machine, put an HTTPS tunnel in front of the server first, and start the server with `ZOF_NEUTRAL_ACCOUNTS_BASE_URL` set to the tunnel's address.
 
 1. In **Settings → Integrations**, choose **Set up** on Slack, then **Open Slack**. Pick your workspace and create the app. The redirect URL and scopes are already filled in.
 2. In the Slack app's settings, open **Agents** and check that **Slack Model Context Protocol (MCP) Server** is on. Then install the app to your workspace.

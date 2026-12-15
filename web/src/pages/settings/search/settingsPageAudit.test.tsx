@@ -520,7 +520,7 @@ const CHAT_TEMPLATE = {
     app_url: "https://chat.example.com/apps",
     steps: ["Create the app.", "Install it.", "Copy the keys."],
     scopes: ["search:read"],
-    requires_https: false,
+    requires_https: true,
   },
   tools: [{ name: "search", title: "Search", risk: "read", default_rule: "allow" }],
 };
@@ -964,7 +964,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         url: "/v1/connectors",
         body: {
           data: [],
-          oauth_redirect_uri: "https://neutral.example.com/v1/connectors/oauth/callback",
+          oauth_redirect_uri: "http://127.0.0.1:6767/v1/connectors/oauth/callback",
         },
       },
       { url: "/v1/connectors/templates", body: { data: [CHAT_TEMPLATE] } },
@@ -991,7 +991,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         origin: "integration-detail:setUp",
         open: () => userEvent.click(detailButton("Set up")),
         witness: { label: "Client ID for Chat" },
-        states: { "integration-detail": ["setup steps"] },
+        states: { "integration-detail": ["setup steps", "http address"] },
         steps: [
           {
             name: "saved",
