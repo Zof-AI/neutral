@@ -1330,7 +1330,7 @@ def _claude_agent_deps(
         ("cursor-native", "ask", ["--mode", "ask"], False),
         ("cursor-native", "yolo", ["--yolo"], False),
         ("antigravity-native", "skip", ["--dangerously-skip-permissions"], False),
-        ("devin-native", "normal", None, False),
+        ("devin-native", "normal", ["--permission-mode", "normal"], False),
         ("devin-native", "accept-edits", ["--permission-mode", "accept-edits"], False),
         ("devin-native", "smart", ["--permission-mode", "smart"], False),
         ("devin-native", "dangerous", ["--permission-mode", "dangerous"], False),

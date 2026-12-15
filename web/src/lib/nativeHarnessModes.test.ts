@@ -54,6 +54,21 @@ describe("permissionModeConcept", () => {
     expect(permissionModeConcept("native-agy", "skip")).toBe("full-access");
   });
 
+  it.each(["claude-native", "codex-native", "cursor-native", "antigravity-native", "devin-native"])(
+    "either sends %s's default mode or says its own settings decide",
+    (harness) => {
+      const mode = nativePermissionOptions(harness).find(
+        (option) => option.value === nativeDefaultPermissionMode(harness),
+      );
+      const args = mode && "args" in mode && Array.isArray(mode.args) ? mode.args : [];
+      const note = mode && "note" in mode ? mode.note : undefined;
+      // Claude Code's modes carry no args here: the dialog builds its flag from the value.
+      const sent = harness === "claude-native" || args.length > 0;
+      expect(sent).toBe(note === undefined);
+      if (!sent) expect(note).toContain("may not ask first");
+    },
+  );
+
   it("canonicalizes reversed native harness aliases", () => {
     expect(canonicalNativeHarness("native-claude")).toBe("claude-native");
     expect(canonicalNativeHarness("native-codex")).toBe("codex-native");

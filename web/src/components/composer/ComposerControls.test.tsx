@@ -222,6 +222,26 @@ describe("shared composer controls", () => {
     expect(onSelect).toHaveBeenCalledWith("plan");
   });
 
+  it("says when a mode leaves asking to the agent's own settings", () => {
+    render(
+      <ComposerPermissionPicker
+        label="Permission mode"
+        value="Default"
+        options={[
+          { value: "default", label: "Default", note: "Follows your settings, which may not ask" },
+          { value: "plan", label: "Plan" },
+        ]}
+        onSelect={vi.fn()}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Permission mode: Default" }), {
+      key: "ArrowDown",
+    });
+    const item = screen.getByRole("menuitemradio", { name: "Default" });
+    expect(item).toHaveTextContent("Follows your settings, which may not ask");
+    expect(item).toHaveAccessibleDescription("Follows your settings, which may not ask");
+  });
+
   it("marks the selected permission mode and leaves the rest unchecked", () => {
     render(
       <ComposerPermissionPicker
