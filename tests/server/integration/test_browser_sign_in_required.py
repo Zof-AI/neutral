@@ -785,3 +785,51 @@ async def test_every_way_to_start_from_a_flagged_session_carries_the_flag(db_uri
             labels = conversations.get_labels(session.id, (UNTRUSTED_TURN_LABEL,))
             # A session's first turns carry the runner's start until its person writes again.
             assert untrusted_in_turn(labels, "c1", (RUNNER_START_TURN,)) is asks
+
+
+async def test_a_token_turns_an_mcp_server_on_a_computer_off_but_not_on(db_uri, monkeypatch):
+    from fastapi import FastAPI, Request
+    from fastapi.responses import JSONResponse
+
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.auth import UnifiedAuthProvider
+    from zof_neutral.server.feature_flags import FeatureFlags
+    from zof_neutral.server.host_registry import HostRegistry
+    from zof_neutral.server.routes import mcp_servers
+    from zof_neutral.stores.host_store import HostStore
+
+    monkeypatch.setattr(mcp_servers, "active_harnesses", lambda *_: {"claude"})
+    host_id = "a" * 32
+    hosts = HostStore(db_uri)
+    hosts.upsert_on_connect(host_id, "laptop", OIDC_OWNER)
+    app = FastAPI()
+    app.include_router(
+        mcp_servers.create_mcp_servers_router(
+            HostRegistry(),
+            hosts,
+            auth_provider=UnifiedAuthProvider(source="oidc", oidc_config=_oidc_config()),
+            mcp_disabled_servers=lambda: True,
+            feature_flags=FeatureFlags(frozenset()),
+        )
+    )
+
+    @app.exception_handler(ZofNeutralError)
+    async def refuse(_request: Request, exc: ZofNeutralError) -> JSONResponse:
+        return JSONResponse({"error": exc.message}, status_code=exc.http_status)
+
+    async def put(enabled: bool, *, by_person: bool) -> httpx.Response:
+        value = mint_session_cookie(OIDC_OWNER, _KEY, 8, "github", browser_session=by_person)
+        name = _oidc_config().session_cookie_name
+        header = (
+            {"cookie": f"{name}={value}"} if by_person else {"authorization": f"Bearer {value}"}
+        )
+        async with _client(app, **header) as client:
+            return await client.put(
+                f"/hosts/{host_id}/mcp-servers/enabled",
+                json={"harness": "claude", "server": "github", "enabled": enabled},
+            )
+
+    _refused(await put(True, by_person=False), "/settings/integrations")
+    # Past the check, the computer is simply offline.
+    for answer in (await put(False, by_person=False), await put(True, by_person=True)):
+        assert answer.status_code == 409, answer.text
