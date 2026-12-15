@@ -132,23 +132,23 @@ const BLOCK_START = /^\s*(?:```|~~~|[-*+>#|]|\d+[.)]\s)/;
 /**
  * The message with the chosen agent's tag in front, so it takes the same path as a typed "@".
  * What the person typed wins: a tag or an @Zof is kept, and *command* (one this session knows)
- * stays with the room's own agent.
+ * stays with the room's own agent. *asTyped* puts the tag in front whatever the text says.
  */
 export function addressMessage(
   draft: ReplyDraft,
   plainText: string,
   recipient: RoomAgent | null,
   tags: RoomTags,
-  command = false,
+  { command = false, asTyped = false }: { command?: boolean; asTyped?: boolean } = {},
 ): { draft: ReplyDraft; plainText: string } {
   const unchanged = { draft, plainText };
   if (!recipient || command) return unchanged;
-  const [first, ...rest] = draft.quotes;
-  if (!first) {
+  if (asTyped) return inFront(recipient, draft, plainText);
+  if (draft.quotes.length === 0) {
     const typed = openingRoomTag(plainText, tags.agents) || routedTagSpans(plainText, tags).length;
     return typed || recipient.isDefault
       ? unchanged
-      : { draft, plainText: tagged(recipient.name, plainText) };
+      : inFront(recipient, draft, plainText);
   }
   // A reply is sent with its quote first, so a tag typed below the quote moves above it.
   const typed = [...draft.quotes.map((quote) => quote.before), draft.text];
@@ -163,8 +163,40 @@ export function addressMessage(
   if (tag || recipient.isDefault || routedTagSpans(typed.join("\n\n"), tags).length > 0) {
     return unchanged;
   }
-  const before = tagged(recipient.name, first.before);
+  return inFront(recipient, draft, plainText);
+}
+
+function inFront(
+  { name }: RoomAgent,
+  draft: ReplyDraft,
+  plainText: string,
+): { draft: ReplyDraft; plainText: string } {
+  const [first, ...rest] = draft.quotes;
+  if (!first) return { draft, plainText: tagged(name, plainText) };
+  const before = tagged(name, first.before);
   return { draft: { ...draft, quotes: [{ ...first, before }, ...rest] }, plainText };
+}
+
+/** The first words the person typed, which in a quoted reply can sit below the quote. */
+export function openingText(draft: ReplyDraft, plainText: string): string {
+  if (draft.quotes.length === 0) return plainText;
+  const typed = [...draft.quotes.map((quote) => quote.before), draft.text];
+  return typed.find((text) => text.trim() !== "") ?? "";
+}
+
+/** The same message with those first words replaced. */
+export function withOpeningText(
+  draft: ReplyDraft,
+  plainText: string,
+  opening: string,
+): { draft: ReplyDraft; plainText: string } {
+  if (draft.quotes.length === 0) return { draft, plainText: opening };
+  const index = draft.quotes.findIndex((quote) => quote.before.trim() !== "");
+  if (index < 0) return { draft: { ...draft, text: opening }, plainText };
+  const quotes = draft.quotes.map((quote, at) =>
+    at === index ? { ...quote, before: opening } : quote,
+  );
+  return { draft: { ...draft, quotes }, plainText };
 }
 
 /** The comma ends the name: "@Claude Code 2 tests fail" would reach an agent "Claude Code 2". */

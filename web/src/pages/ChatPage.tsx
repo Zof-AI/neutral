@@ -318,13 +318,16 @@ import {
   useRoomMembersState,
   type RoomAgent,
 } from "@/lib/roomMembers";
-import { RoomRecipientLine } from "@/components/composer/RoomRecipientMenu";
+import { RoomRecipientLine, RoomUnknownName } from "@/components/composer/RoomRecipientMenu";
+import { renameOpening, unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
 import { requestAddRoomAgent } from "@/lib/roomAddAgent";
 import {
   addressMessage,
   forgetRoomRecipient,
+  openingText,
   pickRoomRecipient,
   useRoomRecipient,
+  withOpeningText,
 } from "@/lib/roomRecipient";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
 import { FilePathAwareMessageResponse } from "@/components/blocks/ChatMarkdown";
@@ -3567,6 +3570,14 @@ function ComposerImpl(
     lost: lostRecipient,
     pending: recipientPending,
   } = useRoomRecipient(conversationId, roomMembersState);
+  const [heldMessage, setHeldMessage] = useState<
+    (UnknownName & { text: string; conversationId: string | null | undefined; queue: boolean }) | null
+  >(null);
+  // Any change to the text, or another room, drops the question.
+  const held =
+    heldMessage?.text === fullText && heldMessage.conversationId === conversationId
+      ? heldMessage
+      : null;
   const typedCommand =
     recipient !== null && matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null;
   const recipientChoice = useMemo(
@@ -4531,7 +4542,12 @@ function ComposerImpl(
   const submit = ({
     resetNativeInputSession = false,
     queue = false,
-  }: { resetNativeInputSession?: boolean } & ComposerSendOptions = {}) => {
+    unknownName = "hold",
+  }: {
+    resetNativeInputSession?: boolean;
+    /** What to do with a name nobody in the room has: ask, or what the person then chose. */
+    unknownName?: "hold" | "closest" | "as-typed";
+  } & ComposerSendOptions = {}) => {
     // The /btw overlay locks the composer — never send while it's open.
     if (composerLockedByBtw) return;
     const trimmed = fullText.trim();
@@ -4554,6 +4570,15 @@ function ComposerImpl(
     }
     if (recipientPending) {
       setCommandError("Still loading who is in this room. Try again in a moment.");
+      return;
+    }
+    const opening = openingText(draft, fullText);
+    const unknown =
+      recipient && composerRoomMembers && !typedCommand
+        ? unknownOpeningName(opening, composerRoomMembers)
+        : null;
+    if (unknown && unknownName === "hold") {
+      setHeldMessage({ ...unknown, text: fullText, conversationId, queue });
       return;
     }
 
@@ -4743,12 +4768,17 @@ function ComposerImpl(
     // the harness's "[Attached: <path>]" wording (the vendor reads the on-disk
     // path; no upload), sessions as "[Session: …]". A tagged session also adds
     // one tool hint at the end.
+    const authored = goalMessage ?? authoredOutgoingText(fullText, trimmed);
+    const named =
+      unknown?.closest && unknownName === "closest"
+        ? withOpeningText(draft, authored, renameOpening(opening, unknown.closest))
+        : { draft, plainText: authored };
     const addressed = addressMessage(
-      draft,
-      goalMessage ?? authoredOutgoingText(fullText, trimmed),
+      named.draft,
+      named.plainText,
       recipient,
       roomTagsOf(composerRoomMembers, sessionHarness),
-      typedCommand,
+      { command: typedCommand, asTyped: unknown !== null && unknownName === "as-typed" },
     );
     const outgoing = buildOutgoingMessage(addressed.draft, addressed.plainText, sendContext);
     // Sending while a prior response is streaming is fine — the
@@ -5201,6 +5231,15 @@ function ComposerImpl(
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
         <RoomTypingIndicator sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
+        {held && recipient && (
+          <RoomUnknownName
+            name={held.name}
+            closest={held.closest}
+            recipient={recipient}
+            onUseClosest={() => submit({ queue: held.queue, unknownName: "closest" })}
+            onSendAsTyped={() => submit({ queue: held.queue, unknownName: "as-typed" })}
+          />
+        )}
         <RoomRecipientLine
           recipient={recipient}
           lost={lostRecipient}

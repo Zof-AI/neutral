@@ -1299,6 +1299,57 @@ describe("Composer send shortcut", () => {
       );
     });
 
+    describe("when a message opens with a name nobody has", () => {
+      const ask = () => screen.queryByTestId("room-unknown-name");
+
+      it("sends nothing until the person chooses the closest name", () => {
+        const onSend = vi.fn();
+        render(<Composer {...composerProps({ onSend })} />);
+        send("@Codx fix the menu");
+        expect(onSend).not.toHaveBeenCalled();
+        expect(textarea()).toHaveValue("@Codx fix the menu");
+        expect(ask()).toHaveTextContent("No one here is called @Codx. Nothing was sent.");
+        // Enter again asks again; it never counts as a choice.
+        fireEvent.keyDown(textarea(), { key: "Enter" });
+        expect(onSend).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Send to @Codex" }));
+        expect(onSend).toHaveBeenCalledExactlyOnceWith("@Codex, fix the menu", undefined);
+        expect(ask()).toBeNull();
+      });
+
+      it("sends it as typed to whoever the button shows", async () => {
+        const onSend = vi.fn();
+        render(<Composer {...composerProps({ onSend })} />);
+        send("@nobody fix the menu");
+        expect(screen.queryByRole("button", { name: /^Send to/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Send as typed to Codex" }));
+        expect(onSend).toHaveBeenLastCalledWith("@Codex, @nobody fix the menu", undefined);
+
+        await pick(/Menu finisher/);
+        send("@nobody again");
+        fireEvent.click(
+          screen.getByRole("button", { name: "Send as typed to Claude Code · Menu finisher" }),
+        );
+        expect(onSend).toHaveBeenLastCalledWith(
+          "@Claude Code · Menu finisher, @nobody again",
+          undefined,
+        );
+      });
+
+      it("drops the question when the text changes, and leaves other uses of @ alone", () => {
+        const onSend = vi.fn();
+        render(<Composer {...composerProps({ onSend })} />);
+        send("@Codx fix");
+        expect(ask()).not.toBeNull();
+        fireEvent.change(textarea(), { target: { value: "@Codex fix" } });
+        expect(ask()).toBeNull();
+        for (const text of ["@app.route('/menu') returns 500", "mail leila@example.test"]) {
+          send(text);
+          expect(onSend).toHaveBeenLastCalledWith(text, undefined);
+        }
+      });
+    });
+
     it("holds a message until it knows whether the picked agent is still there", async () => {
       const onSend = vi.fn();
       const view = render(<Composer {...composerProps({ onSend })} />);
