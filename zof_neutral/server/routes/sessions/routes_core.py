@@ -6040,8 +6040,14 @@ def register_core_routes(
 
         approval_required = role_requires_approval(source.labels)
         role_target_spec = None
+        chosen_role_mode: str | None = None
         if approval_required:
-            require_role_launch_flags(body.terminal_launch_args)
+            # The copy dialog sends the mode it shows; role_permission_args refuses unsafe ones.
+            match body.terminal_launch_args:
+                case ["--permission-mode", str() as chosen_role_mode]:
+                    pass
+                case launch_args:
+                    require_role_launch_flags(launch_args)
             require_role_labels(source.labels)
             if body.codex_bypass_sandbox:
                 raise ZofNeutralError(
@@ -6346,7 +6352,9 @@ def register_core_routes(
                 agent_store=agent_store,
                 agent_cache=agent_cache,
             )
-            if switching_agent:
+            if chosen_role_mode is not None:
+                override_launch_args = role_permission_args(harness, chosen_role_mode)
+            elif switching_agent:
                 assert role_target_spec is not None
                 override_launch_args = role_permission_args(
                     harness, role_target_spec.executor.config.get("permission_mode")
