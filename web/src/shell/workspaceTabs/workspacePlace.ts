@@ -34,6 +34,8 @@ export type WorkspacePlace =
    */
   | {
       kind: "changes";
+      /** One turn's changes, by the chat item that lists them, instead of the session's. */
+      turn?: string;
       path?: string;
       line?: LineRange;
       comment?: string;

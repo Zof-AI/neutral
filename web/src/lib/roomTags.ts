@@ -70,7 +70,13 @@ function aliasesOf(agents: readonly RoomTagAgent[]): Alias[] {
   const present = new Set(agents.map((agent) => agent.harness));
   for (const agent of agents) {
     const names = new Set([agent.name, agent.key]);
-    if (!/^\d+$/.test(agent.key.split("-").at(-1)!)) {
+    // The server shows a named agent as "<kind> · <name>"; it never takes its kind's own tags.
+    const label = agent.name.split(" · ")[1];
+    if (label) {
+      names.add(label);
+      // Not with a space: "Claude-Code review" would take "@claude-code review this".
+      if (!label.includes(" ")) names.add(`${agent.name.split(" ")[0]}-${label}`);
+    } else if (!/^\d+$/.test(agent.key.split("-").at(-1)!)) {
       for (const name of nativeNames(agent.harness)) names.add(name);
     }
     for (const name of names) {
@@ -124,6 +130,17 @@ function splitTurns(text: string, agents: readonly RoomTagAgent[]): Turn[] {
     end: cut.end,
     text: text.slice(cut.at, cuts[index + 1]?.at ?? text.length).trim(),
   }));
+}
+
+/** The tag a message opens with, if the server knows it, even for an agent that isn't here. */
+export function openingRoomTag(
+  text: string,
+  agents: readonly RoomTagAgent[],
+): { kind: "zof" | "agent" | "absent"; tag: string; rest: string } | null {
+  const start = text.length - text.trimStart().length;
+  const found = tagAt(text, start, aliasesOf(agents));
+  if (!found) return null;
+  return { kind: found.alias.kind, tag: text.slice(start, found.end), rest: text.slice(found.end) };
 }
 
 /** The agents a message's tags send work to, each with its part of the message. */

@@ -97,8 +97,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     is_session_owner as _is_session_owner,
 )
+from zof_neutral.server.routes._auth_helpers import keep_access as _keep_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access_and_level as _require_access_and_level,
+)
+from zof_neutral.server.routes._auth_helpers import (
+    require_workspace_files as _require_workspace_files,
 )
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
@@ -970,7 +974,8 @@ def register_resources_routes(
         machine — owner-only, exactly as :func:`_browse_level` decides for a
         mutation. A workspace-relative read needs ``LEVEL_EDIT`` *unless* the
         session owner opted into ``share_workspace_files``, which lowers the
-        bar to ``LEVEL_READ``.
+        bar to ``LEVEL_READ``. A sub-agent follows its top-level chat's opt-in,
+        and a room agent's session its room's.
 
         Fail-closed by default: a plain read grant shares the *conversation*,
         not the raw filesystem — workspace files routinely hold secrets
@@ -1032,17 +1037,18 @@ def register_resources_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if conv is None:
                 raise _session_not_found()
-        # ``level is None`` means permissions are disabled (single-user) or, on a
-        # child session, access inherited from the parent chain with no direct
-        # grant. Edit collaborators keep the workspace unconditionally; a
-        # view-only grant reaches it only once the owner shares its files.
-        if access.level is None or access.level >= LEVEL_EDIT or conv.share_workspace_files:
-            return conv, await _owns_session(user_id, conv, access.level)
-        raise ZofNeutralError(
-            f"{user_id!r} needs edit access to browse the workspace of session "
-            f"{session_id!r}, or the owner must enable file sharing",
-            code=ErrorCode.FORBIDDEN,
-        )
+        # Edit collaborators keep the workspace unconditionally; a view-only
+        # person reaches it only once its files are shared. A child session's own
+        # level says nothing, since its access comes from the parent chain.
+        if (
+            conv.parent_conversation_id is not None
+            or access.level is None
+            or access.level < LEVEL_EDIT
+        ):
+            await asyncio.to_thread(
+                _require_workspace_files, user_id, conv, permission_store, conversation_store
+            )
+        return conv, await _owns_session(user_id, conv, access.level)
 
     async def _owns_session(user_id: str | None, conv: Conversation, level: int | None) -> bool:
         """Whether the caller clears the owner bar :func:`_browse_level` sets.
@@ -1709,8 +1715,21 @@ def register_resources_routes(
         )
         # The loopback listener writes with no server check, so a closed session gets no URL.
         if not room_closed_to_direct_writes(request.app.state, conv.labels):
-            await _annotate_direct_attach(page, session_id, request)
+            await _annotate_direct_attach(page, conv, request)
         return page
+
+    def _keep_workspace_access(request: Request, session_id: str, *, owner: bool) -> None:
+        """Stop this workspace stream once its gate would refuse the caller."""
+        _keep_access(
+            request,
+            _get_user_id(request, auth_provider),
+            session_id,
+            LEVEL_OWNER if owner else LEVEL_READ,
+            permission_store,
+            conversation_store,
+            auth_provider=auth_provider,
+            workspace_files=True,
+        )
 
     async def _caller_owns_session(session_id: str, request: Request) -> bool:
         """Return whether the requester holds owner-level access.
@@ -1746,7 +1765,7 @@ def register_resources_routes(
 
     async def _annotate_direct_attach(
         page: dict[str, Any],
-        session_id: str,
+        conv: Conversation,
         request: Request,
     ) -> None:
         """Add ``metadata.direct_attach_url`` to each terminal item.
@@ -1759,8 +1778,11 @@ def register_resources_routes(
         installed, runner offline, no advert, non-owner caller — leaves
         the payload untouched, so the relay path is unaffected.
 
+        Only for the holder of the session's owner grant; an admin uses the relay,
+        which re-checks its viewers.
+
         :param page: The runner's ``PaginatedList`` JSON, mutated in place.
-        :param session_id: Session/conversation identifier.
+        :param conv: The session whose terminals these are.
         :param request: The incoming request carrying auth context.
         """
         from zof_neutral.runtime import get_runner_direct_attach_resolver
@@ -1768,10 +1790,11 @@ def register_resources_routes(
         resolver = get_runner_direct_attach_resolver()
         if resolver is None:
             return
+        session_id = conv.id
         endpoint = await asyncio.to_thread(resolver, session_id)
         if endpoint is None:
             return
-        if not await _caller_owns_session(session_id, request):
+        if not await _caller_is_session_owner(conv, request):
             return
         items = page.get("data")
         if not isinstance(items, list):
@@ -3212,6 +3235,18 @@ def register_resources_routes(
             if method == "UploadAttachment" and session_owner
             else DEFAULT_READ_MAX_BYTES
         )
+        if gate is WorkspaceGate.READ:
+            _keep_access(
+                request,
+                _get_user_id(request, auth_provider),
+                session_id,
+                LEVEL_READ,
+                permission_store,
+                conversation_store,
+                auth_provider=auth_provider,
+            )
+        else:
+            _keep_workspace_access(request, session_id, owner=gate is WorkspaceGate.SESSION_OWNER)
         app = WorkspaceServiceASGIApplication(forwarder, read_max_bytes=read_max_bytes)
         # connectrpc types ASGI with asgiref's TypedDicts; Starlette's are plain mappings.
         return ConnectCallResponse(cast("ASGIApp", app), f"/{service}/{method}")
@@ -3705,6 +3740,7 @@ def register_resources_routes(
         qs = urllib.parse.urlencode({**params, **scope_params})
         runner_rel = _runner_path_segment(relative_path, absolute=absolute)
         if download:
+            _keep_workspace_access(request, session_id, owner=owner)
             download_response = await _stream_download_from_runner(
                 request,
                 session_id,

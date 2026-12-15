@@ -47,7 +47,7 @@ describe("contentSearchPattern", () => {
   it("leaves a non-ASCII edge, read per code point, for ripgrep to classify", () => {
     // Ripgrep's Unicode tables, not the browser's, decide whether this needs a boundary.
     expect(contentSearchPattern({ query: "𝐀", regex: false, wholeWord: true }).pattern).toBe(
-      "(?:\\b[\\x{1D400}&&\\w]\\b|[\\x{1D400}&&\\W])",
+      "(?:\\b[\\x{10FFFF}[\\x{1D400}&&\\w]]\\b|[\\x{10FFFF}[\\x{1D400}&&\\W]])",
     );
     expect(contentSearchPattern({ query: "_x1", regex: false, wholeWord: true }).pattern).toBe(
       "\\b_x1\\b",

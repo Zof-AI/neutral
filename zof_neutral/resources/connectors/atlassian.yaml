@@ -1,5 +1,5 @@
 id: atlassian
-version: 1.0.0
+version: 1.1.0
 title: Atlassian
 description: Search and read Jira work items and Confluence pages.
 vendor: Atlassian
@@ -31,6 +31,23 @@ tools:
   executeRead: write
   executeWrite: write
   executeDestructive: destructive
+tool_titles:
+  atlassianUserInfo: See your Atlassian profile
+  getAccessibleAtlassianResources: See your Atlassian sites
+  getJiraIssue: Read a Jira issue
+  listJiraIssueComments: Read Jira comments
+  searchJiraIssuesUsingJql: Search Jira issues
+  getConfluenceContent: Read a Confluence page
+  searchConfluence: Search Confluence
+  createJiraIssue: Create a Jira issue
+  editJiraIssue: Edit a Jira issue
+  transitionJiraIssue: Change a Jira issue's status
+  addOrEditJiraIssueComment: Add or edit a Jira comment
+  createConfluenceContent: Create a Confluence page
+  updateConfluenceContent: Edit a Confluence page
+  executeRead: Run other read actions
+  executeWrite: Run other changes
+  executeDestructive: Run actions that delete or overwrite
 egress_host: mcp.atlassian.com
 # Verified by probe, sign-in pending: no member sign-in yet, and the server may refuse
 # registration for some redirect domains.

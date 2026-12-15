@@ -54,6 +54,9 @@ class ZofStatus(BaseModel):
     reason: str | None = None
     # Seconds the Control Plane asked us to wait (Retry-After), only with ``couldnt_check``.
     retry_after: int | None = None
+    # Seconds until Retry asks the Control Plane again, only with ``couldnt_check``: what is
+    # left of its Retry-After, else of the 30 s this answer is reused.
+    retry_in: int | None = None
 
 
 def _couldnt_check(reason: str, retry_after: float | None = None) -> ZofStatus:
@@ -152,14 +155,18 @@ async def workspace_binding(
         _cache.clear()
     keep = answer.retry_after or _CACHE_SECONDS
     _cache[key] = (now + keep, answer, company)
-    return answer, company
+    return _waiting(answer, keep), company
 
 
 def _waiting(answer: ZofStatus, remaining: float) -> ZofStatus:
-    """A cached answer's Retry-After, counted down to what is left of it."""
-    if answer.retry_after is None:
+    """A couldn't-check answer with the seconds left before the Control Plane is asked again."""
+    if answer.state != "couldnt_check":
         return answer
-    return answer.model_copy(update={"retry_after": max(1, math.ceil(remaining))})
+    seconds = max(1, math.ceil(remaining))
+    update: dict[str, int] = {"retry_in": seconds}
+    if answer.retry_after is not None:
+        update["retry_after"] = seconds
+    return answer.model_copy(update=update)
 
 
 async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:

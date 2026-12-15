@@ -107,10 +107,11 @@ async def test_info_returns_expected_fields(client: httpx.AsyncClient) -> None:
         "vega_lite_charts": False,
         "project_repository_creation": True,
         "quick_pick_palette": False,
-        "workspace_sidebar_v2": False,
+        "workspace_sidebar_v2": True,
+        "room_collaboration": False,
         "spaces": False,
-        # Off: it follows workspace_sidebar_v2 while no deployment names it.
-        "floating_panes": False,
+        # On: it follows workspace_sidebar_v2 while no deployment names it.
+        "floating_panes": True,
         "session_orchestration": True,
         "sibling_sessions": True,
         "codex_plan_at_launch": True,

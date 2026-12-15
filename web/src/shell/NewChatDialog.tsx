@@ -434,7 +434,7 @@ import {
   parseMentionToken,
   rankMentionEntries,
 } from "@/lib/composerMentions";
-import { BrandLogo } from "@/components/BrandLogo";
+import { NewChatMascot } from "@/components/zip/NewChatMascot";
 import { SkillPills } from "@/components/SkillPills";
 import { ComposerMicButton } from "@/components/ComposerMicButton";
 import type { CostControlMode } from "@/components/CostRoutingControl";
@@ -1297,6 +1297,7 @@ export function AgentHarnessPicker({
   cyclePreview,
   onDismissCyclePreview,
   blockedReasons,
+  onSetUpAgent,
   onPrefetchEntries,
   curatedEntries,
   entriesFailed = false,
@@ -1384,6 +1385,8 @@ export function AgentHarnessPicker({
   onDismissCyclePreview?: () => void;
   /** Agent id → why the target can't run it; those rows render disabled. */
   blockedReasons?: ReadonlyMap<string, string>;
+  /** Opens the setup steps for an agent this host can't run yet. Unset leaves those rows inert. */
+  onSetUpAgent?: (agent: AvailableAgent) => void;
   /** Called with the ids of rows the menu is about to show. */
   onPrefetchEntries?: (agentIds: string[]) => void;
   /** Set when the deployment curates New Chat: these rows, in this order, as one
@@ -1597,6 +1600,11 @@ export function AgentHarnessPicker({
         editable={editable && !unavailable}
         isMobile={isMobile}
         disabled={unavailable}
+        onSetUp={
+          blockedReason === undefined && host && agent.harness && onSetUpAgent
+            ? () => onSetUpAgent(agent)
+            : undefined
+        }
         tooltip={unavailable ? warningMessage : undefined}
         tooltipTestId={unavailable ? `new-chat-landing-agent-tooltip-${agent.id}` : undefined}
         summaryTestId={`new-chat-landing-agent-summary-${agent.id}`}
@@ -3282,6 +3290,8 @@ function NewChatLandingContent({
     nativeAgent: ReturnType<typeof nativeCodingAgentForAvailableAgent>;
     harness: string | null;
     host: Host | undefined | null;
+    /** Whether the person already asked for the update; picking a row only asks how. */
+    startsUpdate: boolean;
   } | null>(null);
 
   const fixStatus = setupTarget?.nativeAgent
@@ -3647,7 +3657,10 @@ function NewChatLandingContent({
   // Deriving home from it would seed the old host's path and lock the
   // once-per-host guard below — treat placeholder data as not-yet-loaded.
   const derivedHome = useMemo(
-    () => (homeListingIsPlaceholder ? null : deriveHomeDir(homeListing?.entries ?? [])),
+    () =>
+      homeListingIsPlaceholder
+        ? null
+        : (homeListing?.directory ?? deriveHomeDir(homeListing?.entries ?? [])),
     [homeListing, homeListingIsPlaceholder],
   );
 
@@ -6195,6 +6208,14 @@ function NewChatLandingContent({
   // harness override from the user's last pick for that agent (so a
   // returning user lands on the harness they used last); explicit picks
   // persist via localStorage.
+  const openAgentSetup = (agent: AvailableAgent | undefined, startsUpdate: boolean) =>
+    setSetupTarget({
+      startsUpdate,
+      agentName: agent?.display_name,
+      nativeAgent: nativeCodingAgentForAvailableAgent(agent),
+      harness: agent?.harness ?? null,
+      host: harnessWarningHost,
+    });
   const handleSelectAgent = (agent: AvailableAgent) => {
     agentExplicitlySelectedRef.current = true;
     setSmartRoutingDropped(null);
@@ -7769,31 +7790,32 @@ function NewChatLandingContent({
             push Send below the keyboard. */
           <div className="mb-6 flex w-full flex-1 flex-col items-center justify-center gap-3.5 max-md:min-h-0 max-md:overflow-hidden md:flex-none">
             {siblingSourceId ? (
-              <div aria-hidden="true" className="flex h-16 shrink-0 items-center">
+              <div aria-hidden="true" className="flex h-26 shrink-0 items-center">
                 <span className="flex size-14 items-center justify-center rounded-xl bg-tag-pink">
                   <PlusIcon className="size-6 text-brand-accent" />
                 </span>
               </div>
             ) : selectedProject ? (
-              // Landing inside a project: swap Otto's eyes for the project's
-              // icon — the default pink folder, or a chosen emoji — and name the
-              // project. Sized to Otto's h-16 box so the centered composer doesn't
-              // shift when toggling between the two landings.
-              <ProjectLandingIcon
-                projectId={configProjectId}
-                projectName={selectedProject}
-                config={storedProjectConfig}
-                // Gate editing until the config resolves: the PATCH replaces the
-                // whole blob, so a write before the name→id and config have loaded
-                // would wipe the project's other defaults. A label-only folder
-                // (`configProjectId === null`) has no first-class config to lose.
-                configReady={
-                  !projectListLoading &&
-                  (configProjectId === null || storedProjectConfig !== undefined)
-                }
-              />
+              // Landing inside a project: swap the mascot for the project's icon — the
+              // default pink folder, or a chosen emoji — and name the project. The box is
+              // the mascot's height so the centered composer doesn't shift between them.
+              <div className="flex h-26 shrink-0 items-center">
+                <ProjectLandingIcon
+                  projectId={configProjectId}
+                  projectName={selectedProject}
+                  config={storedProjectConfig}
+                  // Gate editing until the config resolves: the PATCH replaces the
+                  // whole blob, so a write before the name→id and config have loaded
+                  // would wipe the project's other defaults. A label-only folder
+                  // (`configProjectId === null`) has no first-class config to lose.
+                  configReady={
+                    !projectListLoading &&
+                    (configProjectId === null || storedProjectConfig !== undefined)
+                  }
+                />
+              </div>
             ) : (
-              <BrandLogo variant="eyes" className="h-14 w-auto shrink-0" />
+              <NewChatMascot />
             )}
             {siblingSourceId || selectedProject || heading ? (
               <h1 className="min-w-0 break-words text-center text-[28px] md:text-[2.15em] font-normal tracking-[-0.05em] text-foreground line-clamp-2 sm:text-left">
@@ -8496,6 +8518,7 @@ function NewChatLandingContent({
                           cacheKey={pickerCacheKey}
                           host={harnessWarningHost}
                           onSelectAgent={handleSelectAgent}
+                          onSetUpAgent={(agent) => openAgentSetup(agent, false)}
                           pendingAgent={pendingAgentAllowedOnTarget ? pendingAgent : null}
                           pendingAgentId={PENDING_AGENT_ID}
                           onSelectPending={handleSelectPending}
@@ -8687,14 +8710,7 @@ function NewChatLandingContent({
               harness={selectedAgent?.harness ?? null}
               reason={harnessUnavailableReasonOnHost(selectedAgent?.harness, harnessWarningHost)}
               featureEnabled={harnessInstallEnabled}
-              onSetup={() =>
-                setSetupTarget({
-                  agentName: selectedAgent?.display_name,
-                  nativeAgent: nativeCodingAgentForAvailableAgent(selectedAgent),
-                  harness: selectedAgent?.harness ?? null,
-                  host: harnessWarningHost,
-                })
-              }
+              onSetup={() => openAgentSetup(selectedAgent, true)}
             />
           )}
 
@@ -8863,6 +8879,7 @@ function NewChatLandingContent({
           open
           onOpenChange={(open) => !open && setSetupTarget(null)}
           mode={fixTarget.mode}
+          startsUpdate={setupTarget?.startsUpdate}
           host={fixTarget.host}
           harness={fixTarget.harness}
           harnessLabel={fixTarget.label}

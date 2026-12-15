@@ -293,7 +293,7 @@ def _reset_zof_neutral_log_handlers() -> None:
     """Drop handlers a previous test attached, so each case asserts its own file."""
     import logging
 
-    for name in ("", "zof-neutral", "uvicorn"):
+    for name in ("", "zof_neutral", "uvicorn"):
         logger = logging.getLogger(name)
         for handler in list(logger.handlers):
             logger.removeHandler(handler)

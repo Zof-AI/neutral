@@ -209,8 +209,8 @@ async def test_templates_are_listed_for_members(client: httpx.AsyncClient) -> No
     [template] = response.json()["data"]
     assert template["id"] == "tickets"
     assert template["tools"] == [
-        {"name": "close_ticket", "risk": "write", "default_rule": "block"},
-        {"name": "read_ticket", "risk": "read", "default_rule": "allow"},
+        {"name": "close_ticket", "title": None, "risk": "write", "default_rule": "block"},
+        {"name": "read_ticket", "title": None, "risk": "read", "default_rule": "allow"},
     ]
 
 
@@ -810,6 +810,59 @@ async def test_registry_catalog_includes_connector_rules_for_the_caller(
     # Only a connector made from a packaged template names one.
     assert services["notes"]["template_id"] is None
     assert services["tracker"]["template_id"] is None
+
+
+async def test_several_rules_are_saved_together_or_not_at_all(client: httpx.AsyncClient) -> None:
+    assert (await create_custom(client)).status_code == 201
+    url = "/v1/connectors/notes/rules"
+    body = {"rules": {"search": "ask", "drop": "ask"}}
+    assert (await client.put(url, json=body, headers=as_user(MEMBER))).status_code == 403
+
+    async def rules() -> dict[str, str]:
+        rows = (await client.get("/v1/connectors", headers=as_user(MEMBER))).json()["data"]
+        return {t["name"]: t["workspace_rule"] for t in rows[0]["tools"]}
+
+    before = await rules()
+    unknown = {"rules": {"search": "allow", "gone": "allow"}}
+    assert_refusal(
+        await client.put(url, json=unknown, headers=as_user(ADMIN)), 404, "tool_not_found"
+    )
+    for bad in ({"rules": {}}, {"rules": {"search": "yes"}}):
+        assert_refusal(
+            await client.put(url, json=bad, headers=as_user(ADMIN)), 400, "invalid_request"
+        )
+    assert await rules() == before
+
+    saved = await client.put(url, json=body, headers=as_user(ADMIN))
+    assert saved.status_code == 200, saved.text
+    assert await rules() == {"search": "ask", "drop": "ask"}
+
+
+async def test_a_member_can_tighten_several_tools_for_themselves_and_undo_it(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await create_custom(client)).status_code == 201
+    everyone = {"rules": {"search": "allow", "drop": "ask"}}
+    await client.put("/v1/connectors/notes/rules", json=everyone, headers=as_user(ADMIN))
+    url = "/v1/connectors/notes/my-rules"
+
+    async def effective(user: str) -> dict[str, str]:
+        rows = (await client.get("/v1/connectors", headers=as_user(user))).json()["data"]
+        return {t["name"]: t["effective_rule"] for t in rows[0]["tools"]}
+
+    loose = {"rules": {"search": "block", "drop": "allow"}}
+    assert_refusal(
+        await client.put(url, json=loose, headers=as_user(MEMBER)), 400, "rule_would_loosen"
+    )
+    assert await effective(MEMBER) == everyone["rules"]
+
+    stricter = {"rules": {"search": "block", "drop": "block"}}
+    assert (await client.put(url, json=stricter, headers=as_user(MEMBER))).status_code == 200
+    assert await effective(MEMBER) == stricter["rules"]
+    assert await effective(ADMIN) == everyone["rules"]
+
+    assert (await client.put(url, json=everyone, headers=as_user(MEMBER))).status_code == 200
+    assert await effective(MEMBER) == everyone["rules"]
 
 
 QUERY_SECRET = "vendor-query-secret-48ab"

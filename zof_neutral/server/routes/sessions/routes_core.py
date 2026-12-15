@@ -144,7 +144,7 @@ from zof_neutral.server.room_direct_writes import (
     room_label_keys,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
-from zof_neutral.server.routes._auth_helpers import SessionAccess
+from zof_neutral.server.routes._auth_helpers import SessionAccess, keep_signed_in
 from zof_neutral.server.routes._auth_helpers import (
     get_permission_level as _get_permission_level,
 )
@@ -3948,6 +3948,8 @@ def register_core_routes(
         # to the request's user; this handler task is per-connection, so the
         # binding cannot leak across sockets.
         set_current_user_id(user_id)
+        # Every row sent is read with its access; only the sign-in needs watching.
+        keep_signed_in(websocket, user_id, auth_provider)
         await websocket.accept()
         _logger.info(
             "session-updates stream connected",

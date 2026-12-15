@@ -514,7 +514,9 @@ run as the host's own user until agents get a separate OS user.
 
 Keep the workspace somewhere `zof-session` can reach: the image's `/workspace`
 is group-owned by `zof-session` and setgid. Start the host with `umask 0002` so
-files the runner creates there stay editable from a shell:
+files the runner creates there stay editable from a shell. On such a host `~`
+in the folder picker, and so a new session's default folder, means `/workspace`
+(when `zof-session` can write it), not the runner's home, which holds keys:
 
 ```bash
 docker run ... -e ZOF_NEUTRAL_SESSION_USER=zof-session -w /workspace \
@@ -643,6 +645,12 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
   and no privileged mode, host network, host namespaces, bind mounts or
   Docker socket;
 - a named volume as `HOME` (`/sandbox`). The workspace lives there;
+- a second named volume at `/var/lib/zof-neutral`, outside `HOME`. Codex
+  sessions that hold a provider key or a model relay token keep their bridge,
+  `CODEX_HOME` and undelivered events there, where an agent's commands can't
+  write them and a restart doesn't lose them. Without it, such a session
+  started in `HOME` would use the 256 MB `/var/tmp` tmpfs. An older host image
+  has no `/var/lib/zof-neutral`, so its host keeps the `/var/tmp` default;
 - an internal network of its own with no route out. Its only other member
   is the sandbox's **gateway**, a small container that runs non-root,
   read-only and with no capabilities. The gateway answers as the `server_url`
@@ -694,7 +702,7 @@ access to the Docker socket can read with `docker inspect`. Error messages
 mask the token and these values in the log lines they quote.
 
 **Cleanup.** Ending a session removes its container, gateway, network and
-volume. Anything already removed counts as done. The server's sandbox reaper
+volumes. Anything already removed counts as done. The server's sandbox reaper
 retries failed teardowns. Every object carries the `neutral.zof.ai/instance`
 label, so on each launch (at most every 5 minutes) the server also removes
 its own stopped sandboxes and any leftover gateways, networks or volumes. The

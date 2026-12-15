@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from typing import Any
 
 import pytest
@@ -414,6 +415,12 @@ def _end_turn(bridge_dir, *, continued: bool = False) -> None:
     note_native_hook_event(bridge_dir, "UserPromptSubmit")
 
 
+def _person_message(bridge_dir) -> None:
+    from zof_neutral.native.turn_identity import note_person_message
+
+    note_person_message(bridge_dir, {uuid.uuid4().hex}, session_idle=True)
+
+
 async def _write(client, session_id: str, bridge_dir) -> dict[str, Any]:
     params = _runner_turn(bridge_dir)
     turn = params.pop("turn")
@@ -537,7 +544,7 @@ async def test_a_turn_forged_before_a_runner_restart_asks(
     turn_identity._runner_turns.clear()
     assert _asks(await _runner_write(client, session_id, tmp_path))
     # A mid-turn steer looks like a prompt, so the restart still counts after one.
-    turn_identity.start_person_turn(tmp_path)
+    _person_message(tmp_path)
     assert _asks(await _runner_write(client, session_id, tmp_path))
     assert upstream == [("notes", "search")]
 
@@ -552,7 +559,7 @@ async def test_turns_after_a_runner_restart_are_trusted_again(client, store, ups
     turn_identity._runner_turns.clear()
     turn_identity.name_runner_turn(tmp_path)
     for _ in range(2):
-        turn_identity.start_person_turn(tmp_path)
+        _person_message(tmp_path)
         _end_turn(tmp_path)
     assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
 
@@ -584,7 +591,7 @@ async def test_turns_no_person_started_ask_only_once_flagged(client, store, upst
         assert _asks(await _runner_write(client, session_id, tmp_path))
     # Two messages from a person, and the session is trusted again.
     for turn in ("person_1", "person_2"):
-        turn_identity.start_person_turn(tmp_path)
+        _person_message(tmp_path)
         turn_identity.write_native_turn_id(tmp_path, turn)
         turn_identity.name_runner_turn(tmp_path)
     assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
@@ -613,14 +620,23 @@ async def test_marks_stay_on_the_turn_that_read(client, store, upstream):
 # ── Who counts as a person: the server decides, never the message ──
 
 
-async def test_only_a_persons_message_is_forwarded_as_one(client, monkeypatch):
+@pytest.mark.parametrize("person", [False, True])
+async def test_only_a_persons_message_is_forwarded_as_one(client, monkeypatch, person):
     import json
     from unittest.mock import AsyncMock
 
     import httpx
 
     from zof_neutral.server.routes import sessions
+    from zof_neutral.server.routes.sessions import routes_events
 
+    if person:
+        # This server has no sign-in, so stand in for the browser session check.
+        monkeypatch.setattr(
+            routes_events,
+            "person_wrote",
+            lambda _request, _actor, event, _auth: not event.data.get("is_meta"),
+        )
     session_id = (await create_test_session(client))["id"]
     forwarded: list[dict[str, Any]] = []
 
@@ -636,7 +652,6 @@ async def test_only_a_persons_message_is_forwarded_as_one(client, monkeypatch):
         monkeypatch.setattr(sessions, "_ensure_runner_relay_ready", AsyncMock())
         for headers, extra in (
             ({}, {}),
-            (TEST_RUNNER_HEADERS, {"person_input": True}),
             ({}, {"is_meta": True, "person_input": True}),
         ):
             response = await client.post(
@@ -652,4 +667,4 @@ async def test_only_a_persons_message_is_forwarded_as_one(client, monkeypatch):
                 },
             )
             assert response.is_success, response.text
-    assert [body.get("person_input") for body in forwarded] == [True, None, None]
+    assert [body.get("person_input") for body in forwarded] == [True if person else None, None]

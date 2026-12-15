@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -163,10 +164,14 @@ COLLABORATION_STEPS = frozenset(
         "ask_tree",
         "drop_tree",
         "trial_merge_local",
+        "combine_local",
         "file_at",
+        "rooms_ready",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
+# Sent by the server with each of those steps, only while its rooms are on.
+ROOMS_ON_HEADER = "X-Neutral-Rooms"
 
 
 class RoomGitError(Exception):
@@ -882,6 +887,122 @@ async def local_trial_merge(workspace: Path, room: str, keys: list[str]) -> dict
     return {"checked": True, "local": True, "heads": heads, "missing": missing, "pairs": pairs}
 
 
+async def _line_counts(top: Path, before: str, after: str) -> dict[str, int]:
+    """How many files differ between two trees, and the lines added and removed."""
+    shown = await _git(["diff", "--numstat", "-z", "--no-renames", before, after, "--"], top)
+    counts = {"files": 0, "added": 0, "removed": 0}
+    for row in shown.split("\x00"):
+        added, _, rest = row.partition("\t")
+        removed, tab, _path = rest.partition("\t")
+        if not tab:
+            continue
+        counts["files"] += 1
+        # Git prints "-" for a binary file, which has no lines to count.
+        counts["added"] += int(added) if added.isdigit() else 0
+        counts["removed"] += int(removed) if removed.isdigit() else 0
+    return counts
+
+
+async def _names_github(top: Path) -> bool:
+    """Whether any remote of *top* is, or may be, a GitHub repository Zof could check."""
+    from zof_neutral.host.workspace_git.context import sanitize_remote_url
+
+    for remote in (await _git(["remote"], top)).splitlines():
+        # Reads no network: it prints the address after the user's own URL shorthands.
+        url = (await _git(["ls-remote", "--get-url", "--", remote], top)).strip()
+        identity = sanitize_remote_url(url)
+        host = identity.host if identity is not None else ""
+        # A name with no dot is an SSH alias, which only the user's SSH settings can resolve.
+        if host and (host == "github.com" or host.endswith(".github.com") or "." not in host):
+            return True
+    return False
+
+
+async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) -> dict[str, Any]:
+    """Combine agents' snapshots onto the room folder's commit; the folder isn't touched.
+
+    ``checked`` is true only when git compared every pair of agents, and every agent with
+    the folder. ``commit`` is set only when all of it merges cleanly and changes something.
+
+    :param commits: Each agent's snapshot commit, by agent key.
+    """
+    if len(commits) > MAX_TRIAL_AGENTS:
+        raise RoomGitError(f"Land can combine at most {MAX_TRIAL_AGENTS} agents' work.")
+    if not all(_room_name(key, _AGENT_KEY) for key in commits) or not all(
+        _SHA.fullmatch(commit) for commit in commits.values()
+    ):
+        raise RoomGitError("Invalid agent name or revision.")
+    top = await asyncio.to_thread(_land_folder, workspace, folder)
+    status = await _git(
+        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
+    )
+    if status.strip():
+        raise RoomGitError(
+            "The room folder has changes that aren't landed work. Commit or clear them first."
+        )
+    head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
+    head_tree = (await _git(["rev-parse", "HEAD^{tree}"], top)).strip()
+    branch = await asyncio.to_thread(
+        _git_sync, ["symbolic-ref", "--quiet", "--short", "HEAD"], top
+    )
+    result: dict[str, Any] = {
+        "checked": False,
+        "head": head,
+        "branch": branch.stdout.strip() if branch.code == 0 else "",
+        "github": await _names_github(top),
+        "agents": {},
+        "pairs": [],
+        "behind": [],
+        "commit": None,
+    }
+    work: dict[str, str] = {}
+    for key, commit in commits.items():
+        found = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+        if found.code != 0:
+            raise RoomGitError("An agent's change is not in the room folder's repository.")
+        merged = await asyncio.to_thread(
+            _git_sync, ["merge-tree", "--write-tree", "--no-messages", head, commit], top
+        )
+        if merged.code == 0:
+            tree = merged.stdout.strip()
+            if tree == head_tree:
+                # Nothing new: the agent changed nothing, or all of it already landed.
+                continue
+            result["agents"][key] = await _line_counts(top, head_tree, tree)
+        else:
+            files = await _pair_conflicts(top, head, commit)
+            if not files:
+                return {**result, "reason": "git"}
+            result["behind"].append({"key": key, "paths": files})
+        work[key] = commit
+    ordered = list(work.items())
+    for index, (first, first_commit) in enumerate(ordered):
+        for second, second_commit in ordered[index + 1 :]:
+            files = await _pair_conflicts(top, first_commit, second_commit)
+            if files is None:
+                return {**result, "reason": "git"}
+            if files:
+                result["pairs"].append({"a": first, "b": second, "paths": files})
+    result["checked"] = True
+    if result["pairs"] or result["behind"] or not work:
+        return result
+    combined = await combine(top, [head, *work.values()])
+    if combined["conflicts"]:
+        # Each pair merges, but not all of them together.
+        key = next(key for key, commit in ordered if commit == combined["conflicting"])
+        paths = [{"path": path, "lines": None} for path in combined["conflicts"]]
+        result["behind"].append({"key": key, "paths": paths})
+        return result
+    commit = str(combined["commit"])
+    tree = (await _git(["rev-parse", f"{commit}^{{tree}}"], top)).strip()
+    return {
+        **result,
+        "commit": commit,
+        "tree": tree,
+        "total": await _line_counts(top, head_tree, tree),
+    }
+
+
 async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
     """The paths *after* changed relative to *before*, at most :data:`MAX_PATHS`."""
     if not (_SHA.fullmatch(before) and _SHA.fullmatch(after)):
@@ -1073,13 +1194,13 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
     if head.code != 0:
         raise unreadable
     if head.stdout.strip() != expected_head:
-        raise RoomGitError("The room folder moved since Zof's check. Run Land again.")
+        raise RoomGitError("The room folder moved since Land started. Run Land again.")
     branch = _git_sync(["symbolic-ref", "--quiet", "--short", "HEAD"], top)
     name = branch.stdout.strip()
     if branch.code != 0 or not name:
         raise RoomGitError("The room folder isn't on a branch. Check out its branch first.")
     if _git_sync(["cat-file", "-e", f"{commit}^{{commit}}"], top).code != 0:
-        raise RoomGitError("Zof's checked work isn't in the room folder. Run Zof's check again.")
+        raise RoomGitError("The agents' combined work isn't in the room folder. Run Land again.")
     descends = _git_sync(["merge-base", "--is-ancestor", expected_head, commit], top)
     if descends.code == 1:
         raise RoomGitError(
@@ -1090,12 +1211,12 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
     merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", commit], top)
     landed = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
     if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != commit:
-        raise RoomGitError("Git couldn't land the checked work in the room folder.")
+        raise RoomGitError("Git couldn't land the work in the room folder.")
     return {"landed": commit, "branch": name}
 
 
 async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
-    """Fast-forward the room folder's branch to *commit* if nothing moved since Zof's check."""
+    """Fast-forward the room folder's branch to *commit* if nothing moved since *expected_head*."""
     return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
 
 
@@ -1247,8 +1368,17 @@ def register_neutral_room_routes(
     :param workspace_for: ``async (session_id) -> str | None``, the session's workspace.
     """
     # The routes stay registered while off: a 404 would read as an older runner.
-    collaboration = (features or resolve_feature_flags()).enabled(Feature.ROOM_COLLABORATION)
+    local = (features or resolve_feature_flags()).enabled(Feature.ROOM_COLLABORATION)
+
+    def collaboration(request: Request) -> bool:
+        # The server decides. An older server sends nothing, so this computer's own flag answers.
+        return request.headers.get(ROOMS_ON_HEADER) == "on" or local
+
     _register_ask_tree_routes(app, workspace_for, collaboration)
+
+    @app.post("/v1/sessions/{session_id}/neutral/rooms_ready")
+    async def neutral_rooms_ready(request: Request) -> JSONResponse:
+        return JSONResponse({"ready": True}) if collaboration(request) else _collaboration_off()
 
     async def workspace(session_id: str) -> Path:
         value = await workspace_for(session_id)
@@ -1323,7 +1453,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/checkpoint")
     async def neutral_checkpoint(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         message = data.get("message", "handoff checkpoint")
@@ -1337,7 +1467,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/push_branch")
     async def neutral_push_branch(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1348,7 +1478,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/fetch_branch")
     async def neutral_fetch_branch(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1359,7 +1489,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/branch_from")
     async def neutral_branch_from(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         commit, branch = data.get("commit"), data.get("branch")
@@ -1388,7 +1518,7 @@ def register_neutral_room_routes(
     # Its own route, so an older runner answers 404 instead of merging stale remote heads.
     @app.post("/v1/sessions/{session_id}/neutral/trial_merge_local")
     async def neutral_trial_merge_local(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         keys = data.get("keys")
@@ -1398,6 +1528,24 @@ def register_neutral_room_routes(
             result = await local_trial_merge(
                 await workspace(session_id), str(data.get("room", "")), keys
             )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/combine_local")
+    async def neutral_combine_local(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration(request):
+            return _collaboration_off()
+        data = await body(request)
+        folder, commits = data.get("folder"), data.get("commits")
+        try:
+            if not (isinstance(folder, str) and folder):
+                raise RoomGitError("The folder to land into must be the room's folder.")
+            if not isinstance(commits, dict) or not all(
+                isinstance(commit, str) for commit in commits.values()
+            ):
+                raise RoomGitError("Invalid revision.")
+            result = await combine_local(await workspace(session_id), Path(folder), commits)
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
@@ -1415,7 +1563,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/file_at")
     async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         commit, path = data.get("commit"), data.get("path")
@@ -1441,7 +1589,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/rebase_onto")
     async def neutral_rebase_onto(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         onto, ref = data.get("onto"), data.get("ref")
@@ -1455,7 +1603,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/land")
     async def neutral_land(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         folder, commit, head = data.get("folder"), data.get("commit"), data.get("expected_head")
@@ -1471,7 +1619,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/restore")
     async def neutral_restore(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1612,7 +1760,9 @@ async def drop_tree(path: str) -> dict[str, bool]:
         raise RoomGitError("Zof couldn't remove that question copy on this host.") from exc
 
 
-def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: bool) -> None:
+def _register_ask_tree_routes(
+    app: FastAPI, workspace_for: Any, collaboration: Callable[[Request], bool]
+) -> None:
     body = _json_body
 
     def failed(detail: str) -> JSONResponse:
@@ -1620,7 +1770,7 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: b
 
     @app.post("/v1/sessions/{session_id}/neutral/ask_tree")
     async def neutral_ask_tree(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         commit = (await body(request)).get("commit")
         try:
@@ -1638,7 +1788,7 @@ def _register_ask_tree_routes(app: FastAPI, workspace_for: Any, collaboration: b
 
     @app.post("/v1/sessions/{session_id}/neutral/drop_tree")
     async def neutral_drop_tree(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         path = (await body(request)).get("path")
         try:

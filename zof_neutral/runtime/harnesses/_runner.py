@@ -429,7 +429,7 @@ def _configure_logging(harness: str, conversation_id: str) -> None:
         configure_process_logging(
             "harness",
             log_path=log_path,
-            logger_names=("zof-neutral", "uvicorn"),
+            logger_names=("zof_neutral", "uvicorn"),
         )
     except Exception as exc:
         # Never fatal, but never silent either: without this line a failure here

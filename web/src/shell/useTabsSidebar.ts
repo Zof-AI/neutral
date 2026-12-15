@@ -13,5 +13,10 @@ import { useServerInfo } from "@/lib/CapabilitiesContext";
 export function useTabsSidebar(): boolean {
   const serverInfo = useServerInfo();
   const touchClient = useTouchClient();
-  return isFeatureEnabled(serverInfo, "workspace_sidebar_v2") && !touchClient;
+  return (
+    isFeatureEnabled(serverInfo, "workspace_sidebar_v2") &&
+    // Only the classic sidebar has a Chrome browser tab, so a server that offers one keeps it.
+    !isFeatureEnabled(serverInfo, "chrome_browser") &&
+    !touchClient
+  );
 }

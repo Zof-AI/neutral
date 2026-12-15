@@ -514,6 +514,7 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
         description="Show the workspace sidebar as tabs: Files, Changes and pull request pages",
         owner="web",
         review_by_release="0.26.0",
+        default_enabled=True,
     ),
     FeatureDefinition(
         feature=Feature.SIDEBAR_SAVED_VIEWS,
@@ -615,8 +616,8 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
     FeatureDefinition(
         feature=Feature.ROOM_COLLABORATION,
         description=(
-            "Room git steps for hand-offs, rebases, landing, restoring files and question "
-            "copies; the server and each agent's host must both turn it on"
+            "Several coding agents in one room: adding them, hand-offs, landing and conflict "
+            "checks; the server decides for every agent's computer"
         ),
         owner="server",
         review_by_release="0.32.0",

@@ -7,6 +7,8 @@ export interface ZofTest {
   kind: ZofTestKind;
   title: string;
   description: string;
+  /** What the test checks, in two plain sentences, for the card's "Learn more". */
+  details: string;
   /** The Zof Console page that starts this test, relative to the console origin. */
   consolePath: string;
 }
@@ -16,36 +18,48 @@ export const ZOF_TESTS: readonly ZofTest[] = [
     kind: "website",
     title: "Test my checkout flow",
     description: "Zof clicks through it like a real customer and shows what broke.",
+    details:
+      "Zof opens your site in a real browser and buys something the way a customer would. It checks that every step works and shows you where it got stuck.",
     consolePath: "/routines/new",
   },
   {
     kind: "mobile",
     title: "Test my Android app",
     description: "Zof taps through your flows and records every failure.",
+    details:
+      "Zof opens your app on an Android device and goes through the screens your customers use. It checks for crashes and steps that don’t work, and shows you what it saw.",
     consolePath: "/mobile-tests",
   },
   {
     kind: "desktop",
     title: "Try my app on a clean machine",
     description: "Install it on fresh Windows or Linux and see if it really works.",
+    details:
+      "Zof installs your app on a computer that has never had it before. It checks that the app installs, opens and does its main job without anything from your own machine.",
     consolePath: "/routines/new?target=desktop",
   },
   {
     kind: "security",
     title: "Find my security holes",
     description: "A safe attack on your own site, with proof for every issue.",
+    details:
+      "Zof looks for ways a stranger could get into your site or see data they shouldn’t. It only tests sites you own, and shows how it got in so you can fix it.",
     consolePath: "/security/assessments/new",
   },
   {
     kind: "agent",
     title: "Red-team my AI agent",
     description: "See what it says when someone tries to trick it.",
+    details:
+      "Zof talks to your agent the way someone with bad intentions would. It checks whether the agent gives away private information, breaks its rules or does something harmful.",
     consolePath: "/agent-testing/red-team/new",
   },
   {
     kind: "code",
     title: "Check this pull request",
     description: "Smoke, accessibility and load checks before you merge.",
+    details:
+      "Zof runs the change and checks that the main pages still work. It also checks that people with disabilities can use them, and that they stay fast with many visitors.",
     consolePath: "/run/new",
   },
 ];
@@ -71,7 +85,14 @@ export interface ZofConnected {
 export type ZofNotConnectedState =
   "not_configured" | "not_connected" | "revoked" | "expired" | "couldnt_check";
 
-export type ZofStatus = ZofConnected | { state: ZofNotConnectedState; connected: false };
+export type ZofStatus =
+  | ZofConnected
+  | {
+      state: ZofNotConnectedState;
+      connected: false;
+      /** Couldn't check only: seconds until Retry can ask the Control Plane again. */
+      retryIn?: number;
+    };
 
 const NOT_CONNECTED_STATES = new Set<string>([
   "not_configured",
@@ -109,6 +130,12 @@ export async function fetchZofStatus(signal?: AbortSignal): Promise<ZofStatus> {
       };
     }
     if (state === undefined) return { state: legacyState(record.reason), connected: false };
+    if (state === "couldnt_check") {
+      const retryIn = record.retry_in;
+      return typeof retryIn === "number" && Number.isFinite(retryIn) && retryIn > 0
+        ? { state, connected: false, retryIn }
+        : COULDNT_CHECK;
+    }
     if (typeof state === "string" && NOT_CONNECTED_STATES.has(state)) {
       return { state: state as ZofNotConnectedState, connected: false };
     }

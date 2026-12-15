@@ -180,6 +180,7 @@ from zof_neutral.host.maintenance import HostMaintenanceJanitor
 from zof_neutral.host.runner_zygote import ZygoteManager, ZygoteRunnerProc, ZygoteUnavailable
 from zof_neutral.host.session_env import consume_session_env_handoff
 from zof_neutral.inner import _proc
+from zof_neutral.inner.session_user import expand_user_path
 from zof_neutral.onboarding.harness_accounts import (
     HARNESS_ACCOUNT_KEYS,
     probe_harness_account,
@@ -728,6 +729,9 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # cli._ensure_host_daemon), never to a (possibly hosted) runner.
         "ZOF_NEUTRAL_CONFIG_HOME",
         "ZOF_NEUTRAL_DATA_DIR",
+        # Where provider-key Codex bridges go when the data dir is writable to
+        # the agent. Runners prepare those bridges, so they must see the same path.
+        "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT",
         # Path to the MCP sign-in status file; the executor must read the
         # same file the host lists in /mcp to reconnect after sign-in.
         "ZOF_NEUTRAL_MCP_AUTH_STATUS_FILE",
@@ -2308,7 +2312,7 @@ class HostProcess:
                 error_code=HARNESS_NOT_CONFIGURED_ERROR_CODE,
             )
 
-        workspace = Path(frame.workspace).expanduser()
+        workspace = Path(expand_user_path(frame.workspace))
         self._remember_disk_path(workspace)
         workspace_recreated = False
         if frame.recovery and not workspace.is_dir():
@@ -3226,7 +3230,7 @@ class HostProcess:
             ``canonical_path`` populated when the path is reachable.
         """
         try:
-            expanded = os.path.expanduser(frame.path)
+            expanded = expand_user_path(frame.path)
         except (TypeError, ValueError) as exc:
             # Defensive: expanduser shouldn't raise on str inputs,
             # but a malformed path could in principle. Fail loud
@@ -3474,7 +3478,7 @@ class HostProcess:
             name plus a ``has_more`` flag for the page.
         """
         try:
-            expanded = os.path.expanduser(frame.path)
+            expanded = expand_user_path(frame.path)
         except (TypeError, ValueError) as exc:
             return HostListDirResultFrame(
                 request_id=frame.request_id,
@@ -3550,13 +3554,16 @@ class HostProcess:
         # better than an in-memory index.
         entries.sort(key=lambda e: e.name)
 
-        return _paginate_list_dir(
+        page = _paginate_list_dir(
             entries=entries,
             request_id=frame.request_id,
             limit=frame.limit,
             after=frame.after,
             before=frame.before,
         )
+        if is_utf8_encodable(expanded):
+            page.directory = expanded.rstrip("/") or "/"
+        return page
 
     def _handle_create_dir(self, frame: HostCreateDirFrame) -> HostCreateDirResultFrame:
         """Handle a ``host.create_dir`` request from the server.
@@ -3577,7 +3584,7 @@ class HostProcess:
             success, or an ``error`` describing why it was not created.
         """
         try:
-            expanded = os.path.expanduser(frame.path)
+            expanded = expand_user_path(frame.path)
         except (TypeError, ValueError) as exc:
             return HostCreateDirResultFrame(
                 request_id=frame.request_id,
@@ -4328,7 +4335,7 @@ class HostProcess:
         from zof_neutral.workspace_fs import WorkspaceReaderError, read_repository_branches
 
         try:
-            expanded = os.path.expanduser(frame.workspace)
+            expanded = expand_user_path(frame.workspace)
         except (TypeError, ValueError) as exc:
             return HostFsResultFrame(
                 request_id=frame.request_id,
@@ -4402,7 +4409,7 @@ class HostProcess:
         try:
             if not frame.path or "\x00" in frame.path:
                 raise ValueError("path must be an absolute or tilde-prefixed directory")
-            root = Path(frame.path).expanduser()
+            root = Path(expand_user_path(frame.path))
             if not root.is_absolute():
                 raise ValueError("path must be an absolute or tilde-prefixed directory")
             if not root.is_dir():
@@ -5044,7 +5051,7 @@ class HostProcess:
         :returns: A result frame with the refreshed payload, or an error frame.
         """
         try:
-            expanded = os.path.expanduser(frame.workspace)
+            expanded = expand_user_path(frame.workspace)
         except (TypeError, ValueError) as exc:
             return HostFsResultFrame(
                 request_id=frame.request_id,
@@ -6896,7 +6903,7 @@ class HostProcess:
             credentials_result = await asyncio.to_thread(self._handle_detect_credentials, frame)
             await self._send_text(ws, self._encode_frame(credentials_result))
         elif isinstance(frame, HostCreateWorktreeFrame):
-            self._remember_disk_path(Path(frame.repo_path).expanduser().parent)
+            self._remember_disk_path(Path(expand_user_path(frame.repo_path)).parent)
             await self._send_text(
                 ws, self._encode_frame(await self._handle_create_worktree(frame))
             )

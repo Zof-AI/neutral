@@ -1,0 +1,189 @@
+/* Zip is a square; every part's layer fills it, so parts move in percents of Zip's own size. */
+.zip {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  aspect-ratio: 1;
+  pointer-events: none;
+  user-select: none;
+}
+.zip :is(span, img) {
+  position: absolute;
+  display: block;
+}
+.zip-layer {
+  inset: 0;
+}
+.zip img {
+  max-width: none;
+}
+.zip-float {
+  animation: zip-float 4s ease-in-out infinite;
+}
+.zip-turn {
+  transform: rotate(var(--zip-turn, 0deg));
+  transition: transform 0.35s ease-out;
+}
+.zip [data-zip-part="head"] {
+  transform-origin: 51% 65%;
+}
+.zip [data-zip-part="handLeft"] {
+  transform-origin: 33.3% 79.7%;
+}
+.zip [data-zip-part="handRight"] {
+  transform-origin: 73.4% 77.9%;
+}
+.zip-body {
+  left: 36.94%;
+  top: 58.83%;
+  width: 29.64%;
+  height: 34.95%;
+}
+.zip-head {
+  left: 2.61%;
+  top: 4.05%;
+  width: 94.77%;
+  height: 65.14%;
+}
+.zip-hand-left {
+  left: 22.7%;
+  top: 77.21%;
+  width: 15.14%;
+  height: 18.47%;
+}
+.zip-hand-right {
+  left: 68.11%;
+  top: 63.06%;
+  width: 18.83%;
+  height: 18.2%;
+}
+/* The opening between the two halves of the head; the eyes and the scan light stay inside it. */
+.zip-slot {
+  inset: 0;
+  clip-path: polygon(
+    28.7% 35.4%,
+    44% 32.9%,
+    59.5% 31%,
+    89.6% 28.3%,
+    70.5% 42%,
+    48.2% 44.6%,
+    19% 47.1%
+  );
+}
+.zip-gaze {
+  inset: 0;
+  transform: translate(var(--zip-gaze-x, 0%), var(--zip-gaze-y, 0%));
+  transition: transform 0.16s ease-out;
+}
+.zip-blink {
+  inset: 0;
+  transform-origin: 50% 38.2%;
+  animation: zip-blink 4.6s infinite;
+}
+.zip [data-zip-part="eyes"] {
+  transform-origin: 53% 38.2%;
+}
+.zip-eye {
+  width: 5.59%;
+  height: 10.45%;
+  border-radius: 999px;
+  background: radial-gradient(72% 76% at 50% 82%, #ffe132, #ff9300 60%, #ff5200);
+}
+.zip-eye::before {
+  content: "";
+  position: absolute;
+  inset: -73% -152%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(255 81 0 / 0.6), rgb(255 65 0 / 0));
+}
+.zip-eye::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  top: 10%;
+  width: 40%;
+  height: 24%;
+  border-radius: 60% 70% 40% 80%;
+  background: #fff2de;
+  transform: rotate(-28deg);
+}
+.zip-eye-left {
+  left: 40.81%;
+  top: 34.05%;
+}
+.zip-eye-right {
+  left: 60%;
+  top: 31.98%;
+}
+.zip-beam {
+  left: 53%;
+  top: 25%;
+  width: 0.7%;
+  height: 25%;
+  background: #ffca65;
+  box-shadow: 0 0 0.6em 0.2em rgb(255 160 60 / 0.55);
+}
+.zip-beam-layer {
+  inset: 0;
+  opacity: 0;
+}
+/* On dark the near-black head needs a little light behind it. */
+.zip-glow {
+  inset: 8% 2% 20%;
+  opacity: 0;
+  background: radial-gradient(closest-side, rgb(150 160 190 / 0.26), rgb(150 160 190 / 0));
+}
+.dark .zip-glow {
+  opacity: 1;
+}
+.zip-spark {
+  left: 50%;
+  top: 46%;
+  width: 8%;
+  height: 8%;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.zip-tap {
+  position: absolute;
+  inset: 6% 8%;
+  border-radius: 30%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.zip-tap:focus-visible {
+  outline: 2px solid var(--ring, #ec652b);
+  outline-offset: 2px;
+}
+.zip[data-still] .zip-float,
+.zip[data-still] .zip-blink {
+  animation: none;
+}
+.zip[data-paused] .zip-float,
+.zip[data-paused] .zip-blink {
+  animation-play-state: paused;
+}
+@keyframes zip-float {
+  50% {
+    transform: translateY(-2.2%);
+  }
+}
+@keyframes zip-blink {
+  0%,
+  93%,
+  100% {
+    transform: none;
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zip-float,
+  .zip-blink {
+    animation: none;
+  }
+  .zip-turn,
+  .zip-gaze {
+    transition: none;
+  }
+}

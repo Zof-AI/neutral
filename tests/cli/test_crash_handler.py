@@ -284,7 +284,7 @@ def test_first_party_sdk_shown_even_in_site_packages(
 
     In a shipped wheel the SDKs (``zof_neutral_client``, ``zof_neutral_ui_sdk``)
     live under site-packages next to click/yaml. The default first-party
-    prefix ``("zof-neutral",)`` must keep their frames shown rather than
+    prefix ``("zof_neutral",)`` must keep their frames shown rather than
     collapsed — otherwise a crash inside an SDK would be hidden from the
     user (and from the on-screen triage).
     """

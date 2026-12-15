@@ -6424,6 +6424,7 @@ def test_build_runner_env_propagates_data_dir_paths_not_db_uri() -> None:
         "PATH": "/usr/bin:/bin",
         "ZOF_NEUTRAL_CONFIG_HOME": "/tmp/iso-home",
         "ZOF_NEUTRAL_DATA_DIR": "/tmp/iso-data",
+        "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT": "/var/lib/zof-neutral/codex-native-key",
         "ZOF_NEUTRAL_DATABASE_URI": "postgresql://user:pw@host/db",
     }
 
@@ -6440,6 +6441,9 @@ def test_build_runner_env_propagates_data_dir_paths_not_db_uri() -> None:
     # dir the CLI + daemon + local server use.
     assert env["ZOF_NEUTRAL_CONFIG_HOME"] == "/tmp/iso-home"
     assert env["ZOF_NEUTRAL_DATA_DIR"] == "/tmp/iso-data"
+    # Runners prepare provider-key Codex bridges, so they need the host's root.
+    key_root = env["ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"]
+    assert key_root == "/var/lib/zof-neutral/codex-native-key"
     # The DB URI is NOT propagated — it may carry credentials and a runner
     # (hosted or local) has no business holding the server's DB connection.
     assert "ZOF_NEUTRAL_DATABASE_URI" not in env
@@ -6503,6 +6507,26 @@ def test_handle_list_dir_returns_sorted_entries(tmp_path: Path) -> None:
     assert by_name["README.md"].bytes == 5  # len("hello")
     assert by_name["src"].bytes is None
     assert by_name["build"].bytes is None
+
+
+def test_home_paths_open_the_session_users_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``~`` lists, stats and creates in the folder the host resolves it to, even when empty."""
+    from zof_neutral.host import connect as connect_mod
+
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    monkeypatch.setattr(
+        connect_mod, "expand_user_path", lambda path: path.replace("~", str(folder), 1)
+    )
+    host = _make_host_process()
+    listed = host._handle_list_dir(HostListDirFrame(request_id="r", path="~"))
+    assert (listed.entries, listed.directory) == ([], str(folder))
+    stat = host._handle_stat(HostStatFrame(request_id="r", path="~"))
+    assert stat.canonical_path == os.path.realpath(folder)
+    host._handle_create_dir(HostCreateDirFrame(request_id="r", path="~/app"))
+    assert (folder / "app").is_dir()
 
 
 def test_handle_list_dir_missing_path_returns_error(tmp_path: Path) -> None:

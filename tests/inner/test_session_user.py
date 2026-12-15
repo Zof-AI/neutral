@@ -6,6 +6,7 @@ import asyncio
 import os
 import pwd
 import stat
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -20,6 +21,7 @@ from zof_neutral.inner.session_user import (
     SessionUser,
     SessionUserError,
     configured_session_user,
+    expand_user_path,
     session_user_for_terminal,
     tmux_client_argv,
     user_commands_run_as_runner,
@@ -215,7 +217,9 @@ def _create_instance(
 ) -> tuple[terminal_mod.TerminalInstance, list[tuple[str, int, int]]]:
     chowned: list[tuple[str, int, int]] = []
     monkeypatch.setattr(
-        terminal_mod.os, "chown", lambda path, uid, gid: chowned.append((str(path), uid, gid))
+        terminal_mod.os,
+        "chown",
+        lambda path, uid, gid, **_kw: chowned.append((str(path), uid, gid)),
     )
     monkeypatch.setattr(terminal_mod, "_require_supported_tmux", lambda: None)
     created = terminal_mod.create_terminal_instance(
@@ -336,3 +340,151 @@ def test_registry_refuses_a_shell_on_a_root_runner_with_the_setting_unset(
     )
     with pytest.raises(SessionUserError):
         asyncio.run(registry.launch("conv_x", "bash", "s1", spec))
+
+
+@pytest.fixture
+def session_workspace(
+    monkeypatch: pytest.MonkeyPatch, as_root: None, tmp_path: Path
+) -> tuple[Path, Path]:
+    """A root host with ``zof-session`` set: ``(workspace, runner home)``."""
+    workspace, home = tmp_path / "workspace", tmp_path / "home"
+    workspace.mkdir()
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv(SESSION_USER_ENV_VAR, "zof-session")
+    # The test's own group stands in for zof-session's; the uid never owns the folder.
+    gid = workspace.stat().st_gid
+    monkeypatch.setattr(
+        session_user_mod.pwd, "getpwnam", lambda name: _passwd(name, _USER.uid, gid or 1)
+    )
+    monkeypatch.setattr(session_user_mod, "SESSION_WORKSPACE", str(workspace))
+    return workspace, home
+
+
+def test_home_is_the_shared_workspace_on_a_root_host(
+    session_workspace: tuple[Path, Path],
+) -> None:
+    workspace, home = session_workspace
+    workspace.chmod(0o2775)
+    if workspace.stat().st_gid == 0:
+        pytest.skip("needs a non-root group")
+    assert expand_user_path("~") == str(workspace)
+    assert expand_user_path("~/app") == f"{workspace}/app"
+    # A path someone names in full is never moved.
+    assert expand_user_path(str(home)) == str(home)
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o2765, None])
+def test_home_stays_when_the_session_user_cannot_write_the_workspace(
+    session_workspace: tuple[Path, Path], mode: int | None
+) -> None:
+    workspace, home = session_workspace
+    if mode is None:
+        workspace.rmdir()
+    else:
+        workspace.chmod(mode)
+    assert expand_user_path("~/app") == f"{home}/app"
+
+
+@pytest.mark.parametrize("setting", [None, "root"])
+def test_home_stays_without_a_session_user(
+    session_workspace: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, setting: str | None
+) -> None:
+    workspace, home = session_workspace
+    workspace.chmod(0o777)
+    if setting is None:
+        monkeypatch.delenv(SESSION_USER_ENV_VAR)
+    else:
+        monkeypatch.setenv(SESSION_USER_ENV_VAR, setting)
+    assert expand_user_path("~") == str(home)
+
+
+def test_home_stays_when_the_runner_is_not_root(
+    session_workspace: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, home = session_workspace
+    workspace.chmod(0o777)
+    monkeypatch.setattr(session_user_mod.os, "geteuid", lambda: 1000)
+    assert expand_user_path("~") == str(home)
+
+
+@pytest.fixture
+def owned_by_session_user(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    """Every dir reads as the session user's; drops run as the test user and are recorded."""
+    drops: list[tuple[int, int]] = []
+
+    def drop(uid: int, gid: int, *, keep_env: bool) -> list[str]:
+        assert not keep_env
+        drops.append((uid, gid))
+        return []
+
+    def no_chown(*_args: object, **_kw: object) -> None:
+        raise AssertionError("root must not take over the session user's dir")
+
+    monkeypatch.setattr(terminal_mod, "socket_owner", lambda _path: (_USER.uid, _USER.gid))
+    monkeypatch.setattr(terminal_mod, "privilege_drop_argv", drop)
+    monkeypatch.setattr(terminal_mod.os, "chown", no_chown)
+    return drops
+
+
+def test_closed_terminal_leaves_no_dir(
+    owned_by_session_user: list[tuple[int, int]], tmp_path: Path
+) -> None:
+    private_dir = tmp_path / "zof-neutral-terminal-x"
+    (private_dir / "tmux" / "extra").mkdir(parents=True)
+    (private_dir / "tmux" / "extra" / "file").write_text("x")
+    terminal_mod._remove_private_dir(private_dir)
+    assert not private_dir.exists()
+    assert owned_by_session_user == [(_USER.uid, _USER.gid)]
+
+
+def test_stopped_cleanup_does_not_hold_the_runner(
+    owned_by_session_user: list[tuple[int, int]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The session user can stop its own ``rm``, which root may not be allowed to kill."""
+    monkeypatch.setattr(terminal_mod, "_REAP_KILL_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(
+        terminal_mod, "privilege_drop_argv", lambda *_a, **_kw: ["sh", "-c", "sleep 5"]
+    )
+
+    def kill(*_args: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(terminal_mod.subprocess.Popen, "kill", kill)
+    started = time.monotonic()
+    terminal_mod._remove_owned_dir(tmp_path)
+    assert time.monotonic() - started < 3
+
+
+def test_undeletable_socket_dir_keeps_its_owner(
+    owned_by_session_user: list[tuple[int, int]], tmp_path: Path
+) -> None:
+    """A dir the cleanup can't empty stays the session user's, so tmux clients still drop."""
+    if os.geteuid() == 0:
+        pytest.skip("root can empty any dir")
+    private_dir = tmp_path / "zof-neutral-terminal-x"
+    locked = private_dir / "tmux" / "locked"
+    locked.mkdir(parents=True)
+    (locked / "file").write_text("x")
+    locked.chmod(0)
+    try:
+        terminal_mod._remove_private_dir(private_dir)
+        assert locked.is_dir()
+    finally:
+        locked.chmod(0o700)
+
+
+def test_unreadable_socket_dir_counts_as_present(tmp_path: Path) -> None:
+    """Otherwise a root host's sweep of crashed terminals stops at the first such dir."""
+    if os.geteuid() == 0:
+        pytest.skip("root can read any dir")
+    socket_dir = tmp_path / "tmux"
+    socket_dir.mkdir()
+    assert terminal_mod._may_exist(socket_dir / "tmux.sock") is False
+    socket_dir.chmod(0)
+    try:
+        assert terminal_mod._may_exist(socket_dir / "tmux.sock") is True
+    finally:
+        socket_dir.chmod(0o700)

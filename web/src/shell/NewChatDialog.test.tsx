@@ -3531,6 +3531,18 @@ describe("NewChatLandingScreen cached picker preview", () => {
     },
   );
 
+  it("starts in the host's default folder even when that folder is empty", () => {
+    localStorage.removeItem(RECENT_KEY);
+    useHostFilesystemMock.mockReturnValue({
+      ...SUCCESS_QUERY_STATE,
+      data: { entries: [], truncated: false, directory: "/workspace" },
+    } as unknown as ReturnType<typeof useHostFilesystem>);
+    renderLanding();
+    expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
+      "Working directory: /workspace",
+    );
+  });
+
   it("remembers an explicitly picked recent folder on a fresh visit", () => {
     localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/work/first", "/work/second"] }));
     const { unmount } = renderLanding();
@@ -7499,6 +7511,63 @@ describe("NewChatLandingScreen", () => {
     expect(installMutate).toHaveBeenCalledWith("codex-native", expect.anything());
   });
 
+  it("opens the setup steps when an agent that isn't installed is picked", () => {
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: { "claude-native": true, "codex-native": "binary-missing" },
+      } as Host,
+    ]);
+    renderLanding();
+
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
+    const row = screen.getByTestId("new-chat-landing-agent-a2");
+    expect(row).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(row);
+
+    expect(screen.getByTestId("harness-setup-dialog")).toHaveTextContent(
+      "Set up Codex on machine-1",
+    );
+    // It explains; it doesn't select an agent this computer can't run.
+    expect(screen.getByTestId("new-chat-landing-agent-select")).not.toHaveAccessibleName(/Codex/);
+  });
+
+  it("doesn't start an update when an outdated agent is only picked", () => {
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: { "claude-native": true, "codex-native": "version-too-low" },
+      } as Host,
+    ]);
+    renderLanding({
+      harness_install_enabled: true,
+      installable_harnesses: ["codex", "codex-native"],
+    });
+
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
+    fireEvent.click(screen.getByTestId("new-chat-landing-agent-a2"));
+
+    expect(fixDialogProps).toMatchObject({ mode: "update", startsUpdate: false });
+  });
+
+  it("leaves a row without a known harness inert", () => {
+    mockAgents([
+      DEFAULT_LANDING_AGENTS[0],
+      testAgent("a_broken", "broken", { display_name: "Broken", harness: null }),
+    ]);
+    renderLanding();
+
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-custom-agents"));
+    const row = screen.getByTestId("new-chat-landing-agent-a_broken");
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(row);
+
+    expect(screen.queryByTestId("harness-setup-dialog")).toBeNull();
+  });
+
   it("shows setup-required harness badges with a real tooltip", async () => {
     mockHosts([
       { ...host("online"), configured_harnesses: { "codex-native": "needs-auth" } } as Host,
@@ -7611,7 +7680,7 @@ describe("NewChatLandingScreen", () => {
         fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
       }
       const row = screen.getByTestId(`new-chat-landing-agent-${id}`);
-      expect(row).toHaveAttribute("aria-disabled", "true");
+      expect(row.closest("[data-harness-menu-row]")).toHaveAttribute("data-disabled");
       const badge = within(row).getByTestId(`new-chat-landing-agent-warning-${id}`);
       expect(badge).toBeVisible();
       expect(badge).toHaveAccessibleName(badgeName);
@@ -7703,30 +7772,20 @@ describe("NewChatLandingScreen", () => {
     expect(body).toMatchObject({ host_type: "managed", sandbox_provider: "modal" });
   });
 
-  it("disables broken harness rows and explains the actionable failure", async () => {
+  it("greys out broken harness rows and explains the actionable failure", async () => {
     mockHosts([
       { ...host("online"), configured_harnesses: { "codex-native": "future-error" } } as Host,
     ]);
     renderLanding();
 
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
-    // Broken Codex demotes to "Other..."; the row stays disabled there.
+    // Broken Codex demotes to "Other..."; the row stays greyed out there.
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
     const row = screen.getByTestId("new-chat-landing-agent-a2");
     expect(row.closest("[data-harness-menu-row]")).toHaveAttribute("data-disabled");
-    expect(row).toHaveAttribute("aria-disabled", "true");
-    const selectedHarnessName = screen
-      .getByTestId("new-chat-landing-agent-select")
-      .getAttribute("aria-label");
     await userEvent.hover(within(row).getByText("Codex"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Codex isn't configured on machine-1 — run zof-neutral setup on that machine.",
-    );
-    fireEvent.click(row);
-    fireEvent.keyDown(row, { key: "Enter" });
-    fireEvent.keyDown(row, { key: " " });
-    expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(
-      selectedHarnessName ?? "",
     );
     await userEvent.unhover(row);
     const healthyRow = screen.getByTestId("new-chat-landing-agent-a1");
@@ -8687,7 +8746,7 @@ describe("NewChatLandingScreen", () => {
   });
 
   it.each(["wide", "narrow"])(
-    "shows only the full-opacity Zof mascot above the composer on a %s screen",
+    "shows only the mascot above the composer on a %s screen",
     async (width) => {
       const restore = width === "narrow" ? forceMobileViewport() : undefined;
       try {
@@ -8705,10 +8764,9 @@ describe("NewChatLandingScreen", () => {
         });
         await screen.findByTestId("new-chat-landing-input");
         expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
-        const mark = screen.getByRole("img", { name: "Zof" });
-        expect(mark).toHaveAttribute("src", "/v1/branding/logo/main");
-        expect(mark).toHaveAttribute("data-zof-logo", "eyes");
-        expect(mark).not.toHaveClass("opacity-40");
+        // Our own brand shows the mascot, even on a server that names a logo file for it.
+        expect(screen.getByRole("button", { name: "Say hello" })).toBeInTheDocument();
+        expect(screen.queryByRole("img", { name: "Zof" })).not.toBeInTheDocument();
         // The upstream credit lives in the repo (README, NOTICE), not the interface.
         expect(screen.queryByText(/Powered by/)).not.toBeInTheDocument();
       } finally {

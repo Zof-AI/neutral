@@ -279,8 +279,7 @@ def _landing(store, fail_writes=0):
 
 
 def _record(land, room, branch="main", commit=LANDED):
-    status = SimpleNamespace(commit=commit, names=["Claude Code"])
-    asyncio.run(land._record_landing(room, status, "leila", branch))
+    asyncio.run(land._record_landing(room, commit, "leila", branch, checked=True))
 
 
 def test_landing_records_the_room_label(store):

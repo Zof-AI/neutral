@@ -113,6 +113,8 @@ CAP_CHROME_PROFILE_SETUP = "chrome_profile_setup"
 # The host runs ``host.chrome_profile_setup*`` and ``host.chrome_profile_reset``
 # for its host-owned Chrome:
 CAP_CHROME_PROFILE_SETUP_FLOW = "chrome_profile_setup_flow"
+# The host's runners take the server's word on whether rooms are on, so nobody sets it twice:
+CAP_ROOMS_BY_SERVER = "rooms_by_server"
 
 # Every capability THIS build supports; reported verbatim in the hello frame.
 HOST_CAPABILITIES: list[str] = [
@@ -139,6 +141,7 @@ HOST_CAPABILITIES: list[str] = [
     CAP_MEMORY_IMPORT_SKILL,
     CAP_CHROME_PROFILE_SETUP,
     CAP_CHROME_PROFILE_SETUP_FLOW,
+    CAP_ROOMS_BY_SERVER,
 ]
 # The workspace API needs the optional `zof-neutral[workspace-api]` extra.
 if importlib.util.find_spec("connectrpc") is not None:
@@ -785,6 +788,9 @@ class HostListDirResultFrame:
         ``"permission denied"``. ``None`` on success. Populated
         even when ``status`` is ``"ok"`` so a missing path still
         carries a useful message into the REST response.
+    :param directory: The listed folder with ``~`` expanded, e.g.
+        ``"/workspace"``, so an empty folder still names itself. ``None``
+        from a host that predates the field.
     """
 
     request_id: str
@@ -792,6 +798,7 @@ class HostListDirResultFrame:
     entries: list[HostListDirEntry] = field(default_factory=list)
     has_more: bool = False
     error: str | None = None
+    directory: str | None = None
 
 
 @dataclass
@@ -2212,6 +2219,7 @@ def encode_host_frame(frame: HostFrame) -> str:
                 ],
                 "has_more": frame.has_more,
                 "error": frame.error,
+                "directory": frame.directory,
             }
         )
     if isinstance(frame, HostCreateWorktreeFrame):
@@ -3685,6 +3693,7 @@ def _decode_list_dir_result(msg: _JsonObject) -> HostListDirResultFrame:
         entries=entries,
         has_more=has_more,
         error=_optional_nullable_str(msg, "error"),
+        directory=_optional_nullable_str(msg, "directory"),
     )
 
 

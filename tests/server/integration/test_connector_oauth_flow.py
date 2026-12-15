@@ -6,7 +6,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 import jwt
@@ -25,7 +25,7 @@ from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
 from zof_neutral.tools.connectors import oauth_discovery
 from zof_neutral.tools.connectors.catalog import ConnectorCatalog
 from zof_neutral.tools.connectors.egress import EgressBoundary
-from zof_neutral.tools.connectors.templates import ConnectorTemplate
+from zof_neutral.tools.connectors.templates import ConnectorTemplate, load_templates
 from zof_neutral.tools.connectors.types import ToolRisk
 
 ADMIN = "admin@example.com"
@@ -515,7 +515,7 @@ async def test_no_registration_endpoint_needs_admin_client(
     refused = await connect(client, connector_id="desk")
     assert refused.status_code == 409
     assert refused.json()["reason"] == "oauth_client_required"
-    assert "ask your admin" in refused.json()["message"]
+    assert refused.json()["message"] == "Your admin needs to set up this app first."
     body = {"client_id": "admin-app", "client_secret": ADMIN_APP_SECRET}
     member = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(MEMBER))
     assert member.status_code == 403
@@ -786,3 +786,107 @@ async def test_an_allowlisted_web_origin_is_a_landing_page(
     await add(client)
     response = await _land_from(client, "https://app.example.com")
     assert response.headers["location"].startswith("https://app.example.com/settings/mcp?")
+
+
+async def listed(client: httpx.AsyncClient, user: str = MEMBER) -> dict[str, dict[str, Any]]:
+    response = await client.get("/v1/connectors", headers=who(user))
+    assert response.status_code == 200, response.text
+    assert response.json()["oauth_redirect_uri"] == CALLBACK
+    return {row["id"]: row for row in response.json()["data"]}
+
+
+async def test_an_app_that_needs_setup_says_so_before_anyone_connects(
+    client: httpx.AsyncClient, registry: McpRegistry
+) -> None:
+    setup = load_templates()["slack"].setup
+    registry.catalog.templates["desk"] = template("desk", "desk.example.com", setup=setup)
+    for user in (ADMIN, MEMBER):
+        shown = await client.get("/v1/connectors/templates", headers=who(user))
+        desk = next(t for t in shown.json()["data"] if t["id"] == "desk")
+        assert desk["needs_setup"] is True
+        assert desk["setup"]["scopes"] == ["read"]
+        assert quote(CALLBACK, safe="") in desk["setup"]["app_url"]
+    await add(client, "desk")
+    await add(client, "notes")
+    rows = await listed(client)
+    assert rows["desk"]["needs_setup"] is True and rows["notes"]["needs_setup"] is False
+
+    body = {"client_id": "admin-app", "client_secret": ADMIN_APP_SECRET}
+    saved = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN))
+    assert saved.status_code == 200, saved.text
+    assert (await listed(client))["desk"]["needs_setup"] is False
+
+
+async def test_a_server_found_to_need_an_app_is_remembered(
+    client: httpx.AsyncClient, registry: McpRegistry
+) -> None:
+    await add(client, "desk")
+    assert (await listed(client))["desk"]["needs_setup"] is False
+    assert (await connect(client, connector_id="desk")).status_code == 409
+    assert (await listed(client))["desk"]["needs_setup"] is True
+    body = {"client_id": "admin-app", "client_secret": ADMIN_APP_SECRET}
+    await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN))
+    assert (await listed(client))["desk"]["needs_setup"] is False
+    assert (await connect(client, connector_id="desk")).status_code == 200
+
+
+def test_marking_a_missing_app_never_replaces_one_an_admin_entered(registry: McpRegistry) -> None:
+    assert registry.store is not None
+    slot = (0, "mcp-client:desk")
+    oauth_discovery.store_admin_client(registry.store, slot, "admin-app", ADMIN_APP_SECRET)
+    oauth_discovery.mark_client_needed(registry.store, slot)
+    found = oauth_discovery.load_client(registry.store, slot)
+    assert found is not None and found.client_id == "admin-app"
+
+
+async def test_github_signs_in_through_an_admins_app_without_the_servers_own(
+    client: httpx.AsyncClient, registry: McpRegistry
+) -> None:
+    setup = load_templates()["github"].setup
+    registry.catalog.templates["desk"] = template(
+        "desk", "desk.example.com", sign_in="github", oauth_scopes=[], setup=setup
+    )
+    await add(client, "desk")
+    row = (await listed(client))["desk"]
+    assert row["sign_in"] == "github" and row["needs_setup"] is False
+
+    registry.catalog.github_connection = False
+    row = (await listed(client))["desk"]
+    assert row["sign_in"] == "oauth" and row["needs_setup"] is True
+    body = {"client_id": "admin-app", "client_secret": ADMIN_APP_SECRET}
+    saved = await client.put("/v1/connectors/desk/oauth-client", json=body, headers=who(ADMIN))
+    assert saved.status_code == 200, saved.text
+    started = await connect(client, connector_id="desk")
+    assert query(started.json()["authorize_url"])["client_id"] == "admin-app"
+
+
+async def test_only_an_admin_can_check_an_app_and_nothing_is_saved_or_echoed(
+    client: httpx.AsyncClient,
+    upstreams: Upstreams,
+    registry: McpRegistry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    url = "/v1/connectors/oauth-client/check"
+    body = {"template_id": "desk", "client_id": "admin-app", "client_secret": ADMIN_APP_SECRET}
+    assert (await client.post(url, json=body, headers=who(MEMBER))).status_code == 403
+    assert not upstreams.requests
+
+    token = ("POST", "https://auth.desk.example.com/token")
+    upstreams.routes[token] = upstreams.json({"error": "invalid_client"}, status=401)
+    refused = await client.post(url, json=body, headers=who(ADMIN))
+    assert refused.status_code == 400 and refused.json()["reason"] == "client_rejected"
+    upstreams.routes[token] = upstreams.json({"error": "invalid_grant"}, status=400)
+    accepted = await client.post(url, json=body, headers=who(ADMIN))
+    assert accepted.json() == {"accepted": True}
+    assert stored(registry, RESERVED_USER_LOCAL, "mcp-client:desk") is None
+    for shown in (refused.text, accepted.text, caplog.text):
+        assert ADMIN_APP_SECRET not in shown
+
+    for bad in (
+        {**body, "connector_id": "desk"},
+        {k: body[k] for k in body if k != "template_id"},
+    ):
+        assert (await client.post(url, json=bad, headers=who(ADMIN))).status_code == 400
+    missing = await client.post(url, json={**body, "template_id": "nope"}, headers=who(ADMIN))
+    assert missing.status_code == 404

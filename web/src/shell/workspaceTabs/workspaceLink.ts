@@ -182,6 +182,8 @@ function parsePlace(kind: string, id: string | undefined, params: Params): Works
       const comment = params.get("comment");
       const base = params.get("base");
       const head = params.get("head");
+      const turn = params.get("turn");
+      if (turn) place.turn = turn;
       if (head !== null && base === null) refuse("A comparison with a head needs a base too.");
       if (path !== undefined) place.path = path;
       if (path !== undefined && params.get("file-tab") === "1") place.fileTab = true;
@@ -333,6 +335,7 @@ function placeParams(place: WorkspacePlace): [string, string][] {
     case "files":
     case "changes": {
       const entries: [string, string][] = [];
+      if (place.kind === "changes" && place.turn !== undefined) entries.push(["turn", place.turn]);
       if (place.path !== undefined) entries.push(["path", place.path]);
       if (place.line) entries.push(...formatLine(place.line));
       if (place.comment !== undefined) entries.push(["comment", place.comment]);

@@ -221,6 +221,7 @@ from zof_neutral.server.server_config import (
     PickerCuration,
 )
 from zof_neutral.server.session_instructions import register_session_instructions_provider
+from zof_neutral.server.web_ui_freshness import stale_web_ui_warning, with_stale_notice
 from zof_neutral.server.ws_origin import WebSocketOriginMiddleware
 from zof_neutral.spaces.access import PermissionStoreSpaceAccess, SpaceAccess
 from zof_neutral.spaces.accounts import DeletedAccountSpaces
@@ -3037,7 +3038,7 @@ def create_app(
     from zof_neutral.db.db_models import current_workspace_id
     from zof_neutral.planes.api import TurnDelivery, TurnDeliveryRequest
     from zof_neutral.planes.inprocess import InProcessSessionEvents, InProcessTurnDelivery
-    from zof_neutral.server.startup_inputs import ManagedStartupInputs
+    from zof_neutral.server.startup_inputs import ManagedStartupInputs, StartupDispatch
 
     # Only managed creates accept a durable first input, and only managed hosts
     # need their startup recovered on the replica holding the tunnel.
@@ -3056,6 +3057,13 @@ def create_app(
     )
 
     app.state.session_inputs = factory_inputs
+
+    def register_event_dispatch(handler: StartupDispatch) -> None:
+        # Kept on the app too: without managed sandboxes there may be no queue to hold it.
+        app.state.post_session_event = handler
+        if factory_inputs is not None:
+            factory_inputs.dispatch = handler
+
     # Deployments can replace this session-side boundary before workers start.
     app.state.turn_delivery = (
         turn_delivery if turn_delivery is not None else InProcessTurnDelivery(app, factory_inputs)
@@ -4997,11 +5005,7 @@ def create_app(
             project_store=project_store,
             background_title_coordinator=background_title_coordinator,
             pull_request_refresher=pull_request_refresher,
-            register_startup_dispatch=lambda handler: (
-                setattr(factory_inputs, "dispatch", handler)
-                if factory_inputs is not None
-                else None
-            ),
+            register_startup_dispatch=register_event_dispatch,
             register_initial_file_upload=lambda handler: setattr(
                 app.state, "initial_file_upload", handler
             ),
@@ -6559,6 +6563,8 @@ def create_app(
     if mcp_registry is not None:
         from zof_neutral.server.routes.mcp_registry import create_mcp_registry_router
 
+        mcp_registry.catalog.github_connection = app.state.github_store is not None
+
         app.include_router(
             create_mcp_registry_router(mcp_registry, auth_provider),
             prefix="/v1",
@@ -6869,6 +6875,9 @@ def create_app(
         # no per-request cost.
         app.add_middleware(BasePathMiddleware, base_path=resolved_base_path)
 
+    from zof_neutral.server.live_access import LiveAccessMiddleware
+
+    app.add_middleware(LiveAccessMiddleware)
     app.add_middleware(_RejectInternalPathsMiddleware, base_path=resolved_base_path)
 
     if plane != "all":
@@ -6945,6 +6954,9 @@ class _SPAStaticFiles(StaticFiles):
         index_file = Path(self.directory) / "index.html"  # type: ignore[arg-type]
         if index_file.is_file():
             html = _rewrite_web_ui_index(index_file.read_text(encoding="utf-8"), base_path)
+            checkout = Path(__file__).resolve().parents[2]
+            if stale_web_ui_warning(index_file.parent, checkout) is not None:
+                html = with_stale_notice(html)
             self._index_html = html.encode("utf-8")
             self._index_etag = f'"{hashlib.sha256(self._index_html).hexdigest()}"'
 

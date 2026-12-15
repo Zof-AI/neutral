@@ -12,6 +12,7 @@ from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.server.neutral_room_brief import (
     BRIEF_CAP,
     CLOSING_LINE,
+    Brief,
     BriefLine,
     FileDiff,
     FileStat,
@@ -269,3 +270,10 @@ def test_a_cut_smaller_than_the_quote_stays_within_its_budget(budget, tail):
     kept = _fit(["> " + "x" * 50], budget, tail=tail)
     assert kept == ["(cut)"]
     assert len("\n".join(kept)) <= budget
+
+
+def test_brief_never_sends_the_next_agent_to_the_one_that_handed_off():
+    # A handed-off agent takes no more turns, so a question to it would go unanswered.
+    text = render_brief(Brief(goal=(), decisions=(), files=(), last_check=None))
+    assert "previous agent" not in text
+    assert text.rstrip().endswith("ask in the room if something is unclear.")

@@ -18,6 +18,7 @@ import httpx
 from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
+from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialChanged
 from zof_neutral.tools.connectors.egress import EgressBoundary, guarded_transport
 
 if TYPE_CHECKING:
@@ -42,7 +43,10 @@ _MESSAGES = {
     "discovery_unreachable": "The server's sign-in settings could not be reached. Try again.",
     "egress_refused": "Destination is outside this server's allowed network.",
     "registration_failed": "The server refused to register this app for sign-in.",
-    "oauth_client_required": "This server needs an OAuth app; ask your admin to add one.",
+    "oauth_client_required": "Your admin needs to set up this app first.",
+    "client_id_rejected": "The provider does not know this Client ID. Copy it again.",
+    "client_secret_rejected": "The client secret is not right. Copy it again, or make a new one.",
+    "client_rejected": "The Client ID or client secret is not right. Copy both again.",
     "token_rejected": "The sign-in was not accepted. Connect again.",
     "token_unreachable": "The sign-in server could not be reached. Try again.",
 }
@@ -328,6 +332,24 @@ def store_admin_client(
     _write_slot(credentials, slot, secret, {"source": "admin"}, also)
 
 
+def mark_client_needed(credentials: CredentialStore, slot: tuple[int, str]) -> None:
+    """Remember that an admin must enter an app; never replaces a client already there."""
+    workspace_id, provider = slot
+    with workspace_scope(workspace_id):
+        if credentials.get(RESERVED_USER_LOCAL, provider) is not None:
+            return
+        try:
+            credentials.upsert(
+                RESERVED_USER_LOCAL,
+                provider,
+                secret={},
+                metadata={"source": "needed"},
+                expected=None,
+            )
+        except CredentialChanged:
+            return
+
+
 # One registration at a time per slot in this process; a lost race only orphans a spare client.
 _registration_locks: WeakValueDictionary[tuple[int, str], asyncio.Lock] = WeakValueDictionary()
 
@@ -419,12 +441,10 @@ async def _register(info: AuthServerInfo, redirect_uri: str, upstream: Upstream)
     return OAuthClient(client_id, secret, method)
 
 
-async def token_request(
-    token_url: str, client: OAuthClient, data: dict[str, str], upstream: Upstream
-) -> dict[str, Any]:
-    """Exchange a code or refresh token; only a well-formed bearer grant comes back."""
-    if not _https(token_url):
-        raise OAuthFlowError("token_rejected")
+def client_form(
+    client: OAuthClient, data: dict[str, str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The form and headers that carry *client* the way its token endpoint takes it."""
     form = dict(data)
     headers = {"Accept": "application/json"}
     if client.auth_method == "client_secret_basic" and client.client_secret:
@@ -435,9 +455,28 @@ async def token_request(
         form["client_id"] = client.client_id
         if client.auth_method == "client_secret_post" and client.client_secret:
             form["client_secret"] = client.client_secret
+    return form, headers
+
+
+async def post_form(
+    url: str, form: dict[str, str], headers: dict[str, str], upstream: Upstream
+) -> tuple[int, Any]:
+    """One form POST inside the egress boundary; status and JSON body, never logged."""
+    if not _https(url):
+        raise OAuthFlowError("discovery_invalid")
     async with _Client(upstream) as http:
-        request = http.client.build_request("POST", token_url, data=form, headers=headers)
-        status, tokens = await http.send(request, "token_unreachable")
+        request = http.client.build_request("POST", url, data=form, headers=headers)
+        return await http.send(request, "token_unreachable")
+
+
+async def token_request(
+    token_url: str, client: OAuthClient, data: dict[str, str], upstream: Upstream
+) -> dict[str, Any]:
+    """Exchange a code or refresh token; only a well-formed bearer grant comes back."""
+    if not _https(token_url):
+        raise OAuthFlowError("token_rejected")
+    form, headers = client_form(client, data)
+    status, tokens = await post_form(token_url, form, headers, upstream)
     if status != 200 or not isinstance(tokens, dict):
         _logger.warning("OAuth token request refused http_status=%s", status)
         raise OAuthFlowError("token_rejected")

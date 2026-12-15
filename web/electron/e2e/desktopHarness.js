@@ -35,7 +35,7 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 /** The Electron app package root (its package.json `main` is src/main.js). */
 const APP_ROOT = path.resolve(__dirname, "..");
 /** The SPA the server serves; the Python suite builds it into here too. */
-const WEB_UI_DIST = path.join(REPO_ROOT, "zof-neutral", "server", "static", "web-ui");
+const WEB_UI_DIST = path.join(REPO_ROOT, "zof_neutral", "server", "static", "web-ui");
 /** The mock LLM server the Python suite drives, reused verbatim. */
 const MOCK_LLM_SERVER = path.join(
   REPO_ROOT,

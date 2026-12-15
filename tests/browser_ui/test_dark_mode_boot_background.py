@@ -24,11 +24,10 @@ def test_dark_mode_page_background_is_dark_before_the_app_script_runs(
     page.set_viewport_size({"width": 393, "height": 659})
     page.emulate_media(color_scheme="dark")
     page.goto(browser_contract.base_url + "/")
-    expect(page.locator("#boot-loading")).to_be_visible()
-    assert not page.evaluate("() => document.documentElement.classList.contains('dark')")
+    expect(page.locator("#opening")).to_be_visible()
 
     html, body, splash = page.evaluate(
-        """() => [document.documentElement, document.body, document.getElementById('boot-loading')]
+        """() => [document.documentElement, document.body, document.getElementById('opening')]
           .map(element => getComputedStyle(element).backgroundColor)"""
     )
     assert _luminance(splash) <= 128, f"boot splash background is light: {splash}"

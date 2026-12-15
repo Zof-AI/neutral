@@ -1,11 +1,15 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import type { ComponentProps } from "react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { BubbleView } from "@/components/chat/chatBubbleParts";
 import { BlockStream } from "@/lib/blockStream";
 import { itemsToBlocks } from "@/lib/itemsToBlocks";
 import { buildBubbles } from "@/lib/renderItems";
 import { parseEvent } from "@/lib/sse";
-import { addedPatchLines } from "./RoomAgentChanges";
+import { FileViewerContext } from "@/shell/FileViewerContext";
+
+// The diff library draws in a worker, which jsdom doesn't have.
+vi.mock("@/shell/TurnDiffReview", () => ({ TurnDiffReview: () => null }));
 
 afterEach(cleanup);
 
@@ -46,39 +50,55 @@ const changes = {
   },
 };
 
-it("keeps a patch's added lines without their marks", () => {
-  expect(addedPatchLines("+++ b/a.py\n@@ -1 +1,2 @@\n x\n+y\n-z\n+ w")).toBe("y\n w");
+function blocksFrom(source: "history" | "live") {
+  return source === "history"
+    ? itemsToBlocks([reply, changes])
+    : new BlockStream().reduceSync(
+        [reply, changes].flatMap((item) => parseEvent("response.output_item.done", { item }) ?? []),
+      );
+}
+
+type ViewerContext = ComponentProps<typeof FileViewerContext.Provider>["value"];
+const viewerWith = (openTurnChanges?: (turn: string, path?: string) => void) =>
+  ({ openTurnChanges }) as unknown as ViewerContext;
+
+function renderCard(openTurnChanges?: (turn: string, path?: string) => void) {
+  const bubble = buildBubbles(blocksFrom("history"), null)[1]!;
+  const viewer = viewerWith(openTurnChanges);
+  render(
+    <FileViewerContext.Provider value={viewer}>
+      <BubbleView bubble={bubble} />
+    </FileViewerContext.Provider>,
+  );
+}
+
+it.each(["history", "live"] as const)("cards the files from %s under the agent's reply", (from) => {
+  const bubbles = buildBubbles(blocksFrom(from), null);
+  expect(bubbles.map((bubble) => bubble.kind)).toEqual(["assistant", "room_agent_changes"]);
+  render(<BubbleView bubble={bubbles[1]!} />);
+  const card = screen.getByRole("group", { name: "Codex edited 2 files" });
+  expect(card).toHaveTextContent("Codex edited 2 files+2 −1");
+  expect(
+    within(card).getByRole("button", { name: "checkout/receipt.py, 2 added, 1 removed" }),
+  ).toHaveTextContent("checkout/receipt.py+2 −1");
 });
 
-it.each(["history", "live"] as const)(
-  "shows the files from %s as chips under the agent's reply",
-  (source) => {
-    const blocks =
-      source === "history"
-        ? itemsToBlocks([reply, changes])
-        : new BlockStream().reduceSync(
-            [reply, changes].flatMap(
-              (item) => parseEvent("response.output_item.done", { item }) ?? [],
-            ),
-          );
-    const bubbles = buildBubbles(blocks, null);
-    expect(bubbles.map((bubble) => bubble.kind)).toEqual(["assistant", "room_agent_changes"]);
-    render(<BubbleView bubble={bubbles[1]!} />);
-    expect(screen.getByRole("group", { name: "Files changed by Codex" })).toBeInTheDocument();
-    const [chip, empty] = screen.getAllByTestId("room-agent-file");
-    expect(chip).toHaveTextContent("checkout/receipt.py+2−1");
-    expect(empty).toHaveTextContent("checkout/empty.py+0");
-    expect(empty).toBeDisabled();
-    expect(screen.queryByTestId("room-agent-patch")).toBeNull();
+it("opens the turn in the Changes tab, at the file chosen", () => {
+  const open = vi.fn();
+  renderCard(open);
+  fireEvent.click(screen.getByRole("button", { name: "View changes" }));
+  fireEvent.click(screen.getByRole("button", { name: /receipt\.py/ }));
+  expect(open.mock.calls).toEqual([
+    ["evt_changes", undefined],
+    ["evt_changes", "checkout/receipt.py"],
+  ]);
+});
 
-    fireEvent.click(chip!);
-    expect(chip).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("room-agent-patch").textContent).toBe(
-      "    key = order.id\n    total = 0",
-    );
-    expect(screen.getByText("The change is longer than shown here.")).toBeInTheDocument();
-  },
-);
+it("opens the turn over the screen where there is no tabs sidebar", async () => {
+  renderCard();
+  fireEvent.click(screen.getByRole("button", { name: "View changes" }));
+  expect(await screen.findByRole("dialog", { name: "Codex's changes" })).toBeInTheDocument();
+});
 
 it.each([
   { response_id: "" },

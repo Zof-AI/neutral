@@ -116,3 +116,26 @@ def test_unbuilt_bundle_left_to_not_built_warning(repo: Path, tmp_path: Path) ->
     empty = tmp_path / "empty"
     empty.mkdir()
     assert stale_web_ui_warning(empty, repo) is None
+
+
+@pytest.mark.parametrize("stale", [True, False], ids=["stale", "fresh"])
+def test_the_served_page_says_when_the_web_app_needs_a_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stale: bool
+) -> None:
+    """A notice in the terminal alone is easy to miss, and the old bundle can't know it is old."""
+    from starlette.testclient import TestClient
+
+    from zof_neutral.server import app as app_module
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text('<html><head></head><body class="x"><p>app</p></body></html>')
+    monkeypatch.setattr(
+        app_module, "stale_web_ui_warning", lambda *_: "out of date" if stale else None
+    )
+
+    page = TestClient(app_module._SPAStaticFiles(directory=dist, html=True)).get("/c/any").text
+
+    assert ("Neutral was updated" in page) is stale
+    assert ("pnpm --filter web run build" in page) is stale
+    assert "<p>app</p>" in page

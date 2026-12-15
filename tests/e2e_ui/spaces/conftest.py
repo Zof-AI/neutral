@@ -17,7 +17,8 @@ def spaces_server(built_spa: None, tmp_path_factory: pytest.TempPathFactory) -> 
     with isolated_local_server(
         tmp_path_factory.mktemp("spaces_server"),
         env={
-            "ZOF_NEUTRAL_FEATURES": "spaces",
+            # These suites drive the previous sidebar's space rail.
+            "ZOF_NEUTRAL_FEATURES": "spaces,-workspace_sidebar_v2",
             "ZOF_NEUTRAL_WEB_UI_DIST": str(_BUILD_OUTPUT),
             "PYTHONPATH": server_pythonpath(_REPO_ROOT),
         },

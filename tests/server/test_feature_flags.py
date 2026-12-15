@@ -26,6 +26,8 @@ def test_unset_or_empty_uses_feature_defaults(environ: dict[str, str]) -> None:
 
     assert flags.enabled_features == frozenset(
         {
+            Feature.WORKSPACE_SIDEBAR_V2,
+            Feature.FLOATING_PANES,
             Feature.AUTOMATIONS,
             Feature.AUTOMATIONS_V2,
             Feature.CLAUDE_OSC_STATUS,
@@ -65,7 +67,7 @@ def test_unset_or_empty_uses_feature_defaults(environ: dict[str, str]) -> None:
         "vega_lite_charts": False,
         "project_repository_creation": True,
         "quick_pick_palette": False,
-        "workspace_sidebar_v2": False,
+        "workspace_sidebar_v2": True,
         "spaces": False,
         "session_orchestration": True,
         "sibling_sessions": True,
@@ -75,7 +77,7 @@ def test_unset_or_empty_uses_feature_defaults(environ: dict[str, str]) -> None:
         "floating_composer": False,
         "sidebar_saved_views": False,
         "chrome_browser": False,
-        "floating_panes": False,
+        "floating_panes": True,
         "shared_session_updates_socket": False,
         "pull_requests_v2": False,
         "pull_request_open_in_zof_neutral": False,
@@ -96,6 +98,7 @@ def test_resolves_comma_separated_enabled_set() -> None:
         "automations_v2",
         "claude_osc_status",
         "codex_plan_at_launch",
+        "floating_panes",
         "grid_sessions_display_ui",
         "harness_install",
         "host_saved_input_scan",
@@ -111,6 +114,7 @@ def test_resolves_comma_separated_enabled_set() -> None:
         "user_inbox",
         "workflows",
         "workspace_content_search",
+        "workspace_sidebar_v2",
     )
 
 
@@ -152,6 +156,7 @@ def test_explicit_disable_wins_and_preserves_other_features(override: str, featu
         "automations_v2",
         "claude_osc_status",
         "codex_plan_at_launch",
+        "floating_panes",
         "grid_sessions_display_ui",
         "host_saved_input_scan",
         "peer_session_messaging",
@@ -166,6 +171,7 @@ def test_explicit_disable_wins_and_preserves_other_features(override: str, featu
         "user_inbox",
         "workflows",
         "workspace_content_search",
+        "workspace_sidebar_v2",
     } - {feature}
 
 
@@ -178,6 +184,7 @@ def test_default_off_features_can_also_be_explicitly_disabled(feature: str) -> N
         "automations_v2",
         "claude_osc_status",
         "codex_plan_at_launch",
+        "floating_panes",
         "grid_sessions_display_ui",
         "host_saved_input_scan",
         "peer_session_messaging",
@@ -191,6 +198,7 @@ def test_default_off_features_can_also_be_explicitly_disabled(feature: str) -> N
         "user_inbox",
         "workflows",
         "workspace_content_search",
+        "workspace_sidebar_v2",
     )
 
 
@@ -242,6 +250,7 @@ def test_canvas_is_a_frontend_visible_feature() -> None:
         "canvas",
         "claude_osc_status",
         "codex_plan_at_launch",
+        "floating_panes",
         "grid_sessions_display_ui",
         "host_saved_input_scan",
         "peer_session_messaging",
@@ -255,6 +264,7 @@ def test_canvas_is_a_frontend_visible_feature() -> None:
         "user_inbox",
         "workflows",
         "workspace_content_search",
+        "workspace_sidebar_v2",
     )
 
 
@@ -273,14 +283,14 @@ def test_chat_composer_codemirror_is_an_opt_in_frontend_feature() -> None:
     assert flags.frontend_dict()["chat_composer_codemirror"] is True
 
 
-def test_workspace_sidebar_v2_is_an_opt_in_frontend_feature() -> None:
-    assert not resolve_feature_flags({}).enabled(Feature.WORKSPACE_SIDEBAR_V2)
-    assert resolve_feature_flags({}).frontend_dict()["workspace_sidebar_v2"] is False
+def test_workspace_sidebar_v2_is_on_unless_turned_off() -> None:
+    assert resolve_feature_flags({}).enabled(Feature.WORKSPACE_SIDEBAR_V2)
+    assert resolve_feature_flags({}).frontend_dict()["workspace_sidebar_v2"] is True
 
-    flags = resolve_feature_flags({FEATURES_ENV_VAR: "workspace_sidebar_v2"})
+    flags = resolve_feature_flags({FEATURES_ENV_VAR: "-workspace_sidebar_v2"})
 
-    assert flags.enabled(Feature.WORKSPACE_SIDEBAR_V2)
-    assert flags.frontend_dict()["workspace_sidebar_v2"] is True
+    assert not flags.enabled(Feature.WORKSPACE_SIDEBAR_V2)
+    assert flags.frontend_dict()["workspace_sidebar_v2"] is False
 
 
 def test_pull_requests_v2_is_opt_in_and_does_not_follow_workspace_sidebar_v2() -> None:
@@ -346,12 +356,13 @@ def test_sidebar_saved_views_is_an_opt_in_frontend_feature() -> None:
 @pytest.mark.parametrize(
     ("override", "enabled", "intent", "page_sees_equal"),
     [
-        ("", False, FeatureIntent.AUTOMATIC, True),
+        ("", True, FeatureIntent.AUTOMATIC, True),
+        ("-workspace_sidebar_v2", False, FeatureIntent.AUTOMATIC, True),
         ("workspace_sidebar_v2", True, FeatureIntent.AUTOMATIC, True),
         ("workspace_sidebar_v2,-floating_panes", False, FeatureIntent.OFF, False),
         ("-floating_panes,workspace_sidebar_v2", False, FeatureIntent.OFF, False),
-        ("floating_panes", True, FeatureIntent.ON, False),
-        ("floating_panes,-floating_panes", False, FeatureIntent.OFF, True),
+        ("floating_panes,-workspace_sidebar_v2", True, FeatureIntent.ON, False),
+        ("floating_panes,-floating_panes", False, FeatureIntent.OFF, False),
         ("-workspace_sidebar_v2,-floating_panes", False, FeatureIntent.OFF, True),
         ("workspace_sidebar_v2,floating_panes", True, FeatureIntent.ON, True),
     ],
@@ -390,18 +401,18 @@ def test_pull_request_open_in_zof_neutral_follows_pull_requests_v2_unless_named(
 
 def test_a_following_feature_on_automatic_takes_its_policys_new_value() -> None:
     # The followed feature turning on by default carries Automatic along, but not an explicit off.
-    ramped = tuple(
-        dataclasses.replace(definition, default_enabled=True)
+    held = tuple(
+        dataclasses.replace(definition, default_enabled=False)
         if definition.feature is Feature.WORKSPACE_SIDEBAR_V2
         else definition
         for definition in FEATURE_DEFINITIONS
     )
 
-    assert Feature.FLOATING_PANES in resolve_effective_features(ramped, {})
+    assert Feature.FLOATING_PANES in resolve_effective_features(FEATURE_DEFINITIONS, {})
     assert Feature.FLOATING_PANES not in resolve_effective_features(
-        ramped, {Feature.FLOATING_PANES: FeatureIntent.OFF}
+        FEATURE_DEFINITIONS, {Feature.FLOATING_PANES: FeatureIntent.OFF}
     )
-    assert Feature.FLOATING_PANES not in resolve_effective_features(FEATURE_DEFINITIONS, {})
+    assert Feature.FLOATING_PANES not in resolve_effective_features(held, {})
 
 
 def test_a_followed_feature_needs_a_definition_and_no_cycle() -> None:
@@ -513,7 +524,9 @@ def test_release_flags_have_lifecycle_metadata_and_expected_defaults() -> None:
     for definition in FEATURE_DEFINITIONS:
         assert definition.owner
         assert definition.review_by_release
-        assert defaults.enabled(definition.feature) == definition.default_enabled
+        # A follower's default is the followed feature's.
+        if definition.follows is None:
+            assert defaults.enabled(definition.feature) == definition.default_enabled
     assert FeatureFlags().enabled_features == frozenset()
 
 

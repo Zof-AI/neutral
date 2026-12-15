@@ -124,11 +124,15 @@ afterEach(() => {
 });
 
 describe("showsInFileViewer", () => {
-  it("sends Markdown, images, PDFs, 3D models and binary files to the app's viewer, and other text to the editor", () => {
+  it("sends files with a preview, and binary files, to the app's viewer, and other text to the editor", () => {
     expect(showsInFileViewer("logo.png", null)).toBe(true);
     expect(showsInFileViewer("guide.pdf", null)).toBe(true);
     expect(showsInFileViewer("part.stl", null)).toBe(true);
     expect(showsInFileViewer("README.md", null)).toBe(true);
+    expect(showsInFileViewer("report.html", null)).toBe(true);
+    expect(showsInFileViewer("analysis.ipynb", null)).toBe(true);
+    expect(showsInFileViewer("results.csv", null)).toBe(true);
+    expect(showsInFileViewer("results.tsv", null)).toBe(true);
     expect(showsInFileViewer("src/a.ts", null)).toBe(false);
   });
 });
@@ -411,6 +415,49 @@ describe("FilesPageViewer", () => {
     // The editor reports a click on a mark as the comment's range, without its ID.
     act(() => options.onSetActiveSelection({ start_index: 6, end_index: 7, anchor_content: "a" }));
     expect(onOpenComment).toHaveBeenCalledWith("open");
+  });
+
+  it("starts a comment on a text selection, for someone who can edit a saved, whole file", () => {
+    const text = { data: file("src/app.ts", "const a = 1;\n") };
+    const selection = { start_index: 0, end_index: 5, anchor_content: "const" };
+    const onCommentOnFile = vi.fn();
+    renderViewer("src/app.ts", text, { onCommentOnFile });
+    const options = () => captured.editor!.commentOptions!;
+    expect(options().canComment).toBe(true);
+    act(() => options().onSetActiveSelection(selection));
+    expect(onCommentOnFile).toHaveBeenCalledWith({
+      id: expect.any(String),
+      path: "src/app.ts",
+      text: "const a = 1;\n",
+      ...selection,
+    });
+    act(() => captured.editor!.onDirtyChange!(true));
+    expect(options().canComment).toBe(false);
+    cleanup();
+    renderViewer("src/app.ts", text, { onCommentOnFile, permissionLevel: 1 });
+    expect(options().canComment).toBe(false);
+    cleanup();
+    const cut = { data: file("src/app.ts", "const a", { truncated: true }) };
+    renderViewer("src/app.ts", cut, { onCommentOnFile });
+    expect(options().canComment).toBe(false);
+  });
+
+  it("hands a selection to comment on to the app's viewer", () => {
+    const commentSelection = {
+      id: "r1",
+      path: "src/app.ts",
+      text: "const a = 1;\n",
+      start_index: 0,
+      end_index: 5,
+      anchor_content: "const",
+    };
+    renderViewer(
+      "src/app.ts",
+      { data: file("src/app.ts", "const a = 1;\n") },
+      { commentSelection },
+    );
+    expect(screen.getByTestId("file-viewer")).toBeInTheDocument();
+    expect(captured.viewer).toMatchObject({ commentSelection });
   });
 
   it("drops the marks and ignores a click on one while the file has unsaved edits", () => {

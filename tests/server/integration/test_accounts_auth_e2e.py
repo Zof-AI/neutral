@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 import httpx
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
 from zof_neutral.server.auth import create_auth_provider
@@ -659,6 +659,41 @@ async def test_invite_requires_admin(
     # Bob cannot mint invites.
     resp = await client.post("/auth/invite", json={"is_admin": False}, headers=bob_headers)
     assert resp.status_code == 403
+
+
+async def test_a_bearer_token_never_becomes_a_browser_session(
+    client: httpx.AsyncClient, accounts_app: FastAPI
+) -> None:
+    from zof_neutral.db.account_authority import account_authority_scope
+
+    credentials = {"username": _ADMIN_USERNAME, "password": _ADMIN_PASSWORD}
+    cli = await client.post("/auth/login", json={**credentials, "issue_refresh": True})
+    provider = accounts_app.state.mcp_registry_auth
+    admin = accounts_app.state.permission_store.get_user(_ADMIN_USERNAME)
+    with account_authority_scope(_ADMIN_USERNAME, admin.account_generation):
+        managed = provider.mint_runner_token(_ADMIN_USERNAME, 1800)
+    client.cookies.clear()
+
+    def is_browser(cookies: dict[str, str], user: str) -> bool:
+        headers = [(b"cookie", _cookie_header(cookies)["cookie"].encode())]
+        return provider.has_browser_session(Request({"type": "http", "headers": headers}), user)
+
+    for token in (cli.json()["token"], managed):
+        bearer = {"authorization": f"Bearer {token}"}
+        assert (await client.get("/auth/me", headers=bearer)).status_code == 200
+        for path, body in (
+            ("/auth/invite", {"is_admin": True}),
+            (f"/auth/users/{_ADMIN_USERNAME}/reset", None),
+        ):
+            refused = await client.post(path, json=body, headers=bearer)
+            assert refused.status_code == 403, refused.text
+        link = await client.post("/auth/magic", headers=bearer)
+        assert link.status_code == 200, link.text
+        redeemed = await client.get(link.json()["redeem_url"], follow_redirects=False)
+        cookies = dict(redeemed.cookies)
+        assert cookies and not is_browser(cookies, _ADMIN_USERNAME)
+        client.cookies.clear()
+    assert is_browser(await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD), _ADMIN_USERNAME)
 
 
 # ── 6. Password change ───────────────────────────────────

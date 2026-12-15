@@ -253,6 +253,7 @@ describe("firstFileChangeIsLatestTurn", () => {
         agentName: "Codex",
         files: Array.from({ length: files }, () => ({
           path: "calc.py",
+          change: "modified",
           added: 2,
           removed: 0,
           patch: "+def multiply(a, b):",
