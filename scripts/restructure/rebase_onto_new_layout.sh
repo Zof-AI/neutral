@@ -9,6 +9,7 @@ move="${3:-restructure/move}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 map=(python3 "$here/move_map.py" --rules "$here/rules.toml" --refs "$here/refs.toml")
 
+python3 -c 'import tomllib' 2>/dev/null || { echo "python3 must be 3.11 or newer: activate .venv first" >&2; exit 1; }
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "working tree is dirty: commit or stash first" >&2
   exit 1
@@ -17,13 +18,20 @@ for ref in "$branch" "$pre_move" "$move"; do
   git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "unknown ref: $ref" >&2; exit 1; }
 done
 
+start="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
+
 # A rerun after resolving conflicts continues on the same copy.
 target="${branch%-relayout}-relayout"
 if [ "$branch" = "$target" ]; then git switch "$target"; else git switch -c "$target" "$branch"; fi
 
 # Ordinary conflicts first, while paths still match the branch.
 if ! git merge --no-edit "$pre_move"; then
-  echo "resolve the conflicts with $pre_move, commit, then run this script again on $target" >&2
+  # The old layout may not have this script, so the rerun has to start from where it does.
+  cat >&2 <<EOF
+Resolve the conflicts with $pre_move and commit. Then run:
+  git switch $start
+  bash scripts/restructure/rebase_onto_new_layout.sh $target $pre_move $move
+EOF
   exit 1
 fi
 
@@ -41,6 +49,7 @@ fi
 moved=0
 while IFS= read -r old; do
   [ -n "$old" ] && [ -e "$old" ] || continue
+  case "$old" in apps/* | packages/*) continue ;; esac
   new="$("${map[@]}" map-path "$old" 2>/dev/null || true)"
   if [ -z "$new" ]; then
     echo "unmapped: $old"

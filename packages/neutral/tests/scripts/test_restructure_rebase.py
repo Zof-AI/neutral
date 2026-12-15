@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 from tests._helpers.repo_paths import REPO_ROOT
 
 _TOOLS = REPO_ROOT / "scripts" / "restructure"
+_SCRIPT = "scripts/restructure/rebase_onto_new_layout.sh"
 
 
-def _run(repo: Path, *cmd: str) -> str:
+def _run(repo: Path, *cmd: str, code: int = 0) -> str:
     env = {
         **os.environ,
         # The script calls python3; the map needs this interpreter's tomllib.
@@ -25,8 +25,8 @@ def _run(repo: Path, *cmd: str) -> str:
         "GIT_COMMITTER_EMAIL": "t@example.com",
     }
     result = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
-    return result.stdout
+    assert result.returncode == code, result.stdout + result.stderr
+    return result.stdout if code == 0 else result.stderr
 
 
 def _commit(repo: Path, message: str, files: dict[str, str]) -> None:
@@ -38,58 +38,94 @@ def _commit(repo: Path, message: str, files: dict[str, str]) -> None:
     _run(repo, "git", "commit", "-q", "-m", message)
 
 
-@pytest.mark.parametrize("branch", ["feature", "feature-relayout"])
-def test_rebase_script_relocates_branch_changes(tmp_path: Path, branch: str) -> None:
+_LINES = [f"line_{n} = {n}" for n in range(20)]
+
+
+def _old_layout(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     _run(repo, "git", "init", "-q", "-b", "main")
-    lines = [f"line_{n} = {n}" for n in range(20)]
     _commit(
         repo,
         "old layout",
         {
-            "zof_neutral/cli_auth.py": "\n".join(lines) + "\n",
+            "zof_neutral/cli_auth.py": "\n".join(_LINES) + "\n",
             "zof_neutral/server/app.py": "app = 1\n",
             "web/src/main.ts": "export {};\n",
         },
     )
-    _run(repo, "git", "tag", "restructure/pre-move")
+    return repo
 
-    _run(repo, "git", "switch", "-q", "-c", branch)
+
+def _branch_work(repo: Path) -> str:
+    _run(repo, "git", "switch", "-q", "-c", "feature")
     _commit(
         repo,
         "branch work",
         {
-            "zof_neutral/cli_auth.py": "\n".join([*lines[:10], "added = True", *lines[10:]])
+            "zof_neutral/cli_auth.py": "\n".join([*_LINES[:10], "added = True", *_LINES[10:]])
             + "\n",
             "zof_neutral/server/new_mod.py": "new = 1\n",
             "web/src/x.ts": "export const x = 1;\n",
         },
     )
+    return _run(repo, "git", "rev-parse", "feature")
 
+
+def _move(repo: Path) -> None:
+    """Tag the old layout, then move it and add the script, which the old layout lacks."""
     _run(repo, "git", "switch", "-q", "main")
+    _run(repo, "git", "tag", "restructure/pre-move")
     for old, new in (
         ("zof_neutral", "packages/neutral/src/zof_neutral"),
         ("web", "apps/web"),
     ):
         (repo / new).parent.mkdir(parents=True, exist_ok=True)
         _run(repo, "git", "mv", old, new)
-    _run(repo, "git", "commit", "-q", "-m", "move")
+    shutil.copytree(_TOOLS, repo / "scripts" / "restructure")
+    _commit(repo, "move", {})
     _run(repo, "git", "tag", "restructure/move")
 
-    out = _run(repo, "bash", str(_TOOLS / "rebase_onto_new_layout.sh"), branch)
 
+def _assert_relocated(repo: Path, before: str) -> None:
     package = repo / "packages" / "neutral" / "src" / "zof_neutral"
     assert "added = True" in (package / "cli_auth.py").read_text()
+    assert "<<<<<<<" not in (package / "cli_auth.py").read_text()
     assert (package / "server" / "new_mod.py").read_text() == "new = 1\n"
     assert (repo / "apps" / "web" / "src" / "x.ts").read_text() == "export const x = 1;\n"
     assert not (repo / "zof_neutral").exists()
     assert not (repo / "web").exists()
-    assert "<<<<<<<" not in (package / "cli_auth.py").read_text()
-    assert "uv sync --extra all --group dev" in out
     assert _run(repo, "git", "branch", "--show-current").strip() == "feature-relayout"
-    # The author's own branch stays as it was; a rerun continues on the copy.
-    assert "zof_neutral/server/new_mod.py" in _run(
-        repo, "git", "ls-tree", "-r", "--name-only", branch
-    )
-    assert "feature-relayout-relayout" not in _run(repo, "git", "branch", "--list")
+    assert _run(repo, "git", "rev-parse", "feature") == before
+
+
+def test_rebase_script_relocates_branch_changes(tmp_path: Path) -> None:
+    repo = _old_layout(tmp_path)
+    before = _branch_work(repo)
+    _move(repo)
+
+    out = _run(repo, "bash", _SCRIPT, "feature")
+
+    assert "uv sync --extra all --group dev" in out
+    assert "unmapped" not in out
+    _assert_relocated(repo, before)
+
+
+def test_rebase_script_continues_after_an_ordinary_conflict(tmp_path: Path) -> None:
+    repo = _old_layout(tmp_path)
+    before = _branch_work(repo)
+    _run(repo, "git", "switch", "-q", "main")
+    other = "\n".join([*_LINES[:10], "other = True", *_LINES[10:]]) + "\n"
+    _commit(repo, "same line on main", {"zof_neutral/cli_auth.py": other})
+    _move(repo)
+
+    stopped = _run(repo, "bash", _SCRIPT, "feature", code=1)
+    _run(repo, "git", "checkout", "-q", "--ours", "zof_neutral/cli_auth.py")
+    _commit(repo, "resolve", {})
+    commands = [line.split() for line in stopped.splitlines() if line.startswith("  ")]
+    assert len(commands) == 2
+    for command in commands:
+        _run(repo, *command)
+
+    _assert_relocated(repo, before)
+    assert "relayout-relayout" not in _run(repo, "git", "branch", "--list")
