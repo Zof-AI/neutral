@@ -39,7 +39,7 @@ import { startZofCheck, zofCommandTarget } from "@/lib/zofVerification";
 import { create } from "zustand";
 import { isKeyOwningOverlayOpen } from "@/lib/hotkeys";
 import { isImeCompositionKeyEvent } from "@/lib/ime";
-import { BotIcon, FileTextIcon, Loader2Icon, XIcon } from "lucide-react";
+import { BotIcon, FileTextIcon, XIcon } from "lucide-react";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   composerSendShortcutKeys,
@@ -2112,9 +2112,24 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
 
 function HydratingPlaceholder() {
   return (
-    <div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground text-ui">
-      <Loader2Icon className="size-4 animate-spin" />
-      Loading conversation…
+    <div
+      className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-4 pt-20"
+      role="status"
+      data-testid="conversation-skeleton"
+    >
+      <span className="sr-only">Loading conversation…</span>
+      {[0, 1].map((turn) => (
+        <div
+          key={turn}
+          aria-hidden="true"
+          className="flex animate-pulse flex-col gap-3 motion-reduce:animate-none"
+        >
+          <div className="mb-5 h-10 w-2/5 self-end rounded-2xl bg-muted" />
+          <div className="h-3 w-11/12 rounded-full bg-muted" />
+          <div className="h-3 w-full rounded-full bg-muted" />
+          <div className="h-3 w-3/5 rounded-full bg-muted" />
+        </div>
+      ))}
     </div>
   );
 }
