@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
 import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
 import { getCurrentAuthorId } from "@/lib/identity";
+import { shortAgentName } from "@/lib/roomChanges";
 import {
   type RoomAgent,
   roomMembersKey,
@@ -159,9 +160,9 @@ function Lane({
       <RoomAgentMark harness={agent.harness} className="size-4 shrink-0" />
       <span
         className="min-w-0 flex-1 truncate"
-        title={agent.addedByName ? `${agent.name}, added by ${agent.addedByName}` : agent.name}
+        title={`${agent.name}${agent.addedByName ? `, added by ${agent.addedByName}` : ""}: ${doing}`}
       >
-        {agent.name} <span className="text-muted-foreground">{doing}</span>
+        {shortAgentName(agent.name)} <span className="text-muted-foreground">{doing}</span>
       </span>
       {agent.waiting > 0 && (
         <span className="shrink-0 text-muted-foreground">{waiting(agent.waiting)}</span>
