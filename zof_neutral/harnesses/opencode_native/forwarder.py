@@ -729,13 +729,14 @@ class OpenCodeNativeForwarder:
         return turn.running_response_id or message_id or turn.session_id
 
     async def _begin_turn_if_needed(self, turn: _SessionTurn) -> None:
-        """Emit the turn's id-bearing ``running`` edge once, when the id is known.
+        """Emit ``running`` when the turn opens, and again once its id is known.
 
-        ``session.execution.started`` / ``session.status busy`` open the turn
-        before ``session.step.started`` supplies the assistant message id, so
-        the edge is deferred until that id exists; the mirrored items carry
-        the same id, which lets the web render in-flight tool calls live.
+        ``session.step.started`` supplies the assistant message id seconds after the turn
+        opens. Without the first edge the chat looks idle meanwhile and offers no Stop.
+        The second carries the mirrored items' id, so the web renders tool calls live.
         """
+        if not turn.turn_active and turn.assistant_message_id is None:
+            await self._post_status(turn, _STATUS_RUNNING)
         turn.turn_active = True
         if turn.running_response_id is None and turn.assistant_message_id is not None:
             turn.running_response_id = turn.assistant_message_id

@@ -2125,6 +2125,7 @@ function publishUploads(sessionId: string, uploads: readonly OwnedUpload[]): voi
 const uploadedFileBlockCache = new WeakMap<File, Map<string, UploadedFileBlock>>();
 /** The error a stopped upload's send reports; a parked one shows it in place of a server reason. */
 const UPLOAD_CANCELLED_MESSAGE = "Upload cancelled";
+const STOP_FAILED_CODE = "stop_failed";
 
 /** The placeholder id an attachment carries until its upload returns the real one. */
 function pendingFileIdOf(file: File): string {
@@ -4032,10 +4033,30 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     // do NOT abort the local SSE stream — it remains open across
     // turns; switchTo or tab unload is the only thing that tears it
     // down.
+    const stopped = {
+      status: state.status,
+      sessionStatus: state.sessionStatus,
+      activeResponse: state.activeResponse,
+      backgroundTaskCount: state.backgroundTaskCount,
+      backgroundTasks: state.backgroundTasks,
+      backgroundAgents: state.backgroundAgents,
+      blockedOn: state.blockedOn,
+    };
+    const wasWorking = stopped.sessionStatus === "running" || stopped.sessionStatus === "waiting";
     void interruptSession(sessionId).catch(() => {
-      // Interrupt is best-effort. A network failure here means the
-      // user's cancel won't reach the server, but the local UI already
-      // reflects the user's stop request below.
+      if (!wasWorking) return;
+      // The stop never landed, so the agent is still working: put that back and say so.
+      setterFor(sessionId)((s) => ({
+        ...(s.activeResponse?.responseId === stopped.activeResponse?.responseId ? stopped : {}),
+        blocks: [
+          ...s.blocks,
+          makeClientErrorBlock(
+            "The agent may still be working. Please try again.",
+            STOP_FAILED_CODE,
+          ),
+        ],
+      }));
+      patchConversationStatusInCache(sessionId, "running");
     });
     setActive((s) => {
       if (s.conversationId !== sessionId) return {};

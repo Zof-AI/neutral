@@ -440,8 +440,10 @@ async def test_turn_that_ends_during_an_outage_is_closed_by_catch_up() -> None:
     await _run(fwd, max_reconnects=1)
 
     assert _status_edges(server) == [
+        ("running", None),
         ("running", "msg_1"),
         ("idle", "msg_1"),
+        ("running", None),
         ("running", "msg_2"),
         ("idle", "msg_2"),
     ]
@@ -465,7 +467,7 @@ async def test_stale_idle_does_not_end_a_newer_turn() -> None:
 
     await _run(fwd, max_reconnects=1)
 
-    assert _status_edges(server) == [("running", "msg_2")]
+    assert _status_edges(server) == [("running", None), ("running", "msg_2")]
 
 
 async def test_permission_asked_during_an_outage_is_answered_once() -> None:

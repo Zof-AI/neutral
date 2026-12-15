@@ -2691,6 +2691,10 @@ def register_events_routes(
                     codex_side_turn_id=response_id.removeprefix("codex_"),
                 )
             else:
+                was_working = _session_status_cache.get(session_id, conv.live_status) in (
+                    "running",
+                    "waiting",
+                )
                 _publish_interrupted(session_id)
                 # Fence the cancelled turn (see _interrupt_fenced_sessions).
                 _interrupt_fenced_sessions.add(session_id)
@@ -2726,6 +2730,17 @@ def register_events_routes(
                 # The turn keeps running and nothing else lifts the fence —
                 # remove it so the turn's remaining output isn't dropped.
                 _interrupt_fenced_sessions.discard(session_id)
+                if was_working:
+                    # Every open page was just told the turn stopped, and it didn't.
+                    _publish_status(
+                        session_id,
+                        "running",
+                        response_id=_session_active_response_cache.get(session_id),
+                    )
+                    raise ZofNeutralError(
+                        "Couldn't stop the agent. It may still be working. Please try again.",
+                        code=ErrorCode.RUNNER_UNAVAILABLE,
+                    )
             elif not codex_child:
                 pending_inputs.mark_interrupted(session_id, queued_pending_ids)
             if stop_codex_side_chat:

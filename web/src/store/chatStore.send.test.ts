@@ -2444,6 +2444,31 @@ describe("chatStore — stop", () => {
     expect(readConversationRows()[0]?.status).toBe("idle");
   });
 
+  it("puts the working state back and says so when the stop doesn't land", async () => {
+    const activeResponse = { responseId: "resp_1", state: "streaming", error: null } as const;
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      abortController: new AbortController(),
+      activeResponse,
+      status: "streaming",
+      sessionStatus: "running",
+    });
+    seedConversationsCache([conv("conv_abc", "running")]);
+    fetchMock.mockImplementation(async () =>
+      mockResponse({ error: { message: "no" } }, { ok: false, status: 503 }),
+    );
+
+    useChatStore.getState().stop();
+    await tick();
+    await tick();
+
+    const state = useChatStore.getState();
+    expect(state.sessionStatus).toBe("running");
+    expect(state.activeResponse).toEqual(activeResponse);
+    expect(state.blocks).toEqual([expect.objectContaining({ type: "error", code: "stop_failed" })]);
+    expect(readConversationRows()[0]?.status).toBe("running");
+  });
+
   it("leaves a non-streaming activeResponse untouched on stop", () => {
     // Pins the `state === "streaming"` guard: stop() still clears the working
     // state, but must NOT overwrite a non-streaming activeResponse (dropping the

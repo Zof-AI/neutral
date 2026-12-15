@@ -11236,6 +11236,43 @@ async def test_interrupt_on_claude_native_session_skips_idle_publish_on_runner_f
     )
 
 
+@pytest.mark.parametrize("working", [True, False])
+async def test_interrupt_the_runner_refuses_says_the_agent_is_still_working(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, working: bool
+) -> None:
+    from zof_neutral.server.routes._sessions.common import _session_status_cache
+
+    published: list[tuple[str, dict[str, Any]]] = []
+    _capture_published(monkeypatch, published)
+
+    def _refuse(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(503, json={"error": "opencode_native_interrupt_failed"})
+
+    async with _runtime_runner(_refuse):
+        agent = await create_test_agent(client)
+        session = await _create_session(client, agent["id"])
+        if working:
+            _session_status_cache[session["id"]] = "running"
+        published.clear()
+        resp = await client.post(
+            f"/v1/sessions/{session['id']}/events", json={"type": "interrupt"}
+        )
+
+    edges = [
+        event.get("status", event["type"])
+        for _sid, event in published
+        if event.get("type") in ("session.interrupted", "session.status")
+    ]
+    if working:
+        assert resp.status_code == 503, resp.text
+        assert "Couldn't stop the agent" in resp.json()["error"]["message"]
+        assert edges == ["session.interrupted", "running"]
+    else:
+        assert resp.status_code == 202, resp.text
+        assert edges == ["session.interrupted"]
+
+
 async def test_stop_session_forwards_stop_session_event_to_runner(
     client: httpx.AsyncClient,
 ) -> None:
