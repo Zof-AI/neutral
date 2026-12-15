@@ -9798,14 +9798,24 @@ def _tool_relay_handler_factory(
                     )
                     context.pop(TURN_ID_CONTEXT_KEY, None)
                     context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
-            verdict = self._proxy_parked_request(payload, "/policies/evaluate")
-            is_result = isinstance(event, dict) and event.get("type") == "PHASE_TOOL_RESULT"
-            is_call = isinstance(event, dict) and event.get("type") == "PHASE_TOOL_CALL"
-            if (verdict is None and (is_call or is_result)) or (
-                is_result and verdict is not None and verdict.get("unrecorded") is True
-            ):
+            kind = event.get("type") if isinstance(event, dict) else None
+            self._proxy_parked_request(
+                payload,
+                "/policies/evaluate",
+                on_verdict=functools.partial(self._account_for, kind, named_call),
+            )
+
+        def _account_for(
+            self, kind: object, named_call: str | None, verdict: _JsonObject | None
+        ) -> None:
+            """Remember what the server doesn't know, before the harness can act on the answer."""
+            is_result = kind == "PHASE_TOOL_RESULT"
+            if verdict is None:
                 # A person may still let an unanswered call run, and the model can read a result
                 # that was never recorded.
+                if is_result or kind == "PHASE_TOOL_CALL":
+                    own_calls.leave_unrecorded()
+            elif is_result and verdict.get("unrecorded") is True:
                 own_calls.leave_unrecorded()
             if named_call is not None and (
                 is_result
@@ -9819,12 +9829,22 @@ def _tool_relay_handler_factory(
             self._proxy_parked_request(payload, "/hooks/pi-extension-ui", watch_disconnect=True)
 
         def _proxy_parked_request(
-            self, payload: _JsonObject, path: str, *, watch_disconnect: bool = False
-        ) -> _JsonObject | None:
-            """Forward one request and answer it; the server's verdict, or ``None`` without one."""
+            self,
+            payload: _JsonObject,
+            path: str,
+            *,
+            watch_disconnect: bool = False,
+            on_verdict: Callable[[_JsonObject | None], None] = lambda _verdict: None,
+        ) -> None:
+            """Forward one request and answer it.
+
+            :param on_verdict: Told the server's verdict, or ``None`` without one, before the
+                caller is answered.
+            """
             if policy_client is None or session_id is None:
+                on_verdict(None)
                 self.send_error(HTTPStatus.SERVICE_UNAVAILABLE)
-                return None
+                return
             session_component = urllib.parse.quote(session_id, safe="")
             url = f"/v1/sessions/{session_component}{path}"
             future = asyncio.run_coroutine_threadsafe(policy_client.post(url, json=payload), loop)
@@ -9838,17 +9858,23 @@ def _tool_relay_handler_factory(
                             readable, _, _ = select.select([self.connection], [], [], 0.1)
                             if readable:
                                 # EOF or pipelined bytes end this single-request wait.
-                                return None
+                                return
                         except OSError:
-                            return None
+                            return
                 resp = future.result(timeout=86400.0)
             except Exception as exc:  # noqa: BLE001
+                on_verdict(None)
                 self._send_policy_proxy_error(exc)
-                return None
+                return
             finally:
                 # Closing a dialog releases the upstream parked card.
                 future.cancel()
             raw = resp.content
+            try:
+                verdict = json.loads(raw) if resp.status_code == 200 else None
+            except ValueError:
+                verdict = None
+            on_verdict(verdict if isinstance(verdict, dict) else None)
             self.send_response(resp.status_code)
             for header in ("Content-Type", "Content-Length"):
                 val = resp.headers.get(header)
@@ -9858,11 +9884,6 @@ def _tool_relay_handler_factory(
                 self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-            try:
-                verdict = json.loads(raw)
-            except ValueError:
-                return None
-            return verdict if resp.status_code == 200 and isinstance(verdict, dict) else None
 
         def _send_policy_proxy_error(self, exc: Exception) -> None:
             """Return a 502 whose body names why the upstream forward failed.
