@@ -388,9 +388,11 @@ async def _remote_start_point(
         [
             "log",
             "--walk-reflogs",
+            # Not ``<branch>@{n}``: Git 2.39 (Debian 12) refuses to start at the oldest entry.
+            f"--skip={int(count) - 1}",
             "-1",
             "--format=%gs",
-            f"{branch_ref}@{{{int(count) - 1}}}",
+            branch_ref,
             "--",
         ],
         deadline=deadline,
