@@ -182,10 +182,12 @@ class RoomTyping:
         async with self._lock(session_id):
             if time.monotonic() - self._closed_at.get(session_id, -math.inf) < _CHECK_AFTER_S:
                 return False
-            closed = await self._closed_on_the_server(session_id)
+            shut = terminals is not None and terminals.typing_closed(session_id)
+            # A server too old to say leaves an open chat open, so it isn't asked again.
+            closed = await self._closed_on_the_server(session_id, unsaid=None if shut else False)
             if closed is False:
                 return await self._reopen(session_id)
-            if closed is None or terminals is None or terminals.typing_closed(session_id):
+            if closed is None or terminals is None or shut:
                 return closed is not None
         # Rooms were off when its agents joined, or were switched off and on again since.
         return bool((await self.close(session_id))["closed"])
@@ -219,8 +221,13 @@ class RoomTyping:
         at_once = asyncio.Semaphore(_ASKED_AT_ONCE)
 
         async def ask(session_id: str) -> None:
+            settled = False
             async with at_once:
-                settled = await self.settle(session_id)
+                try:
+                    settled = await self.settle(session_id)
+                except Exception:
+                    # The rest of the reconnect's work must still run.
+                    _logger.warning("could not settle typing in %s", session_id, exc_info=True)
             if not settled and session_id not in self._checks:
                 self._check_later(session_id)
 
