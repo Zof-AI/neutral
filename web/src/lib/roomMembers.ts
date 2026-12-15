@@ -28,6 +28,10 @@ export interface RoomAgent extends RoomAgentActivity {
   removable: boolean;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
+  /** The viewer added it or owns the room, so may stop its turn. */
+  stoppable: boolean;
+  /** Its work went to another agent; it takes no more turns. */
+  handedOff: boolean;
 }
 
 export interface RoomAgentChoice {
