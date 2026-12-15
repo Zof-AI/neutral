@@ -6909,7 +6909,10 @@ function NewChatLandingContent({
                 ? (CODEX_NATIVE_APPROVAL_MODES.find((m) => m.value === approvalMode)?.args ?? [])
                 : agentSupportsCursorMode && cursorExecMode !== CURSOR_NATIVE_DEFAULT_EXEC_MODE
                   ? (CURSOR_NATIVE_EXEC_MODES.find((m) => m.value === cursorExecMode)?.args ?? [])
-                  : agentSupportsAgySkip && agySkipMode !== AGY_NATIVE_DEFAULT_SKIP_MODE
+                  : agentSupportsAgySkip &&
+                      // OpenCode's default asks, so it is sent too: an agent's own spec may not.
+                      (nativeAgent?.harness === "opencode-native" ||
+                        agySkipMode !== AGY_NATIVE_DEFAULT_SKIP_MODE)
                     ? (skipPermissionModes(nativeAgent?.harness).find(
                         (m) => m.value === agySkipMode,
                       )?.args ?? [])

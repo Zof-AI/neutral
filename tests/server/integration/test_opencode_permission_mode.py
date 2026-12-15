@@ -122,6 +122,14 @@ async def test_a_chat_started_without_asking_does_not_ask(
     assert asked == []
 
 
+async def test_a_chosen_mode_replaces_the_agents_own_opt_in(client: httpx.AsyncClient) -> None:
+    executor = {"type": "zof-neutral", "config": {"harness": "opencode-native", "yolo": True}}
+    agent_id = (await create_test_agent(client, name="a-yolo", executor=executor))["id"]
+    assert (await _create(client, agent_id))["labels"][MODE] == "skip"
+    chosen = await _create(client, agent_id, terminal_launch_args=[])
+    assert chosen["labels"][MODE] == "default"
+
+
 async def test_a_client_cannot_write_the_mode_as_a_label(client: httpx.AsyncClient) -> None:
     agent_id = await _agent(client)
     session = await _create(client, agent_id, labels={**_WRAPPER, MODE: "skip"})
