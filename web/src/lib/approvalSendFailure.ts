@@ -27,7 +27,7 @@ export function approvalSendFailureReason(error: unknown): ApprovalSendFailureRe
 }
 
 /** The reason a verdict failed, with the server's sentence when resending won't help. */
-export function describeSendFailure(
+export function describeApprovalFailure(
   error: unknown,
 ): Pick<ApprovalSendFailure, "reason" | "detail"> {
   const reason = approvalSendFailureReason(error);

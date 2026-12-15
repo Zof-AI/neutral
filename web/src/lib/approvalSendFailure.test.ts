@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { approvalSendFailureReason, describeSendFailure } from "./approvalSendFailure";
+import { approvalSendFailureReason, describeApprovalFailure } from "./approvalSendFailure";
 import { ApiError } from "./sessionsApi";
 
 afterEach(() => {
@@ -18,7 +18,7 @@ describe("approvalSendFailureReason", () => {
 
   it("keeps the server's sentence when the request isn't the one waiting any more", () => {
     for (const status of [404, 409]) {
-      expect(describeSendFailure(new ApiError("This request changed.", status, null))).toEqual({
+      expect(describeApprovalFailure(new ApiError("This request changed.", status, null))).toEqual({
         reason: "changed",
         detail: "This request changed.",
       });

@@ -754,7 +754,10 @@ export function ApprovalCard({
   // approvals get a dedicated command render below, so showing the
   // transport JSON would expose unrelated ids and duplicate details.
   // A Bash prompt shows its command as text with real line breaks, not as the JSON preview.
-  const shellCommand = useMemo(() => bashCommandOf(contentPreview), [contentPreview]);
+  const shellCommand = useMemo(
+    () => (fullRequest ? null : bashCommandOf(contentPreview)),
+    [contentPreview, fullRequest],
+  );
   const formattedPreview =
     isAskUserQuestion ||
     isExitPlanMode ||
@@ -763,7 +766,7 @@ export function ApprovalCard({
     isCodexCommandApproval ||
     fileEditDiff !== null
       ? ""
-      : formatPreview(contentPreview);
+      : formatPreview(fullRequest?.text ?? contentPreview);
   const execPolicyAmendment =
     codexCommand?.execPolicyAmendment && codexCommand.execPolicyAmendment.length > 0
       ? codexCommand.execPolicyAmendment
@@ -976,7 +979,7 @@ export function ApprovalCard({
   );
   const requestChanged = sendFailure?.reason === "changed";
   const sendFailureText = requestChanged
-    ? `Not sent. ${sendFailure.detail ?? "This request changed. Reload to see the current request."}`
+    ? `Not sent. ${sendFailure.detail ?? "This request changed. Check it before you answer."}`
     : sendFailure?.reason === "offline"
       ? "Not sent. You're offline."
       : "Not sent. Couldn't send.";
@@ -1273,7 +1276,7 @@ export function ApprovalCard({
       </AlertTitle>
       <AlertDescription className="flex flex-col gap-2">
         {requesterLine}
-        {fullRequest && (
+        {fullRequest && !formattedPreview && (
           <pre
             data-testid="approval-full-request"
             className="max-h-96 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words"
