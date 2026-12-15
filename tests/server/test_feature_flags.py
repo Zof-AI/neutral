@@ -37,6 +37,7 @@ def test_unset_or_empty_uses_feature_defaults(environ: dict[str, str]) -> None:
             Feature.PEER_SESSION_MESSAGING,
             Feature.PROJECT_KANBAN,
             Feature.PROJECT_REPOSITORY_CREATION,
+            Feature.ROOM_COLLABORATION,
             Feature.SCRIPTED_SESSIONS,
             Feature.SESSION_ORCHESTRATION,
             Feature.SIBLING_SESSIONS,
