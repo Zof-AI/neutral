@@ -107,7 +107,7 @@ async def test_every_other_answer_is_couldnt_check_never_not_connected(
 ) -> None:
     with workspace_scope(17):
         answer = await workspace_status(_answer(status, payload))
-    assert answer == ZofStatus(connected=False, state="couldnt_check", reason=reason)
+    assert answer == ZofStatus(connected=False, state="couldnt_check", reason=reason, retry_in=30)
 
 
 @pytest.mark.parametrize(("status", "reason"), [(429, "rate_limited"), (503, "unavailable")])
@@ -126,10 +126,11 @@ async def test_retry_after_is_carried_and_honoured(
     with workspace_scope(17):
         first = await workspace_status(lookup)
         assert first == ZofStatus(
-            connected=False, state="couldnt_check", reason=reason, retry_after=90
+            connected=False, state="couldnt_check", reason=reason, retry_after=90, retry_in=90
         )
         clock[0] += 60
-        assert (await workspace_status(lookup)).retry_after == 30
+        waiting = await workspace_status(lookup)
+        assert (waiting.retry_after, waiting.retry_in) == (30, 30)
         assert len(calls) == 1
         clock[0] += 31
         await workspace_status(lookup)
@@ -157,11 +158,11 @@ async def test_timeout_and_unreachable_are_couldnt_check() -> None:
 
     with workspace_scope(17):
         assert await workspace_status(_lookup(timeout)) == ZofStatus(
-            connected=False, state="couldnt_check", reason="timeout"
+            connected=False, state="couldnt_check", reason="timeout", retry_in=30
         )
         zof_status.clear_cache()
         assert await workspace_status(_lookup(refused)) == ZofStatus(
-            connected=False, state="couldnt_check", reason="unreachable"
+            connected=False, state="couldnt_check", reason="unreachable", retry_in=30
         )
 
 
@@ -171,7 +172,40 @@ async def test_bad_json_is_couldnt_check() -> None:
 
     with workspace_scope(17):
         answer = await workspace_status(_lookup(handle))
-    assert answer == ZofStatus(connected=False, state="couldnt_check", reason="invalid_answer")
+    assert answer == ZofStatus(
+        connected=False, state="couldnt_check", reason="invalid_answer", retry_in=30
+    )
+
+
+async def test_a_cached_couldnt_check_counts_down_to_the_next_ask(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(zof_status.time, "monotonic", lambda: clock[0])
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(500)
+
+    lookup = _lookup(handle)
+    with workspace_scope(17):
+        assert (await workspace_status(lookup)).retry_in == 30
+        clock[0] += 20.5
+        waiting = await workspace_status(lookup)
+        assert (waiting.retry_in, waiting.retry_after) == (10, None)
+        assert len(calls) == 1
+        clock[0] += 10
+        assert (await workspace_status(lookup)).retry_in == 30
+    assert len(calls) == 2
+
+
+async def test_only_couldnt_check_says_when_to_retry() -> None:
+    with workspace_scope(17):
+        assert (await workspace_status(_answer(200, CONNECTED))).retry_in is None
+        zof_status.clear_cache()
+        not_bound = _answer(404, {"code": "workspace_not_bound"})
+        assert (await workspace_status(not_bound)).retry_in is None
 
 
 async def test_unconfigured_is_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -237,6 +271,7 @@ def test_route_returns_the_status_and_never_the_credential(
         "console_origin": None,
         "reason": "unauthorized",
         "retry_after": None,
+        "retry_in": None,
     }
     assert TOKEN not in response.text
     assert TOKEN not in caplog.text
