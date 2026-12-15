@@ -24,6 +24,7 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
 from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -31,6 +32,8 @@ from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
+
+STOP_REFUSALS = ("Only a person can stop an agent.", "Sign in to stop an agent.")
 
 
 class AddRoomAgent(BaseModel):
@@ -70,6 +73,13 @@ class StartHandoff(BaseModel):
     # Left out, the server builds the draft; an edited one over the cap is refused with its size.
     brief: str | None = Field(default=None, max_length=BRIEF_CAP * 4)
     with_diff: bool = False
+
+
+class AgentsStopped(BaseModel):
+    """The agents told to stop, by key, and those that couldn't be reached."""
+
+    stopped: list[str]
+    failed: list[str] = []
 
 
 class UndoAgentWork(BaseModel):
@@ -236,6 +246,20 @@ def register_room_routes(
         conv, user_id = await person_in_room(request, session_id)
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
+
+    @router.post("/sessions/{session_id}/agents/stop")
+    async def stop_room_agents(request: Request, session_id: str) -> AgentsStopped:
+        """Stop every working agent; the room's owner only."""
+        conv, user_id = await person_in_room(request, session_id, *STOP_REFUSALS)
+        stopped, failed = await stop_all_agents(rooms, request.app, conv, user_id)
+        return AgentsStopped(stopped=stopped, failed=failed)
+
+    @router.post("/sessions/{session_id}/agents/{key}/stop")
+    async def stop_room_agent(request: Request, session_id: str, key: str) -> AgentsStopped:
+        """Stop this agent's turn; it stays in the room with its work so far."""
+        conv, user_id = await person_in_room(request, session_id, *STOP_REFUSALS)
+        await stop_agent(rooms, request.app, conv, key, user_id)
+        return AgentsStopped(stopped=[key])
 
     @router.post("/sessions/{session_id}/agents/{key}/undo")
     async def undo_room_agent_work(

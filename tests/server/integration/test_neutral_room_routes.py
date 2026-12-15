@@ -1445,3 +1445,18 @@ async def test_undo_needs_a_person_who_may(collaboration, accounts_app, db_uri, 
         for bad in ({**body, "paths": []}, {**body, "commit": "HEAD"}):
             refused = await client.post(url, headers=cookies[leila], json=bad)
             assert refused.status_code in {400, 422}, refused.text
+
+
+async def test_stop_needs_a_person_who_may(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        one, every = f"{base}/agents/codex/stop", f"{base}/agents/stop"
+        for url in (one, every):
+            by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER})
+            assert by_agent.status_code == 403, by_agent.text
+        assert (await client.post(one, headers=cookies[theo])).status_code == 403
+        assert (await client.post(every, headers=cookies[leila])).status_code == 403
+        idle = await client.post(one, headers=cookies[leila])
+        assert idle.status_code == 409, idle.text

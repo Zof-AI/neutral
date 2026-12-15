@@ -5624,6 +5624,26 @@ class RoomAgentStatusEvent(_SSEEventBase):
     status: Literal["working", "idle"]
 
 
+class RoomAgentActivityEvent(_SSEEventBase):
+    """
+    What a coding agent in a shared room is doing changed, or how many messages wait for it.
+
+    :param type: Always ``"room.agent_activity"``.
+    :param conversation_id: The room, e.g. ``"conv_abc123"``.
+    :param agent_key: The agent's key in the room, e.g. ``"claude"``.
+    :param activity: A short line, e.g. ``"editing web/pay.ts"``; ``None`` when unknown.
+    :param started_at: When its turn began, Unix seconds; ``None`` when no turn runs.
+    :param waiting: Messages waiting for it.
+    """
+
+    type: Literal["room.agent_activity"]
+    conversation_id: str
+    agent_key: str
+    activity: str | None = None
+    started_at: int | None = None
+    waiting: int = 0
+
+
 class RoomMembersChangedEvent(_SSEEventBase):
     """
     An agent joined or left a shared room; clients read its members again.
@@ -6413,6 +6433,7 @@ ServerStreamEvent = Annotated[
     | SessionBtwSidechatEvent
     | SessionPresenceEvent
     | RoomAgentStatusEvent
+    | RoomAgentActivityEvent
     | RoomMembersChangedEvent
     | RoomConflictsEvent
     | RoomLandEndedEvent
