@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, UsersIcon } from "lucide-react";
 import { SpeakerMark } from "@/components/blocks/ReplySpeakerLogo";
 import { ComposerAgentIcon } from "@/components/ComposerAgentIcon";
+import { RoomLandButton } from "@/components/RoomLandButton";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,7 @@ import {
 import { Link } from "@/lib/routing";
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
 import { cn } from "@/lib/utils";
+import { MobileHeaderButton } from "@/shell/MobileHeaderButton";
 
 /** An agent's logo as the agent picker shows it, or Zof's mark, sized by ``className``. */
 export function RoomAgentMark({
@@ -91,15 +94,25 @@ const ROW_CLASS = "flex items-center gap-2 rounded-md px-1.5 py-1 text-ui text-f
 /**
  * "N people · N agents" with an avatar stack beside the room title. Opens the
  * member list, where agents can be added or removed. Renders nothing when
- * the server has no shared rooms.
+ * the server has no shared rooms. ``compact`` is the phone and tablet header's version:
+ * a count that opens the same list, with Land in it.
  */
-export function RoomMembersButton({ sessionId }: { sessionId: string }) {
+export function RoomMembersButton({
+  sessionId,
+  compact = false,
+}: {
+  sessionId: string;
+  compact?: boolean;
+}) {
   const members = useRoomMembers(sessionId);
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [name, setName] = useState("");
+  // Land keeps following its run while the list is closed, so it stays mounted in its own node.
+  const [landHost] = useState(() => document.createElement("div"));
+  const landSlot = useCallback((node: HTMLElement | null) => node?.append(landHost), [landHost]);
   if (!members) return null;
 
   const change = async (action: () => Promise<unknown>) => {
@@ -157,20 +170,43 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="room-members-trigger"
-          aria-label={`Room members: ${summary}`}
-          className="flex shrink-0 items-center gap-2 rounded-md px-1 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <span className="whitespace-nowrap">{summary}</span>
-          <AvatarStack items={stack} overlap />
-        </button>
+        {compact ? (
+          <MobileHeaderButton
+            type="button"
+            data-testid="room-members-trigger"
+            aria-label={`Room members: ${summary}`}
+            className="text-muted-foreground"
+          >
+            <UsersIcon className="size-4 max-md:size-5" aria-hidden />
+            <span className="ml-0.5 text-sm tabular-nums" aria-hidden>
+              {stack.length}
+            </span>
+          </MobileHeaderButton>
+        ) : (
+          <button
+            type="button"
+            data-testid="room-members-trigger"
+            aria-label={`Room members: ${summary}`}
+            className="flex shrink-0 items-center gap-2 rounded-md px-1 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <span className="whitespace-nowrap">{summary}</span>
+            <AvatarStack items={stack} overlap />
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
-        align="start"
+        align={compact ? "end" : "start"}
+        collisionPadding={compact ? 16 : undefined}
+        // The first control is "Remove", so the list itself takes the focus.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
         data-testid="room-members-panel"
-        className="menu-surface max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
+        className={cn(
+          "menu-surface max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[12px] p-2 ring-0",
+          compact && "w-96 [&_button:not([role=switch])]:mobile-touch-target",
+        )}
       >
         <div className={SECTION_CLASS}>People</div>
         {members.people.map((person) => (
@@ -271,12 +307,14 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
             </label>
           </div>
         )}
+        {compact && <div ref={landSlot} className="empty:hidden" />}
         {error && (
           <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
             {error}
           </p>
         )}
       </PopoverContent>
+      {compact && createPortal(<RoomLandButton key={sessionId} sessionId={sessionId} />, landHost)}
     </Popover>
   );
 }

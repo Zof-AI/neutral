@@ -3,12 +3,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
+import type { ServerInfo } from "@/lib/capabilities";
 import * as identity from "@/lib/identity";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent, initChatStore } from "@/store/chatStore";
 import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
 
 const ROOM = "conv_room";
+const collaborationOn = { features: { room_collaboration: true } } as unknown as ServerInfo;
 
 const members = {
   people: [
@@ -53,13 +56,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderButton() {
+function renderButton(props: { compact?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <RoomMembersButton sessionId={ROOM} />
-      </TooltipProvider>
+      <CapabilitiesProvider info={collaborationOn}>
+        <TooltipProvider>
+          <RoomMembersButton sessionId={ROOM} {...props} />
+        </TooltipProvider>
+      </CapabilitiesProvider>
     </QueryClientProvider>,
   );
 }
@@ -153,6 +158,47 @@ describe("RoomMembersButton", () => {
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "This room already has Codex.",
     );
+  });
+});
+
+describe("on phones and tablets", () => {
+  const managed = { ...members, settings: { push: false, base: null }, can_manage: true };
+
+  it("opens people, agents, Add agent and Land from the count", async () => {
+    let landed = 0;
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
+      if (!String(path).endsWith("/land")) return Response.json(managed);
+      landed += 1;
+      return Response.json(
+        { landing: true, land_id: "run-1", started_at: "2026-12-15T10:00:00Z" },
+        { status: 202 },
+      );
+    });
+    renderButton({ compact: true });
+    const trigger = await screen.findByRole("button", {
+      name: "Room members: 2 people · 3 agents",
+    });
+    expect(trigger).toHaveTextContent("5");
+    let panel = await openPanel();
+    expect(within(panel).getAllByTestId("room-person")).toHaveLength(2);
+    expect(within(panel).getAllByTestId("room-agent")).toHaveLength(3);
+    expect(within(panel).getByRole("button", { name: "Add agent" })).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole("button", { name: "Land" }));
+    await within(panel).findByText("Zof is checking the combined work…");
+    expect(landed).toBe(1);
+
+    // Closing the list doesn't lose the run it is waiting for.
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.queryByTestId("room-members-panel")).toBeNull());
+    panel = await openPanel();
+    expect(within(panel).getByText("Zof is checking the combined work…")).toBeInTheDocument();
+  });
+
+  it("leaves Land in the header when there is room for it", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(managed));
+    renderButton();
+    const panel = await openPanel();
+    expect(within(panel).queryByRole("button", { name: "Land" })).toBeNull();
   });
 });
 

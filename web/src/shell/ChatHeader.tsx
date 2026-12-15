@@ -757,6 +757,9 @@ export function ChatHeader({
             Self-contained — reads the chat store directly, renders
             nothing when the user is alone. */}
         {conversationId && !isMobile && <PresenceAvatars />}
+        {conversationId && isMobile && !pending && (
+          <RoomMembersButton sessionId={conversationId} compact />
+        )}
         {/* Desktop (md+) action buttons. On mobile these collapse into
             the three-dot "Session actions" menu below. Fork is also
             available from the session menus and assistant messages. */}
