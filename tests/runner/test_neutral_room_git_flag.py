@@ -8,6 +8,7 @@ from zof_neutral.runner import neutral_room_git
 from zof_neutral.runner.neutral_room_git import (
     COLLABORATION_OFF,
     COLLABORATION_STEPS,
+    ROOMS_ON_HEADER,
     register_neutral_room_routes,
 )
 from zof_neutral.server.feature_flags import FEATURES_ENV_VAR, Feature, FeatureFlags
@@ -24,6 +25,7 @@ GATED = [
     "drop_tree",
     "trial_merge_local",
     "file_at",
+    "rooms_ready",
 ]
 UNGATED = ["snapshot", "diff", "paths", "publish", "trial_merge", "combine", "room_folder"]
 
@@ -94,7 +96,7 @@ def test_off_leaves_the_older_steps_alone(step):
     assert asked == ["s1"]
 
 
-@pytest.mark.parametrize("step", GATED)
+@pytest.mark.parametrize("step", [step for step in GATED if step != "rooms_ready"])
 def test_on_reaches_each_collaboration_step(step):
     asked: list[str] = []
     features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
@@ -128,3 +130,23 @@ def test_the_runner_reads_the_flag_from_its_environment(monkeypatch):
     answer = _client(None, asked).post("/v1/sessions/s1/neutral/checkpoint", json={})
 
     assert answer.json()["detail"] != COLLABORATION_OFF
+
+
+@pytest.mark.parametrize("step", GATED)
+def test_the_servers_word_turns_each_step_on_without_a_setting_here(monkeypatch, step):
+    monkeypatch.setenv(FEATURES_ENV_VAR, "-room_collaboration")
+
+    answer = _client(None, []).post(
+        f"/v1/sessions/s1/neutral/{step}", json={}, headers={ROOMS_ON_HEADER: "on"}
+    )
+
+    assert COLLABORATION_OFF not in answer.text
+
+
+def test_the_computer_says_it_is_ready_only_while_the_server_has_rooms_on(monkeypatch):
+    monkeypatch.delenv(FEATURES_ENV_VAR, raising=False)
+    client, url = _client(None, []), "/v1/sessions/s1/neutral/rooms_ready"
+
+    assert client.post(url, json={}, headers={ROOMS_ON_HEADER: "on"}).json() == {"ready": True}
+    assert client.post(url, json={}).status_code == 409
+    assert client.post(url, json={}, headers={ROOMS_ON_HEADER: "off"}).status_code == 409

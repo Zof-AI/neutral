@@ -167,15 +167,15 @@ If a repository is disconnected while a check runs, Zof doesn't show its result.
 
 ## Agents working together
 
-Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server and the host from the [Quick start](#quick-start), then start both with `room_collaboration` turned on:
+Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server from the [Quick start](#quick-start), then start it with `room_collaboration` turned on. The server decides for every computer, so the host needs no setting:
 
 ```bash
-# Terminal 1
 ZOF_NEUTRAL_FEATURES=room_collaboration ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
-
-# Terminal 2
-ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://localhost:6767
 ```
+
+If adding an agent says to update Neutral on a computer, update it there and restart its host.
+
+If you turn rooms off again, each room becomes an ordinary chat with its own agent. Nothing is deleted: every other agent keeps its chat, its copy and its branch, and the person who added it can continue it from their chats.
 
 If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
 

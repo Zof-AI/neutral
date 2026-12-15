@@ -1,6 +1,7 @@
 """People and agents in one signed-in room: the member list, access, and routing."""
 
 import asyncio
+import os
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -12,7 +13,15 @@ from tests.server.integration.test_mcp_proxy import _shared_advisory_room
 from tests.server.integration.test_mcp_proxy import accounts_app as accounts_app
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER
 from zof_neutral.server.auth import LEVEL_READ
-from zof_neutral.server.neutral_rooms import ZOF_NOT_CONNECTED, RoomAgent, RoomService
+from zof_neutral.server.neutral_rooms import (
+    ZOF_NOT_CONNECTED,
+    RoomAgent,
+    RoomService,
+    encode_member,
+    member_label,
+    room_members,
+)
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 
 def message(text):
@@ -26,7 +35,9 @@ def message(text):
     }
 
 
-async def test_people_add_tag_and_remove_agents_in_a_room(accounts_app, db_uri, monkeypatch):
+async def test_people_add_tag_and_remove_agents_in_a_room(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
     app = accounts_app.app
     transport = httpx.ASGITransport(app=app)
     leila, theo, reader = "leila@example.test", "theo@example.test", "reader@example.test"
@@ -92,6 +103,8 @@ async def test_people_add_tag_and_remove_agents_in_a_room(accounts_app, db_uri, 
                 theo,
             )
             assert agent["removable"] is True
+            # The room's own runner was told to stop once the first agent joined.
+            native_inputs.clear()
             unknown = await client.post(
                 f"{base}/agents", headers=cookies[theo], json={"harness": "not-a-harness"}
             )
@@ -152,7 +165,7 @@ async def test_people_add_tag_and_remove_agents_in_a_room(accounts_app, db_uri, 
 
 
 async def test_a_tagged_message_with_a_screenshot_goes_to_the_tagged_agent(
-    accounts_app, db_uri, monkeypatch
+    collaboration, accounts_app, db_uri, monkeypatch
 ):
     app = accounts_app.app
     transport = httpx.ASGITransport(app=app)
@@ -187,6 +200,7 @@ async def test_a_tagged_message_with_a_screenshot_goes_to_the_tagged_agent(
                 f"{base}/agents", headers=cookies[leila], json={"harness": "codex-native"}
             )
             assert added.status_code == 201, added.text
+            native_inputs.clear()
             event = message("@Codex, why does this fail?")
             # The composer sends files ahead of the text.
             event["data"]["content"].insert(0, screenshot)
@@ -252,7 +266,7 @@ async def test_at_zof_without_zof_is_answered_by_neutral_not_the_agent(
 
 
 async def test_only_owners_and_managers_turn_on_sharing_through_the_remote(
-    accounts_app, db_uri, monkeypatch
+    collaboration, accounts_app, db_uri, monkeypatch
 ):
     from zof_neutral.server.auth import LEVEL_MANAGE
 
@@ -305,7 +319,7 @@ async def test_only_owners_and_managers_turn_on_sharing_through_the_remote(
         assert work.json() == {"paths": {}, "conflicts": None}
 
 
-async def test_add_agent_with_name(accounts_app, db_uri, monkeypatch):
+async def test_add_agent_with_name(collaboration, accounts_app, db_uri, monkeypatch):
     from dataclasses import replace
 
     app = accounts_app.app
@@ -343,6 +357,7 @@ async def test_add_agent_with_name(accounts_app, db_uri, monkeypatch):
                 "frontend",
                 "Claude Code · frontend",
             )
+            native_inputs.clear()
             taken = await client.post(
                 f"{base}/agents",
                 headers=cookies[leila],
@@ -365,8 +380,23 @@ async def test_add_agent_with_name(accounts_app, db_uri, monkeypatch):
 
 @pytest.fixture
 def collaboration(monkeypatch):
-    """Turn room collaboration on for the app the next fixture builds."""
+    """Turn rooms on for the app the next fixture builds, on a computer that can run them."""
     monkeypatch.setenv("ZOF_NEUTRAL_FEATURES", "room_collaboration")
+    monkeypatch.setattr("zof_neutral.server.neutral_room_switch.confirm_computer", AsyncMock())
+
+
+async def _add_codex(client, db_uri, base, cookies, adder):
+    """Add Codex; with rooms off it was added before they were turned off."""
+    if "room_collaboration" in os.environ.get("ZOF_NEUTRAL_FEATURES", ""):
+        added = await client.post(
+            f"{base}/agents", headers=cookies[adder], json={"harness": "codex-native"}
+        )
+        assert added.status_code == 201, added.text
+        return
+    agent = RoomAgent("codex", "codex-native", adder, "member-session", added_at=1)
+    SqlAlchemyConversationStore(db_uri).set_labels(
+        base.rsplit("/", 1)[1], {member_label("codex"): encode_member(agent)}
+    )
 
 
 def _messages(requests):
@@ -407,10 +437,7 @@ async def _room_with_codex(client, db_uri, monkeypatch, leila, *, add=True):
     cookies["runner"] = runner
     base = f"/v1/sessions/{sid}"
     if add:
-        added = await client.post(
-            f"{base}/agents", headers=cookies[leila], json={"harness": "codex-native"}
-        )
-        assert added.status_code == 201, added.text
+        await _add_codex(client, db_uri, base, cookies, leila)
     return base, cookies, runs
 
 
@@ -508,7 +535,9 @@ async def test_a_room_without_members_still_reaches_its_agent(
     assert len(_messages(native_inputs)) == 2
 
 
-async def test_flag_off_room_messages_keep_todays_path(accounts_app, db_uri, monkeypatch):
+async def test_rooms_off_leaves_an_ordinary_chat_and_says_so_once(
+    accounts_app, db_uri, monkeypatch
+):
     leila = "leila@example.test"
     native_inputs = []
 
@@ -520,15 +549,34 @@ async def test_flag_off_room_messages_keep_todays_path(accounts_app, db_uri, mon
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
         async with install_recording_runner(monkeypatch, on_native).client:
-            for event in (message("add payment retries"), _two_blocks()):
+            members = (await client.get(f"{base}/members", headers=cookies["admin"])).json()
+            events = (message("add retries"), _two_blocks(), message("@Codex, go on"))
+            for event in events:
                 sent = await client.post(f"{base}/events", headers=cookies[leila], json=event)
                 assert sent.status_code == 202, sent.text
             items = (await client.get(f"{base}/items", headers=cookies[leila])).json()["data"]
-    # The room's own agent takes both, and nobody is told about copies.
+            for refused in (
+                await client.post(
+                    f"{base}/agents", headers=cookies[leila], json={"harness": "codex-native"}
+                ),
+                await client.delete(f"{base}/agents/codex", headers=cookies[leila]),
+                await client.patch(
+                    f"{base}/room-settings", headers=cookies["admin"], json={"push": True}
+                ),
+            ):
+                assert refused.status_code == 409, refused.text
+                assert "Room collaboration is turned off on this server." in refused.text
+    # The chat's own agent takes every message, even one that tags the other agent.
     assert runs == []
-    assert len(_messages(native_inputs)) == 2
-    texts = [block.get("text") for item in items for block in item.get("content", [])]
-    assert not any("its own copy" in (text or "") for text in texts)
+    assert len(_messages(native_inputs)) == 3
+    assert [agent["key"] for agent in members["agents"]] == ["claude"]
+    assert members["addable"] == [] and members["can_manage"] is False
+    texts = [block.get("text") or "" for item in items for block in item.get("content", [])]
+    (told,) = [text for text in texts if text.startswith("Rooms are turned off")]
+    assert "messages here go to Claude Code only. Nothing was deleted" in told
+    # Codex is still recorded, so turning rooms on again brings it back.
+    labels = SqlAlchemyConversationStore(db_uri).get_conversation(base.rsplit("/", 1)[1]).labels
+    assert [agent.key for agent in room_members(labels)] == ["codex"]
 
 
 async def test_add_agent_answers_a_retryable_reason_when_the_folder_step_breaks(
@@ -1246,10 +1294,7 @@ async def _room_with_member_of(client, db_uri, monkeypatch, adder, other):
     )
     cookies["runner"] = runner
     base = f"/v1/sessions/{sid}"
-    added = await client.post(
-        f"{base}/agents", headers=cookies[adder], json={"harness": "codex-native"}
-    )
-    assert added.status_code == 201, added.text
+    await _add_codex(client, db_uri, base, cookies, adder)
     return base, cookies
 
 
