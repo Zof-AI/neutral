@@ -2764,7 +2764,9 @@ class UpdateSessionRequest(BaseModel):
         fields here the switch is applied by the live TUI, so a failure
         to reach the mode is surfaced as an error rather than persisted.
         Omitted leaves unchanged.
-    :param approval_mode: Codex-native approval mode to switch a running
+    :param approval_mode: For an OpenCode session, ``"default"`` (asks before edits and
+        commands) or ``"skip"`` (doesn't ask), applied by the server to the next tool
+        call. Otherwise the Codex-native approval mode to switch a running
         session to, one of ``"ask-for-approval"``, ``"approve-for-me"``,
         ``"full-access"``, ``"read-only"`` — Codex's own ``/permissions``
         presets (the set is codex-version-dependent, so an older build may not

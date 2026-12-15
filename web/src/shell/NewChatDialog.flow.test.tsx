@@ -3402,6 +3402,28 @@ describe("NewChatLandingScreen create flow", () => {
     ).toBe("skip");
   });
 
+  it.each([
+    [null, "Asks before edits", []],
+    ["skip", "Doesn’t ask", ["--auto"]],
+  ])("starts OpenCode in the mode on screen (picked: %s)", async (pick, label, args) => {
+    setAgents([agent({ id: "ag_oc", name: "opencode-native-ui", display_name: "OpenCode" })]);
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ id: "conv_oc" }),
+    } as unknown as Response);
+
+    renderLanding();
+    await waitForWorkspaceSeed();
+    if (pick) pickPermissionOption(pick);
+    expect(screen.getByTestId("new-chat-landing-permission-chip").textContent).toContain(label);
+    typeMessage("go");
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+
+    await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
+    const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string).terminal_launch_args ?? []).toEqual(args);
+  });
+
   it("remembers the launched execution mode for cursor-native", async () => {
     setAgents([agent({ id: "ag_cursor", name: "cursor-native-ui", display_name: "Cursor" })]);
     vi.mocked(authenticatedFetch).mockResolvedValueOnce({

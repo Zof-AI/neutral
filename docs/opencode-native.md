@@ -80,6 +80,25 @@ prompt: |
   OpenCode 2.x does not read config `instructions` directly — it always reads
   the per-session `AGENTS.md` from its config dir.
 
+## Asking before changes
+
+A new OpenCode chat starts in **Asks before edits**: editing a file, running a
+command or using a tool from another MCP server shows an approval card with
+Approve and Reject. Reading and searching don't ask. The chat's owner can switch
+it to **Doesn't ask** in the composer, before or during the chat; the next tool
+call follows the new mode. With sign-in, that switch needs the web app.
+
+- `zof-neutral opencode --auto` starts a chat that doesn't ask, like OpenCode's
+  own `--auto`.
+- Your own OpenCode config is read, never written. What it denies (`permission`
+  or `permissions`, yours and the repository's) stays denied in both modes. What
+  it asks about also asks here in the default mode, and so does reading a
+  `.env` file, as in OpenCode.
+- A copied or resumed chat keeps its mode.
+- Chats from before this setting, and automations, don't ask, and the composer
+  says so. Workers that another agent's spec declares don't ask either, unless
+  the spec sets `permission_mode: default`.
+
 ## What is mirrored
 
 | OpenCode | Zof Neutral |

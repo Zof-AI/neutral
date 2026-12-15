@@ -359,6 +359,7 @@ import { modelPickerKindForConv, type NativeModelPickerKind } from "@/lib/compos
 
 import { isClaudeNativeSession } from "@/lib/claudePermissionMode";
 import { isCodexNativeSession } from "@/lib/codexPlanMode";
+import { isOpenCodeNativeSession } from "@/lib/openCodeMode";
 import {
   isPermissionModeCycleKey,
   nextCycledPermissionMode,
@@ -3031,6 +3032,7 @@ function ComposerImpl(
   // normal / accept-edits / smart / dangerous, cycled in the TUI.
   let permissionKind: PermissionChipKind = "codex";
   if (showClaudePermissionMode) permissionKind = modelPickerKind === "devin" ? "devin" : "claude";
+  else if (isOpenCodeNativeSession(composerSession)) permissionKind = "opencode";
   const {
     options: permissionOptions,
     label: permissionLabel,
@@ -6084,19 +6086,19 @@ export function shouldShowPermissionModeControl(
 }
 
 /**
- * True when the codex-native approval-mode picker should be visible.
+ * True when the approval-mode picker should be visible.
  *
- * Codex-native sessions only: the switch drives Codex's own approval/sandbox
- * presets (the ``/permissions`` popup), which no other harness has.
+ * Codex sessions, where the switch drives Codex's own ``/permissions`` popup, and
+ * OpenCode sessions, where the server decides which calls ask.
  *
  * :param conv: Session-like object carrying `labels`; a missing session or
  *     missing labels fails closed.
- * :returns: True only for sessions running the codex-native wrapper.
+ * :returns: True only for sessions running the codex-native or opencode-native wrapper.
  */
 export function shouldShowCodexApprovalModeControl(
   conv: { labels?: Record<string, string | null> | null } | null | undefined,
 ): boolean {
-  return isCodexNativeSession(conv);
+  return isCodexNativeSession(conv) || isOpenCodeNativeSession(conv);
 }
 
 /**

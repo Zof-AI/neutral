@@ -50,6 +50,10 @@ const PERMISSION_MODE_CONCEPTS: Record<string, Record<string, PermissionModeConc
     default: "manual",
     skip: "full-access",
   },
+  "opencode-native": {
+    default: "manual",
+    skip: "full-access",
+  },
 };
 
 const NATIVE_HARNESS_ALIASES: Record<string, string> = {
@@ -105,6 +109,28 @@ export const AGY_NATIVE_SKIP_MODES: NativeHarnessMode[] = [
     args: ["--dangerously-skip-permissions"],
   },
 ];
+
+// OpenCode asks Neutral about every tool call, and the server decides which of them reach
+// a person, so this is a mode the server keeps rather than one OpenCode's settings can change.
+export const OPENCODE_NATIVE_MODES: NativeHarnessMode[] = [
+  {
+    value: "default",
+    label: "Asks before edits",
+    description: "Asks before changing files or running commands",
+    args: [],
+  },
+  {
+    value: "skip",
+    label: "Doesn’t ask",
+    description: "Changes files and runs commands without asking",
+    args: ["--auto"],
+  },
+];
+
+/** The ask-or-don't table of a harness with the `skipPermissions` capability. */
+export function skipPermissionModes(harness: string | null | undefined): NativeHarnessMode[] {
+  return harness === "opencode-native" ? OPENCODE_NATIVE_MODES : AGY_NATIVE_SKIP_MODES;
+}
 
 // The Auto Harness's Permissions vocabulary: Default only. No cross-harness
 // permission mapping exists, so the row stays locked and the create call sends

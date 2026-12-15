@@ -10,13 +10,101 @@ reply; an unmapped verdict yields no auto-reply (fail closed).
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, TypeAlias
 
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 OPENCODE_NATIVE_HARNESS = "opencode-native"
+
+PermissionRules: TypeAlias = Sequence[Mapping[str, str]]
+
+# What OpenCode asks about out of the box, and its older names for today's actions.
+_OPENCODE_DEFAULT_RULES: PermissionRules = (
+    {"action": "read", "resource": "*.env", "effect": "ask"},
+    {"action": "read", "resource": "*.env.*", "effect": "ask"},
+    {"action": "read", "resource": "*.env.example", "effect": "allow"},
+)
+_V1_ACTIONS = {"bash": "shell", "write": "edit", "patch": "edit", "task": "subagent"}
+_EFFECTS = frozenset({"allow", "ask", "deny"})
+
+
+def user_permission_rules(config: Mapping[str, object] | None) -> list[dict[str, str]]:
+    """
+    Read the rules in a person's own OpenCode config, in OpenCode's order.
+
+    :param config: Their global config, with v2 ``permissions`` (a rule list), v1
+        ``permission`` (``"ask"`` or ``{"bash": {"rm *": "deny"}}``), or neither.
+    :returns: Rules such as ``{"action": "shell", "resource": "rm *", "effect": "deny"}``.
+    """
+    config = config or {}
+    rules: list[dict[str, str]] = []
+
+    def add(action: object, resource: object, effect: object) -> None:
+        if isinstance(action, str) and isinstance(resource, str) and effect in _EFFECTS:
+            name = _V1_ACTIONS.get(action, action)
+            rules.append({"action": name, "resource": resource, "effect": str(effect)})
+
+    v1 = config.get("permission")
+    if isinstance(v1, str):
+        add("*", "*", v1)
+    elif isinstance(v1, Mapping):
+        for action, value in v1.items():
+            if isinstance(value, Mapping):
+                for resource, effect in value.items():
+                    add(action, resource, effect)
+            else:
+                add(action, "*", value)
+    v2 = config.get("permissions")
+    for rule in v2 if isinstance(v2, list) else []:
+        if isinstance(rule, Mapping):
+            add(rule.get("action"), rule.get("resource"), rule.get("effect"))
+    return rules
+
+
+def session_permission_rules(user_rules: PermissionRules) -> list[dict[str, object]]:
+    """
+    The rules a session runs under: every call asks, except what the person's config denies.
+
+    OpenCode uses the last rule that matches, so their rules keep their order, and one that
+    allows becomes "ask": the call still has to reach Neutral, which decides by the mode.
+
+    :param user_rules: See :func:`user_permission_rules`.
+    :returns: Session rules, ask-all first.
+    """
+    rules: list[dict[str, object]] = [{"action": "*", "resource": "*", "effect": "ask"}]
+    if any(rule["effect"] == "deny" for rule in user_rules):
+        rules.extend(
+            {**rule, "effect": "deny" if rule["effect"] == "deny" else "ask"}
+            for rule in user_rules
+        )
+    return rules
+
+
+def _matches(value: str, pattern: str) -> bool:
+    """OpenCode's wildcard: ``*`` and ``?``; a trailing `` *`` also matches no arguments."""
+    regex = re.escape(pattern).replace(r"\*", ".*").replace(r"\?", ".")
+    if pattern.endswith(" *"):
+        regex = regex[: -len(r"\ .*")] + "( .*)?"
+    return re.fullmatch(regex, value, re.DOTALL) is not None
+
+
+def config_asks(user_rules: PermissionRules, action: str, resources: Sequence[str]) -> bool:
+    """Whether the person's config, or OpenCode's own default, asks about this call."""
+    for resource in resources:
+        effect = next(
+            (
+                rule["effect"]
+                for rule in reversed((*_OPENCODE_DEFAULT_RULES, *user_rules))
+                if _matches(action, rule["action"]) and _matches(resource, rule["resource"])
+            ),
+            "allow",
+        )
+        if effect == "ask":
+            return True
+    return False
 
 
 def evaluate_elicitation_id(request_id: str) -> str:

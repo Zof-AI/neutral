@@ -78,7 +78,13 @@ from zof_neutral.inner._subprocess_lifecycle import (
 from zof_neutral.models.model_override import validate_model_override
 from zof_neutral.native._native_supersession import supersession_notice_text
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
-from zof_neutral.native.permission_modes import APPROVAL_SKIPPING_PERMISSION_MODES
+from zof_neutral.native.permission_modes import (
+    APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
+    PERMISSION_LAUNCH_ARGS,
+    opencode_mode_labels,
+)
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.runner.identity import (
     ORCHESTRATION_SOURCE_HEADER,
@@ -429,6 +435,32 @@ def _update_skips_approval(body: UpdateSessionRequest) -> bool:
         or (body.labels or {}).get(_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY)
         in APPROVAL_SKIPPING_PERMISSION_MODES
     )
+
+
+def _require_person_to_stop_asking(
+    request: Request, user_id: str | None, auth_provider: AuthProvider | None, mode: str
+) -> None:
+    """Refuse a program turning off OpenCode's questions.
+
+    OpenCode and its host hold the owner's token, so only a browser session proves a person
+    where there is sign-in. Asking again is always allowed.
+    """
+    from zof_neutral.server.auth import UnifiedAuthProvider, auth_mode
+
+    if mode not in APPROVAL_SKIPPING_PERMISSION_MODES:
+        return
+    has_sign_in = isinstance(auth_provider, UnifiedAuthProvider) and auth_mode(auth_provider) in (
+        "accounts",
+        "oidc",
+    )
+    if is_agent_connection(request) or (
+        has_sign_in
+        and (user_id is None or not auth_provider.has_browser_session(request, user_id))
+    ):
+        raise ZofNeutralError(
+            "Open this chat in the browser to let OpenCode run without asking",
+            code=ErrorCode.FORBIDDEN,
+        )
 
 
 async def _validate_factory_role_edit(
@@ -4752,15 +4784,11 @@ def register_core_routes(
             requested_permission_mode = body.permission_mode
         approval_mode_requested = "approval_mode" in body.model_fields_set
         requested_codex_approval_mode: str | None = None
+        requested_opencode_mode: str | None = None
         if approval_mode_requested:
             if body.approval_mode is None:
                 raise ZofNeutralError(
                     "approval_mode must be a non-empty string",
-                    code=ErrorCode.INVALID_INPUT,
-                )
-            if body.approval_mode not in CODEX_NATIVE_PERMISSION_VALUES:
-                raise ZofNeutralError(
-                    f"approval_mode must be one of {sorted(CODEX_NATIVE_PERMISSION_VALUES)}",
                     code=ErrorCode.INVALID_INPUT,
                 )
             conv_for_approval_mode = await asyncio.to_thread(
@@ -4769,15 +4797,29 @@ def register_core_routes(
             )
             if conv_for_approval_mode is None:
                 raise _session_not_found()
-            if (
+            wrapped_agent = native_coding_agent_for_wrapper_label(
                 conv_for_approval_mode.labels.get(_CLAUDE_NATIVE_WRAPPER_LABEL_KEY)
-                != _CODEX_NATIVE_WRAPPER_LABEL_VALUE
+            )
+            if wrapped_agent is not None and wrapped_agent.harness == OPENCODE_NATIVE_HARNESS:
+                allowed_approval_modes = frozenset(PERMISSION_LAUNCH_ARGS[OPENCODE_NATIVE_HARNESS])
+                _require_person_to_stop_asking(request, user_id, auth_provider, body.approval_mode)
+                requested_opencode_mode = body.approval_mode
+            elif (
+                conv_for_approval_mode.labels.get(_CLAUDE_NATIVE_WRAPPER_LABEL_KEY)
+                == _CODEX_NATIVE_WRAPPER_LABEL_VALUE
             ):
+                allowed_approval_modes = frozenset(CODEX_NATIVE_PERMISSION_VALUES)
+                requested_codex_approval_mode = body.approval_mode
+            else:
                 raise ZofNeutralError(
-                    "approval_mode is only supported for codex-native sessions",
+                    "approval_mode is only supported for codex-native and opencode-native sessions",
                     code=ErrorCode.INVALID_INPUT,
                 )
-            requested_codex_approval_mode = body.approval_mode
+            if body.approval_mode not in allowed_approval_modes:
+                raise ZofNeutralError(
+                    f"approval_mode must be one of {sorted(allowed_approval_modes)}",
+                    code=ErrorCode.INVALID_INPUT,
+                )
         family_pin_value: str | None = None
         if body.family_pinned is not None:
             from zof_neutral.server.session_orchestration import require_owned_session
@@ -5674,6 +5716,9 @@ def register_core_routes(
                 _approval_result,
             )
             labels_to_set[_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY] = requested_codex_approval_mode
+        if requested_opencode_mode is not None:
+            # The server asks for each call, so the next one follows this without a runner.
+            labels_to_set[OPENCODE_NATIVE_MODE_LABEL_KEY] = requested_opencode_mode
         if family_pin_value is not None:
             await asyncio.to_thread(
                 conversation_store.set_family_pin, session_id, family_pin_value, user_id=user_id
@@ -5713,6 +5758,8 @@ def register_core_routes(
                 session_id,
                 labels_to_set[_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY],
             )
+        if requested_opencode_mode is not None:
+            _publish_codex_approval_mode(session_id, requested_opencode_mode)
         # Archiving means "get this out of my way", which contradicts a pin
         # ("keep it at the top"), so drop the archiver's own pin — otherwise the
         # session lingers as a pinned row if later unarchived. Runs after the
@@ -6216,6 +6263,7 @@ def register_core_routes(
             dropped_label_keys_set |= {
                 _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
                 _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
+                OPENCODE_NATIVE_MODE_LABEL_KEY,
             }
         # The claude-native permission-mode label is Claude-specific; on an
         # agent switch (which already drops the source's launch args) it would
@@ -6224,7 +6272,10 @@ def register_core_routes(
         if switching_agent:
             from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
 
-            dropped_label_keys_set.add(_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY)
+            dropped_label_keys_set |= {
+                _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
+                OPENCODE_NATIVE_MODE_LABEL_KEY,
+            }
             dropped_label_keys_set.update(
                 key for key in source.labels if key.startswith(MCP_SELECTION_PREFIX)
             )
@@ -6274,6 +6325,15 @@ def register_core_routes(
             and override_launch_args[1] in _CLAUDE_NATIVE_PERMISSION_MODES
         ):
             extra_labels[_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY] = override_launch_args[1]
+
+        # A copy that picks a mode or another agent starts like a new chat; any other copy
+        # keeps its source's mode, and one from before modes existed still doesn't ask.
+        if (launch_args_set or switching_agent) and await asyncio.to_thread(
+            _agent_forks_opencode_native_session, base_agent
+        ):
+            extra_labels.update(
+                opencode_mode_labels(OPENCODE_NATIVE_HARNESS, override_launch_args)
+            )
 
         # A continuation is a new session, so it can't reuse the explicit Claude
         # ``--session-id`` its source launched with, nor replay a legacy startup

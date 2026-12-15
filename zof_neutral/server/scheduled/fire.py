@@ -91,6 +91,7 @@ from zof_neutral.factory.slack_trigger import manager_marker_policy
 from zof_neutral.mcp_selection import mcp_selection_revision
 from zof_neutral.native.permission_modes import (
     APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
 )
 from zof_neutral.scheduled_context import current_scheduled_run
@@ -1680,6 +1681,9 @@ def session_approval_skipping_mode(conv: Conversation) -> str | None:
         return claude_mode if claude_mode in APPROVAL_SKIPPING_PERMISSION_MODES else None
     if conv.labels.get(CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY) == "1":
         return "bypass"
+    opencode_mode = conv.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY)
+    if opencode_mode:
+        return opencode_mode if opencode_mode in APPROVAL_SKIPPING_PERMISSION_MODES else None
     return _launch_args_approval_skipping_mode(getattr(conv, "terminal_launch_args", None) or ())
 
 

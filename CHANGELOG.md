@@ -26,6 +26,9 @@ Unreleased until it ships to `main`.
 
 ### Changed
 
+- New OpenCode chats ask before editing files or running commands, and the
+  composer shows the mode. The owner can let OpenCode run without asking. Chats
+  that already exist keep running without asking, and now say so.
 - The README calls the product Neutral, and its quick start matches what a
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with

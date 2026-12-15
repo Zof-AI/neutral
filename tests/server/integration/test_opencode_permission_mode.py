@@ -1,0 +1,158 @@
+"""OpenCode's "Asks before edits" mode: what the server shows is what it does."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from tests.server.helpers import create_test_agent
+from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY as MODE
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+
+pytestmark = pytest.mark.asyncio
+_WRAPPER = {"zof_neutral.wrapper": "opencode-native-ui"}
+
+
+@pytest.fixture()
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Every (policy, message) that reached a person; each one is approved."""
+    cards: list[tuple[str, str]] = []
+
+    async def approve(*_args: Any, **kwargs: Any) -> bool:
+        result = kwargs["result"]
+        cards.append((result.deciding_policy, result.reason))
+        return True
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions._hold_native_ask_gate", approve)
+    return cards
+
+
+async def _agent(client: httpx.AsyncClient, harness: str = "opencode-native") -> str:
+    executor = {"type": "zof-neutral", "config": {"harness": harness}}
+    return (await create_test_agent(client, name=f"a-{harness}", executor=executor))["id"]
+
+
+async def _create(client: httpx.AsyncClient, agent_id: str, **body: Any) -> dict[str, Any]:
+    body.setdefault("labels", _WRAPPER)
+    response = await client.post("/v1/sessions", json={"agent_id": agent_id, **body})
+    assert response.status_code in (200, 201), response.text
+    return response.json()
+
+
+async def _run(
+    client: httpx.AsyncClient, session_id: str, tool: str, harness: str | None = "opencode-native"
+) -> str:
+    event = {
+        "type": "PHASE_TOOL_CALL",
+        "data": {"name": tool, "arguments": {}},
+        "context": {"harness": harness},
+    }
+    response = await client.post(
+        f"/v1/sessions/{session_id}/policies/evaluate", json={"event": event}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["result"]
+
+
+async def _unlabelled(client: httpx.AsyncClient, app: FastAPI, agent_id: str) -> str:
+    """A session from before modes existed."""
+    session = await _create(client, agent_id)
+    store: SqlAlchemyConversationStore = app.state.conversation_store
+    store.delete_label(session["id"], MODE)
+    return session["id"]
+
+
+async def test_a_new_chat_asks_before_edits_and_commands_only(
+    client: httpx.AsyncClient, asked: list[tuple[str, str]]
+) -> None:
+    session = await _create(client, await _agent(client))
+    assert session["labels"][MODE] == "default"
+
+    for tool in ("read", "grep", "subagent", "zof_neutral_sys_session_list"):
+        assert await _run(client, session["id"], tool) == "POLICY_ACTION_ALLOW"
+    assert asked == []
+    for tool in ("edit", "shell", "other_server_tool", "zof_neutral_sys_os_shell"):
+        assert await _run(client, session["id"], tool) == "POLICY_ACTION_ALLOW"
+    assert [message for _, message in asked] == [
+        "OpenCode wants to edit a file.",
+        "OpenCode wants to run a command.",
+        "OpenCode wants to use other_server_tool.",
+        "OpenCode wants to use zof_neutral_sys_os_shell.",
+    ]
+    assert {policy for policy, _ in asked} == {"opencode_native_permission"}
+
+
+async def test_neutrals_own_check_of_a_tool_does_not_ask_twice(
+    client: httpx.AsyncClient, asked: list[tuple[str, str]]
+) -> None:
+    session = await _create(client, await _agent(client))
+    assert await _run(client, session["id"], "sys_os_shell", harness=None) == (
+        "POLICY_ACTION_ALLOW"
+    )
+    assert asked == []
+
+
+async def test_a_chat_started_without_asking_does_not_ask(
+    client: httpx.AsyncClient, asked: list[tuple[str, str]]
+) -> None:
+    session = await _create(client, await _agent(client), terminal_launch_args=["--auto"])
+    assert session["labels"][MODE] == "skip"
+    assert await _run(client, session["id"], "shell") == "POLICY_ACTION_ALLOW"
+    assert asked == []
+
+
+async def test_a_client_cannot_write_the_mode_as_a_label(client: httpx.AsyncClient) -> None:
+    agent_id = await _agent(client)
+    session = await _create(client, agent_id, labels={**_WRAPPER, MODE: "skip"})
+    assert session["labels"][MODE] == "default"
+    response = await client.patch(f"/v1/sessions/{session['id']}", json={"labels": {MODE: "skip"}})
+    assert response.status_code == 400, response.text
+
+
+async def test_switching_a_running_chat_applies_to_the_next_call(
+    client: httpx.AsyncClient, asked: list[tuple[str, str]]
+) -> None:
+    session = await _create(client, await _agent(client))
+    url = f"/v1/sessions/{session['id']}"
+    for mode, cards in (("skip", 0), ("default", 1)):
+        response = await client.patch(url, json={"approval_mode": mode})
+        assert response.status_code == 200, response.text
+        assert response.json()["labels"][MODE] == mode
+        assert await _run(client, session["id"], "edit") == "POLICY_ACTION_ALLOW"
+        assert len(asked) == cards
+    refused = await client.patch(url, json={"approval_mode": "full-access"})
+    assert refused.status_code == 400, refused.text
+
+
+async def test_a_chat_from_before_modes_never_asks_and_neither_does_its_copy(
+    client: httpx.AsyncClient, app: FastAPI, asked: list[tuple[str, str]]
+) -> None:
+    session_id = await _unlabelled(client, app, await _agent(client))
+    copy = (await client.post(f"/v1/sessions/{session_id}/fork", json={})).json()
+    for chat in (session_id, copy["id"]):
+        labels = (await client.get(f"/v1/sessions/{chat}")).json()["labels"]
+        assert MODE not in labels
+        assert await _run(client, chat, "shell") == "POLICY_ACTION_ALLOW"
+    assert asked == []
+
+
+async def test_a_copy_keeps_its_mode_unless_it_picks_one(client: httpx.AsyncClient) -> None:
+    session = await _create(client, await _agent(client))
+    fork = f"/v1/sessions/{session['id']}/fork"
+    for body, mode in (
+        ({}, "default"),
+        ({"terminal_launch_args": ["--auto"]}, "skip"),
+        ({"terminal_launch_args": []}, "default"),
+    ):
+        response = await client.post(fork, json=body)
+        assert response.status_code in (200, 201), response.text
+        assert response.json()["labels"][MODE] == mode
+
+
+async def test_other_agents_get_no_opencode_mode(client: httpx.AsyncClient) -> None:
+    agent_id = await _agent(client, "codex-native")
+    session = await _create(client, agent_id, labels={"zof_neutral.wrapper": "codex-native-ui"})
+    assert MODE not in session["labels"]

@@ -102,6 +102,7 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
     native_coding_agent_for_wrapper_label,
 )
+from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
@@ -137,6 +138,7 @@ from zof_neutral.runtime.policies.approval import (
     resolve_ask_timeout,
 )
 from zof_neutral.runtime.policies.builder import (
+    OPENCODE_MODE_POLICY_NAME,
     _sum_subtree_usage,
     ancestor_ids_from_tree,
     load_session_tree,
@@ -3285,9 +3287,11 @@ async def _hold_native_ask_gate_impl(
     # this ASK in the native terminal before parking on the web verdict.
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
-    _spawn_native_approval_popup_forward(
-        session_id, elicitation_id, params.message, result.deciding_policy
-    )
+    # OpenCode's terminal already shows its own question for these.
+    if result.deciding_policy != OPENCODE_MODE_POLICY_NAME:
+        _spawn_native_approval_popup_forward(
+            session_id, elicitation_id, params.message, result.deciding_policy
+        )
     verdict = await _publish_and_wait_for_harness_elicitation(
         request,
         session_id=session_id,
@@ -14634,6 +14638,9 @@ async def _create_session_from_existing_agent(
     initial_labels.update(automation_permission_labels)
     initial_labels.update(creator_permission_labels)
     initial_labels.update(inherited_mcp_labels)
+    # Nobody watches an automation, so its sessions ask only when the automation says so.
+    if launched_by_scheduled_task_id is None and created_by_scheduled_task_id is None:
+        initial_labels.update(opencode_mode_labels(selected_harness, validated_launch_args))
     if created_worktree_path is not None:
         from zof_neutral.server.routes._host_worktree import (
             WORKTREE_ROOT_LABEL_KEY,
@@ -15179,6 +15186,9 @@ def _create_session_from_bundle(
             ) from exc
         if terminal_launch_args is not None:
             metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
+
+    if mode_labels := opencode_mode_labels(_spec_harness(spec), metadata.terminal_launch_args):
+        metadata = metadata.model_copy(update={"labels": {**metadata.labels, **mode_labels}})
 
     if agent_store is not None and metadata.parent_session_id is None:
         agent = uploaded_agent_for(

@@ -6,10 +6,13 @@ import pytest
 
 from zof_neutral.harnesses.opencode_native.permissions import (
     OPENCODE_NATIVE_HARNESS,
+    config_asks,
     decision_to_reply,
     map_verdict_to_decision,
     normalize_for_policy,
     parse_permission_request,
+    session_permission_rules,
+    user_permission_rules,
 )
 
 
@@ -166,3 +169,48 @@ def test_normalize_for_policy_keeps_flat_command_path_url() -> None:
         normalize_for_policy(fetch, zof_neutral_session_id="c", workspace=None)["url"]
         == "https://u"
     )
+
+
+_ASK_ALL = {"action": "*", "resource": "*", "effect": "ask"}
+
+
+def test_user_rules_read_both_config_spellings() -> None:
+    assert user_permission_rules({"permission": "ask"}) == [_ASK_ALL]
+    assert user_permission_rules(
+        {
+            "permission": {"bash": {"rm *": "deny"}, "webfetch": "ask", "edit": 3},
+            "permissions": [
+                {"action": "shell", "resource": "ls", "effect": "allow"},
+                {"action": "shell", "effect": "deny"},
+            ],
+        }
+    ) == [
+        {"action": "shell", "resource": "rm *", "effect": "deny"},
+        {"action": "webfetch", "resource": "*", "effect": "ask"},
+        {"action": "shell", "resource": "ls", "effect": "allow"},
+    ]
+    assert user_permission_rules(None) == []
+
+
+def test_session_rules_keep_denials_and_never_allow_unasked() -> None:
+    deny = {"action": "shell", "resource": "*", "effect": "deny"}
+    allow = {"action": "shell", "resource": "git *", "effect": "allow"}
+    assert session_permission_rules([deny, allow]) == [_ASK_ALL, deny, {**allow, "effect": "ask"}]
+    assert session_permission_rules([allow]) == [_ASK_ALL]
+
+
+@pytest.mark.parametrize(
+    ("action", "resource", "asks"),
+    [
+        ("read", "src/app.py", False),
+        ("read", ".env", True),
+        ("read", ".env.example", False),
+        ("webfetch", "https://example.com", True),
+        ("shell", "git", True),
+        ("shell", "git push", True),
+        ("shell", "gitk", False),
+    ],
+)
+def test_config_asks_uses_the_last_matching_rule(action: str, resource: str, asks: bool) -> None:
+    rules = user_permission_rules({"permission": {"webfetch": "ask", "bash": {"git *": "ask"}}})
+    assert config_asks(rules, action, [resource]) is asks
