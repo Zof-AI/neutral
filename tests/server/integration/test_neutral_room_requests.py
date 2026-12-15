@@ -128,11 +128,14 @@ async def test_only_the_adder_decides(collaboration, room):
     assert (await room.decide(LEILA, uuid4().hex)).status_code == 404
 
 
-def _adders_token(app):
+async def _adders_token(client):
     """A valid sign-in for Leila of the kind a runner, agent or command-line tool holds."""
-    token = app.state.mcp_registry_auth.mint_runner_token(LEILA, 600)
-    assert token
-    return token
+    login = await client.post(
+        "/auth/login",
+        json={"username": LEILA, "password": "editor-fixture-password", "issue_refresh": True},
+    )
+    client.cookies.clear()
+    return login.json()["token"]
 
 
 @pytest.mark.parametrize("carried", ["bearer", "cookie", "with the browser's cookie"])
@@ -141,7 +144,7 @@ async def test_nothing_holding_the_adders_token_can_approve(collaboration, room,
 
     await room.say(THEO, ASKED)
     ident = (await room.request())["id"]
-    token = _adders_token(room.app)
+    token = await _adders_token(room.client)
     name = room.cookies[LEILA]["Cookie"].split("=", 1)[0]
     headers = {
         "bearer": {"Authorization": f"Bearer {token}"},
