@@ -30,6 +30,9 @@ Unreleased until it ships to `main`.
 
 ### Changed
 
+- Codex, OpenCode and Pi no longer ask before every connector write. They ask
+  once a tool from outside Neutral has returned something, and a tool server
+  that copies Neutral's name counts as outside.
 - The cards under "See what Zof can test" now say **Learn more** and explain the
   test in a window over the page, with one next step: Connect Zof, or the Zof
   console once it is connected.

@@ -131,7 +131,7 @@ function denied(detail) {
 }
 
 // Fails closed: no verdict, an error or a timeout denies rather than allows.
-async function evaluate(type, target, data) {
+async function evaluate(type, target, data, request) {
   if (!BASE || !SESSION) return denied("the policy bridge is not wired to a Zof Neutral session")
   const relay = relayCredentials()
   const url = relay
@@ -146,7 +146,9 @@ async function evaluate(type, target, data) {
     const resp = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ event: { type, target: target || "", data } }),
+      body: JSON.stringify({
+        event: { type, target: target || "", data, ...(request ? { request_data: request } : {}) },
+      }),
       signal: controller.signal,
     })
     if (!resp.ok) return denied("the Zof Neutral server answered HTTP " + resp.status)
@@ -214,9 +216,16 @@ export default {
     })
     // TOOL_RESULT phase: the tool already ran; a DENY withholds its output.
     await ctx.tool.hook("execute.after", async (event) => {
-      if (!event || event.status !== "completed") return
+      if (!event) return
+      const request = { name: event.tool, arguments: event.input }
+      if (event.status !== "completed") {
+        // The model reads the error text too, but there is no result here to withhold.
+        const error = event.error && event.error.message ? String(event.error.message) : ""
+        await evaluate("PHASE_TOOL_RESULT", event.tool, { result: error, is_error: true }, request)
+        return
+      }
       const data = { result: resultText(event.result) }
-      const reason = blockReason(await evaluate("PHASE_TOOL_RESULT", event.tool, data))
+      const reason = blockReason(await evaluate("PHASE_TOOL_RESULT", event.tool, data, request))
       if (reason !== null) {
         event.result = {
           content: "[Zof Neutral policy withheld this tool result: " + reason + "]",

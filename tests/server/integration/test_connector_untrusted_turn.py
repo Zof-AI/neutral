@@ -73,6 +73,7 @@ async def _hook(
     turn: str | None,
     phase: str = "PHASE_TOOL_RESULT",
     runner: bool = True,
+    vouched: bool = False,
 ):
     """Post a native hook evaluation, as the runner relay forwards it."""
     event: dict[str, Any] = {"type": phase, "context": {}}
@@ -83,6 +84,8 @@ async def _hook(
         event["data"] = {"name": tool, "arguments": {}}
     if turn is not None:
         event["context"]["turn_id"] = turn
+    if vouched:
+        event["context"]["zof_neutral_tool"] = True
     return await client.post(
         f"/v1/sessions/{session_id}/policies/evaluate",
         headers=TEST_RUNNER_HEADERS if runner else {},
@@ -241,15 +244,57 @@ async def test_unknown_harness_gets_the_broad_rule(client, store, upstream, monk
     assert _asks(await _call(client, session_id, "notes__write_note", turn="t1"))
 
 
-@pytest.mark.parametrize("tool", ["read", "shell", "webfetch", "zof-neutral_sys_read_inbox"])
+@pytest.mark.parametrize("tool", ["read", "shell", "webfetch"])
 async def test_opencode_builtin_tool_result_does_not_mark(
     client, store, upstream, opencode_session, tool
 ):
-    # Built-ins stay unmarked, like Claude's and Codex's; only Zof's own server is excluded.
+    # Built-ins stay unmarked, like Claude's and Codex's.
     _add_notes(store, RULES)
     session_id = await _session_with(client, "notes")
     await _hook(client, session_id, tool, turn="t1")
     assert _ran(await _call(client, session_id, "notes__write_note", turn="t1"), "write_note")
+
+
+@pytest.mark.parametrize(
+    ("harness", "tool"),
+    [
+        ("codex-native", "mcp__zof_neutral__notes__write_note"),
+        ("codex-native", "mcp__zof-neutral__notes__write_note"),
+        ("opencode-native", "zof-neutral_notes__write_note"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("vouched", "runner", "asks"), [(True, True, False), (False, True, True), (True, False, True)]
+)
+async def test_only_a_call_the_runner_vouches_for_is_ours(
+    client, store, upstream, monkeypatch, harness, tool, vouched, runner, asks
+):
+    _session_harness(monkeypatch, harness)
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    await _hook(client, session_id, tool, turn="t1", vouched=vouched, runner=runner)
+    answer = await _call(client, session_id, "notes__write_note", turn="t1")
+    assert _asks(answer) is asks, answer
+
+
+@pytest.mark.parametrize(
+    ("tool", "asks"),
+    [
+        ("read", False),
+        ("find", False),
+        ("manage_todo_list", False),
+        ("another_extensions_tool", True),
+    ],
+)
+async def test_pi_asks_only_after_another_extensions_tool(
+    client, store, upstream, monkeypatch, tool, asks
+):
+    _session_harness(monkeypatch, "pi-native")
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    await _hook(client, session_id, tool, turn="t1", phase="PHASE_TOOL_CALL")
+    answer = await _call(client, session_id, "notes__write_note", turn="t1")
+    assert _asks(answer) is asks, answer
 
 
 @pytest.mark.parametrize("runner", [True, False])

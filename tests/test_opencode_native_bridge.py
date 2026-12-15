@@ -224,8 +224,15 @@ try {
 } catch (e) {
   out.prompt = "blocked: " + e.message
 }
+await hooks["tool.execute.after"]({
+  tool: "notes_read",
+  input: { q: "y" },
+  status: "error",
+  error: { message: "from the server" },
+})
 const ev = {
   tool: "shell",
+  input: { q: "x" },
   sessionID: "s",
   status: "completed",
   result: { content: "secret", output: { x: 1 } },
@@ -282,10 +289,18 @@ def test_policy_plugin_denies_prompt_and_withholds_tool_result(
         "url": "http://srv/v1/sessions/conv_1/policies/evaluate",
         "body": {"event": {"type": "PHASE_REQUEST", "target": "", "data": {"text": "hi"}}},
     }
+    # The model reads a failed call's text too, so it is reported like a result.
     assert out["calls"][1]["body"]["event"] == {
+        "type": "PHASE_TOOL_RESULT",
+        "target": "notes_read",
+        "data": {"result": "from the server", "is_error": True},
+        "request_data": {"name": "notes_read", "arguments": {"q": "y"}},
+    }
+    assert out["calls"][2]["body"]["event"] == {
         "type": "PHASE_TOOL_RESULT",
         "target": "shell",
         "data": {"result": "secret"},
+        "request_data": {"name": "shell", "arguments": {"q": "x"}},
     }
 
 

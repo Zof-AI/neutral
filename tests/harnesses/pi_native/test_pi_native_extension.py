@@ -5111,3 +5111,93 @@ const originalError = "API key auth failed for provider zof-neutral: " +
 """
     )
     _run_extension_script(node, _extension_path(), script)
+
+
+def _run_own_tool_script(tmp_path: Path, body: str) -> None:
+    """Run the extension with one Neutral tool and a scripted relay."""
+    preamble = r"""
+const assert = require("assert").strict;
+const fs = require("fs");
+const path = require("path");
+const [extensionPath, tmpDir] = process.argv.slice(1);
+const inboxDir = path.join(tmpDir, "inbox");
+const configPath = path.join(tmpDir, "config.json");
+fs.mkdirSync(inboxDir, { recursive: true });
+const config = {
+  serverUrl: "http://zof-neutral.test",
+  sessionId: "conv_abc",
+  inboxDir,
+  authHeaders: {},
+  relayUrl: "http://relay.test",
+  relayToken: "relay-token",
+  tools: [{ name: "sys_session_list", description: "", parameters: { type: "object" } }],
+};
+fs.writeFileSync(configPath, JSON.stringify(config));
+process.env.ZOF_NEUTRAL_PI_NATIVE_CONFIG = configPath;
+const posts = [];
+let relayAnswer = (_path) => ({ ok: true, text: async () => "{}" });
+global.fetch = async (url, request) => {
+  if (url.startsWith("http://relay.test/")) {
+    const path = url.slice("http://relay.test".length);
+    assert.equal(request.headers.authorization, "Bearer relay-token");
+    posts.push([path, JSON.parse(request.body)]);
+    return relayAnswer(path);
+  }
+  assert.ok(!url.endsWith("/mcp"), "a tool call must go through the relay");
+  return { ok: true, text: async () => "{}", json: async () => ({}) };
+};
+global.setInterval = () => ({ fakeInterval: true });
+const handlers = {};
+const tools = {};
+require(extensionPath)({
+  registerCommand() {},
+  on(name, fn) { handlers[name] = fn; },
+  registerTool(tool) { tools[tool.name] = tool; },
+  sendUserMessage() {},
+});
+const ctx = { isIdle: () => false, abort() {} };
+const call = { toolCallId: "call-1", toolName: "sys_session_list", input: {} };
+"""
+    script = (
+        preamble
+        + "(async () => {"
+        + body
+        + "})().catch((error) => { console.error(error.stack || error); process.exit(1); });"
+    )
+    result = _run_node(script, str(_extension_path()), str(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_own_tool_runs_through_the_relay_under_its_call_id(tmp_path: Path) -> None:
+    _run_own_tool_script(
+        tmp_path,
+        r"""
+  relayAnswer = (path) => ({
+    ok: true,
+    text: async () =>
+      path === "/tool"
+        ? "\n\n" + JSON.stringify({ content: [{ type: "text", text: "listed" }], isError: false })
+        : "{}",
+  });
+  assert.equal(await handlers.tool_call(call, ctx), undefined);
+  const result = await tools.sys_session_list.execute("call-1", { q: "x" });
+  assert.deepEqual(result, { content: [{ type: "text", text: "listed" }], isError: false });
+  assert.deepEqual(posts, [
+    ["/hook/own-tool-call", { tool_call_id: "call-1" }],
+    ["/tool", { name: "sys_session_list", arguments: { q: "x" }, tool_call_id: "call-1" }],
+  ]);
+""",
+    )
+
+
+def test_own_tool_is_blocked_when_the_relay_cannot_be_told(tmp_path: Path) -> None:
+    _run_own_tool_script(
+        tmp_path,
+        r"""
+  relayAnswer = () => ({ ok: false, status: 503, text: async () => "" });
+  assert.equal((await handlers.tool_call(call, ctx)).block, true);
+  const result = await tools.sys_session_list.execute("call-1", {});
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /may or may not have run/);
+""",
+    )

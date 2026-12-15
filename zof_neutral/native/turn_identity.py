@@ -130,6 +130,8 @@ class _RunnerTurns:
     named: list[str] = field(default_factory=lambda: [RUNNER_START_TURN])
     # Never trimmed, so an old message delivered again can't count as new.
     person_messages: set[str] = field(default_factory=set)
+    # The turn itself, for a harness that keeps none on disk.
+    runner_turn: str = field(default_factory=lambda: secrets.token_hex(16))
 
 
 # The runner's own record of the turns it named per bridge dir. The agent's shell can rewrite
@@ -169,18 +171,23 @@ def note_person_message(
         if is_new and session_idle:
             entry.carried_in = entry.named
             entry.named = []
+            entry.runner_turn = secrets.token_hex(16)
 
 
-def name_runner_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
+def name_runner_turn(
+    bridge_dir: Path, *, runner_named: bool = False
+) -> tuple[str | None, tuple[str, ...]]:
     """The turn a runner request names, carrying every turn it named since the last turn start.
 
     A missing or damaged file names no turn, so the server treats the request as untrusted.
+    With *runner_named*, for a harness that keeps no turn file, the turn lives here alone.
     """
-    turn, carried = read_native_turn(bridge_dir)
-    if turn is None:
+    turn, carried = (None, ()) if runner_named else read_native_turn(bridge_dir)
+    if turn is None and not runner_named:
         return None, ()
     with _runner_turns_lock:
         entry = _runner_entry(bridge_dir)
+        turn = turn or entry.runner_turn
         entry.carried_in = _bounded([*entry.carried_in, *carried])
         if turn not in entry.named:
             entry.named = _bounded([*entry.named, turn])
@@ -188,11 +195,13 @@ def name_runner_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
         return turn, tuple(_bounded(earlier))
 
 
-def stamp_runner_turn(context: dict[str, object], bridge_dir: Path) -> None:
+def stamp_runner_turn(
+    context: dict[str, object], bridge_dir: Path, *, runner_named: bool = False
+) -> None:
     """Name the runner's view of the turn on a hook context it forwards, or no turn at all."""
     context.pop(TURN_ID_CONTEXT_KEY, None)
     context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
-    turn, carried = name_runner_turn(bridge_dir)
+    turn, carried = name_runner_turn(bridge_dir, runner_named=runner_named)
     if turn is not None:
         context[TURN_ID_CONTEXT_KEY] = turn
     if carried:

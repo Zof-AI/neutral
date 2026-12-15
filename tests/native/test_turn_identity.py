@@ -588,6 +588,22 @@ def test_a_repeated_message_never_drops_a_named_turn(
         assert "turn_flagged" in name_runner_turn(tmp_path)[1]
 
 
+def test_the_runner_names_turns_for_a_harness_that_keeps_none(tmp_path: Path) -> None:
+    def named() -> tuple[str | None, tuple[str, ...]]:
+        # Whatever the agent writes, the turn comes from memory.
+        write_native_turn_id(tmp_path, uuid.uuid4().hex)
+        return name_runner_turn(tmp_path, runner_named=True)
+
+    first, carried = named()
+    assert first is not None and carried == (RUNNER_START_TURN,)
+    assert named() == (first, carried)
+    _person_message(tmp_path)
+    second, carried = named()
+    assert second != first and carried == (RUNNER_START_TURN, first)
+    _person_message(tmp_path)
+    assert named()[1] == (second,)
+
+
 def test_a_persons_turns_drop_a_named_turn_after_one_more(tmp_path: Path) -> None:
     _flagged_then_forged(tmp_path)
     _person_message(tmp_path)

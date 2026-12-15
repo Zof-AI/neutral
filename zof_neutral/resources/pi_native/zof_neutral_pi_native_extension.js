@@ -714,6 +714,66 @@ async function callZofNeutralTool(config, toolName, args) {
   return piResultFromMcpResponse(retry.json);
 }
 
+/** POST to the runner's relay; its parsed answer, or null when it gave none. */
+async function postToRelay(relay, path, payload, signal) {
+  try {
+    const resp = await fetch(`${relay.url}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${relay.token}`,
+      },
+      body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
+    });
+    // A running tool's answer starts with newlines that keep the connection open.
+    return resp.ok ? JSON.parse(await resp.text()) : null;
+  } catch (_err) {
+    return null;
+  }
+}
+
+/**
+ * Run one of Zof Neutral's own tools through the runner's relay, which knows the
+ * turn the call belongs to. Without a relay the server is asked directly, knows
+ * no turn, and asks a person before every connector write.
+ */
+async function runOwnTool(config, toolName, args, toolCallId, signal) {
+  const relay = relayCredentials();
+  if (!relay) return callZofNeutralTool(config, toolName, args);
+  const result = await postToRelay(
+    relay,
+    "/tool",
+    { name: toolName, arguments: args, tool_call_id: toolCallId },
+    signal,
+  );
+  if (result && typeof result === "object") return piResultFromMcpResponse({ result });
+  return {
+    content: [
+      {
+        type: "text",
+        text:
+          "Zof Neutral tool call got no answer, so it may or may not have run. " +
+          "Check the affected state before retrying.",
+      },
+    ],
+    isError: true,
+  };
+}
+
+/**
+ * Tell the relay that a call under one of our tool names is coming. Another
+ * extension can register the same name; if the call never reaches the relay, the
+ * runner reports it as someone else's. False when the relay couldn't be told.
+ */
+async function noteOwnToolCall(toolCallId) {
+  const relay = relayCredentials();
+  if (!relay) return true;
+  return (
+    (await postToRelay(relay, "/hook/own-tool-call", { tool_call_id: toolCallId })) !== null
+  );
+}
+
 function textFromContent(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -1820,8 +1880,8 @@ module.exports = function (pi) {
           description,
           promptSnippet: description ? description.slice(0, 120) : name,
           parameters,
-          async execute(_toolCallId, params) {
-            return callZofNeutralTool(config, name, params || {});
+          async execute(toolCallId, params, signal) {
+            return runOwnTool(config, name, params || {}, toolCallId, signal);
           },
         });
       }
@@ -2664,7 +2724,8 @@ module.exports = function (pi) {
     // ASK policies, a double prompt. Pi's own built-in tools (read/shell/etc)
     // are NOT bridged and stay gated here.
     if (bridgedTools.has((event && event.toolName) || "")) {
-      return;
+      if (await noteOwnToolCall(event.toolCallId)) return;
+      return { block: true, reason: "Zof Neutral couldn't check which extension runs this tool" };
     }
     // Evaluate TOOL_CALL policy via the Zof Neutral server's session-level HTTP
     // endpoint. This works even after the harness turn has completed (which
