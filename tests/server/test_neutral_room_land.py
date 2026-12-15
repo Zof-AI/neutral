@@ -61,6 +61,9 @@ class _LandRoom(_CheckRoom):
             RoomAgent("claude", "claude-native", "theo", "member-session"),
         ]
 
+    def agent_status(self, room, agent):
+        return "idle"
+
 
 def _room(store):
     room = store.create_conversation(title="Payment retries").id
@@ -768,7 +771,7 @@ def test_a_confirmed_land_without_zof_is_recorded_as_not_checked(store, no_zof):
     assert _room_texts(store, room) == [sentence]
     (event,) = _events(store, room)
     assert event.resource["checked"] is False
-    (end,) = _ends(store, room)
+    (end,) = _ended(store, room)
     assert (end["outcome"], end["checked"], end["sentence"]) == ("landed", False, sentence)
     # Nothing here may ever read as Zof's pass, and the agents still catch up with this Land.
     labels = store.get_labels(room, (LANDABLE_LABEL, COMBINED_LABEL, LANDED_LABEL))
@@ -783,7 +786,7 @@ def test_work_that_changed_since_the_ok_never_lands(store, no_zof, changed):
     confirm = _preview(service, store, room).confirm
     assert _land_confirmed(service, store, room, confirm) is False
     assert _land_calls(service) == []
-    (end,) = _ends(store, room)
+    (end,) = _ended(store, room)
     assert (end["outcome"], end["checked"], end["sentence"]) == ("refused", None, LAND_CHANGED)
 
 
@@ -826,7 +829,7 @@ def test_work_that_cant_be_shown_to_merge_is_refused_with_why(store, no_zof, ans
     # The same refusal holds at Land, even with an OK from before.
     assert _land_confirmed(service, store, room, "0" * 64) is False
     assert _land_calls(service) == []
-    assert said in _ends(store, room)[0]["sentence"]
+    assert said in _ended(store, room)[0]["sentence"]
 
 
 def test_an_outage_never_allows_an_unchecked_land(store, monkeypatch):
@@ -881,7 +884,7 @@ def test_zof_connected_while_combining_stops_the_unchecked_land(store, monkeypat
     service.runner = connecting
     assert _land_confirmed(service, store, room, confirm) is False
     assert _land_calls(service) == []
-    assert _ends(store, room)[0]["sentence"] == LAND_ZOF_JOINED
+    assert _ended(store, room)[0]["sentence"] == LAND_ZOF_JOINED
 
 
 @pytest.mark.parametrize(
@@ -927,7 +930,7 @@ def test_two_confirmed_presses_land_once(store, no_zof):
 
     assert asyncio.run(twice()) is True
     assert len(_land_calls(service)) == 1
-    assert len(_ends(store, room)) == 1
+    assert len(_ended(store, room)) == 1
 
 
 def test_land_waits_for_the_rooms_sleeping_computer(store, no_zof, monkeypatch):
