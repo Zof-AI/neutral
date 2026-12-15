@@ -425,11 +425,8 @@ describe("arca connect failures", () => {
     );
     assert.equal(missingCli.errorAction, "Check its setup in a terminal there and try again.");
     assert.match(
-      describeConnectFailure({
-        code: 1,
-        stdout: "",
-        stderr: "isaac: zof-neutral: command not found",
-      }).error,
+      describeConnectFailure({ code: 1, stdout: "", stderr: "isaac: zof-neutral: command not found" })
+        .error,
       /isn't available on the cloud workspace/,
     );
 

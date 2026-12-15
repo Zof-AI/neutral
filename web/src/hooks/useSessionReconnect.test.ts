@@ -463,10 +463,7 @@ describe("useSessionReconnect", () => {
 
   it("lets the dialog retry a failed Arca reconnect", async () => {
     writeArcaHostId("arca-host");
-    vi.mocked(connectArcaHost).mockResolvedValueOnce({
-      ok: false,
-      error: "Cloud workspace failed",
-    });
+    vi.mocked(connectArcaHost).mockResolvedValueOnce({ ok: false, error: "Arca failed" });
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
     );
