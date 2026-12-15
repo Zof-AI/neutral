@@ -692,12 +692,18 @@ class TerminalRegistry:
         :returns: ``True`` when an entry was moved, ``False`` when the
             source entry did not exist.
         :raises RuntimeError: If the target conversation already has an
-            entry with the same terminal name and session key.
+            entry with the same terminal name and session key, or typing
+            into either conversation is closed.
         """
         key = (terminal_name, session_key)
         source_lock_key = (source_conversation_id, terminal_name, session_key)
         target_lock_key = (target_conversation_id, terminal_name, session_key)
         with self._lock:
+            if not self._typing_closed.isdisjoint(
+                {source_conversation_id, target_conversation_id}
+            ):
+                # A terminal that takes no input would go with the move.
+                raise RuntimeError(TYPING_CLOSED)
             source_slot = self._by_conversation.get(source_conversation_id)
             if source_slot is None:
                 return False
@@ -884,8 +890,7 @@ class TerminalRegistry:
     def active_conversation_ids(self) -> list[str]:
         """Return ids of conversations with at least one registered terminal.
 
-        Used by tests. Snapshot semantics — the list reflects state
-        at call time.
+        Snapshot semantics — the list reflects state at call time.
 
         :returns: List of conversation ids currently in the registry.
         """

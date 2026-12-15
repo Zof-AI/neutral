@@ -221,6 +221,32 @@ async def test_a_closed_sessions_terminal_cannot_move_to_another_session(
     assert ROOM_TERMINAL_CLOSED in resp.text
 
 
+@pytest.mark.parametrize("joining", ["source", "target"])
+async def test_a_terminal_stays_while_an_agent_joins_either_session(
+    resources_app: FastAPI, joining: str
+) -> None:
+    """It may already take no input, which would lock the chat it moved to."""
+    target = "0f2bb1c55d5e4f0fae26e2a1dd4e7c11"
+    store = resources_app.state.test_conversation_store
+    room_state(resources_app.state, "closed")
+    store._conversations[target] = replace(store._conversations[SID], id=target)
+    runner = _FakeRunnerClient(payload=_terminal())
+    set_runner_router(_FakeRunnerRouter(runner))  # type: ignore[arg-type]
+
+    with room_joining(SID if joining == "source" else target):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=resources_app), base_url="http://test"
+        ) as client:
+            resp = await client.post(
+                f"/v1/sessions/{SID}/resources/terminals/terminal_claude_main/transfer",
+                json={"target_session_id": target},
+            )
+
+    assert resp.status_code == 503, resp.text
+    assert int(resp.headers["Retry-After"]) > 0
+    assert runner.calls == []
+
+
 def _saved_results() -> list[NewConversationItem]:
     launched = {"terminal": "bash", "session": "s1", "tmux_socket": SOCKET, "has_os_env": True}
     return [

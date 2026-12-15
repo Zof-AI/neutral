@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
@@ -34,6 +35,7 @@ _logger = logging.getLogger(__name__)
 # Longer than a join may take between closing and saving its agent (see ``RoomService.add``).
 _CHECK_AFTER_S = 60.0
 _MAX_RETRY_S = 60.0
+_ASKED_AT_ONCE = 8
 _BETWEEN_KEYS_S = 0.5
 
 
@@ -151,7 +153,7 @@ class RoomTyping:
     def _check_later(self, session_id: str) -> None:
         """Start asking the server about *session_id*, replacing an earlier question."""
         earlier = self._checks.pop(session_id, None)
-        if earlier is not None:
+        if earlier is not None and earlier is not asyncio.current_task():
             earlier.cancel()
         task = asyncio.create_task(self._check(session_id), name=f"room-typing-{session_id}")
         self._checks[session_id] = task
@@ -172,17 +174,21 @@ class RoomTyping:
             wait = min(wait * 2, _MAX_RETRY_S)
 
     async def settle(self, session_id: str) -> bool:
-        """Reopen *session_id* unless the server keeps it closed; whether that is settled now.
+        """Open or close *session_id* as the server says; whether that is settled now.
 
         Never soon after it closed, as its agent may still be joining: its own check asks later.
         """
+        terminals = self._resources.terminal_registry
         async with self._lock(session_id):
-            if time.monotonic() - self._closed_at.get(session_id, 0.0) < _CHECK_AFTER_S:
+            if time.monotonic() - self._closed_at.get(session_id, -math.inf) < _CHECK_AFTER_S:
                 return False
             closed = await self._closed_on_the_server(session_id)
             if closed is False:
                 return await self._reopen(session_id)
-            return closed is not None
+            if closed is None or terminals is None or terminals.typing_closed(session_id):
+                return closed is not None
+        # Rooms were off when its agents joined, or were switched off and on again since.
+        return bool((await self.close(session_id))["closed"])
 
     async def _closed_on_the_server(
         self, session_id: str, *, unsaid: bool | None = None
@@ -206,11 +212,20 @@ class RoomTyping:
             return None
 
     async def server_is_back(self) -> None:
-        """Ask again about every closed session: an answer may have been lost meanwhile."""
+        """Ask again about every session with terminals, as its room may have changed meanwhile."""
         terminals = self._resources.terminal_registry
-        for session_id in [] if terminals is None else terminals.typing_closed_sessions():
-            if not await self.settle(session_id) and session_id not in self._checks:
+        if terminals is None:
+            return
+        at_once = asyncio.Semaphore(_ASKED_AT_ONCE)
+
+        async def ask(session_id: str) -> None:
+            async with at_once:
+                settled = await self.settle(session_id)
+            if not settled and session_id not in self._checks:
                 self._check_later(session_id)
+
+        sessions = {*terminals.typing_closed_sessions(), *terminals.active_conversation_ids()}
+        await asyncio.gather(*(ask(session_id) for session_id in sorted(sessions)))
 
     async def press(self, session_id: str, keys: Sequence[str]) -> None:
         """Press this runner's own *keys* in *session_id*'s agent, if typing there is closed."""
