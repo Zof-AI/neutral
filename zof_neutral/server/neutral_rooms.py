@@ -2922,22 +2922,29 @@ class RoomService:
         busy = await self._busy(room, agent)
         if busy:
             self._schedule_idle_stop(app, room, agent)
-        elif busy is False:
-            await self._stop(app, agent)
+        elif busy is False and await self._stop(app, agent):
+            with contextlib.suppress(Exception):
+                await self.post_zof(
+                    room,
+                    f"{agent.name} was stopped after {IDLE_STOP_S // 60} idle minutes. "
+                    "Message it to start it again.",
+                )
 
-    async def _stop(self, app: Any, agent: RoomAgent) -> None:
-        """Stop a member's process. Stop isn't sticky: the next tag starts it again."""
+    async def _stop(self, app: Any, agent: RoomAgent) -> bool:
+        """Stop a member's process; whether it was sent. The next tag starts it again."""
         from zof_neutral.server.startup_inputs import StartupInputContext
 
         # The app's own handler: a server without managed sandboxes has no startup queue.
         dispatch = getattr(app.state, "post_session_event", None)
         if dispatch is None or agent.session_id is None or agent.added_by is None:
-            return
+            return False
         context = StartupInputContext(app, Headers({}), agent.added_by, uuid4().hex)
         try:
             await dispatch(context, agent.session_id, SessionEventInput(type="stop_session"))
         except Exception:
             _logger.info("could not stop room agent %s", agent.session_id, exc_info=True)
+            return False
+        return True
 
     async def _busy(self, room: str, agent: RoomAgent) -> bool | None:
         """Whether stopping *agent* would lose something; ``None`` once its session is gone.
@@ -2949,8 +2956,11 @@ class RoomService:
         if session is None:
             return None
         try:
-            conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
-            if conv is None or conv.archived:
+            conv = await asyncio.to_thread(
+                self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
+            )
+            # The hand-off already stopped it, and no message starts it again.
+            if conv is None or conv.archived or HANDED_OFF_LABEL in conv.labels:
                 return None
             if (
                 conv.background_work_running
