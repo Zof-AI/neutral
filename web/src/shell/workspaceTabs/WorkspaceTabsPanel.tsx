@@ -189,6 +189,7 @@ import { isOnlyEmptyNewTab, LAST_NEW_TAB_REASON, type RecentPlace } from "./work
 import {
   type LeaveGuard,
   openWorkspaceFile,
+  commentOnWorkspaceFile,
   openWorkspaceLink,
   openWorkspaceNewTab,
   openWorkspacePage,
@@ -1518,7 +1519,10 @@ function WorkspaceTabsPanelImpl({
       case "changes":
       case "pulls":
       case "pull": {
-        if ((place.kind === "files" || place.kind === "changes") && !showFilesPanel) {
+        // A turn's changes come with the chat, so they show without the session's files.
+        const readsFiles =
+          place.kind === "files" || (place.kind === "changes" && place.turn === undefined);
+        if (readsFiles && !showFilesPanel) {
           return (
             <Unavailable
               text={
@@ -1559,6 +1563,14 @@ function WorkspaceTabsPanelImpl({
                 permissionLevel,
               }}
               position={session.fileRequest(tab.id)?.position}
+              commentSelection={session.fileRequest(tab.id)?.comment}
+              onCommentOnFile={
+                permissionLevel == null || permissionLevel >= 2
+                  ? (request) => {
+                      void commentOnWorkspaceFile(conversationId, request).then(reportRefusal);
+                    }
+                  : undefined
+              }
               landing={store.landing(tab.id)}
               registerLeaveGuard={leaveGuardRegistrar(tab.id)}
             />

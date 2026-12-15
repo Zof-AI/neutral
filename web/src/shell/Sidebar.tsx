@@ -344,6 +344,7 @@ import {
   type SessionFilter,
   readSessionFilter,
   writeSessionFilter,
+  defaultSidebarOwner,
   readSidebarOwnerFilter,
   writeSidebarOwnerFilter,
   type SidebarOwnerFilter,
@@ -956,7 +957,9 @@ function SidebarImpl({
   const multiUser = sidebarData.sharedAvailable;
   // Active filter from the Sessions heading's menu, seeded from the persisted
   // preference so a reload keeps the slice the viewer was last on.
-  const [ownerFilter, setOwnerFilter] = useState(() => readSidebarOwnerFilter(multiUser));
+  const [ownerChoice, setOwnerFilter] = useState(() => readSidebarOwnerFilter(multiUser));
+  const ownerFilter =
+    ownerChoice ?? defaultSidebarOwner(serverInfo !== "loading" && !serverInfo.single_user);
   const [showArchived, setShowArchived] = useState(
     () => readSessionFilter(multiUser) === "archived",
   );
@@ -1848,14 +1851,14 @@ function SidebarImpl({
                 data-testid="new-chat-button"
               >
                 {/* New session always creates a session the viewer owns, which
-              lands under "My sessions" — so snap the tab back there on click
-              (the button stays visible on both tabs). */}
+              lands under "My sessions" — so leave a view without them on click
+              (the button stays visible on every tab). */}
                 <Link
                   to="/"
                   componentId="sidebar.new_chat"
                   aria-keyshortcuts={newSessionAriaShortcut()}
                   onClick={(e) => {
-                    switchTab("mine");
+                    if (activeTab !== "all") switchTab(ownerFilter === "all" ? "all" : "mine");
                     onNavClick(e);
                   }}
                 >

@@ -88,9 +88,9 @@ import { setZofNeutralHostConfig } from "@/lib/host";
 const navigateMock = vi.fn();
 
 const RECENT_KEY = "zof-neutral:recent-workspaces";
-const RECENT_WORKSPACE = "/Users/corey/universe/src/foo";
-const REPO = "/Users/corey/projects/alpha";
-const EXISTING_WORKTREE = "/Users/corey/worktrees/alpha-feature";
+const RECENT_WORKSPACE = "/Users/you/monorepo/src/foo";
+const REPO = "/Users/you/projects/alpha";
+const EXISTING_WORKTREE = "/Users/you/worktrees/alpha-feature";
 
 const SOURCE_SESSION: Awaited<ReturnType<typeof getSessionSlim>> = {
   id: "source",

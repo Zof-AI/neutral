@@ -230,10 +230,11 @@ function describeConnectFailure(run) {
       ok: false,
       errorKind: "timeout",
       error:
-        "Connecting to Arca timed out. The instance may still be starting — " +
-        "check `arca status` and try again.",
-      errorMessage: "Connecting to Arca timed out. The instance may still be starting.",
-      errorAction: "Check `arca status` and try again.",
+        "Connecting to the cloud workspace timed out. The instance may still be starting — " +
+        "check its status and try again.",
+      errorMessage:
+        "Connecting to the cloud workspace timed out. The instance may still be starting.",
+      errorAction: "Check its status and try again.",
     };
   }
   // `zof-neutral host --non-interactive` fails with a sign-in hint when the instance's
@@ -244,11 +245,10 @@ function describeConnectFailure(run) {
       authError: true,
       errorKind: "zof-neutral-auth",
       error:
-        "The Arca instance isn't signed in to this server. Run " +
-        "`arca ssh` and sign in with `isaac omni login <server-url>`, then try again.",
-      errorMessage: "The Arca instance isn't signed in to this server.",
-      errorAction:
-        "Run `arca ssh` and sign in with `isaac omni login <server-url>`, then try again.",
+        "The cloud workspace isn't signed in to this server. Sign in " +
+        "to the server from a terminal on the cloud workspace, then try again.",
+      errorMessage: "The cloud workspace isn't signed in to this server.",
+      errorAction: "Sign in to the server from a terminal on the cloud workspace, then try again.",
     };
   }
   // The remote shell couldn't find isaac (or isaac couldn't find zof-neutral) on the
@@ -258,11 +258,10 @@ function describeConnectFailure(run) {
       ok: false,
       errorKind: "missing-remote-cli",
       error:
-        "`isaac omni` isn't available on the Arca instance. " +
-        "Check the isaac setup there (`arca ssh`, then `isaac omni --help`) and try again.",
-      errorMessage: "`isaac omni` isn't available on the Arca instance.",
-      errorAction:
-        "Check the isaac setup there (`arca ssh`, then `isaac omni --help`) and try again.",
+        "The Zof Neutral CLI isn't available on the cloud workspace. " +
+        "Check its setup in a terminal there and try again.",
+      errorMessage: "The Zof Neutral CLI isn't available on the cloud workspace.",
+      errorAction: "Check its setup in a terminal there and try again.",
     };
   }
   // This machine's arca credentials are missing or expired, so ssh never
@@ -271,21 +270,18 @@ function describeConnectFailure(run) {
     return {
       ok: false,
       errorKind: "arca-auth",
-      error:
-        "Your arca sign-in on this machine has expired. Run `arca login` in a terminal, then try again.",
-      errorMessage: "Your arca sign-in on this machine has expired.",
-      errorAction: "Run `arca login` in a terminal, then try again.",
+      error: "Your cloud workspace sign-in on this machine has expired. Sign in again, then retry.",
+      errorMessage: "Your cloud workspace sign-in on this machine has expired.",
+      errorAction: "Sign in again, then retry.",
     };
   }
   if (/error connecting to arca/i.test(output)) {
     return {
       ok: false,
       errorKind: "unreachable",
-      error:
-        "Couldn't reach the Arca instance. Try `arca stop && arca start` in a terminal, " +
-        "then connect again.",
-      errorMessage: "Couldn't reach the Arca instance.",
-      errorAction: "Try `arca stop && arca start` in a terminal, then connect again.",
+      error: "Couldn't reach the cloud workspace. Restart it, " + "then connect again.",
+      errorMessage: "Couldn't reach the cloud workspace.",
+      errorAction: "Restart it, then connect again.",
     };
   }
   const detail = run.stderr.trim() || run.stdout.trim();
@@ -293,8 +289,8 @@ function describeConnectFailure(run) {
     ok: false,
     errorKind: "unknown",
     error: detail
-      ? `Connecting to Arca failed: ${lastLine(detail)}`
-      : `Connecting to Arca failed (exit code ${run.code ?? "unknown"}).`,
+      ? `Connecting to the cloud workspace failed: ${lastLine(detail)}`
+      : `Connecting to the cloud workspace failed (exit code ${run.code ?? "unknown"}).`,
   };
 }
 
@@ -515,8 +511,8 @@ function describeArcaCliFailure(run, action) {
       errorKind: "timeout",
       error:
         action === "status"
-          ? "Checking Arca's status timed out. Try again."
-          : "Extending Arca timed out. Try again.",
+          ? "Checking the cloud workspace's status timed out. Try again."
+          : "Extending the cloud workspace timed out. Try again.",
     };
   }
   if (/no running arca instance/i.test(output)) {
@@ -525,8 +521,8 @@ function describeArcaCliFailure(run, action) {
       errorKind: "no-instance",
       error:
         action === "status"
-          ? "Your Arca instance isn't running. Start it with `arca start` and try again."
-          : "Your Arca instance isn't running anymore, so there's nothing to extend.",
+          ? "Your cloud workspace isn't running. Start it and try again."
+          : "Your cloud workspace isn't running anymore, so there's nothing to extend.",
     };
   }
   if (/runtime limit/i.test(output)) {
@@ -535,24 +531,22 @@ function describeArcaCliFailure(run, action) {
       errorKind: "runtime-limit",
       error:
         action === "status"
-          ? "Your Arca instance reached its one-week runtime limit. Restart it with `arca stop && arca start`, then check its status again."
-          : "Your Arca instance reached its one-week runtime limit, so it can't be extended. Restart it with `arca stop && arca start`.",
+          ? "Your cloud workspace reached its one-week runtime limit. Restart it, then check its status again."
+          : "Your cloud workspace reached its one-week runtime limit, so it can't be extended. Restart it.",
     };
   }
   if (ARCA_AUTH_RE.test(output) || /dbcert/i.test(output)) {
     return {
       ok: false,
       errorKind: "arca-auth",
-      error:
-        "Your arca sign-in on this machine has expired. Run `arca login` in a terminal, then try again.",
+      error: "Your cloud workspace sign-in on this machine has expired. Sign in again, then retry.",
     };
   }
   if (/error connecting to arca/i.test(output)) {
     return {
       ok: false,
       errorKind: "unreachable",
-      error:
-        "Couldn't reach the Arca instance. Try `arca stop && arca start` in a terminal, then try again.",
+      error: "Couldn't reach the cloud workspace. Restart it, then try again.",
     };
   }
   const detail = lastLine(output.trim());
@@ -560,8 +554,8 @@ function describeArcaCliFailure(run, action) {
     ok: false,
     errorKind: "unknown",
     error: detail
-      ? `Arca ${action} failed: ${detail}`
-      : `Arca ${action} failed (exit code ${run.code ?? "unknown"}).`,
+      ? `Cloud workspace ${action} failed: ${detail}`
+      : `Cloud workspace ${action} failed (exit code ${run.code ?? "unknown"}).`,
   };
 }
 
@@ -577,7 +571,7 @@ async function readArcaStatus(deps = {}) {
       return {
         ok: false,
         errorKind: "not-installed",
-        error: "The arca CLI was not found on this machine.",
+        error: "The cloud workspace CLI was not found on this machine.",
       };
     const run = await runArca(arcaPath, ["status", "--json"], {
       spawn: deps.spawn,
@@ -589,7 +583,7 @@ async function readArcaStatus(deps = {}) {
       return {
         ok: false,
         errorKind: "unknown",
-        error: `Couldn't run arca: ${run.spawnError.message}`,
+        error: `Couldn't run the cloud workspace CLI: ${run.spawnError.message}`,
       };
     if (run.code !== 0 || run.timedOut) return describeArcaCliFailure(run, "status");
     const parsed = parseArcaStatus(run.stdout);
@@ -597,12 +591,15 @@ async function readArcaStatus(deps = {}) {
       return {
         ok: false,
         errorKind: "unknown",
-        error:
-          "Unexpected arca status output. Run `arca status --json` in a terminal and try again.",
+        error: "Couldn't read the cloud workspace's status. Try again.",
       };
     return { ok: true, ...parsed };
   } catch (error) {
-    return { ok: false, errorKind: "unknown", error: `Couldn't run arca: ${error.message}` };
+    return {
+      ok: false,
+      errorKind: "unknown",
+      error: `Couldn't run the cloud workspace CLI: ${error.message}`,
+    };
   }
 }
 
@@ -614,14 +611,14 @@ async function readArcaStatus(deps = {}) {
  */
 async function runArcaExtend(mode, deps = {}) {
   if (!ARCA_EXTEND_MODES.includes(mode))
-    return { ok: false, errorKind: "unknown", error: "Unsupported arca extend mode." };
+    return { ok: false, errorKind: "unknown", error: "Unsupported cloud workspace extend mode." };
   try {
     const arcaPath = await (deps.resolveArcaPath || resolveArcaPathAsync)();
     if (!arcaPath)
       return {
         ok: false,
         errorKind: "not-installed",
-        error: "The arca CLI was not found on this machine.",
+        error: "The cloud workspace CLI was not found on this machine.",
       };
     const status = await readArcaStatus({ ...deps, resolveArcaPath: () => arcaPath });
     if (!status.ok) return status;
@@ -629,7 +626,7 @@ async function runArcaExtend(mode, deps = {}) {
       return {
         ok: false,
         errorKind: "no-instance",
-        error: "Your Arca instance is not running. Start it and try again.",
+        error: "Your cloud workspace is not running. Start it and try again.",
       };
     }
     const run = await runArca(arcaPath, ["extend", mode], {
@@ -642,14 +639,18 @@ async function runArcaExtend(mode, deps = {}) {
       return {
         ok: false,
         errorKind: "unknown",
-        error: `Couldn't run arca: ${run.spawnError.message}`,
+        error: `Couldn't run the cloud workspace CLI: ${run.spawnError.message}`,
       };
     if (run.code !== 0 || run.timedOut) return describeArcaCliFailure(run, "extend");
     const updated = await readArcaStatus({ ...deps, resolveArcaPath: () => arcaPath });
     if (!updated.ok) console.warn("[arca] status verification after extend failed:", updated.error);
     return { ok: true, shutdownAt: updated.ok ? updated.shutdownAt : null };
   } catch (error) {
-    return { ok: false, errorKind: "unknown", error: `Couldn't run arca: ${error.message}` };
+    return {
+      ok: false,
+      errorKind: "unknown",
+      error: `Couldn't run the cloud workspace CLI: ${error.message}`,
+    };
   }
 }
 
@@ -692,7 +693,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
       command: null,
       promise: Promise.resolve({
         ok: false,
-        error: "The arca CLI was not found on this machine.",
+        error: "The cloud workspace CLI was not found on this machine.",
       }),
       cancel: () => {},
     };
@@ -715,7 +716,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
   } catch {
     return {
       command: `arca ${args.join(" ")}`,
-      promise: Promise.resolve({ ok: false, error: "Couldn't start the Arca command." }),
+      promise: Promise.resolve({ ok: false, error: "Couldn't start the cloud workspace command." }),
       cancel: () => {},
     };
   }
@@ -738,8 +739,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
           ? {
               ok: false,
               errorKind: "timeout",
-              error:
-                "Arca sign-in timed out. Check Arca Companion, finish browser sign-in, and try again.",
+              error: "Cloud workspace sign-in timed out. Finish browser sign-in and try again.",
             }
           : describeConnectFailure({ code: null, stdout: "", stderr: "", timedOut: true }),
       );
@@ -770,7 +770,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
       resolve(result);
     };
     child.on("error", (error) => {
-      settle({ ok: false, error: `Couldn't run arca: ${error.message}` });
+      settle({ ok: false, error: `Couldn't run the cloud workspace CLI: ${error.message}` });
     });
     child.on("exit", (code) => {
       if (settled) return;
@@ -797,7 +797,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
             ok: false,
             errorKind: "unreachable",
             error:
-              "Arca sign-in couldn't reach the remote command. Check `arca ssh` in a terminal and try again.",
+              "Cloud workspace sign-in couldn't reach the remote command. Check the SSH connection and try again.",
           });
           return;
         }
@@ -805,8 +805,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
           ok: false,
           authError: true,
           errorKind: "zof-neutral-auth",
-          error:
-            "Arca sign-in didn't complete. Check Arca Companion, finish browser sign-in, and try again.",
+          error: "Cloud workspace sign-in didn't complete. Finish browser sign-in and try again.",
         });
         return;
       }
@@ -821,7 +820,9 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
       settle({
         ok: false,
         canceled: true,
-        error: login ? "Arca sign-in was canceled." : "Connecting to Arca was canceled.",
+        error: login
+          ? "Cloud workspace sign-in was canceled."
+          : "Connecting to the cloud workspace was canceled.",
       });
       terminate();
     },
@@ -939,7 +940,7 @@ async function readDbcertStatus(dbcertPath, deps) {
   if (run.spawnError || run.code === null || run.timedOut) {
     return {
       ok: false,
-      error: "Couldn't check your laptop's dbcert. Try again, or check dbcert in Arca Companion.",
+      error: "Couldn't check your laptop's cloud sign-in. Try again.",
     };
   }
   if (run.code !== 0 && run.code !== 1) {

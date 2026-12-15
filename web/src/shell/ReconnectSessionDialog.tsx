@@ -26,7 +26,7 @@ const HOST_OWNER_THIS_MACHINE_DESCRIPTION =
   "This session's host is this machine. Reconnect it below, or run the command from a terminal.";
 
 const HOST_OWNER_ARCA_DESCRIPTION =
-  "This session's Arca host is offline. Reconnect it below, or run the command from a terminal.";
+  "This session's cloud workspace host is offline. Reconnect it below, or run the command from a terminal.";
 
 const HOST_VIEWER_DESCRIPTION =
   "This session's host machine is offline and only its owner can reconnect it.";

@@ -14,7 +14,7 @@ describe("WorktreeRadioRow", () => {
       <TooltipProvider delayDuration={0}>
         <WorktreeRadioRow
           worktree={{
-            path: "/Users/corey/repo-worktrees/auth-refresh",
+            path: "/Users/you/repo-worktrees/auth-refresh",
             branch: "feature/auth-refresh",
             is_main: false,
             detached: false,
@@ -33,7 +33,7 @@ describe("WorktreeRadioRow", () => {
     expect(row).toHaveTextContent("auth-refresh");
     expect(row).toHaveTextContent("2h");
     expect(row).not.toHaveTextContent("feature/auth-refresh");
-    expect(row).not.toHaveTextContent("/Users/corey");
+    expect(row).not.toHaveTextContent("/Users/you");
   });
 
   it("uses compact modal dimensions and type for spacious rows", () => {
@@ -41,7 +41,7 @@ describe("WorktreeRadioRow", () => {
       <TooltipProvider>
         <WorktreeRadioRow
           worktree={{
-            path: "/Users/corey/repo-worktrees/auth-refresh",
+            path: "/Users/you/repo-worktrees/auth-refresh",
             branch: "feature/auth-refresh",
             is_main: false,
             detached: false,
@@ -75,7 +75,7 @@ describe("WorktreeRadioRow", () => {
       <TooltipProvider>
         <WorktreeRadioRow
           worktree={{
-            path: "/Users/corey/repo-worktrees/auth-refresh",
+            path: "/Users/you/repo-worktrees/auth-refresh",
             branch: "feature/auth-refresh",
             is_main: false,
             detached: false,
@@ -111,7 +111,7 @@ describe("WorktreeRadioRow", () => {
       },
     );
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy path" }));
-    expect(copyTextMock).toHaveBeenCalledWith("/Users/corey/repo-worktrees/auth-refresh");
+    expect(copyTextMock).toHaveBeenCalledWith("/Users/you/repo-worktrees/auth-refresh");
   });
 
   it("uses the modal's compact row contract in selectors", () => {
@@ -119,7 +119,7 @@ describe("WorktreeRadioRow", () => {
       <TooltipProvider>
         <WorktreeRadioRow
           worktree={{
-            path: "/Users/corey/repo-worktrees/auth-refresh",
+            path: "/Users/you/repo-worktrees/auth-refresh",
             branch: "feature/auth-refresh",
             is_main: false,
             detached: false,
@@ -161,7 +161,7 @@ describe("WorktreeRadioRow", () => {
       <TooltipProvider delayDuration={0}>
         <WorktreeRadioRow
           worktree={{
-            path: "/Users/corey/repo-worktrees/auth-refresh",
+            path: "/Users/you/repo-worktrees/auth-refresh",
             branch: "feature/auth-refresh",
             is_main: false,
             detached: false,
@@ -180,7 +180,7 @@ describe("WorktreeRadioRow", () => {
     expect(screen.getByTestId("worktree-row-tooltip-title")).toHaveTextContent("auth-refresh");
     expect(screen.getByTestId("worktree-row-tooltip-title")).toHaveTextContent("2h");
     expect(screen.getByTestId("worktree-row-tooltip-path")).toHaveTextContent(
-      "/Users/corey/repo-worktrees/auth-refresh",
+      "/Users/you/repo-worktrees/auth-refresh",
     );
     expect(screen.getByTestId("worktree-row-tooltip-branch")).toHaveTextContent(
       "feature/auth-refresh",

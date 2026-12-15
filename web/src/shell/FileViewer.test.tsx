@@ -105,13 +105,14 @@ vi.mock("./CommentsPanel", () => ({
     comments?: any[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     addressedComments?: any[];
-    activeSelection?: { comment_id?: string } | null;
+    activeSelection?: { comment_id?: string; anchor_content?: string } | null;
     addressCount?: number;
     addressFileCount?: number;
   }) => (
     <div
       data-testid="comments-panel"
       data-active-comment-id={activeSelection?.comment_id ?? ""}
+      data-selected-text={activeSelection?.anchor_content ?? ""}
       data-address-count={addressCount}
       data-address-file-count={addressFileCount}
     >
@@ -318,6 +319,7 @@ interface RenderProps {
   onShare?: () => void;
   shareDisabledReason?: string;
   linkedCommentId?: string;
+  commentSelection?: ComponentProps<typeof FileViewer>["commentSelection"];
   comparisonDiff?: ComponentProps<typeof FileViewer>["comparisonDiff"];
   onShowChanges?: () => void;
   /** The client the tree reads through, so a test can wait for a query to settle. */
@@ -355,6 +357,7 @@ function viewerTree({
   shareDisabledReason,
   registerLeaveGuard,
   linkedCommentId,
+  commentSelection,
   comparisonDiff,
   onShowChanges,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -386,6 +389,7 @@ function viewerTree({
           shareDisabledReason={shareDisabledReason}
           registerLeaveGuard={registerLeaveGuard}
           linkedCommentId={linkedCommentId}
+          commentSelection={commentSelection}
           comparisonDiff={comparisonDiff}
           onShowChanges={onShowChanges}
         />
@@ -1349,6 +1353,81 @@ describe("FileViewer URL sync — comment param", () => {
     expect(screen.getByTestId("url-params").textContent).not.toContain("diff=1");
     fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
     expect(await screen.findByTestId("diff-viewer")).toBeInTheDocument();
+  });
+
+  describe("a selection handed over to comment on", () => {
+    const requestFor = () => ({
+      id: "r1",
+      path: "file1.py",
+      text: "one two",
+      start_index: 4,
+      end_index: 7,
+      anchor_content: "two",
+    });
+    const refetch = vi.fn();
+    const withContent = (content: string, isFetching = false) =>
+      vi.mocked(useFileContent).mockReturnValue({
+        data: { content, path: "file1.py" },
+        isFetching,
+        refetch,
+      } as unknown as ReturnType<typeof useFileContent>);
+    const selected = () =>
+      screen.queryByTestId("comments-panel")?.getAttribute("data-selected-text") ?? null;
+    beforeEach(() => {
+      vi.mocked(toast.error).mockClear();
+      useCommentsMock.mockReturnValue(makeCommentsQuery([]));
+    });
+    afterEach(() => {
+      withContent("");
+      refetch.mockReset();
+    });
+
+    it("opens the comments panel on it, once even when the viewer mounts again", () => {
+      withContent("zero one two");
+      const commentSelection = requestFor();
+      renderViewer({ open: true, path: "file1.py", commentSelection });
+      expect(selected()).toBe("two");
+      cleanup();
+      renderViewer({ open: true, path: "file1.py", commentSelection });
+      expect(selected()).toBeNull();
+    });
+
+    it("reads the file again before saying the text is gone", () => {
+      const props = {
+        open: true,
+        path: "file1.py",
+        commentSelection: requestFor(),
+        queryClient: new QueryClient(),
+      };
+      withContent("an older read");
+      const { rerender } = renderViewer(props);
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
+      withContent("an older read", true);
+      rerender(viewerTree(props));
+      withContent("one two");
+      rerender(viewerTree(props));
+      expect(selected()).toBe("two");
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("says so when the text is gone from a fresh read too", () => {
+      const props = {
+        open: true,
+        path: "file1.py",
+        commentSelection: requestFor(),
+        queryClient: new QueryClient(),
+      };
+      withContent("something else");
+      const { rerender } = renderViewer(props);
+      withContent("something else", true);
+      rerender(viewerTree(props));
+      withContent("something else");
+      rerender(viewerTree(props));
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(selected()).toBeNull();
+    });
   });
 
   it("applies the linked comment only once per component lifecycle", () => {

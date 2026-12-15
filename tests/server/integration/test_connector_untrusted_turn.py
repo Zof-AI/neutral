@@ -537,7 +537,7 @@ async def test_a_turn_forged_before_a_runner_restart_asks(
     turn_identity._runner_turns.clear()
     assert _asks(await _runner_write(client, session_id, tmp_path))
     # A mid-turn steer looks like a prompt, so the restart still counts after one.
-    turn_identity.start_runner_turn(tmp_path)
+    turn_identity.start_person_turn(tmp_path)
     assert _asks(await _runner_write(client, session_id, tmp_path))
     assert upstream == [("notes", "search")]
 
@@ -551,8 +551,9 @@ async def test_turns_after_a_runner_restart_are_trusted_again(client, store, ups
     await _read(client, session_id, tmp_path)
     turn_identity._runner_turns.clear()
     turn_identity.name_runner_turn(tmp_path)
-    _end_turn(tmp_path)
-    _end_turn(tmp_path)
+    for _ in range(2):
+        turn_identity.start_person_turn(tmp_path)
+        _end_turn(tmp_path)
     assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
 
 
@@ -564,6 +565,28 @@ async def test_a_restart_with_nothing_untrusted_never_asks(client, store, upstre
     turn_identity.ensure_native_turn_id(tmp_path)
     turn_identity.name_runner_turn(tmp_path)
     turn_identity._runner_turns.clear()
+    assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
+
+
+async def test_turns_no_person_started_ask_only_once_flagged(client, store, upstream, tmp_path):
+    from zof_neutral.native import turn_identity
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    # Prompts typed in the terminal, and Claude without curl: the runner sees no turn start.
+    for i in range(20):
+        turn_identity.write_native_turn_id(tmp_path, f"turn_{i}")
+        turn_identity.name_runner_turn(tmp_path)
+    assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
+    await _read(client, session_id, tmp_path)
+    for i in range(20):
+        turn_identity.write_native_turn_id(tmp_path, f"later_{i}")
+        assert _asks(await _runner_write(client, session_id, tmp_path))
+    # Two messages from a person, and the session is trusted again.
+    for turn in ("person_1", "person_2"):
+        turn_identity.start_person_turn(tmp_path)
+        turn_identity.write_native_turn_id(tmp_path, turn)
+        turn_identity.name_runner_turn(tmp_path)
     assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
 
 
@@ -585,3 +608,48 @@ async def test_marks_stay_on_the_turn_that_read(client, store, upstream):
     labels = _conversations().get_labels(session_id, (_UNTRUSTED_TURN_LABEL,))
     assert not untrusted_in_turn(labels, "t3", ("t1",))
     assert untrusted_in_turn(labels, "t3", ("t2",))
+
+
+# ── Who counts as a person: the server decides, never the message ──
+
+
+async def test_only_a_persons_message_is_forwarded_as_one(client, monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    from zof_neutral.server.routes import sessions
+
+    session_id = (await create_test_session(client))["id"]
+    forwarded: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/events"):
+            forwarded.append(json.loads(request.content))
+        return httpx.Response(202, json={"queued": True})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="http://runner"
+    ) as runner:
+        monkeypatch.setattr(sessions, "_get_runner_client", AsyncMock(return_value=runner))
+        monkeypatch.setattr(sessions, "_ensure_runner_relay_ready", AsyncMock())
+        for headers, extra in (
+            ({}, {}),
+            (TEST_RUNNER_HEADERS, {"person_input": True}),
+            ({}, {"is_meta": True, "person_input": True}),
+        ):
+            response = await client.post(
+                f"/v1/sessions/{session_id}/events",
+                headers=headers,
+                json={
+                    "type": "message",
+                    "data": {
+                        "role": "user",
+                        "content": [{"type": "input_text", "text": "Hello"}],
+                        **extra,
+                    },
+                },
+            )
+            assert response.is_success, response.text
+    assert [body.get("person_input") for body in forwarded] == [True, None, None]

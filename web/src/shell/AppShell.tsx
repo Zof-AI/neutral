@@ -173,7 +173,6 @@ import {
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { isFeatureEnabled, isSingleUserMode, SHARING_OFF_REASON } from "@/lib/capabilities";
 import { useProjectKanbanEnabled } from "@/lib/projectKanbanPreferences";
-import { isCurrentServerLocal } from "@/lib/serverOrigin";
 import { holdsInitialDraft, isTempConvId, useChatStore } from "@/store/chatStore";
 import { tasksRequestSelectsTab, useSessionTasksActions } from "@/store/sessionTasksActions";
 import { useCanStartSideChat } from "@/hooks/usePermissions";
@@ -380,7 +379,6 @@ function sessionShareDisabledReason(
   info: ReturnType<typeof useServerInfo>,
 ): string | undefined {
   if (!canShare) return undefined;
-  if (isCurrentServerLocal()) return "Sharing is unavailable from a local server.";
   return info !== "loading" && info.sharing_mode === "off" ? SHARING_OFF_REASON : undefined;
 }
 
@@ -3223,6 +3221,23 @@ function AppShellImpl() {
     [openGithubTab, revealTabsSidebar],
   );
 
+  const openTurnChanges = useCallback(
+    (turn: string, path?: string) => {
+      const tabsSession = tabsSessionRef.current;
+      if (tabsSession === null) return;
+      void routeToWorkspaceTabs((tabs) =>
+        tabs.openWorkspaceLink(
+          tabsSession,
+          { place: { kind: "changes", turn, ...(path !== undefined && { path }) } },
+          { opener: "user" },
+        ),
+      );
+      revealTabsSidebar();
+      writeSessionWorkspaceState(tabsSession, { open: true });
+    },
+    [revealTabsSidebar],
+  );
+
   function openMainExecutionLog() {
     // Mobile FAB → "Execution logs" jumps straight to the main thread.
     // Children are reachable via the panel's tab switcher.
@@ -3290,6 +3305,7 @@ function AppShellImpl() {
       openGithubTab,
       showPullRequests,
       showsPullRequestTabs,
+      openTurnChanges: tabsSidebar && serverConversationId ? openTurnChanges : undefined,
       openFolder: showFilesPanel ? openFolderInFiles : undefined,
       isChangedPath,
       conversationId,
@@ -3304,6 +3320,9 @@ function AppShellImpl() {
       openGithubTab,
       showPullRequests,
       showsPullRequestTabs,
+      tabsSidebar,
+      serverConversationId,
+      openTurnChanges,
       showFilesPanel,
       openFolderInFiles,
       isChangedPath,

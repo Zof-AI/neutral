@@ -471,7 +471,7 @@ class HostLaunchRunnerFrame:
         this via ``token_bound_runner_id()``.
     :param workspace: Absolute path on the host machine to use
         as the runner's working directory, e.g.
-        ``"/Users/corey/projects/frontend"``.
+        ``"/Users/you/projects/frontend"``.
     :param session_id: Conversation/session ID the runner is being
         launched for, e.g. ``"conv_abc123"``. ``None`` means an older
         server did not include it.
@@ -653,7 +653,7 @@ class HostStatFrame:
     :param request_id: Unique ID for correlating the result,
         e.g. ``"req_stat_1"``.
     :param path: Absolute path on the host (e.g.
-        ``"/Users/corey/universe"``) OR a tilde-prefixed path
+        ``"/Users/you/monorepo"``) OR a tilde-prefixed path
         (``"~/foo"``). The host expands ``~`` against its own
         process owner's home directory before stating. Only the
         host knows its own ``HOME`` — the server never expands
@@ -685,7 +685,7 @@ class HostStatResultFrame:
         a symlink to a directory returns ``"directory"``, never
         ``"symlink"``. ``None`` when ``exists`` is ``False``.
     :param canonical_path: Absolute, normalized realpath, e.g.
-        ``"/Users/corey/universe"``. ``None`` when ``exists`` is
+        ``"/Users/you/monorepo"``. ``None`` when ``exists`` is
         ``False``. The server stores this on the session row
         instead of the user's input so symlinks cannot smuggle a
         workspace out of an agent's ``os_env.cwd`` boundary.
@@ -712,7 +712,7 @@ class HostListDirEntry:
 
     :param name: Basename of the entry, e.g. ``"src"``.
     :param path: Absolute path on the host, e.g.
-        ``"/Users/corey/universe/src"``. The host returns absolute
+        ``"/Users/you/monorepo/src"``. The host returns absolute
         paths so the Web UI can address each entry directly via
         the same REST endpoint without re-resolving relatives.
     :param type: ``"directory"``, ``"file"``, or ``"other"``.
@@ -746,7 +746,7 @@ class HostListDirFrame:
     :param request_id: Unique ID for correlating the result, e.g.
         ``"req_list_1"``.
     :param path: Absolute or tilde-prefixed directory path, e.g.
-        ``"/Users/corey/projects"`` or ``"~/projects"``. Same rules
+        ``"/Users/you/projects"`` or ``"~/projects"``. Same rules
         as ``host.stat`` — the host expands ``~`` against its own
         process owner's home.
     :param limit: Maximum entries to return per page,
@@ -940,7 +940,7 @@ class HostCreateDirFrame:
 
     :param request_id: Correlates the result, e.g. ``"req_mkdir_1"``.
     :param path: Absolute or tilde-prefixed directory path to create,
-        e.g. ``"/Users/corey/projects/new-app"`` or ``"~/scratch"``.
+        e.g. ``"/Users/you/projects/new-app"`` or ``"~/scratch"``.
         Missing parent directories are created (``os.makedirs``).
     """
 
@@ -961,7 +961,7 @@ class HostCreateDirResultFrame:
         ``error`` so the route layer can map it to a 409 rather than a
         500 — same posture as ``host.list_dir`` for a missing path.
     :param path: Absolute path of the created directory, e.g.
-        ``"/Users/corey/projects/new-app"``. ``None`` when the
+        ``"/Users/you/projects/new-app"``. ``None`` when the
         directory was not created.
     :param error: Filesystem error, e.g. ``"directory already
         exists"`` or ``"permission denied"``. ``None`` on success.
