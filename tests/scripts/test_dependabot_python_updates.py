@@ -21,6 +21,8 @@ from tests.scripts.test_dependabot_automerge import (
     policy_module as policy_module,
 )
 
+pytestmark = pytest.mark.needs_files(".github/dependabot-automerge.json")
+
 
 @pytest.fixture
 def ordinary_policy():

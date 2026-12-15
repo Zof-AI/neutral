@@ -10,7 +10,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-pytestmark = pytest.mark.posix_only
+pytestmark = [
+    pytest.mark.posix_only,
+    pytest.mark.needs_files(".github/workflows/polly-review.yml"),
+]
 
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/polly-review.yml"
 _MARKER = "<!-- POLLY_REVIEW_START -->"

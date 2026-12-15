@@ -133,6 +133,7 @@ def test_active_ecosystems_carry_labels_and_commit_prefix(entries: list[dict[str
         assert entry.get("commit-message", {}).get("prefix") == "chore(deps)", entry
 
 
+@pytest.mark.needs_files(".github/dependabot-automerge.json")
 def test_workspace_coverage_maps_to_real_jobs_and_steps():
     import json
 
@@ -164,6 +165,7 @@ def test_workspace_coverage_maps_to_real_jobs_and_steps():
         (".github/workflows/benchmark-pr.yml", False),
     ],
 )
+@pytest.mark.needs_files(".github/workflows/ui-snapshot-update.yml")
 def test_app_refresh_permissions_cover_optional_and_reusable_workflows(monkeypatch, path, allowed):
     monkeypatch.syspath_prepend(str(REPO_ROOT / ".github/scripts"))
     from dependabot_policy import NeedsReview, require_refresh_permissions
@@ -184,6 +186,7 @@ def test_app_refresh_permissions_cover_optional_and_reusable_workflows(monkeypat
 @pytest.mark.parametrize(
     "name", ["oss-regen-on-comment.yml", "oss-regenerate-and-smoke.yml", "dependabot-regen.yml"]
 )
+@pytest.mark.needs_files(".github/workflows/dependabot-regen.yml")
 def test_regeneration_preserves_pins_and_skips_install_scripts(name):
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows" / name).read_text())
     steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
@@ -206,6 +209,7 @@ def _workflow(name: str) -> tuple[str, dict[str, Any]]:
     return text, workflow
 
 
+@pytest.mark.needs_files(".github/workflows/dependabot-regen.yml")
 def test_dependabot_regen_runs_dependency_code_without_any_credential():
     """The job that runs `uv lock` / pnpm and the PR's own actions gets no
     secret and no write scope, so code from an updated dependency has nothing
@@ -226,6 +230,7 @@ def test_dependabot_regen_runs_dependency_code_without_any_credential():
     assert upload["with"]["name"] == "dependabot-regen-lockfiles"
 
 
+@pytest.mark.needs_files(".github/workflows/dependabot-regen.yml")
 def test_dependabot_regen_publish_runs_no_pr_code():
     """The job that holds the push token runs on a fresh runner from main and
     only moves the two lockfiles from the artifact onto the PR branch."""

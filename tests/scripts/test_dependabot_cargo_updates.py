@@ -305,6 +305,7 @@ def test_cargo_inventories_existing_edge_descendants(existing_cargo_edge):
 
 @pytest.mark.parametrize("existing_cargo_edge", [("1.0.0", "1.1.0")], indirect=True)
 @pytest.mark.parametrize("fault", ["inventory", "advisory"])
+@pytest.mark.needs_files(".github/dependabot-automerge.json")
 def test_cargo_existing_edge_consumption_uses_cli_security_gate(
     tmp_path, api, existing_cargo_edge, fault
 ):
@@ -618,6 +619,7 @@ def test_cargo_rejects_multiple_or_untested_targets(cargo_update, policy_module,
     ],
 )
 @pytest.mark.parametrize("target", [SIDECAR, ZOF_NEUTRAL_DEV])
+@pytest.mark.needs_files(".github/dependabot-automerge.json")
 def test_cargo_graph_updates_use_trusted_cli(tmp_path, api, cargo_update, target, entry):
     state, _evaluate = cargo_update
     manifest = '[dependencies]\nanyhow = { version = "1.2.3", features = ["std"] }\n'

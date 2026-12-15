@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+pytestmark = pytest.mark.needs_files(".github/dependabot-automerge.json")
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".github/scripts"
 HEAD, BASE = "a" * 40, "b" * 40

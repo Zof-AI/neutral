@@ -382,6 +382,7 @@ def test_cli_uses_push_range_and_does_not_echo_values(
 
 @pytest.mark.parametrize("base", ["", "0" * 40, "missing-ref", "pull-request"])
 @pytest.mark.skipif(sys.platform == "win32", reason="The CI step runs in Bash on Linux")
+@pytest.mark.needs_files(".github/workflows/lint.yml")
 def test_hook_and_ci_enforce_policy(repository: Path, prohibited_name: str, base: str) -> None:
     root = Path(__file__).resolve().parents[3]
     hook = (root / ".pre-commit-config.yaml").read_text()

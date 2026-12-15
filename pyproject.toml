@@ -543,6 +543,7 @@ markers = [
     "live_model_flows: end-to-end model-flow CUJs (tests/e2e/zof_neutral/test_model_flows_live.py). Opt-in via ZOF_NEUTRAL_E2E_MODEL_FLOWS=1: boots a real zof-neutral server + host from a checkout (ZOF_NEUTRAL_E2E_MODEL_FLOWS_REPO overrides which one, enabling the red-on-main matrix) with real claude/codex logins, drives the real SPA in a browser, and asserts pane truth via tmux. Never runs in CI by accident; each landing PR runs it locally per docs/model-flows test plan.",
     "live_connectors: unauthenticated MCP initialize against each packaged connector entry's vendor server (tests/tools/connectors). Skipped unless selected with -m live_connectors; no sign-in, tokens or spend.",
     "posix_only: test relies on POSIX-only behaviour (fork, PTY, tmux, Unix sockets, signals); auto-skipped on Windows by tests/conftest.py.",
+    "needs_files(*paths): test reads files that not every copy of this repo ships, such as the project's own GitHub workflows; skipped by tests/conftest.py when one is missing.",
     "windows_only: test relies on Windows-only behaviour (Job Objects, cmd.exe); auto-skipped on POSIX by tests/conftest.py.",
 ]
 # Visual snapshot baselines are committed here, keyed per-OS by the plugin

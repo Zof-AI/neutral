@@ -3735,6 +3735,7 @@ def test_unicode_and_wrapper_bytes_are_included_in_comment_limit() -> None:
 @pytest.mark.parametrize(
     "failed_call", [0, 1, 2, None], ids=["first-part", "later-part", "primary", "success"]
 )
+@pytest.mark.needs_files(".github/workflows/polly-review.yml")
 def test_multipart_publication_is_retryable_and_completes_only_after_primary(
     tmp_path: Path, failed_call: int | None
 ) -> None:
@@ -4126,6 +4127,7 @@ def test_case_only_rows_do_not_cover_multiple_changed_test_files() -> None:
         )
 
 
+@pytest.mark.needs_files(".github/workflows/polly-review.yml")
 def test_workflow_inserts_computed_summary_before_secret_scan_and_publication(
     tmp_path: Path,
 ) -> None:

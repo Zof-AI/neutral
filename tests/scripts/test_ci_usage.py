@@ -15,6 +15,10 @@ from tests.e2e.helpers import harness_model_base_url, model_base_url
 from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
 
 ROOT = Path(__file__).resolve().parents[2]
+if not (ROOT / ".github/model-usage.json").exists():
+    pytest.skip(
+        "needs .github/model-usage.json, which this repo doesn't ship", allow_module_level=True
+    )
 INVENTORY = json.loads((ROOT / ".github/model-usage.json").read_text())
 
 

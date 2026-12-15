@@ -23,6 +23,8 @@ from tests.scripts.test_dependabot_automerge import (
     expanded_update as expanded_update,
 )
 
+pytestmark = pytest.mark.needs_files(".github/workflows/security-gate.yml")
+
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/security-gate.yml"
 _HEAD_SHA = "a" * 40
 

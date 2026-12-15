@@ -89,6 +89,7 @@ from zof_neutral.db.utils import _engine_cache, _engine_lock, get_or_create_engi
 from zof_neutral.runtime.filesystem_registry import GitFilesystemRegistry  # noqa: E402
 
 pytest_plugins = ["tests._token_usage"]
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -114,6 +115,10 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(skip_posix)
         if item.get_closest_marker("windows_only") is not None and not is_windows:
             item.add_marker(skip_windows)
+        for needed in item.iter_markers("needs_files"):
+            if missing := [name for name in needed.args if not (_REPO_ROOT / name).exists()]:
+                reason = f"needs {', '.join(missing)}, which this repo doesn't ship"
+                item.add_marker(pytest.mark.skip(reason=reason))
 
 
 # Per-worker progress log path; resolved from

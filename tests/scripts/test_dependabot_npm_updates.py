@@ -23,7 +23,10 @@ from tests.scripts.test_dependabot_automerge import evaluate_fixture as evaluate
 from tests.scripts.test_dependabot_automerge import expanded_update as expanded_update
 from tests.scripts.test_dependabot_automerge import policy_module as policy_module
 
-pytestmark = pytest.mark.parametrize("expanded_update", ["npm"], indirect=True)
+pytestmark = [
+    pytest.mark.needs_files(".github/dependabot-automerge.json"),
+    pytest.mark.parametrize("expanded_update", ["npm"], indirect=True),
+]
 
 
 def add_package(api, lock, name, pin, **metadata):

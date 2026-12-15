@@ -113,6 +113,7 @@ else:
         "pr-approval-dispatch-pending",
     ],
 )
+@pytest.mark.needs_files(".github/workflows/release.yml")
 def test_release_ignores_its_own_and_pr_automation_checks(tmp_path: Path, ignored: str) -> None:
     result = _run_gate(tmp_path, [_check("Pytest", "completed", "success", 401), ignored])
     assert result.returncode == 0, result.stdout + result.stderr
@@ -123,6 +124,7 @@ def test_release_ignores_its_own_and_pr_automation_checks(tmp_path: Path, ignore
 @pytest.mark.parametrize(
     "conclusion", ["failure", "timed_out", "action_required", "startup_failure"]
 )
+@pytest.mark.needs_files(".github/workflows/release.yml")
 def test_release_still_blocks_real_failed_checks(
     tmp_path: Path, name: str, conclusion: str
 ) -> None:
