@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { approvalSendFailureReason, describeSendFailure } from "./approvalSendFailure";
+import { approvalSendFailureReason, describeApprovalFailure } from "./approvalSendFailure";
 import { ApiError } from "./sessionsApi";
 
 afterEach(() => {
@@ -12,13 +12,24 @@ describe("approvalSendFailureReason", () => {
     expect(approvalSendFailureReason(new ApiError("forbidden", 403, null))).toBe("forbidden");
   });
 
+  it.each([
+    [{ allow_auto_mode: true }, undefined],
+    [{ allow_all_edits: true }, undefined],
+    [{ allow_directories: true }, undefined],
+    [{ remember: true }, undefined],
+    [undefined, { persist: "session" }],
+  ])("reads a 403 on a wider grant as the owner's alone (%j, %j)", (content, meta) => {
+    const refused = new ApiError("forbidden", 403, null);
+    expect(approvalSendFailureReason(refused, content, meta)).toBe("owner");
+  });
+
   it("reads other HTTP errors as a plain failure", () => {
     expect(approvalSendFailureReason(new ApiError("boom", 500, null))).toBe("failed");
   });
 
   it("keeps the server's sentence when the request isn't the one waiting any more", () => {
     for (const status of [404, 409]) {
-      expect(describeSendFailure(new ApiError("This request changed.", status, null))).toEqual({
+      expect(describeApprovalFailure(new ApiError("This request changed.", status, null))).toEqual({
         reason: "changed",
         detail: "This request changed.",
       });

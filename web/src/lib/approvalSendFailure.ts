@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/sessionsApi";
 
 /** Why an answer to a pending prompt didn't reach the server. */
-export type ApprovalSendFailureReason = "offline" | "forbidden" | "changed" | "failed";
+export type ApprovalSendFailureReason = "offline" | "forbidden" | "owner" | "changed" | "failed";
 
 /** A verdict the server didn't take. The card keeps it so Retry can send it again. */
 export interface ApprovalSendFailure {
@@ -13,13 +13,30 @@ export interface ApprovalSendFailure {
   meta?: Record<string, unknown>;
 }
 
+const STANDING_GRANTS = ["allow_auto_mode", "allow_all_edits", "allow_directories", "remember"];
+
+/** Whether an approval also changes the mode, or allows later requests unasked. */
+function grantsMoreThanThisRequest(
+  content?: Record<string, unknown>,
+  meta?: Record<string, unknown>,
+): boolean {
+  return STANDING_GRANTS.some((key) => Boolean(content?.[key])) || Boolean(meta?.persist);
+}
+
 /**
  * Classifies a failed verdict POST: a 403 is a read-only viewer, a 404 or 409 means the server won't
  * take this answer for the request on the card, so sending it again won't help, and a network error is offline.
+ * A 403 on a wider grant means only the owner may give it, so a plain approval is still open.
  */
-export function approvalSendFailureReason(error: unknown): ApprovalSendFailureReason {
+export function approvalSendFailureReason(
+  error: unknown,
+  content?: Record<string, unknown>,
+  meta?: Record<string, unknown>,
+): ApprovalSendFailureReason {
   if (error instanceof ApiError) {
-    if (error.status === 403) return "forbidden";
+    if (error.status === 403) {
+      return grantsMoreThanThisRequest(content, meta) ? "owner" : "forbidden";
+    }
     return error.status === 404 || error.status === 409 ? "changed" : "failed";
   }
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
@@ -27,10 +44,12 @@ export function approvalSendFailureReason(error: unknown): ApprovalSendFailureRe
 }
 
 /** The reason a verdict failed, with the server's sentence when resending won't help. */
-export function describeSendFailure(
+export function describeApprovalFailure(
   error: unknown,
+  content?: Record<string, unknown>,
+  meta?: Record<string, unknown>,
 ): Pick<ApprovalSendFailure, "reason" | "detail"> {
-  const reason = approvalSendFailureReason(error);
+  const reason = approvalSendFailureReason(error, content, meta);
   return reason === "changed" && error instanceof ApiError
     ? { reason, detail: error.message }
     : { reason };
