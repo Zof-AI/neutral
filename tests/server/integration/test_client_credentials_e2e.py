@@ -386,7 +386,12 @@ async def test_share_with_a_mixed_case_machine_subject_reaches_the_machine(
         ):
             machine_auth = {"Authorization": f"Bearer {await _mint_token(client)}"}
             admin_auth = {"Authorization": f"Bearer {await _login_grant_token(client)}"}
-            invite = await client.post("/auth/invite", json={}, headers=admin_auth)
+            # Accounts are created from a browser sign-in, never with a bearer token.
+            signed_in = await human.post(
+                "/auth/login", json={"username": "admin", "password": "admin-pw-12345"}
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            invite = await human.post("/auth/invite", json={})
             assert invite.status_code == 200, invite.text
             registered = await human.post(
                 "/auth/register",

@@ -838,8 +838,6 @@ async def test_claude_native_message_forwards_to_runner_without_persisting(
                 "pending_id": body["pending_id"],
                 "delivery_attempt_id": forwarded["delivery_attempt_id"],
                 "input_enqueued_at_ms": forwarded["input_enqueued_at_ms"],
-                # The request carries no runner header, so a person wrote it.
-                "person_input": True,
                 **(
                     {"stable_id": stable_id, "input_stable_id": stable_id}
                     if stable_id == "a" * 32

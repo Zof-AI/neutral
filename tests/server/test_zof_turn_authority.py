@@ -141,3 +141,23 @@ async def test_session_reads_never_forward_private_advisory_grants(client, db_ur
     assert store.get_labels(room, (ZOF_TURNS_LABEL,)) == {
         ZOF_TURNS_LABEL: "private-fixture-marker"
     }
+
+
+@pytest.mark.parametrize("source", ["none", "header", "custom"])
+def test_no_message_counts_as_a_persons_without_a_browser_credential(source, monkeypatch):
+    from zof_neutral.server.auth import AuthProvider, UnifiedAuthProvider
+
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", "1")
+
+    class _Custom(AuthProvider):
+        def get_user_id(self, request):
+            return "alice"
+
+    provider = {"none": None, "header": UnifiedAuthProvider(source="header"), "custom": _Custom()}
+    event = SessionEventInput(
+        type="message", data={"role": "user", "content": [{"type": "input_text", "text": "Hi"}]}
+    )
+    for headers in ([], [(b"x-forwarded-email", b"alice@example.com")], [(b"cookie", b"a=b")]):
+        request = Request({"type": "http", "headers": headers})
+        for actor in (None, "local", "alice@example.com"):
+            assert not person_wrote(request, actor, event, provider[source])
