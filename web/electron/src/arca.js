@@ -211,7 +211,7 @@ function buildLoginArgs(serverUrl) {
  * falls through to the captured output.
  *
  * `errorKind` lets callers offer the one fix that applies (retry, sign in on
- * the cloud workspace, or sign-in on this machine).
+ * the cloud workspace, or sign in on this machine).
  *
  * @param {{ code: number | null, stdout: string, stderr: string, timedOut?: boolean }} run
  * @returns {{
