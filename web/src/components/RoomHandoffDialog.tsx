@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2Icon } from "lucide-react";
 import { RoomAgentMark } from "@/components/RoomAgentMark";
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  BACKGROUND_WORK_RUNNING,
   briefSize,
   fetchHandoffBrief,
   HANDOFF_BRIEF_CAP,
@@ -64,6 +65,13 @@ export function RoomHandoffDialog({
   const [brief, setBrief] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server refused because Start would end a command the agent still runs.
+  const [wouldStop, setWouldStop] = useState(false);
+  const mainButton = useRef<HTMLButtonElement>(null);
+  // Enter then means Wait, so nobody ends the command by accident.
+  useEffect(() => {
+    if (wouldStop) mainButton.current?.focus();
+  }, [wouldStop]);
 
   const draft = useQuery({
     queryKey: ["room-handoff", sessionId, agent.key, withDiff],
@@ -94,18 +102,21 @@ export function RoomHandoffDialog({
   const shownError =
     error ?? (draft.isError ? reason(draft.error, "Couldn't build the brief. Try again.") : null);
 
-  const startHandoff = async () => {
+  const startHandoff = async (stopBackground = false) => {
     setBusy(true);
     setError(null);
+    setWouldStop(false);
     try {
       await postHandoff(sessionId, agent.key, {
         harness,
         brief,
         withDiff,
+        stopBackground,
       });
       onStarted?.();
       onOpenChange(false);
     } catch (err) {
+      setWouldStop(err instanceof ApiError && err.code === BACKGROUND_WORK_RUNNING);
       setError(reason(err, "Couldn't reach the server. Try again."));
     } finally {
       setBusy(false);
@@ -226,21 +237,34 @@ export function RoomHandoffDialog({
         )}
 
         <DialogFooter>
+          {wouldStop ? (
+            <Button
+              key="stop"
+              variant="outline"
+              onClick={() => void startHandoff(true)}
+              className="mobile-touch-target"
+            >
+              Stop it and hand off
+            </Button>
+          ) : (
+            <Button
+              key="cancel"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onOpenChange(false)}
+              className="mobile-touch-target"
+            >
+              Cancel
+            </Button>
+          )}
           <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => onOpenChange(false)}
-            className="mobile-touch-target"
-          >
-            Cancel
-          </Button>
-          <Button
-            disabled={busy || !ready || blocker !== null || harness === ""}
-            onClick={() => void startHandoff()}
+            ref={mainButton}
+            disabled={!wouldStop && (busy || !ready || blocker !== null || harness === "")}
+            onClick={() => (wouldStop ? onOpenChange(false) : void startHandoff())}
             className="mobile-touch-target"
           >
             {busy && <Loader2Icon className="size-3.5 animate-spin" aria-hidden />}
-            Start
+            {wouldStop ? "Wait" : "Start"}
           </Button>
         </DialogFooter>
       </DialogContent>
