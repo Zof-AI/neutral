@@ -14,18 +14,6 @@ afterEach(() => {
   copyTextMock.mockClear();
 });
 
-function stubReducedMotion(reduce: boolean) {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((query: string) => ({
-      matches: reduce && query.includes("prefers-reduced-motion"),
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  );
-}
-
 const BODY =
   "Your agents built it. Zof runs the change and checks it really works, with the evidence to show for it. Zof isn’t connected in this room yet.";
 

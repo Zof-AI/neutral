@@ -86,7 +86,10 @@ describe("playZipCue", () => {
   it("drops a sound the browser held back instead of playing it late", async () => {
     state = "suspended";
     let allow = () => {};
-    resume = () => new Promise((resolve) => (allow = resolve));
+    resume = () =>
+      new Promise((resolve) => {
+        allow = resolve;
+      });
     playZipCue("hello");
     now += 500;
     allow();
