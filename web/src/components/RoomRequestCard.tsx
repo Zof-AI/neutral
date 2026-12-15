@@ -1,0 +1,131 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { CheckIcon, ClockIcon, FileTextIcon, XIcon } from "lucide-react";
+import { MOBILE_CHOICE_CLASS } from "@/components/blocks/mobileChoiceClasses";
+import { useScopedConversationId } from "@/components/chat/conversationScope";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { getCurrentUserId, subscribeIdentity } from "@/lib/identity";
+import { decideRoomRequest, type RoomRequest, type RoomRequestDecision } from "@/lib/roomRequests";
+import { recordRoomRequestDecision, useRoomRequestDecision } from "@/store/roomRequestStore";
+
+const EXPIRED = "Expired after 24 hours";
+// Longer waits overflow setTimeout and would fire at once.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** Whether the request's time has run out, updated when it does. */
+function useExpired(expiresAt: number): boolean {
+  const [now, setNow] = useState(() => Date.now());
+  const left = expiresAt - now;
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(left, MAX_TIMER_MS));
+    return () => clearTimeout(timer);
+  }, [left]);
+  return left <= 0;
+}
+
+function outcome(request: RoomRequest, decision: RoomRequestDecision | null): string {
+  switch (decision?.status) {
+    case "approved":
+      return `Approved by ${request.adderName}`;
+    case "declined":
+      return `Declined by ${request.adderName}`;
+    case "void":
+      return decision.reason ?? "This request can't run anymore.";
+    default:
+      return EXPIRED;
+  }
+}
+
+/**
+ * A teammate's message to someone else's agent. Only the person who added the agent gets
+ * Approve and Decline; everyone else sees who it waits for, and later how it ended.
+ */
+export function RoomRequestCard({ request }: { request: RoomRequest }) {
+  const room = useScopedConversationId();
+  const viewer = useSyncExternalStore(subscribeIdentity, getCurrentUserId);
+  const decision = useRoomRequestDecision(request.id);
+  const expired = useExpired(request.expiresAt);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const open = !decision && !expired;
+  const mine = viewer !== null && viewer === request.adder;
+
+  const decide = async (choice: "approve" | "decline") => {
+    if (!room) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const status = await decideRoomRequest(room, request.id, choice);
+      // Everyone else hears it from the room; this page may have missed that event.
+      recordRoomRequestDecision({ id: request.id, status, reason: null });
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Couldn't send. Try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Alert data-testid="room-request" className="max-w-2xl">
+      <ClockIcon className="size-4" aria-hidden />
+      <AlertTitle className="break-words whitespace-normal">
+        {request.fromName} asked {request.agentName}
+      </AlertTitle>
+      <AlertDescription className="flex min-w-0 flex-col gap-2">
+        {request.text && (
+          <p className="max-h-60 overflow-y-auto break-words whitespace-pre-wrap text-foreground">
+            {request.text}
+          </p>
+        )}
+        {request.files.length > 0 && (
+          <ul aria-label="Attached files" className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+            {request.files.map((file, index) => (
+              <li key={`${index}:${file}`} className="flex min-w-0 items-center gap-1">
+                <FileTextIcon className="size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 break-all">{file}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {open && mine && (
+          <>
+            <p className="text-sm">Runs on your computer and account.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className={MOBILE_CHOICE_CLASS}
+                disabled={busy}
+                onClick={() => void decide("approve")}
+              >
+                <CheckIcon className="mr-1 size-3.5" aria-hidden />
+                Approve
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={MOBILE_CHOICE_CLASS}
+                disabled={busy}
+                onClick={() => void decide("decline")}
+              >
+                <XIcon className="mr-1 size-3.5" aria-hidden />
+                Decline
+              </Button>
+            </div>
+          </>
+        )}
+        <p role="status" className="text-sm">
+          {!open && outcome(request, decision)}
+          {open && !mine && `Waiting for ${request.adderName} to approve`}
+          {open && mine && busy && "Sending…"}
+        </p>
+        {open && error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}

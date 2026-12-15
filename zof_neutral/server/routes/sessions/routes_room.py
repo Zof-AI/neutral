@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +17,7 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_requests import RoomRequests
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
@@ -48,6 +49,18 @@ class HandoffDraft(BaseModel):
     brief: str
     chars: int
     tokens: int
+
+
+class DecideRequest(BaseModel):
+    """The answer of the person who added the agent; the server runs the text it stored."""
+
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "decline"]
+
+
+class RequestDecided(BaseModel):
+    id: str
+    status: Literal["approved", "declined"]
 
 
 class StartHandoff(BaseModel):
@@ -96,13 +109,18 @@ def register_room_routes(
             raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
         return conv, user_id
 
-    async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
-        # An agent's request never starts a hand-off, even with its person's sign-in.
+    async def person_in_room(
+        request: Request,
+        session_id: str,
+        only_people: str = PERSON_ONLY,
+        sign_in: str = "Sign in to hand off an agent's work.",
+    ) -> tuple[Any, str]:
+        # An agent's request never counts as its person's choice, even with their sign-in.
         if is_agent_connection(request):
-            raise ZofNeutralError(PERSON_ONLY, code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError(only_people, code=ErrorCode.FORBIDDEN)
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
-            raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError(sign_in, code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -176,6 +194,25 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         run = await land.start(request.app, conv, user_id)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.post("/sessions/{session_id}/requests/{request_id}")
+    async def decide_room_request(
+        request: Request, session_id: str, request_id: str, body: DecideRequest
+    ) -> RequestDecided:
+        """Approve or decline a teammate's message to an agent, for the person who added it only.
+
+        An approval runs the stored message once, on that person's computer and account.
+        """
+        conv, user_id = await person_in_room(
+            request,
+            session_id,
+            "Only a person can decide a request.",
+            "Sign in to decide a request.",
+        )
+        decided = await RoomRequests(rooms).decide(
+            request, conv, request_id, body.decision, user_id
+        )
+        return RequestDecided(**decided)
 
     @router.get("/sessions/{session_id}/agents/{key}/handoff")
     async def room_agent_handoff_draft(

@@ -54,6 +54,7 @@ from zof_neutral.server.neutral_room_folder import (
     stored_folder,
     worktree_sentence,
 )
+from zof_neutral.server.neutral_room_requests import needs_ok, request_item
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import (
@@ -1522,8 +1523,70 @@ class RoomService:
             )
         owner = await asyncio.to_thread(self.owner, room)
         members = room_members(conv.labels)
-        # Members are created here, inside the request, with the person who added
-        # each one as its owner: it runs on their host with their login.
+        typed = typed_message(body.data.get("content"))
+        files = typed[1] if typed else []
+        turns, held, rest = self._hold(conv, owner, members, turns, actor)
+        items = [user]
+        if held is not None:
+            agent, turn = held
+            people = [person for person in (actor, agent.added_by) if person is not None]
+            names = await asyncio.to_thread(_display_names, self.permissions, people)
+            items.append(request_item(room, source, agent, turn, files, actor, names))
+        default, members = (
+            await self.start_agents(request, conv, turns)
+            if turns
+            else (default_agent(conv, owner, main_lane=self.collaboration), members)
+        )
+        # Saved together, so a message to someone else's agent never loses its request.
+        stored, *asked = await asyncio.to_thread(self.store.append, room, items)
+        if not stored.deduplicated:
+            _publish_input_consumed(room, stored, cleared_pending_id=source)
+            for item in asked:
+                _publish_item(room, item)
+        if held is not None and rest:
+            agents = {a.key: a for a in ([default] if default else []) + members}
+            reason = f"{held[0].name} is waiting for an OK"
+            await self.post_zof(room, skipped_notice(rest, agents, reason))
+        if turns:
+            self.run_turns(request.app, room, turns, actor, stored.id, default, members, files)
+        else:
+            await self._settle_room(room)
+        return {"queued": False, "item_id": stored.id}
+
+    def _hold(
+        self,
+        conv: Conversation,
+        owner: str | None,
+        members: list[RoomAgent],
+        turns: list[Turn],
+        actor: str,
+    ) -> tuple[list[Turn], tuple[RoomAgent, Turn] | None, list[Turn]]:
+        """*turns* that may run now, the first one that needs its agent's adder, and the rest.
+
+        Later steps build on earlier ones, so nothing after a held step runs.
+        """
+        if not self.collaboration or self.permissions is None:
+            # Without accounts there is one person, who added every agent.
+            return turns, None, []
+        default = default_agent(conv, owner, main_lane=True)
+        agents = {agent.key: agent for agent in ([default] if default else []) + members}
+        for index, turn in enumerate(turns):
+            agent = agents.get(turn.target) if turn.kind == "agent" else None
+            if agent is not None and not agent.idle and needs_ok(agent, actor):
+                return turns[:index], (agent, turn), turns[index + 1 :]
+        return turns, None, []
+
+    async def start_agents(
+        self, request: Any, conv: Conversation, turns: list[Turn]
+    ) -> tuple[RoomAgent | None, list[RoomAgent]]:
+        """The room's agents, with a session started for each one *turns* needs.
+
+        Members are created here, inside the request, with the person who added each one
+        as its owner: it runs on their host with their login.
+        """
+        room = conv.id
+        owner = await asyncio.to_thread(self.owner, room)
+        members = room_members(conv.labels)
         for turn in turns:
             if turn.kind != "agent":
                 continue
@@ -1547,20 +1610,26 @@ class RoomService:
                     if now.session_id is None:
                         created = await self._create_member(request, conv, now)
                 members = [created if a.key == created.key else a for a in members]
-        default = await self._main_lane_for(request, conv, owner, turns)
-        (stored,) = await asyncio.to_thread(self.store.append, room, [user])
-        if not stored.deduplicated:
-            _publish_input_consumed(room, stored, cleared_pending_id=source)
-        app = request.app
-        typed = typed_message(body.data.get("content"))
-        files = typed[1] if typed else []
+        return await self._main_lane_for(request, conv, owner, turns), members
+
+    def run_turns(
+        self,
+        app: Any,
+        room: str,
+        turns: list[Turn],
+        actor: str,
+        source: str,
+        default: RoomAgent | None,
+        members: list[RoomAgent],
+        files: list[dict[str, Any]],
+    ) -> None:
+        """Run *turns* in the background, after the turns this room already has."""
         task = asyncio.create_task(
-            self._run(app, room, turns, actor, stored.id, default, members, files),
+            self._run(app, room, turns, actor, source, default, members, files),
             name=f"neutral-room-{room}",
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
-        return {"queued": False, "item_id": stored.id}
 
     async def _main_lane_for(
         self, request: Any, conv: Conversation, owner: str | None, turns: list[Turn]

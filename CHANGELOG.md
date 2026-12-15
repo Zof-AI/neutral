@@ -23,6 +23,9 @@ Unreleased until it ships to `main`.
 - A local model relay that Codex, OpenCode and Pi can use, so the model
   credential stays out of the agent's process. It is off unless you configure
   it.
+- In a room with agents, a message to an agent someone else added waits for that
+  person. They see the exact text and approve or decline it; an approval runs it
+  once on their account. Still behind the room collaboration flag.
 
 ### Changed
 

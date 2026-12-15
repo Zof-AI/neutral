@@ -71,6 +71,7 @@ import { routingExtrasFromWire } from "./routingDecision";
 import { isClaudeAgentMessageContent, taskNotificationMarkerContent } from "./systemMessage";
 import { readSubagentActivity } from "./subagentActivity";
 import { subagentHandbackReport } from "./subagentHandback";
+import { roomRequestItem } from "./roomRequests";
 import { readTaskActivity } from "./taskActivity";
 
 // Claude built-ins whose call is a question TO the user rather than work
@@ -291,6 +292,8 @@ function itemToBlock(
     return { type: "private_workspace_answer", ctx: ctxFor(item), reference, roomId };
   const changes = roomAgentChanges(data);
   if (changes !== null) return { type: "room_agent_changes", ctx: ctxFor(item), changes };
+  const request = roomRequestItem(data);
+  if (request) return { type: "room_request", ctx: ctxFor(item), request };
   const check = zofCheckMarker(data);
   if (check?.resultItemId)
     return { type: "zof_receipt", ctx: ctxFor(item), sourceItemId: check.sourceItemId };

@@ -660,6 +660,14 @@ function* processEvent(
       };
       return;
 
+    case "room_request":
+      yield {
+        type: event.type,
+        ctx: ctx(state, event.itemId, event.responseId),
+        request: event.request,
+      };
+      return;
+
     case "private_workspace_answer":
       if (roomId)
         yield {
