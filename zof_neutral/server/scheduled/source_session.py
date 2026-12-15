@@ -275,7 +275,6 @@ def run_copy_dropped_label_keys(
     """
     from zof_neutral._wrapper_labels import UI_MODE_LABEL_KEY, WRAPPER_LABEL_KEY
     from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
-    from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
     from zof_neutral.server.routes._sessions.common import (
         _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
         _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
@@ -284,9 +283,9 @@ def run_copy_dropped_label_keys(
     dropped = {
         FORK_SOURCE_LABEL_KEY,
         # A run launches with the task's permission mode; its runtime reports the mode.
+        # OpenCode's mode isn't reported but acted on, so a run never asks less than its copy.
         _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
         _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
-        OPENCODE_NATIVE_MODE_LABEL_KEY,
         UI_MODE_LABEL_KEY,
         WRAPPER_LABEL_KEY,
     }

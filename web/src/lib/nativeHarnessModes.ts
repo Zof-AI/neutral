@@ -17,6 +17,8 @@ export interface NativeHarnessMode {
   label: string;
   description: string;
   args: string[];
+  /** Shown under the label where the CLI's own settings decide, so the name promises nothing. */
+  note?: string;
 }
 
 export type PermissionModeConcept =
@@ -101,6 +103,7 @@ export const AGY_NATIVE_SKIP_MODES: NativeHarnessMode[] = [
     label: "Default",
     description: "Antigravity's default permissions, or your Antigravity settings",
     args: [],
+    note: "Follows your Antigravity settings, which may not ask first",
   },
   {
     value: "skip",
@@ -151,6 +154,7 @@ export const CURSOR_NATIVE_EXEC_MODES: NativeHarnessMode[] = [
     label: "Default",
     description: "Cursor's default permissions, or your Cursor settings",
     args: [],
+    note: "Follows your Cursor settings, which may not ask first",
   },
   {
     value: "auto-review",
@@ -224,6 +228,7 @@ export const CODEX_NATIVE_APPROVAL_MODES: NativeHarnessMode[] = [
     label: "Default",
     description: "Codex's default permissions, or your Codex config",
     args: [],
+    note: "Follows your Codex settings, which may not ask first",
   },
   {
     value: "ask-for-approval",

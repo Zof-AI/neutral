@@ -94,7 +94,8 @@ call follows the new mode. With sign-in, that switch needs the web app.
   or `permissions`, yours and the repository's) stays denied in both modes. What
   it asks about also asks here in the default mode, and so does reading a
   `.env` file, as in OpenCode.
-- A copied or resumed chat keeps its mode.
+- A copied or resumed chat keeps its mode, and so does an automation's copy of a
+  chat. Only a person can pick a looser one for a copy.
 - Chats from before this setting, and automations, don't ask, and the composer
   says so. Workers that another agent's spec declares don't ask either, unless
   the spec sets `permission_mode: default`.

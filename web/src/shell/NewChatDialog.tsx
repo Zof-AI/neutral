@@ -5043,7 +5043,9 @@ function NewChatLandingContent({
     } else if (supportsCursorMode) {
       setCursorExecMode(resolve(CURSOR_NATIVE_EXEC_MODES, CURSOR_NATIVE_DEFAULT_EXEC_MODE));
     } else if (supportsAgySkipPermissions) {
-      setAgySkipMode(resolve(skipPermissionModes(selectedNativeHarness), AGY_NATIVE_DEFAULT_SKIP_MODE));
+      setAgySkipMode(
+        resolve(skipPermissionModes(selectedNativeHarness), AGY_NATIVE_DEFAULT_SKIP_MODE),
+      );
     } else if (supportsDevinPermission) {
       setDevinPermissionMode(
         resolve(DEVIN_NATIVE_PERMISSION_MODES, DEVIN_NATIVE_DEFAULT_PERMISSION_MODE),
@@ -6887,8 +6889,9 @@ function NewChatLandingContent({
                 : agentSupportsCursorMode && cursorExecMode !== CURSOR_NATIVE_DEFAULT_EXEC_MODE
                   ? (CURSOR_NATIVE_EXEC_MODES.find((m) => m.value === cursorExecMode)?.args ?? [])
                   : agentSupportsAgySkip && agySkipMode !== AGY_NATIVE_DEFAULT_SKIP_MODE
-                    ? (skipPermissionModes(nativeAgent?.harness).find((m) => m.value === agySkipMode)
-                          ?.args ?? [])
+                    ? (skipPermissionModes(nativeAgent?.harness).find(
+                        (m) => m.value === agySkipMode,
+                      )?.args ?? [])
                     : agentSupportsDevinPermission
                       ? (DEVIN_NATIVE_PERMISSION_MODES.find((m) => m.value === devinPermissionMode)
                           ?.args ?? [])

@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from tests.server.helpers import create_test_agent
 from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY as MODE
+from zof_neutral.server.scheduled.source_session import run_copy_dropped_label_keys
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 pytestmark = pytest.mark.asyncio
@@ -156,3 +157,22 @@ async def test_other_agents_get_no_opencode_mode(client: httpx.AsyncClient) -> N
     agent_id = await _agent(client, "codex-native")
     session = await _create(client, agent_id, labels={"zof_neutral.wrapper": "codex-native-ui"})
     assert MODE not in session["labels"]
+
+
+async def test_a_program_cannot_make_a_copy_looser(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = await _create(client, await _agent(client))
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions.routes_core.is_agent_connection", lambda _request: True
+    )
+    response = await client.post(
+        f"/v1/sessions/{session['id']}/fork", json={"terminal_launch_args": ["--auto"]}
+    )
+    assert response.status_code == 403, response.text
+
+
+async def test_an_automations_copy_never_asks_less_than_its_chat() -> None:
+    labels = {**_WRAPPER, MODE: "default"}
+    for agent_changed in (False, True):
+        assert MODE not in run_copy_dropped_label_keys(labels, agent_changed=agent_changed)

@@ -6044,8 +6044,14 @@ def register_core_routes(
 
         approval_required = role_requires_approval(source.labels)
         role_target_spec = None
+        chosen_role_mode: str | None = None
         if approval_required:
-            require_role_launch_flags(body.terminal_launch_args)
+            # The copy dialog sends the mode it shows; role_permission_args refuses unsafe ones.
+            match body.terminal_launch_args:
+                case ["--permission-mode", str() as chosen_role_mode]:
+                    pass
+                case launch_args:
+                    require_role_launch_flags(launch_args)
             require_role_labels(source.labels)
             if body.codex_bypass_sandbox:
                 raise ZofNeutralError(
@@ -6331,9 +6337,13 @@ def register_core_routes(
         if (launch_args_set or switching_agent) and await asyncio.to_thread(
             _agent_forks_opencode_native_session, base_agent
         ):
-            extra_labels.update(
-                opencode_mode_labels(OPENCODE_NATIVE_HARNESS, override_launch_args)
-            )
+            mode_labels = opencode_mode_labels(OPENCODE_NATIVE_HARNESS, override_launch_args)
+            if source.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default":
+                # Only a person can make a copy looser than the chat it came from.
+                _require_person_to_stop_asking(
+                    request, user_id, auth_provider, mode_labels[OPENCODE_NATIVE_MODE_LABEL_KEY]
+                )
+            extra_labels.update(mode_labels)
 
         # A continuation is a new session, so it can't reuse the explicit Claude
         # ``--session-id`` its source launched with, nor replay a legacy startup
@@ -6363,7 +6373,9 @@ def register_core_routes(
                 agent_store=agent_store,
                 agent_cache=agent_cache,
             )
-            if switching_agent:
+            if chosen_role_mode is not None:
+                override_launch_args = role_permission_args(harness, chosen_role_mode)
+            elif switching_agent:
                 assert role_target_spec is not None
                 override_launch_args = role_permission_args(
                     harness, role_target_spec.executor.config.get("permission_mode")

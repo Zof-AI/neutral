@@ -999,8 +999,24 @@ def test_envelope_metadata_reads_the_auto_harness_flag(
         ("default", ["--permission-mode", "plan"], ["--permission-mode", "plan"]),
         (None, ["--model", "opus"], ["--model", "opus"]),
         ("not-a-mode", None, None),
+        ("bypassPermissions", [], []),
+        ("dontAsk", None, None),
+        (
+            "bypassPermissions",
+            ["--permission-mode", "bypassPermissions"],
+            ["--permission-mode", "bypassPermissions"],
+        ),
     ],
-    ids=["shown-only", "before-positionals", "stored-wins", "never-shown", "unknown"],
+    ids=[
+        "shown-only",
+        "before-positionals",
+        "stored-wins",
+        "never-shown",
+        "unknown",
+        "bypass-label-only",
+        "dont-ask-label-only",
+        "bypass-stored",
+    ],
 )
 def test_a_relaunch_uses_the_permission_mode_the_app_shows(
     shown: str | None, stored: list[str] | None, expected: list[str] | None
