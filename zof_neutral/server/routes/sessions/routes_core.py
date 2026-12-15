@@ -163,6 +163,11 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import (
+    require_person,
+    require_person_to_share_into,
+    session_page,
+)
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
     require_json_or_multipart_content_type,
@@ -4626,6 +4631,13 @@ def register_core_routes(
         await _require_access(
             user_id, session_id, required_level, permission_store, conversation_store
         )
+        if body.share_workspace_files:
+            require_person(
+                request,
+                auth_provider,
+                "share this session's workspace files",
+                session_page(session_id),
+            )
         if set_launch_args:
             await _validate_factory_role_edit(
                 session_id,
@@ -5362,6 +5374,14 @@ def register_core_routes(
                     )
                     if owned is None:
                         raise ZofNeutralError("Project not found", code=ErrorCode.NOT_FOUND)
+                    moving = members or [conv]
+                    if any(item is None or item.project_id != owned.id for item in moving):
+                        await require_person_to_share_into(
+                            request,
+                            auth_provider,
+                            owned,
+                            "move this session into a shared project",
+                        )
         if set_nest:
             from zof_neutral.server.session_orchestration import require_owned_session
 

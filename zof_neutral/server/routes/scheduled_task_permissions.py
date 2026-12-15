@@ -43,6 +43,11 @@ from zof_neutral.server.auth import (
 )
 from zof_neutral.server.feature_flags import Feature
 from zof_neutral.server.managed_hosts import is_repo_workspace
+from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import (
+    needs_browser_session,
+    require_browser_session,
+)
 from zof_neutral.server.scheduled.run_sharing import (
     is_managed_run_session,
     revoke_from_task_session,
@@ -220,10 +225,21 @@ def _retargets(fields: Mapping[str, object], task: ScheduledTask) -> bool:
     return any(changed(name) for name in _TARGET_FIELDS)
 
 
+def _needs_person_to_retarget(request: Request, auth_provider: AuthProvider | None) -> bool:
+    return request_from_agent(request) or needs_browser_session(request, auth_provider)
+
+
 def _refuse_shared_retarget(
-    fields: Mapping[str, object], task: ScheduledTask, permission_store: PermissionStore | None
+    request: Request,
+    fields: Mapping[str, object],
+    task: ScheduledTask,
+    permission_store: PermissionStore | None,
+    auth_provider: AuthProvider | None,
 ) -> None:
     if _retargets(fields, task) and has_scheduled_task_grants(permission_store, task.id):
+        require_browser_session(
+            request, auth_provider, "change where a shared automation runs", f"/tasks/{task.id}"
+        )
         raise ZofNeutralError(
             "Agents cannot change the session, host, workspace or execution target of "
             "a shared automation",
@@ -236,8 +252,9 @@ async def require_agent_keeps_shared_target(
     fields: Mapping[str, object],
     task: ScheduledTask,
     permission_store: PermissionStore | None,
+    auth_provider: AuthProvider | None = None,
 ) -> None:
-    """Refuse an agent's update that moves a shared automation's runs somewhere else.
+    """Refuse an agent's or token's update that moves a shared automation's runs elsewhere.
 
     Its grantees would see the new session, host or workspace, and agents act on
     untrusted input. A person can still make the change. A fast rejection before the
@@ -248,14 +265,19 @@ async def require_agent_keeps_shared_target(
     :param task: The automation before the update.
     :raises ZofNeutralError: ``FORBIDDEN`` for such an update.
     """
-    if request_from_agent(request):
-        await asyncio.to_thread(_refuse_shared_retarget, fields, task, permission_store)
+    if _needs_person_to_retarget(request, auth_provider):
+        await asyncio.to_thread(
+            _refuse_shared_retarget, request, fields, task, permission_store, auth_provider
+        )
 
 
 def agent_shared_target_guard(
-    request: Request, fields: Mapping[str, object], permission_store: PermissionStore | None
+    request: Request,
+    fields: Mapping[str, object],
+    permission_store: PermissionStore | None,
+    auth_provider: AuthProvider | None = None,
 ) -> Callable[[ScheduledTask], None] | None:
-    """The same refusal as a ``ScheduledTaskStore.update`` guard, for an agent's update.
+    """The same refusal as a ``ScheduledTaskStore.update`` guard, for an agent's or token's update.
 
     It checks the task as locked for the update. Granting locks that row too, so a
     grant either commits before the check and is seen, or waits until the new target
@@ -264,11 +286,15 @@ def agent_shared_target_guard(
 
     :returns: The guard, or ``None`` when a person sent the update.
     """
-    if not request_from_agent(request):
+    if not _needs_person_to_retarget(request, auth_provider):
         return None
     # Compared as the route compares it, so a legacy pin the update clears isn't a move.
     return lambda locked: _refuse_shared_retarget(
-        fields, without_legacy_sandbox_workspace(locked), permission_store
+        request,
+        fields,
+        without_legacy_sandbox_workspace(locked),
+        permission_store,
+        auth_provider,
     )
 
 
@@ -492,6 +518,10 @@ def register_scheduled_task_permissions_routes(
             or an automation its store cannot keep grants for, 400 for an empty or
             over-long ID, the owner, ``__public__`` or a level other than read.
         """
+        require_user(request, auth_provider)
+        require_browser_session(
+            request, auth_provider, "share this automation", f"/tasks/{scheduled_task_id}"
+        )
         store = require_sharing(request, granting=True)
         task = await owned_task(request, scheduled_task_id)
         manager_marker_policy(task.prompt, "share")

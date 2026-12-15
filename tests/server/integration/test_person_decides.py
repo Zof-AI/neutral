@@ -14,7 +14,10 @@ import pytest
 
 from tests.server.helpers import build_agent_bundle
 from tests.server.integration.oidc_fixtures import make_oidc_config
-from tests.server.integration.test_scheduled_tasks_routes import _create_body
+from tests.server.integration.test_scheduled_tasks_routes import (
+    _create_body,
+    _session_with_history,
+)
 from tests.spaces.grant_store import SpaceGrantStore
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER, RUNNER_TUNNEL_TOKEN_HEADER
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, UnifiedAuthProvider
@@ -27,6 +30,7 @@ OWNER, FRIEND = "owner@example.test", "friend@example.test"
 PASSWORD = "fixture-password-123"
 SITE = "http://localhost:8000"
 IN_BROWSER = ", sign in to the web app in your browser and open"
+HANDOFF = {"harness": "claude-native", "brief": "Keep the retries idempotent."}
 FEATURES = "automations_v2,workflows,spaces,space_sharing,room_collaboration"
 
 
@@ -50,9 +54,16 @@ class Server:
             "runner with the browser's cookie": {**self.person, **runner},
         }
 
-    async def refuses(self, method: str, path: str, page: str, body: Any = None) -> None:
+    async def refuses(
+        self,
+        method: str,
+        path: str,
+        page: str,
+        body: Any = None,
+        programs: dict[str, dict[str, str]] | None = None,
+    ) -> None:
         """Every program is told, in one sentence, where a person can do this."""
-        for name, headers in self.programs.items():
+        for name, headers in (programs or self.programs).items():
             answer = await self.client.request(method, path, headers=headers, json=body)
             assert answer.status_code == 403, (name, answer.text)
             message = answer.json()["error"]["message"]
@@ -252,6 +263,22 @@ async def test_a_token_may_lower_and_remove_session_access(server, monkeypatch):
     assert server.permissions.get(FRIEND, sid) is None
 
 
+async def test_opening_workspace_files_to_viewers_needs_a_person(server):
+    sid = await _session(server)
+    path = f"/v1/sessions/{sid}"
+    server.permissions.grant(FRIEND, sid, LEVEL_READ)
+    token = {"token": server.token}
+    await server.refuses("PATCH", path, f"/c/{sid}", {"share_workspace_files": True}, token)
+    opened = await server.client.patch(
+        path, headers=server.person, json={"share_workspace_files": True}
+    )
+    assert opened.status_code == 200, opened.text
+    closed = await server.client.patch(
+        path, headers=server.token, json={"share_workspace_files": False}
+    )
+    assert (closed.status_code, closed.json()["share_workspace_files"]) == (200, False)
+
+
 async def _automation(server: Server) -> str:
     answer = await server.client.post(
         "/v1/scheduled-tasks",
@@ -329,33 +356,73 @@ async def test_giving_or_raising_space_access_needs_a_person(server):
     assert removed.status_code == 204, removed.text
 
 
-@pytest.mark.parametrize("features", ["factory"])
-async def test_giving_or_raising_project_access_needs_a_person(server, db_uri):
+async def _project(server: Server, db_uri: str, name: str) -> str:
     from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 
     created = await server.client.post(
         "/v1/projects",
         headers=server.token,
-        json={"name": "My board", "config": {"host_type": "managed"}},
+        json={"name": name, "config": {"host_type": "managed"}},
     )
     assert created.status_code == 200, created.text
     project = created.json()["id"]
     SqlAlchemyFactorySettingsStore(db_uri).update(
         project, actor_user_id=OWNER, changes={"enabled": True}
     )
-    path = f"/v1/projects/{project}/factory/shares/{FRIEND}"
+    return project
 
-    async def put(headers: dict[str, str], level: str) -> httpx.Response:
-        return await server.client.put(path, headers=headers, json={"level": level})
 
-    refusal = f"To share this project{IN_BROWSER} {SITE}/projects/My%20board"
-    given = await put(server.token, "viewer")
-    assert (given.status_code, given.json()["error"]["message"]) == (403, refusal), given.text
-    shared = await put(server.person, "editor")
+@pytest.mark.parametrize("features", ["factory"])
+async def test_sharing_a_project_needs_a_person(server, db_uri):
+    project = await _project(server, db_uri, "My board")
+    base, page = f"/v1/projects/{project}/factory", "/projects/My%20board"
+    share = f"{base}/shares/{FRIEND}"
+    runner = {**server.person, RUNNER_TUNNEL_TOKEN_HEADER: "a-runner-token"}
+    programs = {"token": server.token, "runner": runner}
+    await server.refuses("PUT", share, page, {"level": "viewer"}, programs)
+    shared = await server.client.put(share, headers=server.person, json={"level": "editor"})
     assert shared.status_code == 200, shared.text
-    assert (await put(server.token, "manager")).status_code == 403
-    assert (await put(server.token, "viewer")).status_code == 200
-    assert (await server.client.delete(path, headers=server.token)).status_code == 204
+    await server.refuses("PUT", share, page, {"level": "manager"}, programs)
+    # Turning it on brings back its shares, and a board reader is another project's people.
+    await server.refuses("PUT", base, page, {"enabled": True}, programs)
+    await server.refuses("PATCH", f"{base}/settings", page, {"board_readers": [project]}, programs)
+    assert (await server.client.delete(share, headers=server.token)).status_code == 204
+
+
+@pytest.mark.parametrize("features", ["factory,automations_v2"])
+async def test_moving_work_into_a_shared_project_needs_a_person(server, db_uri):
+    project = await _project(server, db_uri, "Shared")
+    sid = _session_with_history(db_uri, OWNER, host_id=None, workspace=None)
+    task = await _automation(server)
+    moves = [f"/v1/sessions/{sid}", f"/v1/scheduled-tasks/{task}"]
+    body, out, token = {"project_id": project}, {"project_id": ""}, {"token": server.token}
+
+    # Until someone shares the project, only its owner sees what is in it.
+    moved = await server.client.patch(moves[0], headers=server.token, json=body)
+    assert moved.status_code == 200, moved.text
+    moved = await server.client.patch(moves[0], headers=server.token, json=out)
+    assert moved.status_code == 200, moved.text
+
+    shared = await server.client.put(
+        f"/v1/projects/{project}/factory/shares/{FRIEND}",
+        headers=server.person,
+        json={"level": "viewer"},
+    )
+    assert shared.status_code == 200, shared.text
+    copied = _create_body(host_id=None, workspace=None, source_session_id=sid, project_id=project)
+    for path in moves:
+        await server.refuses("PATCH", path, "/projects/Shared", body, token)
+    copy = await server.client.post("/v1/scheduled-tasks", headers=server.token, json=copied)
+    assert (copy.status_code, copy.json()["error"]["message"]) == (
+        403,
+        f"To move this session's history into a shared project{IN_BROWSER} {SITE}/projects/Shared",
+    )
+    for path in moves:
+        moved = await server.client.patch(path, headers=server.person, json=body)
+        assert moved.status_code == 200, moved.text
+        # It is there already, so a token may save it again.
+        again = await server.client.patch(path, headers=server.token, json=body)
+        assert again.status_code == 200, again.text
 
 
 async def test_room_decisions_need_a_person(server, monkeypatch):
@@ -385,11 +452,10 @@ async def test_room_decisions_need_a_person(server, monkeypatch):
     monkeypatch.setattr(RoomService, "update_settings", AsyncMock(side_effect=stop("settings")))
     sid = await _session(server)
     base, page = f"/v1/sessions/{sid}", f"/c/{sid}"
-    start = {"harness": "claude-native", "brief": "Keep the retries idempotent."}
     decisions = [
         ("POST", f"{base}/land", None),
         ("POST", f"{base}/land", {"confirm": "ok-1"}),
-        ("POST", f"{base}/agents/codex/handoff", start),
+        ("POST", f"{base}/agents/codex/handoff", HANDOFF),
         ("GET", f"{base}/agents/codex/handoff", None),
         ("POST", f"{base}/agents", {"harness": "codex-native"}),
         ("PATCH", f"{base}/room-settings", {"push": True}),
@@ -413,7 +479,9 @@ async def test_a_token_in_the_cookie_is_not_a_browser_session(server):
 
 
 @pytest.mark.parametrize("local", [True, False], ids=["one person", "behind a proxy"])
-async def test_without_sign_in_nothing_changes(runtime_init, db_uri, tmp_path, monkeypatch, local):
+async def test_without_sign_in_only_an_agents_request_is_refused(
+    runtime_init, db_uri, tmp_path, monkeypatch, local
+):
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / ".zof-neutral"))
     permissions = SpaceGrantStore(db_uri)
     user = "local" if local else OWNER
@@ -422,16 +490,28 @@ async def test_without_sign_in_nothing_changes(runtime_init, db_uri, tmp_path, m
     auth = UnifiedAuthProvider(source="header", local_single_user=local)
     transport = httpx.ASGITransport(app=_app(db_uri, tmp_path, auth, permissions))
     headers = {} if local else {"X-Forwarded-Email": OWNER}
+    runner = {**headers, RUNNER_TUNNEL_TOKEN_HEADER: "a-runner-token"}
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         sid = await _session(Server(client, permissions, headers, headers))
-        for way in (headers, {**headers, RUNNER_TUNNEL_TOKEN_HEADER: "a-runner-token"}):
-            for path, body in (
-                ("/v1/sharing", {"sharing_mode": "on"}),
-                (f"/v1/sessions/{sid}/permissions", _grant(FRIEND, LEVEL_EDIT)),
-            ):
-                answer = await client.put(path, headers=way, json=body)
-                assert answer.status_code == 200, answer.text
-            changed = await client.patch(
-                f"/v1/sessions/{sid}/room-settings", headers=way, json={"push": True}
+        base, page = f"/v1/sessions/{sid}", f"http://test/c/{sid}"
+        decisions = [
+            ("PUT", "/v1/sharing", {"sharing_mode": "on"}, "http://test/settings/sharing"),
+            ("PUT", f"{base}/permissions", _grant(FRIEND, LEVEL_EDIT), page),
+            ("PATCH", base, {"share_workspace_files": True}, page),
+            ("PATCH", f"{base}/room-settings", {"push": True}, page),
+        ]
+        for method, path, body, where in decisions:
+            refused = await client.request(method, path, headers=runner, json=body)
+            assert refused.status_code == 403, refused.text
+            assert refused.json()["error"]["message"].endswith(f"{IN_BROWSER} {where}")
+            answer = await client.request(method, path, headers=headers, json=body)
+            assert answer.status_code == 200, answer.text
+        for path in (f"{base}/land", f"{base}/agents/codex/handoff"):
+            refused = await client.post(
+                path, headers=runner, json=HANDOFF if "agents" in path else None
             )
-            assert changed.status_code == 200, changed.text
+            assert refused.status_code == 403, refused.text
+        lowered = await client.put(
+            f"{base}/permissions", headers=runner, json=_grant(FRIEND, LEVEL_READ)
+        )
+        assert lowered.status_code == 200, lowered.text
