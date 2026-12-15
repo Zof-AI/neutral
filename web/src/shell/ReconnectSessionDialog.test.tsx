@@ -541,7 +541,7 @@ describe("<ReconnectSessionDialog />", () => {
     });
 
     expect(screen.getByTestId("reconnect-session-description")).toHaveTextContent(
-      "Arca host is offline",
+      "cloud workspace host is offline",
     );
     fireEvent.click(screen.getByRole("button", { name: "Reconnect remote host" }));
     expect(onReconnect).toHaveBeenCalledOnce();
@@ -551,7 +551,7 @@ describe("<ReconnectSessionDialog />", () => {
     renderDialog({
       remoteHostReconnect: {
         reconnecting: true,
-        error: "Couldn't reach Arca.",
+        error: "Couldn't reach the cloud workspace.",
         onReconnect: vi.fn(),
       },
     });
@@ -560,7 +560,7 @@ describe("<ReconnectSessionDialog />", () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(screen.getByTestId("reconnect-session-arca-error")).toHaveTextContent(
-      "Couldn't reach Arca.",
+      "Couldn't reach the cloud workspace.",
     );
   });
 });

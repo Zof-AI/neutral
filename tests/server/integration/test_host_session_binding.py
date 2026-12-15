@@ -379,7 +379,7 @@ async def test_host_id_in_session_response(
     conv = conv_store.create_conversation(
         agent_id=None,
         host_id=_HOST_ID,
-        workspace="/Users/corey/projects/myapp",
+        workspace="/Users/you/projects/myapp",
     )
 
     # host_id should be persisted and returned via get_conversation.

@@ -953,7 +953,7 @@ def test_launch_runner_frame_round_trip(recovery: bool) -> None:
     original = HostLaunchRunnerFrame(
         request_id="req_001",
         binding_token="secret_token_xyz",
-        workspace="/Users/corey/projects/frontend",
+        workspace="/Users/you/projects/frontend",
         session_id="conv_abc123",
         recovery=recovery,
     )
@@ -961,7 +961,7 @@ def test_launch_runner_frame_round_trip(recovery: bool) -> None:
     assert isinstance(decoded, HostLaunchRunnerFrame)
     assert decoded.request_id == "req_001"
     assert decoded.binding_token == "secret_token_xyz"
-    assert decoded.workspace == "/Users/corey/projects/frontend"
+    assert decoded.workspace == "/Users/you/projects/frontend"
     assert decoded.session_id == "conv_abc123"
     assert decoded.recovery is recovery
 
@@ -1494,7 +1494,7 @@ def test_launch_runner_frame_harness_round_trip() -> None:
     original = HostLaunchRunnerFrame(
         request_id="req_001",
         binding_token="secret_token_xyz",
-        workspace="/Users/corey/projects/frontend",
+        workspace="/Users/you/projects/frontend",
         harness="claude-sdk",
     )
     decoded = decode_host_frame(encode_host_frame(original))
@@ -1767,11 +1767,11 @@ def test_stat_frame_round_trip() -> None:
     If this field name or type drifts, the validation flow can't
     talk to the host.
     """
-    original = HostStatFrame(request_id="req_stat_1", path="/Users/corey/universe")
+    original = HostStatFrame(request_id="req_stat_1", path="/Users/you/monorepo")
     decoded = decode_host_frame(encode_host_frame(original))
     assert isinstance(decoded, HostStatFrame)
     assert decoded.request_id == "req_stat_1"
-    assert decoded.path == "/Users/corey/universe"
+    assert decoded.path == "/Users/you/monorepo"
 
 
 def test_stat_frame_accepts_tilde_path() -> None:
@@ -1808,7 +1808,7 @@ def test_stat_result_directory_round_trip() -> None:
         status="ok",
         exists=True,
         type="directory",
-        canonical_path="/Users/corey/universe",
+        canonical_path="/Users/you/monorepo",
     )
     decoded = decode_host_frame(encode_host_frame(original))
     assert isinstance(decoded, HostStatResultFrame)
@@ -1816,7 +1816,7 @@ def test_stat_result_directory_round_trip() -> None:
     assert decoded.status == "ok"
     assert decoded.exists is True
     assert decoded.type == "directory"
-    assert decoded.canonical_path == "/Users/corey/universe"
+    assert decoded.canonical_path == "/Users/you/monorepo"
     assert decoded.error is None
 
 
@@ -1903,7 +1903,7 @@ def test_list_dir_frame_round_trip() -> None:
     """
     original = HostListDirFrame(
         request_id="req_list_1",
-        path="/Users/corey/projects",
+        path="/Users/you/projects",
         limit=20,
         after=None,
         before=None,
@@ -1911,7 +1911,7 @@ def test_list_dir_frame_round_trip() -> None:
     decoded = decode_host_frame(encode_host_frame(original))
     assert isinstance(decoded, HostListDirFrame)
     assert decoded.request_id == "req_list_1"
-    assert decoded.path == "/Users/corey/projects"
+    assert decoded.path == "/Users/you/projects"
     assert decoded.limit == 20
     assert decoded.after is None
     assert decoded.before is None
@@ -1967,14 +1967,14 @@ def test_list_dir_result_round_trip() -> None:
         entries=[
             HostListDirEntry(
                 name="src",
-                path="/Users/corey/foo/src",
+                path="/Users/you/foo/src",
                 type="directory",
                 bytes=None,
                 modified_at=1779980000,
             ),
             HostListDirEntry(
                 name="README.md",
-                path="/Users/corey/foo/README.md",
+                path="/Users/you/foo/README.md",
                 type="file",
                 bytes=1234,
                 modified_at=1779980100,
@@ -2370,7 +2370,7 @@ def test_create_dir_frame_round_trip() -> None:
     """
     original = HostCreateDirFrame(
         request_id="req_mkdir_1",
-        path="/Users/corey/projects/new-app",
+        path="/Users/you/projects/new-app",
     )
     decoded = decode_host_frame(encode_host_frame(original))
     assert isinstance(decoded, HostCreateDirFrame)
@@ -2412,7 +2412,7 @@ def test_create_dir_result_success_round_trip() -> None:
     original = HostCreateDirResultFrame(
         request_id="req_mkdir_2",
         status="ok",
-        path="/Users/corey/projects/new-app",
+        path="/Users/you/projects/new-app",
     )
     decoded = decode_host_frame(encode_host_frame(original))
     assert isinstance(decoded, HostCreateDirResultFrame)
@@ -2717,7 +2717,7 @@ def test_fs_request_round_trip() -> None:
     original = HostFsRequestFrame(
         request_id="req_fs_1",
         op="list_or_read",
-        workspace="/Users/corey/project",
+        workspace="/Users/you/project",
         session_id="conv_abc123",
         params={"path": "src", "limit": 100, "order": "asc"},
     )
@@ -2777,7 +2777,7 @@ def test_fs_write_round_trip() -> None:
     original = HostFsWriteFrame(
         request_id="req_fsw_1",
         op="github_set_preference",
-        workspace="/Users/corey/project",
+        workspace="/Users/you/project",
         session_id="conv_abc123",
         params={"account": "octocat", "remote": "origin"},
     )

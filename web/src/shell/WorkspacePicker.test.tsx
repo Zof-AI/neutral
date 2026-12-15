@@ -112,15 +112,15 @@ describe("parentOf", () => {
   });
 
   it("strips one segment from a nested path", () => {
-    expect(parentOf("/Users/corey/projects")).toBe("/Users/corey");
-    expect(parentOf("/Users/corey")).toBe("/Users");
+    expect(parentOf("/Users/you/projects")).toBe("/Users/you");
+    expect(parentOf("/Users/you")).toBe("/Users");
   });
 
   it("ignores a trailing slash on the input", () => {
     // A user-typed path with a trailing slash should still
     // climb correctly; without the strip the parent would
     // wrongly include the trailing-empty segment.
-    expect(parentOf("/Users/corey/")).toBe("/Users");
+    expect(parentOf("/Users/you/")).toBe("/Users");
   });
 
   it("climbs Windows drive paths without falling through to POSIX root", () => {
@@ -142,25 +142,25 @@ describe("parentOf", () => {
 
 describe("normalizeTypedPath", () => {
   it("returns the path unchanged for a clean absolute path", () => {
-    expect(normalizeTypedPath("/Users/corey/projects")).toBe("/Users/corey/projects");
+    expect(normalizeTypedPath("/Users/you/projects")).toBe("/Users/you/projects");
   });
 
   it("trims whitespace", () => {
     // Clipboard pastes pick up surrounding spaces; without
     // trimming, "  /Users  " would fail the leading-slash check.
-    expect(normalizeTypedPath("  /Users/corey  ")).toBe("/Users/corey");
+    expect(normalizeTypedPath("  /Users/you  ")).toBe("/Users/you");
   });
 
   it("collapses runs of slashes", () => {
-    // A typo like "/Users//corey" should still navigate to the
+    // A typo like "/Users//you" should still navigate to the
     // intended directory rather than failing the listing.
-    expect(normalizeTypedPath("/Users//corey///foo")).toBe("/Users/corey/foo");
+    expect(normalizeTypedPath("/Users//you///foo")).toBe("/Users/you/foo");
   });
 
   it("strips a trailing slash", () => {
     // Trailing slash would break breadcrumb / parent calc, which
     // both assume no trailing separator.
-    expect(normalizeTypedPath("/Users/corey/")).toBe("/Users/corey");
+    expect(normalizeTypedPath("/Users/you/")).toBe("/Users/you");
   });
 
   it("preserves the root path exactly", () => {
@@ -198,26 +198,26 @@ describe("normalizeTypedPath", () => {
     // The user from the bug report typed "~/zof-neutral"
     // and nothing happened. Now the picker expands it
     // client-side using the resolved home dir.
-    expect(normalizeTypedPath("~/zof-neutral", "/Users/corey")).toBe("/Users/corey/zof-neutral");
+    expect(normalizeTypedPath("~/zof-neutral", "/Users/you")).toBe("/Users/you/zof-neutral");
   });
 
   it("expands a bare tilde to the resolved home", () => {
-    expect(normalizeTypedPath("~", "/Users/corey")).toBe("/Users/corey");
+    expect(normalizeTypedPath("~", "/Users/you")).toBe("/Users/you");
   });
 
   it("collapses extra slashes after tilde expansion", () => {
     // ~//foo → home + "/" + "/foo" → run-of-slashes collapse.
-    expect(normalizeTypedPath("~//projects", "/Users/corey")).toBe("/Users/corey/projects");
+    expect(normalizeTypedPath("~//projects", "/Users/you")).toBe("/Users/you/projects");
   });
 
   it("strips a trailing slash after tilde expansion", () => {
-    expect(normalizeTypedPath("~/projects/", "/Users/corey")).toBe("/Users/corey/projects");
+    expect(normalizeTypedPath("~/projects/", "/Users/you")).toBe("/Users/you/projects");
   });
 
   it("does not support ~user form", () => {
     // ~root, ~alice, etc. would require a server round-trip to
     // resolve. Out of scope for v1 — fall through to "invalid".
-    expect(normalizeTypedPath("~root/foo", "/Users/corey")).toBeNull();
+    expect(normalizeTypedPath("~root/foo", "/Users/you")).toBeNull();
   });
 
   it("accepts a Windows drive path as already absolute", () => {
@@ -242,14 +242,14 @@ describe("basename", () => {
   });
 
   it("returns the last segment of a nested path", () => {
-    expect(basename("/Users/corey/projects")).toBe("projects");
+    expect(basename("/Users/you/projects")).toBe("projects");
     expect(basename("/Users")).toBe("Users");
   });
 
   it("ignores a trailing slash", () => {
     // Filtering out empty segments means a trailing slash doesn't
     // produce an empty basename.
-    expect(basename("/Users/corey/")).toBe("corey");
+    expect(basename("/Users/you/")).toBe("you");
   });
 
   it("returns the last segment of a Windows drive path", () => {
@@ -490,7 +490,7 @@ describe("WorkspacePicker path bar", () => {
     useHostFilesystemMock.mockReturnValue(
       result({
         data: {
-          entries: [dir("app", "/Users/corey/projects/app")],
+          entries: [dir("app", "/Users/you/projects/app")],
           truncated: false,
         },
         isLoading: false,
@@ -500,7 +500,7 @@ describe("WorkspacePicker path bar", () => {
     const onSelect = vi.fn();
     render(<WorkspacePicker hostId="host_1" initialPath="~/projects" onSelect={onSelect} />);
     fireEvent.click(screen.getByTestId("workspace-picker-select"));
-    expect(onSelect).toHaveBeenCalledWith("/Users/corey/projects");
+    expect(onSelect).toHaveBeenCalledWith("/Users/you/projects");
   });
 });
 
@@ -522,17 +522,17 @@ describe("WorkspacePicker conflict banner", () => {
   });
 
   it("shows the banner for the current directory, querying it by absolute path", () => {
-    const occupancyForPath = vi.fn((abs: string) => (abs === "/Users/corey/repo" ? 2 : 0));
+    const occupancyForPath = vi.fn((abs: string) => (abs === "/Users/you/repo" ? 2 : 0));
     render(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         occupancyForPath={occupancyForPath}
       />,
     );
     // It's the browsed directory (not, say, home) that's queried — so the
     // warning tracks the folder you'd actually commit to.
-    expect(occupancyForPath).toHaveBeenCalledWith("/Users/corey/repo");
+    expect(occupancyForPath).toHaveBeenCalledWith("/Users/you/repo");
     // The count (2) flows into the copy, proving it's the callback's return
     // value driving the banner, not a hardcoded string.
     expect(screen.getByTestId("workspace-picker-conflict").textContent).toContain(
@@ -543,11 +543,7 @@ describe("WorkspacePicker conflict banner", () => {
   it("hides the banner when the current directory is unoccupied", () => {
     // occupancyForPath returns 0 → no live agent here → no banner.
     render(
-      <WorkspacePicker
-        hostId="host_1"
-        initialPath="/Users/corey/repo"
-        occupancyForPath={() => 0}
-      />,
+      <WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" occupancyForPath={() => 0} />,
     );
     expect(screen.queryByTestId("workspace-picker-conflict")).toBeNull();
   });
@@ -555,7 +551,7 @@ describe("WorkspacePicker conflict banner", () => {
   it("renders no banner when occupancyForPath is omitted", () => {
     // The prop is optional; without it the picker never warns (the
     // non-conflict-aware callers, e.g. ResumeWithDirectoryDialog).
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" />);
     expect(screen.queryByTestId("workspace-picker-conflict")).toBeNull();
   });
 });
@@ -752,10 +748,10 @@ describe("WorkspacePicker keyboard and sorting", () => {
     fireEvent.keyDown(search, { key: "Enter" });
     expect(onNavigate).toHaveBeenLastCalledWith("/x/docs");
 
-    fireEvent.change(search, { target: { value: "/Users/corey/work//" } });
+    fireEvent.change(search, { target: { value: "/Users/you/work//" } });
     fireEvent.keyDown(search, { key: "Enter" });
 
-    expect(onNavigate).toHaveBeenLastCalledWith("/Users/corey/work");
+    expect(onNavigate).toHaveBeenLastCalledWith("/Users/you/work");
     expect(search.value).toBe("");
   });
 
@@ -804,11 +800,11 @@ describe("WorkspacePicker keyboard and sorting", () => {
     fireEvent.keyDown(search, { key: "ArrowDown" });
     expect(screen.getByTestId("workspace-picker-entry-docs")).toHaveAttribute("data-active");
     // A path elsewhere leaves the listing unfiltered, so docs is still shown.
-    fireEvent.change(search, { target: { value: "/Users/corey/work" } });
+    fireEvent.change(search, { target: { value: "/Users/you/work" } });
     expect(screen.getByTestId("workspace-picker-entry-docs")).not.toHaveAttribute("data-active");
     fireEvent.keyDown(search, { key: "Enter" });
 
-    expect(onNavigate).toHaveBeenLastCalledWith("/Users/corey/work");
+    expect(onNavigate).toHaveBeenLastCalledWith("/Users/you/work");
   });
 
   it("ignores Enter and arrows while an IME is composing", () => {
@@ -873,7 +869,7 @@ describe("WorkspacePicker on this machine", () => {
     useHostFilesystemMock.mockReset();
     useHostFilesystemMock.mockReturnValue(
       result({
-        data: { entries: [dir("src", "/Users/corey/repo/src")], truncated: false },
+        data: { entries: [dir("src", "/Users/you/repo/src")], truncated: false },
         isLoading: false,
         isPlaceholderData: false,
         error: null,
@@ -908,33 +904,29 @@ describe("WorkspacePicker on this machine", () => {
 
   it("confirms the folder chosen in the OS chooser", async () => {
     const onSelect = vi.fn();
-    chooseDirectory.mockResolvedValueOnce(null).mockResolvedValueOnce("/Users/corey/other");
+    chooseDirectory.mockResolvedValueOnce(null).mockResolvedValueOnce("/Users/you/other");
     render(
-      <WorkspacePicker hostId="host_local" initialPath="/Users/corey/repo" onSelect={onSelect} />,
+      <WorkspacePicker hostId="host_local" initialPath="/Users/you/repo" onSelect={onSelect} />,
     );
     const choose = screen.getByTestId("workspace-picker-choose-native");
 
     // Cancelling the OS chooser leaves the picker open with nothing chosen.
     fireEvent.click(choose);
-    await waitFor(() => expect(chooseDirectory).toHaveBeenCalledWith("/Users/corey/repo"));
+    await waitFor(() => expect(chooseDirectory).toHaveBeenCalledWith("/Users/you/repo"));
     expect(onSelect).not.toHaveBeenCalled();
 
     fireEvent.click(choose);
-    await waitFor(() => expect(onSelect).toHaveBeenCalledWith("/Users/corey/other"));
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith("/Users/you/other"));
   });
 
   it("opens a dropped folder, or the folder of a dropped file", async () => {
     const onNavigate = vi.fn();
     render(
-      <WorkspacePicker
-        hostId="host_local"
-        initialPath="/Users/corey/repo"
-        onNavigate={onNavigate}
-      />,
+      <WorkspacePicker hostId="host_local" initialPath="/Users/you/repo" onNavigate={onNavigate} />,
     );
 
-    drop("/Users/corey/projects/app", true);
-    await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith("/Users/corey/projects/app"));
+    drop("/Users/you/projects/app", true);
+    await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith("/Users/you/projects/app"));
     drop("/tmp/notes/todo.txt", false);
     await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith("/tmp/notes"));
   });
@@ -944,27 +936,27 @@ describe("WorkspacePicker on this machine", () => {
     const { rerender } = render(
       <WorkspacePicker
         hostId="host_remote"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onSelect={vi.fn()}
         onNavigate={onNavigate}
       />,
     );
     expect(screen.queryByTestId("workspace-picker-choose-native")).toBeNull();
     // Not default-prevented: the picker didn't claim the drop.
-    expect(drop("/Users/corey/projects/app", true)).toBe(true);
+    expect(drop("/Users/you/projects/app", true)).toBe(true);
 
     vi.stubGlobal("zofNeutralDesktop", { kind: "electron" });
     rerender(
       <WorkspacePicker
         hostId="host_local"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onSelect={vi.fn()}
         onNavigate={onNavigate}
       />,
     );
     expect(screen.queryByTestId("workspace-picker-choose-native")).toBeNull();
-    expect(drop("/Users/corey/projects/app", true)).toBe(true);
-    expect(onNavigate).not.toHaveBeenCalledWith("/Users/corey/projects/app");
+    expect(drop("/Users/you/projects/app", true)).toBe(true);
+    expect(onNavigate).not.toHaveBeenCalledWith("/Users/you/projects/app");
   });
 });
 
@@ -974,7 +966,7 @@ describe("WorkspacePicker breadcrumbs", () => {
     useHostFilesystemMock.mockImplementation((_hostId, path) =>
       result({
         data: {
-          entries: path === "" ? [dir("projects", "/Users/corey/projects")] : [],
+          entries: path === "" ? [dir("projects", "/Users/you/projects")] : [],
           truncated: false,
         },
         isLoading: false,
@@ -991,8 +983,8 @@ describe("WorkspacePicker breadcrumbs", () => {
     ["/", "/"],
     ["/Users", "/Users"],
     ["/var/log", "/var/log"],
-    ["/Users/corey", "corey"],
-    ["/Users/corey/projects/app", "corey/projects/app"],
+    ["/Users/you", "you"],
+    ["/Users/you/projects/app", "you/projects/app"],
   ])("renders %s without duplicating the root separator", (path, expected) => {
     render(<WorkspacePicker hostId="host_1" initialPath={path} />);
 
@@ -1052,8 +1044,8 @@ describe("WorkspacePicker modal actions", () => {
       result({
         data: {
           entries: [
-            dir("src", "/Users/corey/repo/src"),
-            file("README.md", "/Users/corey/repo/README.md"),
+            dir("src", "/Users/you/repo/src"),
+            file("README.md", "/Users/you/repo/README.md"),
           ],
           truncated: false,
         },
@@ -1074,7 +1066,7 @@ describe("WorkspacePicker modal actions", () => {
     render(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onClose={onClose}
         onSelect={onSelect}
       />,
@@ -1112,14 +1104,14 @@ describe("WorkspacePicker modal actions", () => {
       expect(screen.getByTestId(testId)).toHaveAttribute("data-size", "icon");
     }
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(onSelect).toHaveBeenCalledWith("/Users/corey/repo");
+    expect(onSelect).toHaveBeenCalledWith("/Users/you/repo");
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("keeps files disabled while directories remain navigable", () => {
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" />);
 
     expect(screen.getByTestId("workspace-picker-entry-README.md")).toBeDisabled();
     expect(screen.getByTestId("workspace-picker-entry-src")).not.toBeDisabled();
@@ -1131,7 +1123,7 @@ describe("WorkspacePicker modal actions", () => {
       useHostWorktreesMock.mockReturnValue({
         data: [
           {
-            path: "/Users/corey/repo",
+            path: "/Users/you/repo",
             branch: "main",
             is_main: true,
             detached: false,
@@ -1139,7 +1131,7 @@ describe("WorkspacePicker modal actions", () => {
             updated_at: 1_700_000_000,
           },
           {
-            path: "/Users/corey/worktrees/feature-layout",
+            path: "/Users/you/worktrees/feature-layout",
             branch: "feature/layout",
             is_main: false,
             detached: false,
@@ -1157,7 +1149,7 @@ describe("WorkspacePicker modal actions", () => {
       render(
         <WorkspacePicker
           hostId="host_1"
-          initialPath="/Users/corey/repo"
+          initialPath="/Users/you/repo"
           onSelect={onSelect}
           onNavigate={onNavigate}
         />,
@@ -1187,7 +1179,7 @@ describe("WorkspacePicker modal actions", () => {
       );
       const currentFolderRow = screen.getByTestId("workspace-picker-current-folder");
       const linkedWorktreeRow = screen.getByTestId(
-        "workspace-picker-worktree-/Users/corey/worktrees/feature-layout",
+        "workspace-picker-worktree-/Users/you/worktrees/feature-layout",
       );
       const spaciousRowClasses = WORKTREE_RADIO_SPACIOUS_ROW_CLASS.split(" ");
       const spaciousInputClasses = WORKTREE_RADIO_SPACIOUS_INPUT_CLASS.split(" ");
@@ -1214,21 +1206,21 @@ describe("WorkspacePicker modal actions", () => {
 
       fireEvent.click(screen.getByRole("radio", { name: "Use worktree feature-layout" }));
       expect(
-        screen.getByTestId("workspace-picker-worktree-/Users/corey/worktrees/feature-layout"),
+        screen.getByTestId("workspace-picker-worktree-/Users/you/worktrees/feature-layout"),
       ).toHaveClass("bg-muted");
-      expect(onNavigate).not.toHaveBeenCalledWith("/Users/corey/worktrees/feature-layout");
+      expect(onNavigate).not.toHaveBeenCalledWith("/Users/you/worktrees/feature-layout");
       fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-      expect(onNavigate).not.toHaveBeenCalledWith("/Users/corey/worktrees/feature-layout");
-      expect(onSelect).toHaveBeenCalledWith("/Users/corey/worktrees/feature-layout");
+      expect(onNavigate).not.toHaveBeenCalledWith("/Users/you/worktrees/feature-layout");
+      expect(onSelect).toHaveBeenCalledWith("/Users/you/worktrees/feature-layout");
     },
   );
 
   it("keeps cached verified worktrees and selection while a nested path query is disabled", () => {
     useHostFilesystemMock.mockImplementation((_host, path) =>
-      path === "/Users/corey/repo/src"
+      path === "/Users/you/repo/src"
         ? result({
             data: {
-              entries: [dir("src", "/Users/corey/repo/src")],
+              entries: [dir("src", "/Users/you/repo/src")],
               truncated: false,
             },
             isLoading: false,
@@ -1238,7 +1230,7 @@ describe("WorkspacePicker modal actions", () => {
           })
         : result({
             data: {
-              entries: [dir("src", "/Users/corey/repo/src")],
+              entries: [dir("src", "/Users/you/repo/src")],
               truncated: false,
             },
             isLoading: false,
@@ -1258,13 +1250,13 @@ describe("WorkspacePicker modal actions", () => {
           : {
               data: [
                 {
-                  path: "/Users/corey/repo",
+                  path: "/Users/you/repo",
                   branch: "main",
                   is_main: true,
                   detached: false,
                 },
                 {
-                  path: "/Users/corey/worktrees/feature-layout",
+                  path: "/Users/you/worktrees/feature-layout",
                   branch: "feature/layout",
                   is_main: false,
                   detached: false,
@@ -1275,7 +1267,7 @@ describe("WorkspacePicker modal actions", () => {
               error: null,
             }) as ReturnType<typeof useHostWorktrees>,
     );
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" onSelect={vi.fn()} />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" onSelect={vi.fn()} />);
 
     expect(screen.getByTestId("workspace-picker-worktrees")).toBeVisible();
     const worktreeRadio = screen.getByRole("radio", { name: "Use worktree feature-layout" });
@@ -1295,7 +1287,7 @@ describe("WorkspacePicker modal actions", () => {
       error: null,
     } as unknown as ReturnType<typeof useHostWorktrees>);
 
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" onSelect={vi.fn()} />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" onSelect={vi.fn()} />);
 
     expect(screen.queryByTestId("workspace-picker-worktrees")).toBeNull();
   });
@@ -1320,7 +1312,7 @@ describe("WorkspacePicker modal actions", () => {
 
   it("uses the same fixed frame and compact rows regardless of callback shape", () => {
     const { rerender } = render(
-      <WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" onNavigate={vi.fn()} />,
+      <WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" onNavigate={vi.fn()} />,
     );
 
     expect(screen.queryByTestId("workspace-picker-worktrees")).toBeNull();
@@ -1328,9 +1320,7 @@ describe("WorkspacePicker modal actions", () => {
     expect(liveClass).toContain("h-[min(600px,calc(100dvh-4rem))]");
     expect(liveClass).toContain("w-[min(800px,calc(100vw-2rem))]");
 
-    rerender(
-      <WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" onSelect={vi.fn()} />,
-    );
+    rerender(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" onSelect={vi.fn()} />);
     const modalClass = screen.getByTestId("workspace-picker").className;
     expect(modalClass).toBe(liveClass);
   });
@@ -1356,7 +1346,7 @@ describe("WorkspacePicker modal actions", () => {
     const { rerender } = render(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
@@ -1374,7 +1364,7 @@ describe("WorkspacePicker modal actions", () => {
     rerender(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
@@ -1383,9 +1373,9 @@ describe("WorkspacePicker modal actions", () => {
 
     useHostWorktreesMock.mockReturnValue({
       data: [
-        { path: "/Users/corey/repo", branch: "main", is_main: true, detached: false },
+        { path: "/Users/you/repo", branch: "main", is_main: true, detached: false },
         {
-          path: "/Users/corey/worktrees/feature-layout",
+          path: "/Users/you/worktrees/feature-layout",
           branch: "feature/layout",
           is_main: false,
           detached: false,
@@ -1398,7 +1388,7 @@ describe("WorkspacePicker modal actions", () => {
     rerender(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
@@ -1418,7 +1408,7 @@ describe("WorkspacePicker refresh", () => {
   function mockListing(overrides: Partial<FakeListing> = {}) {
     useHostFilesystemMock.mockReturnValue({
       ...result({
-        data: { entries: [dir("src", "/Users/corey/repo/src")], truncated: false },
+        data: { entries: [dir("src", "/Users/you/repo/src")], truncated: false },
         isLoading: false,
         isFetching: false,
         isPlaceholderData: false,
@@ -1451,7 +1441,7 @@ describe("WorkspacePicker refresh", () => {
     render(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
         onClose={vi.fn()}
         onSelect={vi.fn()}
       />,
@@ -1470,7 +1460,7 @@ describe("WorkspacePicker refresh", () => {
   });
 
   it("skips the worktree read when the picker has no worktree panel", () => {
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
 
@@ -1480,7 +1470,7 @@ describe("WorkspacePicker refresh", () => {
 
   it("is disabled while the listing is already loading", () => {
     mockListing({ isFetching: true });
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" onClose={vi.fn()} />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" onClose={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
   });
@@ -1619,8 +1609,8 @@ describe("WorkspacePicker new folder", () => {
   }
 
   it("creates a folder under the current directory and navigates into it", async () => {
-    listingWith([dir("app", "/Users/corey/projects/app")]);
-    const mutateAsync = vi.fn().mockResolvedValue("/Users/corey/projects/fresh");
+    listingWith([dir("app", "/Users/you/projects/app")]);
+    const mutateAsync = vi.fn().mockResolvedValue("/Users/you/projects/fresh");
     useCreateHostDirectoryMock.mockReturnValue({
       mutateAsync,
       isPending: false,
@@ -1628,11 +1618,7 @@ describe("WorkspacePicker new folder", () => {
 
     const onNavigate = vi.fn();
     render(
-      <WorkspacePicker
-        hostId="host_1"
-        initialPath="/Users/corey/projects"
-        onNavigate={onNavigate}
-      />,
+      <WorkspacePicker hostId="host_1" initialPath="/Users/you/projects" onNavigate={onNavigate} />,
     );
 
     fireEvent.click(screen.getByTestId("workspace-picker-new-folder"));
@@ -1642,23 +1628,23 @@ describe("WorkspacePicker new folder", () => {
     fireEvent.click(screen.getByTestId("workspace-picker-new-folder-create"));
 
     await waitFor(() => {
-      expect(onNavigate).toHaveBeenLastCalledWith("/Users/corey/projects/fresh");
+      expect(onNavigate).toHaveBeenLastCalledWith("/Users/you/projects/fresh");
     });
     expect(mutateAsync).toHaveBeenCalledWith({
       hostId: "host_1",
-      path: "/Users/corey/projects/fresh",
+      path: "/Users/you/projects/fresh",
     });
   });
 
   it("shows the server error inline when creation fails", async () => {
-    listingWith([dir("app", "/Users/corey/projects/app")]);
+    listingWith([dir("app", "/Users/you/projects/app")]);
     const mutateAsync = vi.fn().mockRejectedValue(new Error("directory already exists"));
     useCreateHostDirectoryMock.mockReturnValue({
       mutateAsync,
       isPending: false,
     } as unknown as ReturnType<typeof useCreateHostDirectory>);
 
-    render(<WorkspacePicker hostId="host_1" initialPath="/Users/corey/projects" />);
+    render(<WorkspacePicker hostId="host_1" initialPath="/Users/you/projects" />);
 
     fireEvent.click(screen.getByTestId("workspace-picker-new-folder"));
     fireEvent.change(screen.getByTestId("workspace-picker-new-folder-input"), {
@@ -1719,7 +1705,7 @@ describe("WorkspacePicker back-to-workspace", () => {
     // why the button is its own control rather than a repurposed Home.
     useHostFilesystemMock.mockReturnValue(
       result({
-        data: { entries: [dir("app", "/Users/corey/projects/app")], truncated: false },
+        data: { entries: [dir("app", "/Users/you/projects/app")], truncated: false },
         isLoading: false,
         isPlaceholderData: false,
       }),
@@ -1734,7 +1720,7 @@ describe("WorkspacePicker back-to-workspace", () => {
   it("returns to the workspace in one click after wandering off", () => {
     useHostFilesystemMock.mockReturnValue(
       result({
-        data: { entries: [dir("Music", "/Users/corey/Music")], truncated: false },
+        data: { entries: [dir("Music", "/Users/you/Music")], truncated: false },
         isLoading: false,
         isPlaceholderData: false,
       }),
@@ -1744,14 +1730,14 @@ describe("WorkspacePicker back-to-workspace", () => {
     render(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey"
-        workspacePath="/Users/corey/repo"
+        initialPath="/Users/you"
+        workspacePath="/Users/you/repo"
         onNavigate={onNavigate}
       />,
     );
     fireEvent.click(screen.getByTestId("workspace-picker-workspace"));
 
-    expect(onNavigate).toHaveBeenCalledWith("/Users/corey/repo");
+    expect(onNavigate).toHaveBeenCalledWith("/Users/you/repo");
   });
 
   it("is disabled once the workspace is already showing", () => {
@@ -1759,7 +1745,7 @@ describe("WorkspacePicker back-to-workspace", () => {
     // so the header does not reflow as the user navigates.
     useHostFilesystemMock.mockReturnValue(
       result({
-        data: { entries: [dir("src", "/Users/corey/repo/src")], truncated: false },
+        data: { entries: [dir("src", "/Users/you/repo/src")], truncated: false },
         isLoading: false,
         isPlaceholderData: false,
       }),
@@ -1768,8 +1754,8 @@ describe("WorkspacePicker back-to-workspace", () => {
     render(
       <WorkspacePicker
         hostId="host_1"
-        initialPath="/Users/corey/repo"
-        workspacePath="/Users/corey/repo"
+        initialPath="/Users/you/repo"
+        workspacePath="/Users/you/repo"
       />,
     );
 
@@ -1785,7 +1771,7 @@ describe("WorkspacePicker initial focus", () => {
     useHostFilesystemMock.mockReset();
     useHostFilesystemMock.mockReturnValue(
       result({
-        data: { entries: [dir("src", "/Users/corey/repo/src")], truncated: false },
+        data: { entries: [dir("src", "/Users/you/repo/src")], truncated: false },
         isLoading: false,
         isPlaceholderData: false,
       }),
@@ -1801,7 +1787,7 @@ describe("WorkspacePicker initial focus", () => {
       <Popover>
         <PopoverTrigger data-testid="open-picker">Working folder</PopoverTrigger>
         <PopoverContent>
-          <WorkspacePicker hostId="host_1" initialPath="/Users/corey/repo" />
+          <WorkspacePicker hostId="host_1" initialPath="/Users/you/repo" />
         </PopoverContent>
       </Popover>,
     );

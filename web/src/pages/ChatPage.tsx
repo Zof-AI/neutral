@@ -2803,7 +2803,7 @@ function ComposerImpl(
     hasPendingOwnElicitation(s.blocks, s.conversationId),
   );
   const readyPlaceholder = sendReconnectsArca
-    ? "Send a message to reconnect Arca…"
+    ? "Send a message to reconnect the cloud workspace…"
     : "Send a message…";
 
   const codexPlanMode = useChatStore((s) => s.codexPlanMode);
@@ -4099,7 +4099,7 @@ function ComposerImpl(
   // Commands can't wait in the queue for the host, so they stay here while the cloud workspace reconnects.
   const holdCommandForArca = () => {
     onShowReconnectHelp?.();
-    setCommandError("Send this command again once Arca is back online.");
+    setCommandError("Send this command again once the cloud workspace is back online.");
   };
 
   // Skills insert at the caret; Enter/click executes standalone no-argument built-ins.

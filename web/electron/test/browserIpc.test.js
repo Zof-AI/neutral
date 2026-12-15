@@ -162,7 +162,7 @@ describe("browser IPC Arca context", () => {
       }),
       getAgentNavigationHintForEvent: () => {
         hints++;
-        return "Run on Arca";
+        return "Run on a cloud workspace";
       },
     });
     const invoke = (agent) =>
@@ -171,7 +171,7 @@ describe("browser IPC Arca context", () => {
         {},
         { conversationId: "source", url: "http://localhost", opts: { agent } },
       );
-    assert.equal((await invoke(true)).error, "blocked Run on Arca");
+    assert.equal((await invoke(true)).error, "blocked Run on a cloud workspace");
     assert.equal((await invoke(false)).error, "blocked");
     allowed = true;
     assert.equal((await invoke(true)).ok, true);
@@ -402,7 +402,11 @@ describe("browser IPC Arca context", () => {
       }),
     });
     const invoke = (url, opts) =>
-      ipcMain.invoke("zof-neutral:browser-open-or-navigate", {}, { conversationId: "c", url, opts });
+      ipcMain.invoke(
+        "zof-neutral:browser-open-or-navigate",
+        {},
+        { conversationId: "c", url, opts },
+      );
 
     assert.deepEqual(await invoke("http://lvh.me:8899/", { agent: true }), {
       ok: false,
@@ -627,14 +631,17 @@ it("restores URL, title and history state for the requested browser tab only", (
     conversationId: viewId,
     webContents: makeWebContents({ canBack: true, title: "Restored page" }),
   });
-  assert.deepEqual(ipcMain.invoke("zof-neutral:browser-has-view", event, { conversationId: viewId }), {
-    exists: true,
-    hostIsThisMachine: false,
-    url: "https://example.com/restored",
-    title: "Restored page",
-    canGoBack: true,
-    canGoForward: false,
-  });
+  assert.deepEqual(
+    ipcMain.invoke("zof-neutral:browser-has-view", event, { conversationId: viewId }),
+    {
+      exists: true,
+      hostIsThisMachine: false,
+      url: "https://example.com/restored",
+      title: "Restored page",
+      canGoBack: true,
+      canGoForward: false,
+    },
+  );
   assert.deepEqual(
     ipcMain.invoke("zof-neutral:browser-has-view", event, { conversationId: "conv_1" }),
     { exists: false },
@@ -1037,7 +1044,10 @@ describe("browserIpc — set active", () => {
     const { ipcMain, event, wc } = setup();
     ipcMain.invoke("zof-neutral:browser-set-active", event, { conversationId: "conv_1" });
     assert.deepEqual(wc.calls, []);
-    ipcMain.invoke("zof-neutral:browser-set-active", event, { conversationId: "conv_1", focus: true });
+    ipcMain.invoke("zof-neutral:browser-set-active", event, {
+      conversationId: "conv_1",
+      focus: true,
+    });
     assert.deepEqual(wc.calls, ["focus"]);
   });
 });
@@ -1138,7 +1148,9 @@ describe("browserIpc — overlay suppression (#3980)", () => {
 
   it("rejects an unpinned sender", async () => {
     const { ipcMain, event } = setup({ pinned: false });
-    const r = await ipcMain.invoke("zof-neutral:browser-set-suppressed", event, { suppressed: true });
+    const r = await ipcMain.invoke("zof-neutral:browser-set-suppressed", event, {
+      suppressed: true,
+    });
     assert.equal(r.ok, false);
     assert.match(r.error, /connected server's page/);
   });
@@ -1209,7 +1221,9 @@ describe("browserIpc — forwarded app chords", () => {
 
   it("hands the trusted renderer's chords to the registry", async () => {
     const { ipcMain, registry, event } = setup();
-    await ipcMain.invoke("zof-neutral:browser-set-forwarded-chords", event, { chords: [COMMAND_K] });
+    await ipcMain.invoke("zof-neutral:browser-set-forwarded-chords", event, {
+      chords: [COMMAND_K],
+    });
     await ipcMain.invoke("zof-neutral:browser-set-forwarded-chords", event, {});
 
     assert.deepEqual(registry.forwardedChordCalls, [[COMMAND_K], undefined]);
@@ -1230,7 +1244,9 @@ describe("browserIpc — history navigation", () => {
   it("go-back issues goBack only when canGoBack is true", async () => {
     const wc = makeWebContents({ canBack: true });
     const { ipcMain, event } = setup({ webContents: wc });
-    const r = await ipcMain.invoke("zof-neutral:browser-go-back", event, { conversationId: "conv_1" });
+    const r = await ipcMain.invoke("zof-neutral:browser-go-back", event, {
+      conversationId: "conv_1",
+    });
     assert.equal(r.ok, true);
     assert.ok(wc.calls.includes("goBack"));
   });
@@ -1238,7 +1254,9 @@ describe("browserIpc — history navigation", () => {
   it("go-back is a no-op when canGoBack is false", async () => {
     const wc = makeWebContents({ canBack: false });
     const { ipcMain, event } = setup({ webContents: wc });
-    const r = await ipcMain.invoke("zof-neutral:browser-go-back", event, { conversationId: "conv_1" });
+    const r = await ipcMain.invoke("zof-neutral:browser-go-back", event, {
+      conversationId: "conv_1",
+    });
     assert.equal(r.ok, true);
     assert.ok(!wc.calls.includes("goBack"));
   });
@@ -1259,7 +1277,9 @@ describe("browserIpc — history navigation", () => {
 
   it("returns {ok:false} for a missing view", async () => {
     const { ipcMain, event } = setup({ conversationId: null });
-    const r = await ipcMain.invoke("zof-neutral:browser-go-back", event, { conversationId: "nope" });
+    const r = await ipcMain.invoke("zof-neutral:browser-go-back", event, {
+      conversationId: "nope",
+    });
     assert.equal(r.ok, false);
     assert.equal(r.error, "No browser view");
   });
@@ -1928,7 +1948,8 @@ describe("browserIpc — design mode", () => {
     wc.emit(
       "console-message",
       "log",
-      `__zof_neutral_${nonce}_element_prompt_submit__` + JSON.stringify({ id: 3, prompt: "make it blue" }),
+      `__zof_neutral_${nonce}_element_prompt_submit__` +
+        JSON.stringify({ id: 3, prompt: "make it blue" }),
     );
     const submit = sent.find((s) => s.channel === "browser-element-prompt-submit");
     assert.ok(submit, "expected a browser-element-prompt-submit event");
@@ -2706,7 +2727,9 @@ describe("browser IPC sessions on this machine", () => {
 
   function readView(ipcMain, action, sourceHostId = "local") {
     return ipcMain.invoke(
-      action === "screenshot" ? "zof-neutral:browser-screenshot" : "zof-neutral:browser-perform-action",
+      action === "screenshot"
+        ? "zof-neutral:browser-screenshot"
+        : "zof-neutral:browser-perform-action",
       {},
       {
         conversationId: "conv",
