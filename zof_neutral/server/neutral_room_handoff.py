@@ -168,10 +168,15 @@ async def start_handoff(
             # A message sent during the checkpoint would run after the hand-off; refuse it.
             await _settled(rooms, room, source)
             # Terminals first, while the agent's pane is still listed; then stop its process.
-            if not (await _close_terminals(rooms, source) and await _stop_source(app, source)):
+            if not await _close_terminals(rooms, source):
                 raise ZofNeutralError(
                     f"Couldn't close {source.name}'s terminals, so nothing was handed off. "
                     "Try again.",
+                    code=ErrorCode.CONFLICT,
+                )
+            if not await _stop_source(app, source):
+                raise ZofNeutralError(
+                    f"Couldn't stop {source.name}, so nothing was handed off. Try again.",
                     code=ErrorCode.CONFLICT,
                 )
             created = await rooms._create_member(
@@ -212,7 +217,7 @@ async def _stop_source(app: Any, source: RoomAgent) -> bool:
     from zof_neutral.server.schemas import SessionEventInput
     from zof_neutral.server.startup_inputs import StartupInputContext
 
-    dispatch = getattr(getattr(app.state, "startup_inputs", None), "dispatch", None)
+    dispatch = getattr(app.state, "post_session_event", None)
     if dispatch is None or source.session_id is None or source.added_by is None:
         return False
     context = StartupInputContext(app, Headers({}), source.added_by, uuid4().hex)
