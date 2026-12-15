@@ -3330,7 +3330,7 @@ describe("NewChatLandingScreen create flow", () => {
     expect(localStorage.getItem("zof-neutral:recent-harnesses")).toBeNull();
   });
 
-  it("omits terminal_launch_args when permission mode is left at default for claude-native", async () => {
+  it("launches claude-native in the Manual mode the picker shows when it is left untouched", async () => {
     setAgents([agent({ id: "ag_native", name: "claude-native-ui", display_name: "Claude Code" })]);
     vi.mocked(authenticatedFetch).mockResolvedValueOnce({
       ok: true,
@@ -3348,12 +3348,29 @@ describe("NewChatLandingScreen create flow", () => {
     await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
     const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string);
-    // Anchor on the wrapper label so the absence check below isn't vacuous
-    // against a malformed body.
     expect(body.labels?.["zof_neutral.wrapper"]).toBe("claude-code-native-ui");
-    // "Default" → no flag persisted (undefined is dropped by JSON.stringify),
-    // so the runner launches claude with its own default.
-    expect(body.terminal_launch_args).toBeUndefined();
+    // Without the flag Claude follows its own settings, which may edit without asking.
+    expect(body.terminal_launch_args).toEqual(["--permission-mode", "default"]);
+  });
+
+  it("launches devin-native in the Normal mode the picker shows when it is left untouched", async () => {
+    setAgents([agent({ id: "ag_devin", name: "devin-native-ui", display_name: "Devin" })]);
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ id: "conv_devin" }),
+    } as unknown as Response);
+
+    renderLanding();
+    await waitForWorkspaceSeed();
+    typeMessage("go");
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+
+    await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
+    const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string).terminal_launch_args).toEqual([
+      "--permission-mode",
+      "normal",
+    ]);
   });
 
   it("posts --dangerously-skip-permissions when the bypass is picked for antigravity-native", async () => {
