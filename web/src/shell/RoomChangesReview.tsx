@@ -299,7 +299,7 @@ function RoomDiff({
   const fileActions = (file: DiffReviewFile): DiffReviewFileAction[] => {
     const row = listed.find(({ path }) => path === file.path);
     const author = row && names.get(row.shown.key);
-    if (!author?.canUndo) return [];
+    if (!row || !author?.canUndo) return [];
     const blocked = undoBlocked(author, members, 1);
     return [
       {
