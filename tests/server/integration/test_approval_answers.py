@@ -444,6 +444,61 @@ async def test_a_session_started_from_one_that_read_outside_content_needs_the_br
     await hook_call
 
 
+@pytest.mark.parametrize("edge", ["created_by", "fork", "missing"])
+async def test_an_independent_session_keeps_where_it_came_from(person, bearer, edge):
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions.common import mark_untrusted_turn
+    from zof_neutral.stores.conversation_store import (
+        CREATED_BY_SESSION_LABEL_KEY,
+        FORK_SOURCE_LABEL_KEY,
+    )
+
+    creator, started = await _claude_session(person), await _claude_session(person)
+    store = get_conversation_store()
+    label = FORK_SOURCE_LABEL_KEY if edge == "fork" else CREATED_BY_SESSION_LABEL_KEY
+    if edge == "missing":
+        creator = "0" * 32
+    else:
+        mark_untrusted_turn(store, creator, "t1")
+    store.set_labels(started, {label: creator})
+    hook_call, asked = await _parked(
+        person, started, "permission-request", _claude_prompt("Bash", command="ls")
+    )
+    assert (await _answer(bearer, started, asked, "accept")).status_code == 403
+    assert (await _answer(person, started, asked, "accept")).status_code == 202
+    await hook_call
+
+
+@pytest.mark.parametrize("more", [{}, {"allowedPrompts": [{"tool": "Bash", "prompt": "any"}]}])
+async def test_a_token_approves_a_plan_only_when_it_asks_for_nothing_more(person, bearer, more):
+    session_id = await _claude_session(person)
+    hook_call, asked = await _parked(
+        person,
+        session_id,
+        "permission-request",
+        _claude_prompt("ExitPlanMode", plan="# P", **more),
+    )
+    answer = await _answer(bearer, session_id, asked, "accept")
+    assert answer.status_code == (403 if more else 202), answer.text
+    if more:
+        assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    await hook_call
+
+
+async def test_the_approve_page_gets_the_working_folder(person):
+    session_id = await _claude_session(person)
+    hook_call, asked = await _parked(
+        person,
+        session_id,
+        "permission-request",
+        {**_claude_prompt("Edit", file_path="a", old_string="b", new_string="c"), "cwd": "/work"},
+    )
+    (elicitation_id,) = asked["inputRequests"]
+    card = await _card(person, session_id, elicitation_id, full="true")
+    assert card["cwd"] == "/work"
+    await _stop(hook_call)
+
+
 async def test_the_card_says_when_it_leaves_arguments_out(person, bearer, store, upstream):
     _add_notes(store, {"write_note": "ask"})
     session_id = await _session_with(person, "notes")

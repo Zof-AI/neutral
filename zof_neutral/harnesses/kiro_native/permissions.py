@@ -42,10 +42,14 @@ class KiroPermissionRequest:
     accept_option_id: str
     decline_option_id: str
     terminal_title: str | None = None
+    raw_input: object = None
 
     @property
     def preview(self) -> str:
-        return self.title
+        """The title, which may name only a file, with everything Kiro would act on."""
+        if not self.raw_input:
+            return self.title
+        return f"{self.title}\n{json.dumps(self.raw_input, ensure_ascii=False)}"
 
 
 @dataclass(frozen=True)
@@ -139,6 +143,7 @@ def parse_permission_request(message: dict[str, object]) -> KiroPermissionReques
         accept_option_id=accept_option_id,
         decline_option_id=decline_option_id,
         terminal_title=terminal_title,
+        raw_input=raw_input,
     )
 
 
@@ -352,7 +357,7 @@ async def _run_one_permission(
         "agent": "Kiro",
         "policy_name": "kiro_native_permission",
         "operation_type": "tool",
-        "message": f"Kiro wants approval for {permission.preview}",
+        "message": f"Kiro wants approval for {permission.title}",
         "content_preview": permission.preview,
         "native_delivery": delivery,
     }

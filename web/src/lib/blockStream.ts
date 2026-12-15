@@ -1021,6 +1021,7 @@ function* processEvent(
         ...(event.cwd ? { cwd: event.cwd } : {}),
         ...(event.requestDigest ? { requestDigest: event.requestDigest } : {}),
         ...(event.requestShortened ? { requestShortened: true } : {}),
+        ...(event.wholeFormDigest ? { wholeFormDigest: event.wholeFormDigest } : {}),
         codexCommand: event.codexCommand,
         allowAllEdits: event.allowAllEdits,
         allowAutoMode: event.allowAutoMode,

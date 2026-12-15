@@ -1222,6 +1222,9 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
         ? { requestDigest: p.request_digest }
         : {}),
       ...(p.request_shortened === true ? { requestShortened: true } : {}),
+      ...(typeof p.whole_form_digest === "string" && p.whole_form_digest
+        ? { wholeFormDigest: p.whole_form_digest }
+        : {}),
       codexCommand:
         phase === "codex_command_approval" && typeof command === "string" && command
           ? {

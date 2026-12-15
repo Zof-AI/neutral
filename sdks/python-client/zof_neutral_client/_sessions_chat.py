@@ -33,6 +33,7 @@ import asyncio
 import contextlib
 import inspect
 import json
+import logging
 import mimetypes
 import pathlib
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -82,6 +83,8 @@ from ._tool_handler import (
     ToolCallStartCtx,
 )
 from ._types import File, Response
+
+_log = logging.getLogger(__name__)
 
 # Text block types accepted when falling back from streamed deltas
 # to final assistant message content.
@@ -1116,7 +1119,14 @@ class SessionsChat:
         preview = params.content_preview or ""
         digest = extra.get("request_digest")
         if extra.get("request_shortened"):
-            full = await self._namespace.get_elicitation(target_session_id, event.elicitation_id)
+            try:
+                full = await self._namespace.get_elicitation(
+                    target_session_id, event.elicitation_id
+                )
+            except ZofNeutralError as error:
+                # Answered meanwhile, or out of reach: the card's own digest can only decline.
+                _log.warning("Could not open the full approval request: %s", error)
+                full = {}
             preview = str(full.get("full_request") or preview)
             digest = full.get("request_digest") or digest
         accepted = await _invoke_elicitation_hook(
@@ -1134,12 +1144,19 @@ class SessionsChat:
                 request_digest=digest,
             ),
         )
-        await self._namespace.resolve_elicitation(
-            target_session_id,
-            event.elicitation_id,
-            {"action": "accept" if accepted else "decline"},
-            request_digest=digest,
-        )
+        try:
+            await self._namespace.resolve_elicitation(
+                target_session_id,
+                event.elicitation_id,
+                {"action": "accept" if accepted else "decline"},
+                request_digest=digest,
+            )
+        except ZofNeutralError as error:
+            # 404: answered elsewhere. 403 and 409: still open in the browser. The turn goes on.
+            if error.status_code not in (403, 404, 409):
+                raise
+            if error.status_code != 404:
+                _log.warning("The approval is still waiting: %s", error)
 
     @overload
     async def query(

@@ -369,6 +369,7 @@ from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.conversation_store import (
     ARCHIVED_AT_LABEL_KEY,
+    CREATED_BY_SESSION_LABEL_KEY,
     FORK_SOURCE_LABEL_KEY,
     MUTED_LABEL_KEY,
     PINNED_LABEL_KEY,
@@ -10477,7 +10478,7 @@ def _build_policy_engine_from_spec_impl(
     )
 
 
-# A longer or broken chain can't be checked, so it counts as having read outside content.
+# A longer or broken lineage can't be checked, so it counts as having read outside content.
 _MAX_SESSION_LINEAGE = 32
 
 
@@ -10485,16 +10486,23 @@ def _read_outside_content(conv: Conversation, conversation_store: ConversationSt
     """Whether this session, or any it was started from, holds an untrusted tool result."""
     from zof_neutral.server.routes._sessions.common import _UNTRUSTED_TURN_LABEL
 
-    current: Conversation | None = conv
-    for _ in range(_MAX_SESSION_LINEAGE):
-        if current is None:
+    origins = (CREATED_BY_SESSION_LABEL_KEY, FORK_SOURCE_LABEL_KEY)
+    waiting = [conv.id]
+    seen: set[str] = set()
+    while waiting:
+        session_id = waiting.pop()
+        if session_id in seen:
+            continue
+        seen.add(session_id)
+        session = conversation_store.get_conversation(session_id)
+        if session is None or len(seen) > _MAX_SESSION_LINEAGE:
             return True
-        if conversation_store.get_labels(current.id, (_UNTRUSTED_TURN_LABEL,)):
+        labels = conversation_store.get_labels(session_id, (_UNTRUSTED_TURN_LABEL, *origins))
+        if labels.get(_UNTRUSTED_TURN_LABEL):
             return True
-        if current.parent_conversation_id is None:
-            return False
-        current = conversation_store.get_conversation(current.parent_conversation_id)
-    return True
+        started_from = (session.parent_conversation_id, *(labels.get(key) for key in origins))
+        waiting += [origin for origin in started_from if origin]
+    return False
 
 
 async def _require_approval_source(

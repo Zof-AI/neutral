@@ -108,6 +108,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
 from zof_neutral.server.schemas import (
     ElicitationRequestParams,
 )
+from zof_neutral.server.shown_requests import plan_asks_for_more
 from zof_neutral.spec.types import (
     Phase,
     PolicyAction,
@@ -582,7 +583,11 @@ def register_hooks_routes(
             content_preview=f"{tool_name}({preview_str})",
             **extras,
         )
-        own_computer = is_claude and not leaves_sandbox
+        own_computer = (
+            is_claude
+            and not leaves_sandbox
+            and not (tool_name == "ExitPlanMode" and plan_asks_for_more(tool_input))
+        )
         result = await _publish_and_wait_for_harness_elicitation(
             request,
             session_id=session_id,

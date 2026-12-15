@@ -14,6 +14,7 @@ from zof_neutral.runtime import pending_elicitations
 from zof_neutral.server.shown_requests import (
     DIGEST_KEY,
     SHORTENED_KEY,
+    WHOLE_FORM_KEY,
     may_open,
     require_shown_request,
     seal_request,
@@ -152,6 +153,38 @@ def test_a_request_cut_short_is_approved_only_after_opening_the_whole_text() -> 
     full = pending_elicitations.full_request_for("conv_a", "elicit_x")
     assert full is not None and "DELETE" in full.text and "/work" in full.text
     assert _refusal({DIGEST_KEY: full.digest}) is None
+
+
+def test_only_a_client_that_draws_the_whole_plan_may_approve_it_from_the_card() -> None:
+    sealed = seal_request(
+        "conv_a",
+        {
+            "elicitation_id": "elicit_x",
+            "params": {"content_preview": "p" * 2000, "exit_plan_mode": {"plan": "p" * 2000}},
+        },
+        source="hook:claude",
+        agent_id=None,
+    )
+    pending_elicitations.record_publish("conv_a", sealed)
+    params = sealed["params"]
+    # Text clients see only the cut preview, so what they send back by default can't approve.
+    assert params[SHORTENED_KEY] is True
+    assert _refusal({DIGEST_KEY: params[DIGEST_KEY]}) is ErrorCode.CONFLICT
+    assert _refusal({DIGEST_KEY: params[WHOLE_FORM_KEY]}) is None
+
+
+def test_a_command_no_form_shows_is_approved_only_from_its_whole_text() -> None:
+    sealed = seal_request(
+        "conv_a",
+        {
+            "elicitation_id": "elicit_x",
+            "params": {"content_preview": "p" * 2000, "command": "x", "phase": "agy_permission"},
+        },
+        source="hook:antigravity",
+        agent_id=None,
+    )
+    assert sealed["params"][SHORTENED_KEY] is True
+    assert WHOLE_FORM_KEY not in sealed["params"]
 
 
 def test_the_full_text_is_dropped_once_answered_and_nothing_can_answer_after() -> None:

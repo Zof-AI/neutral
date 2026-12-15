@@ -179,6 +179,7 @@ export type RenderItem =
       fileEdit?: FileEditRequest | null;
       requestDigest?: string;
       requestShortened?: boolean;
+      wholeFormDigest?: string;
       cwd?: string | null;
       codexCommand?: {
         command: string;
@@ -2026,6 +2027,7 @@ function buildAssistantItems(
         cwd: b.cwd,
         ...(b.requestDigest ? { requestDigest: b.requestDigest } : {}),
         ...(b.requestShortened ? { requestShortened: true } : {}),
+        ...(b.wholeFormDigest ? { wholeFormDigest: b.wholeFormDigest } : {}),
         codexCommand: b.codexCommand,
         allowAllEdits: b.allowAllEdits,
         allowAutoMode: b.allowAutoMode,
