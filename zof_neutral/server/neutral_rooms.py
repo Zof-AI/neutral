@@ -1500,6 +1500,7 @@ class RoomService:
         await asyncio.to_thread(self.store.delete_label, conv.id, member_label(key))
         if agent.session_id is not None and await self._genuine(conv.id, agent):
             # Its branch and worktree stay; past replies keep their bylines.
+            self._cancel_idle(agent.session_id)
             await self._stop(app, agent)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
@@ -2918,9 +2919,10 @@ class RoomService:
 
     async def _stop_if_idle(self, app: Any, room: str, agent: RoomAgent) -> None:
         # Its person can use it in its own session, which never resets the room's timer.
-        if await self._busy(room, agent):
+        busy = await self._busy(room, agent)
+        if busy:
             self._schedule_idle_stop(app, room, agent)
-        else:
+        elif busy is False:
             await self._stop(app, agent)
 
     async def _stop(self, app: Any, agent: RoomAgent) -> None:
@@ -2937,16 +2939,31 @@ class RoomService:
         except Exception:
             _logger.info("could not stop room agent %s", agent.session_id, exc_info=True)
 
-    async def _busy(self, room: str, agent: RoomAgent) -> bool:
-        """Whether *agent* works or has a message waiting; unreadable counts as busy."""
+    async def _busy(self, room: str, agent: RoomAgent) -> bool | None:
+        """Whether stopping *agent* would lose something; ``None`` once its session is gone.
+
+        An unreadable state counts as busy. Background work and open questions are read
+        too: both outlive a turn, and the session reads as idle then.
+        """
+        session = agent.session_id
+        if session is None:
+            return None
         try:
-            if await asyncio.to_thread(self.agent_status, room, agent) == "working":
+            conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
+            if conv is None or conv.archived:
+                return None
+            if (
+                conv.background_work_running
+                or conv.pending_elicitation_count
+                or await asyncio.to_thread(self.store.sessions_with_pending_inputs, [session])
+                or await asyncio.to_thread(self.agent_status, room, agent) == "working"
+            ):
                 return True
-            waiting = self.store.sessions_with_pending_inputs
-            return bool(await asyncio.to_thread(waiting, [agent.session_id]))
         except Exception:
-            _logger.info("could not read room agent %s", agent.session_id, exc_info=True)
+            _logger.info("could not read room agent %s", session, exc_info=True)
             return True
+        # Last and without waiting: a turn may have started during the reads above.
+        return bool(self._working.get((room, agent.key)))
 
     async def shutdown(self) -> None:
         for handle in self._idle.values():
