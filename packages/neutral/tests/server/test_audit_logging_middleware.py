@@ -15,8 +15,8 @@ import pytest
 from fastapi import FastAPI
 from starlette.requests import Request
 
-from zof_neutral import debug_logging as dl
 from zof_neutral.server.app import _resolve_audit_route
+from zof_neutral.telemetry import debug_logging as dl
 
 
 def _app() -> FastAPI:

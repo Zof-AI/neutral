@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.claude_native.program_status import (
     ERROR_HOOK_GRACE_S as _GRACE_S,
 )
 from zof_neutral.harnesses.claude_native.program_status import ClaudeProgramStatusPoller
 from zof_neutral.harnesses.claude_native.status_file import SessionStatusPoller
+from zof_neutral.telemetry.debug_logging import record_to_row
 from zof_neutral.terminals.program_status import ProgramStatusReader
 
 _ERROR_REPORT = {"state": "error", "app": "claude-code", "message": "API Error: 499"}

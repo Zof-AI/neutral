@@ -225,7 +225,7 @@ async def test_degraded_sync_log_belongs_to_the_destination_session(
     caplog: pytest.LogCaptureFixture,
     http_status: int | None,
 ) -> None:
-    from zof_neutral.debug_logging import current_session_id_scope, record_to_row
+    from zof_neutral.telemetry.debug_logging import current_session_id_scope, record_to_row
 
     monkeypatch.setenv("ZOF_NEUTRAL_RUNNER_PRIMARY_SESSION_ID", "parent-session")
     monkeypatch.setattr(forwarder, "_forward_health", forwarder._ForwardHealth())

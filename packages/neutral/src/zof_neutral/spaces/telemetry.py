@@ -2,7 +2,7 @@
 
 A Space route or service calls :func:`note` with the facts it knows. Each value
 lands on the request's audit end row (see
-:func:`zof_neutral.debug_logging.add_audit_attrs`), and the row is written only when
+:func:`zof_neutral.telemetry.debug_logging.add_audit_attrs`), and the row is written only when
 the debug-log sink is on. Nothing here changes a response.
 
 Only the keys in this module are accepted. A key is checked against its kind:
@@ -24,8 +24,8 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.spaces.actions import ACTION_STATES
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 
 _IDENTIFIER: Final = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 _MAX_COUNT: Final = 1_000_000

@@ -33,7 +33,6 @@ from starlette.websockets import WebSocketState
 
 from zof_neutral.db.db_models import InvalidUuidError, uuid_to_bytes
 from zof_neutral.db.utils import now_epoch
-from zof_neutral.debug_logging import debug_event, set_current_user_id
 from zof_neutral.errors import ErrorCategory, ErrorImpact, ErrorPhase
 from zof_neutral.host.frames import (
     CAP_CHROME_PROFILE_SETUP,
@@ -109,6 +108,7 @@ from zof_neutral.server.host_registry import (
 )
 from zof_neutral.server.tunnel_handshake import receive_tunnel_hello
 from zof_neutral.stores.host_store import HostStore
+from zof_neutral.telemetry.debug_logging import debug_event, set_current_user_id
 
 if TYPE_CHECKING:
     from zof_neutral.runner.chrome_browser_profile import ChromeBrowserProfileSetup

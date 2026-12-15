@@ -3287,7 +3287,7 @@ def test_steer_does_not_retry_ambiguous_or_unrelated_errors(
         )
         return
 
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     [record] = [
         record
@@ -4281,7 +4281,7 @@ def test_run_turn_reports_unreachable_app_server_as_undelivered(
     assert _UnreachableClient.requests == []
     assert _UnreachableClient.closes == 1
 
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     record = next(
         record
@@ -5338,7 +5338,7 @@ def test_turn_error_names_pending_mcp_servers(
     assert [type(event) for event in events] == [ExecutorError]
     assert "MCP startup still waiting on storage-console" in events[0].message
 
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     records = [
         record

@@ -382,7 +382,7 @@ class _CapturedRequest:
 
 
 def _subagent_drop_row(caplog: pytest.LogCaptureFixture) -> dict[str, Any]:
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     records = [
         record

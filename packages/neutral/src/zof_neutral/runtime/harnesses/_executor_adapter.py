@@ -24,7 +24,6 @@ from typing import Any
 
 from fastapi import Response
 
-from zof_neutral.debug_logging import phase_scope
 from zof_neutral.errors import ElicitationDeclinedError, ErrorPhase
 from zof_neutral.harnesses.codex_native.shell_input import native_shell_authorization
 from zof_neutral.inner._subprocess_lifecycle import await_cleanup_task
@@ -74,6 +73,7 @@ from zof_neutral.server.schemas import (
     ReasoningSummaryTextDeltaEvent,
     ReasoningTextDeltaEvent,
 )
+from zof_neutral.telemetry.debug_logging import phase_scope
 
 _logger = logging.getLogger(__name__)
 

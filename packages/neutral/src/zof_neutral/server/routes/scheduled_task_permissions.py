@@ -28,7 +28,6 @@ from zof_neutral.db.account_authority import (
     current_account_user,
     target_account_scope,
 )
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import ScheduledTask
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.slack_trigger import manager_marker_policy
@@ -63,6 +62,7 @@ from zof_neutral.stores.permission_store import (
     scheduled_task_sharing_unsupported,
 )
 from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 
 _logger = logging.getLogger(__name__)
 

@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from zof_neutral.process_logging import (
+from zof_neutral.telemetry.process_logging import (
     create_process_log_path,
     harness_stderr_capture_enabled,
     logs_root,

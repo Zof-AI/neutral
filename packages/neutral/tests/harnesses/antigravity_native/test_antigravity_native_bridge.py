@@ -41,7 +41,7 @@ from zof_neutral.harnesses.antigravity_native.bridge import (
     write_mcp_config,
     write_tmux_target,
 )
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 # ---------------------------------------------------------------------------
 # Helpers

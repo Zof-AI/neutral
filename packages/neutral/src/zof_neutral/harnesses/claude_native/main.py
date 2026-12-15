@@ -71,8 +71,6 @@ from websockets.frames import Close
 from zof_neutral_client._http import is_loopback_url
 
 from zof_neutral._runner_startup import RunnerStartupProgress, runner_startup_progress
-from zof_neutral._startup_events import record_startup_event
-from zof_neutral._startup_profile import StartupProfiler
 from zof_neutral._terminal_picker_theme import (
     PICKER_ACCENT as _PICKER_ACCENT,
 )
@@ -171,7 +169,9 @@ from zof_neutral.native.native_terminal import (
 from zof_neutral.native.native_terminal import (
     terminal_attach_url as _attach_url,
 )
-from zof_neutral.process_logging import log_info_once
+from zof_neutral.telemetry._startup_events import record_startup_event
+from zof_neutral.telemetry._startup_profile import StartupProfiler
+from zof_neutral.telemetry.process_logging import log_info_once
 from zof_neutral.terminals.ws_common import (
     WS_CLOSE_TERMINAL_DETACHED,
     WS_CLOSE_TERMINAL_NOT_FOUND,

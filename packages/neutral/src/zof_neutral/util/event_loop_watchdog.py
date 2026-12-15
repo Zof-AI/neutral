@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from time import monotonic
 from typing import Literal
 
-from zof_neutral.debug_logging import CAPTURED_STACK_TRACE_FIELD, debug_event
+from zof_neutral.telemetry.debug_logging import CAPTURED_STACK_TRACE_FIELD, debug_event
 
 _logger = logging.getLogger(__name__)
 _MAX_STACK_FRAMES = 64

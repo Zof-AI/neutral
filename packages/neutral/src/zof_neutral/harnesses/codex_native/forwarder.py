@@ -22,7 +22,6 @@ from typing import Literal
 import httpx
 
 from zof_neutral.codex_approval_modes import codex_permission_preset_from_thread_settings
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.claude_native.bridge import url_component
 from zof_neutral.harnesses.codex_egress import (
@@ -90,10 +89,11 @@ from zof_neutral.native._native_supersession import (
     post_clear_supersession,
     unfiled_clear_replacement_body,
 )
-from zof_neutral.process_logging import log_info_once
 from zof_neutral.runner.launch_failure import is_codex_provider_auth_failure
 from zof_neutral.runtime.tool_output import cap_tool_output
 from zof_neutral.session_event_batch import MAX_SESSION_EVENT_REQUEST_BYTES
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import log_info_once
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 _logger = logging.getLogger(__name__)

@@ -17,7 +17,6 @@ from typing import Any, TypeVar
 
 import httpx
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.llms.errors import (
     ContextWindowExceededError,
     LLMErrorDetail,
@@ -26,6 +25,7 @@ from zof_neutral.llms.errors import (
     detect_request_size_overflow,
 )
 from zof_neutral.spec.types import RetryPolicy
+from zof_neutral.telemetry.debug_logging import debug_event
 
 _logger = logging.getLogger(__name__)
 

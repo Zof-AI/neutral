@@ -195,7 +195,7 @@ def native_startup_attempt(
     # The general CLI diagnostics logger is local-only. Attach the existing
     # optional uploader to this content-free logger, before the first event.
     with contextlib.suppress(Exception):
-        from zof_neutral.debug_logging import attach_debug_log_sink
+        from zof_neutral.telemetry.debug_logging import attach_debug_log_sink
 
         attach_debug_log_sink([_logger], source="cli", level=logging.INFO)
     attempt.record("launch_started")

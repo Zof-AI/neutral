@@ -34,9 +34,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zof_neutral.errors import ZofNeutralError
-from zof_neutral.process_logging import data_dir
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from zof_neutral.stores.memory_store import path_in_prefix, validate_path
+from zof_neutral.telemetry.process_logging import data_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

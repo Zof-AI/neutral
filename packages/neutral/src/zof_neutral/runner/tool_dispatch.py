@@ -56,7 +56,6 @@ if TYPE_CHECKING:
 
 import httpx
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.entities.scheduled_task import (
     DEFAULT_AUTOMATION_PROJECT_NAME,
     create_uses_default_automation_project,
@@ -87,6 +86,7 @@ from zof_neutral.runner.session_requests import remember_session_host
 from zof_neutral.runner.space_tools import SPACE_TOOL_NAMES, execute_space_tool
 from zof_neutral.runtime.mcp_tool_result import encode_mcp_image_result, native_image_payload
 from zof_neutral.spec.types import MEMORY_TOOL_NAMES
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.tools import ToolManager
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.browser_agent_tools import ADVANCED_BROWSER_TOOL_NAMES

@@ -4,7 +4,7 @@ Zof Neutral keeps all machine-local state in a single **runtime data directory**
 `~/.zof-neutral` by default. This is where the runtime database, logs,
 credentials, per-harness session state, and process registries live.
 
-The root is resolved by `data_dir()` in `zof_neutral/process_logging.py`:
+The root is resolved by `data_dir()` in `zof_neutral/telemetry/process_logging.py`:
 
 ```python
 def data_dir() -> Path:
@@ -52,14 +52,14 @@ directly instead of going through `data_dir()`.
 
 | Directory | Purpose | Defined in |
 |-----------|---------|------------|
-| `logs/` | Process logs split by role: `cli/`, `host/`, `runner/`, `server/`. | `logs_root()` / `process_log_dir()` in `zof_neutral/process_logging.py` |
+| `logs/` | Process logs split by role: `cli/`, `host/`, `runner/`, `server/`. | `logs_root()` / `process_log_dir()` in `zof_neutral/telemetry/process_logging.py` |
 | `artifacts/` | Stored artifacts, one directory per artifact ID; paired with `chat.db`. | `zof_neutral/chat.py`, `zof_neutral/host/local_server.py` |
 | `attachments/` | Native harness attachment copies, grouped by an opaque session cache key. The original uploads remain in the server's configured artifact store. | `attachment_cache_dir()` in `zof_neutral/inner/native_attachments.py` |
 | `zof-neutral-terminal-files/` | Files sent to an unsandboxed terminal from another computer, when the `terminal_file_upload` flag is on: `<terminal instance>/<random drop id>/<filename>`, owner-only (dirs `0700`, files `0600`). A sandboxed terminal's files go under its own private directory instead. Removed when the terminal closes or exits, and by an hourly sweep once a terminal is gone or 24 hours after its last file. | `zof_neutral/terminals/file_staging.py` |
 | `runners/` | Runner identity: `runner_id` (stable per-machine id), created by `identity.py`. Also holds per-runner workspace subdirs — `runner_<id>/` and, for token-bound remote `run --server` runners, `runner_token_<hash>/` — each with a `pending-tokens/` dir; those are created by the host/runner launch path, not `identity.py`. | `zof_neutral/runner/identity.py` (`runner_id`) |
 | `daemons/` | Daemon lifecycle registry, one JSON record per target. | `daemon_registry_dir()` in `zof_neutral/host/daemon_lifecycle.py` |
 | `session-env/` | Transient owner-only files carrying the variables a launching CLI forwarded with `ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH`. Each is keyed by the session and a per-launch handoff ID; only the launch request carrying that ID consumes it. A file older than five minutes is never consumed and is deleted by the next launch that sweeps the directory, not on a timer. Not used on Windows. | `zof_neutral/host/session_env.py` |
-| `crashes/` | Crash reports, `crash-<timestamp>.md`. | `zof_neutral/crash_handler.py` |
+| `crashes/` | Crash reports, `crash-<timestamp>.md`. | `zof_neutral/telemetry/crash_handler.py` |
 | `cache/` | Derived caches: `model-catalogs/` (per-harness model lists) and `codex-model-probe/` **†**. | `zof_neutral/models/model_catalog_store.py`, `zof_neutral/harnesses/codex_native/app_server.py` |
 | `models/` **†** | Downloaded models, e.g. `dictation/asr` and `dictation/punct`. | `zof_neutral/server/dictation.py` |
 | `agents/` **†** | User-level agent directory (`_GLOBAL_AGENTS_DIR`). | `zof_neutral/cli.py` |
@@ -164,7 +164,7 @@ data dir. See e.g. `zof_neutral/harnesses/qwen_native/bridge.py`.
 ## Notes
 
 - The canonical source of truth is the code, not this document. Start at
-  `data_dir()` in `zof_neutral/process_logging.py` and `bridge_root()` in
+  `data_dir()` in `zof_neutral/telemetry/process_logging.py` and `bridge_root()` in
   `zof_neutral/harnesses/codex_native/bridge.py`, then follow their callers; each
   subsystem documents its own path in a docstring.
 - An existing `~/.zof-neutral` may also contain files this document doesn't list:

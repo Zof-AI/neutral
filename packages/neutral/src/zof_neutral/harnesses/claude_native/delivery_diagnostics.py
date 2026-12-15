@@ -205,8 +205,8 @@ def trace_delivery(
         def wrapped(bridge_dir: Path, *, content: str, **kwargs: Any) -> Any:
             try:
                 # Hooks import this module on every invocation; keep the sink lazy.
-                from zof_neutral.debug_logging import current_session_id, debug_event
                 from zof_neutral.native.input_diagnostics import current_input_attributes
+                from zof_neutral.telemetry.debug_logging import current_session_id, debug_event
 
                 started = time.monotonic()
                 trace = _PromptDeliveryTrace(

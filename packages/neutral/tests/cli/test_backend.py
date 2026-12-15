@@ -4616,7 +4616,8 @@ def test_warm_reuse_never_starts_a_missing_host(monkeypatch):
 def test_unknown_workspace_probe_failure_prevents_host_start(monkeypatch, tmp_path):
     import httpx
 
-    from zof_neutral import chat, cli_auth, debug_logging
+    from zof_neutral import chat, cli_auth
+    from zof_neutral.telemetry import debug_logging
 
     monkeypatch.setattr(cli_auth, "_token_file_path", lambda: tmp_path / "auth_tokens.json")
     monkeypatch.setattr(debug_logging, "publish_origin_identity", lambda server: None)
@@ -4637,7 +4638,8 @@ def test_workspace_startup_orders_discovery_and_preserves_host_binding(
 ) -> None:
     import httpx
 
-    from zof_neutral import chat, cli_auth, debug_logging
+    from zof_neutral import chat, cli_auth
+    from zof_neutral.telemetry import debug_logging
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.delenv(cli_auth.PINNED_DATABRICKS_ORG_ENV_VAR, raising=False)

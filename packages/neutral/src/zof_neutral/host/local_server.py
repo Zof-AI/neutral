@@ -33,7 +33,7 @@ import psutil  # type: ignore[import-untyped]
 
 from zof_neutral.config import global_config_path
 from zof_neutral.inner import _proc
-from zof_neutral.process_logging import (
+from zof_neutral.telemetry.process_logging import (
     PROCESS_LOG_FILE_ENV_VAR,
     child_logging_popen_kwargs,
     open_process_log_file,

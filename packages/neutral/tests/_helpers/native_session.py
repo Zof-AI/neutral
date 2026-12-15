@@ -26,7 +26,7 @@ from zof_neutral._wrapper_labels import (
     UI_MODE_TERMINAL_VALUE,
     WRAPPER_LABEL_KEY,
 )
-from zof_neutral.process_logging import redact_log_text
+from zof_neutral.telemetry.process_logging import redact_log_text
 
 NativeHarness = Literal["antigravity", "claude", "codex", "cursor", "goose", "kiro", "hermes"]
 

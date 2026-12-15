@@ -4090,7 +4090,7 @@ def test_main_configures_runner_process_logging(
         """
 
     monkeypatch.setattr(
-        "zof_neutral.process_logging.configure_process_logging",
+        "zof_neutral.telemetry.process_logging.configure_process_logging",
         _capture_process_logging,
     )
     monkeypatch.setattr(

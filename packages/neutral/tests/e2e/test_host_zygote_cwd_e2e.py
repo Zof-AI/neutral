@@ -58,7 +58,7 @@ from tests.e2e.conftest import (
     register_inline_agent,
     reset_mock_llm,
 )
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"),

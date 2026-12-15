@@ -20,7 +20,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 _STATE_ROOT_ENV_VAR = "ZOF_NEUTRAL_CODEX_NATIVE_STATE_DIR"
 _logger = logging.getLogger(__name__)

@@ -39,7 +39,7 @@ from filelock import FileLock
 from filelock import Timeout as FileLockTimeout
 
 from zof_neutral.native import owner_claim
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 _logger = logging.getLogger(__name__)
 

@@ -25,8 +25,8 @@ from dataclasses import dataclass, field
 from types import FrameType, TracebackType
 from typing import IO, Literal
 
-from zof_neutral.debug_logging import close_debug_log_sink, debug_event
-from zof_neutral.process_logging import drain_terminal_output, process_log_dir
+from zof_neutral.telemetry.debug_logging import close_debug_log_sink, debug_event
+from zof_neutral.telemetry.process_logging import drain_terminal_output, process_log_dir
 from zof_neutral.util.platform import IS_POSIX
 
 _logger = logging.getLogger(__name__)
@@ -176,7 +176,7 @@ def set_host_exit_context(*, daemon_target: str | None = None, host_id: str | No
 
 
 def _context_attrs() -> dict[str, object]:
-    from zof_neutral.diagnostics import redact_url
+    from zof_neutral.telemetry.diagnostics import redact_url
 
     return {
         "host_id": _state.host_id,

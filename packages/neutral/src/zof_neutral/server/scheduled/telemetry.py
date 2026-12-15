@@ -10,7 +10,6 @@ import time
 from collections.abc import Iterator
 from contextvars import ContextVar
 
-from zof_neutral.debug_logging import current_session_id_scope, debug_event, log_attributes_scope
 from zof_neutral.entities.scheduled_task import (
     ScheduledRunLogContext,
     ScheduledTask,
@@ -23,6 +22,11 @@ from zof_neutral.scheduled_context import (
     scheduled_run_scope as scheduled_run_scope,
 )
 from zof_neutral.server.schemas import MCP_REGISTRY_SERVICE_ID_PATTERN
+from zof_neutral.telemetry.debug_logging import (
+    current_session_id_scope,
+    debug_event,
+    log_attributes_scope,
+)
 
 _logger = logging.getLogger(__name__)
 _MCP_SERVICE_ID = re.compile(MCP_REGISTRY_SERVICE_ID_PATTERN)

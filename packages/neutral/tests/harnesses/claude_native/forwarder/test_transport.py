@@ -451,7 +451,7 @@ async def test_forwarder_drops_poison_item_after_bounded_permanent_retries(
 
 
 def _session_not_bound_rows(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     return [
         record_to_row(record, source="runner")

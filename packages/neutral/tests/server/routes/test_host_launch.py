@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 import pytest
 from fastapi import HTTPException
 
-from zof_neutral import debug_logging
 from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_OWNER
@@ -26,6 +25,7 @@ from zof_neutral.server.routes._host_launch import (
     resolve_launch_timeout_s,
 )
 from zof_neutral.stores.host_store import now_epoch
+from zof_neutral.telemetry import debug_logging
 
 
 @dataclass

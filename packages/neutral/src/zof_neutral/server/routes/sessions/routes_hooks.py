@@ -18,7 +18,6 @@ from fastapi import (
 )
 from fastapi.responses import Response
 
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import Conversation
 from zof_neutral.errors import ElicitationDeclinedError, ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness, harness_account_key
@@ -115,6 +114,7 @@ from zof_neutral.spec.types import (
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 
 #: Policy-name vendor for a native agent key, where the two differ. Mirrors
 #: ``POLICY_NAME_VENDORS`` in ``web/src/lib/nativeCodingAgents.ts``, which resolves

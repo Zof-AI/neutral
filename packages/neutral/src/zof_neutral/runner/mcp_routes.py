@@ -20,7 +20,6 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.llms.summarize import (
     build_summarization_input,
@@ -47,6 +46,7 @@ from zof_neutral.runner.native import (
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.runtime.harnesses.process_manager import HarnessProcessManager, NoLiveHarnessError
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 _logger = logging.getLogger("zof_neutral.runner.app")

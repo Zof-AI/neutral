@@ -7,7 +7,6 @@ import json
 import logging
 import uuid
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.runner.background_titles.service import (
     BACKGROUND_TITLE_INFERENCE_TIMEOUT_SECONDS,
     BackgroundTitleContext,
@@ -15,6 +14,7 @@ from zof_neutral.runner.background_titles.service import (
     background_title_max_output_tokens,
     build_background_title_instructions,
 )
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 
 _logger = logging.getLogger("zof_neutral.runner.background_titles.sdk")
 _CLAUDE_TITLE_MIN_OUTPUT_TOKENS = 256

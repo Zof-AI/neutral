@@ -8,15 +8,15 @@ import time
 from collections.abc import Iterator
 from typing import Literal
 
-from zof_neutral.debug_logging import (
+from zof_neutral.runtime.telemetry import telemetry_guarded
+from zof_neutral.server.session_metadata_logging import harness_attributes
+from zof_neutral.telemetry.debug_logging import (
     add_audit_attrs,
     current_request_audit_attrs,
     debug_event,
     set_current_runner_id,
     set_current_session_id,
 )
-from zof_neutral.runtime.telemetry import telemetry_guarded
-from zof_neutral.server.session_metadata_logging import harness_attributes
 
 _logger = logging.getLogger("zof_neutral.server.creation")
 

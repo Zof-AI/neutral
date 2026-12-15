@@ -15,7 +15,6 @@ from typing import Literal
 from cachetools import LRUCache
 
 from zof_neutral.db.db_models import workspace_scope
-from zof_neutral.debug_logging import current_session_id_scope, debug_event, log_attributes_scope
 from zof_neutral.entities import ScheduledTask, ScheduledTaskRun
 from zof_neutral.server.scheduled.config import (
     DEFAULT_SCHEDULER_CONFIG,
@@ -48,6 +47,11 @@ from zof_neutral.stores.scheduled_task_store.dispatch import (
     DispatchCursor,
     ScheduledTaskDispatchStore,
     TaskCursor,
+)
+from zof_neutral.telemetry.debug_logging import (
+    current_session_id_scope,
+    debug_event,
+    log_attributes_scope,
 )
 
 _logger = logging.getLogger(__name__)

@@ -46,7 +46,6 @@ from starlette.datastructures import UploadFile
 from zof_neutral.codex_approval_modes import CODEX_NATIVE_PERMISSION_VALUES
 from zof_neutral.db.utils import generate_task_id
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.debug_logging import debug_event, runner_log_scope
 from zof_neutral.entities import (
     USER_SESSION_TITLE_MAX_CHARS,
     Agent,
@@ -370,6 +369,7 @@ from zof_neutral.stores.conversation_store import (
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.host_store import Host, HostStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
 from zof_neutral.util.cost_plan import (
     COST_CONTROL_LABEL_NAMESPACE,
     reserved_cost_control_keys,

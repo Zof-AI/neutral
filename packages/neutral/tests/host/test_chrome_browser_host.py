@@ -37,7 +37,6 @@ from zof_neutral.host.chrome_browser_host import (
     reset_chrome_browser_profile,
 )
 from zof_neutral.host.daemon_lifecycle import HostDaemonRecord, write_daemon_record
-from zof_neutral.process_logging import DATA_DIR_ENV_VAR
 from zof_neutral.runner.chrome_browser import (
     CHROME_BROWSER_CDP_URL_ENV,
     WS_CLOSE_CHROME_BROWSER_UNREACHABLE,
@@ -53,6 +52,7 @@ from zof_neutral.runner.chrome_browser_state import (
     state_file_path,
     update_state,
 )
+from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
 _FAKE_CHROME = Path(__file__).with_name("fake_chrome.py")
 

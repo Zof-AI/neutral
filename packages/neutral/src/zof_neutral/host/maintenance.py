@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 
-from zof_neutral.debug_logging import debug_event
+from zof_neutral.telemetry.debug_logging import debug_event
 
 try:
     import fcntl
@@ -106,11 +106,11 @@ class HostMaintenanceJanitor:
         harness_tmp_parent: Path | None = None,
     ) -> HostMaintenanceJanitor:
         """Build the machine-global cleanup stages for a host daemon."""
-        from zof_neutral.process_logging import data_dir
         from zof_neutral.runtime.harnesses.paths import (
             absolute_harness_tmp_parent,
             resolve_harness_tmp_parent,
         )
+        from zof_neutral.telemetry.process_logging import data_dir
 
         resolved_harness_tmp_parent = (
             absolute_harness_tmp_parent(harness_tmp_parent)

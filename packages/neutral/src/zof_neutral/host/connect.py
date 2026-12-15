@@ -40,14 +40,6 @@ import websockets.asyncio.client
 from websockets.exceptions import ConnectionClosed, InvalidStatus, InvalidURI
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.debug_logging import (
-    ORIGIN_WORKSPACE_ID_ENV_VAR,
-    PRIMARY_SESSION_ID_ENV_VAR,
-    USER_ID_ENV_VAR,
-    debug_event,
-    publish_origin_identity,
-    runner_log_scope,
-)
 from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.errors import (
     ErrorCategory,
@@ -203,19 +195,6 @@ from zof_neutral.onboarding.harness_readiness import (
     relay_refused_harnesses,
 )
 from zof_neutral.onboarding.provider_config import ANTHROPIC_FAMILY, OPENAI_FAMILY
-from zof_neutral.process_logging import (
-    LOG_TTY_FD_ENV_VAR,
-    PROCESS_LOG_FILE_ENV_VAR,
-    child_logging_popen_kwargs,
-    configure_process_logging,
-    display_log_path,
-    env_truthy,
-    nonblocking_terminal_stdio,
-    open_process_log_file,
-    process_log_dir,
-    redact_log_text,
-    should_log_to_stderr,
-)
 from zof_neutral.runner._zygote import ZYGOTE_ENABLED_ENV_VAR
 from zof_neutral.runner.chrome_browser_profile import (
     CHROME_BROWSER_PROFILE_SETUP_ENV,
@@ -262,6 +241,27 @@ from zof_neutral.runtime.websocket_metrics import (
     websocket_close_reason,
 )
 from zof_neutral.scheduled_context import current_scheduled_run, scheduled_run_scope
+from zof_neutral.telemetry.debug_logging import (
+    ORIGIN_WORKSPACE_ID_ENV_VAR,
+    PRIMARY_SESSION_ID_ENV_VAR,
+    USER_ID_ENV_VAR,
+    debug_event,
+    publish_origin_identity,
+    runner_log_scope,
+)
+from zof_neutral.telemetry.process_logging import (
+    LOG_TTY_FD_ENV_VAR,
+    PROCESS_LOG_FILE_ENV_VAR,
+    child_logging_popen_kwargs,
+    configure_process_logging,
+    display_log_path,
+    env_truthy,
+    nonblocking_terminal_stdio,
+    open_process_log_file,
+    process_log_dir,
+    redact_log_text,
+    should_log_to_stderr,
+)
 from zof_neutral.util.env_credentials import (
     env_names_with_zof_neutral_prefix,
     is_server_only_credential,
@@ -1202,7 +1202,7 @@ def _write_runner_inference_config(session_id: str, inference_config: dict[str, 
     import hashlib
     import tempfile
 
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     payload = json.dumps(inference_config, sort_keys=True, separators=(",", ":"))
     session_key = hashlib.sha256(session_id.encode()).hexdigest()
@@ -7259,7 +7259,7 @@ def _serve_host_until_exit(
         ChromeProfileInUseError,
         configure_chrome_browser_host,
     )
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     # Before anything spawns runners, which read the Chrome's address from the env.
     chrome_browser_host: ChromeBrowserHost | None = None

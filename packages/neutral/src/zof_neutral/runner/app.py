@@ -43,12 +43,6 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import TypeAdapter, ValidationError
 
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
-from zof_neutral.debug_logging import (
-    debug_event,
-    phase_scope,
-    runner_primary_session_id,
-    set_current_session_id,
-)
 from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.entities.session_resources import (
     DEFAULT_ENVIRONMENT_ID,
@@ -248,6 +242,12 @@ from zof_neutral.server.schemas import (
 from zof_neutral.session_event_batch import MAX_SESSION_EVENT_REQUEST_BYTES
 from zof_neutral.spec.skill_sources import resolve_session_skills
 from zof_neutral.spec.types import AgentSpec, LocalToolInfo, SkillSpec
+from zof_neutral.telemetry.debug_logging import (
+    debug_event,
+    phase_scope,
+    runner_primary_session_id,
+    set_current_session_id,
+)
 from zof_neutral.util.dedicated_executor import DedicatedExecutor
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 

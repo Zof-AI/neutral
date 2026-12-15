@@ -17,7 +17,6 @@ from fastapi.responses import Response
 from pydantic import BaseModel, StrictBool, StrictInt, StrictStr
 
 from zof_neutral.db.account_authority import target_account_scope
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import SpacePermission
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL, AuthProvider
@@ -43,6 +42,7 @@ from zof_neutral.stores.permission_store import (
     space_sharing_unsupported,
 )
 from zof_neutral.stores.space_store import NotFound, Space, SpaceStore, is_space_id
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 
 _logger = logging.getLogger(__name__)
 

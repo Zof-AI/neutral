@@ -23,7 +23,6 @@ from tests.runner.conftest import (
     _ScriptedHarnessClient,
 )
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.debug_logging import current_session_id_scope, record_to_row
 from zof_neutral.harnesses.claude_native import bridge, hook, lifecycle
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner import create_runner_app
@@ -36,6 +35,7 @@ from zof_neutral.runner.resource_registry import (
     TerminalExitEvent,
     TerminalLifecycle,
 )
+from zof_neutral.telemetry.debug_logging import current_session_id_scope, record_to_row
 from zof_neutral.terminals import TerminalRegistry
 
 _SESSION = "synthetic-lifecycle-session"

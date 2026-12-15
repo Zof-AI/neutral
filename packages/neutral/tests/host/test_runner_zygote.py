@@ -1722,8 +1722,8 @@ def child_sink(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict[str, objec
     """
     import logging
 
-    from zof_neutral import debug_logging as dl
     from zof_neutral.runner._entry import _install_crash_logging
+    from zof_neutral.telemetry import debug_logging as dl
 
     rows: list[dict[str, object]] = []
 
@@ -1835,7 +1835,7 @@ def test_child_telemetry_flush_swallows_interrupts(monkeypatch: pytest.MonkeyPat
 
     :param monkeypatch: Makes the sink drain raise KeyboardInterrupt.
     """
-    from zof_neutral import debug_logging as dl
+    from zof_neutral.telemetry import debug_logging as dl
 
     def _interrupted_close(timeout: float = 5.0) -> None:
         raise KeyboardInterrupt

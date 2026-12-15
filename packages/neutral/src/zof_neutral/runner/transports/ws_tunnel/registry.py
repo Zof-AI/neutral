@@ -44,7 +44,6 @@ from weakref import WeakValueDictionary
 
 import httpx
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.runner.transports.ws_tunnel.diagnostics import OutboundFrame, TunnelDiagnostics
 from zof_neutral.runner.transports.ws_tunnel.frames import (
     Frame,
@@ -57,6 +56,7 @@ from zof_neutral.runner.transports.ws_tunnel.frames import (
     WSFrame,
     encode_frame,
 )
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 
 _logger = logging.getLogger(__name__)
 _connection_generations = count(1)

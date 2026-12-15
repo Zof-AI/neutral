@@ -26,7 +26,6 @@ import httpx
 import yaml
 
 from zof_neutral._runner_startup import RunnerStartupProgress, runner_startup_progress
-from zof_neutral._startup_events import record_startup_event
 from zof_neutral._wrapper_labels import (
     CODEX_NATIVE_WRAPPER_VALUE as _WRAPPER_LABEL_VALUE,
 )
@@ -111,6 +110,7 @@ from zof_neutral.native.native_terminal import (
     terminal_attach_url as _attach_url,
 )
 from zof_neutral.runtime.tool_result_replay import sanitize_replayed_image_blocks
+from zof_neutral.telemetry._startup_events import record_startup_event
 from zof_neutral.util.http_retry import jittered_retry_delay
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 

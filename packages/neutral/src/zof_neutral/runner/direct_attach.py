@@ -45,7 +45,7 @@ import uvicorn
 from fastapi import FastAPI, Query, WebSocket
 from starlette import status
 
-from zof_neutral.debug_logging import runner_primary_session_id
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 
 _logger = logging.getLogger(__name__)
 

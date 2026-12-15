@@ -37,7 +37,7 @@ from zof_neutral.harnesses.codex_native.bridge import (
     record_certificate_failure,
 )
 from zof_neutral.mcp_disabled_servers import CodexLaunchPlan
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
+from zof_neutral.telemetry.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
 
 
 async def test_start_reuses_initialized_readiness_client_for_hook_trust(

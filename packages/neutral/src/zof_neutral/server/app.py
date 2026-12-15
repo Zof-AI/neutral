@@ -41,19 +41,6 @@ from zof_neutral.cli_auth import ZOF_NEUTRAL_SLICE_KEY_HEADER
 from zof_neutral.db.account_authority import account_authority_scope
 from zof_neutral.db.db_models import InvalidUuidError
 from zof_neutral.db.envelope import EnvelopeCipherUnavailableError, EnvelopeDecodeError
-from zof_neutral.debug_logging import (
-    add_audit_attrs,
-    audit_event_logger,
-    current_request_audit_attrs,
-    debug_event,
-    debug_sink_enabled,
-    reset_request_audit_attrs,
-    runner_log_scope,
-    set_current_request_id,
-    set_current_runner_id,
-    set_current_session_id,
-    set_current_user_id,
-)
 from zof_neutral.errors import (
     ErrorCategory,
     ErrorCode,
@@ -255,6 +242,19 @@ from zof_neutral.stores.space_store import SpaceStore
 from zof_neutral.stores.user_settings_store import (
     open_user_settings_store,
     session_owner_title_instructions,
+)
+from zof_neutral.telemetry.debug_logging import (
+    add_audit_attrs,
+    audit_event_logger,
+    current_request_audit_attrs,
+    debug_event,
+    debug_sink_enabled,
+    reset_request_audit_attrs,
+    runner_log_scope,
+    set_current_request_id,
+    set_current_runner_id,
+    set_current_session_id,
+    set_current_user_id,
 )
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
@@ -937,7 +937,7 @@ def _session_id_from_request(request: Request) -> str | None:
     conversation id in the debug-logs table. Parsed from the path here (rather
     than the matched route param) because a handler may raise before the id is
     otherwise in scope; the ambient request-scoped session ContextVar bound by
-    the middleware (:func:`zof_neutral.debug_logging.set_current_session_id`) covers
+    the middleware (:func:`zof_neutral.telemetry.debug_logging.set_current_session_id`) covers
     the non-exception records.
     """
     match = _SESSION_PATH_RE.search(request.url.path)

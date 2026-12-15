@@ -25,8 +25,6 @@ from typing import ParamSpec, TypeVar
 
 import click
 
-from zof_neutral._startup_events import observe_native_startup
-from zof_neutral._startup_profile import StartupProfiler
 from zof_neutral.cli_common import (
     CLAUDE_STARTUP_PROFILE_ENV_VAR as _CLAUDE_STARTUP_PROFILE_ENV_VAR,
 )
@@ -41,6 +39,8 @@ from zof_neutral.cli_common import (
 # Sourced from the stdlib-only bridge leaf, so importing it here adds no
 # launcher/runner imports to CLI startup.
 from zof_neutral.harnesses.devin_native.bridge import DEVIN_EFFORTS, DEVIN_PERMISSION_MODES
+from zof_neutral.telemetry._startup_events import observe_native_startup
+from zof_neutral.telemetry._startup_profile import StartupProfiler
 
 _Args = ParamSpec("_Args")
 _Return = TypeVar("_Return")

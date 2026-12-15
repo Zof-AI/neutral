@@ -31,11 +31,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native import owner_claim
-from zof_neutral.process_logging import redact_log_text
 from zof_neutral.runner.identity import strip_runner_auth_secrets
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import redact_log_text
 from zof_neutral.util.platform import IS_WINDOWS
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
@@ -2368,7 +2368,7 @@ class TerminalInstance:
 
         :raises StagingRefused: When this terminal can't take staged files.
         """
-        from zof_neutral.process_logging import data_dir
+        from zof_neutral.telemetry.process_logging import data_dir
         from zof_neutral.terminals.file_staging import StagingRefused, staging_area_for
 
         if self.session_user is not None:
@@ -2389,7 +2389,7 @@ class TerminalInstance:
     def _remove_staged_files(self) -> None:
         """Remove files staged for this terminal, wherever they were staged; never raises."""
         try:
-            from zof_neutral.process_logging import data_dir
+            from zof_neutral.telemetry.process_logging import data_dir
             from zof_neutral.terminals.file_staging import (
                 StagingArea,
                 staging_supported,

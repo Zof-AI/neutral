@@ -17,7 +17,6 @@ from typing import Literal, cast
 
 from websockets.exceptions import WebSocketException
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.harnesses.codex_native import side_chat
 from zof_neutral.harnesses.codex_native.app_server import (
@@ -100,7 +99,8 @@ from zof_neutral.native.input_diagnostics import (
     log_input_event,
     with_input_attributes,
 )
-from zof_neutral.process_logging import log_once
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import log_once
 from zof_neutral.util.reasoning_effort import (
     CODEX_NATIVE_EFFORTS,
     effort_for_model_switch,

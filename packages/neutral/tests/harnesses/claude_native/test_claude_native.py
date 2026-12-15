@@ -52,7 +52,6 @@ from tests._image_fixtures import (
 )
 from tests.budgets import budget
 from zof_neutral._runner_startup import RunnerStartupProgress
-from zof_neutral._startup_profile import StartupProfiler
 from zof_neutral._terminal_picker_theme import PICKER_ACCENT, PICKER_MUTED
 from zof_neutral.harnesses.claude_native import main as claude_native
 from zof_neutral.inner.native_attachments import attachment_cache_dir
@@ -66,6 +65,7 @@ from zof_neutral.runtime.prompt import (
     WORKSPACE_IMAGE_INSTRUCTION,
 )
 from zof_neutral.spec import load_zof_neutral_yaml
+from zof_neutral.telemetry._startup_profile import StartupProfiler
 from zof_neutral.telemetry.request_headers import client_user_agent
 from zof_neutral.terminals.ws_common import (
     WS_CLOSE_TERMINAL_DETACHED,

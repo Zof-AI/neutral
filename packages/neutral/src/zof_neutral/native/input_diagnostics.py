@@ -133,7 +133,7 @@ def log_input_event(
     """Emit only allowed ID/code fields; callers must never use them for message content."""
     try:
         # Hooks import native modules at startup; load the logging sink only on use.
-        from zof_neutral.debug_logging import debug_event
+        from zof_neutral.telemetry.debug_logging import debug_event
 
         correlation = current_input_attributes() if attributes is None else dict(attributes)
         if not correlation:

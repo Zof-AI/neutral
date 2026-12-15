@@ -38,7 +38,6 @@ from typing import Any
 import httpx
 
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.harness_plugins import missing_install_packages
 from zof_neutral.inner import _proc
@@ -55,6 +54,7 @@ from zof_neutral.runtime.harnesses.paths import (
     HARNESS_TMP_PARENT_ENV_VAR,
     harness_tmp_parent,
 )
+from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.util.json_serialization import json_dumps_transport_safe
 from zof_neutral.util.platform import IS_WINDOWS
 

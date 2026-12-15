@@ -20,7 +20,6 @@ import httpx
 import pytest
 
 from zof_neutral.db.db_models import LABEL_VALUE_MAX_LEN
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_native.app_server import CodexModelProviderMissingError
 from zof_neutral.harnesses.codex_native.launch_args import CodexTransportArgsError
@@ -34,6 +33,7 @@ from zof_neutral.runner.native.orchestration import (
     _publish_native_terminal_start_error,
 )
 from zof_neutral.server.routes._sessions.helpers import _truncate_error_message_label
+from zof_neutral.telemetry.debug_logging import record_to_row
 from zof_neutral.terminals.registry import TerminalExitedDuringLaunch
 
 _ERROR_ID_RE = re.compile(r" Error ID: (err_[0-9a-f]{32})\.$")

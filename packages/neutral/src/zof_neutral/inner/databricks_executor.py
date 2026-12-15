@@ -1154,7 +1154,7 @@ def _remembered_profiles() -> dict[str, str]:
         ``{"example.databricks.com": "my-ws"}``; empty when nothing is stored
         or the file is unreadable.
     """
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     try:
         stored = json.loads((data_dir() / _REMEMBERED_PROFILES_FILE).read_text())
@@ -1171,7 +1171,7 @@ def _store_remembered_profiles(remembered: dict[str, str]) -> None:
     :param remembered: Map of workspace host to profile name.
     """
     from zof_neutral.install_ledger import atomic_write_json
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     payload: dict[str, object] = dict(remembered)
     try:

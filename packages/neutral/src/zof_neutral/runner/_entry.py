@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING, cast
 import httpx
 from fastapi import FastAPI
 
-from zof_neutral.debug_logging import debug_event, runner_primary_session_id
 from zof_neutral.inner import _proc
 from zof_neutral.runner.busy_check import RunnerBusyCheck
 from zof_neutral.runner.identity import RUNNER_AUTH_REJECTED_EXIT_CODE, RUNNER_SLICE_KEY_ENV_VAR
@@ -41,6 +40,7 @@ from zof_neutral.runner.transports.ws_tunnel.serve import (
     RunnerTunnelAuthRejectedError,
     _reset_recoverable_decline,
 )
+from zof_neutral.telemetry.debug_logging import debug_event, runner_primary_session_id
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
 from zof_neutral.util.platform import IS_WINDOWS, normalize_interactive_shells
 from zof_neutral.util.threaded_auth import ThreadedAuth
@@ -2017,7 +2017,7 @@ def create_app(
         if _pane_reaper is not None:
             await _pane_reaper.start()
         # Files staged for terminals: dead terminals' at start, then anything stale hourly.
-        from zof_neutral.process_logging import data_dir
+        from zof_neutral.telemetry.process_logging import data_dir
         from zof_neutral.terminals.file_staging import run_terminal_file_sweeper
 
         app.state.terminal_file_sweeper = asyncio.create_task(
@@ -2704,7 +2704,7 @@ def main() -> None:
     # Set the boot-time disposition before the slow imports below, so an early
     # hangup cannot kill the runner while they run.
     _ignore_finish_work_signal_until_handled()
-    from zof_neutral.process_logging import configure_process_logging
+    from zof_neutral.telemetry.process_logging import configure_process_logging
     from zof_neutral.telemetry.request_headers import set_client_component
 
     set_client_component("runner")

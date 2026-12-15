@@ -50,14 +50,8 @@ from tests._helpers.compat import (
     server_executable,
 )
 from zof_neutral.cli_auth import DATABRICKS_EXTRA_HEADERS_ENV_VAR
-from zof_neutral.debug_logging import (
-    PRIMARY_SESSION_ID_ENV_VAR,
-    SERVER_URL_ENV_VAR,
-    USER_ID_ENV_VAR,
-)
 from zof_neutral.host.daemon_lifecycle import DAEMON_CONFIG_SIG_ENV_VAR
 from zof_neutral.host.identity import HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
 from zof_neutral.runner._zygote import ZYGOTE_CONTROL_FD_ENV_VAR, ZYGOTE_HARNESS_FD_ENV_VAR
 from zof_neutral.runner.identity import (
     RUNNER_CONNECT_MARKER_ENV_VAR,
@@ -74,6 +68,12 @@ from zof_neutral.runner.identity import (
     ZOF_NEUTRAL_INTERNAL_WS_ORIGIN,
     token_bound_runner_id,
 )
+from zof_neutral.telemetry.debug_logging import (
+    PRIMARY_SESSION_ID_ENV_VAR,
+    SERVER_URL_ENV_VAR,
+    USER_ID_ENV_VAR,
+)
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 _REPO_ROOT = next(
     p

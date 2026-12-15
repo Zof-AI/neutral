@@ -75,11 +75,6 @@ from zof_neutral.cli_config import (
 )
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.onboarding.ambient import DetectedProvider
-from zof_neutral.process_logging import (
-    DEFAULT_LOG_DATEFMT,
-    DEFAULT_LOG_FORMAT,
-    DEFAULT_LOG_PREFIX_FORMAT,
-)
 from zof_neutral.runner.identity import (
     RUNNER_ID_ENV_VAR,
     RUNNER_PARENT_PID_ENV_VAR,
@@ -88,6 +83,11 @@ from zof_neutral.runner.identity import (
     token_bound_runner_id,
 )
 from zof_neutral.server.seeded_agents import SEEDED_AGENTS_ENV
+from zof_neutral.telemetry.process_logging import (
+    DEFAULT_LOG_DATEFMT,
+    DEFAULT_LOG_FORMAT,
+    DEFAULT_LOG_PREFIX_FORMAT,
+)
 from zof_neutral.util.tunnel_limits import (
     RUNNER_TUNNEL_MAX_MESSAGE_BYTES,
     TUNNEL_KEEPALIVE_PING_INTERVAL_S,
@@ -322,15 +322,17 @@ def test_server_uvicorn_log_config_uses_terminal_handler_when_requested(
     tmp_path: Path,
 ) -> None:
     """Uvicorn logs mirror through the shared terminal handler on request."""
-    monkeypatch.setattr("zof_neutral.process_logging.terminal_supports_color", lambda: True)
+    monkeypatch.setattr(
+        "zof_neutral.telemetry.process_logging.terminal_supports_color", lambda: True
+    )
 
     log_config = _server_uvicorn_log_config(tmp_path / "server.log", log_to_stderr=True)
 
     assert log_config["handlers"]["server_terminal"]["()"] == (
-        "zof_neutral.process_logging.terminal_stream_handler"
+        "zof_neutral.telemetry.process_logging.terminal_stream_handler"
     )
     assert log_config["handlers"]["server_access_terminal"]["()"] == (
-        "zof_neutral.process_logging.terminal_stream_handler"
+        "zof_neutral.telemetry.process_logging.terminal_stream_handler"
     )
     assert log_config["handlers"]["server_terminal"]["formatter"] == "default"
     assert log_config["handlers"]["server_access_terminal"]["formatter"] == "access"
@@ -387,7 +389,9 @@ def test_server_uvicorn_log_config_standardizes_timestamp_and_color(
     tmp_path: Path,
 ) -> None:
     """Uvicorn default and access logs include timestamps and terminal colors."""
-    monkeypatch.setattr("zof_neutral.process_logging.terminal_supports_color", lambda: True)
+    monkeypatch.setattr(
+        "zof_neutral.telemetry.process_logging.terminal_supports_color", lambda: True
+    )
 
     log_config = _server_uvicorn_log_config(tmp_path / "server.log", log_to_stderr=True)
     expected_access_format = (
@@ -7085,7 +7089,7 @@ def test_setup_invalid_provider_is_a_user_error_not_a_crash(
 ) -> None:
     """Malformed provider config exits actionably without crash reporting."""
     from zof_neutral import cli as cli_module
-    from zof_neutral import crash_handler
+    from zof_neutral.telemetry import crash_handler
 
     message = (
         "provider 'example-proxy' (kind 'gateway') configures no "

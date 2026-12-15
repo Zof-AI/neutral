@@ -76,7 +76,7 @@ from zof_neutral.harnesses.opencode_native.client import (
 )
 from zof_neutral.inner.agent_env import forwarded_session_env_names
 from zof_neutral.onboarding.opencode_auth import _ENV_PROVIDER_VARS, _NON_KEY_PROVIDER_VARS
-from zof_neutral.process_logging import harness_stderr_capture_enabled
+from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 
 _logger = logging.getLogger(__name__)
 

@@ -10,7 +10,6 @@ from typing import Final
 from fastapi import APIRouter, Query, WebSocket
 
 from zof_neutral.db.utils import shared_read_scope
-from zof_neutral.debug_logging import set_current_user_id
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime import get_runner_ws_factory
 from zof_neutral.server._runner_ws_tunnel import (
@@ -28,6 +27,7 @@ from zof_neutral.server.routes.terminal_attach import (
 )
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.telemetry.debug_logging import set_current_user_id
 from zof_neutral.terminals.ws_common import WS_CLOSE_INTERNAL_ERROR, WS_CLOSE_WRONG_REPLICA
 
 _logger = logging.getLogger(__name__)

@@ -1,6 +1,7 @@
 zof_neutral.Session
 zof_neutral.__file__
 zof_neutral.__path__
+zof_neutral._platform
 zof_neutral.a
 zof_neutral.a.b
 zof_neutral.a.b.c

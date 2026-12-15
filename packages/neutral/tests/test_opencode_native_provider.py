@@ -34,7 +34,7 @@ from zof_neutral.harnesses.opencode_native.provider import (
     write_opencode_instructions,
     write_opencode_provider_config,
 )
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 
 @pytest.fixture(autouse=True)

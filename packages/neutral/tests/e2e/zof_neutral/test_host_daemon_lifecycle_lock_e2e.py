@@ -45,7 +45,7 @@ from tests.e2e.zof_neutral.test_host_ctrl_c_stop_server import (
     _server_healthy,
     _spawn_connect,
 )
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 try:
     import fcntl

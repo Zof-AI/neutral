@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Literal
 
 from zof_neutral.harnesses.codex_egress import CertificateFailure
 from zof_neutral.native import native_bridge_common, policy_allow_cache
-from zof_neutral.process_logging import (
+from zof_neutral.telemetry.process_logging import (
     DATA_DIR_ENV_VAR,
     HARNESS_STDERR_ENABLED_ENV_VAR,
     harness_stderr_capture_enabled,

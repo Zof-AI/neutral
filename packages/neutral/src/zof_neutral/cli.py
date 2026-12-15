@@ -47,7 +47,6 @@ from rich import box
 from rich.console import Console
 from rich.table import Table
 
-from zof_neutral._startup_events import capture_cli_entry, record_startup_event
 from zof_neutral.cli_common import (
     RESUME_PICKER_SENTINEL as _RESUME_PICKER_SENTINEL,
 )
@@ -126,7 +125,8 @@ from zof_neutral.host.local_server import (
 from zof_neutral.inner import _proc, ui
 from zof_neutral.integration_daemon import IntegrationDaemon
 from zof_neutral.onboarding.sandboxes import available_providers as _sandbox_providers
-from zof_neutral.process_logging import (
+from zof_neutral.telemetry._startup_events import capture_cli_entry, record_startup_event
+from zof_neutral.telemetry.process_logging import (
     LOG_LEVEL_ENV_VAR,
     LOG_TO_STDERR_ENV_VAR,
     data_dir,
@@ -558,7 +558,7 @@ def _server_uvicorn_log_config(
     """
     import uvicorn.config
 
-    from zof_neutral.process_logging import (
+    from zof_neutral.telemetry.process_logging import (
         DEFAULT_LOG_DATEFMT,
         DEFAULT_LOG_FORMAT,
         DEFAULT_LOG_PREFIX_FORMAT,
@@ -576,7 +576,7 @@ def _server_uvicorn_log_config(
     handlers = cast(dict[str, object], log_config["handlers"])
     loggers = cast(dict[str, object], log_config["loggers"])
     formatters["default"] = {
-        "()": "zof_neutral.process_logging.TerminalLogFormatter",
+        "()": "zof_neutral.telemetry.process_logging.TerminalLogFormatter",
         "fmt": DEFAULT_LOG_FORMAT,
         "datefmt": DEFAULT_LOG_DATEFMT,
         "use_colors": use_terminal_colors,
@@ -588,7 +588,7 @@ def _server_uvicorn_log_config(
         "use_colors": use_terminal_colors,
     }
     formatters["default_file"] = {
-        "()": "zof_neutral.process_logging.TerminalLogFormatter",
+        "()": "zof_neutral.telemetry.process_logging.TerminalLogFormatter",
         "fmt": DEFAULT_LOG_FORMAT,
         "datefmt": DEFAULT_LOG_DATEFMT,
         "use_colors": False,
@@ -623,12 +623,12 @@ def _server_uvicorn_log_config(
         access_handlers: list[str] = []
         if mirror:
             handlers["server_terminal"] = {
-                "()": "zof_neutral.process_logging.terminal_stream_handler",
+                "()": "zof_neutral.telemetry.process_logging.terminal_stream_handler",
                 "formatter": "default",
                 "level": level_name,
             }
             handlers["server_access_terminal"] = {
-                "()": "zof_neutral.process_logging.terminal_stream_handler",
+                "()": "zof_neutral.telemetry.process_logging.terminal_stream_handler",
                 "formatter": "access",
                 "level": level_name,
             }
@@ -2389,8 +2389,8 @@ def main() -> None:
     # (browser opens the repo's pre-filled bug-report template with the
     # traceback, version, and OS in the Description field).
     # Installed first so crashes anywhere below — argv shorthands, Click
-    # dispatch, imports — are all caught. See zof_neutral/crash_handler.py.
-    from zof_neutral.crash_handler import install_crash_handler
+    # dispatch, imports — are all caught. See zof_neutral/telemetry/crash_handler.py.
+    from zof_neutral.telemetry.crash_handler import install_crash_handler
 
     install_crash_handler(app_name=DEFAULT_CLI_NAME, repo="Zof-AI/zof-neutral")
 
@@ -2537,7 +2537,7 @@ def main() -> None:
         # and recovery advice would contradict the crash screen's reassurance.
         # `handle_crash` renders the UX and we exit with code 1 (SystemExit
         # does NOT re-trigger sys.excepthook, so there's no double render).
-        from zof_neutral.crash_handler import handle_crash
+        from zof_neutral.telemetry.crash_handler import handle_crash
 
         log_cli_error_hint(exc)
         handle_crash(exc)
@@ -3445,7 +3445,7 @@ def _spawn_host_daemon_process(
     :param env: Allowlisted daemon environment.
     :returns: Spawned process metadata, or ``None`` if spawn fails.
     """
-    from zof_neutral.process_logging import (
+    from zof_neutral.telemetry.process_logging import (
         PROCESS_LOG_FILE_ENV_VAR,
         child_logging_popen_kwargs,
         open_process_log_file,
@@ -4553,11 +4553,6 @@ def _start_cli_runner_process(
     :returns: The spawned runner process metadata.
     :raises click.ClickException: If the runner exits immediately.
     """
-    from zof_neutral.process_logging import (
-        PROCESS_LOG_FILE_ENV_VAR,
-        child_logging_popen_kwargs,
-        open_process_log_file,
-    )
     from zof_neutral.runner.identity import (
         RUNNER_ID_ENV_VAR,
         RUNNER_ISOLATE_SESSION_ENV_VAR,
@@ -4565,6 +4560,11 @@ def _start_cli_runner_process(
         RUNNER_TUNNEL_BINDING_TOKEN_ENV_VAR,
         RUNNER_WORKSPACE_ENV_VAR,
         token_bound_runner_id,
+    )
+    from zof_neutral.telemetry.process_logging import (
+        PROCESS_LOG_FILE_ENV_VAR,
+        child_logging_popen_kwargs,
+        open_process_log_file,
     )
 
     binding_token = tunnel_token.strip() if tunnel_token is not None else None
@@ -5411,7 +5411,7 @@ def server(
 
         account_store = SqlAlchemyAccountStore(db_uri, **schema_kwargs)
 
-    from zof_neutral.process_logging import configure_process_logging
+    from zof_neutral.telemetry.process_logging import configure_process_logging
 
     server_log_path = configure_process_logging(
         "server",
@@ -6044,7 +6044,7 @@ def diagnose(server: str | None, json_output: bool) -> None:
     credentials to the request (the same behavior as ``session export`` / ``run
     --server``).
     """
-    from zof_neutral.diagnostics import collect_snapshot
+    from zof_neutral.telemetry.diagnostics import collect_snapshot
 
     # Resolve a server URL the same way `session export` does: explicit flag,
     # else the configured server; leave unset (local-only) when neither exists.
@@ -10454,7 +10454,7 @@ def _reset_chrome_browser_command() -> None:
         ChromeBrowserInUseError,
         reset_chrome_browser_profile,
     )
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     try:
         reset = reset_chrome_browser_profile(data_dir())
@@ -12186,8 +12186,8 @@ def _record_daemon_stop_requested(record: _HostDaemonRecord, *, reason: str, for
     :param reason: Short cause, e.g. ``"host_stop"`` or ``"host tunnel is offline"``.
     :param force: Whether the stop escalates to SIGKILL after the grace period.
     """
-    from zof_neutral.debug_logging import attach_debug_log_sink, debug_event
-    from zof_neutral.diagnostics import redact_url
+    from zof_neutral.telemetry.debug_logging import attach_debug_log_sink, debug_event
+    from zof_neutral.telemetry.diagnostics import redact_url
 
     if not _pid_is_recorded_daemon(record):
         return
@@ -14390,7 +14390,7 @@ def _resolve_server_url(server: str) -> ServerUrl:
     org_id = _org_id_from_url(server)
 
     def _resolved(api_base: str) -> ServerUrl:
-        from zof_neutral.debug_logging import publish_origin_identity
+        from zof_neutral.telemetry.debug_logging import publish_origin_identity
 
         if org_id is not None:
             resolved = ServerUrl(api_base=api_base, org_id=org_id)

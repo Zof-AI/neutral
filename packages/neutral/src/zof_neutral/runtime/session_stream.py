@@ -38,16 +38,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.debug_logging import (
+from zof_neutral.errors import ErrorImpact, ErrorPhase
+from zof_neutral.native.input_diagnostics import input_attributes
+from zof_neutral.runtime import disconnect_outcome, inflight_text, pending_elicitations
+from zof_neutral.telemetry.debug_logging import (
     audit_event_logger,
     debug_event,
     debug_sink_enabled,
     sse_event_logger,
     sse_logging_enabled,
 )
-from zof_neutral.errors import ErrorImpact, ErrorPhase
-from zof_neutral.native.input_diagnostics import input_attributes
-from zof_neutral.runtime import disconnect_outcome, inflight_text, pending_elicitations
 
 _logger = logging.getLogger(__name__)
 
@@ -129,7 +129,7 @@ def _schedule_delivery(
 
 
 # ── SSE-event debug logging (ZeroBus table and/or local file; see
-# zof_neutral.debug_logging) ─────────────────────────────────────────────────────
+# zof_neutral.telemetry.debug_logging) ─────────────────────────────────────────────────────
 # Frequent, low-signal events not worth a debug-log row.
 _SSE_SKIP_TYPES = frozenset(
     {"session.terminal.activity", "session.heartbeat", "response.heartbeat"}

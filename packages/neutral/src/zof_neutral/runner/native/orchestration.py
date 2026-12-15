@@ -58,7 +58,6 @@ import click
 import httpx
 from fastapi.responses import JSONResponse, Response
 
-from zof_neutral.debug_logging import StageTimings, debug_event, runner_primary_session_id
 from zof_neutral.entities.session_resources import (
     SessionResourceView,
     session_resource_view_to_dict,
@@ -92,7 +91,6 @@ from zof_neutral.native.native_coding_agents import (
 )
 from zof_neutral.native.native_dispatch import resolve_hook
 from zof_neutral.pi_prompt import pi_prompt_args
-from zof_neutral.process_logging import process_log_reference
 from zof_neutral.runner import model_relay_session
 from zof_neutral.runner.identity import runner_mcp_disabled_servers_active_harnesses
 from zof_neutral.runner.memory_guidance import (
@@ -125,6 +123,12 @@ from zof_neutral.runner.session_init_protocol import (
 from zof_neutral.runner.session_instructions import latest_session_instructions
 from zof_neutral.runner.transports.ws_tunnel.event_delivery import RunnerEventDispatcher
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.telemetry.debug_logging import (
+    StageTimings,
+    debug_event,
+    runner_primary_session_id,
+)
+from zof_neutral.telemetry.process_logging import process_log_reference
 from zof_neutral.util.platform import IS_WINDOWS, resolve_cli_binary
 
 _logger = logging.getLogger("zof_neutral.runner.app")
@@ -6682,8 +6686,8 @@ def _terminal_exit_summary(
 def _startup_terminal_output(instance: TerminalInstance) -> str | None:
     """Apply the same capture gate and bounds to both startup-error paths."""
     from zof_neutral.harnesses.diagnostics import sanitize_diagnostic_text
-    from zof_neutral.process_logging import harness_stderr_capture_enabled
     from zof_neutral.runner.resource_registry import trim_terminal_output
+    from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 
     if not harness_stderr_capture_enabled():
         return None
@@ -7093,7 +7097,9 @@ async def _codex_discover_thread_and_forward(
                         else terminal_instance
                     )
                     if diag_instance is not None:
-                        from zof_neutral.process_logging import harness_stderr_capture_enabled
+                        from zof_neutral.telemetry.process_logging import (
+                            harness_stderr_capture_enabled,
+                        )
 
                         if not isinstance(exc, _CodexTerminalExited):
                             with contextlib.suppress(Exception):

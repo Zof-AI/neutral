@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from zof_neutral.debug_logging import PRIMARY_SESSION_ID_ENV_VAR, record_to_row
 from zof_neutral.harnesses.codex_native import forwarder
 from zof_neutral.harnesses.codex_native.app_server import (
     CodexAppServerClient,
@@ -25,8 +24,9 @@ from zof_neutral.harnesses.codex_native.bridge import (
     write_bridge_startup_error,
 )
 from zof_neutral.inner.terminal import TerminalInstance
-from zof_neutral.process_logging import RedactingLogFormatter
 from zof_neutral.runner.native import orchestration
+from zof_neutral.telemetry.debug_logging import PRIMARY_SESSION_ID_ENV_VAR, record_to_row
+from zof_neutral.telemetry.process_logging import RedactingLogFormatter
 
 _STDERR_ENV = "ZOF_NEUTRAL_HARNESS_STDERR_ENABLED"
 

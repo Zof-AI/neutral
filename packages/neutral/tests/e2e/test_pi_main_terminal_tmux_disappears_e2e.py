@@ -80,7 +80,7 @@ from tests.e2e.test_pi_native_unmanaged_model import (
     _live_observed_pid,
     _read_argv_observation,
 )
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 # Worktree root (this file lives at <worktree>/tests/e2e/). Used to build an
 # absolute PYTHONPATH for the daemon so the runner it spawns -- whose cwd is

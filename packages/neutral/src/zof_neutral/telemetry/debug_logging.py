@@ -1,7 +1,7 @@
 """Client-side debug-log sink that ships process logs to a Databricks table.
 
 Every Zof Neutral Python entrypoint (server / runner / host / harness) writes its
-logs to a local file via :mod:`zof_neutral.process_logging`. This module adds an
+logs to a local file via :mod:`zof_neutral.telemetry.process_logging`. This module adds an
 extra logging handler that also forwards each record, as JSON, to a Databricks
 Delta table through the ZeroBus REST ingest endpoint, so a whole session's logs
 can be queried in one place (see the Zof Neutral Debuggability Plan, ZOF_NEUTRAL-4198).
@@ -42,8 +42,8 @@ from typing import Any
 import httpx
 
 from zof_neutral.errors import ErrorPhase, ZofNeutralError, classify_exception
-from zof_neutral.process_logging import redact_log_text
 from zof_neutral.runner.identity import RUNNER_ID_ENV_VAR
+from zof_neutral.telemetry.process_logging import redact_log_text
 from zof_neutral.version import VERSION
 
 CAPTURED_STACK_TRACE_FIELD = "captured_stack_trace"
@@ -1726,7 +1726,7 @@ def attach_sse_file_sink(*, source: str, level: int) -> None:
     """
     global _sse_file_handler
     # Local imports to avoid an import cycle: process_logging imports this module.
-    from zof_neutral.process_logging import env_truthy, process_log_dir
+    from zof_neutral.telemetry.process_logging import env_truthy, process_log_dir
 
     if not env_truthy(os.environ.get(SSE_LOG_TO_FILE_ENV_VAR)):
         return
