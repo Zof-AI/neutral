@@ -1371,6 +1371,54 @@ def _populate_codex_home_config(
                     set_codex_model_catalog_path(dest_path, catalog_path)
 
 
+# Settings that only fit the configured provider's model.
+_CODEX_MODEL_KEYS = (
+    "model",
+    "review_model",
+    "model_context_window",
+    "model_auto_compact_token_limit",
+)
+
+
+def drop_unpaired_codex_model(codex_home: Path, config_overrides: Iterable[str]) -> None:
+    """Remove the copied config's model when the launch overrides the provider it belongs to.
+
+    Codex then runs the launched provider's own default instead of asking it for a model only
+    the configured provider serves. A model the launch names itself is kept.
+    """
+    import tomlkit
+
+    from zof_neutral.onboarding.codex_auth_readiness import effective_codex_model_provider
+
+    launched: object = None
+    for override in config_overrides:
+        key, _, value = override.partition("=")
+        if key.strip() == "model":
+            return
+        if key.strip() == "model_provider":
+            launched = value.strip().strip("\"'")
+    config_path = codex_home / "config.toml"
+    if not launched or not config_path.is_file() or config_path.is_symlink():
+        return
+    try:
+        document = tomlkit.parse(config_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, tomlkit.exceptions.TOMLKitError):
+        return  # Codex reports a malformed config itself.
+    if launched == (effective_codex_model_provider(document.unwrap()) or "openai"):
+        return
+    tables: list[object] = [document]
+    profiles = document.get("profiles")
+    if isinstance(profiles, MutableMapping):
+        tables.append(profiles.get(str(document.get("profile"))))
+    dropped = False
+    for table in tables:
+        if isinstance(table, MutableMapping):
+            for key in _CODEX_MODEL_KEYS:
+                dropped = table.pop(key, None) is not None or dropped
+    if dropped:
+        config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
+
+
 def materialize_codex_provider_config(
     codex_home: Path,
     config_overrides: Iterable[str],
@@ -3422,6 +3470,7 @@ class _CodexAppServerSession:
                 else None
             ),
         )
+        drop_unpaired_codex_model(self._codex_home_dir, self._codex_config_overrides)
         if self._signer is not None or brokered_gateway:
             # The signer replaces gateway attribution from its own launch metadata.
             self._codex_config_overrides = materialize_codex_provider_config(
