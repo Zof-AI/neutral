@@ -643,6 +643,7 @@ async def test_get_session_labels_uses_labels_only_path(
             "zof_neutral.wrapper": "claude-code-native-ui",
         },
         "starts_turns": True,
+        "typing_closed": False,
     }
     assert fake_runner.calls == []
 

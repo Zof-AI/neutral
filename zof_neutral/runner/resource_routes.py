@@ -11,6 +11,7 @@ import os
 import re
 import urllib.parse
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
@@ -82,7 +83,8 @@ from zof_neutral.terminals.shell_inspection import (
     ShellInspection,
     ShellInspector,
 )
-from zof_neutral.terminals.ws_common import WS_CLOSE_TERMINAL_NOT_FOUND
+from zof_neutral.terminals.typing_closure import TYPING_CLOSED, typing_stopped
+from zof_neutral.terminals.ws_common import WS_CLOSE_TERMINAL_DETACHED, WS_CLOSE_TERMINAL_NOT_FOUND
 from zof_neutral.util.fresh_call_coalescer import FreshCallCoalescer
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
@@ -1201,6 +1203,10 @@ def register_resource_routes(
                     return None
         return resolve_terminal_entry_by_resource_id(session_id, terminal_id, registry)
 
+    def _why_typing_ended(session_id: str) -> str | None:
+        closed = terminal_registry is not None and terminal_registry.typing_closed(session_id)
+        return typing_stopped(session_id) if closed else None
+
     @app.websocket("/v1/sessions/{session_id}/resources/terminals/{terminal_id}/attach")
     async def terminal_resource_attach_ws(
         websocket: WebSocket,
@@ -1210,6 +1216,15 @@ def register_resource_routes(
         await_launch: bool = Query(default=False),
     ) -> None:
         await websocket.accept()
+        # Asked on every attach, however the client got here.
+        if (
+            not read_only
+            and terminal_registry is not None
+            and terminal_registry.typing_closed(session_id)
+        ):
+            await websocket.send_bytes(f"\r\n{typing_stopped(session_id)}\r\n".encode())
+            await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=TYPING_CLOSED)
+            return
         entry = resolve_terminal_entry_by_resource_id(
             session_id,
             terminal_id,
@@ -1254,6 +1269,7 @@ def register_resource_routes(
             tmux_target=entry.instance.tmux_target,
             read_only=read_only,
             on_client_interaction=entry.instance.note_client_interaction,
+            why_typing_ended=None if read_only else partial(_why_typing_ended, session_id),
         )
 
     # Reused by the loopback direct-attach listener (see

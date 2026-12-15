@@ -2114,6 +2114,9 @@ class _FolderRoom(RoomService):
     async def _runner_call(self, session, step, payload):
         if step == "rooms_ready":
             return {"ready": True}
+        if step in ("close_typing", "reopen_typing"):
+            self.typing = [*getattr(self, "typing", []), step]
+            return getattr(self, "typing_answer", {"closed": True, "terminals": []})
         self.calls.append((session, step, payload))
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
@@ -3346,6 +3349,50 @@ def test_a_dispatch_that_never_lands_lets_no_agent_join(store, monkeypatch):
     assert room_members(store.get_conversation(conv.id).labels) == []
     assert app.state.session_inputs.waiting == 2
     assert not room_is_joining(conv.id)
+
+
+@pytest.mark.parametrize(
+    ("answer", "runner", "message", "later"),
+    [
+        ({"error": "x", "missing_step": True, "status": 404}, None, "OUTDATED", False),
+        ({"error": "off", "refused": True}, None, None, False),
+        ({"closed": False, "terminals": []}, None, "UNREACHABLE", True),
+        ({}, None, "UNREACHABLE", True),
+        (None, None, "UNREACHABLE", True),
+        (None, False, "NOT_CONNECTED", False),
+    ],
+    ids=["old runner", "flag off there", "still typing", "garbled", "silent", "offline"],
+)
+def test_no_agent_joins_until_the_rooms_runner_confirms_nobody_can_type(
+    store, answer, runner, message, later
+):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server import neutral_room_folder
+    from zof_neutral.server.neutral_room_folder import RetryLater
+    from zof_neutral.server.room_direct_writes import room_is_joining
+
+    conv, service, _, app = _closing_room(store, runner=runner)
+    service.typing_answer = answer
+    with pytest.raises(ZofNeutralError) as refused:
+        _add(service, conv, app)
+    expected = getattr(neutral_room_folder, message) if message else "off"
+    assert refused.value.message == expected
+    assert isinstance(refused.value, RetryLater) is later
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert service.typing == ["close_typing", "reopen_typing"]
+    assert not room_is_joining(conv.id)
+
+
+def test_typing_is_closed_only_for_the_first_agent_and_never_with_the_flag_off(store):
+    conv, service, _, app = _closing_room(store)
+    _add_two(service, conv, app)
+    assert service.typing == ["close_typing"]
+
+
+def test_flag_off_a_join_never_touches_the_rooms_terminals(store):
+    conv, service, _, app = _closing_room(store, features=FeatureFlags(frozenset()))
+    _add_two(service, conv, app)
+    assert not hasattr(service, "typing")
 
 
 def test_one_dropped_input_gets_a_singular_note():

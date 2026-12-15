@@ -65,6 +65,7 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
 
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -194,6 +195,7 @@ async def test_a_tagged_message_with_a_screenshot_goes_to_the_tagged_agent(
 
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -364,6 +366,7 @@ async def test_add_agent_with_name(collaboration, accounts_app, db_uri, monkeypa
 
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -454,6 +457,8 @@ async def _room_with_codex(client, db_uri, monkeypatch, leila, *, add=True):
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_create_main_lane", main_lane, raising=False)
     monkeypatch.setattr(RoomService, "_run", run)
+    # No runner is connected while the agent joins; the join's own tests cover its answer.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -1322,6 +1327,8 @@ async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_
 
 async def _room_with_member_of(client, db_uri, monkeypatch, adder, other):
     """A Claude Code room where *adder* added Codex; *other* may edit the room too."""
+    # No runner is connected while the agent joins; the join's own tests cover its answer.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )

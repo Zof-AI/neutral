@@ -12670,6 +12670,12 @@
             "default": true,
             "description": "Whether the session's runner may start a turn by itself, e.g. after a reconnect. ``False`` while the session takes turns only from its room; ``None`` when that can't be told yet.",
             "title": "Starts Turns"
+          },
+          "typing_closed": {
+            "default": false,
+            "description": "Whether the session takes input only from its room, so its runner keeps its terminals closed to typing.",
+            "title": "Typing Closed",
+            "type": "boolean"
           }
         },
         "required": [

@@ -58,6 +58,11 @@ from zof_neutral.inner.terminal import (
     build_terminal_os_env_spec,
     create_terminal_instance,
 )
+from zof_neutral.terminals.typing_closure import (
+    TYPING_CLOSED,
+    close_terminal_typing,
+    reopen_terminal_typing,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +243,9 @@ class TerminalRegistry:
         # Threading lock — see module docstring for the rationale.
         # Protects both ``_by_conversation`` and ``_instance_locks``.
         self._lock = threading.Lock()
+        # Conversations that take input only from their room. Kept in memory, as terminals end
+        # with this process.
+        self._typing_closed: set[str] = set()
         self.environment_resolver: Callable[[str, OSEnvSpec], OSEnvironment] | None = None
         self.model_access_resolver: (
             Callable[[str, Path], Awaitable[ClaudeModelAccess | None]] | None
@@ -315,6 +323,8 @@ class TerminalRegistry:
             tool wraps in a JSON error envelope.
         """
         key = (terminal_name, session_key)
+        if not agent_cli and self.typing_closed(conversation_id):
+            raise RuntimeError(TYPING_CLOSED)
         with self._lock:
             existing = self._by_conversation.get(conversation_id, {}).get(key)
         if existing is not None and existing.running:
@@ -484,10 +494,12 @@ class TerminalRegistry:
             # ours and return the racer's. Avoids two live tmux
             # sessions for the same key.
             racer = slot.get(key)
-            if racer is not None and racer.running:
+            # Typing closed while this shell started, so it is closed like a race loser.
+            refused = not agent_cli and conversation_id in self._typing_closed
+            if refused or (racer is not None and racer.running):
                 # Close ours outside the lock; racer wins.
                 instance_to_close: TerminalInstance | None = created.instance
-                winning_instance = racer
+                winning_instance = racer if racer is not None else created.instance
             else:
                 slot[key] = created.instance
                 instance_to_close = None
@@ -510,6 +522,16 @@ class TerminalRegistry:
                     session_key,
                     conversation_id,
                 )
+        if refused:
+            raise RuntimeError(TYPING_CLOSED)
+        if agent_cli and self.typing_closed(conversation_id):
+            done = await close_terminal_typing(winning_instance, conversation_id)
+            if not self.typing_closed(conversation_id):
+                # Typing reopened meanwhile, maybe before this terminal was closed to it.
+                done = await reopen_terminal_typing(winning_instance)
+            if not done:
+                await self.close(conversation_id, terminal_name, session_key)
+                raise RuntimeError(TYPING_CLOSED)
         return winning_instance
 
     def get_instance_lock(
@@ -692,6 +714,24 @@ class TerminalRegistry:
             lock = self._instance_locks.pop(source_lock_key, None)
             self._instance_locks[target_lock_key] = lock or threading.Lock()
         return True
+
+    def typing_closed(self, conversation_id: str) -> bool:
+        """Whether nobody may type into *conversation_id*'s terminals by hand."""
+        with self._lock:
+            return conversation_id in self._typing_closed
+
+    def typing_closed_sessions(self) -> list[str]:
+        """The conversations :meth:`typing_closed` is true for."""
+        with self._lock:
+            return sorted(self._typing_closed)
+
+    def set_typing_closed(self, conversation_id: str, closed: bool) -> None:
+        """Refuse new shells and typing attaches in *conversation_id*, or allow them again."""
+        with self._lock:
+            if closed:
+                self._typing_closed.add(conversation_id)
+            else:
+                self._typing_closed.discard(conversation_id)
 
     async def close(
         self,

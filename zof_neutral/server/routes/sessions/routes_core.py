@@ -144,6 +144,7 @@ from zof_neutral.server.room_direct_writes import (
     room_continuation_closed,
     room_label_keys,
     room_may_start_turns,
+    room_typing_refusal,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import SessionAccess, keep_signed_in
@@ -3307,6 +3308,7 @@ def register_core_routes(
             starts_turns=await asyncio.to_thread(
                 room_may_start_turns, request.app.state, conversation_store, conv.id
             ),
+            typing_closed=room_typing_refusal(request.app.state, conv) is not None,
         )
 
     # ── GET /sessions ───────────────────────────────────────────

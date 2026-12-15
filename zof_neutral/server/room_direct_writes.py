@@ -151,6 +151,19 @@ def room_may_start_turns(app_state: object, store: Any, session_id: str) -> bool
     return True
 
 
+def room_typing_refusal(app_state: object, conv: Any) -> str | None:
+    """Why a prompt typed into *conv*'s own agent is refused, or ``None`` while typing is open."""
+    if not collaboration_on(app_state):
+        return None
+    if room_is_joining(conv.id):
+        return ROOM_JOINING
+    if (successor := handed_off_here(conv.id)) is not None:
+        return handed_off_sentence({HANDED_OFF_LABEL: successor})
+    if room_closed_to_direct_writes(app_state, conv.labels):
+        return room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED)
+    return None
+
+
 async def refuse_closed_settings(
     app_state: object, headers: Mapping[str, str], store: ConversationStore, session_id: str
 ) -> None:

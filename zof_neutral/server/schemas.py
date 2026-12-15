@@ -2225,11 +2225,14 @@ class SessionLabelsResponse(BaseModel):
     :param starts_turns: Whether the session's runner may start a turn by
         itself, e.g. after a reconnect. ``False`` while the session takes
         turns only from its room; ``None`` when that can't be told yet.
+    :param typing_closed: Whether the session takes input only from its
+        room, so its runner keeps its terminals closed to typing.
     """
 
     id: str
     labels: dict[str, str] = Field(default_factory=dict)
     starts_turns: bool | None = True
+    typing_closed: bool = False
 
 
 # Stages of a managed-sandbox launch, in pipeline order: the sandbox
