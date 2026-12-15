@@ -2517,6 +2517,7 @@ export {
 function ComposerStatusLine() {
   const conversationId = useChatStore((s) => s.conversationId);
   const codexPlanMode = useChatStore((s) => s.codexPlanMode);
+  const codexPlanReported = useChatStore((s) => s.codexPlanReported);
 
   // The PR link, context ring, and goal indicator live in the workspace bar;
   // this line carries only the plan-mode marker.
@@ -2539,7 +2540,7 @@ function ComposerStatusLine() {
             className="inline-flex items-center gap-1 text-sm font-medium text-foreground"
           >
             <FileTextIcon className="ui-icon" />
-            <span>Plan mode</span>
+            <span>{codexPlanReported ? "Plan mode (reported)" : "Plan mode"}</span>
           </span>
         )}
       </div>

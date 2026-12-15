@@ -674,6 +674,8 @@ export interface SessionCollaborationModeEvent {
   type: "session_collaboration_mode";
   conversationId: string;
   mode: string;
+  /** Codex's terminal reported it; nobody chose it here. */
+  reported?: boolean;
 }
 
 /**

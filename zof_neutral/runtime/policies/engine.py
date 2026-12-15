@@ -609,9 +609,31 @@ class PolicyEngine:
             else:
                 session_ops.append(op)
         if session_ops:
+            if approved:
+                session_ops = self._caught_up(session_ops)
             for op in session_ops:
                 _apply_one(self._session_state, op)
             self._store.set_session_state(self._conversation_id, self._session_state)
+
+    def _caught_up(self, ops: list[StateUpdate]) -> list[StateUpdate]:
+        """Take in what other calls stored while an ASK waited for its answer.
+
+        The ASK's own writes were worked out before the wait, so its call is counted on top
+        of the calls counted since.
+        """
+        stored = self._store.get_conversation(self._conversation_id)
+        if stored is None:
+            return ops
+        self._session_state.update(stored.session_state)
+        counted = self._session_state.get(_TOOL_CALL_COUNT_KEY)
+        if not isinstance(counted, int):
+            return ops
+        return [
+            replace(op, value=max(op.value, counted + 1))
+            if op.key == _TOOL_CALL_COUNT_KEY and op.action == StateUpdateAction.SET
+            else op
+            for op in ops
+        ]
 
     def _record_root_cost_ask_approved(self, op: StateUpdate) -> None:
         """
@@ -1055,11 +1077,6 @@ def _apply_one(state: dict[str, Any], op: StateUpdate) -> None:
         value is not a list.
     """
     if op.action == StateUpdateAction.SET:
-        counted = state.get(op.key)
-        if op.key == _TOOL_CALL_COUNT_KEY and isinstance(counted, int):
-            # Written late, after an ASK: calls counted meanwhile must not be forgotten.
-            state[op.key] = max(counted, op.value)
-            return
         state[op.key] = op.value
     elif op.action == StateUpdateAction.INCREMENT:
         current = state.get(op.key, 0)

@@ -4783,6 +4783,7 @@ class SessionCollaborationModeEvent(_SSEEventBase):
     :param conversation_id: Session identifier, e.g. ``"conv_abc123"``.
     :param mode: The active collaboration mode string, e.g. ``"plan"`` or
         ``"default"``.
+    :param reported: Whether Codex only reported it, unverified, on a server with sign-in.
 
     Category: **transient** (SSE-only). The server also writes
     ``zof_neutral.codex_native.collaboration_mode`` on the conversation labels,
@@ -4792,6 +4793,7 @@ class SessionCollaborationModeEvent(_SSEEventBase):
     type: Literal["session.collaboration_mode"]
     conversation_id: str
     mode: str
+    reported: bool = False
 
 
 class SessionPermissionModeEvent(_SSEEventBase):

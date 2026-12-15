@@ -5,16 +5,18 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 
-from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY
+from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
 from zof_neutral.entities import Conversation
-from zof_neutral.native.permission_modes import loosens_permission_mode
+from zof_neutral.native.permission_modes import loosens_permission_mode, strictest_permission_mode
 from zof_neutral.runtime.agent_cache import AgentCache
+from zof_neutral.server.routes._browser_session import session_page
 from zof_neutral.server.routes._sessions.common import (
     _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
     _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
     _CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY,
 )
 from zof_neutral.server.schemas import UpdateSessionRequest
+from zof_neutral.session_level_cap import fold_label_key
 from zof_neutral.stores import AgentStore
 from zof_neutral.stores.conversation_store import (
     CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
@@ -43,16 +45,17 @@ _OWN_LABEL_PREFIXES = ("zof_neutral", "cost_control.")
 
 
 def _mode_loosens(session: Conversation, harness: str, requested: str) -> bool:
-    from zof_neutral.server.scheduled.harness_settings import (
-        confirmed_permission_mode,
-        unverified_permission_mode,
-    )
+    """Whether a program may not switch to *requested*: only the strictest mode is open to it.
 
-    current = {
-        confirmed_permission_mode(session, harness),
-        unverified_permission_mode(session, harness) or requested,
-    }
-    return any(loosens_permission_mode(harness, mode, requested) for mode in current)
+    A program can also send the harness's own mode reports, so the mode the session is really
+    in can't be relied on to judge the modes in between.
+    """
+    from zof_neutral.server.scheduled.harness_settings import confirmed_permission_mode
+
+    current = confirmed_permission_mode(session, harness)
+    return requested != strictest_permission_mode(harness) or loosens_permission_mode(
+        harness, current, requested
+    )
 
 
 def _policies_may_read_labels(
@@ -77,36 +80,44 @@ def _policies_may_read_labels(
         return True
 
 
-def edit_loosens(
+def loosening_edit(
     session: Conversation,
     body: UpdateSessionRequest,
     *,
     agent_store: AgentStore,
     agent_cache: AgentCache | None,
-) -> bool:
-    """Whether *body* could let *session*'s agent do more; what can't be told counts."""
-    if body.permission_mode is not None:
-        from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE
+) -> tuple[str, str] | None:
+    """What in *body* could let *session*'s agent do more, and the web page for it, if anything.
 
+    What can't be told counts.
+    """
+    page = session_page(session.id)
+    switch = ("switch a running session to this mode", page)
+    if body.permission_mode is not None:
         devin = session.labels.get(WRAPPER_LABEL_KEY) == DEVIN_NATIVE_WRAPPER_VALUE
         harness = "devin-native" if devin else "claude-native"
         if _mode_loosens(session, harness, body.permission_mode):
-            return True
+            return switch
     if body.approval_mode is not None and _mode_loosens(
         session, "codex-native", body.approval_mode
     ):
-        return True
+        return switch
     # Codex edits nothing while planning, so a program may only start that.
     if body.collaboration_mode not in (None, "plan"):
-        return True
+        return switch
     if body.terminal_launch_args is not None and body.terminal_launch_args != list(
         session.terminal_launch_args or []
     ):
-        return True
+        return "use other launch options in a new session", "/"
     labels: Mapping[str, str] = body.labels or {}
-    changed = {key for key, value in labels.items() if session.labels.get(key) != value}
+    # Some databases match keys without case or accents, so a variant can write the real one.
+    changed = {
+        fold_label_key(key) for key, value in labels.items() if session.labels.get(key) != value
+    }
     if changed & _MODE_LABEL_KEYS:
-        return True
-    return any(
-        not key.startswith(_OWN_LABEL_PREFIXES) for key in changed
-    ) and _policies_may_read_labels(session, agent_store, agent_cache)
+        return switch
+    if any(not key.startswith(_OWN_LABEL_PREFIXES) for key in changed) and (
+        _policies_may_read_labels(session, agent_store, agent_cache)
+    ):
+        return "change this session's policies or its labels", page
+    return None

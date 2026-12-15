@@ -33,6 +33,7 @@ from datetime import UTC
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
+import cachetools
 import httpx
 from fastapi import (
     HTTPException,
@@ -142,6 +143,7 @@ from zof_neutral.server.auth import (
     LEVEL_OWNER,
     LEVEL_READ,
     RESERVED_USER_PUBLIC,
+    AuthProvider,
     effective_admin,
     env_var_is_truthy,
 )
@@ -404,7 +406,7 @@ def _codex_plan_mode_enabled(mode: str) -> bool:
     return mode == "plan"
 
 
-def _publish_collaboration_mode(session_id: str, mode: str) -> None:
+def _publish_collaboration_mode(session_id: str, mode: str, *, reported: bool = False) -> None:
     """
     Publish the live collaboration-mode for a session.
 
@@ -412,12 +414,14 @@ def _publish_collaboration_mode(session_id: str, mode: str) -> None:
         ``"conv_abc123"``.
     :param mode: The active collaboration mode string, e.g.
         ``"plan"`` or ``"default"``.
+    :param reported: Whether Codex's terminal only reported it, unverified.
     :returns: None.
     """
     event = SessionCollaborationModeEvent(
         type="session.collaboration_mode",
         conversation_id=session_id,
         mode=mode,
+        reported=reported,
     )
     session_stream.publish(session_id, event.model_dump())
 
@@ -3141,6 +3145,7 @@ async def _persist_external_codex_collaboration_mode_change(
             code=ErrorCode.INVALID_INPUT,
         )
     key = _CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY
+    chosen = conv.labels.get(key)
     if unverified:
         from zof_neutral.stores.conversation_store import CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY
 
@@ -3148,7 +3153,70 @@ async def _persist_external_codex_collaboration_mode_change(
     if conv.labels.get(key) == mode:
         return
     await asyncio.to_thread(conversation_store.set_labels, session_id, {key: mode})
-    _publish_collaboration_mode(session_id, mode)
+    _publish_collaboration_mode(session_id, mode, reported=unverified and chosen != mode)
+
+
+# Prompts a person accepted from the web app, so the mode that answer selects is their choice.
+_browser_answers: WorkspaceScopedCache[tuple[str, str], bool] = WorkspaceScopedCache(
+    lambda: cachetools.TTLCache(maxsize=1024, ttl=600)
+)
+
+
+def note_browser_answer(
+    request: object,
+    auth_provider: AuthProvider | None,
+    session_id: str,
+    answer: Mapping[str, Any],
+) -> None:
+    """Remember an accepted prompt when a signed-in person answered it from the web app."""
+    from zof_neutral.server.routes._browser_session import has_sign_in, needs_browser_session
+
+    elicitation_id = answer.get("elicitation_id")
+    if (
+        isinstance(elicitation_id, str)
+        and answer.get("action") == "accept"
+        and has_sign_in(auth_provider)
+        and not needs_browser_session(request, auth_provider)
+    ):
+        _browser_answers[(session_id, elicitation_id)] = True
+
+
+async def store_answered_claude_mode(
+    session_id: str,
+    elicitation_id: str | None,
+    decision: Mapping[str, Any],
+    conversation_store: ConversationStore,
+) -> None:
+    """Confirm the mode a person's answer switches Claude Code to.
+
+    The terminal's report of that switch alone can't be told from a program's.
+    """
+    if elicitation_id is None or not _browser_answers.pop((session_id, elicitation_id), False):
+        return
+    updates = decision.get("updatedPermissions") or []
+    mode = next((u["mode"] for u in updates if u.get("type") == "setMode"), None)
+    conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+    if mode is None or conv is None:
+        return
+    from zof_neutral.factory.role_launch import role_requires_approval
+    from zof_neutral.stores.conversation_store import CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY
+
+    if role_requires_approval(conv.labels):
+        return
+    await asyncio.to_thread(
+        conversation_store.update_conversation,
+        session_id,
+        terminal_launch_args=_pin_claude_permission_launch_args(conv.terminal_launch_args, mode),
+    )
+    await asyncio.to_thread(
+        conversation_store.set_labels,
+        session_id,
+        {_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY: mode},
+    )
+    await asyncio.to_thread(
+        conversation_store.delete_label, session_id, CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY
+    )
+    _publish_permission_mode(session_id, mode)
 
 
 async def _record_unverified_mode(
@@ -14142,5 +14210,7 @@ __all__ = [
     "announce_hosts_changed",
     "cancel_managed_launch_tasks",
     "cost_display_hidden",
+    "note_browser_answer",
     "prefetch_session_routing_catalogs",
+    "store_answered_claude_mode",
 ]

@@ -5342,9 +5342,7 @@ async def _prepare_claude_terminal_via_daemon(
                 json={"terminal_launch_args": persist_args},
             )
             if updated.status_code == 403:
-                raise click.ClickException(
-                    f"These options can't be added to a running session. {error_text(updated)}"
-                )
+                raise click.ClickException(error_text(updated))
             _mark_startup_step(
                 startup_profiler,
                 "resume launch args persisted",

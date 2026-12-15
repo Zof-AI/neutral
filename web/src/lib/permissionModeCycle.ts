@@ -99,7 +99,7 @@ export interface PermissionChip {
   options: readonly { value: string; label: string }[];
   value: string;
   label: string;
-  /** Why the label names a mode nobody chose here. */
+  /** Where a label that only names a report comes from. */
   note?: string;
 }
 
@@ -121,7 +121,7 @@ export function permissionChip(
   return {
     ...chip,
     label: `${mode} (reported)`,
-    note: `${harness} reports ${mode}. It wasn't chosen here.`,
+    note: `${harness}'s terminal reports ${mode}.`,
   };
 }
 

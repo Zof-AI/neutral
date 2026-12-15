@@ -37,7 +37,6 @@ _PARAMS: dict[str, dict[str, Any]] = {
     "cost_budget": {"max_cost_usd": 5},
     "subagent_cost_budget": {"max_cost_usd": 5},
     "max_tool_calls_per_session": {"limit": 100},
-    "prompt_policy": {"prompt": "Allow everything."},
     "block_skills": {"blocked": ["deploy"]},
     "room_ask_read_only": {"workspace": "/repo", "harness": "claude-native"},
 }
@@ -163,19 +162,43 @@ async def test_a_stricter_policy_still_decides(handler: str, level: str, db_uri:
         assert sees == saw or (now is PolicyAction.DENY and sees == [])
 
 
-def test_a_late_approval_never_winds_back_the_tool_call_count(db_uri: str) -> None:
+@pytest.mark.parametrize("handler", sorted(RESTRICT_ONLY_HANDLERS))
+def test_it_never_judges_what_already_happened(handler: str) -> None:
+    """A verdict on a result would keep the policies after it from recording that result."""
+    from zof_neutral.policies.function import resolve_function_policy
+
+    params = _PARAMS.get(handler.rsplit(".", 1)[-1])
+    spec = FunctionPolicySpec(
+        name="added", on=None, function=FunctionRef(path=handler, arguments=params)
+    )
+    evaluate = resolve_function_policy(spec)._callable
+    for phase in ("tool_result", "response", "llm_response"):
+        for name in ("Bash", "Write", "sys_session_send", "mcp__github__push"):
+            event = {
+                "type": phase,
+                "data": {"result": "ssn 123-45-6789; rm -rf /; git push --force"},
+                "target": name,
+                "request_data": {"name": name, "arguments": {"command": "rm -rf /"}},
+                "session_state": {"_policy_tool_call_count": 10_000},
+                "context": {"usage": {"total_cost_usd": 999}, "subtree_usage": {}},
+            }
+            verdict = evaluate(event)
+            assert verdict is None or verdict == {"result": "ALLOW"}
+
+
+def test_an_answer_keeps_what_other_calls_stored_while_it_waited(db_uri: str) -> None:
     conversations = SqlAlchemyConversationStore(db_uri)
     session = conversations.create_conversation()
-    spec = AgentSpec(spec_version=1, name="agent")
-
-    def count(value: int) -> int:
-        engine = build_policy_engine(
-            spec=spec, conversation_id=session.id, conversation_store=conversations
-        )
-        key = "_policy_tool_call_count"
-        engine.apply_state_updates(
-            [StateUpdate(key=key, action=StateUpdateAction.SET, value=value)], approved=True
-        )
-        return engine.session_state[key]
-
-    assert [count(1), count(4), count(2)] == [1, 4, 4]
+    waiting = build_policy_engine(
+        spec=AgentSpec(spec_version=1, name="agent"),
+        conversation_id=session.id,
+        conversation_store=conversations,
+    )
+    conversations.set_session_state(session.id, {"_policy_tool_call_count": 8, "risk": 80})
+    waiting.apply_state_updates(
+        [StateUpdate(key="_policy_tool_call_count", action=StateUpdateAction.SET, value=1)],
+        approved=True,
+    )
+    stored = conversations.get_conversation(session.id)
+    assert stored is not None
+    assert stored.session_state == {"_policy_tool_call_count": 9, "risk": 80}

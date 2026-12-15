@@ -29,7 +29,7 @@ On a server with sign-in (accounts or OIDC), a program or an agent can hold its 
 | Add, change, turn off or delete a server-wide policy | 403 | **Settings → Policies** |
 | Add a session policy that only blocks or asks | Yes | The session's **Agent info** |
 | Add any other session policy, such as a CEL or custom one | 403 | The session's **Agent info** |
-| Change, turn off or delete a session policy | 403 | The session's **Agent info** |
+| Remove a session policy, or change it through the API | 403 | The session's **Agent info**: remove it, then add it again |
 
 The 403 says which page to open. A server without sign-in can't tell a person from a program, so nothing changes there.
 

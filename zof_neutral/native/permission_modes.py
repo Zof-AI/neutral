@@ -180,6 +180,11 @@ def loosens_permission_mode(harness: str, current: str | None, requested: str) -
     return modes.index(requested) > modes.index(current)
 
 
+def strictest_permission_mode(harness: str) -> str | None:
+    """The mode that lets *harness*'s agent do least, if it has modes."""
+    return next(iter(_MODES_STRICTEST_FIRST.get(harness, ())), None)
+
+
 def asks_for_everything(harness: str, mode: str) -> bool:
     """Whether *mode* is *harness*'s ordinary mode, where a person is asked."""
     return PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode) == "manual"

@@ -712,6 +712,7 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       type: "session_collaboration_mode",
       conversationId,
       mode,
+      ...(data.reported === true && { reported: true }),
     } satisfies SessionCollaborationModeEvent;
   }
   if (eventType === "session.permission_mode") {

@@ -98,6 +98,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _publish_policy_denied,
     _resolve_harness,
     _structured_ask_user_question,
+    store_answered_claude_mode,
 )
 from zof_neutral.server.routes._sessions.orchestration import (
     _hold_native_ask_gate,
@@ -743,6 +744,7 @@ def register_hooks_routes(
                     "destination": "session",
                 }
             ]
+        await store_answered_claude_mode(session_id, elicitation_id, decision, conversation_store)
         body = {
             "hookSpecificOutput": {
                 "hookEventName": "PermissionRequest",

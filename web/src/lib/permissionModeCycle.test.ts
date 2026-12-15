@@ -164,12 +164,12 @@ describe("permissionChip", () => {
     expect(permissionChip("claude", "default", "", "auto")).toMatchObject({
       value: "default",
       label: "Auto (reported)",
-      note: "Claude Code reports Auto. It wasn't chosen here.",
+      note: "Claude Code's terminal reports Auto.",
     });
     expect(permissionChip("codex", "", "read-only", "full-access")).toMatchObject({
       value: "read-only",
       label: "Full Access (reported)",
-      note: "Codex reports Full Access. It wasn't chosen here.",
+      note: "Codex's terminal reports Full Access.",
     });
     expect(permissionChip("claude", "auto", "", "auto")).toMatchObject({ label: "Auto" });
   });

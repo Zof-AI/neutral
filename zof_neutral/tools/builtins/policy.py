@@ -70,7 +70,7 @@ class SysAddPolicyTool(Tool):
                             "description": (
                                 "Dotted import path of a policy from "
                                 "sys_policy_registry. Example: "
-                                '"zof_neutral.policies.builtins.cel.cel_policy"'
+                                '"zof_neutral.policies.builtins.safety.max_tool_calls_per_session"'
                             ),
                         },
                         "factory_params": {
@@ -78,9 +78,9 @@ class SysAddPolicyTool(Tool):
                             "description": (
                                 "Parameters for the policy factory. "
                                 "Schema available from sys_policy_registry. "
-                                "Example for CEL policy: "
-                                '{"expression": "event.type == \\"tool_call\\"", '
-                                '"reason": "Blocked."}'
+                                'Example for max_tool_calls_per_session: {"limit": 50}. '
+                                "Some policies can only be added by a person in the web "
+                                "app; the error then names the page."
                             ),
                         },
                     },

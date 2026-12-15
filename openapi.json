@@ -10527,9 +10527,15 @@
             "type": "string"
           },
           "mode": {
-            "description": "The active collaboration mode string, e.g. `\"plan\"` or `\"default\"`. Category: **transient** (SSE-only). The server also writes `zof_neutral.codex_native.collaboration_mode` on the conversation labels, so reconnect clients restore the same state from the session snapshot.",
+            "description": "The active collaboration mode string, e.g. `\"plan\"` or `\"default\"`.",
             "title": "Mode",
             "type": "string"
+          },
+          "reported": {
+            "default": false,
+            "description": "Whether Codex only reported it, unverified, on a server with sign-in. Category: **transient** (SSE-only). The server also writes `zof_neutral.codex_native.collaboration_mode` on the conversation labels, so reconnect clients restore the same state from the session snapshot.",
+            "title": "Reported",
+            "type": "boolean"
           },
           "sequence_number": {
             "anyOf": [

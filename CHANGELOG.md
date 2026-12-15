@@ -53,15 +53,21 @@ Unreleased until it ships to `main`.
   - invites on OIDC servers, now on **Settings → Members**, and approving another
     device or command line;
   - switching a running session to a looser permission mode, changing its launch
-    options, replacing its agent, or changing an agent that sessions are using.
+    options (also when you resume it from the command line with other options; start
+    a new session instead), replacing its agent, or changing an agent that sessions
+    are using.
 
-  A token can still make rules and modes stricter, and add session policies that
-  only block or ask. Scripted servers set their policies in the config file before
+  The desktop app on OIDC servers and the iOS app sign in with a token, so make
+  these changes in a browser for now. A token can still make rules stricter, switch
+  a session to its strictest mode, and add built-in session policies that only
+  block or ask. Scripted servers set their policies in the config file before
   the first start; see [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies).
   Servers without sign-in work as before.
 - On those servers, a mode you switch to inside Claude Code's or Codex's own
   terminal shows as "(reported)" and isn't kept when the session restarts. Choose
   it in the web app to keep it.
+- On servers with sign-in, `/clear` and `/rewind` in the web app keep a session's
+  policies.
 - A session started from one that has read outside content asks before connector
   writes too.
 - After a tool returns outside content, connector writes keep asking until you

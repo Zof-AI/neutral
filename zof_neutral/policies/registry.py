@@ -216,7 +216,8 @@ def get_entry(handler: str) -> PolicyRegistryEntry | None:
     return _registry_by_handler.get(_current_module_path(handler))
 
 
-# Policies that only ever block or ask: none rewrites what the next policy sees, writes
+# Policies that only ever block or ask, and only before something runs: none stops a result from
+# reaching the policies that judge it, rewrites what the next policy sees, writes
 # labels, or writes state another policy reads without a person approving it. Adding one can't
 # weaken a policy at any level, so a bearer token may. Others, custom handlers included, can.
 RESTRICT_ONLY_HANDLERS: frozenset[str] = frozenset(
@@ -230,7 +231,6 @@ RESTRICT_ONLY_HANDLERS: frozenset[str] = frozenset(
         "orchestration.headless_subagent_purpose_guard",
         "orchestration.read_only_os",
         "orchestration.worktree_guard",
-        "prompt.prompt_policy",
         "room_ask.room_ask_read_only",
         "safety.ask_on_os_tools",
         "safety.block_skills",

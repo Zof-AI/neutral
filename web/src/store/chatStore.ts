@@ -215,7 +215,11 @@ import {
   reportedPermissionModeFromSession,
 } from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
-import { codexPlanModeFromSession, isCodexNativeSession } from "@/lib/codexPlanMode";
+import {
+  codexPlanModeFromSession,
+  codexPlanReportedFromSession,
+  isCodexNativeSession,
+} from "@/lib/codexPlanMode";
 import {
   getCurrentAuthorId,
   getCurrentUserId,
@@ -1044,6 +1048,8 @@ export interface ConversationState {
    * web toggle or native Codex TUI events. False for non-Codex sessions.
    */
   codexPlanMode: boolean;
+  /** Plan mode is on only by Codex's own report, which a program could send too. */
+  codexPlanReported: boolean;
   /**
    * Permission mode of a running claude-native session, e.g. ``"auto"``.
    * Hydrated from ``zofNeutral.claude_native.permission_mode`` on bind
@@ -2646,6 +2652,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   costControlModeOverride: null,
   subagentRoutingOverride: null,
   codexPlanMode: false,
+  codexPlanReported: false,
   claudePermissionMode: "",
   codexApprovalMode: "",
   reportedPermissionMode: "",
@@ -4614,7 +4621,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ codexPlanMode: enabled });
     try {
       const session = await updateSession(conversationId, { codexPlanMode: enabled });
-      patchSet({ codexPlanMode: codexPlanModeFromSession(session) });
+      patchSet({
+        codexPlanMode: codexPlanModeFromSession(session),
+        codexPlanReported: codexPlanReportedFromSession(session),
+      });
     } catch (err) {
       patchSet({ codexPlanMode: previous });
       throw err;
@@ -5703,6 +5713,7 @@ function sessionBindingPatch(
   | "costControlModeOverride"
   | "subagentRoutingOverride"
   | "codexPlanMode"
+  | "codexPlanReported"
   | "claudePermissionMode"
   | "codexApprovalMode"
   | "reportedPermissionMode"
@@ -5738,6 +5749,7 @@ function sessionBindingPatch(
     costControlModeOverride: session.costControlModeOverride ?? null,
     subagentRoutingOverride: session.subagentRoutingOverride ?? null,
     codexPlanMode: codexPlanModeFromSession(session),
+    codexPlanReported: codexPlanReportedFromSession(session),
     claudePermissionMode: isNativeTerminalSessionFn(session)
       ? (claudePermissionModeFromSession(session) ?? "")
       : "",
@@ -10041,7 +10053,10 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       // A Codex /plan switch made in either the web UI or native TUI.
       // Guard by conversation id so a late frame from an aborted stream
       // cannot paint Plan mode onto the newly-opened conversation.
-      applyToNamedConversation(event.conversationId, { codexPlanMode: event.mode === "plan" });
+      applyToNamedConversation(event.conversationId, {
+        codexPlanMode: event.mode === "plan",
+        codexPlanReported: event.reported === true && event.mode === "plan",
+      });
       return;
     case "session_background_tasks":
       // Tasks that changed between turns (codex-native background terminals).

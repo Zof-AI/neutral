@@ -38,6 +38,11 @@ def create_mcp_registry_router(
         except ConnectionError as exc:
             raise HTTPException(404, str(exc)) from exc
 
+    def require_person_to_connect(request: Request) -> None:
+        require_browser_session(
+            request, auth_provider, "connect an account to a connector", INTEGRATIONS_PAGE
+        )
+
     @router.get("/mcp-registry/services")
     async def catalog(
         request: Request,
@@ -92,9 +97,7 @@ def create_mcp_registry_router(
         request: Request, service_id: str, body: ConnectMcpToken
     ) -> dict[str, bool]:
         entry = await service(request, service_id)
-        require_browser_session(
-            request, auth_provider, "connect an account to a connector", INTEGRATIONS_PAGE
-        )
+        require_person_to_connect(request)
         if entry.auth not in {"bearer", "api_key"} or registry.store is None:
             raise HTTPException(400, "This service does not accept a personal token or key")
         if any(c.isspace() for c in body.token):
@@ -153,7 +156,9 @@ def create_mcp_registry_router(
         if entry.oauth:
             router.include_router(
                 create_connection_router(
-                    McpOAuthHooks(registry, entry), auth_provider=auth_provider
+                    McpOAuthHooks(registry, entry),
+                    auth_provider=auth_provider,
+                    before_connect=require_person_to_connect,
                 )
             )
     return router

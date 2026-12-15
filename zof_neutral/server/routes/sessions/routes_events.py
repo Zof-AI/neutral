@@ -298,6 +298,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _stop_superseded_loops,
     _stream_live_events,
     _wait_for_runner_client,
+    note_browser_answer,
     reconcile_orphaned_running_status,
     require_filesystem_attachment_runtime,
 )
@@ -2903,6 +2904,7 @@ def register_events_routes(
             # to the runner for runner-side (policy) elicitations.
             # The dedicated URL endpoint (``.../elicitations/{eid}/
             # resolve``) routes through the same helper.
+            note_browser_answer(request, auth_provider, session_id, body.data)
             await _resolve_elicitation(session_id, body.data, runner_router, conversation_store)
             # Apply any policy writes deferred by the relay tool-call ASK gate
             # (e.g. a cost-budget checkpoint) now that the verdict is in.

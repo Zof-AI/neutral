@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -310,6 +311,34 @@ async def test_an_oidc_invite_refusal_names_the_members_page(person, token):
     assert (await person.get("/auth/users")).json()["invites_enabled"] is True
 
 
+@pytest.mark.parametrize("sign_in", ["oidc"], indirect=True)
+async def test_approving_a_command_line_needs_a_browser_session(app):
+    from zof_neutral.server.oidc import derive_code_challenge
+
+    async with _client(app) as browser:
+        challenge = derive_code_challenge("a" * 64)
+        started = await browser.post(
+            "/auth/cli-login",
+            json={"code_challenge": challenge, "code_challenge_method": "S256"},
+        )
+        ticket = started.json()["ticket"]
+        for by_person in (False, True):
+            cookie = mint_session_cookie(
+                OIDC_OWNER,
+                _KEY,
+                8,
+                "github",
+                cli_login_ticket=ticket,
+                browser_session=by_person,
+            )
+            browser.cookies.set(_oidc_config().session_cookie_name, cookie)
+            answer = await browser.post(
+                "/auth/cli-approve", data={"ticket": ticket}, headers={"origin": "http://test"}
+            )
+            assert ("<h1>Approved</h1>" in answer.text) is by_person, answer.text
+            assert answer.status_code == (200 if by_person else 403)
+
+
 @pytest.mark.parametrize("sign_in", ["accounts"], indirect=True)
 async def test_approving_another_device_needs_a_browser_session(app, person, token):
     started = (await person.post("/oauth/device/authorize", json={"client_id": "cli"})).json()
@@ -366,8 +395,8 @@ async def test_a_looser_mode_needs_the_browser(person, token, harness):
     path = f"/v1/sessions/{session_id}"
     _refused(await token.patch(path, json={"permission_mode": "auto"}), f"/c/{session_id}")
     assert harness == []
-    assert (await token.patch(path, json={"permission_mode": "default"})).status_code == 200
-    _refused(await token.patch(path, json={"permission_mode": "acceptEdits"}), f"/c/{session_id}")
+    assert (await token.patch(path, json={"permission_mode": "plan"})).status_code == 200
+    _refused(await token.patch(path, json={"permission_mode": "default"}), f"/c/{session_id}")
     assert (await person.patch(path, json={"permission_mode": "auto"})).status_code == 200
     labels, args = await _state(person, session_id)
     assert labels[CLAUDE_MODE] == "auto"
@@ -398,12 +427,11 @@ async def test_a_mode_that_cannot_be_read_is_not_changed_by_a_token(person, toke
 @pytest.mark.parametrize(
     "edit",
     [
-        {"terminal_launch_args": ["--permission-mode", "bypassPermissions"]},
-        {"terminal_launch_args": []},
         {"labels": {CLAUDE_MODE: "auto"}},
         {"labels": {CLAUDE_REPORT: "plan"}},
         {"labels": {"zof_neutral.wrapper": "pi-native-ui"}},
         {"labels": {"zof_neutral.codex_native.bypass_sandbox": "1"}},
+        {"labels": {"zof_neutral.Codex_native.bypass_sandbox": "1"}},
     ],
 )
 async def test_other_ways_to_change_the_mode_need_the_browser(person, token, harness, edit):
@@ -411,6 +439,111 @@ async def test_other_ways_to_change_the_mode_need_the_browser(person, token, har
     before = await _state(person, session_id)
     _refused(await token.patch(f"/v1/sessions/{session_id}", json=edit), f"/c/{session_id}")
     assert await _state(person, session_id) == before
+
+
+async def test_launch_options_of_a_running_session_need_the_browser(person, token):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "default"])
+    path = f"/v1/sessions/{session_id}"
+    for args in ([], ["--permission-mode", "bypassPermissions"]):
+        _refused(await token.patch(path, json={"terminal_launch_args": args}), "/")
+    same = {"terminal_launch_args": ["--permission-mode", "default"]}
+    assert (await token.patch(path, json=same)).status_code == 200
+
+
+async def test_a_report_never_opens_a_mode_to_a_token(person, token, harness):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "auto"])
+    path, kind = f"/v1/sessions/{session_id}", "external_permission_mode_change"
+    for reported in ("plan", "auto"):
+        await _report(token, session_id, kind, permission_mode=reported)
+        _refused(
+            await token.patch(path, json={"permission_mode": "acceptEdits"}), f"/c/{session_id}"
+        )
+    assert harness == []
+
+
+async def test_mode_switches_of_one_session_run_one_at_a_time(person, token, monkeypatch):
+    from zof_neutral.server.routes.sessions import routes_core
+
+    running: list[str] = []
+    most = 0
+
+    async def forward(_session_id, _router, event, **_kwargs):
+        nonlocal most
+        running.append(event["permission_mode"])
+        most = max(most, len(running))
+        await asyncio.sleep(0.05)
+        running.remove(event["permission_mode"])
+        return SimpleNamespace(
+            status_code=200, body=json.dumps({"permission_mode": event["permission_mode"]})
+        )
+
+    monkeypatch.setattr(routes_core, "_forward_session_change_to_runner", forward)
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "default"])
+    path = f"/v1/sessions/{session_id}"
+    answers = await asyncio.gather(
+        person.patch(path, json={"permission_mode": "auto"}),
+        token.patch(path, json={"permission_mode": "plan"}),
+        person.patch(path, json={"permission_mode": "acceptEdits"}),
+    )
+    assert [a.status_code for a in answers] == [200, 200, 200]
+    assert most == 1
+
+
+@pytest.mark.parametrize("by", ["person", "token"])
+async def test_a_mode_chosen_on_an_approval_card_is_the_persons(person, token, by):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "plan"])
+    hook = asyncio.create_task(
+        token.post(
+            f"/v1/sessions/{session_id}/hooks/permission-request",
+            json={
+                "hook_event_name": "PermissionRequest",
+                "tool_name": "ExitPlanMode",
+                "tool_input": {"plan": "Do it."},
+                "permission_mode": "plan",
+                "_zof_neutral_elicitation_id": "elicit_claude_" + "a" * 32,
+            },
+        )
+    )
+    from zof_neutral.runtime import pending_elicitations
+
+    for _ in range(200):
+        shown = pending_elicitations.snapshot_for(session_id)
+        if shown:
+            break
+        await asyncio.sleep(0.01)
+    elicitation_id = shown[0]["elicitation_id"]
+    client = person if by == "person" else token
+    await client.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": "accept"},
+    )
+    assert (await hook).status_code == 200
+    kind = "external_permission_mode_change"
+    await _report(token, session_id, kind, permission_mode="default", initial_observation=False)
+    labels, args = await _state(person, session_id)
+    if by == "person":
+        assert (labels[CLAUDE_MODE], labels.get(CLAUDE_REPORT)) == ("default", None)
+        assert args == ["--permission-mode", "default"]
+    else:
+        assert labels[CLAUDE_REPORT] == "default"
+        assert args == ["--permission-mode", "plan"]
+
+
+async def test_a_continued_session_keeps_its_policies(person, app):
+    from zof_neutral.runtime import get_policy_store
+    from zof_neutral.server.routes.sessions.routes_core import _copy_session_policies
+
+    source, target = [(await create_test_session(person))["id"] for _ in range(2)]
+    policies = get_policy_store()
+    assert policies is not None
+    policies.create("a" * 32, source, "limit", "python", LIMIT, factory_params={"limit": 5})
+    policies.create("b" * 32, source, "off", "python", LIMIT, enabled=False)
+    _copy_session_policies(source, target)
+    copied = policies.list_for_session(target)
+    assert {(p.name, p.handler, p.enabled) for p in copied} == {
+        ("limit", LIMIT, True),
+        ("off", LIMIT, False),
+    }
 
 
 async def test_leaving_plan_mode_needs_the_browser(person, token, harness):
@@ -542,9 +675,7 @@ async def test_replacing_the_agent_needs_the_browser(person, token):
     bundle = build_agent_bundle(name="mine", description="other")
     files = {"bundle": ("agent.tar.gz", bundle, "application/gzip")}
     answer = await token.put(f"/v1/sessions/{session_id}/agent", files=files)
-    assert answer.status_code in (400, 403), answer.text
-    if answer.status_code == 403:
-        _refused(answer, f"/c/{session_id}")
+    _refused(answer, f"/c/{session_id}")
 
 
 async def test_an_agent_in_use_is_reinstalled_only_in_the_browser(person, token):

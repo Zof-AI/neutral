@@ -167,7 +167,6 @@ from zof_neutral.server.routes._browser_session import (
     has_sign_in,
     needs_browser_session,
     require_browser_session,
-    session_page,
 )
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
@@ -425,6 +424,25 @@ def _project_levels(
         < LEVEL_MANAGE
     ]
     return project_session_levels(user_id, below)
+
+
+def _copy_session_policies(source_id: str, session_id: str) -> None:
+    """Give *session_id* the policies set on *source_id*, in the same order."""
+    from zof_neutral.runtime import get_policy_store
+
+    policies = get_policy_store()
+    if policies is None:
+        return
+    for policy in policies.list_for_session(source_id):
+        policies.create(
+            uuid.uuid4().hex,
+            session_id,
+            policy.name,
+            policy.type,
+            policy.handler,
+            factory_params=policy.factory_params,
+            enabled=policy.enabled,
+        )
 
 
 def _update_skips_approval(body: UpdateSessionRequest) -> bool:
@@ -4470,7 +4488,8 @@ def register_core_routes(
                 return await _update_session(request, session_id, body, include_usage, live_change)
         if {"permission_mode", "approval_mode"} & body.model_fields_set:
             # Judged against the mode it replaces, so no other switch may land in between.
-            async with _live_settings_change(session_id).lock:
+            mode_change = _live_settings_change(session_id)
+            async with mode_change.lock:
                 return await _update_session(request, session_id, body, include_usage)
         return await _update_session(request, session_id, body, include_usage)
 
@@ -4649,22 +4668,17 @@ def register_core_routes(
                 agent_store=agent_store,
                 agent_cache=agent_cache,
             )
-        sent_by_program = needs_browser_session(request, auth_provider)
-        if sent_by_program:
-            from zof_neutral.server.routes._session_loosening import edit_loosens
+        if needs_browser_session(request, auth_provider):
+            from zof_neutral.server.routes._session_loosening import loosening_edit
 
             edited = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if edited is None:
                 raise _session_not_found()
-            if await asyncio.to_thread(
-                edit_loosens, edited, body, agent_store=agent_store, agent_cache=agent_cache
-            ):
-                require_browser_session(
-                    request,
-                    auth_provider,
-                    "let a running session's agent do more",
-                    session_page(session_id),
-                )
+            loosening = await asyncio.to_thread(
+                loosening_edit, edited, body, agent_store=agent_store, agent_cache=agent_cache
+            )
+            if loosening is not None:
+                require_browser_session(request, auth_provider, *loosening)
         # A session shared with edit access must not let collaborators refile,
         # rename, pin or archive the owner's other sessions through agent tools.
         # Only those tools name a calling session, so other PATCHes are unaffected.
@@ -7278,6 +7292,9 @@ def register_core_routes(
                     # of the source is redirected to it, so it shares exactly as
                     # the source does (no creation default was applied).
                     await _copy_session_grants(source.id, fork.id)
+                    if has_sign_in(auth_provider):
+                        # Removing a policy takes a person, so a continuation keeps them.
+                        await asyncio.to_thread(_copy_session_policies, source.id, fork.id)
                     # Created with no grants of its own, the fork is the caller's
                     # only through the copy: a source deleted meanwhile had none.
                     try:
