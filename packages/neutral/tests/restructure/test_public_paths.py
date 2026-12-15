@@ -1,4 +1,4 @@
-"""Plugins, the SDKs, the deploy images and the docs import these names, so each must keep loading."""
+"""Plugins, SDKs, deploy images and docs import these names, so each must keep loading."""
 
 from __future__ import annotations
 
