@@ -6874,6 +6874,9 @@ def create_app(
         # no per-request cost.
         app.add_middleware(BasePathMiddleware, base_path=resolved_base_path)
 
+    from zof_neutral.server.live_access import LiveAccessMiddleware
+
+    app.add_middleware(LiveAccessMiddleware)
     app.add_middleware(_RejectInternalPathsMiddleware, base_path=resolved_base_path)
 
     if plane != "all":

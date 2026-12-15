@@ -27,7 +27,7 @@ function render(context: ExtensionContext, visits: number): void {
     });
   });
   root.querySelector<HTMLButtonElement>("#self")!.addEventListener("click", () => {
-    void context.navigation.openPage("zof_neutral.hello-page.home", { source: "button" });
+    void context.navigation.openPage("zof-neutral.hello-page.home", { source: "button" });
   });
 }
 

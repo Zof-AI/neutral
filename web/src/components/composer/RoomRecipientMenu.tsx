@@ -9,32 +9,42 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { roomAgentState, type RoomAgent } from "@/lib/roomMembers";
 import type { RoomRecipient } from "@/lib/roomRecipient";
+import { cn } from "@/lib/utils";
 
 /**
  * "To Claude Code · Menu finisher" above the message box on small screens, where the menu's
  * button is only a logo. The room's own agent needs no line: it is who messages go to anyway.
  * On every screen it says when the picked agent is gone, so messages never change hands silently.
  */
-export function RoomRecipientLine({ recipient, lost }: RoomRecipient) {
-  if (lost) {
-    return (
+export function RoomRecipientLine({
+  recipient,
+  lost,
+  commandFor,
+}: Pick<RoomRecipient, "recipient" | "lost"> & {
+  /** Who takes the command in the message box, when that isn't the picked agent. */
+  commandFor?: string | null;
+}) {
+  if (!recipient && !lost) return null;
+  const notice = lost ?? (commandFor ? `Commands go to ${commandFor}.` : null);
+  return (
+    <>
+      {/* Stays mounted, so a screen reader announces the notice when it appears. */}
       <div
         role="status"
-        data-testid="room-recipient-lost"
-        className="mx-3 px-1 pb-1 text-xs break-words text-foreground"
+        data-testid="room-recipient-notice"
+        className={cn("mx-3 px-1 text-xs break-words text-foreground", notice && "pb-1")}
       >
-        {lost}
+        {notice}
       </div>
-    );
-  }
-  if (!recipient || recipient.isDefault) return null;
-  return (
-    <div
-      data-testid="room-recipient"
-      className="mx-3 px-1 pb-1 text-xs break-words text-muted-foreground select-none min-[1181px]:hidden"
-    >
-      To {recipient.name}
-    </div>
+      {!notice && recipient && !recipient.isDefault && (
+        <div
+          data-testid="room-recipient"
+          className="mx-3 px-1 pb-1 text-xs break-words text-muted-foreground select-none min-[1181px]:hidden"
+        >
+          To {recipient.name}
+        </div>
+      )}
+    </>
   );
 }
 

@@ -9,7 +9,7 @@ from zof_neutral.extensions import (
     PrimaryNavigationContribution,
 )
 
-_EXTENSION_ID = "zof_neutral.hello-page"
+_EXTENSION_ID = "zof-neutral.hello-page"
 _PAGE_ID = f"{_EXTENSION_ID}.home"
 
 

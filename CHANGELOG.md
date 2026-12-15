@@ -30,6 +30,9 @@ Unreleased until it ships to `main`.
 
 ### Changed
 
+- The cards under "See what Zof can test" now say **Learn more** and explain the
+  test in a window over the page, with one next step: Connect Zof, or the Zof
+  console once it is connected.
 - The README calls the product Neutral, and its quick start matches what a
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with

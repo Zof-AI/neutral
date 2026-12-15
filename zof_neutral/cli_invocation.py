@@ -31,3 +31,16 @@ def cli_invocation(*, name: str = DEFAULT_CLI_NAME, env: Mapping[str, str] | Non
     if env is None:
         env = os.environ
     return (env.get(WRAPPER_COMMAND_ENV) or "").strip() or name
+
+
+def typed_cli_command(*, env: Mapping[str, str] | None = None) -> str:
+    """Return the command for someone to copy, as ``uv run zof-neutral`` under ``uv run``.
+
+    From a source checkout the bare name isn't on PATH, so a copied command would fail.
+    """
+    if env is None:
+        env = os.environ
+    command = cli_invocation(env=env)
+    if command == DEFAULT_CLI_NAME and env.get("UV_RUN_RECURSION_DEPTH"):
+        return f"uv run {command}"
+    return command

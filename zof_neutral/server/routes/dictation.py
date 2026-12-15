@@ -72,6 +72,7 @@ from zof_neutral.server.dictation import (
     get_engine,
     max_streams,
 )
+from zof_neutral.server.routes._auth_helpers import keep_signed_in
 
 _logger = logging.getLogger(__name__)
 
@@ -109,11 +110,13 @@ def create_dictation_router(
     @router.websocket("/dictation/stream")
     async def dictation_stream(websocket: WebSocket) -> None:
         """Transcribe one dictation take (see module docstring)."""
-        if auth_provider is not None and auth_provider.get_user_id(websocket) is None:
+        user_id = auth_provider.get_user_id(websocket) if auth_provider is not None else None
+        if auth_provider is not None and user_id is None:
             raise WebSocketException(
                 code=status.WS_1008_POLICY_VIOLATION,
                 reason="authentication required",
             )
+        keep_signed_in(websocket, user_id, auth_provider)
         await websocket.accept()
         _logger.info(
             "dictation stream connected",

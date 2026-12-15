@@ -315,6 +315,7 @@ import {
   composerMentionTargets,
   roomTagsOf,
   useRoomMembers,
+  useRoomMembersState,
   type RoomAgent,
 } from "@/lib/roomMembers";
 import { RoomRecipientLine } from "@/components/composer/RoomRecipientMenu";
@@ -3559,8 +3560,15 @@ function ComposerImpl(
   // Shared selection/chip/keyboard glue (see useMentionBrowser); the token state stays here.
   // Sharing keeps this composer and the launcher from drifting. ``setText`` also flags the
   // draft dirty so attach/drill participate in draft persistence.
-  const composerRoomMembers = useRoomMembers(conversationId);
-  const { recipient, lost: lostRecipient } = useRoomRecipient(conversationId, composerRoomMembers);
+  const roomMembersState = useRoomMembersState(conversationId);
+  const composerRoomMembers = roomMembersState.members;
+  const {
+    recipient,
+    lost: lostRecipient,
+    pending: recipientPending,
+  } = useRoomRecipient(conversationId, roomMembersState);
+  const typedCommand =
+    recipient !== null && matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null;
   const recipientChoice = useMemo(
     () =>
       conversationId && recipient && composerRoomMembers
@@ -4544,6 +4552,10 @@ function ComposerImpl(
       setCommandError(highlight.refusal);
       return;
     }
+    if (recipientPending) {
+      setCommandError("Still loading who is in this room. Try again in a moment.");
+      return;
+    }
 
     const check = zofCommandTarget(
       draft.text,
@@ -4736,6 +4748,7 @@ function ComposerImpl(
       goalMessage ?? authoredOutgoingText(fullText, trimmed),
       recipient,
       roomTagsOf(composerRoomMembers, sessionHarness),
+      typedCommand,
     );
     const outgoing = buildOutgoingMessage(addressed.draft, addressed.plainText, sendContext);
     // Sending while a prior response is streaming is fine — the
@@ -5188,7 +5201,15 @@ function ComposerImpl(
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
         <RoomTypingIndicator sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
-        <RoomRecipientLine recipient={recipient} lost={lostRecipient} />
+        <RoomRecipientLine
+          recipient={recipient}
+          lost={lostRecipient}
+          commandFor={
+            typedCommand && !recipient?.isDefault
+              ? composerRoomMembers?.agents.find((agent) => agent.isDefault)?.name
+              : null
+          }
+        />
         {/* Design tool requests still on their way to this session. */}
         <DesignOutboxStrip conversationId={conversationId} widthClassName="mx-3 w-auto" />
         {/* Queued messages — peeks above the workspace bar like the

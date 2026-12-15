@@ -10,6 +10,7 @@ from pathlib import Path
 
 from zof_neutral.host.frames import HostCloneRepositoryFrame, HostCloneRepositoryResultFrame
 from zof_neutral.inner import _proc
+from zof_neutral.inner.session_user import expand_user_path
 from zof_neutral.onboarding.sandboxes.types import GitCloneOptions
 
 # Bounds one clone; the server waits a margin longer before giving up on the host.
@@ -36,10 +37,7 @@ def clone_repository(frame: HostCloneRepositoryFrame) -> HostCloneRepositoryResu
             request_id=frame.request_id, status="failed", error=message, error_code=code
         )
 
-    try:
-        destination = Path(frame.path).expanduser()
-    except RuntimeError:  # ``~user`` this host cannot resolve
-        destination = Path(frame.path)
+    destination = Path(expand_user_path(frame.path))
     if not destination.is_absolute() or destination.name in ("", ".", ".."):
         return failed("invalid_input", "Choose an absolute or ~/ path for the new checkout")
     try:

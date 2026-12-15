@@ -30,7 +30,7 @@ _MAX_REPORT_STACK_BYTES = 32768
 _MAX_SUMMARY_LOCATIONS = 5
 # Parent of the zof-neutral package, so locations read "zof_neutral/x.py:12 in fn".
 _PACKAGE_PARENT = str(Path(zof_neutral.__file__).resolve().parent.parent) + os.sep
-_PACKAGE_ROOT = _PACKAGE_PARENT + "zof-neutral" + os.sep
+_PACKAGE_ROOT = _PACKAGE_PARENT + "zof_neutral" + os.sep
 _STDLIB_ROOT = str(Path(sysconfig.get_paths()["stdlib"]).resolve()) + os.sep
 
 

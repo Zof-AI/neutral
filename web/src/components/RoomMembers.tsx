@@ -199,6 +199,13 @@ export function RoomMembersButton({
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();
         }}
+        // Land's progress and errors show in this list, so it stays open behind Land's dialog.
+        onFocusOutside={(event) => {
+          const target = event.detail.originalEvent.target;
+          if (target instanceof Element && target.closest("[data-room-land-confirm]")) {
+            event.preventDefault();
+          }
+        }}
         data-testid="room-members-panel"
         className={cn(
           "menu-surface max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[12px] p-2 ring-0",

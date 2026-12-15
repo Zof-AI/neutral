@@ -25,7 +25,7 @@ pub fn find_repo_root(start: &Path, external_profile: bool) -> Result<PathBuf> {
     while let Some(dir) = cur {
         if dir.join(".jj").is_dir() || dir.join(".git").exists() {
             let root = dir.to_path_buf();
-            if !external_profile && (!root.join("zof-neutral").is_dir() || !root.join("web").is_dir())
+            if !external_profile && (!root.join("zof_neutral").is_dir() || !root.join("web").is_dir())
             {
                 bail!(
                     "found a VCS root at {} but it lacks zof_neutral/ and web/ — \

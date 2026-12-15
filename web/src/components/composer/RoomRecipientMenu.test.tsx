@@ -51,11 +51,15 @@ describe("RoomRecipientLine", () => {
     const view = render(<RoomRecipientLine recipient={finisher} lost={null} />);
     expect(view.container).toHaveTextContent("To Claude Code · Menu finisher");
     view.rerender(<RoomRecipientLine recipient={main} lost={null} />);
-    expect(view.container).toBeEmptyDOMElement();
+    expect(view.container).toHaveTextContent(/^$/);
+    // Mounted before it has anything to say, so a screen reader announces it.
+    expect(screen.getByRole("status")).toBeInTheDocument();
     view.rerender(<RoomRecipientLine recipient={null} lost={null} />);
     expect(view.container).toBeEmptyDOMElement();
     view.rerender(<RoomRecipientLine recipient={main} lost="Menu finisher is gone." />);
     expect(screen.getByRole("status")).toHaveTextContent("Menu finisher is gone.");
+    view.rerender(<RoomRecipientLine recipient={finisher} lost={null} commandFor="Codex" />);
+    expect(view.container).toHaveTextContent(/^Commands go to Codex\.$/);
   });
 });
 

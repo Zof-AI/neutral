@@ -1370,7 +1370,9 @@ def test_local_data_dir_honors_data_dir_not_config_home(
     assert local_server._local_data_dir() == tmp_path / "data"
 
 
-def test_pick_local_port_returns_preferred_when_free() -> None:
+def test_pick_local_port_returns_preferred_when_free(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``pick_local_port`` returns the preferred port when it's bindable.
 
     The local server prefers a stable port (8000) so its URL is identical
@@ -1379,6 +1381,7 @@ def test_pick_local_port_returns_preferred_when_free() -> None:
     deterministic regardless of what's already bound on the host (8000
     is often busy on shared CI boxes).
     """
+    monkeypatch.setattr(local_server, "_LOCAL_SERVER_PID_PATH", tmp_path / "local_server.pid")
     import socket
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -1389,7 +1392,9 @@ def test_pick_local_port_returns_preferred_when_free() -> None:
     assert local_server.pick_local_port(free_port) == free_port
 
 
-def test_pick_local_port_falls_back_when_preferred_taken() -> None:
+def test_pick_local_port_falls_back_when_preferred_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A bound preferred port forces a fallback to a different free port.
 
     Holding a listener on ``preferred`` makes its bind-test fail; the
@@ -1397,6 +1402,7 @@ def test_pick_local_port_falls_back_when_preferred_taken() -> None:
     or returning the busy one — this is what lets the fallback never
     break daemon discovery (which keys off the pidfile, not the port).
     """
+    monkeypatch.setattr(local_server, "_LOCAL_SERVER_PID_PATH", tmp_path / "local_server.pid")
     import socket
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as taken:
@@ -1410,6 +1416,48 @@ def test_pick_local_port_falls_back_when_preferred_taken() -> None:
         # The fallback must itself be bindable, not just a different number.
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as verify:
             verify.bind(("127.0.0.1", chosen))
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def test_a_restart_keeps_the_last_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Open pages and connected computers hold the old address, so it is kept."""
+    monkeypatch.setattr(local_server, "_LOCAL_SERVER_PID_PATH", tmp_path / "local_server.pid")
+    last = _free_port()
+    (tmp_path / "local_server.port").write_text(f"{last}\n")
+
+    assert local_server.pick_local_port(_free_port()) == last
+
+
+def test_a_busy_last_port_falls_back_to_the_preferred_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import socket
+
+    monkeypatch.setattr(local_server, "_LOCAL_SERVER_PID_PATH", tmp_path / "local_server.pid")
+    preferred = _free_port()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen(1)
+        (tmp_path / "local_server.port").write_text(f"{taken.getsockname()[1]}\n")
+
+        assert local_server.pick_local_port(preferred) == preferred
+
+
+@pytest.mark.parametrize("content", ["", "not a port", "0", "70000"])
+def test_an_unreadable_last_port_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    monkeypatch.setattr(local_server, "_LOCAL_SERVER_PID_PATH", tmp_path / "local_server.pid")
+    (tmp_path / "local_server.port").write_text(content)
+
+    assert local_server.last_local_port() is None
 
 
 def test_register_then_clear_local_server_round_trip(
@@ -1442,6 +1490,8 @@ def test_register_then_clear_local_server_round_trip(
     # Both files die together — a stale sig must not outlive the pidfile.
     assert not pid_file.exists()
     assert not sig_file.exists()
+    # The port outlives them, so the next start can keep the same address.
+    assert local_server.last_local_port() == 8000
 
 
 def test_register_local_server_stamps_matching_sig(
