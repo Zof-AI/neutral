@@ -191,7 +191,7 @@ def test_change_made_by_another_server_stops_the_stream(
     live.say("before")
     guest.got("before")
     # Another server's write reaches this one only through the database.
-    monkeypatch.setattr(sqlalchemy_store, "access_changed", lambda *_args: None, raising=False)
+    monkeypatch.setattr(sqlalchemy_store, "access_changed", lambda **_names: None, raising=False)
     other = SqlAlchemyPermissionStore(live.stores["permission_store"].storage_location)
     assert other.revoke("alice", live.chat)
     time.sleep(1.1)
@@ -346,34 +346,48 @@ def test_session_list_updates_stop_when_signed_out_everywhere(
         assert (code, reason) == (1013, "You're signed out. Sign in again to continue.")
 
 
-def test_workspace_files_stop_when_edit_is_lowered_to_view(
+def test_workspace_files_keep_the_level_they_opened_with(
     live: _Live, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """View alone keeps the chat, but not the files its owner has not shared."""
+    """View keeps the chat, its shared files and its sub-agents', but not unshared files."""
     from zof_neutral.server.routes import _auth_helpers
 
-    checks: list[Any] = []
-    monkeypatch.setattr(
-        _auth_helpers, "keep_checking", lambda _c, check, **_k: checks.append(check)
-    )
     conversations = live.stores["conversation_store"]
-    _auth_helpers.keep_access(
-        HTTPConnection({"type": "http", "headers": []}),
-        "alice",
-        live.chat,
-        LEVEL_READ,
-        live.stores["permission_store"],
-        conversations,
-        auth_provider=None,
-        workspace_files=True,
+
+    def file_check(session_id: str) -> Any:
+        checks: list[Any] = []
+        monkeypatch.setattr(
+            _auth_helpers,
+            "keep_checking",
+            lambda _connection, check, **_names: checks.append(check),
+        )
+        _auth_helpers.keep_access(
+            HTTPConnection({"type": "http", "headers": []}),
+            "alice",
+            session_id,
+            LEVEL_READ,
+            live.stores["permission_store"],
+            conversations,
+            auth_provider=None,
+            workspace_files=True,
+        )
+        return checks[0]
+
+    child = conversations.create_conversation(
+        parent_conversation_id=live.chat, kind="sub_agent", title="helper:one"
     )
+    check, child_check = file_check(live.chat), file_check(child.id)
     live.share(LEVEL_EDIT)
-    checks[0]()
+    check()
     live.share(LEVEL_READ)
     with pytest.raises(ZofNeutralError):
-        checks[0]()
+        check()
     conversations.update_conversation(live.chat, share_workspace_files=True)
-    checks[0]()
+    check()
+    child_check()
+    live.unshare()
+    with pytest.raises(ZofNeutralError):
+        child_check()
 
 
 @pytest.mark.asyncio

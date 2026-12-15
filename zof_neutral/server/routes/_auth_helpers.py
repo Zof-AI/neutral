@@ -272,8 +272,15 @@ def keep_access(
         with shared_read_scope():
             require_still_signed_in(connection, auth_provider)
             if workspace_files:
+                # The file routes' own gate, which lets a sub-agent's inherited access in.
                 conversation = conversation_store.get_conversation(conversation_id)
-                if conversation is None or not conversation.share_workspace_files:
+                inherited = (
+                    conversation is not None
+                    and conversation.parent_conversation_id is not None
+                    and permission_store.get_permission_level(user_id, conversation_id) is None
+                )
+                shared = conversation is not None and conversation.share_workspace_files
+                if not (inherited or shared):
                     level = max(level, LEVEL_EDIT)
             _require_access_sync(
                 user_id, conversation_id, level, permission_store, conversation_store

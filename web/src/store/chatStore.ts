@@ -11160,7 +11160,7 @@ const SIGN_IN_NOTICE: StreamNotice = {
 const NO_ACCESS_NOTICE: StreamNotice = {
   code: "chat_access_lost",
   title: "You no longer have access to this chat",
-  message: "Ask its owner to share it with you again.",
+  message: "Its owner may have stopped sharing it or deleted it.",
 };
 
 /** Whether a failed response carries this server's own `not_found` error. */
