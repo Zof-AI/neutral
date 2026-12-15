@@ -104,7 +104,7 @@ type CardTileContent = {
   icon: React.ReactNode;
   title: React.ReactNode;
   description?: React.ReactNode;
-  /** A label for the tile's own action, such as "Try"; never a second control. */
+  /** A label for the tile's own action, such as "Learn more"; never a second control. */
   pill?: React.ReactNode;
   /** A short status beside the pill, such as "Ready"; text only, never a control. */
   badge?: React.ReactNode;
@@ -165,7 +165,10 @@ function CardTileBody({
           </span>
         )}
       </span>
-      <span data-slot="card-title" className="text-[calc(var(--text-ui)+1px)] leading-snug font-medium text-foreground">
+      <span
+        data-slot="card-title"
+        className="text-[calc(var(--text-ui)+1px)] leading-snug font-medium text-foreground"
+      >
         {title}
       </span>
       {children}
