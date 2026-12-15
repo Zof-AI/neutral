@@ -8998,6 +8998,7 @@ def test_serve_mcp_answers_while_relay_call_is_blocked(
         bridge_dir: Path,
         name: str,
         arguments: dict[str, Any],
+        **_kwargs: object,
     ) -> dict[str, Any]:
         del bridge_dir, arguments
         if name == "sys_slow":

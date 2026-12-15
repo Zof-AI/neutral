@@ -196,7 +196,7 @@ def _session_harness(monkeypatch, harness):
     monkeypatch.setattr(sessions_mod, "_resolve_harness", lambda *_a, **_k: harness)
 
 
-@pytest.mark.parametrize("tool", ["mcp__zof-neutral__sys_read_inbox", "Bash", "search_notes"])
+@pytest.mark.parametrize("tool", ["Bash", "search_notes"])
 async def test_tools_from_no_own_mcp_server_do_not_escalate(
     client, store, upstream, monkeypatch, tool
 ):

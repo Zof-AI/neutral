@@ -608,9 +608,8 @@ async function postMcpToolsCall(config, toolName, args, rpcId, extraParams) {
  * This is the SAME endpoint the runner's ``ProxyMcpManager`` uses: the Zof Neutral
  * server evaluates TOOL_CALL / TOOL_RESULT policy and then forwards execution
  * to the runner's ``/mcp/execute`` (which dispatches the real ``sys_*`` tool on
- * the correct machine with the session's terminal/workspace). The extension
- * already carries ``serverUrl`` + ``sessionId`` + ``authHeaders`` in its config,
- * so no extra relay process is needed.
+ * the correct machine with the session's terminal/workspace). Only used when the
+ * config names no relay; see ``runOwnTool``.
  *
  * **ASK policy / elicitation round-trip (MRTR).** When the tool is gated by an
  * ASK policy the proxy returns HTTP 200 with an ``input_required`` result

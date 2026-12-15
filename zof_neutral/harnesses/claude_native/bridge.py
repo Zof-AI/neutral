@@ -9722,12 +9722,13 @@ def _tool_relay_handler_factory(
             url = f"/v1/sessions/{urllib.parse.quote(session_id, safe='')}/policies/evaluate"
             try:
                 stamp_runner_turn(context, bridge_dir, runner_named=runner_names_turns)
+                answer = asyncio.run_coroutine_threadsafe(
+                    policy_client.post(url, json={"event": event}), loop
+                ).result(timeout=_STRAY_REPORT_TIMEOUT_S)
+                # The server denies, with a 200, what it couldn't record.
                 return (
-                    asyncio.run_coroutine_threadsafe(
-                        policy_client.post(url, json={"event": event}), loop
-                    )
-                    .result(timeout=_STRAY_REPORT_TIMEOUT_S)
-                    .is_success
+                    answer.status_code == 200
+                    and json.loads(answer.content).get("result") != "POLICY_ACTION_DENY"
                 )
             except Exception:  # The caller refuses its own call instead.
                 _logger.exception("stray tool call not recorded: session=%s", session_id)
