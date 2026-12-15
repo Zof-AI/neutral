@@ -74,7 +74,7 @@ export function RoomUnknownName({
       <span className="min-w-0 break-words">No one here is called @{name}. Nothing was sent.</span>
       {closest && (
         <Button size="sm" onClick={onUseClosest} className={CHOICE_CLASS}>
-          Send to @{closest}
+          Send to @{closest.name}
         </Button>
       )}
       <Button size="sm" variant="outline" onClick={onSendAsTyped} className={CHOICE_CLASS}>

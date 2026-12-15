@@ -1196,24 +1196,27 @@ def register_events_routes(
         typed = typed_message(body.data.get("content"))
         return typed[0] if typed is not None else None
 
-    def _refuse_unknown_name(conv: Conversation, text: str) -> None:
+    def _refuse_unknown_name(conv: Conversation, text: str, *, absent_answered: bool) -> None:
         """Raise when *text* opens with a name nobody in a room with several agents has.
 
         Otherwise the room's own agent would quietly do what someone else was asked.
         """
         from zof_neutral.server.neutral_room_names import (
+            opens_with_name,
             refuse_unknown_name,
             unknown_opening_name,
         )
 
         members = room_members(conv.labels)
-        if rooms is None or not members or unknown_opening_name(text, [], ()) is None:
+        if rooms is None or not members or not opens_with_name(text):
             return
         default = default_agent(conv, None)
-        people = [
-            name for person in rooms.people(conv.id) for name in (person["name"], person["id"])
-        ]
-        unknown = unknown_opening_name(text, [*([default] if default else []), *members], people)
+        agents = [*([default] if default else []), *members]
+        # People are read only once no agent has the name.
+        if unknown_opening_name(text, agents, (), absent_answered=absent_answered) is None:
+            return
+        people = [name for one in rooms.people(conv.id) for name in (one["name"], one["id"])]
+        unknown = unknown_opening_name(text, agents, people, absent_answered=absent_answered)
         if unknown is not None:
             raise refuse_unknown_name(unknown, default)
 
@@ -2160,7 +2163,13 @@ def register_events_routes(
         if human_input and body.type == "message":
             typed_text = _typed_in_room(request, conv, body, user_id)
             if typed_text is not None:
-                await asyncio.to_thread(_refuse_unknown_name, conv, typed_text)
+                await asyncio.to_thread(
+                    _refuse_unknown_name,
+                    conv,
+                    typed_text,
+                    # Zof says so itself, but only to a person in a browser.
+                    absent_answered=addressed_question is not None,
+                )
         room_turns = (
             _room_turns(request, conv, body, user_id, native_harness)
             if rooms is not None and human_input and body.type == "message"

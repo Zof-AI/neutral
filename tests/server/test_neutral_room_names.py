@@ -12,8 +12,9 @@ from zof_neutral.server.neutral_rooms import RoomAgent
 CODEX = RoomAgent("codex", "codex-native", "leila", "room", default=True)
 OPENCODE = RoomAgent("opencode", "opencode-native", "theo", "s2")
 FINISHER = RoomAgent("menu-finisher", "claude-native", "theo", "s3", label="Menu finisher")
-AGENTS = [CODEX, OPENCODE, FINISHER]
-PEOPLE = ["Leila Arden", "theo@example.test"]
+PI = RoomAgent("pi", "pi-native", "theo", "s4")
+AGENTS = [CODEX, OPENCODE, FINISHER, PI]
+PEOPLE = ["Leila Arden", "theo@example.test", "Dr. Lee", "Vale, Noor"]
 
 
 @pytest.mark.parametrize(
@@ -27,6 +28,13 @@ PEOPLE = ["Leila Arden", "theo@example.test"]
         ("@nobody", "nobody", None),
         ("@Open.", "Open", "OpenCode"),
         ("@Open\nfix the menu", "Open", "OpenCode"),
+        # A named agent never answers to its kind's own tag, so this reaches nobody.
+        ("@Claude fix the menu", "Claude", "Claude Code · Menu finisher"),
+        # Written without a space, as Chinese and Japanese are.
+        ("@Codex修复菜单", "Codex修复菜单", "Codex"),
+        ("@Codex-fix the menu", "Codex-fix", "Codex"),
+        # "Pi" isn't close just because the word starts with it.
+        ("@Pipeline is red", "Pipeline", None),
     ],
 )
 def test_an_opening_name_nobody_has_is_held(text, name, closest):
@@ -44,6 +52,9 @@ def test_an_opening_name_nobody_has_is_held(text, name, closest):
         "@Leila can you look?",
         "@Leila Arden look",
         "@theo look",
+        # Picked from the menu, so the name is there in full, punctuation and all.
+        "@Dr. Lee look",
+        "@Vale, Noor look",
         "fix the menu",
         "mail leila@example.test about it",
         "ask @Open about it",
@@ -61,6 +72,13 @@ def test_an_opening_name_nobody_has_is_held(text, name, closest):
 )
 def test_everything_else_goes_through(text):
     assert unknown_opening_name(text, AGENTS, PEOPLE) is None
+
+
+def test_a_kind_that_is_not_here_is_held_where_nobody_answers_for_it():
+    text = "@Goose fix the menu"
+    assert unknown_opening_name(text, AGENTS, PEOPLE) is None
+    held = unknown_opening_name(text, AGENTS, PEOPLE, absent_answered=False)
+    assert held == UnknownName("Goose", None)
 
 
 def test_the_refusal_names_both_ways_to_send_it():

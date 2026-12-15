@@ -27,21 +27,45 @@ class UnknownName:
     closest: str | None
 
 
-def unknown_opening_name(
-    text: str, agents: list[RoomAgent], people: Iterable[str]
-) -> UnknownName | None:
-    """The name *text* opens by addressing when no agent, person or Zof here has it."""
+def opens_with_name(text: str) -> bool:
+    """Whether *text* opens like it addresses someone; cheap, so most messages stop here."""
     match = _OPENING_NAME.match(text)
-    if match is None or split_turns(text, agents) or _DECORATED_CODE.match(text, match.end()):
+    return match is not None and not _DECORATED_CODE.match(text, match.end())
+
+
+def unknown_opening_name(
+    text: str, agents: list[RoomAgent], people: Iterable[str], *, absent_answered: bool = True
+) -> UnknownName | None:
+    """The name *text* opens by addressing when no agent, person or Zof here has it.
+
+    *absent_answered*: a known kind that isn't in the room, like "@Goose", gets its own reply.
+    """
+    match = _OPENING_NAME.match(text)
+    if match is None or not opens_with_name(text):
         return None
-    typed = match.group(1).casefold()
     names = list(people)
+    turns = split_turns(text, agents)
+    if turns and (turns[0].kind != "absent" or absent_answered):
+        return None
+    if _addresses_person(text, match.group(1), names):
+        return None
+    return UnknownName(
+        match.group(1), _closest(match.group(1).casefold(), [*tag_names(agents), *names])
+    )
+
+
+def _addresses_person(text: str, typed: str, names: list[str]) -> bool:
+    """Ids are often e-mail addresses, and people are called by their first name too."""
+    said = text.lstrip()[1:].casefold()
     for person in names:
-        # Ids are often e-mail addresses; people are tagged by their first name too.
-        known = {person, person.split("@")[0], *person.split()[:1]}
-        if typed in {name.casefold() for name in known}:
-            return None
-    return UnknownName(match.group(1), _closest(typed, [*tag_names(agents), *names]))
+        if typed.casefold() in {
+            part.casefold() for part in (person.split("@")[0], *person.split()[:1])
+        }:
+            return True
+        full = person.casefold()
+        if said.startswith(full) and (len(said) == len(full) or not said[len(full)].isalnum()):
+            return True
+    return False
 
 
 def _closest(typed: str, names: list[str]) -> str | None:
@@ -52,11 +76,17 @@ def _closest(typed: str, names: list[str]) -> str | None:
         for word in (name, *re.split(r"[\s·]+", name))
         if word
     }
-    starts = [word for word in by_word if word.startswith(typed) or typed.startswith(word)]
+    starts = [word for word in by_word if word.startswith(typed) or _runs_on(typed, word)]
     if starts:
         return by_word[min(starts, key=lambda word: (abs(len(word) - len(typed)), word))]
-    near = difflib.get_close_matches(typed, sorted(by_word), n=1, cutoff=0.6)
+    near = difflib.get_close_matches(typed, sorted(by_word), n=1, cutoff=0.7)
     return by_word[near[0]] if near else None
+
+
+def _runs_on(typed: str, word: str) -> bool:
+    """Whether more text follows *word* without a space, as in "codex-fix" or "codex修复"."""
+    rest = typed[len(word) :]
+    return typed.startswith(word) and bool(rest) and not (rest[0].isascii() and rest[0].isalnum())
 
 
 def refuse_unknown_name(unknown: UnknownName, default: RoomAgent | None) -> ZofNeutralError:

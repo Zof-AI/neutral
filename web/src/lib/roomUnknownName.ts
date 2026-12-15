@@ -11,44 +11,79 @@ const DECORATED_CODE =
 export interface UnknownName {
   /** As typed, without the "@". */
   name: string;
-  /** The closest name in the room, if any is close. */
-  closest: string | null;
+  /** The closest name in the room, if any is close, and the same text addressed to it. */
+  closest: { name: string; text: string } | null;
 }
 
 /** The name a message opens by addressing when no agent, person or Zof in the room has it. */
 export function unknownOpeningName(text: string, members: RoomMembers): UnknownName | null {
   const match = OPENING_NAME.exec(text);
   if (!match || openingRoomTag(text, members.agents)) return null;
-  if (DECORATED_CODE.test(text.slice(match[0].length))) return null;
-  const typed = match[1]!.toLowerCase();
+  const after = text.slice(match[0].length);
+  if (DECORATED_CODE.test(after)) return null;
+  const typed = match[1]!;
   const people = members.people.flatMap(({ name, id }) => [name, id]);
-  const known = people.flatMap((person) => [
-    person,
-    person.split("@")[0]!,
-    person.split(/\s+/)[0]!,
-  ]);
-  if (known.some((person) => person.toLowerCase() === typed)) return null;
+  if (people.some((person) => addresses(text, typed, person))) return null;
   const agents = members.agents.filter((agent) => !agent.handedOff).map((agent) => agent.name);
-  return { name: match[1]!, closest: closestName(typed, [...agents, "Zof", ...people]) };
+  const close = closestName(typed.toLowerCase(), [...agents, "Zof", ...people]);
+  if (!close) return { name: typed, closest: null };
+  return { name: typed, closest: { name: close.name, text: readdressed(typed, after, close) } };
 }
 
-function closestName(typed: string, names: string[]): string | null {
-  let best: { name: string; score: number } | null = null;
+/** Ids are often e-mail addresses, and people are called by their first name too. */
+function addresses(text: string, typed: string, person: string): boolean {
+  const said = text.trimStart().slice(1).toLowerCase();
+  const full = person.toLowerCase();
+  if (said.startsWith(full) && !/^[\p{L}\p{N}]/u.test(said.slice(full.length))) return true;
+  const parts = [person.split("@")[0]!, person.split(/\s+/)[0]!];
+  return parts.some((part) => part.toLowerCase() === typed.toLowerCase());
+}
+
+interface Close {
+  name: string;
+  /** Which of the name's words it was, or -1 for the whole name. */
+  word: number;
+  /** How many of the typed letters are the name; the rest is the person's message. */
+  length: number;
+}
+
+const wordsOf = (name: string) => name.split(/[\s·]+/).filter(Boolean);
+
+function closestName(typed: string, names: string[]): Close | null {
+  let best: (Close & { score: number }) | null = null;
   for (const name of names) {
     // An agent called "Claude Code · Menu finisher" is close to "@Menu" too.
-    const words = [name, ...name.split(/[\s·]+/)].map((part) => part.toLowerCase());
-    for (const [index, word] of words.entries()) {
-      if (!word) continue;
-      const starts = word.startsWith(typed) || typed.startsWith(word);
+    for (const [index, part] of [name, ...wordsOf(name)].entries()) {
+      const word = part.toLowerCase();
+      // More text right behind the name, as in "@codex-fix" or "@codex修复".
+      const runsOn = typed.startsWith(word) && /^[^a-z0-9]/.test(typed.slice(word.length));
+      const starts = runsOn || word.startsWith(typed);
       const distance = starts ? 0 : editDistance(word, typed);
       // Two slips at most, and never most of a short word.
       if (!starts && (distance > 2 || distance * 2 >= typed.length)) continue;
       // A name's opening word counts more than a later one: "@Codx" is Codex, not Claude Code.
       const score = distance * 100 + (index > 1 ? 20 : 0) + Math.abs(word.length - typed.length);
-      if (!best || score < best.score) best = { name, score };
+      if (best && score >= best.score) continue;
+      best = { name, word: index - 1, length: runsOn ? word.length : typed.length, score };
     }
   }
-  return best?.name ?? null;
+  return best;
+}
+
+/** The message with the right name in front. Only what surely was the name is taken out. */
+function readdressed(typed: string, after: string, { name, word, length }: Close): string {
+  let rest = typed.slice(length).replace(/^[-_]+/, "") + after;
+  if (length === typed.length) {
+    // The other words of the name they meant, e.g. "Arden" in "@Leyla Arden look".
+    for (const next of wordsOf(name).slice(Math.max(word, 0) + 1)) {
+      const said = /^\s+([\p{L}\p{N}_-]+)(?![\p{L}\p{N}_-])/u.exec(rest);
+      if (said?.[1] !== next) break;
+      rest = rest.slice(said[0].length);
+    }
+  }
+  rest = rest.replace(/^[,:;.!?]?[ \t]*/, "");
+  if (rest.trim() === "") return `@${name}`;
+  return rest.startsWith("\n") ? `@${name}${rest}` : `@${name}, ${rest}`;
 }
 
 function editDistance(a: string, b: string): number {
@@ -62,12 +97,4 @@ function editDistance(a: string, b: string): number {
     previous = row;
   }
   return previous[b.length]!;
-}
-
-/** The text with the name it opens with replaced by *name*, as a tag. */
-export function renameOpening(text: string, name: string): string {
-  return text.replace(
-    /^(\s*)@[\p{L}\p{N}_-]+[,:;.!?]?/u,
-    (_all, space: string) => `${space}@${name},`,
-  );
 }

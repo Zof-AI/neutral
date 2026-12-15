@@ -11,6 +11,7 @@ import pytest
 from tests.server.helpers import install_recording_runner
 from tests.server.integration.test_mcp_proxy import _shared_advisory_room
 from tests.server.integration.test_mcp_proxy import accounts_app as accounts_app
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.server.neutral_rooms import ZOF_NOT_CONNECTED, RoomAgent, RoomService
@@ -1281,6 +1282,32 @@ async def test_handoff_needs_person_start(collaboration, accounts_app, db_uri, m
     assert started == []
 
 
+async def test_handoff_stops_a_command_only_when_the_request_says_so(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    chosen = []
+
+    async def start_handoff(self, *args, stop_background, **kwargs):
+        chosen.append(stop_background)
+        raise ZofNeutralError(
+            "Codex still has a background command running. Handing off would stop it.",
+            code=ErrorCode.BACKGROUND_WORK_RUNNING,
+        )
+
+    monkeypatch.setattr(RoomService, "start_handoff", start_handoff)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        asked = await client.post(url, headers=cookies[theo], json=HANDOFF)
+        # The web dialog offers its two choices on exactly this code.
+        assert asked.status_code == 409, asked.text
+        assert asked.json()["error"]["code"] == "background_work_running"
+        await client.post(url, headers=cookies[theo], json={**HANDOFF, "stop_background": True})
+    assert chosen == [False, True]
+
+
 async def test_handoff_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=accounts_app.app)
@@ -1446,6 +1473,45 @@ async def test_an_input_saved_before_the_handoff_is_never_delivered(
             with pytest.raises(ZofNeutralError, match=HANDED_OFF):
                 await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
     assert _messages(native_inputs) == []
+
+
+@pytest.mark.parametrize("on", [True, False])
+async def test_a_named_agent_is_not_its_kind_so_the_main_agent_never_gets_its_message(
+    on, request, db_uri, monkeypatch
+):
+    if on:
+        request.getfixturevalue("collaboration")
+    app = request.getfixturevalue("accounts_app").app
+    leila, theo = "leila@example.test", "theo@example.test"
+    runs, native_inputs = [], []
+
+    async def run(self, app, room, turns, actor, source, default, members, files=None):
+        runs.append([(turn.kind, turn.target) for turn in turns])
+
+    async def on_native(sent):
+        body = json.loads(sent.content)
+        if body.get("type") == "message":
+            native_inputs.append(body)
+        return httpx.Response(202, json={"queued": True})
+
+    monkeypatch.setattr(RoomService, "_run", run)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        added = await client.post(
+            f"{base}/agents",
+            headers=cookies[leila],
+            json={"harness": "cursor-native", "name": "Menu finisher"},
+        )
+        assert added.status_code == 201, added.text
+        async with install_recording_runner(monkeypatch, on_native).client:
+            refused = await client.post(
+                f"{base}/events", headers=cookies[theo], json=message("@Cursor fix the menu")
+            )
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["error"]["code"] == "unknown_room_name"
+        assert "Menu finisher?" in refused.json()["error"]["message"]
+        assert runs == [] and native_inputs == []
 
 
 async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(

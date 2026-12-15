@@ -319,7 +319,7 @@ import {
   type RoomAgent,
 } from "@/lib/roomMembers";
 import { RoomRecipientLine, RoomUnknownName } from "@/components/composer/RoomRecipientMenu";
-import { renameOpening, unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
+import { unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
 import { requestAddRoomAgent } from "@/lib/roomAddAgent";
 import {
   addressMessage,
@@ -4546,11 +4546,11 @@ function ComposerImpl(
   const submit = ({
     resetNativeInputSession = false,
     queue = false,
-    unknownName = "hold",
+    unknownName,
   }: {
     resetNativeInputSession?: boolean;
-    /** What to do with a name nobody in the room has: ask, or what the person then chose. */
-    unknownName?: "hold" | "closest" | "as-typed";
+    /** What the person chose for a name nobody in the room has; left out, they are asked. */
+    unknownName?: { opening: string } | "as-typed";
   } & ComposerSendOptions = {}) => {
     // The /btw overlay locks the composer — never send while it's open.
     if (composerLockedByBtw) return;
@@ -4578,10 +4578,10 @@ function ComposerImpl(
     }
     const opening = openingText(draft, fullText);
     const unknown =
-      recipient && composerRoomMembers && !typedCommand
+      !unknownName && recipient && composerRoomMembers && !typedCommand
         ? unknownOpeningName(opening, composerRoomMembers)
         : null;
-    if (unknown && unknownName === "hold") {
+    if (unknown) {
       setHeldMessage({ ...unknown, text: fullText, conversationId, queue });
       return;
     }
@@ -4774,15 +4774,15 @@ function ComposerImpl(
     // one tool hint at the end.
     const authored = goalMessage ?? authoredOutgoingText(fullText, trimmed);
     const named =
-      unknown?.closest && unknownName === "closest"
-        ? withOpeningText(draft, authored, renameOpening(opening, unknown.closest))
+      typeof unknownName === "object"
+        ? withOpeningText(draft, authored, unknownName.opening.trimEnd())
         : { draft, plainText: authored };
     const addressed = addressMessage(
       named.draft,
       named.plainText,
       recipient,
       roomTagsOf(composerRoomMembers, sessionHarness),
-      { command: typedCommand, asTyped: unknown !== null && unknownName === "as-typed" },
+      { command: typedCommand, asTyped: unknownName === "as-typed" },
     );
     const outgoing = buildOutgoingMessage(addressed.draft, addressed.plainText, sendContext);
     // Sending while a prior response is streaming is fine — the
@@ -5241,7 +5241,11 @@ function ComposerImpl(
             name={held.name}
             closest={held.closest}
             recipient={recipient}
-            onUseClosest={() => submit({ queue: held.queue, unknownName: "closest" })}
+            onUseClosest={() =>
+              // Exactly what the button named, even if the members changed since.
+              held.closest &&
+              submit({ queue: held.queue, unknownName: { opening: held.closest.text } })
+            }
             onSendAsTyped={() => submit({ queue: held.queue, unknownName: "as-typed" })}
           />
         )}
