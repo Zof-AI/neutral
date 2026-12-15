@@ -7,7 +7,7 @@ runs the agent there with the ticket as its only input. The agent always builds
 on Zof-AI/zof-neutral.
 
 Usage (from the repo root):
-  python dev/feature.py https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug
+  python dev/feature.py https://linear.app/acme/issue/ZOF-1234/slug
   python dev/feature.py <linear-url> --skip-push   # commit locally, no push/PR
   python dev/feature.py <linear-url> --yes         # skip the confirmation
 """
