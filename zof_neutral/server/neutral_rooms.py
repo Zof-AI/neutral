@@ -1641,7 +1641,19 @@ class RoomService:
             people = [person for person in (actor, agent.added_by) if person is not None]
             names = await asyncio.to_thread(_display_names, self.permissions, people)
             shown = await asyncio.to_thread(self._stored_names, room, files)
-            items.append(request_item(room, source, agent, turn, files, shown, actor, names))
+            items.append(
+                request_item(
+                    room,
+                    source,
+                    agent,
+                    turn,
+                    typed[0] if typed else "",
+                    files,
+                    shown,
+                    actor,
+                    names,
+                )
+            )
             items[0] = user.model_copy(
                 update={"response_id": ROOM_REQUEST_RESPONSE_PREFIX + uuid4().hex}
             )

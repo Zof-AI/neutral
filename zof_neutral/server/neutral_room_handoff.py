@@ -23,7 +23,7 @@ from zof_neutral.server.neutral_room_brief import (
     render_brief,
 )
 from zof_neutral.server.neutral_room_folder import RetryLater
-from zof_neutral.server.neutral_room_requests import approved_for
+from zof_neutral.server.neutral_room_requests import approved_text
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
     RoomAgent,
@@ -450,29 +450,30 @@ def _brief_lines(rooms: RoomService, conv: Conversation, agent: RoomAgent) -> li
     assert agent.session_id is not None
     agents = rooms.room_agents(conv)
     rows = rooms.store.list_items(conv.id, order="desc", type="message", limit=_ROOM_MESSAGES)
-    asked = [
-        item
-        for item in reversed(rows.data)
-        if _readable(item, "user")
-        # A request nobody approved must not become the next agent's goal.
-        and (
-            not item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
-            or approved_for(rooms.store, conv.id, item.id, agent.key)
-        )
-        and any(
-            turn.kind == "agent" and turn.target == agent.key
-            for turn in split_turns(_item_text(item), agents)
-        )
-    ]
+    asked = []
+    for item in reversed(rows.data):
+        if not _readable(item, "user"):
+            continue
+        text: str | None = _item_text(item)
+        if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX):
+            # Only what was approved may become the next agent's goal, not the whole message.
+            text = approved_text(rooms.store, conv.id, item.id, agent.key)
+        if text and any(
+            turn.kind == "agent" and turn.target == agent.key for turn in split_turns(text, agents)
+        ):
+            asked.append((item, text))
     names = _display_names(
-        rooms.permissions, sorted({item.created_by for item in asked if item.created_by})
+        rooms.permissions, sorted({item.created_by for item, _ in asked if item.created_by})
     )
     own = rooms.store.list_items(
         agent.session_id, order="desc", type="message", limit=_AGENT_MESSAGES
     )
     replies = [item for item in reversed(own.data) if _readable(item, "assistant")]
     return [
-        *(brief_line(i, names.get(i.created_by or "", "Someone"), to=agent.key) for i in asked),
+        *(
+            BriefLine(names.get(item.created_by or "", "Someone"), text, to=agent.key)
+            for item, text in asked
+        ),
         *(brief_line(item, agent.name, by=agent.key) for item in replies),
     ]
 

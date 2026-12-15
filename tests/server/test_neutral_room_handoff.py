@@ -809,10 +809,12 @@ def test_only_approved_requests_reach_the_next_agents_brief(store, decision, mon
 
     conv, member, service = _draft_room(store)
     text = "@Claude Code, delete the old retries."
-    said = _say(store, conv.id, "user", text, by="kai", response="a" * 32)
+    # Only the first step waited and was shown, so approving it approves nothing else.
+    whole = f"{text} @Claude Code, then drop the table."
+    said = _say(store, conv.id, "user", whole, by="kai", response="a" * 32)
     assert said.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
     turn = Turn("agent", "claude", text)
-    asked = request_item(conv.id, said.id, member, turn, [], [], "kai", {})
+    asked = request_item(conv.id, said.id, member, turn, whole, [], [], "kai", {})
     store.append(conv.id, [asked])
 
     async def started(request, room, turns):
@@ -828,4 +830,5 @@ def test_only_approved_requests_reach_the_next_agents_brief(store, decision, mon
         asyncio.run(decided)
     draft = asyncio.run(handoff_draft(service, None, conv, "claude", "theo"))
     assert ("delete the old retries" in draft["brief"]) is (decision == "approve")
+    assert "drop the table" not in draft["brief"]
     assert "add payment retries" in draft["brief"]

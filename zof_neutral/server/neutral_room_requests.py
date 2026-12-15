@@ -79,22 +79,28 @@ def _request_id(room: str, source: str) -> str:
     return uuid5(NAMESPACE_OID, f"neutral-room-request:{room}:{source}").hex
 
 
-def approved_for(store: ConversationStore, room: str, source: str, agent_key: str) -> bool:
-    """Whether the waiting message *source* was approved as *agent_key*'s turn; blocking."""
+def approved_text(store: ConversationStore, room: str, source: str, agent_key: str) -> str | None:
+    """What was approved of the waiting message *source* as *agent_key*'s turn; blocking.
+
+    Never the whole message: its other steps were not part of the approval.
+    """
     ident = _request_id(room, source)
     found = []
     for item in (store.get_item(room, ident), store.get_item(room, _decision_id(ident))):
         data = item.data if item is not None else None
         found.append(data if isinstance(data, ResourceEventData) else None)
     asked, decided = found
-    return (
-        asked is not None
-        and asked.event_type == REQUEST_EVENT
-        and (asked.resource or {}).get("agent") == agent_key
-        and decided is not None
-        and decided.event_type == DECISION_EVENT
-        and (decided.resource or {}).get("status") == "approved"
-    )
+    if (
+        asked is None
+        or asked.event_type != REQUEST_EVENT
+        or (asked.resource or {}).get("agent") != agent_key
+        or decided is None
+        or decided.event_type != DECISION_EVENT
+        or (decided.resource or {}).get("status") != "approved"
+    ):
+        return None
+    text = (asked.resource or {}).get("text")
+    return text if isinstance(text, str) else None
 
 
 def _decision_id(request: str) -> str:
@@ -106,18 +112,22 @@ def request_item(
     source: str,
     agent: RoomAgent,
     turn: Turn,
+    message: str,
     files: list[dict[str, Any]],
     file_names: list[str],
     actor: str,
     names: dict[str, str],
 ) -> NewConversationItem:
-    """The room event asking *agent*'s adder to run *turn*, saved with the message itself."""
+    """The room event asking *agent*'s adder to run *turn*, saved with the message itself.
+
+    :param message: The whole message, whose other steps may not hide anything either.
+    """
     adder = agent.added_by
     if adder is None:
         raise ZofNeutralError(
             f"{agent.name} has no owner who can OK this message.", code=ErrorCode.CONFLICT
         )
-    for shown in (turn.text, *file_names):
+    for shown in (message, turn.text, *file_names):
         if (hidden := _HIDDEN.search(shown)) is not None:
             raise ZofNeutralError(
                 HIDDEN_TEXT.format(code=ord(hidden[0][0]), at=hidden.start() + 1),
