@@ -1,6 +1,7 @@
 """Routing, ordering and context for several coding agents and people in one room."""
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import cast
 from uuid import uuid4
@@ -3750,6 +3751,68 @@ def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeyp
     what = "its turn was stopped" if late else "this didn't run"
     assert f"Claude Code isn't in this room anymore, so {what}." in _room_texts(store, room)
     assert service.agent_status(room, claude) != "working"
+
+
+@pytest.mark.parametrize("at", ["planned", "saved", "delivering"])
+def test_an_agent_that_handed_off_never_takes_the_turn_it_was_about_to_get(store, monkeypatch, at):
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    service.collaboration = True
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    stopped: list[str | None] = []
+
+    async def stop(app, agent):
+        stopped.append(agent.session_id)
+        return True
+
+    monkeypatch.setattr(service, "_stop", stop)
+
+    async def hand_off():
+        handed = replace(claude, idle=True, handed_to="codex")
+        store.set_labels(room, {member_label("claude"): encode_member(handed)})
+
+    startup = _SavedTurn(at, hand_off)
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
+
+    async def run():
+        if at == "planned":
+            await hand_off()
+        return await service.agent_turn(None, room, claude, "@Claude Code, push it.", "leila")
+
+    assert asyncio.run(run()) == "Claude Code handed its work on"
+    late = at == "delivering"
+    assert stopped == ([member] if late else [])
+    assert late or startup.delivered == []
+    assert startup.waiting == []
+    what = "its turn was stopped" if late else "this didn't run"
+    assert _room_texts(store, room) == [f"Claude Code handed its work on, so {what}."]
+
+
+def test_a_hand_off_after_the_turn_keeps_its_reply(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    handed = replace(claude, idle=True, handed_to="codex")
+    service = _TurnRoom(
+        store,
+        _snapshots("a" * 40),
+        during=lambda session: store.set_labels(
+            room, {member_label("claude"): encode_member(handed)}
+        ),
+    )
+    service.collaboration = True
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    assert (
+        asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila")) is None
+    )
+    assert not any("handed its work on" in text for text in _room_texts(store, room))
 
 
 @pytest.mark.parametrize(

@@ -289,6 +289,31 @@ async def test_an_approval_after_the_room_changed_runs_nothing(collaboration, ro
     assert room.runs == []
 
 
+async def test_an_agent_replaced_during_the_approval_runs_nothing(
+    collaboration, room, monkeypatch
+):
+    """Theo's new agent takes the removed one's name; Leila's OK isn't for his account."""
+    await room.say(THEO, ASKED)
+    ident = (await room.request())["id"]
+    runnable = neutral_room_requests.RoomRequests._runnable
+
+    async def then_replaced(self, *args):
+        found = await runnable(self, *args)
+        path = f"{room.base}/agents"
+        gone = await room.client.delete(f"{path}/codex", headers=room.cookies[LEILA])
+        assert gone.status_code == 204, gone.text
+        added = await room.client.post(
+            path, headers=room.cookies[THEO], json={"harness": "codex-native"}
+        )
+        assert added.status_code == 201, added.text
+        return found
+
+    monkeypatch.setattr(neutral_room_requests.RoomRequests, "_runnable", then_replaced)
+    refused = await room.decide(LEILA, ident)
+    assert refused.status_code == 409 and "was removed from this room" in refused.text
+    assert room.runs == [] and room.made == []
+
+
 async def test_an_offline_computer_leaves_the_request_open(collaboration, room, monkeypatch):
     from zof_neutral.errors import ErrorCode, ZofNeutralError
 
