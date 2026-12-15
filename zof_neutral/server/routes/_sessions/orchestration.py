@@ -102,6 +102,7 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
     native_coding_agent_for_wrapper_label,
 )
+from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
     ElicitationRequest,
@@ -8078,6 +8079,7 @@ async def _forward_native_terminal_message(
     native_shell_authorized: bool = False,
     factory_capped_input: bool = False,
     ask_zof_available: bool = False,
+    person_input: bool = False,
 ) -> str | None:
     """
     Forward one Zof Neutral web-chat message to the native terminal harness.
@@ -8120,6 +8122,8 @@ async def _forward_native_terminal_message(
         event["factory_capped_input"] = True
     if ask_zof_available:
         event["ask_zof_available"] = True
+    if person_input:
+        event[PERSON_INPUT_FIELD] = True
     from zof_neutral.server.neutral_rooms import take_room_context
 
     if (room_context := take_room_context(session_id, event.get("stable_id"))) is not None:
@@ -8731,6 +8735,7 @@ async def _forward_event_to_runner(
     agent_revision: str | None = None,
     zof_human_actor: str | None = None,
     startup_input_id: str | None = None,
+    person_input: bool = False,
 ) -> str:
     """
     Persist a user event and forward it to the runner.
@@ -9231,6 +9236,9 @@ async def _forward_event_to_runner(
     from zof_neutral.zof.copilot_client import load_settings
 
     runner_body.pop("ask_zof_available", None)
+    runner_body.pop(PERSON_INPUT_FIELD, None)
+    if person_input:
+        runner_body[PERSON_INPUT_FIELD] = True
     zof_runner = conv.runner_id
     zof_item = persisted_items[0]
     if (
@@ -9734,6 +9742,7 @@ async def _dispatch_session_event_to_runner_impl(
     background_titles_enabled: bool = True,
     agent_revision: str | None = None,
     startup_input: StartupInputContext | None = None,
+    person_input: bool = False,
 ) -> _SessionEventDispatchResult:
     """
     Forward an item-event to the runner with harness-aware dispatch.
@@ -10134,6 +10143,7 @@ async def _dispatch_session_event_to_runner_impl(
                 agent_revision=agent_revision,
                 native_shell_authorized=native_shell_authorized,
                 ask_zof_available=reserved_pending is not None,
+                person_input=person_input,
                 factory_capped_input=(
                     startup_input is not None
                     and startup_input.factory_level_cap is not None
@@ -10242,6 +10252,7 @@ async def _dispatch_session_event_to_runner_impl(
         has_mcp_servers=has_mcp_servers,
         created_by=created_by,
         zof_human_actor=zof_human_actor,
+        person_input=person_input,
         host_store=host_store,
         agent_revision=agent_revision,
         startup_input_id=startup_input.input_id if startup_input is not None else None,
