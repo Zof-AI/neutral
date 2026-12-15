@@ -2068,7 +2068,7 @@ class RoomService:
                 self._working.pop((room, agent.key), None)
                 _publish_agent_status(room, agent, "idle")
             if own_session:
-                self._schedule_idle_stop(app, agent)
+                self._schedule_idle_stop(app, room, agent)
 
     def _last_landed(self, room: str) -> tuple[str, str] | None:
         """The newest Land in *room* as ``(branch, commit)``; no label means nothing landed."""
@@ -2695,7 +2695,7 @@ class RoomService:
                 return {"error": f"{agent.name} didn't start. Check that its computer is online."}
             await asyncio.sleep(1)
         if not agent.default or agent.main_lane:
-            self._schedule_idle_stop(app, agent)
+            self._schedule_idle_stop(app, room, agent)
         return snap
 
     async def combined_check(self, app: Any, room: str, agents: Any) -> CheckOutcome:
@@ -2901,7 +2901,7 @@ class RoomService:
         if handle is not None:
             handle.cancel()
 
-    def _schedule_idle_stop(self, app: Any, agent: RoomAgent) -> None:
+    def _schedule_idle_stop(self, app: Any, room: str, agent: RoomAgent) -> None:
         if agent.session_id is None:
             return
         session = agent.session_id
@@ -2910,25 +2910,43 @@ class RoomService:
 
         def stop() -> None:
             self._idle.pop(session, None)
-            task = loop.create_task(self._stop(app, agent))
+            task = loop.create_task(self._stop_if_idle(app, room, agent))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
         self._idle[session] = loop.call_later(IDLE_STOP_S, stop)
 
+    async def _stop_if_idle(self, app: Any, room: str, agent: RoomAgent) -> None:
+        # Its person can use it in its own session, which never resets the room's timer.
+        if await self._busy(room, agent):
+            self._schedule_idle_stop(app, room, agent)
+        else:
+            await self._stop(app, agent)
+
     async def _stop(self, app: Any, agent: RoomAgent) -> None:
-        """Stop an idle member's process. Stop isn't sticky: the next tag starts it again."""
+        """Stop a member's process. Stop isn't sticky: the next tag starts it again."""
         from zof_neutral.server.startup_inputs import StartupInputContext
 
-        startup = getattr(app.state, "startup_inputs", None)
-        dispatch = getattr(startup, "dispatch", None)
+        # The app's own handler: a server without managed sandboxes has no startup queue.
+        dispatch = getattr(app.state, "post_session_event", None)
         if dispatch is None or agent.session_id is None or agent.added_by is None:
             return
         context = StartupInputContext(app, Headers({}), agent.added_by, uuid4().hex)
         try:
             await dispatch(context, agent.session_id, SessionEventInput(type="stop_session"))
         except Exception:
-            _logger.info("could not stop idle room agent %s", agent.session_id, exc_info=True)
+            _logger.info("could not stop room agent %s", agent.session_id, exc_info=True)
+
+    async def _busy(self, room: str, agent: RoomAgent) -> bool:
+        """Whether *agent* works or has a message waiting; unreadable counts as busy."""
+        try:
+            if await asyncio.to_thread(self.agent_status, room, agent) == "working":
+                return True
+            waiting = self.store.sessions_with_pending_inputs
+            return bool(await asyncio.to_thread(waiting, [agent.session_id]))
+        except Exception:
+            _logger.info("could not read room agent %s", agent.session_id, exc_info=True)
+            return True
 
     async def shutdown(self) -> None:
         for handle in self._idle.values():

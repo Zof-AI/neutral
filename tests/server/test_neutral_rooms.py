@@ -2889,6 +2889,62 @@ def test_main_lane_reply_mirrored(store, monkeypatch):
     assert _room_texts(store, conv.id) == ["Retries are in."]
 
 
+def _idle_room(store, status, waiting=()):
+    """A room service on a server without managed sandboxes, and what it was asked to stop."""
+    from types import SimpleNamespace
+
+    service = RoomService(store, None)
+    service.agent_status = status  # type: ignore[method-assign]
+    service.store = SimpleNamespace(sessions_with_pending_inputs=lambda ids: set(waiting))
+    stopped: list[tuple[str, str, str]] = []
+
+    async def dispatch(context, session, event):
+        stopped.append((context.user_id, session, event.type))
+        return {"queued": False}
+
+    app = SimpleNamespace(state=SimpleNamespace(startup_inputs=None, post_session_event=dispatch))
+    return service, app, stopped
+
+
+def test_idle_agent_stops_without_managed_sandboxes(store):
+    service, app, stopped = _idle_room(store, lambda room, agent: "idle")
+    agent = RoomAgent("claude", "claude-native", "theo", "s1")
+    asyncio.run(service._stop_if_idle(app, "room", agent))
+    assert stopped == [("theo", "s1", "stop_session")]
+
+
+def test_removed_agent_stops_at_once_even_while_working(store):
+    service, app, stopped = _idle_room(store, lambda room, agent: "working")
+    asyncio.run(service._stop(app, RoomAgent("claude", "claude-native", "theo", "s1")))
+    assert stopped == [("theo", "s1", "stop_session")]
+
+
+def _unreadable(room, agent):
+    raise RuntimeError("status store down")
+
+
+@pytest.mark.parametrize(
+    ("status", "waiting"),
+    [
+        # Its person may be using it in its own session, which never resets the room's timer.
+        (lambda room, agent: "working", ()),
+        (lambda room, agent: "idle", ("s1",)),
+        (_unreadable, ()),
+    ],
+    ids=["working", "message waiting", "unreadable status"],
+)
+def test_busy_agent_is_not_stopped_and_is_checked_again(store, status, waiting):
+    service, app, stopped = _idle_room(store, status, waiting)
+    agent = RoomAgent("claude", "claude-native", "theo", "s1")
+
+    async def run():
+        await service._stop_if_idle(app, "room", agent)
+        assert stopped == [] and list(service._idle) == ["s1"]
+        await service.shutdown()
+
+    asyncio.run(run())
+
+
 def test_main_lane_idle_stop_scheduled(store, monkeypatch):
     monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
     conv = _lane_room_with_member(store)
@@ -2898,7 +2954,9 @@ def test_main_lane_idle_stop_scheduled(store, monkeypatch):
 
     async def scenario():
         monkeypatch.setattr(
-            service, "_schedule_idle_stop", lambda app, agent: scheduled.append(agent.session_id)
+            service,
+            "_schedule_idle_stop",
+            lambda app, room, agent: scheduled.append(agent.session_id),
         )
         await service.agent_turn(None, conv.id, main, "add retries", "theo")
         await service.shutdown()
