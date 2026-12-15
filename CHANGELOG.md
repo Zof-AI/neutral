@@ -61,6 +61,11 @@ Unreleased until it ships to `main`.
 
 ### Security
 
+- In a chat or room others can write in, a connected app that uses one person's
+  account now runs only on messages that person sent from their own browser.
+  Anyone else's message, or a turn nobody can be named for, is refused with
+  whose account it is. Chats only one person has written in, apps without an
+  account and accounts an admin shared with everyone work as before.
 - Codex keeps the model provider key away from tool shells, hooks and workspace
   MCP servers, and the agent can't write to Codex's own home folder.
 - An agent can no longer reset the marker that says its turn read untrusted
