@@ -4,7 +4,12 @@ import { reviewFile, type DiffReviewFile } from "@/components/diff-review/diffRe
 import type { RoomAgentFileChange } from "./conversationItems";
 import { patchFileDiffs } from "./patchFileDiffs";
 
-const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
+
+/** One side of a hunk header. With no lines left, its start names the line before, as git writes it. */
+function hunkSide(start: string, original: string | undefined, count: number): string {
+  return `${count === 0 && original !== "0" ? Number(start) - 1 : start},${count}`;
+}
 
 /**
  * A cut patch's whole lines, with its last hunk's counts matching what is left, since the
@@ -15,11 +20,15 @@ function closeCutPatch(patch: string): string {
   lines.pop();
   const start = lines.findLastIndex((line) => HUNK.test(line));
   if (start < 0) return "";
-  const [, oldStart, newStart, context] = HUNK.exec(lines[start]!)!;
+  const [, oldStart, oldCount, newStart, newCount, context] = HUNK.exec(lines[start]!)!;
   const body = lines.slice(start + 1);
   const count = (marks: string) => body.filter((line) => marks.includes(line[0] ?? " ")).length;
   if (body.length === 0) lines.length = start;
-  else lines[start] = `@@ -${oldStart},${count(" -")} +${newStart},${count(" +")} @@${context}`;
+  else {
+    const before = hunkSide(oldStart!, oldCount, count(" -"));
+    const after = hunkSide(newStart!, newCount, count(" +"));
+    lines[start] = `@@ -${before} +${after} @@${context}`;
+  }
   return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }
 

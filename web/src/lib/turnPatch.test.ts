@@ -45,6 +45,13 @@ describe("turnReview", () => {
     ]);
   });
 
+  it("claims no unchanged lines when a rewrite is cut inside its removed lines", () => {
+    const { content } = only({ patch: "@@ -1,3 +1,3 @@\n-one\n-two\n-thr", truncated: true });
+    expect(content.status === "ready" && content.fileDiff.hunks).toMatchObject([
+      { collapsedBefore: 0, additionLines: 0, deletionLines: 2 },
+    ]);
+  });
+
   it("says when a file has no text to show", () => {
     expect(only({ patch: "" }).content).toMatchObject({ status: "unavailable" });
     expect(only({ patch: "@@ -1 +1", truncated: true }).content.status).toBe("unavailable");

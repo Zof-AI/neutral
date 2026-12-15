@@ -58,14 +58,15 @@ function blocksFrom(source: "history" | "live") {
       );
 }
 
+type ViewerContext = ComponentProps<typeof FileViewerContext.Provider>["value"];
+const viewerWith = (openTurnChanges?: (turn: string, path?: string) => void) =>
+  ({ openTurnChanges }) as unknown as ViewerContext;
+
 function renderCard(openTurnChanges?: (turn: string, path?: string) => void) {
   const bubble = buildBubbles(blocksFrom("history"), null)[1]!;
+  const viewer = viewerWith(openTurnChanges);
   render(
-    <FileViewerContext.Provider
-      value={
-        { openTurnChanges } as unknown as ComponentProps<typeof FileViewerContext.Provider>["value"]
-      }
-    >
+    <FileViewerContext.Provider value={viewer}>
       <BubbleView bubble={bubble} />
     </FileViewerContext.Provider>,
   );
