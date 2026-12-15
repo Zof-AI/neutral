@@ -243,9 +243,9 @@ class TerminalRegistry:
         # Threading lock — see module docstring for the rationale.
         # Protects both ``_by_conversation`` and ``_instance_locks``.
         self._lock = threading.Lock()
-        # Conversations that take input only from their room. Kept in memory, as terminals end
-        # with this process.
-        self._typing_closed: set[str] = set()
+        # Conversations that take input only from their room, and that room. Kept in memory, as
+        # terminals end with this process.
+        self._typing_closed: dict[str, str] = {}
         self.environment_resolver: Callable[[str, OSEnvSpec], OSEnvironment] | None = None
         self.model_access_resolver: (
             Callable[[str, Path], Awaitable[ClaudeModelAccess | None]] | None
@@ -529,7 +529,9 @@ class TerminalRegistry:
             closed, settled = True, False
             while not settled:
                 done = (
-                    await close_terminal_typing(winning_instance, conversation_id)
+                    await close_terminal_typing(
+                        winning_instance, self.typing_room(conversation_id)
+                    )
                     if closed
                     else await reopen_terminal_typing(winning_instance)
                 )
@@ -731,13 +733,24 @@ class TerminalRegistry:
         with self._lock:
             return sorted(self._typing_closed)
 
-    def set_typing_closed(self, conversation_id: str, closed: bool) -> None:
-        """Refuse new shells and typing attaches in *conversation_id*, or allow them again."""
+    def typing_room(self, conversation_id: str) -> str:
+        """Where to write instead of *conversation_id*'s terminals."""
+        with self._lock:
+            return self._typing_closed.get(conversation_id, conversation_id)
+
+    def set_typing_closed(
+        self, conversation_id: str, closed: bool, *, room: str | None = None
+    ) -> None:
+        """Refuse new shells and typing attaches in *conversation_id*, or allow them again.
+
+        :param room: Where to write instead, when that isn't the conversation itself.
+        """
         with self._lock:
             if closed:
-                self._typing_closed.add(conversation_id)
+                kept = self._typing_closed.get(conversation_id, conversation_id)
+                self._typing_closed[conversation_id] = room or kept
             else:
-                self._typing_closed.discard(conversation_id)
+                self._typing_closed.pop(conversation_id, None)
 
     async def close(
         self,

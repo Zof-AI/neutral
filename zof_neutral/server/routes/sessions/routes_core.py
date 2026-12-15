@@ -140,6 +140,8 @@ from zof_neutral.server.room_direct_writes import (
     ROOM_SIDE_CHAT_CLOSED,
     collaboration_on,
     refuse_closed_settings,
+    refuse_new_sub_agent,
+    reopen_left_sub_agent,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_continuation_closed,
@@ -2685,6 +2687,9 @@ def register_core_routes(
                 conversation_store=conversation_store,
                 runner_router=runner_router,
             )
+            await refuse_new_sub_agent(
+                request.app.state, conversation_store, parsed_metadata.parent_session_id
+            )
 
         sandbox_profile = await prepare_profile(
             request,
@@ -3301,6 +3306,7 @@ def register_core_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
         if conv is None:
             raise _session_not_found()
+        conv = await reopen_left_sub_agent(request.app.state, conversation_store, conv)
         return SessionLabelsResponse(
             id=conv.id,
             # Collapse per-user pin keys for this caller (never leak another

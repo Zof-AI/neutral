@@ -8,7 +8,7 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
+from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, ROOM_SUB_AGENT_LABEL
 from zof_neutral.server.room_direct_writes import (
     ROOM_TERMINAL_CLOSED,
     collaboration_on,
@@ -102,7 +102,8 @@ def _closed_note(
     reason = room_typing_refusal(app_state, conv)
     if reason is None or has_bound_runner_authority(headers, conv):
         return conv, {}
-    room = conv.labels.get(MEMBER_ROOM_LABEL) or conv.id
+    labels = conv.labels
+    room = labels.get(MEMBER_ROOM_LABEL) or labels.get(ROOM_SUB_AGENT_LABEL) or conv.id
     return None, {"typing_closed": reason, "room_session_id": room}
 
 

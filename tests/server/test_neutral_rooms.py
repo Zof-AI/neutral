@@ -3707,3 +3707,149 @@ def test_a_new_session_cancelled_while_labelled_is_archived(store, monkeypatch):
 
 def _raise_cancelled(target, labels):
     raise asyncio.CancelledError
+
+
+def _room_with_sub_agents(store, monkeypatch, statuses, features=COLLABORATION):
+    """A one-agent room with nested sub-agents; every one is on the room's runner."""
+    from zof_neutral.server.routes._sessions import helpers
+
+    conv, service, runner, app = _closing_room(store, features=features, waiting=0)
+    children, parent = [], conv.id
+    for _ in statuses:
+        parent = store.create_conversation(kind="sub_agent", parent_conversation_id=parent).id
+        children.append(parent)
+    monkeypatch.setattr(
+        helpers,
+        "_session_status_from_cache",
+        lambda session, _live=None: dict(zip(children, statuses, strict=True)).get(session),
+    )
+    steps: list[tuple[str, str, str | None]] = []
+
+    async def connected(_session):
+        return runner
+
+    async def call(session, step, payload):
+        if step not in ("close_typing", "reopen_typing"):
+            return {"ready": True} if step == "rooms_ready" else _FOLDER
+        steps.append((session, step, payload.get("room")))
+        return {"closed": True, "terminals": []}
+
+    service._runner, service._runner_call = connected, call
+    return conv, service, runner, app, children, steps
+
+
+def _closed_by(store, session):
+    return store.get_conversation(session).labels.get("neutral.room.sub_agent")
+
+
+def test_the_rooms_sub_agents_stop_with_its_agent(store, monkeypatch):
+    conv, service, runner, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["running", "idle", "waiting"]
+    )
+    _add(service, conv, app)
+    stopped = [path.split("/")[3] for path, body in runner.posts if body == INTERRUPT]
+    # The room's agent before and after the save, and each sub-agent, at any depth, between.
+    assert stopped == [conv.id, *children, conv.id]
+    assert [_closed_by(store, each) for each in children] == [conv.id] * 3
+    assert steps == [
+        *[(each, "close_typing", conv.id) for each in children],
+        (conv.id, "close_typing", None),
+    ]
+    assert (
+        "2 sub-agents stopped because another agent joined. Their changes are kept."
+        in service.posted
+    )
+
+
+def test_sub_agents_that_had_finished_close_without_a_word(store, monkeypatch):
+    conv, service, _, app, children, _ = _room_with_sub_agents(store, monkeypatch, ["idle"])
+    _add(service, conv, app)
+    assert _closed_by(store, children[0]) == conv.id
+    assert not any("sub-agent" in text for text in service.posted)
+
+
+def test_flag_off_a_join_leaves_sub_agents_alone(store, monkeypatch):
+    conv, service, runner, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["running"], features=FeatureFlags(frozenset())
+    )
+    _add(service, conv, app)
+    assert (runner.posts, steps, _closed_by(store, children[0])) == ([], [], None)
+
+
+def test_the_rooms_sub_agents_work_again_once_it_has_one_agent(store, monkeypatch):
+    conv, service, _, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["idle", "idle"]
+    )
+    _add(service, conv, app)
+    steps.clear()
+    (member,) = room_members(store.get_conversation(conv.id).labels)
+    asyncio.run(service.remove(app, conv, "leila", member.key))
+    assert [_closed_by(store, each) for each in children] == [None, None]
+    assert steps == [(each, "reopen_typing", None) for each in (conv.id, *children)]
+
+
+@pytest.mark.parametrize("fails", ["stop", "typing", "save"])
+def test_no_agent_joins_beside_a_sub_agent_that_would_not_stop(store, monkeypatch, fails):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    conv, service, runner, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["idle", "running"]
+    )
+    last = children[-1]
+    post, call = runner.post, service._runner_call
+
+    async def failing_post(path, json, timeout, headers=None):
+        answer = await post(path, json, timeout, headers)
+        return SimpleNamespace(status_code=503) if last in path else answer
+
+    async def failing_call(session, step, payload):
+        answer = await call(session, step, payload)
+        return {"closed": False} if (session, step) == (last, "close_typing") else answer
+
+    def failing_save(_room, _agent):
+        raise RetryLater("no save")
+
+    if fails == "stop":
+        runner.post = failing_post
+    elif fails == "typing":
+        service._runner_call = failing_call
+    else:
+        service._save_agent = failing_save
+    with pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    # Back as it was: each sub-agent takes messages and typing again.
+    assert [_closed_by(store, each) for each in children] == [None, None]
+    assert {each for each, step, _ in steps if step == "reopen_typing"} >= set(children)
+
+
+def test_a_message_on_its_way_to_a_sub_agent_lands_before_it_is_stopped(store, monkeypatch):
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app, (child,), _ = _room_with_sub_agents(store, monkeypatch, ["idle"])
+    order, post = [], runner.post
+
+    async def seen(path, json, timeout, headers=None):
+        if child in path:
+            order.append(f"stopped joining={room_is_joining(child)}")
+        return await post(path, json, timeout, headers)
+
+    runner.post = seen
+
+    async def race():
+        async def dispatch():
+            with _mark_dispatch_in_flight(child):
+                await asyncio.sleep(0.05)
+                order.append("dispatched")
+
+        sending = asyncio.create_task(dispatch())
+        await asyncio.sleep(0)
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    assert order == ["dispatched", "stopped joining=True"]

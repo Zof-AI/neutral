@@ -1204,8 +1204,9 @@ def register_resource_routes(
         return resolve_terminal_entry_by_resource_id(session_id, terminal_id, registry)
 
     def _why_typing_ended(session_id: str) -> str | None:
-        closed = terminal_registry is not None and terminal_registry.typing_closed(session_id)
-        return typing_stopped(session_id) if closed else None
+        if terminal_registry is None or not terminal_registry.typing_closed(session_id):
+            return None
+        return typing_stopped(terminal_registry.typing_room(session_id))
 
     @app.websocket("/v1/sessions/{session_id}/resources/terminals/{terminal_id}/attach")
     async def terminal_resource_attach_ws(
@@ -1217,12 +1218,9 @@ def register_resource_routes(
     ) -> None:
         await websocket.accept()
         # Asked on every attach, however the client got here.
-        if (
-            not read_only
-            and terminal_registry is not None
-            and terminal_registry.typing_closed(session_id)
-        ):
-            await websocket.send_bytes(f"\r\n{typing_stopped(session_id)}\r\n".encode())
+        why = None if read_only else _why_typing_ended(session_id)
+        if why is not None:
+            await websocket.send_bytes(f"\r\n{why}\r\n".encode())
             await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=TYPING_CLOSED)
             return
         entry = resolve_terminal_entry_by_resource_id(

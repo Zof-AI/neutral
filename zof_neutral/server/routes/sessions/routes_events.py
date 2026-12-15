@@ -153,6 +153,7 @@ from zof_neutral.server.room_direct_writes import (
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
+    reopen_left_sub_agent,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
@@ -1933,6 +1934,7 @@ def register_events_routes(
             )
             == "claude-sdk"
         )
+        conv = await reopen_left_sub_agent(request.app.state, conversation_store, conv)
         if (
             starts_turn
             and body.data.get("role") != "assistant"

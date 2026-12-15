@@ -19,9 +19,12 @@ from zof_neutral.server.neutral_rooms import (
     AGENT_LABEL_PREFIX,
     HANDED_OFF_LABEL,
     MEMBER_ROOM_LABEL,
+    ROOM_SUB_AGENT_LABEL,
+    has_room_agents,
 )
 
 if TYPE_CHECKING:
+    from zof_neutral.entities import Conversation
     from zof_neutral.stores import ConversationStore
 
 _logger = logging.getLogger(__name__)
@@ -35,6 +38,9 @@ ROOM_AUTOMATION_COPY_CLOSED = (
     "Automations can't start from a room with agents. Start one in a new session instead."
 )
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
+ROOM_SUB_AGENT_STOPPED = (
+    "This sub-agent stopped when other agents joined its room. Tag an agent in the room instead."
+)
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
 ROOM_JOINING = "An agent is joining this room. Send it again in a moment."
 # Longer than any agent's name, so a longer value is damaged.
@@ -105,12 +111,17 @@ def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -
 
 
 def handed_off(labels: Mapping[str, str]) -> bool:
-    """Whether this agent session handed its work on; even its own runner may not write then."""
-    return HANDED_OFF_LABEL in labels
+    """Whether this agent session handed its work on; even its own runner may not write then.
+
+    So did a sub-agent of a closed room's agent: the agents that joined do its work now.
+    """
+    return HANDED_OFF_LABEL in labels or ROOM_SUB_AGENT_LABEL in labels
 
 
 def handed_off_sentence(labels: Mapping[str, str]) -> str:
     """What a write to a handed-off agent's session is told; an unreadable name stays generic."""
+    if ROOM_SUB_AGENT_LABEL in labels and HANDED_OFF_LABEL not in labels:
+        return ROOM_SUB_AGENT_STOPPED
     successor = labels.get(HANDED_OFF_LABEL) or ""
     if not successor.strip() or not successor.isprintable() or len(successor) > _NAME_CHARS:
         return "This agent handed its work to another agent. Tag that agent in the room instead."
@@ -162,6 +173,38 @@ def room_typing_refusal(app_state: object, conv: Any) -> str | None:
     if room_closed_to_direct_writes(app_state, conv.labels):
         return room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED)
     return None
+
+
+async def refuse_new_sub_agent(app_state: object, store: ConversationStore, parent: str) -> None:
+    """Refuse a sub-agent for a session that takes no turns: it would work in the same folder."""
+    if not collaboration_on(app_state):
+        return
+    allowed = await asyncio.to_thread(room_may_start_turns, app_state, store, parent)
+    if allowed is None:
+        raise RetryLater(ROOM_JOINING)
+    if not allowed:
+        raise ZofNeutralError(
+            "This room's agents work in their own copies. Tag one in the room instead.",
+            code=ErrorCode.CONFLICT,
+        )
+
+
+async def reopen_left_sub_agent(
+    app_state: object, store: ConversationStore, conv: Conversation
+) -> Conversation:
+    """*conv*, opened again if its room has one agent but a lost step left it closed."""
+    room = conv.labels.get(ROOM_SUB_AGENT_LABEL)
+    if room is None or not collaboration_on(app_state) or room_is_joining(room):
+        return conv
+
+    def settle() -> Conversation:
+        parent = store.get_conversation(room)
+        if parent is None or has_room_agents(parent.labels):
+            return conv
+        store.delete_label(conv.id, ROOM_SUB_AGENT_LABEL)
+        return store.get_conversation(conv.id) or conv
+
+    return await asyncio.to_thread(settle)
 
 
 async def refuse_closed_settings(

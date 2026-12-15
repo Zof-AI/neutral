@@ -68,17 +68,18 @@ class RoomTyping:
             and native_coding_agent_for_terminal_name(entry.terminal_name) is not None
         )
 
-    async def close(self, session_id: str) -> dict[str, Any]:
+    async def close(self, session_id: str, room: str | None = None) -> dict[str, Any]:
         """End typing into *session_id*; ``closed`` only when nothing typed can reach it.
 
         The agent's own terminal stays for viewers. Every other shell runs in the folder the
-        room now owns, so it is closed, and none starts until the session reopens.
+        room now owns, so it is closed, and none starts until the session reopens. *room* is
+        where to write instead, for a sub-agent of the room's agent.
         """
         terminals = self._resources.terminal_registry
         if terminals is None:
             return {"closed": True, "terminals": []}
         async with self._lock(session_id):
-            terminals.set_typing_closed(session_id, True)
+            terminals.set_typing_closed(session_id, True, room=room)
             self._closed_at[session_id] = time.monotonic()
             self._check_later(session_id)
             closed: list[str] = []
@@ -86,7 +87,7 @@ class RoomTyping:
             for entry in self._entries(session_id):
                 if self._is_own(session_id, entry):
                     await self._forget_allowed_prompts(session_id, entry.terminal_name)
-                    done = await close_terminal_typing(entry.instance, session_id) and done
+                    done = await self._close_own(entry, session_id) and done
                     continue
                 terminal_id = terminal_resource_id(entry.terminal_name, entry.session_key)
                 await self._resources.close_terminal(session_id, terminal_id)
@@ -96,6 +97,11 @@ class RoomTyping:
                 else:
                     closed.append(terminal_id)
             return {"closed": done, "terminals": closed}
+
+    async def _close_own(self, entry: TerminalListEntry, session_id: str) -> bool:
+        terminals = self._resources.terminal_registry
+        room = session_id if terminals is None else terminals.typing_room(session_id)
+        return await close_terminal_typing(entry.instance, room)
 
     async def _forget_allowed_prompts(self, session_id: str, terminal_name: str) -> None:
         """Have the agent's prompt hook ask the server about its next prompt, whatever it heard."""
@@ -110,17 +116,19 @@ class RoomTyping:
         about, and the server decides: an older one, or one with rooms off, leaves it open.
         """
         # Here, as it loads much of the server and most runners never close typing.
-        from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX
+        from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, ROOM_SUB_AGENT_LABEL
 
         terminals = self._resources.terminal_registry
         if (
             terminals is None
             or terminals.typing_closed(session_id)
-            or not any(label.startswith(AGENT_LABEL_PREFIX) for label in labels)
+            or not any(
+                label.startswith((AGENT_LABEL_PREFIX, ROOM_SUB_AGENT_LABEL)) for label in labels
+            )
         ):
             return
         if await self._closed_on_the_server(session_id, unsaid=False) is not False:
-            await self.close(session_id)
+            await self.close(session_id, labels.get(ROOM_SUB_AGENT_LABEL))
 
     async def reopen(self, session_id: str) -> None:
         """Let people type into *session_id* again; the shells closed meanwhile stay closed."""
@@ -247,7 +255,11 @@ def register_room_typing_routes(
         if typing is None:
             return JSONResponse({"closed": True, "terminals": []})
         try:
-            return JSONResponse(await typing.close(session_id))
+            body = await request.json()
+            room = body.get("room") if isinstance(body, dict) else None
+            return JSONResponse(
+                await typing.close(session_id, room if isinstance(room, str) else None)
+            )
         except Exception:
             _logger.warning("could not close typing in session %s", session_id, exc_info=True)
             return JSONResponse({"closed": False, "terminals": []})
