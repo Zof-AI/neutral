@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { markDictating } from "@/lib/dictationActivity";
+import type * as DictationActivity from "@/lib/dictationActivity";
 import { writeMascotSound } from "@/lib/mascotSoundPreference";
 import type * as ZipSound from "./zipSound";
 
 let playZipCue: typeof ZipSound.playZipCue;
+let markDictating: typeof DictationActivity.markDictating;
 let speakingId: string | null;
 let now: number;
 let notes: number;
@@ -45,7 +46,9 @@ beforeEach(async () => {
       });
     },
   );
+  // Fresh modules for each test, so both must come from the same load.
   ({ playZipCue } = await import("./zipSound"));
+  ({ markDictating } = await import("@/lib/dictationActivity"));
 });
 
 afterEach(() => {
