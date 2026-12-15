@@ -32,6 +32,8 @@ Unreleased until it ships to `main`.
 - Once a room has agents, its own agent starts no turn by itself, typing into
   its terminals is refused, and its sub-agents stop with it when another agent
   joins.
+- A copy of a room with agents leaves out requests nobody approved, and Zof's
+  answers don't see them either.
 
 ### Changed
 

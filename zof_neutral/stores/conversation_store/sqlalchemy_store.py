@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import asdict, fields, replace
 from itertools import batched
@@ -196,6 +196,8 @@ from zof_neutral.stores.session_journal_store import (
     reserve_fork_journal,
 )
 from zof_neutral.util.session_lifecycle import title_without_closed_marker
+from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
+from zof_neutral.zof.room_requests import approved_request, decision_id, request_id
 
 _logger = logging.getLogger(__name__)
 
@@ -3882,6 +3884,51 @@ class SqlAlchemyConversationStore(ConversationStore):
         per item — :meth:`append` invokes it once for the whole batch.
         """
         return [self._encode_item_data(data_json) for data_json in data_jsons]
+
+    def _unapproved_requests(
+        self, session: Session, items: Sequence[SqlConversationItem]
+    ) -> set[str]:
+        """Items a copy of a room leaves out, so no agent there acts on what nobody approved.
+
+        That is each message that waited for an OK, unless all of it was approved, with the
+        cards, which would name requests the copy doesn't have.
+        """
+        held = [
+            item for item in items if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
+        ]
+        if not held:
+            return set()
+        # The id the cards were derived from, whatever form the caller's has.
+        room = held[0].conversation_id
+        asked_ids = [request_id(room, item.id) for item in held]
+        cards = {*asked_ids, *map(decision_id, asked_ids)}
+        # Read from the store, not *items*: a decision may come after the copy's cutoff.
+        rows = session.execute(
+            select(SqlConversationItem.id, SqlConversationItem.data).where(
+                SqlConversationItem.workspace_id == current_workspace_id(),
+                SqlConversationItem.conversation_id == room,
+                SqlConversationItem.id.in_(cards),
+            )
+        ).all()
+        decoded = self._decode_item_data_batch([row.data for row in rows])
+        events = {row.id: json.loads(data) for row, data in zip(rows, decoded, strict=True)}
+
+        def resource_of(ident: str, event_type: str) -> dict[str, Any] | None:
+            event = events.get(ident, {})
+            return event.get("resource") if event.get("event_type") == event_type else None
+
+        omitted = set(cards)
+        texts = self._decode_item_data_batch([item.data for item in held])
+        for item, data in zip(held, texts, strict=True):
+            asked = approved_request(room, item.id, resource_of)
+            said = "\n".join(
+                str(block.get("text", ""))
+                for block in json.loads(data).get("content") or []
+                if isinstance(block, dict) and block.get("type") == "input_text"
+            )
+            if asked is None or said.strip() != asked["text"].strip():
+                omitted.add(item.id)
+        return omitted
 
     def _decode_item_data_batch(self, stored: list[str]) -> list[str]:
         """
@@ -7773,6 +7820,8 @@ class SqlAlchemyConversationStore(ConversationStore):
             if cutoff_position is not None:
                 items_query = items_query.where(SqlConversationItem.position <= cutoff_position)
             source_items = session.execute(items_query).scalars().all() if copy_items else []
+            unapproved = self._unapproved_requests(session, source_items)
+            source_items = [item for item in source_items if item.id not in unapproved]
             # The fork carries the journal its history wrote: all of it, or for a
             # truncated fork what was written by its last copied item. A side chat
             # is about the session, not a continuation, so it starts with none, as
