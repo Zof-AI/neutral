@@ -21,6 +21,9 @@ CARRIED_TURN_IDS_PARAM = "_zof_neutral_carried_turn_ids"
 CARRIED_TURN_IDS_CONTEXT_KEY = "carried_turn_ids"
 #: More carried turns than this and the request names no turn at all (fail closed).
 MAX_CARRIED_TURN_IDS = 8
+#: Stands for every turn named before this runner process: while it is named or carried, any
+#: turn the server flagged as untrusted counts, since this process can't say which one ended.
+RUNNER_START_TURN = "runner_start"
 
 # The native harness's current turn, kept in its bridge directory for hooks and the relay.
 _TURN_ID_FILENAME = "native_turn_id"
@@ -112,7 +115,8 @@ def read_native_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
 @dataclass
 class _RunnerTurns:
     carried_in: list[str] = field(default_factory=list)
-    named: list[str] = field(default_factory=list)
+    # A new record starts as if it had just named the turns before it.
+    named: list[str] = field(default_factory=lambda: [RUNNER_START_TURN])
 
 
 # The runner's own record of the turns it named per bridge dir. The agent's shell can rewrite
