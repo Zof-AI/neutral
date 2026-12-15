@@ -154,6 +154,7 @@ from zof_neutral.server.room_direct_writes import (
     has_bound_runner_authority,
     room_closed_to_direct_writes,
     room_is_joining,
+    room_may_start_turns,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -1383,6 +1384,11 @@ def register_events_routes(
         reporting_runner = _reporting_runner_id(request)
         if reporting_runner is not None and reporting_runner != conv.runner_id:
             raise ZofNeutralError("session is not bound to this runner", code=ErrorCode.FORBIDDEN)
+        # Asked again here, as an agent may have joined since the runner was told to resume.
+        if not await asyncio.to_thread(
+            room_may_start_turns, request.app.state, conversation_store, conv
+        ):
+            return {"admitted": False}
         recoverer = getattr(request.app.state, "host_session_recoverer", None)
         admitted = recoverer is not None and await asyncio.to_thread(
             recoverer.admit_turn, session_id, recovery_id

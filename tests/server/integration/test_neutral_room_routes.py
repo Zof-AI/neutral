@@ -1,6 +1,7 @@
 """People and agents in one signed-in room: the member list, access, and routing."""
 
 import asyncio
+import json
 import os
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -1729,3 +1730,53 @@ async def test_a_settings_change_already_being_checked_stops_when_a_member_joins
     )
     assert sent.status_code == 503, sent.text
     assert native_inputs == []
+
+
+@pytest.mark.parametrize("add", [True, False], ids=["closed", "no agents yet"])
+async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
+    collaboration, accounts_app, db_uri, monkeypatch, add
+):
+    """Its runner still starts, for Land; it is told not to resume, and told so when it asks."""
+    from zof_neutral.server.host_session_recovery import HostSessionRecoverer
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    app = accounts_app.app
+    sent = []
+
+    async def on_runner(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(201, json={"status": "initialized"})
+
+    monkeypatch.setattr(HostSessionRecoverer, "admit_turn", lambda *_args: True)
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as client,
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(on_runner), base_url="http://runner"
+        ) as runner,
+    ):
+        base, cookies, _ = await _room_with_codex(
+            client, db_uri, monkeypatch, "leila@example.test", add=add
+        )
+        conv = SqlAlchemyConversationStore(db_uri).get_conversation(base.rsplit("/", 1)[1])
+        initializer = app.state.runner_session_initializer
+        for asked in ({}, {"resume_interrupted_turn": True, "recovery_id": "r1"}):
+            response = await initializer.initialize(conv, runner, timeout=5, **asked)
+            assert response.status_code == 201
+        labels = await client.get(f"{base}/labels", headers=cookies["admin"])
+        admitted = await client.post(
+            f"{base}/recovery/admit", params={"recovery_id": "r1"}, headers=cookies["admin"]
+        )
+    told = [body["session_init"] for body in sent]
+    assert told
+    if add:
+        assert all(
+            each["suppress_recovery_turn"] and not each["resume_interrupted_turn"] for each in told
+        )
+    else:
+        assert [each["resume_interrupted_turn"] for each in told] == [False, True]
+        assert not any(each["suppress_recovery_turn"] for each in told)
+    assert labels.json()["starts_turns"] is not add
+    assert admitted.json() == {"admitted": not add}

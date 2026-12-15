@@ -5935,6 +5935,20 @@ def create_runner_app(
 
     app.state.check_and_start_next_turn = _check_and_start_next_turn
 
+    async def _may_start_turn(session_id: str) -> bool | None:
+        """Whether *session_id* may start a turn nobody sent; ``None`` if the server can't say.
+
+        Its room may have closed it since this runner last heard from the server.
+        """
+        try:
+            response = await server_client.get(f"/v1/sessions/{session_id}/labels", timeout=10.0)
+            if response.status_code != 200:
+                return None
+            # A server without this answer lets every session, as before.
+            return response.json().get("starts_turns", True) is True
+        except (httpx.HTTPError, RuntimeError, ValueError, AttributeError):
+            return None
+
     async def _post_subagent_wake_notice(
         parent_id: str,
         notice: str,
@@ -5943,13 +5957,19 @@ def create_runner_app(
         *,
         delivery: _InboxWakeDelivery,
     ) -> None:
-        delivered = await _deliver_subagent_wake_post(
+        allowed = await _may_start_turn(parent_id)
+        delivered = allowed is True and await _deliver_subagent_wake_post(
             server_client, parent_id, notice, created_by=created_by, stable_id=delivery.stable_id
         )
         # A delayed reply from an older episode must not clear its recovery wake.
         if _stranded_wake_kinds.get(parent_id) is not delivery:
             return
-        if delivered:
+        if allowed is False:
+            # The result stays in the inbox; the agent reads it if it is given a turn again.
+            _subagent_wake_pending.discard(parent_id)
+            _stranded_wake_parents.discard(parent_id)
+            _stranded_wake_kinds.pop(parent_id, None)
+        elif delivered:
             _stranded_wake_parents.discard(parent_id)
             _stranded_wake_kinds.pop(parent_id, None)
             if delivery.is_rewake:
@@ -10482,7 +10502,7 @@ def create_runner_app(
             if _is_native_harness(session_id):
                 continue
             try:
-                after_id = _last_server_item_id.get(session_id)
+                seen_id = after_id = _last_server_item_id.get(session_id)
                 all_new: list[_JsonObject] = []
                 while True:
                     params: dict[str, str] = {
@@ -10512,11 +10532,26 @@ def create_runner_app(
                 if not all_new:
                     continue
                 new_items = _convert_raw_items_to_input(all_new)
+                may_start: bool | None = False
+                if (
+                    session_id not in _active_turns
+                    and new_items
+                    and new_items[-1].get("role") == "user"
+                ):
+                    may_start = await _may_start_turn(session_id)
+                    if may_start is None:
+                        # Left unread, so the next reconnect finds them again.
+                        if seen_id is None:
+                            _last_server_item_id.pop(session_id, None)
+                        else:
+                            _last_server_item_id[session_id] = seen_id
+                        continue
                 _session_histories.setdefault(session_id, []).extend(
                     new_items,
                 )
                 if (
-                    session_id not in _active_turns
+                    may_start
+                    and session_id not in _active_turns
                     and new_items
                     and new_items[-1].get("role") == "user"
                 ):
