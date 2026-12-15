@@ -472,7 +472,8 @@ def create_connectors_router(
         raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
 
     def require_tools(connector_id: str, names: Iterable[str]) -> None:
-        current = {t.name for t in store.tools(connector_id) if not t.removed}
+        rows = store.tools(connector_id)
+        current = {t.name for t in rows if not t.removed}
         if not current.issuperset(names):
             raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
 
