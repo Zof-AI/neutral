@@ -1,0 +1,54 @@
+# Scratch branch only: runs named tests on one commit. Read-only, no secrets, publishes nothing.
+name: Desktop release
+run-name: "Tests: ${{ inputs.note }}"
+on:
+  workflow_dispatch:
+    inputs:
+      sha: { description: "full commit to test", required: true }
+      types: { description: "type-check the web app (yes/no)", default: "no" }
+      web: { description: "web test files, relative to web/", default: "" }
+      py: { description: "Python test files", default: "" }
+      repeat: { description: "run the Python files this many times", default: "1" }
+      note: { description: "which change this is for", default: "" }
+permissions:
+  contents: read
+env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}" }
+jobs:
+  web:
+    if: inputs.types == 'yes' || inputs.web != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, ref: "${{ inputs.sha }}" }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - run: git log -1 --format='commit %H' && pnpm install --frozen-lockfile --filter web
+      - if: inputs.types == 'yes'
+        run: pnpm --filter web run type-check; s=$?; echo "GATE types exit=$s"; exit $s
+        shell: bash {0}
+      - if: "!cancelled() && inputs.web != ''"
+        run: cd web && pnpm exec vitest run $WEB; s=$?; echo "GATE web exit=$s"; exit $s
+        shell: bash {0}
+  python:
+    if: inputs.py != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, ref: "${{ inputs.sha }}" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - run: |
+          git log -1 --format='commit %H'
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apt-get update -qq; sudo apt-get install -y -qq tmux bubblewrap ripgrep >/dev/null
+          pipx install -q uv && uv sync -q --extra all --group dev
+        env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
+      - run: |
+          source .venv/bin/activate; worst=0
+          for n in $(seq "$REPEAT"); do python -m pytest -q -n 4 --dist loadfile --timeout=180 -p no:cacheprovider -rfE $PY; s=$?; echo "GATE python run $n exit=$s"; [ $s = 0 ] || worst=$s; done
+          exit $worst
+        shell: bash {0}
+        env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
