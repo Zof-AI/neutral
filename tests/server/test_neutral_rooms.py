@@ -3710,6 +3710,7 @@ def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeyp
 
     async def stop(app, agent):
         stopped.append(agent.session_id)
+        return True
 
     monkeypatch.setattr(service, "_stop", stop)
 
@@ -3722,6 +3723,12 @@ def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeyp
         removals.append(asyncio.create_task(service.remove(None, conv, "theo", "claude")))
         await asyncio.sleep(0.05)
 
+    async def turn_ends(session, cursor, sent=None):
+        # A stopped agent's turn ends once its removal went through.
+        await asyncio.gather(*removals)
+        return []
+
+    monkeypatch.setattr(service, "_wait_turn", turn_ends)
     startup = _SavedTurn(at, remove)
     monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
 
@@ -3733,25 +3740,35 @@ def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeyp
         return said
 
     assert asyncio.run(run()) == "Claude Code isn't in this room anymore"
-    if (by, at) == ("another server", "delivering"):
-        # Already on its way when the other server removed it: the agent is stopped instead.
-        assert stopped == [member]
+    late = at == "delivering"
+    if late:
+        # Asked for once the turn was already on its way: the agent is stopped instead.
+        assert member in stopped
     else:
         assert startup.delivered == []
     assert startup.waiting == []
-    late = (by, at) == ("another server", "delivering")
     what = "its turn was stopped" if late else "this didn't run"
     assert f"Claude Code isn't in this room anymore, so {what}." in _room_texts(store, room)
     assert service.agent_status(room, claude) != "working"
 
 
-def test_an_agent_removed_during_its_turn_posts_no_reply(store, monkeypatch):
+@pytest.mark.parametrize(
+    ("stops", "what"),
+    [
+        (True, "so its turn was stopped"),
+        (False, "but its turn couldn't be stopped. Stop it on its computer"),
+    ],
+)
+def test_an_agent_removed_during_its_turn_is_stopped_and_posts_no_reply(
+    store, monkeypatch, stops, what
+):
     monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
     room = store.create_conversation(title="Payment retries").id
     member = store.create_conversation(title="Claude").id
     store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
     claude = RoomAgent("claude", "claude-native", "theo", member)
     store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    # Removed on another server, which couldn't reach the agent's computer to stop it.
     service = _TurnRoom(
         store,
         _snapshots("a" * 40),
@@ -3759,8 +3776,14 @@ def test_an_agent_removed_during_its_turn_posts_no_reply(store, monkeypatch):
     )
     service.collaboration = True
     monkeypatch.setattr(service, "owner", lambda session: "theo")
+    stopped = []
+
+    async def stop(app, agent):
+        stopped.append(agent.session_id)
+        return stops
+
+    monkeypatch.setattr(service, "_stop", stop)
     said = asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila"))
     assert said == "Claude Code isn't in this room anymore"
-    assert _room_texts(store, room) == [
-        "Claude Code isn't in this room anymore, so its turn was stopped."
-    ]
+    assert stopped == [member]
+    assert _room_texts(store, room) == [f"Claude Code isn't in this room anymore, {what}."]

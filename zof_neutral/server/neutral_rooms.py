@@ -2112,10 +2112,8 @@ class RoomService:
             # Its session is stopped and archived next, so nothing left there runs by itself.
             _logger.exception("Could not drop the saved inputs of removed agent %s", session)
 
-    async def _left_room(
-        self, room: str, agent: RoomAgent, *, started: bool = False
-    ) -> str | None:
-        """Say *agent* was removed since its turn was planned; ``None`` while it is in the room."""
+    async def _left_room(self, room: str, agent: RoomAgent) -> str | None:
+        """Why *agent* takes no turn here: it was removed. ``None`` while it is in the room."""
         own_session = not agent.default or agent.main_lane
         if (
             not self.collaboration
@@ -2123,9 +2121,22 @@ class RoomService:
             or await self._member_of(room, agent.key, agent.session_id or "")
         ):
             return None
-        what = "its turn was stopped" if started else "this didn't run"
-        await self.post_zof(room, f"{agent.name} isn't in this room anymore, so {what}.")
         return f"{agent.name} isn't in this room anymore"
+
+    async def _stopped_if_left(self, app: Any, room: str, agent: RoomAgent) -> str | None:
+        """Stop a turn already under way if *agent* was removed, maybe on another server."""
+        left = await self._left_room(room, agent)
+        if left is None:
+            return None
+        # The server that removed it may not reach its computer; this one gave it the turn.
+        stopped = await self._stop(app, agent)
+        what = (
+            "so its turn was stopped"
+            if stopped
+            else "but its turn couldn't be stopped. Stop it on its computer"
+        )
+        await self.post_zof(room, f"{left}, {what}.")
+        return left
 
     async def agent_turn(
         self,
@@ -2159,6 +2170,7 @@ class RoomService:
                 return f"{agent.name} couldn't take its turn"
             # Before anything touches its copy; asked again when the turn is handed over.
             if (left := await self._left_room(room, agent)) is not None:
+                await self.post_zof(room, f"{left}, so this didn't run.")
                 return left
         session = agent.session_id
         self._cancel_idle(session)
@@ -2186,6 +2198,7 @@ class RoomService:
             # Removing an agent holds the same lock, so it either stops this here or drops it.
             async with self._member_locks.setdefault(room, asyncio.Lock()):
                 if (left := await self._left_room(room, agent)) is not None:
+                    await self.post_zof(room, f"{left}, so this didn't run.")
                     return left
                 sent = await startup.enqueue(
                     session, event, user_id=sender, headers=Headers({}), first=False
@@ -2199,6 +2212,7 @@ class RoomService:
                     if (left := await self._left_room(room, agent)) is not None:
                         # Another server may have removed it without seeing what was saved here.
                         await self._withdraw(app, session)
+                        await self.post_zof(room, f"{left}, so this didn't run.")
                         return left
                     if await startup.deliver_pending(app, session):
                         break
@@ -2214,12 +2228,11 @@ class RoomService:
                     )
                     return f"{agent.name} didn't start"
                 await asyncio.sleep(1)
-            if (left := await self._left_room(room, agent, started=True)) is not None:
-                await self._stop(app, agent)
+            if (left := await self._stopped_if_left(app, room, agent)) is not None:
                 return left
             items = await self._wait_turn(session, cursor, sent.id)
-            if (left := await self._left_room(room, agent, started=True)) is not None:
-                # What it did until it was stopped stays in its own session.
+            if (left := await self._stopped_if_left(app, room, agent)) is not None:
+                # What it did until then stays in its own session.
                 return left
             if items is None:
                 await self.post_zof(
