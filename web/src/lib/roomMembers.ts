@@ -369,6 +369,17 @@ export function useRoomWork(sessionId: string | null | undefined, enabled: boole
   return data ?? {};
 }
 
+const AGENT_STATE: Record<RoomAgentStatus, string> = {
+  working: "Working",
+  idle: "Idle",
+  offline: "Offline",
+};
+
+/** What an agent is doing, as every list of the room's agents says it. */
+export function roomAgentState(agent: RoomAgent): string {
+  return agent.handedOff ? "Handed off" : AGENT_STATE[agent.status];
+}
+
 /** Agents counted in the header: Zof counts as one when it answers in the room. */
 export function roomAgentCount(members: RoomMembers): number {
   return members.agents.length + (members.zof ? 1 : 0);
@@ -383,14 +394,24 @@ export function roomMemberSummary(members: RoomMembers): string {
 
 /** The room's members, shared by the header, the composer and the typing line. */
 export function useRoomMembers(sessionId: string | null | undefined): RoomMembers | null {
-  const { data } = useQuery({
+  return useRoomMembersState(sessionId).members;
+}
+
+/** The room's members, and whether a missing list means none, not yet, or couldn't be read. */
+export function useRoomMembersState(sessionId: string | null | undefined): {
+  members: RoomMembers | null;
+  state: "ready" | "none" | "loading" | "failed";
+} {
+  const { data, isError } = useQuery({
     queryKey: roomMembersKey(sessionId ?? ""),
     queryFn: ({ signal }) => fetchRoomMembers(sessionId!, signal),
     enabled: !!sessionId,
     staleTime: 30_000,
     retry: 1,
   });
-  return data ?? null;
+  if (data) return { members: data, state: "ready" };
+  if (data === null || !sessionId) return { members: null, state: "none" };
+  return { members: null, state: isError ? "failed" : "loading" };
 }
 
 /** Apply a live status to the cached members; an agent the cache doesn't know means re-read them. */
