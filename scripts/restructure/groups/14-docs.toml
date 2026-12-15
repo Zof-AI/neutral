@@ -1,0 +1,117 @@
+# The pages that describe the layout. No code.
+
+[[write]]
+file = "docs/LAYOUT.md"
+text = """
+# Where the code lives
+
+| Folder | What is in it |
+| --- | --- |
+| `apps/web/` | The web app |
+| `apps/desktop/` | The desktop app (Electron) |
+| `apps/mobile/` | The iOS and Android apps |
+| `apps/vscode/` | The VS Code extension |
+| `packages/neutral/src/zof_neutral/` | The server, the host, the runner and the command line |
+| `packages/neutral/tests/` | Their tests |
+| `packages/sdk-python/`, `packages/sdk-ui/` | The Python client and the terminal UI kit |
+| `packages/slack/`, `packages/web-extension/` | The Slack app and the kit for web extensions |
+| `docs/`, `examples/`, `deploy/` | Guides, sample agents, and Docker, Kubernetes and cloud set-ups |
+| `scripts/`, `scripts/dev/` | Install, release and development tools |
+
+`pyproject.toml`, `setup.py` and `uv.lock` stay at the top, so installing from the Git URL works as
+before.
+
+## Inside `zof_neutral`
+
+| Package | What is in it |
+| --- | --- |
+| `cli/` | Every `zof-neutral` command. `cli/app.py` holds the command group, `cli/repl/` the terminal chat |
+| `server/` | The HTTP server and its routes |
+| `host/` | The process that connects a computer to a server |
+| `runner/` | Runs a session's agent. `runner/runtime/` holds the agent runtime |
+| `harnesses/` | What Neutral knows about each coding agent. `harnesses/native/` is shared by the ones with their own terminal |
+| `inner/` | The executor for each coding agent |
+| `sandbox/` | The sandbox on this computer. `sandbox/providers/` starts hosts in cloud sandboxes |
+| `models/` | Model catalogue, routing and gateways. `models/llms/` holds the clients |
+| `stores/`, `db/` | Saved data, and the database schema with its migrations |
+| `tools/` | Tools an agent can call |
+| `workspace/` | Files, search and spaces |
+| `zof/` | The connection to Zof |
+| `telemetry/`, `util/` | Logs and crash reports, and small helpers |
+
+Tests mirror these folders where they can. Some older test folders keep their earlier names.
+
+## Old import paths
+
+Modules that moved still import from their old path, with a `DeprecationWarning` that names the new
+one. This lasts until 1.0. `zof_neutral/_moved_modules.py` lists every move. Saved settings that hold
+an old path keep working too.
+
+Changed a module's place? Add it to that table, so plugins and saved settings don't break.
+"""
+
+[[edit]]
+file = "README.md"
+old = "- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks.\n"
+new = "- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks, and [docs/LAYOUT.md](docs/LAYOUT.md) where the code lives.\n"
+[[edit]]
+file = "README.md"
+old = "[web/electron](apps/desktop/README.md)"
+new = "[apps/desktop](apps/desktop/README.md)"
+
+[[edit]]
+file = "AGENTS.md"
+old = "repository. See `CONTRIBUTING.md` for the full contributor workflow.\n"
+new = "repository. See `CONTRIBUTING.md` for the full contributor workflow and\n`docs/LAYOUT.md` for where the code lives.\n"
+
+[[edit]]
+file = "CONTRIBUTING.md"
+old = """
+- If modules your branch imports have moved inside `zof_neutral` since, update them with
+  `scripts/restructure/move_map.py codemod`.
+"""
+new = """
+- Modules also moved inside `zof_neutral`. Old imports still work, with a warning that names the new
+  path. Tests that patch a module by name need the new path: [docs/LAYOUT.md](docs/LAYOUT.md).
+"""
+[[edit]]
+file = "CONTRIBUTING.md"
+old = "| `runtime/` | `runtime/` |"
+new = "| `runner/runtime/` | `runtime/` |"
+[[edit]]
+file = "CONTRIBUTING.md"
+old = "| `llms/` | `llms/` |"
+new = "| `models/llms/` | `llms/` |"
+[[edit]]
+file = "CONTRIBUTING.md"
+old = "| `repl/` | `repl/` |"
+new = "| `cli/` | `cli/`, `repl/` |"
+[[edit]]
+file = "CONTRIBUTING.md"
+old = "| `entities/` | `entities/` |"
+new = "| `stores/entities/` | `entities/` |"
+
+[[edit]]
+file = "docs/extending/sandbox_providers.md"
+old = "the `zof_neutral.sandbox_providers` entrypoint group.\n"
+new = "the `zof_neutral.sandbox_providers` entrypoint group.\n\nThe modules below used to live under `zof_neutral.onboarding.sandboxes`. That path still works until\n1.0, with a deprecation warning.\n"
+
+[[edit]]
+file = "packages/README.md"
+old = """
+sdks/
+  python-client/           # Headless HTTP/SSE client
+"""
+new = """
+packages/
+  sdk-python/              # Headless HTTP/SSE client
+"""
+[[edit]]
+file = "packages/README.md"
+old = "  ui/                      # Terminal UI layer"
+new = "  sdk-ui/                  # Terminal UI layer"
+
+[[edit]]
+file = "CHANGELOG.md"
+old = "  `ModuleNotFoundError: No module named 'zof_neutral'`.\n"
+new = "  `ModuleNotFoundError: No module named 'zof_neutral'`.\n- Python modules are grouped into folders. Old import paths, plugins and saved\n  settings keep working until 1.0; an old import now warns and names the new\n  path. See [docs/LAYOUT.md](docs/LAYOUT.md).\n"

@@ -100,7 +100,9 @@ class Rewriter:
         )
         tails = "|".join(re.escape(m.rpartition(".")[2]) for m in modules)
         self.hint = re.compile(rf"\b(?:{tails})\b")
-        self.path = re.compile(rf"(?<![\w-])zof_neutral/({paths})(?=\.py\b|/|[`'\")\s,;:]|$)", re.M)
+        self.path = re.compile(
+            rf"(?<![\w-])zof_neutral/({paths})(?=\.py\b|/|[`'\")\s,;:]|$)", re.M
+        )
         # "src" / "zof_neutral" / "chat.py": only under src, as tests also build fake old trees.
         self.joined = re.compile(
             r"""(["'])src\1(\s*[,/]\s*)(["'])zof_neutral\3((?:\s*[,/]\s*["'][\w.]+["'])+)"""
@@ -264,7 +266,9 @@ def split_package(module: str, inner: str, files: list[str]) -> None:
         raise SystemExit(f"{module}: could not rewrite its uses")
     old, new = f"zof_neutral.{module}", f"zof_neutral.{module}.{inner}"
     renamed = re.compile(rf"^(\s*)import {re.escape(old)} as (\w+)", re.M)
-    inline = re.compile(rf"\bfrom zof_neutral import {module}(?: as (\w+))?(?=\s*(?:$|[;\\\"']|#))", re.M)
+    inline = re.compile(
+        rf"\bfrom zof_neutral import {module}(?: as (\w+))?(?=\s*(?:$|[;\\\"']|#))", re.M
+    )
     quoted = re.compile(rf"(?<=[\s;\"'])from {re.escape(old)} import\b")
     path = re.compile(rf"(?<![\w-])zof_neutral/{module}\.py\b")
     for rel in files:
@@ -274,7 +278,9 @@ def split_package(module: str, inner: str, files: list[str]) -> None:
         text = file.read_text(errors="surrogateescape")
         after = renamed.sub(rf"\1import {new} as \2", text)
         after = inline.sub(lambda m: f"from {old} import {inner} as {m.group(1) or module}", after)
-        after = path.sub(f"zof_neutral/{module}/{inner}.py", quoted.sub(f"from {new} import", after))
+        after = path.sub(
+            f"zof_neutral/{module}/{inner}.py", quoted.sub(f"from {new} import", after)
+        )
         if after != text:
             file.write_text(after, errors="surrogateescape")
 
@@ -344,7 +350,9 @@ def run(stage_path: Path) -> int:
                 )
         for old, new in modules.items():
             move(old, new)
-        labels = set((HERE / "stored_labels.txt").read_text().split()) | set(stage.get("labels", []))
+        labels = set((HERE / "stored_labels.txt").read_text().split()) | set(
+            stage.get("labels", [])
+        )
         rewriter = Rewriter(modules, labels, sources, stage.get("old_ok"))
         reverse = {new: old for old, new in modules.items()}
         keep = {k["file"] for k in stage.get("keep", [])}

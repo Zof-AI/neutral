@@ -503,6 +503,22 @@ def test_check_links(repo: Path) -> None:
     assert "../README.md" not in result.stdout
 
 
+def test_prose_points_old_paths_at_their_new_place(repo: Path) -> None:
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "NOTES.md").write_text(
+        "See `web/src/hooks/a.ts`, web/src/hooks/ and https://x.dev/web/src; not web/gone.ts.\n"
+    )
+    _git(repo, "add", "NOTES.md")
+    _git(repo, "commit", "-q", "-m", "notes")
+    assert _run(repo, "apply").returncode == 0
+    result = _run(repo, "prose", "--before", head)
+    assert result.returncode == 0, result.stderr
+    assert (repo / "NOTES.md").read_text() == (
+        "See `apps/web/src/hooks/a.ts`, apps/web/src/hooks/ and https://x.dev/web/src;"
+        " not web/gone.ts.\n"
+    )
+
+
 def test_labels_lists_non_module_strings(repo: Path) -> None:
     (repo / "zof_neutral" / "user.py").write_text(
         'A = "zof_neutral.cli_auth"\nB = "zof_neutral.recovery.intent"\n'

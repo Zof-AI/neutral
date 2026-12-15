@@ -32,6 +32,7 @@ commit "refactor(repo): move files to the new layout"
 "${map[@]}" refs --apply
 "${map[@]}" codemod --from-root dev --to-root scripts.dev
 "${map[@]}" check-links --before "$base" --fix | tail -1
+"${map[@]}" prose --before "$base"
 xargs git checkout -q "$source_ref" -- <scripts/restructure/new_files.txt
 python3 scripts/restructure/group.py --reset
 python3 scripts/restructure/make_desktop_lint_config.py

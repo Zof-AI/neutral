@@ -97,3 +97,81 @@ def test_a_file_that_counts_parents_cannot_change_depth(repo: Path) -> None:
     assert result.returncode != 0
     assert "count parents" in result.stderr
     assert (repo / _PKG / "proc_log.py").exists()
+
+
+def _stage(repo: Path, text: str) -> None:
+    (repo / "scripts/restructure/stage.toml").write_text(text)
+
+
+def test_a_name_other_versions_run_stays_only_where_a_stage_says_so(repo: Path) -> None:
+    (repo / _PKG / "cmd.py").write_text(
+        'A = "-m zof_neutral.proc_log"\nB = "zof_neutral.proc_log"\n'
+    )
+    _git(repo, "add", "-A")
+    _stage(
+        repo,
+        '[modules]\nproc_log = "telemetry.proc_log"\n[[old_ok]]\n'
+        f'file = "{_PKG}/cmd.py"\nname = "zof_neutral.proc_log"\nnear = "-m "\n',
+    )
+    assert _run(repo).returncode == 0
+    assert (repo / _PKG / "cmd.py").read_text() == (
+        'A = "-m zof_neutral.proc_log"\nB = "zof_neutral.telemetry.proc_log"\n'
+    )
+
+
+def test_an_entry_point_group_keeps_its_name_while_its_module_moves(repo: Path) -> None:
+    (repo / _PKG / "cmd.py").write_text(
+        'GROUP = "zof_neutral.proc_log"\nfrom zof_neutral.proc_log import X\n'
+    )
+    _git(repo, "add", "-A")
+    _stage(repo, 'labels = ["zof_neutral.proc_log"]\n[modules]\nproc_log = "telemetry.proc_log"\n')
+    assert _run(repo).returncode == 0
+    assert (repo / _PKG / "cmd.py").read_text() == (
+        'GROUP = "zof_neutral.proc_log"\nfrom zof_neutral.telemetry.proc_log import X\n'
+    )
+
+
+def test_joined_paths_follow_only_under_src(repo: Path) -> None:
+    (repo / _PKG / "cmd.py").write_text(
+        'A = ROOT / "src" / "zof_neutral" / "proc_log.py"\n'
+        'B = tmp / "zof_neutral" / "proc_log.py"\n'
+    )
+    _git(repo, "add", "-A")
+    assert _run(repo).returncode == 0
+    assert (repo / _PKG / "cmd.py").read_text() == (
+        'A = ROOT / "src" / "zof_neutral" / "telemetry" / "proc_log.py"\n'
+        'B = tmp / "zof_neutral" / "proc_log.py"\n'
+    )
+
+
+def test_a_module_becomes_a_package_without_changing_how_it_is_started(repo: Path) -> None:
+    (repo / "scripts/restructure/move_map.py").write_text(
+        (_SCRIPT.parent / "move_map.py").read_text()
+    )
+    (repo / _PKG / "app.py").write_text("def run() -> None: ...\n")
+    (repo / _PKG / "cmd.py").write_text(
+        "import zof_neutral.app as a\n"
+        "from zof_neutral import app\n"
+        "from zof_neutral.app import run\n"
+        'PATCH = "zof_neutral.app.run"\n'
+        'START = ["-m", "zof_neutral.app"]\n'
+        'SCRIPT = "zof_neutral.app:run"\n'
+    )
+    _git(repo, "add", "-A")
+    _stage(
+        repo,
+        '[package]\napp = "main"\n[[write]]\n'
+        f'file = "{_PKG}/app/__init__.py"\ntext = "# thin\\n"\n',
+    )
+    result = _run(repo)
+    assert result.returncode == 0, result.stderr
+    assert (repo / _PKG / "app" / "main.py").read_text() == "def run() -> None: ...\n"
+    assert (repo / _PKG / "app" / "__init__.py").read_text() == "# thin\n"
+    assert (repo / _PKG / "cmd.py").read_text() == (
+        "import zof_neutral.app.main as a\n"
+        "from zof_neutral.app import main as app\n"
+        "from zof_neutral.app.main import run\n"
+        'PATCH = "zof_neutral.app.main.run"\n'
+        'START = ["-m", "zof_neutral.app"]\n'
+        'SCRIPT = "zof_neutral.app:run"\n'
+    )

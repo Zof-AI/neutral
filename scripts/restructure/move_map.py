@@ -868,6 +868,37 @@ def cmd_check_links(args: argparse.Namespace, rules: list[Rule]) -> int:
     return 1 if broken else 0
 
 
+# History and proposals keep the paths of their day.
+PROSE_SKIP = re.compile(r"^(CHANGELOG\.md$|docs/(design|superpowers|specs)/|scripts/restructure/)")
+
+
+def cmd_prose(args: argparse.Namespace, rules: list[Rule]) -> int:
+    """Point paths named in Markdown text at their new place, if they existed before the move."""
+    before = Tree(args.repo, args.before)
+    roots = sorted({old.split("/")[0] for old, _new in build_plan(rules, before).moves.items()
+                    if "/" in old and map_path(rules, old) != old})  # fmt: skip
+    token = re.compile(rf"(?<![\w./@:\\-])(?:{'|'.join(map(re.escape, roots))})/[\w./-]*\w")
+    changed = 0
+
+    def new_path(match: re.Match[str]) -> str:
+        old = match.group(0)
+        if not before.exists(old):
+            return old
+        mapped = map_path(rules, old) if old in before.files else map_dir(rules, old)
+        return mapped or old
+
+    for rel in codemod_targets(args.repo, None, (".md",)):
+        if PROSE_SKIP.match(rel):
+            continue
+        text = (args.repo / rel).read_text()
+        new = token.sub(new_path, text)
+        if new != text:
+            (args.repo / rel).write_text(new)
+            changed += 1
+    print(f"rewrote paths in {changed} Markdown files")
+    return 0
+
+
 # --- codemods -----------------------------------------------------------------------------------
 
 
@@ -1174,6 +1205,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--fix", action="store_true", help="with --before, rewrite links the move broke"
     )
+    p = sub.add_parser("prose", help="rewrite old paths named in Markdown text")
+    p.add_argument("--before", required=True, help="pre-move commit")
     p = sub.add_parser("codemod", help="rewrite dotted module paths")
     p.add_argument("--from", dest="from_mod")
     p.add_argument("--to", dest="to_mod")
@@ -1201,6 +1234,7 @@ def main(argv: list[str] | None = None) -> int:
         "refs": cmd_refs,
         "relpaths": cmd_relpaths,
         "check-links": cmd_check_links,
+        "prose": cmd_prose,
         "codemod": cmd_codemod,
         "labels": cmd_labels,
         "arith": cmd_arith,
