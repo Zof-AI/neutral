@@ -30,6 +30,7 @@ from zof_neutral.server.agent_session_scope import agent_scope_enabled, require_
 from zof_neutral.server.auth import LEVEL_OWNER, AuthProvider
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
 from zof_neutral.server.routes._auth_helpers import keep_signed_in, require_access, require_user
+from zof_neutral.server.routes._browser_session import require_person_to_move_into
 from zof_neutral.server.routes._content_type import require_json_content_type
 from zof_neutral.server.routes._host_launch import host_absent_error, resolve_host_owner
 from zof_neutral.server.routes._session_create_validation import resolve_project_session_create
@@ -566,6 +567,16 @@ def create_imports_router(
                 existing.id if existing is not None else None,
                 body.project_id,
                 project_explicit,
+            )
+        elif body.project_id and (existing is None or existing.project_id != body.project_id):
+            await require_person_to_move_into(
+                request,
+                auth_provider,
+                project_store,
+                body.project_id,
+                user_id,
+                "import a session into a shared project",
+                "/",
             )
         session_id, _title = await _persist_import(
             source=body.source,

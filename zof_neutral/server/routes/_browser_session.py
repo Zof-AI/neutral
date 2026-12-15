@@ -10,6 +10,7 @@ from fastapi import Request
 from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import AuthProvider, UnifiedAuthProvider, auth_mode
+from zof_neutral.stores.project_store import ProjectStore
 
 SHARING_PAGE = "/settings/sharing"
 
@@ -67,6 +68,8 @@ def _where_to_do_it(
     base_path: str = getattr(request.app.state, "base_path", "")
     if base_path and not base.endswith(base_path):
         base = f"{base}{base_path}"
+    if auth_mode(auth_provider) not in ("accounts", "oidc"):
+        return f"To {action}, open {base}{page} in your browser"
     return f"To {action}, sign in to the web app in your browser and open {base}{page}"
 
 
@@ -109,3 +112,29 @@ async def require_person_to_share_into(
     shares = await asyncio.to_thread(factory.project_grants, project, after=None, limit=1)
     if shares.items or shares.next_cursor is not None:
         require_browser_session(request, auth_provider, action, project_page(project))
+
+
+async def require_person_to_move_into(
+    request: Request,
+    auth_provider: AuthProvider | None,
+    project_store: ProjectStore | None,
+    project_id: str,
+    owner: str | None,
+    action: str,
+    page: str,
+) -> None:
+    """:func:`require_person_to_share_into` by ID, also refusing a project that isn't *owner*'s.
+
+    :param page: Where to send the caller when the project can't be looked up for them.
+    """
+    if not needs_browser_session(request, auth_provider):
+        return
+    project = (
+        await asyncio.to_thread(project_store.get, project_id, user_id=owner)
+        if project_store is not None
+        else None
+    )
+    if project is None:
+        require_browser_session(request, auth_provider, action, page)
+    else:
+        await require_person_to_share_into(request, auth_provider, project, action)

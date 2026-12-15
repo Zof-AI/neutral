@@ -417,6 +417,27 @@ async def test_moving_work_into_a_shared_project_needs_a_person(server, db_uri):
         403,
         f"To move this session's history into a shared project{IN_BROWSER} {SITE}/projects/Shared",
     )
+    imported = {
+        "source": "claude",
+        "external_session_id": "an-old-session",
+        "items": [
+            {
+                "type": "message",
+                "response_id": "resp_1",
+                "data": {"role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+            }
+        ],
+        "project_id": project,
+    }
+    await server.refuses("POST", "/v1/imports", "/projects/Shared", imported, token)
+    # Nesting under a session that is in the project would move it there too.
+    inside, outside = await _session(server), await _session(server)
+    filed = await server.client.patch(f"/v1/sessions/{inside}", headers=server.person, json=body)
+    assert filed.status_code == 200, filed.text
+    nest, under = f"/v1/sessions/{outside}", {"nest_source_id": inside}
+    await server.refuses("PATCH", nest, "/projects/Shared", under, token)
+    nested = await server.client.patch(nest, headers=server.person, json=under)
+    assert nested.status_code == 200, nested.text
     for path in moves:
         moved = await server.client.patch(path, headers=server.person, json=body)
         assert moved.status_code == 200, moved.text
@@ -490,7 +511,14 @@ async def test_without_sign_in_only_an_agents_request_is_refused(
     auth = UnifiedAuthProvider(source="header", local_single_user=local)
     transport = httpx.ASGITransport(app=_app(db_uri, tmp_path, auth, permissions))
     headers = {} if local else {"X-Forwarded-Email": OWNER}
-    runner = {**headers, RUNNER_TUNNEL_TOKEN_HEADER: "a-runner-token"}
+    # Nothing else it sends makes an agent's request a person's.
+    runner = {
+        **headers,
+        RUNNER_TUNNEL_TOKEN_HEADER: "a-runner-token",
+        "Cookie": "ap_session=anything",
+        "Origin": "http://test",
+        "Sec-Fetch-Site": "same-origin",
+    }
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         sid = await _session(Server(client, permissions, headers, headers))
         base, page = f"/v1/sessions/{sid}", f"http://test/c/{sid}"
@@ -503,7 +531,7 @@ async def test_without_sign_in_only_an_agents_request_is_refused(
         for method, path, body, where in decisions:
             refused = await client.request(method, path, headers=runner, json=body)
             assert refused.status_code == 403, refused.text
-            assert refused.json()["error"]["message"].endswith(f"{IN_BROWSER} {where}")
+            assert refused.json()["error"]["message"].endswith(f", open {where} in your browser")
             answer = await client.request(method, path, headers=headers, json=body)
             assert answer.status_code == 200, answer.text
         for path in (f"{base}/land", f"{base}/agents/codex/handoff"):
