@@ -462,7 +462,7 @@ describe("Import sessions", () => {
   });
 });
 
-describe("Zof Neutral Advisor", () => {
+describe("Neutral Advisor", () => {
   it("shows a settings load failure with a retry instead of dropping the switch", async () => {
     mocks.advisorAvailable = true;
     mocks.authenticatedFetch.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(
@@ -480,12 +480,12 @@ describe("Zof Neutral Advisor", () => {
 
     const group = await screen.findByTestId("settings-group-proactive-agent");
     expect(await within(group).findByRole("alert")).toHaveTextContent(
-      "Couldn’t load Zof Neutral Advisor settings.",
+      "Couldn’t load Neutral Advisor settings.",
     );
     expect(within(group).queryByRole("switch")).toBeNull();
 
     fireEvent.click(within(group).getByRole("button", { name: "Retry" }));
-    expect(await within(group).findByRole("switch", { name: "Zof Neutral Advisor" })).toBeChecked();
+    expect(await within(group).findByRole("switch", { name: "Neutral Advisor" })).toBeChecked();
     expect(mocks.authenticatedFetch).toHaveBeenCalledTimes(2);
   });
 });
@@ -623,9 +623,7 @@ describe("SettingsPage", () => {
   it("groups General settings into titled divided cards and hides its description on mobile", () => {
     renderPage("/settings/general");
 
-    expect(screen.getByText("Configure general Zof Neutral behavior.")).toHaveClass(
-      "max-md:hidden",
-    );
+    expect(screen.getByText("Configure general Neutral behavior.")).toHaveClass("max-md:hidden");
     expect(screen.queryByRole("switch", { name: "Admin view" })).toBeNull();
 
     for (const testId of [
@@ -671,7 +669,7 @@ describe("SettingsPage", () => {
     };
     renderPage("/settings/general");
     expect(
-      await screen.findByRole("switch", { name: "Show Zof Neutral from anywhere" }),
+      await screen.findByRole("switch", { name: "Show Neutral from anywhere" }),
     ).toBeInTheDocument();
   });
 
@@ -703,7 +701,7 @@ describe("SettingsPage", () => {
     const oldShellFeatures = shell(false);
     renderPage("/settings/general");
     expect(
-      await screen.findByRole("switch", { name: "Show Zof Neutral from anywhere" }),
+      await screen.findByRole("switch", { name: "Show Neutral from anywhere" }),
     ).toBeInTheDocument();
     // Let the New Agent row's own check answer before asserting it stayed away.
     await waitFor(() => expect(oldShellFeatures).toHaveBeenCalled());
@@ -715,7 +713,7 @@ describe("SettingsPage", () => {
     mocks.floatingComposer = false;
     shell(true);
     renderPage("/settings/general");
-    await screen.findByRole("switch", { name: "Show Zof Neutral from anywhere" });
+    await screen.findByRole("switch", { name: "Show Neutral from anywhere" });
     expect(screen.queryByRole("switch", newAgent)).toBeNull();
     cleanup();
 
@@ -1035,7 +1033,7 @@ describe("SettingsPage", () => {
     expect(
       screen.getByText("Sets interface and conversation text. Icons and spacing stay fixed."),
     ).toHaveClass("max-md:hidden");
-    expect(screen.getByText("Choose how Zof Neutral looks on this device.")).toHaveClass(
+    expect(screen.getByText("Choose how Neutral looks on this device.")).toHaveClass(
       "max-md:hidden",
     );
     for (const testId of [
@@ -1300,7 +1298,7 @@ describe("SettingsPage", () => {
     });
   });
 
-  it("renders the color theme dropdown, defaults to Zof Neutral, and applies a palette on change", () => {
+  it("renders the color theme dropdown, defaults to Neutral, and applies a palette on change", () => {
     localStorage.clear();
     renderPage("/settings/appearance");
 

@@ -405,11 +405,11 @@ def _read_zof_neutral_routing(config_file: Path) -> dict[str, object]:
         raw = json.loads(config_file.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError, OSError) as exc:
         raise SystemExit(
-            f"cost-approval popup: cannot read Zof Neutral config {config_file}: {exc}"
+            f"cost-approval popup: cannot read Neutral config {config_file}: {exc}"
         ) from exc
     if not isinstance(raw, dict) or not isinstance(raw.get("ap_server_url"), str):
         raise SystemExit(
-            f"cost-approval popup: Zof Neutral config {config_file} has no 'ap_server_url' string"
+            f"cost-approval popup: Neutral config {config_file} has no 'ap_server_url' string"
         )
     return raw
 

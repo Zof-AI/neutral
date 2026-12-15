@@ -495,7 +495,7 @@ def _instruction_categories(
                 ),
             )
         ]
-    detail = "Agent instructions and Zof Neutral guidance"
+    detail = "Agent instructions and Neutral guidance"
     if delivered.delivery is InstructionDelivery.FIRST_USER_PREFIX:
         detail += ", sent with the first message"
     listing_tokens = estimate_text_tokens(delivered.skill_listing or "")
@@ -531,7 +531,7 @@ def _tools_category(tools: ToolSources | None) -> ContextBreakdownCategory:
     return ContextBreakdownCategory(
         kind="tools",
         source="unknown",
-        detail=" · ".join(parts) if parts else "Harness and Zof Neutral tools only",
+        detail=" · ".join(parts) if parts else "Harness and Neutral tools only",
     )
 
 

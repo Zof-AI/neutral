@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { GlobalShortcutSaveResult, GlobalShortcutStatus } from "@/lib/nativeBridge";
 import { GlobalShortcutControl } from "./GlobalShortcutControl";
 
-const SWITCH_NAME = "Show Zof Neutral from anywhere";
+const SWITCH_NAME = "Show Neutral from anywhere";
 const renderControl = (props: Parameters<typeof GlobalShortcutControl>[0] = {}) =>
   render(<GlobalShortcutControl {...props} />, { wrapper: MemoryRouter });
 const RECORDER_TEST_ID = "global-shortcut-recorder";
@@ -290,7 +290,7 @@ describe("GlobalShortcutControl", () => {
   });
 
   it("records the New Agent chord in the shell by id, and shows why a taken one is refused", async () => {
-    const error = "Another Zof Neutral shortcut already uses that chord. Choose a different one.";
+    const error = "Another Neutral shortcut already uses that chord. Choose a different one.";
     const bridge = {
       ...installBridge(
         { enabled: true, accelerator: "CommandOrControl+Shift+Space" },

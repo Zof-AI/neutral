@@ -724,7 +724,7 @@ export function PullRequestActivity({
       {sort === "oldest" && addComment}
       {commentsPartial && (
         <p className="comments-truncated">
-          This pull request has more comments than Zof Neutral shows.{" "}
+          This pull request has more comments than Neutral shows.{" "}
           <a href={pullRequestUrl} target="_blank" rel="noreferrer">
             See them on {providerLabel}
           </a>

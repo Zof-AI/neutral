@@ -123,7 +123,7 @@ export const PULL_REQUEST_OPEN_DESTINATION_ENTRY = settingsEntry({
   description: `Where a click on a pull request link opens it: in its own tab of the chat's workspace sidebar, or on its code host. ${MOD_KEY}+click or Shift+click opens the link as usual.`,
   keywords: ["links", "pull requests", "sidebar", "workspace", "click", "github", "destination"],
   // The select's base labels; it shows Automatic with what it gives now, e.g. "Automatic (Zof Neutral)".
-  choices: ["Automatic", "Zof Neutral", "GitHub"],
+  choices: ["Automatic", "Neutral", "GitHub"],
 });
 
 export const ADMIN_VIEW_ENTRY = settingsEntry({
@@ -188,9 +188,9 @@ export const GLOBAL_SHORTCUT_ENTRY = settingsEntry({
   id: "global-shortcut",
   available: (availability) => availability.globalShortcut,
   section: "general",
-  label: "Show Zof Neutral from anywhere",
+  label: "Show Neutral from anywhere",
   description:
-    "A system-wide shortcut: it brings Zof Neutral to the front from any app, even when Zof Neutral is in the background.",
+    "A system-wide shortcut: it brings Neutral to the front from any app, even when Neutral is in the background.",
   keywords: [
     "shortcut",
     "hotkey",
@@ -220,7 +220,7 @@ export const FLOATING_COMPOSER_SHORTCUT_ENTRY = settingsEntry({
   section: "general",
   label: "Open New Agent from anywhere",
   description:
-    "A system-wide shortcut: it opens the New Agent panel from any app, even when Zof Neutral is in the background.",
+    "A system-wide shortcut: it opens the New Agent panel from any app, even when Neutral is in the background.",
   keywords: [
     "shortcut",
     "hotkey",

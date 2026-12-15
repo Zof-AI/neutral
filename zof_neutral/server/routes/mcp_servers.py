@@ -133,9 +133,7 @@ def create_mcp_servers_router(
             resolve_host_owner, user_id=user_id, host_id=host_id, host_store=host_store
         )
         if body.server == "zof-neutral":
-            raise HTTPException(
-                status_code=422, detail="Zof Neutral's MCP relay cannot be toggled"
-            )
+            raise HTTPException(status_code=422, detail="Neutral's MCP relay cannot be toggled")
         conn = host_registry.get(host_id)
         if conn is None:
             raise host_absent_error(host)

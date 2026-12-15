@@ -52,7 +52,7 @@ describe("DiffReviewBaseMenu", () => {
   });
 
   it("wraps why a choice is unavailable within the menu, as it does a description", () => {
-    const why = "Not available on this host yet. Update Zof Neutral on the session's machine.";
+    const why = "Not available on this host yet. Update Neutral on the session's machine.";
     openMenu({
       ...base,
       choices: [

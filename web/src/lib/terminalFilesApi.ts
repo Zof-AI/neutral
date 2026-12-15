@@ -29,7 +29,7 @@ export interface TerminalFileGuard {
   onUploadProgress?: UploadProgressListener;
 }
 
-const OUTDATED_SERVER = "Update the Zof Neutral server to add files to terminals.";
+const OUTDATED_SERVER = "Update the Neutral server to add files to terminals.";
 /** What a send that failed without a reason from the server says. */
 export const TERMINAL_FILE_FAILED = "The file couldn't be added to the terminal.";
 const FAILED = TERMINAL_FILE_FAILED;

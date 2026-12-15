@@ -66,7 +66,7 @@ describe.each<FrameFocusReport>(["focusin", "window blur"])("space gesture gate 
     gate.dispose();
   });
 
-  it("refuses calls when the activation came from a click elsewhere in Zof Neutral", () => {
+  it("refuses calls when the activation came from a click elsewhere in Neutral", () => {
     const { gate, clickHost } = setUp();
 
     clickHost();

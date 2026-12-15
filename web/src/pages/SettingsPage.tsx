@@ -1023,7 +1023,7 @@ function ColorThemeControl() {
       : selectedPalette!;
   const paletteDescription =
     selection === "custom"
-      ? `Based on ${PALETTES.find((palette) => palette.id === customTheme.basePalette)?.label ?? "Zof Neutral"}`
+      ? `Based on ${PALETTES.find((palette) => palette.id === customTheme.basePalette)?.label ?? "Neutral"}`
       : selectedPalette?.blurb;
 
   return (
@@ -1423,7 +1423,7 @@ function AppearanceSection() {
   };
 
   return (
-    <Section title="Appearance" description="Choose how Zof Neutral looks on this device.">
+    <Section title="Appearance" description="Choose how Neutral looks on this device.">
       <div className="flex flex-col gap-(--density-stack-gap)">
         <div key={resetKey} className="flex flex-col gap-(--density-stack-gap)">
           <SettingsGroup title="Theme" testId="settings-group-theme">
@@ -1552,8 +1552,8 @@ function AppearanceSection() {
           <DialogHeader>
             <DialogTitle>Import settings</DialogTitle>
             <DialogDescription>
-              Choose an exported Zof Neutral settings file to apply. This will overwrite your
-              current appearance and preference settings.
+              Choose an exported Neutral settings file to apply. This will overwrite your current
+              appearance and preference settings.
             </DialogDescription>
           </DialogHeader>
           {importError && (
@@ -1590,7 +1590,7 @@ function GitSection() {
   const info = useServerInfo();
   const archiveWorktreeCleanup = info !== "loading" && info.archive_worktree_cleanup === true;
   return (
-    <Section title="Git" description="Configure how Zof Neutral works with Git.">
+    <Section title="Git" description="Configure how Neutral works with Git.">
       <SettingsGroup title="Worktrees" testId="settings-group-worktrees">
         <AlwaysUseWorktreeControl />
         <DefaultBaseBranchControl />
@@ -2405,7 +2405,7 @@ function GeneralSection() {
   const widenWindowForRightSidebar = supportsWidenWindowForRightSidebar();
   const pullRequestsV2 = usePullRequestsV2();
   return (
-    <Section title="General" description="Configure general Zof Neutral behavior.">
+    <Section title="General" description="Configure general Neutral behavior.">
       <div className="flex flex-col gap-(--density-stack-gap)">
         <SettingsGroup title="Composer" testId="settings-group-composer">
           <ComposerSendShortcutControl />
@@ -2972,7 +2972,7 @@ function LocalCliSection() {
   return (
     <Section
       title="Local CLI"
-      description="Run a local server and connect this machine as a runner with the Zof Neutral CLI."
+      description="Run a local server and connect this machine as a runner with the Neutral CLI."
     >
       <SettingsGroup title="CLI status">
         {status === null ? (
@@ -3006,7 +3006,7 @@ function LocalCliSection() {
             ) : (
               <div className="flex flex-col gap-2">
                 <p className="text-sm text-muted-foreground">
-                  Install the Zof Neutral CLI, then set its path from the connect screen:
+                  Install the Neutral CLI, then set its path from the connect screen:
                 </p>
                 {status.installCommand && (
                   <code className="block overflow-x-auto rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">

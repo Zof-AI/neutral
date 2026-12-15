@@ -641,7 +641,7 @@ def test_core_compatibility_uses_release_line(
 def test_invalid_running_core_version_has_typed_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(registry, "VERSION", "invalid")
 
-    with pytest.raises(registry.ExtensionValidationError, match="Zof Neutral has invalid version"):
+    with pytest.raises(registry.ExtensionValidationError, match="Neutral has invalid version"):
         registry.validate_manifest(_manifest())
 
 

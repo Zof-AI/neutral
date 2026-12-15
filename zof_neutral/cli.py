@@ -1469,7 +1469,7 @@ def _require_existing_sqlite_db(db_uri: str) -> None:
     if not db_path.exists():
         raise click.ClickException(
             f"Database file {str(db_path)!r} does not exist. Check the path in "
-            f"the database URL — db-upgrade upgrades an existing Zof Neutral "
+            f"the database URL — db-upgrade upgrades an existing Neutral "
             f"database and will not create one."
         )
 
@@ -1808,7 +1808,7 @@ def _validate_agent_policy_functions(  # type: ignore[explicit-any]  # spec type
                     f"{policy.name!r} references function {path!r}, which "
                     f"cannot be resolved from sys.path "
                     f"({type(exc).__name__}: {exc}). Install the trusted callable "
-                    f"package in both the Zof Neutral CLI and server/runtime environments, "
+                    f"package in both the Neutral CLI and server/runtime environments, "
                     f"or correct the policy path. CLI preflight does not import "
                     f"modules from the workspace directory.",
                 ) from exc
@@ -2127,8 +2127,8 @@ def _finish_cli_profile(profiler: Any, output_path: Path) -> None:  # type: igno
         f"{total_calls:,} calls ({primitive_calls:,} primitive)",
         err=True,
     )
-    _print_rows("Top Zof Neutral call paths", zof_neutral_rows)
-    _print_rows("Top Zof Neutral functions by self time", self_time_rows)
+    _print_rows("Top Neutral call paths", zof_neutral_rows)
+    _print_rows("Top Neutral functions by self time", self_time_rows)
     click.echo(f"\nFull profile data: {output_path}", err=True)
 
 
@@ -2197,7 +2197,7 @@ def _extract_global_logging_flags(argv: list[str]) -> tuple[list[str], bool, boo
     is_eager=True,
     expose_value=False,
     callback=_set_debug_logging,
-    help="Enable verbose DEBUG logging for Zof Neutral processes.",
+    help="Enable verbose DEBUG logging for Neutral processes.",
 )
 @click.option(
     "--log-to-stderr",
@@ -2216,7 +2216,7 @@ def _extract_global_logging_flags(argv: list[str]) -> tuple[list[str], bool, boo
     help="Show the version and exit.",
 )
 def cli() -> None:
-    """Zof Neutral CLI."""
+    """Neutral CLI."""
 
 
 # Names of every subcommand the click group owns. Used by
@@ -2392,7 +2392,7 @@ def main() -> None:
     # dispatch, imports — are all caught. See zof_neutral/crash_handler.py.
     from zof_neutral.crash_handler import install_crash_handler
 
-    install_crash_handler(app_name=DEFAULT_CLI_NAME, repo="Zof-AI/zof-neutral")
+    install_crash_handler(app_name="Neutral", repo="Zof-AI/zof-neutral")
 
     # Overrides a component inherited from a runner, e.g. in a Zof Neutral terminal.
     from zof_neutral.telemetry.request_headers import set_client_component
@@ -4166,8 +4166,8 @@ def _verified_databricks_org_id(
         exc = click.ClickException(
             f"Requested workspace {requested_org_id}, but the server reports "
             f"workspace {reported_org_id}. The server URL may be truncated or "
-            "point to a different workspace. Copy the full Zof Neutral URL from "
-            "the intended workspace and retry. Saved Zof Neutral login details were not changed."
+            "point to a different workspace. Copy the full Neutral URL from "
+            "the intended workspace and retry. Saved Neutral login details were not changed."
         )
         setattr(exc, SUPPRESS_RECOVERY_HINT_ATTR, True)
         raise exc
@@ -4184,7 +4184,7 @@ def _persist_databricks_org_id(server: str, org_id: str) -> None:
     except OSError as error:
         exc = click.ClickException(
             "Could not persist the workspace routing selector. "
-            "Check that the Zof Neutral data directory is writable, then retry."
+            "Check that the Neutral data directory is writable, then retry."
         )
         setattr(exc, SUPPRESS_RECOVERY_HINT_ATTR, True)
         raise exc from error
@@ -4463,13 +4463,13 @@ def _discover_local_server_url(
                 tail_path, tail = tail_info
                 detail = f"\n  Server log: {tail_path}\n\n  Last 50 lines:\n{tail}"
             raise LocalServerStartupError(
-                "The local daemon exited before its Zof Neutral server became ready. "
+                "The local daemon exited before its Neutral server became ready. "
                 f"See logs under {process_log_dir_reference('host')} and "
                 f"{process_log_dir_reference('server')}." + detail
             )
         time.sleep(0.2)
     raise LocalServerStartupError(
-        f"Timed out after {timeout:.0f}s waiting for the local Zof Neutral server to "
+        f"Timed out after {timeout:.0f}s waiting for the local Neutral server to "
         f"start. See {process_log_dir_reference('server')} for details."
     )
 
@@ -4865,7 +4865,7 @@ def server(
     background: bool,
     base_path: str | None,
 ) -> None:
-    """Start the Zof Neutral server, or manage the background server.
+    """Start the Neutral server, or manage the background server.
 
     Bare ``zof-neutral server`` runs the server in the FOREGROUND (Ctrl-C to
     stop) — for deploys / Docker. Pass ``--background`` to spawn it as a
@@ -5671,7 +5671,7 @@ def server_start() -> None:
     help="SIGKILL the local host daemon if it does not exit on SIGTERM.",
 )
 def server_stop(force: bool) -> None:
-    """Stop the background Zof Neutral server and the local host daemon.
+    """Stop the background Neutral server and the local host daemon.
 
     Stops the local host daemon first, then the detached server recorded
     in ``~/.zof-neutral/local_server.pid`` — its web UI and sessions become
@@ -5691,7 +5691,7 @@ def server_stop(force: bool) -> None:
 @server.command("status")
 @click.option("--json", "json_output", is_flag=True, help="Emit JSON.")
 def server_status(json_output: bool) -> None:
-    """Show whether the background Zof Neutral server is running.
+    """Show whether the background Neutral server is running.
 
     Reports the recorded pid/port, URL, live-session count, and whether a
     local host daemon is attached. Reads ``~/.zof-neutral/local_server.pid``
@@ -5737,7 +5737,7 @@ def server_status(json_output: bool) -> None:
 
 
 @cli.command("start")
-@click.option("--server", default=None, help="Zof Neutral server URL to host on.")
+@click.option("--server", default=None, help="Neutral server URL to host on.")
 @click.option(
     "--no-open",
     is_flag=True,
@@ -5764,7 +5764,7 @@ def server_status(json_output: bool) -> None:
     ),
 )
 def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interactive: bool) -> None:
-    """Start Zof Neutral on this machine, in the background.
+    """Start Neutral on this machine, in the background.
 
     The on switch, and the counterpart of ``zof-neutral stop``: brings up the
     local server (web UI / history) and registers this machine as a host, then
@@ -5776,7 +5776,7 @@ def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interact
     ``zof-neutral host stop``). Sign-in happens here, in your terminal, before the
     daemon detaches.
 
-    :param server: Zof Neutral server URL to host on, e.g.
+    :param server: Neutral server URL to host on, e.g.
         ``"https://example.databricksapps.com"``. ``None`` falls back to
         config; empty string forces local mode.
     :param no_open: When ``True``, skip automatically opening the host web UI.
@@ -5803,7 +5803,7 @@ def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interact
     help="Continue past failures and SIGKILL daemons that do not exit on SIGTERM.",
 )
 def stop(force: bool) -> None:
-    """Stop everything Zof Neutral is running on this machine.
+    """Stop everything Neutral is running on this machine.
 
     The off switch, and the counterpart of ``zof-neutral start``: stops every host
     daemon (local and remote-targeted) and the detached background server.
@@ -6086,7 +6086,7 @@ def doctor(
     if json_output:
         click.echo(json.dumps(payload, indent=2, sort_keys=True))
     elif ledger is None:
-        click.echo("No Zof Neutral install detected; no ledger written.")
+        click.echo("No Neutral install detected; no ledger written.")
     elif apply_changes:
         click.echo(f"Wrote backfill ledger to {backfill_ledger_path()}.")
     else:
@@ -6120,7 +6120,7 @@ def uninstall(
     no_backup: bool,
     assume_inferred: bool,
 ) -> None:
-    """Uninstall Zof Neutral from this machine."""
+    """Uninstall Neutral from this machine."""
     from zof_neutral.install_ledger import resolve_uninstall_ledger
 
     ledger = resolve_uninstall_ledger()
@@ -6148,13 +6148,13 @@ def uninstall(
                         "backups": [],
                         "summary": {"done": 0, "skipped": 0, "failed": 0, "reported": 0},
                         "exit_code": 3,
-                        "error": "no Zof Neutral install detected",
+                        "error": "no Neutral install detected",
                     },
                     indent=2,
                 )
             )
             raise SystemExit(3)
-        click.echo("No Zof Neutral install detected; nothing to uninstall.", err=True)
+        click.echo("No Neutral install detected; nothing to uninstall.", err=True)
         raise SystemExit(3)
 
     script_path = _uninstall_script_path()
@@ -6552,7 +6552,7 @@ def _upgrade_to_nightly(
 
 _SOURCE_UPDATE_STEPS = "    git pull\n    uv sync --extra all --group dev"
 _SOURCE_INSTALL_HINT = (
-    "Install Zof Neutral from source "
+    "Install Neutral from source "
     "(https://github.com/Zof-AI/zof-neutral#quick-start):\n\n"
     "    git clone https://github.com/Zof-AI/zof-neutral.git && cd zof-neutral\n"
     "    uv sync --extra all --group dev"
@@ -6568,7 +6568,7 @@ def _upstream_upgrade_refusal(vcs_url: str | None, *, nightly: bool) -> str | No
     if not nightly and vcs_url is not None and "github.com/zof-ai/zof-neutral" in vcs_url.lower():
         return None
     return (
-        "This install isn't Zof Neutral from source, and Zof Neutral is not "
+        "This install isn't Neutral from source, and Neutral is not "
         f"published as a package yet, so `{cli_invocation()} upgrade` can't "
         f"update it. {_SOURCE_INSTALL_HINT}"
     )
@@ -6627,7 +6627,7 @@ def upgrade(
     target_version: str | None,
     dry_run: bool,
 ) -> None:
-    """Update Zof Neutral.
+    """Update Neutral.
 
     Detects how zof-neutral was installed (uv tool / pipx), checks the
     configured index for a newer release and — unless ``--check`` — drains
@@ -7402,7 +7402,7 @@ def debby(run_args: tuple[str, ...]) -> None:
 )
 @click.argument("run_args", nargs=-1, type=click.UNPROCESSED)
 def copilot(run_args: tuple[str, ...]) -> None:
-    """Launch GitHub Copilot with Zof Neutral.
+    """Launch GitHub Copilot with Neutral.
 
     Shorthand for ``zof-neutral run --harness copilot``; every ``run`` option is forwarded."""
     _run_harness_shorthand("copilot", run_args)
@@ -7430,7 +7430,7 @@ def resume(
     #     ``"conv_abc123"``. None falls through to the picker.
     # :param server: Remote Zof Neutral server URL (optional in id mode;
     #     required in picker mode).
-    """Resume a Zof Neutral conversation, auto-dispatching by runtime.
+    """Resume a Neutral conversation, auto-dispatching by runtime.
 
     \b
     With CONV_ID: looks up the conversation and dispatches to the
@@ -7522,7 +7522,7 @@ def _import_rejected_as_too_large(response: httpx.Response) -> bool:
     "--server",
     default=None,
     help=(
-        "Zof Neutral server URL. Defaults to the configured server, an existing "
+        "Neutral server URL. Defaults to the configured server, an existing "
         "local server, or a newly started local server."
     ),
 )
@@ -7547,7 +7547,7 @@ def import_session_command(
 ) -> None:
     """Import chats from supported local coding harnesses.
 
-    The source transcript is converted to ordinary Zof Neutral items and stored
+    The source transcript is converted to ordinary Neutral items and stored
     as a normal session. Qwen, Kiro, and Kimi currently preserve visible
     messages but not native tool activity; OpenCode and Pi preserve exported
     tool activity. Use --session for one chat or --last for a bounded batch. A
@@ -7678,7 +7678,7 @@ def import_session_command(
             return _SessionImportResult(
                 sid,
                 "unreachable",
-                message=f"Could not reach the Zof Neutral server: {exc}",
+                message=f"Could not reach the Neutral server: {exc}",
                 raw_exc=exc,
             )
 
@@ -7874,8 +7874,7 @@ def _render_usage(report: dict[str, Any], limit: int) -> None:  # type: ignore[e
     "--server",
     default=None,
     help=(
-        "Zof Neutral server URL. "
-        "Defaults to the configured server, or a local server already running."
+        "Neutral server URL. Defaults to the configured server, or a local server already running."
     ),
 )
 @click.option(
@@ -7886,7 +7885,7 @@ def _render_usage(report: dict[str, Any], limit: int) -> None:  # type: ignore[e
     help="Emit the raw usage report as JSON instead of the table.",
 )
 def usage(limit: int, server: str | None, as_json: bool) -> None:
-    """Show your Zof Neutral usage and costs.
+    """Show your Neutral usage and costs.
 
     The summary is sourced from the per-user daily cost rollup, which
     attributes spend to the UTC calendar day it occurred on — so the
@@ -7938,7 +7937,7 @@ def usage(limit: int, server: str | None, as_json: bool) -> None:
 @cli.group("session", invoke_without_command=True)
 @click.pass_context
 def session(ctx: click.Context) -> None:
-    """Manage Zof Neutral sessions.
+    """Manage Neutral sessions.
 
     \b
     Examples:
@@ -7971,8 +7970,7 @@ def session(ctx: click.Context) -> None:
     "--server",
     default=None,
     help=(
-        "Zof Neutral server URL. "
-        "Defaults to the configured server, or a local server already running."
+        "Neutral server URL. Defaults to the configured server, or a local server already running."
     ),
 )
 def session_export(session_id: str, output: str | None, server: str | None) -> None:
@@ -8133,8 +8131,7 @@ def _import_item_payload(item: Mapping[str, object]) -> dict[str, object]:
     "--server",
     default=None,
     help=(
-        "Zof Neutral server URL. "
-        "Defaults to the configured server, or a local server already running."
+        "Neutral server URL. Defaults to the configured server, or a local server already running."
     ),
 )
 def session_import(input_path: str, title: str | None, server: str | None) -> None:
@@ -8364,7 +8361,7 @@ def session_import(input_path: str, title: str | None, server: str | None) -> No
 @click.option(
     "--server",
     default=None,
-    help="Zof Neutral server URL. Defaults to the configured server, or a local one.",
+    help="Neutral server URL. Defaults to the configured server, or a local one.",
 )
 @click.option("--json", "json_output", is_flag=True, help="Print the result as JSON.")
 def session_create(
@@ -8438,7 +8435,7 @@ def session_create(
         attach_url = _resolve_attach_server(server, cfg.get("server"))
         if attach_url is None:
             raise click.ClickException(
-                "No Zof Neutral server to create the session on: pass --server, or set "
+                "No Neutral server to create the session on: pass --server, or set "
                 "the server in your config."
             )
         base_url = attach_url
@@ -8506,7 +8503,7 @@ _RUN_HARNESS_HELP = (
     f"Harness to use: {_HARNESS_CHOICES_HELP}. Without AGENT, launches that harness directly."
 )
 _FROM_OPENCLAW_HELP = (
-    "Launch one agent from the OpenClaw/acpx registry without saving it to Zof Neutral config."
+    "Launch one agent from the OpenClaw/acpx registry without saving it to Neutral config."
 )
 _MODEL_HELP = "Model to use for the agent."
 _PROMPT_HELP = "Send this as the first message when the REPL starts."
@@ -9749,7 +9746,7 @@ def run(
     debug_events: bool,
     register_host: bool,
 ) -> None:
-    """Start a session with a Zof Neutral agent.
+    """Start a session with a Neutral agent.
 
     AGENT may be an agent YAML file or an agent directory. Without AGENT,
     pass ``--server`` to connect directly to a server, or pass
@@ -10174,7 +10171,7 @@ def _background_registration_timeout(
     log_detail = _background_host_log_detail(record.log_path)
     if not server_responded and transport_error is not None:
         exc = click.ClickException(
-            f"Could not reach the Zof Neutral server at {target} within "
+            f"Could not reach the Neutral server at {target} within "
             f"{_BACKGROUND_HOST_REGISTRATION_GRACE_S:.0f}s ({transport_error}). "
             "Check that the server is running and that your `server` config "
             f"points at the right URL.{log_detail}"
@@ -10298,7 +10295,7 @@ def _maybe_open_host_web_ui(
     except OSError:
         opened = False
     if not opened:
-        click.echo(f"Open the Zof Neutral web UI: {web_url}", err=True)
+        click.echo(f"Open the Neutral web UI: {web_url}", err=True)
 
 
 def _run_background_host(
@@ -10562,7 +10559,7 @@ def host(
 
     :param ctx: Click invocation context. ``ctx.invoked_subcommand`` is
         set when a management subcommand such as ``"status"`` is running.
-    :param server: Remote Zof Neutral server URL, e.g.
+    :param server: Remote Neutral server URL, e.g.
         ``"https://example.databricksapps.com"``. ``None`` falls back
         to config; empty string selects local mode.
     :param background: When ``True``, spawn the daemon detached and return
@@ -11208,7 +11205,7 @@ def _sessions_for_daemon(
         return _DaemonSessionsResult(
             base_url=None,
             sessions=[],
-            error="local Zof Neutral server is not reachable",
+            error="local Neutral server is not reachable",
             unreachable=_local_server_confirmed_dead(),
         )
     host_id = record.host_id or _load_existing_host_id()
@@ -11360,7 +11357,7 @@ def _add_daemon_host_status(
     base_url = payload.get("server_url")
     host_id = payload.get("host_id")
     if not isinstance(base_url, str):
-        payload["error"] = "local Zof Neutral server is not reachable"
+        payload["error"] = "local Neutral server is not reachable"
         return
     if not isinstance(host_id, str) or not host_id:
         payload["error"] = "host id is not available in local config"
@@ -11879,7 +11876,7 @@ def host_enable(
     except HostServiceError as exc:
         raise click.ClickException(str(exc)) from exc
 
-    click.echo(f"Enabled the Zof Neutral host user service for {_host_display_url(target)}.")
+    click.echo(f"Enabled the Neutral host user service for {_host_display_url(target)}.")
     click.echo(f"Service definition: {_display_path(service.path)}")
     if service.log_path is not None:
         click.echo(f"Service output: {_display_path(service.log_path)}")
@@ -11899,19 +11896,19 @@ def host_disable() -> None:
     for record in _list_daemon_records():
         if not _pid_alive(record.pid):
             _delete_daemon_record(record)
-    click.echo("Disabled the Zof Neutral host user service.")
+    click.echo("Disabled the Neutral host user service.")
     click.echo(f"Removed service definition: {_display_path(service.path)}")
 
 
 # Top-level lifecycle commands pass through wrappers that validate host subcommands.
 @cli.command("host-service-entry", hidden=True)
-@click.option("--server", default=None, help="Remote Zof Neutral server URL.")
-@click.option("--local", is_flag=True, default=False, help="Run a local Zof Neutral server.")
+@click.option("--server", default=None, help="Remote Neutral server URL.")
+@click.option("--local", is_flag=True, default=False, help="Run a local Neutral server.")
 def host_service_entry(server: str | None, local: bool) -> None:
     """Run the host under a service manager that launches it through a CLI wrapper.
 
-    :param server: Remote Zof Neutral server URL; ``None`` with ``--local``.
-    :param local: Run a local Zof Neutral server instead of a remote one.
+    :param server: Remote Neutral server URL; ``None`` with ``--local``.
+    :param local: Run a local Neutral server instead of a remote one.
     """
     if local == (server is not None):
         raise click.UsageError("Pass exactly one of --server or --local.")
@@ -12325,7 +12322,7 @@ def host_stop(
         # web UI / history survive). Point users at the full stop so a wedged
         # server doesn't look like it survived a restart.
         click.echo(
-            "This stops hosting only — the local Zof Neutral server (web UI / history) "
+            "This stops hosting only — the local Neutral server (web UI / history) "
             f"stays up. Run `{cli_invocation()} stop` to stop it too."
         )
 
@@ -12347,7 +12344,7 @@ def host_stop_session(
     :param ctx: Click context carrying group-level options.
     :param session_ids: Session ids to stop, e.g.
         ``["conv_abc123", "conv_def456"]``.
-    :param server: Zof Neutral server URL that owns the sessions, e.g.
+    :param server: Neutral server URL that owns the sessions, e.g.
         ``"https://example.databricksapps.com"``. ``None`` falls back
         to config/local discovery.
     :param force: Continue after individual stop failures.
@@ -12359,7 +12356,7 @@ def host_stop_session(
         resolved_server = local_server_url_if_healthy()
         if resolved_server is None:
             raise click.ClickException(
-                "No server was supplied and no local Zof Neutral server is reachable."
+                "No server was supplied and no local Neutral server is reachable."
             )
     for session_id in session_ids:
         try:
@@ -12435,7 +12432,7 @@ def host_reset_id(yes: bool) -> None:
 
 @cli.command(hidden=True)
 def version() -> None:
-    """Print the installed Zof Neutral version."""
+    """Print the installed Neutral version."""
     print(_format_version())
 
 
@@ -12762,7 +12759,7 @@ def _slack_daemon() -> IntegrationDaemon:
 @cli.group("integration", invoke_without_command=True)
 @click.pass_context
 def integration(ctx: click.Context) -> None:
-    """Run and manage Zof Neutral chat integrations.
+    """Run and manage Neutral chat integrations.
 
     \b
     Available integrations:
@@ -12834,7 +12831,7 @@ def slack(ctx: click.Context, background: bool) -> None:
     # Foreground: inherit stdio, block until the bot exits (Ctrl-C). Config
     # comes from the inherited environment only (no .env loading — matches
     # `zof-neutral server`), so the child inherits our cwd; nothing to special-case.
-    click.echo("Starting the Zof Neutral Slack bot (foreground). Press Ctrl-C to stop.")
+    click.echo("Starting the Neutral Slack bot (foreground). Press Ctrl-C to stop.")
     result = subprocess.run(_slack_argv(), env=os.environ.copy(), check=False)
     raise SystemExit(result.returncode)
 
@@ -12863,7 +12860,7 @@ def _start_slack_background() -> None:
             message += f"\nLast log lines:\n{tail}"
         message += f"\nFull log: {_display_path(Path(record.log_path))}"
         raise click.ClickException(message)
-    click.echo(f"Started the Zof Neutral Slack bot in the background (pid {record.pid}).")
+    click.echo(f"Started the Neutral Slack bot in the background (pid {record.pid}).")
     click.echo(f"Logs: {_display_path(Path(record.log_path))}")
     click.echo("Stop it with: zof-neutral integration slack stop")
 
@@ -12887,7 +12884,7 @@ def slack_stop() -> None:
     if record is None:
         click.echo("Slack bot: not running.")
         return
-    click.echo(f"Stopped the Zof Neutral Slack bot (pid {record.pid}).")
+    click.echo(f"Stopped the Neutral Slack bot (pid {record.pid}).")
 
 
 @slack.command("logs")
@@ -12915,7 +12912,7 @@ def slack_logs(follow: bool) -> None:
 
 @cli.group("config", cls=_ConfigGroup)
 def config_grp() -> None:
-    """Get, set, and view Zof Neutral defaults and credentials.
+    """Get, set, and view Neutral defaults and credentials.
 
     Defaults (auto_open_conversation, default_agent, harness, model,
     server) are used by ``zof-neutral run``. Project-level config
@@ -12970,7 +12967,7 @@ def config_server(json_output: bool) -> None:
         configured = None
     resolved = _resolve_attach_server_url(None, configured)
     if resolved is None:
-        raise click.ClickException("No Zof Neutral server is configured or running locally.")
+        raise click.ClickException("No Neutral server is configured or running locally.")
     if json_output:
         click.echo(json.dumps({"api_base": resolved.api_base, "org_id": resolved.org_id}))
     elif resolved.org_id is not None:
@@ -12989,7 +12986,7 @@ def config_server(json_output: bool) -> None:
 )
 @click.argument("settings", nargs=-1, required=True, metavar="KEY=VALUE...")
 def config_set(is_global: bool, settings: tuple[str, ...]) -> None:
-    """Set one or more Zof Neutral defaults.
+    """Set one or more Neutral defaults.
 
     Without ``--global``, pairs are written to ``.zof-neutral/config.yaml``
     in the current directory (project-level, like ``.git/config``); with
@@ -13034,7 +13031,7 @@ def config_set(is_global: bool, settings: tuple[str, ...]) -> None:
 )
 @click.argument("keys", nargs=-1, required=True, metavar="KEY...")
 def config_unset(is_global: bool, keys: tuple[str, ...]) -> None:
-    """Remove one or more Zof Neutral defaults.
+    """Remove one or more Neutral defaults.
 
     :param is_global: When ``True``, remove from ``~/.zof-neutral/config.yaml``;
         when ``False``, from ``.zof-neutral/config.yaml`` in cwd.
@@ -13059,7 +13056,7 @@ def config_unset(is_global: bool, keys: tuple[str, ...]) -> None:
 )
 def setup(internal_beta: bool) -> None:
     """
-    Launch the Zof Neutral first-time setup flow.
+    Launch the Neutral first-time setup flow.
 
     Choose a provider for each harness and set your defaults, then start a
     session with ``zof-neutral run``. (List configured credentials with
@@ -13192,8 +13189,7 @@ _AGENT_SERVER_OPTION = click.option(
     "--server",
     default=None,
     help=(
-        "Zof Neutral server URL. "
-        "Defaults to the configured server, or a local server already running."
+        "Neutral server URL. Defaults to the configured server, or a local server already running."
     ),
 )
 
@@ -13578,7 +13574,7 @@ def debug() -> None:
 @click.argument("url")
 def debug_db_upgrade(url: str) -> None:
     """
-    Upgrade the schema of a Zof Neutral tracking database to the
+    Upgrade the schema of a Neutral tracking database to the
     latest supported version.
 
     URL is a SQLAlchemy database URL, e.g.
@@ -14909,7 +14905,7 @@ def _remember_default_server(server: str) -> None:
 @cli.command("login")
 @click.argument("server_url")
 def login(server_url: str) -> None:
-    """Authenticate with a remote Zof Neutral server.
+    """Authenticate with a remote Neutral server.
 
     Probes the server's auth mode and runs the matching flow:
 
@@ -15015,7 +15011,7 @@ def login(server_url: str) -> None:
         # endpoint, so fail on the probe itself.
         raise click.ClickException(
             f"Unexpected response from {server}/v1/me: HTTP {probe.status_code}. "
-            "This is not a Zof Neutral auth answer; the server may be erroring, "
+            "This is not a Neutral auth answer; the server may be erroring, "
             "or something other than the server may have replied."
             f"{_proxy_interference_hint(server)}"
         )
@@ -15788,7 +15784,7 @@ def _reject_reserved_devin_resume_args(devin_args: tuple[str, ...]) -> None:
     reserved = {"--resume", "-r", "--continue", "-c", "--config", "--export"}
     if any(arg == flag or arg.startswith(f"{flag}=") for arg in devin_args for flag in reserved):
         raise click.UsageError(
-            "Devin resume/config flags are reserved for Zof Neutral handling; use "
+            "Devin resume/config flags are reserved for Neutral handling; use "
             "`zof-neutral devin --resume [CONVERSATION]` instead."
         )
 
@@ -15798,7 +15794,7 @@ def _reject_reserved_kiro_resume_args(kiro_args: tuple[str, ...]) -> None:
     reserved = {"--resume", "--resume-id", "--resume-picker"}
     if any(arg == flag or arg.startswith(f"{flag}=") for arg in kiro_args for flag in reserved):
         raise click.UsageError(
-            "Kiro resume flags are reserved for Zof Neutral resume handling; use "
+            "Kiro resume flags are reserved for Neutral resume handling; use "
             f"`{cli_invocation()} kiro --resume [CONVERSATION]` instead."
         )
 
@@ -15815,7 +15811,7 @@ def _reject_reserved_codex_transport_args(codex_args: tuple[str, ...]) -> None:
     reserved = reserved_codex_transport_arg(codex_args)
     if reserved is not None:
         raise click.UsageError(
-            f"{reserved!r} is reserved for Zof Neutral, which starts Codex's app-server "
+            f"{reserved!r} is reserved for Neutral, which starts Codex's app-server "
             f"and attaches the TUI itself. Drop it from `{cli_invocation()} codex`, "
             "or run `codex app-server` directly for a standalone app-server."
         )

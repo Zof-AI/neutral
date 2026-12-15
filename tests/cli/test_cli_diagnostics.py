@@ -268,7 +268,7 @@ def test_stale_host_hint_recommends_generic_stop_command(
     assert "runner tunnel rejection (HTTP 401)" in hint
     assert "stale host processes" in hint
     assert "`zof-neutral stop`" in hint
-    assert "existing Zof Neutral host instances" in hint
+    assert "existing Neutral host instances" in hint
     assert "zof-neutral setup" not in hint
 
 
@@ -784,7 +784,7 @@ def test_daemon_exit_error_carries_server_log_tail(
         cli._discover_local_server_url(timeout=1.0)
 
     message = str(excinfo.value)
-    assert "daemon exited before its Zof Neutral server became ready" in message
+    assert "daemon exited before its Neutral server became ready" in message
     assert "Server log" in message
     assert "zof-neutral[postgres]" in message  # the actionable cause, inline
 
@@ -816,7 +816,7 @@ def test_daemon_exit_error_omits_tail_without_attributable_record(
         cli._discover_local_server_url(timeout=1.0)
 
     message = str(excinfo.value)
-    assert "daemon exited before its Zof Neutral server became ready" in message
+    assert "daemon exited before its Neutral server became ready" in message
     assert "unrelated humming server" not in message
     assert "Last 50 lines" not in message
 
@@ -880,7 +880,7 @@ def test_main_surfaces_install_command_on_stderr_without_recovery_hint(
 
     def _boom(*_args: object, **_kwargs: object) -> None:
         raise LocalServerStartupError(
-            "The local daemon exited before its Zof Neutral server became ready.\n"
+            "The local daemon exited before its Neutral server became ready.\n"
             "  Last 50 lines:\n"
             "  ModuleNotFoundError: ... pip install 'zof-neutral[postgres]' ..."
         )

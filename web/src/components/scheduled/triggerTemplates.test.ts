@@ -56,7 +56,11 @@ const CTX: TriggerPromptContext = {
   sessionLink: "https://zof-neutral.example.com/c/CONVERSATION_ID",
 };
 
-const LABEL_ZOF_NEUTRAL: TriggerCondition = { field: "label", operator: "is", value: "zof-neutral" };
+const LABEL_ZOF_NEUTRAL: TriggerCondition = {
+  field: "label",
+  operator: "is",
+  value: "zof-neutral",
+};
 
 /** A Jira trigger for project ES labeled zofNeutral, unless overridden. */
 function fields(overrides: Partial<TriggerFields> = {}): TriggerFields {
@@ -514,7 +518,7 @@ describe("trigger message budget", () => {
       32000,
       "managed_sandbox" as const,
       LEGACY,
-      "Run it on a host with the current Zof Neutral to allow up to 16,000.",
+      "Run it on a host with the current Neutral to allow up to 16,000.",
     ],
     ["a current host", 32000, laptop(true), FULL, null],
     [
@@ -522,35 +526,35 @@ describe("trigger message budget", () => {
       32000,
       laptop(false),
       LEGACY,
-      'Update Zof Neutral on "laptop" and keep it online to allow up to 16,000.',
+      'Update Neutral on "laptop" and keep it online to allow up to 16,000.',
     ],
     [
       "a host an older server can't vouch for",
       32000,
       laptop(),
       LEGACY,
-      'Update Zof Neutral on "laptop" and keep it online to allow up to 16,000.',
+      'Update Neutral on "laptop" and keep it online to allow up to 16,000.',
     ],
     [
       "no host yet",
       32000,
       undefined,
       LEGACY,
-      "Pick a host with the current Zof Neutral to allow up to 16,000.",
+      "Pick a host with the current Neutral to allow up to 16,000.",
     ],
     [
       "an older server",
       undefined,
       "managed_sandbox" as const,
       LEGACY,
-      "Update the Zof Neutral server to allow up to 16,000.",
+      "Update the Neutral server to allow up to 16,000.",
     ],
     [
       "a server with the old limit",
       8000,
       laptop(true),
       LEGACY,
-      "Update the Zof Neutral server to allow up to 16,000.",
+      "Update the Neutral server to allow up to 16,000.",
     ],
   ])("on %s", (_case, serverMaxChars, target, budget, upgradeHint) => {
     expect(triggerMessageBudget(serverMaxChars, target)).toEqual({ ...budget, upgradeHint });
@@ -565,7 +569,7 @@ describe("trigger message budget", () => {
       undefined,
       laptop(true),
       LEGACY,
-      "Update the Zof Neutral server to allow up to 16,000.",
+      "Update the Neutral server to allow up to 16,000.",
     ],
     [
       "the old limit on an older host",
@@ -573,7 +577,7 @@ describe("trigger message budget", () => {
       32000,
       laptop(false),
       LEGACY,
-      'Update Zof Neutral on "laptop" and keep it online to allow up to 16,000.',
+      'Update Neutral on "laptop" and keep it online to allow up to 16,000.',
     ],
   ])(
     "keeps a trigger saved with %s",
@@ -1004,7 +1008,9 @@ describe("Slack thread replies", () => {
         expect(prompt).toContain(
           "If a check fails, keep the watermark before that message, but still do the thread-replies step below.",
         );
-        expect(prompt).toContain("Plain @zof-neutral text is not a mention for top-level messages.");
+        expect(prompt).toContain(
+          "Plain @zof-neutral text is not a mention for top-level messages.",
+        );
       } else {
         // The channel trigger saves verified bot IDs on the Slack IDs state line.
         expect(prompt).toContain(

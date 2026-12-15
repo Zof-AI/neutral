@@ -467,7 +467,7 @@ def _resolve_human_wait_hold_s() -> float:
 
 _PROMPT_WAIT_EXPIRED_MESSAGE = (
     "The terminal prompt this message was waiting behind went unanswered, so "
-    "Zof Neutral stopped waiting and the message was not sent. Answer the prompt in "
+    "Neutral stopped waiting and the message was not sent. Answer the prompt in "
     "the terminal, then send the message again."
 )
 
@@ -2596,7 +2596,7 @@ def create_runner_app(
         terminal = _TERMINAL_DISPLAY_NAMES.get(event.terminal_name, event.terminal_name)
         message = (
             f"{terminal} terminal did not become ready before the message delivery timed "
-            "out, so Zof Neutral closed it and the message was not delivered. Relaunch the "
+            "out, so Neutral closed it and the message was not delivered. Relaunch the "
             "terminal to continue this conversation."
         )
         if event.last_output:

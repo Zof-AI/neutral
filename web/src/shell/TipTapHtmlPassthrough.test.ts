@@ -138,7 +138,7 @@ describe("serializer escaping patch", () => {
 
 describe("image attribute preservation", () => {
   it('keeps alt="", height, and valign on raw <img> tags byte-for-byte', () => {
-    const md = '# <img src="docs/images/logo.svg" alt="" height="38" valign="middle" /> Zof Neutral';
+    const md = '# <img src="docs/images/logo.svg" alt="" height="38" valign="middle" /> Neutral';
     expect(roundTrip(md)).toBe(md);
   });
 });

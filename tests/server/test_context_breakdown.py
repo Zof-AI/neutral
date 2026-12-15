@@ -526,7 +526,7 @@ def test_breakdown_estimates_the_composed_prompt_and_lists_selected_tools() -> N
     prompt = _category(breakdown, "system_prompt")
     assert prompt.tokens == estimate_text_tokens(build_instructions(spec, None, []))
     assert (prompt.source, prompt.origin) == ("estimated", "server")
-    assert prompt.detail == "Agent instructions and Zof Neutral guidance"
+    assert prompt.detail == "Agent instructions and Neutral guidance"
     # The runner composes without tool schemas, so the prompt carries no skill listing.
     assert _kinds(breakdown) == ["system_prompt", "tools", "history"]
     tools = _category(breakdown, "tools")
@@ -587,13 +587,13 @@ def test_breakdown_lists_skills_only_when_the_prompt_carries_the_listing() -> No
     ("harness", "tokens_of", "source", "detail"),
     [
         # One harness per delivery mode; the runtime tests own the harness-to-mode dispatch.
-        ("claude-sdk", "composed", "estimated", "Agent instructions and Zof Neutral guidance"),
-        ("codex-native", "startup", "estimated", "Agent instructions and Zof Neutral guidance"),
+        ("claude-sdk", "composed", "estimated", "Agent instructions and Neutral guidance"),
+        ("codex-native", "startup", "estimated", "Agent instructions and Neutral guidance"),
         (
             "cursor",
             "composed",
             "estimated",
-            "Agent instructions and Zof Neutral guidance, sent with the first message",
+            "Agent instructions and Neutral guidance, sent with the first message",
         ),
         ("cursor-native", None, "unknown", "Not delivered by this harness"),
     ],

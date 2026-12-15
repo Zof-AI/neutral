@@ -2994,7 +2994,7 @@ describe("space full screen contract", () => {
     ["with the sidebar open", true],
     ["with the sidebar collapsed", false],
   ])(
-    "leaves the sidebar as it was for a space opened from inside Zof Neutral, %s",
+    "leaves the sidebar as it was for a space opened from inside Neutral, %s",
     async (_case, open) => {
       renderSession("/c/conv_abc", <OpenSpace state={IN_APP_SPACE_OPEN} />);
       if (open) fireEvent.click(screen.getByRole("button", { name: /open sidebar/i }));
@@ -5888,7 +5888,7 @@ describe("AppShell file sharing", () => {
   });
 
   it.each([
-    ["https://app.example.com", "off", "Sharing has been disabled for this Zof Neutral server."],
+    ["https://app.example.com", "off", "Sharing has been disabled for this Neutral server."],
   ] as const)(
     "disables file sharing for %s with sharing mode %s",
     (origin, sharingMode, reason) => {
@@ -7071,7 +7071,7 @@ describe("AppShell share action", () => {
       expect(shareButton).toBeDisabled();
       expect(shareButton).toHaveAttribute(
         "title",
-        "Sharing has been disabled for this Zof Neutral server.",
+        "Sharing has been disabled for this Neutral server.",
       );
     });
   });

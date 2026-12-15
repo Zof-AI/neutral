@@ -78,8 +78,8 @@ _ID_TOKEN_LEEWAY_SECONDS = 60
 # An upgrade notice, never a key in the login-ticket store.
 _CLI_UPGRADE_TICKET = "upgrade-required"
 _CLI_UPGRADE_MESSAGE = (
-    "Upgrade Zof Neutral to sign in: this server requires a newer login client. "
-    "For the CLI, update Zof Neutral (`git pull`, then `uv sync`), "
+    "Upgrade Neutral to sign in: this server requires a newer login client. "
+    "For the CLI, update Neutral (`git pull`, then `uv sync`), "
     "then retry `zof-neutral login`. "
     "For mobile, install the newest app version, or ask your administrator if the app store "
     "has no compatible build yet. "
@@ -1209,17 +1209,17 @@ def _cli_consent_html(
 
     if upgrade_required:
         body = (
-            "<h1>Update Zof Neutral to sign in</h1>"
+            "<h1>Update Neutral to sign in</h1>"
             "<p>This server requires a newer sign-in client than the one you used. "
             "This login attempt did not grant access.</p>"
-            "<ul><li><b>CLI:</b> Update Zof Neutral (<code>git pull</code>, then "
+            "<ul><li><b>CLI:</b> Update Neutral (<code>git pull</code>, then "
             "<code>uv sync</code>), then run your <code>zof-neutral login</code> "
             "command again.</li>"
             "<li><b>iOS or Android:</b> Install the newest Zof Neutral app from your "
             "app store or your organization's distribution channel, then start "
             "sign-in again. If no newer version is offered, a compatible build may "
             "not be released yet.</li>"
-            "<li><b>Slack:</b> Ask your administrator to update the Zof Neutral "
+            "<li><b>Slack:</b> Ask your administrator to update the Neutral "
             "Slack integration, then restart setup in Slack.</li></ul>"
             "<p>If no compatible update is available, contact your server "
             "administrator. Retrying with this version will not sign you in.</p>"
@@ -1236,11 +1236,11 @@ def _cli_consent_html(
     else:
         body = (
             "<h1>Authorize sign-in</h1>"
-            f"<p>A Zof Neutral client is requesting a session as "
-            f"<b>{esc(user_id)}</b> on this Zof Neutral server.</p>"
+            f"<p>A Neutral client is requesting a session as "
+            f"<b>{esc(user_id)}</b> on this Neutral server.</p>"
             f'<p class="muted">Code: {esc(user_code)}</p>'
             '<p class="warn">⚠️ Only approve if you just started this sign-in '
-            "from Zof Neutral. For CLI or Slack sign-in, also check that this code "
+            "from Neutral. For CLI or Slack sign-in, also check that this code "
             "matches the one shown in your terminal or Slack. If you didn't "
             "start this sign-in, click Deny — approving gives that client "
             "access as you.</p>"
@@ -1255,7 +1255,7 @@ def _cli_consent_html(
         "<!doctype html><html><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<title>{'Update required' if upgrade_required else 'Authorize access'}"
-        " — Zof Neutral</title><style>"
+        " — Neutral</title><style>"
         "body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;"
         "padding:0 1rem;line-height:1.5}h1{font-size:1.4rem}.muted{color:#666;"
         "font-size:.9rem}.warn{color:#8a5a00;background:#fff7e6;padding:.6rem .8rem;"

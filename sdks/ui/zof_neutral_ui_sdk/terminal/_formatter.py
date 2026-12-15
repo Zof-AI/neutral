@@ -741,7 +741,7 @@ class RichBlockFormatter:
             hint_line += " · " + " · ".join(rest)
         return Panel(
             Text.from_markup(
-                f"[{self.accent}]Zof Neutral[/{self.accent}]"
+                f"[{self.accent}]Neutral[/{self.accent}]"
                 f"  [{self.muted}]·[/{self.muted}]  [bold]{model}[/bold]\n"
                 f"[{self.muted}]{hint_line}[/{self.muted}]"
             ),

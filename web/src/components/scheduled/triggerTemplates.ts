@@ -708,15 +708,15 @@ export function triggerMessageBudget(
   const fullBudget = MAX_INSTRUCTIONS_CHARS.toLocaleString("en-US");
   let upgradeHint: string | null = null;
   if ((serverMessageMaxChars ?? 0) < SESSION_MESSAGE_MAX_CHARS) {
-    upgradeHint = `Update the Zof Neutral server to allow up to ${fullBudget}.`;
+    upgradeHint = `Update the Neutral server to allow up to ${fullBudget}.`;
   } else if ((savedMessageMaxChars ?? 0) >= SESSION_MESSAGE_MAX_CHARS) {
     upgradeHint = null;
   } else if (target === undefined) {
-    upgradeHint = `Pick a host with the current Zof Neutral to allow up to ${fullBudget}.`;
+    upgradeHint = `Pick a host with the current Neutral to allow up to ${fullBudget}.`;
   } else if (target === "managed_sandbox") {
-    upgradeHint = `Run it on a host with the current Zof Neutral to allow up to ${fullBudget}.`;
+    upgradeHint = `Run it on a host with the current Neutral to allow up to ${fullBudget}.`;
   } else if (target.long_session_messages_supported !== true) {
-    upgradeHint = `Update Zof Neutral on "${target.name}" and keep it online to allow up to ${fullBudget}.`;
+    upgradeHint = `Update Neutral on "${target.name}" and keep it online to allow up to ${fullBudget}.`;
   }
   return upgradeHint === null
     ? {

@@ -114,7 +114,7 @@ it("shows manual instructions without an installer and detects the CLI after ins
   });
   render(<BridgeSetupApp />);
   fireEvent.click(await screen.findByRole("button", { name: /get started locally/i }));
-  fireEvent.click(screen.getByRole("button", { name: "Install Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Neutral" }));
   expect(screen.getByRole("link", { name: "Installation instructions" })).toHaveAttribute(
     "href",
     "https://github.com/Zof-AI/zof-neutral#quick-start",
@@ -151,9 +151,9 @@ it("a remote server's manual install is rechecked, then connects this laptop and
     target: { value: "team.example.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
-  fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Neutral" }));
   fireEvent.click(await screen.findByRole("radio", { name: /install cli first/i }));
-  fireEvent.click(screen.getByRole("button", { name: "Install Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Neutral" }));
   expect(screen.getByRole("link", { name: "Installation instructions" })).toBeInTheDocument();
   expect(connectRunner).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Check again" }));
@@ -188,9 +188,9 @@ it("a remote server's automatic install runs once, and Retry reconnects the lapt
     target: { value: "team.example.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
-  fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Neutral" }));
   fireEvent.click(await screen.findByRole("radio", { name: /install cli first/i }));
-  fireEvent.click(screen.getByRole("button", { name: "Install Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Neutral" }));
   await screen.findByText("no host");
   expect(setServerUrl).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -218,9 +218,9 @@ it("Cancel during the laptop sign-in stops it in the shell and returns to the ch
     target: { value: "team.example.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
-  fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Neutral" }));
   fireEvent.click(await screen.findByRole("radio", { name: /install cli first/i }));
-  fireEvent.click(screen.getByRole("button", { name: "Install Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Neutral" }));
   await waitFor(() => expect(connectRunner).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await screen.findByRole("heading", { name: /how do you want to join/i });
@@ -243,9 +243,9 @@ it("a failing shell cancel doesn't strand the user on the sign-in step", async (
     target: { value: "team.example.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
-  fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Neutral" }));
   fireEvent.click(await screen.findByRole("radio", { name: /install cli first/i }));
-  fireEvent.click(screen.getByRole("button", { name: "Install Zof Neutral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Neutral" }));
   await waitFor(() => expect(connectRunner).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await screen.findByRole("heading", { name: /how do you want to join/i });
@@ -263,7 +263,7 @@ it("keeps remote connections available without a CLI or installer", async () => 
     installCli,
   });
   render(<BridgeSetupApp />);
-  fireEvent.click(await screen.findByRole("button", { name: "Open Zof Neutral" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open Neutral" }));
   await waitFor(() => expect(setServerUrl).toHaveBeenCalledOnce());
   expect(startLocalServer).not.toHaveBeenCalled();
   expect(installCli).not.toHaveBeenCalled();

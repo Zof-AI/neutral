@@ -52,7 +52,7 @@ def tmux_unavailable_reason() -> str | None:
         return (
             "tmux is not installed or not on PATH. Native terminals need tmux "
             f"{MIN_TMUX_VERSION_HINT} or newer: install it (macOS: `brew install tmux`) and "
-            "check that `tmux -V` works in a terminal. If Zof Neutral still can't find it, "
+            "check that `tmux -V` works in a terminal. If Neutral still can't find it, "
             "quit and reopen the Zof Neutral app, or restart a CLI-started host from a shell "
             "where `tmux -V` works."
         )
