@@ -1864,6 +1864,13 @@ def test_an_agent_the_rooms_computer_cant_run_says_why_to_its_owner(readiness, b
     assert add_blocked_reason("cursor-native", None, "leila") is None
 
 
+def test_pi_is_never_called_signed_out_since_its_own_login_is_unseen():
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"pi-native": "needs-auth"}
+    )
+    assert add_blocked_reason("pi-native", host, "leila") is None
+
+
 def test_add_any_registered_native_harness(store):
     service = RoomService(store, None)
     room = _codex_room(store)

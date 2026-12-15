@@ -262,6 +262,9 @@ def add_blocked_reason(harness: str, host: Any, viewer: str | None) -> str | Non
     if available is not False or reason == HARNESS_CLI_UNRESPONSIVE:
         return None
     if reason == HARNESS_NEEDS_AUTH:
+        # The host can't see Pi's own login, so Pi may well be signed in.
+        if harness == "pi-native":
+            return None
         return f"Not signed in on {host.name}"
     if reason == HARNESS_VERSION_TOO_LOW:
         return f"Needs an update on {host.name}"

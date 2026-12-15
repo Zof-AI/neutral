@@ -146,7 +146,10 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   return (
     <Popover
       onOpenChange={(open) => {
-        if (!open) {
+        if (open) {
+          // An agent installed or signed in since the last read can now be added.
+          void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
+        } else {
           setChoosing(false);
           setName("");
           setError(null);
