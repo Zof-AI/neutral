@@ -138,6 +138,7 @@ from zof_neutral.server.proactive_agent import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_SIDE_CHAT_CLOSED,
+    collaboration_on,
     refuse_closed_settings,
     room_closed_sentence,
     room_closed_to_direct_writes,
@@ -5208,6 +5209,7 @@ def register_core_routes(
                                                 session_id,
                                             )
                                         ),
+                                        confirm_recovery_turn=collaboration_on(request.app.state),
                                     ),
                                     conv,
                                 ),

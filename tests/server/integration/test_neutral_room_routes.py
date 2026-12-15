@@ -1828,6 +1828,7 @@ async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
         assert resumed.status_code == 200, resumed.text
         resumed_with = [body["session_init"] for body in sent[started:] if "session_init" in body]
         assert [each["suppress_recovery_turn"] for each in resumed_with] == [add]
+        assert [each["confirm_recovery_turn"] for each in resumed_with] == [True]
     told = [body["session_init"] for body in sent[:started]]
     assert told
     if add:

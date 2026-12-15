@@ -28,7 +28,11 @@ from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
 from zof_neutral.runner.transports.ws_tunnel.transport import WSTunnelTransport
 from zof_neutral.runtime import _globals
 from zof_neutral.runtime.caps import RuntimeCaps
-from zof_neutral.server.room_direct_writes import room_joining, room_may_start_turns
+from zof_neutral.server.room_direct_writes import (
+    collaboration_on,
+    room_joining,
+    room_may_start_turns,
+)
 from zof_neutral.server.routing_backend import RoutingBackends
 from zof_neutral.server.runner_session_init import RunnerSessionInitializer
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
@@ -963,6 +967,7 @@ async def test_a_closed_rooms_agent_never_starts_a_turn_as_its_runner_returns(
         _Registry(),
         server_version="test",
         may_start_turns=lambda sid: room_may_start_turns(app_state, Store(), sid),
+        confirm_recovery_turns=lambda: collaboration_on(app_state),
     )
     joining = room_joining(conversation.id) if state == "joining" else contextlib.nullcontext()
     with joining:
@@ -972,6 +977,7 @@ async def test_a_closed_rooms_agent_never_starts_a_turn_as_its_runner_returns(
     (sent,) = client.calls
     envelope = sent["session_init"]
     open_session = state in ("no_members", "flag_off")
+    assert envelope["confirm_recovery_turn"] is (state != "flag_off")
     assert envelope["suppress_recovery_turn"] is not open_session
     assert envelope["resume_interrupted_turn"] is (open_session and bool(asked))
     assert (envelope.get("recovery_prompt") is not None) is (open_session and bool(asked))
