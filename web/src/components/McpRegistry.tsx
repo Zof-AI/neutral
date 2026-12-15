@@ -266,6 +266,9 @@ export function McpRegistryPicker({
   busy,
   onAuthorizingChange,
   catalog,
+  manageLabel = "Manage MCP accounts",
+  switchSize,
+  busyIds,
 }: {
   attached: string[];
   reservedNames?: string[];
@@ -273,6 +276,10 @@ export function McpRegistryPicker({
   busy: boolean;
   onAuthorizingChange?: (pending: boolean) => void;
   catalog?: ReturnType<typeof useMcpRegistryCatalog>;
+  manageLabel?: string;
+  switchSize?: "sm" | "default";
+  /** Rows with a change in flight; other rows stay usable. */
+  busyIds?: string[];
 }) {
   const ownCatalog = useMcpRegistryCatalog(!catalog);
   const { services, error, loading, refresh } = catalog ?? ownCatalog;
@@ -352,8 +359,15 @@ export function McpRegistryPicker({
                 </span>
                 <Switch
                   aria-label={service.title}
+                  size={switchSize}
                   checked={selected}
-                  disabled={busy || authorizing !== null || conflict || (tokenNeeded && !selected)}
+                  disabled={
+                    busy ||
+                    busyIds?.includes(service.id) ||
+                    authorizing !== null ||
+                    conflict ||
+                    (tokenNeeded && !selected)
+                  }
                   onCheckedChange={(next) =>
                     next ? void enable(service) : onToggle(service.id, false)
                   }
@@ -429,7 +443,7 @@ export function McpRegistryPicker({
         target="_blank"
         rel="noopener noreferrer"
       >
-        Manage MCP accounts
+        {manageLabel}
       </a>
     </div>
   );
