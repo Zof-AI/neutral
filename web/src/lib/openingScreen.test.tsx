@@ -134,7 +134,11 @@ describe("opening screen", () => {
     const settled = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    holdOpeningScreenForSignIn(settled, () => true);
+    holdOpeningScreenForSignIn(
+      settled,
+      () => true,
+      () => false,
+    );
     await act(async () => releaseBootOpeningScreen());
     expect(hide).not.toHaveBeenCalled();
     await act(async () => answer());
@@ -144,17 +148,39 @@ describe("opening screen", () => {
   it("leaves once a first visitor turns out to be signed in, and doesn't wait next time", async () => {
     openPage();
     const hide = vi.spyOn(window.zofNeutralOpening!, "hide");
-    holdOpeningScreenForSignIn(Promise.resolve(), () => false);
+    holdOpeningScreenForSignIn(
+      Promise.resolve(),
+      () => false,
+      () => false,
+    );
     await act(async () => releaseBootOpeningScreen());
     expect(hide).toHaveBeenCalledOnce();
     expect(localStorage.getItem(REACHED_APP_KEY)).toBe("true");
+  });
+
+  it("leaves for the sign-in page without counting it as having got in", async () => {
+    localStorage.setItem("zof-neutral:reached-app", "true");
+    openPage();
+    const hide = vi.spyOn(window.zofNeutralOpening!, "hide");
+    holdOpeningScreenForSignIn(
+      Promise.resolve(),
+      () => false,
+      () => true,
+    );
+    await act(async () => releaseBootOpeningScreen());
+    expect(hide).toHaveBeenCalledOnce();
+    expect(localStorage.getItem(REACHED_APP_KEY)).toBeNull();
   });
 
   it("doesn't keep someone waiting who got in last time", async () => {
     localStorage.setItem("zof-neutral:reached-app", "true");
     openPage();
     const hide = vi.spyOn(window.zofNeutralOpening!, "hide");
-    holdOpeningScreenForSignIn(new Promise(() => {}), () => false);
+    holdOpeningScreenForSignIn(
+      new Promise(() => {}),
+      () => false,
+      () => false,
+    );
     await act(async () => releaseBootOpeningScreen());
     expect(hide).toHaveBeenCalledOnce();
   });

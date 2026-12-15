@@ -59,6 +59,7 @@ export const REACHED_APP_KEY = "zof-neutral:reached-app";
 export function holdOpeningScreenForSignIn(
   settled: Promise<unknown>,
   leavingForSignIn: () => boolean,
+  onSignInPage: () => boolean,
 ): void {
   let reachedBefore = false;
   try {
@@ -70,7 +71,8 @@ export function holdOpeningScreenForSignIn(
   void settled.then(() => {
     const leaving = leavingForSignIn();
     try {
-      if (leaving) localStorage.removeItem(REACHED_APP_KEY);
+      // The sign-in page is part of the app too, but showing it isn't getting in.
+      if (leaving || onSignInPage()) localStorage.removeItem(REACHED_APP_KEY);
       else localStorage.setItem(REACHED_APP_KEY, "true");
     } catch {
       // As above.

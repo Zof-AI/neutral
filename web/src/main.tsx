@@ -20,7 +20,12 @@ import { resolveServerInfo, type ServerInfo } from "./lib/capabilities";
 import { CapabilitiesProvider } from "./lib/CapabilitiesContext";
 import { ExtensionProvider } from "./extensions/ExtensionProvider";
 import { createBootServerInfo, withBootTimeout } from "./lib/bootCapabilities";
-import { isLoginRedirectPending, resolveIdentity, setSessionHostResolver } from "./lib/identity";
+import {
+  isLoginRedirectPending,
+  isOnLoginPath,
+  resolveIdentity,
+  setSessionHostResolver,
+} from "./lib/identity";
 import { hideNativeChatTerminalBar } from "./lib/nativeChatTerminalBar";
 import { applyDesktopAppAttribute } from "./lib/desktopAppLayout";
 import { applyMacElectronShellAttribute } from "./lib/nativeBridge";
@@ -201,7 +206,7 @@ function RootApp({ initialInfo }: { initialInfo: ServerInfo | "loading" }) {
   );
 }
 
-holdOpeningScreenForSignIn(bootIdentityGate, isLoginRedirectPending);
+holdOpeningScreenForSignIn(bootIdentityGate, isLoginRedirectPending, isOnLoginPath);
 
 // Mount immediately so the shell renders before the server probes settle.
 // The CapabilitiesProvider starts with "loading"; bootServerInfo.settled

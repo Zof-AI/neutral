@@ -433,7 +433,7 @@ export function isLoginRedirectPending(): boolean {
  * OIDC server-side path (``/auth/login``) so the guard covers
  * every mode.
  */
-function isOnLoginPath(): boolean {
+export function isOnLoginPath(): boolean {
   // Compare against base-relative paths so the guard still recognizes the
   // login/register pages when served under a subpath proxy (e.g.
   // `/proxy/6767/login`).
