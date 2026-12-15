@@ -1697,9 +1697,12 @@ function sideChatSettingsPending(conversationId: string): boolean {
 const streamEventRevisions = new Map<string, number>();
 // Live turn edges only: a reopened stream's connect replay carries none.
 const streamTurnEdgeRevisions = new Map<string, number>();
+/** Status events alone: a stop's own "interrupted" isn't news about whether the turn ended. */
+const streamStatusRevisions = new Map<string, number>();
 conversationRegistry.subscribeDisposed((id) => {
   streamEventRevisions.delete(id);
   streamTurnEdgeRevisions.delete(id);
+  streamStatusRevisions.delete(id);
 });
 
 // Reconnects share a binding; only one usage request may hydrate it at a time.
@@ -4043,20 +4046,29 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       blockedOn: state.blockedOn,
     };
     const wasWorking = stopped.sessionStatus === "running" || stopped.sessionStatus === "waiting";
-    void interruptSession(sessionId).catch(() => {
+    const statusesBefore = streamStatusRevisions.get(sessionId) ?? 0;
+    void interruptSession(sessionId).catch((err: unknown) => {
       if (!wasWorking) return;
-      // The stop never landed, so the agent is still working: put that back and say so.
+      const heardSince = (streamStatusRevisions.get(sessionId) ?? 0) !== statusesBefore;
+      const now = setterForState(sessionId);
+      // The turn ended by itself while the stop was tried, so nothing is left to stop.
+      if (heardSince && now?.sessionStatus !== "running" && now?.sessionStatus !== "waiting")
+        return;
+      // The stop never landed: put the working state back, unless something newer replaced it.
+      const restore = !heardSince && now?.sendLatchedAt === state.sendLatchedAt;
       setterFor(sessionId)((s) => ({
-        ...(s.activeResponse?.responseId === stopped.activeResponse?.responseId ? stopped : {}),
+        ...(restore ? stopped : {}),
         blocks: [
           ...s.blocks,
           makeClientErrorBlock(
-            "The agent may still be working. Please try again.",
+            err instanceof ApiError
+              ? err.message
+              : "Couldn't reach the server, so the agent wasn't stopped. Please try again.",
             STOP_FAILED_CODE,
           ),
         ],
       }));
-      patchConversationStatusInCache(sessionId, "running");
+      if (restore) patchConversationStatusInCache(sessionId, "running");
     });
     setActive((s) => {
       if (s.conversationId !== sessionId) return {};
@@ -10160,6 +10172,12 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       emitBrowserActionRequest(event, sourceConversationId);
       return;
     case "session_status": {
+      if (!isConversationDisposed(event.conversationId)) {
+        streamStatusRevisions.set(
+          event.conversationId,
+          (streamStatusRevisions.get(event.conversationId) ?? 0) + 1,
+        );
+      }
       // Captured BEFORE the patch below adopts event.responseId, so a
       // running/waiting status carrying an unseen id marks a new turn.
       const prevResponseId = useChatStore.getState().activeResponse?.responseId;

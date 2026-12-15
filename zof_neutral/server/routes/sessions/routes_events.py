@@ -229,6 +229,7 @@ from zof_neutral.server.routes._sessions.common import (
     _next_status_intake,
     _pushed_model_options_cache,
     _session_active_response_cache,
+    _session_blocked_on_cache,
     _session_last_applied_intake,
     _session_mcp_startup_cache,
     _session_sandbox_status_cache,
@@ -2691,10 +2692,6 @@ def register_events_routes(
                     codex_side_turn_id=response_id.removeprefix("codex_"),
                 )
             else:
-                was_working = _session_status_cache.get(session_id, conv.live_status) in (
-                    "running",
-                    "waiting",
-                )
                 _publish_interrupted(session_id)
                 # Fence the cancelled turn (see _interrupt_fenced_sessions).
                 _interrupt_fenced_sessions.add(session_id)
@@ -2730,15 +2727,23 @@ def register_events_routes(
                 # The turn keeps running and nothing else lifts the fence —
                 # remove it so the turn's remaining output isn't dropped.
                 _interrupt_fenced_sessions.discard(session_id)
-                if was_working:
-                    # Every open page was just told the turn stopped, and it didn't.
-                    _publish_status(
-                        session_id,
-                        "running",
-                        response_id=_session_active_response_cache.get(session_id),
-                    )
+                # Read after the attempt: the turn may have ended while it was tried.
+                status = _session_status_cache.get(session_id, conv.live_status)
+                if status in ("running", "waiting"):
+                    active_response = _session_active_response_cache.get(session_id)
+                    if status == "running" and active_response is not None:
+                        # Every open page was just told this reply stopped, and it didn't.
+                        _publish_status(
+                            session_id,
+                            "running",
+                            response_id=active_response,
+                            blocked_on=_session_blocked_on_cache.get(session_id),
+                        )
                     raise ZofNeutralError(
-                        "Couldn't stop the agent. It may still be working. Please try again.",
+                        "Couldn't stop the agent. It may still be working. Please try again."
+                        if runner_client is not None
+                        else "Couldn't stop the agent because its computer isn't connected. "
+                        "Try again when it reconnects.",
                         code=ErrorCode.RUNNER_UNAVAILABLE,
                     )
             elif not codex_child:

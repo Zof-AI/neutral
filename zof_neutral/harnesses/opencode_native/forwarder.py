@@ -1881,6 +1881,15 @@ class OpenCodeNativeForwarder:
                 self._last_seen_message_id = message_id
             else:
                 settled_prefix = False
+        last = messages[-1] if messages else None
+        if (
+            turn.turn_active
+            and turn.assistant_message_id is None
+            and isinstance(last, Mapping)
+            and last.get("type") == "idle"
+        ):
+            # It ended before any step named it, so no listed message could claim this idle.
+            await self._replay_idle(turn, last.get("outcome"))
         try:
             await self._post_session_usage()
         except Exception:

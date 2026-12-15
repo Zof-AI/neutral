@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
+import pytest
 
 import zof_neutral.harnesses.opencode_native.forwarder as fwd_mod
 from tests.opencode_v2_fixtures import load_messages
@@ -448,6 +449,25 @@ async def test_turn_that_ends_during_an_outage_is_closed_by_catch_up() -> None:
         ("idle", "msg_2"),
     ]
     assert _assistant_texts(server) == ["first", "second"]
+
+
+@pytest.mark.parametrize("outcome", ["failed", "interrupted", "succeeded"])
+async def test_turn_that_ends_before_its_first_step_is_closed_by_catch_up(outcome: str) -> None:
+    server, opencode = _RecordingServerClient(), _FakeOpenCodeClient()
+    fwd = _forwarder(server, opencode)
+    opencode.message_snapshots = [
+        [],
+        [
+            {"id": "msg_u1", "type": "user", "text": "hi", "time": {"created": 1}},
+            {"id": "msg_i1", "type": "idle", "outcome": outcome, "time": {"created": 2}},
+        ],
+    ]
+    opencode._event_batches = [[_ev("session.execution.started")], []]
+
+    await _run(fwd, max_reconnects=1)
+
+    ended = "failed" if outcome == "failed" else "idle"
+    assert [status for status, _id in _status_edges(server)] == ["running", ended]
 
 
 async def test_stale_idle_does_not_end_a_newer_turn() -> None:
