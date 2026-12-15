@@ -8,8 +8,10 @@ import { lazy, Suspense, useCallback, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CompactShortcutKeys } from "@/components/ui/kbd";
+import { turnChangesIn } from "@/lib/blocks";
 import { cn } from "@/lib/utils";
 import { shortcutKeys } from "@/lib/shortcuts/registry";
+import { useChatStore } from "@/store/chatStore";
 import { requestFileFinder, useFileFinderAvailable } from "@/store/fileFinder";
 import { useShowIgnoredFiles, writeShowIgnoredFiles } from "@/lib/filesTreeIgnoredPreferences";
 import type { ChangedSort } from "@/lib/changedSort";
@@ -68,6 +70,9 @@ import {
 const RoutedPullRequestPlaceView = lazy(() => import("./RoutedPullRequestPlaceView"));
 
 // Loaded only where the Diffs tab setting picks Changes review, with the review it shares.
+const TurnDiffReview = lazy(() =>
+  import("@/shell/TurnDiffReview").then((module) => ({ default: module.TurnDiffReview })),
+);
 const ChangesReview = lazy(() =>
   import("@/shell/ChangesReview").then((module) => ({ default: module.ChangesReview })),
 );
@@ -365,8 +370,59 @@ function FilesPlaceView({
   );
 }
 
-/** The Diffs tab: Changes review over every changed file. */
-function ChangesPlaceView({
+/** The Changes tab: one turn's changes, or every changed file of the session. */
+function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace }) {
+  return props.place.turn === undefined ? (
+    <SessionChangesPlaceView {...props} />
+  ) : (
+    <TurnChangesPlaceView {...props} turn={props.place.turn} />
+  );
+}
+
+function TurnChangesPlaceView({
+  conversationId,
+  place,
+  turn,
+  active,
+  onNavigate,
+}: WorkspacePlaceViewProps & { place: ChangesPlace; turn: string }) {
+  const changes = useChatStore((state) =>
+    state.conversationId === conversationId ? turnChangesIn(state.blocks, turn) : null,
+  );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 text-ui">
+        <span className="min-w-0 flex-1 truncate">
+          {changes?.agentName ? `${changes.agentName}'s turn` : "This turn"}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onNavigate({ kind: "changes" }, { replace: false })}
+        >
+          All changes
+        </Button>
+      </div>
+      {changes ? (
+        <Suspense fallback={null}>
+          <TurnDiffReview
+            turnId={turn}
+            files={changes.files}
+            revealPath={place.path}
+            active={active}
+          />
+        </Suspense>
+      ) : (
+        <p className="px-6 py-8 text-center text-ui text-muted-foreground">
+          This turn isn&apos;t loaded in the chat. Scroll up to its reply, then choose View changes.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SessionChangesPlaceView({
   conversationId,
   place,
   active,

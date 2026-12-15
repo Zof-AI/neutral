@@ -131,6 +131,7 @@ export function parsePlace(value: unknown): WorkspacePlace | null | "unknown" {
       const comparisonRoot = comparison ? savedComparisonRoot(value.comparisonRoot) : undefined;
       return {
         kind: "changes",
+        ...optional("turn", nonEmptyString(value.turn) ? value.turn : undefined),
         ...optional("path", path),
         ...(path === undefined ? {} : optional("line", parseLine(value.line))),
         ...(path === undefined ? {} : optional("comment", comment)),
