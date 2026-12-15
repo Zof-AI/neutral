@@ -3371,7 +3371,8 @@ def _online_host(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> str:
 async def test_an_identity_session_takes_no_mode_from_whoever_starts_it(
     client_for: Any, db_uri: str, monkeypatch: pytest.MonkeyPatch, creator: str
 ) -> None:
-    from zof_neutral.server.scheduled.harness_settings import note_unrecorded_legacy_run_session
+    from zof_neutral.db.workspace_cache import WorkspaceScopedCache
+    from zof_neutral.server.scheduled import harness_settings
     from zof_neutral.stores.conversation_store import (
         SCHEDULED_TASK_INITIAL_RUN_LABEL_KEY,
         SCHEDULED_TASK_ORIGIN_LABEL_KEY,
@@ -3422,7 +3423,13 @@ async def test_an_identity_session_takes_no_mode_from_whoever_starts_it(
             },
         )
         # The starter is the automation's current run.
-        note_unrecorded_legacy_run_session(agent[ORCHESTRATION_SOURCE_HEADER], task.id)
+        # A cache of its own, so the note doesn't outlive this test.
+        monkeypatch.setattr(
+            harness_settings, "_UNRECORDED_LEGACY_RUN_SESSIONS", WorkspaceScopedCache()
+        )
+        harness_settings.note_unrecorded_legacy_run_session(
+            agent[ORCHESTRATION_SOURCE_HEADER], task.id
+        )
     conversations = SqlAlchemyConversationStore(db_uri)
     as_identity = {"project_id": project_id, "project_identity_id": identity_id}
 
