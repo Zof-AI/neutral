@@ -68,7 +68,12 @@ describe("opening screen", () => {
     expect(opening()).toHaveTextContent("Neutral");
     expect(screen.getAllByText("Loading")).toHaveLength(1);
     expect(tryAgain()).toBeNull();
-    expect(INDEX_HTML.slice(INDEX_HTML.indexOf("<style>"))).not.toMatch(/<img|@import|url\(/);
+    // Pictures are placeholders the build fills in, so nothing here asks for another request.
+    const screenHtml = INDEX_HTML.slice(INDEX_HTML.indexOf("<style>"));
+    expect(screenHtml).not.toMatch(/@import|url\(/);
+    for (const [, source] of screenHtml.matchAll(/<img[^>]*src="([^"]*)"/g)) {
+      expect(source).toMatch(/^%ZIP_\w+%$/);
+    }
   });
 
   it("says it is still connecting only after 8 seconds", () => {
@@ -112,7 +117,7 @@ describe("opening screen", () => {
   it("fades with an animation, which the theme provider's transition block can't stop", () => {
     const leaving = INDEX_HTML.split("#opening.leaving {")[1]!.split("}")[0]!;
     expect(leaving).toContain("animation: opening-leave");
-    expect(leaving).not.toContain("transition");
+    expect(leaving).not.toMatch(/transition\s*:/);
   });
 
   it("is gone even if the browser never reports the end of the fade", async () => {
