@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 PKG = "packages/neutral/src/zof_neutral"
@@ -248,7 +249,17 @@ def stays(entries: list[dict[str, str]], text: str, at: int, name: str) -> bool:
 
 
 def split_package(module: str, inner: str, files: list[str]) -> None:
-    """Turn ``<module>.py`` into ``<module>/<inner>.py`` and point attribute uses at it.
+    """Turn ``<module>.py`` into ``<module>/<inner>.py`` and point attribute uses at it."""
+    source, target = Path(PKG, f"{module}.py"), Path(PKG, module, f"{inner}.py")
+    if target.parent.exists():
+        raise SystemExit(f"{module}: already a package")
+    target.parent.mkdir()
+    git("mv", str(source), str(target))
+    use_inner_module(module, inner, files)
+
+
+def use_inner_module(module: str, inner: str, files: list[str], only: bool = False) -> None:
+    """Point attribute uses of a split module at the module that now holds them.
 
     ``python -m zof_neutral.<module>`` and the console script keep naming the package.
     """
@@ -257,12 +268,8 @@ def split_package(module: str, inner: str, files: list[str]) -> None:
         sys.path.insert(0, here)
     from scripts.restructure import move_map
 
-    source, target = Path(PKG, f"{module}.py"), Path(PKG, module, f"{inner}.py")
-    if target.parent.exists():
-        raise SystemExit(f"{module}: already a package")
-    target.parent.mkdir()
-    git("mv", str(source), str(target))
-    if move_map.codemod_attr_only(Path.cwd(), module, f"{module}.{inner}", files):
+    paths = files if only else None
+    if move_map.codemod_attr_only(Path.cwd(), module, f"{module}.{inner}", paths):
         raise SystemExit(f"{module}: could not rewrite its uses")
     old, new = f"zof_neutral.{module}", f"zof_neutral.{module}.{inner}"
     renamed = re.compile(rf"^(\s*)import {re.escape(old)} as (\w+)", re.M)
@@ -394,7 +401,7 @@ def run(stage_path: Path) -> int:
 def residue() -> int:
     """Old names left anywhere outside the table, labels, history and the stages' keep lists."""
     table = load_table()
-    stages = [tomllib.loads(p.read_text()) for p in sorted((HERE / "groups").glob("*.toml"))]
+    stages = load_stages()
     keep = {k["file"] for stage in stages for k in stage.get("keep", [])}
     old_ok = [entry for stage in stages for entry in stage.get("old_ok", [])]
     labels = set((HERE / "stored_labels.txt").read_text().split())
@@ -421,10 +428,72 @@ def residue() -> int:
     return 1 if found else 0
 
 
+def load_stages() -> list[dict[str, Any]]:
+    return [tomllib.loads(p.read_text()) for p in sorted((HERE / "groups").glob("*.toml"))]
+
+
+def table_map() -> dict[str, str]:
+    """Every move so far, old to new, both below ``zof_neutral``."""
+    prefix = "zof_neutral."
+    return {
+        old.removeprefix(prefix): new.removeprefix(prefix) for old, new in load_table().items()
+    }
+
+
+def place(rel: str) -> str:
+    """Where a file added at its old module path belongs now."""
+    name, is_package = module_of(rel)
+    stages = load_stages()
+    if name is None:
+        return rel
+    for stage in stages:
+        for module, inner in stage.get("package", {}).items():
+            if name == module and not is_package:
+                return f"{PKG}/{module}/{inner}.py"
+    new = Rewriter(table_map(), set(), set()).map(name)
+    tail = "/__init__" if is_package else ""
+    return f"{PKG}/{new.replace('.', '/')}{tail}{Path(rel).suffix}"
+
+
+def carry(files: list[str], added: set[str]) -> int:
+    """Point the *files* a branch changed at the moved modules. *added* ones are new on it."""
+    stages = load_stages()
+    moves = table_map()
+    if not moves:
+        return 0
+    for stage in stages:
+        for module, inner in stage.get("package", {}).items():
+            use_inner_module(module, inner, files, only=True)
+    labels = set((HERE / "stored_labels.txt").read_text().split())
+    labels |= {label for stage in stages for label in stage.get("labels", [])}
+    old_ok = [entry for stage in stages for entry in stage.get("old_ok", [])]
+    rewriter = Rewriter(moves, labels, set(moves), old_ok)
+    back = Rewriter({new: old for old, new in moves.items()}, set(), set())
+    for rel in files:
+        path = Path(rel)
+        if NEVER.search(rel) or path.suffix not in TEXT_SUFFIXES or not path.is_file():
+            continue
+        text = new_text = path.read_text(errors="surrogateescape")
+        if path.suffix in {".py", ".pyi"}:
+            now, is_package = module_of(rel)
+            before = back.map(now) if now is not None and rel in added else now
+            new_text = rewriter.imports(new_text, before, is_package)
+        new_text = rewriter.text(new_text, rel)
+        if new_text != text:
+            path.write_text(new_text, errors="surrogateescape")
+            print(f"updated module names in {rel}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", nargs="?", type=Path)
     parser.add_argument("--residue", action="store_true", help="list old names still in use")
+    parser.add_argument(
+        "--place", metavar="FILE", help="print where a file added on a branch goes"
+    )
+    parser.add_argument("--carry", nargs="*", metavar="FILE", help="update files a branch changed")
+    parser.add_argument("--added", nargs="*", default=[], metavar="FILE", help="with --carry")
     parser.add_argument("--reset", action="store_true", help="empty the moved-modules table")
     args = parser.parse_args()
     if args.reset:
@@ -435,6 +504,11 @@ def main() -> int:
         return 0
     if args.residue:
         return residue()
+    if args.place:
+        print(place(args.place))
+        return 0
+    if args.carry is not None:
+        return carry(args.carry, set(args.added))
     if args.stage is None:
         parser.error("name a stage file or pass --residue")
     return run(args.stage)

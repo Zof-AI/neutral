@@ -136,3 +136,50 @@ def test_rebase_script_continues_after_an_ordinary_conflict(
 
     _assert_relocated(repo, before)
     assert "relayout-relayout" not in _run(repo, "git", "branch", "--list")
+
+
+def test_rebase_script_follows_modules_that_moved_inside_the_package(tmp_path: Path) -> None:
+    repo = _old_layout(tmp_path)
+    _run(repo, "git", "switch", "-q", "-c", "feature")
+    _commit(
+        repo,
+        "branch work",
+        {
+            "zof_neutral/cli_auth.py": "\n".join([*_LINES, "from .server import app"]) + "\n",
+            "zof_neutral/runtime/new_mod.py": "from ..server import app\n",
+            "zof_neutral/server/uses.py": (
+                'from zof_neutral.cli_auth import line_1\nPATCH = "zof_neutral.cli_auth.line_2"\n'
+            ),
+        },
+    )
+    _run(repo, "git", "switch", "-q", "main")
+    _commit(repo, "runtime", {"zof_neutral/runtime/__init__.py": ""})
+    _run(repo, "git", "tag", "restructure/pre-move")
+    (repo / "packages/neutral/src").mkdir(parents=True)
+    _run(repo, "git", "mv", "zof_neutral", "packages/neutral/src/zof_neutral")
+    package = repo / "packages/neutral/src/zof_neutral"
+    (package / "cli").mkdir()
+    (package / "runner").mkdir()
+    _run(repo, "git", "mv", f"{package}/cli_auth.py", f"{package}/cli/auth.py")
+    _run(repo, "git", "mv", f"{package}/runtime", f"{package}/runner/runtime")
+    (package / "_moved_modules.py").write_text(
+        "MOVED_MODULES: dict[str, str] = {\n"
+        '    "zof_neutral.cli_auth": "zof_neutral.cli.auth",\n'
+        '    "zof_neutral.runtime": "zof_neutral.runner.runtime",\n'
+        "}\n"
+    )
+    shutil.copytree(_TOOLS, repo / "scripts" / "restructure")
+    for stage in (repo / "scripts/restructure/groups").glob("*.toml"):
+        stage.unlink()
+    _commit(repo, "move", {})
+    _run(repo, "git", "tag", "restructure/move")
+
+    _run(repo, "bash", _SCRIPT, "feature")
+
+    assert (package / "cli/auth.py").read_text().endswith("from .server import app\n")
+    assert (package / "runner/runtime/new_mod.py").read_text() == (
+        "from zof_neutral.server import app\n"
+    )
+    assert (package / "server/uses.py").read_text() == (
+        'from zof_neutral.cli.auth import line_1\nPATCH = "zof_neutral.cli.auth.line_2"\n'
+    )
