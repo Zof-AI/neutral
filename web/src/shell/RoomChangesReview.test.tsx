@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DiffReview } from "@/components/diff-review/DiffReview";
 import * as identity from "@/lib/identity";
 import { RoomChangesReview } from "./RoomChangesReview";
@@ -60,9 +60,11 @@ function serve(body: unknown, status = 200) {
 
 function show(props: Partial<ComponentProps<typeof RoomChangesReview>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const toolbar = document.body.appendChild(document.createElement("div"));
+  onTestFinished(() => toolbar.remove());
   return render(
     <QueryClientProvider client={client}>
-      <RoomChangesReview room="r1" active {...props} />
+      <RoomChangesReview room="r1" active toolbar={toolbar} {...props} />
     </QueryClientProvider>,
   );
 }

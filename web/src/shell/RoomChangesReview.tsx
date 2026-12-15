@@ -2,6 +2,7 @@
 // by the agent that made it or the person who added that agent.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Loader2Icon } from "lucide-react";
 import { DiffReview } from "@/components/diff-review/DiffReview";
 import { DiffContentLoader } from "@/components/diff-review/diffContentLoader";
@@ -46,12 +47,15 @@ export function RoomChangesReview({
   room,
   revealPath,
   active,
+  toolbar,
 }: {
   room: string;
   /** The file to scroll to. */
   revealPath?: string;
   /** False while mounted but hidden: nothing is read then. */
   active: boolean;
+  /** Where the filter goes, in the row of the view around this one. */
+  toolbar: HTMLElement | null;
 }) {
   const members = useRoomMembers(room);
   const working = members?.agents.some((agent) => agent.status === "working") ?? false;
@@ -80,12 +84,17 @@ export function RoomChangesReview({
   const applied = filterAuthors(changes.authors, filter).length > 0 ? filter : EVERYONE;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="room-changes-review">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 text-ui">
-        <AuthorFilter changes={changes} filter={applied} onChange={setFilter} />
-        <span className="min-w-0 truncate text-muted-foreground">
-          {fileCount(shownFiles(changes, applied).length)}
-        </span>
-      </div>
+      {toolbar &&
+        active &&
+        createPortal(
+          <>
+            <AuthorFilter changes={changes} filter={applied} onChange={setFilter} />
+            <span className="min-w-0 truncate text-muted-foreground">
+              {fileCount(shownFiles(changes, applied).length)}
+            </span>
+          </>,
+          toolbar,
+        )}
       <RoomChangesNotes changes={changes} failed={query.isError} />
       <RoomDiff
         key={room}
