@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib
+import json
 import os
 import pty
 import shutil
@@ -764,3 +765,48 @@ async def test_a_hand_off_already_ends_every_terminal_of_its_source(room: _Room)
         with pytest.raises(websockets.ConnectionClosed) as closed:
             await again.recv()
     assert closed.value.rcvd is not None and closed.value.rcvd.code == 4404
+
+
+async def test_a_join_clears_the_prompt_hooks_allow_cache(
+    room: _Room, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next prompt asks the server, whatever it answered before the join."""
+    from zof_neutral.harnesses.claude_native import bridge
+    from zof_neutral.native import policy_allow_cache
+
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    monkeypatch.setattr(bridge, "bridge_dir_for_bridge_id", lambda _bridge: hooks)
+    before = policy_allow_cache.generation(hooks)
+    allowed = {"result": "POLICY_ACTION_ALLOW", "allow_cache_seconds": 300.0}
+    policy_allow_cache.record(hooks, before, allowed, time.time())
+    reached = tmp_path / "asked"
+    guard = policy_allow_cache.guarded_hook_command(hooks, f"cat > {reached}")
+
+    def asks_the_server() -> bool:
+        reached.unlink(missing_ok=True)
+        prompt = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "hi"})
+        subprocess.run(["/bin/sh", "-c", guard], input=prompt, text=True, check=True)
+        return reached.exists()
+
+    assert not asks_the_server()
+    await room.join()
+    assert asks_the_server()
+    # An answer asked for before the join can't open it again.
+    policy_allow_cache.record(hooks, before, allowed, time.time())
+    assert asks_the_server()
+
+
+async def test_no_agent_joins_when_the_prompt_hooks_folder_cannot_be_found(
+    room: _Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zof_neutral.harnesses.claude_native import bridge
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    def broken(_bridge: str) -> Path:
+        raise RuntimeError("no such bridge")
+
+    monkeypatch.setattr(bridge, "bridge_dir_for_bridge_id", broken)
+    with pytest.raises(RetryLater):
+        await room.join()
+    assert not room.has_agents()

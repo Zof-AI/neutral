@@ -10450,6 +10450,16 @@ def create_runner_app(
 
     from zof_neutral.runner.room_typing import register_room_typing_routes
 
+    async def _prompt_hook_dir(session_id: str, terminal_name: str) -> Path | None:
+        """Only these agents' hooks may reuse an earlier answer."""
+        if terminal_name == "claude":
+            return await _claude_prompt_bridge_dir(session_id)
+        if terminal_name == "codex":
+            return await _codex_native_bridge_dir_for_session(session_id)
+        return None
+
+    if _room_typing is not None:
+        _room_typing.hook_dir = _prompt_hook_dir
     app.state.room_typing = _room_typing
     register_room_typing_routes(app, _room_typing)
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -14,6 +15,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from zof_neutral.entities.session_resources import terminal_resource_id
+from zof_neutral.native import policy_allow_cache
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_terminal_name
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, ROOMS_ON_HEADER
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
@@ -48,6 +50,8 @@ class RoomTyping:
         self._locks: dict[str, asyncio.Lock] = {}
         self._checks: dict[str, asyncio.Task[None]] = {}
         self._closed_at: dict[str, float] = {}
+        # The folder of a session's prompt hook, by its agent's terminal name.
+        self.hook_dir: Callable[[str, str], Awaitable[Path | None]] | None = None
 
     def _lock(self, session_id: str) -> asyncio.Lock:
         return self._locks.setdefault(session_id, asyncio.Lock())
@@ -81,6 +85,7 @@ class RoomTyping:
             done = True
             for entry in self._entries(session_id):
                 if self._is_own(session_id, entry):
+                    await self._forget_allowed_prompts(session_id, entry.terminal_name)
                     done = await close_terminal_typing(entry.instance, session_id) and done
                     continue
                 terminal_id = terminal_resource_id(entry.terminal_name, entry.session_key)
@@ -91,6 +96,12 @@ class RoomTyping:
                 else:
                     closed.append(terminal_id)
             return {"closed": done, "terminals": closed}
+
+    async def _forget_allowed_prompts(self, session_id: str, terminal_name: str) -> None:
+        """Have the agent's prompt hook ask the server about its next prompt, whatever it heard."""
+        bridge_dir = await self.hook_dir(session_id, terminal_name) if self.hook_dir else None
+        if bridge_dir is not None and bridge_dir.is_dir():
+            await asyncio.to_thread(policy_allow_cache.invalidate, bridge_dir)
 
     async def reopen(self, session_id: str) -> None:
         """Let people type into *session_id* again; the shells closed meanwhile stay closed."""

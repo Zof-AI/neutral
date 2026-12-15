@@ -59,6 +59,7 @@ from zof_neutral.server.auth import (
     AuthProvider,
 )
 from zof_neutral.server.permissions import check_session_access
+from zof_neutral.server.room_direct_writes import collaboration_on, room_typing_refusal
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
 )
@@ -1028,6 +1029,14 @@ def register_hooks_routes(
                 f"Session {session_id!r} not found.",
                 code=ErrorCode.NOT_FOUND,
             )
+        # The room's own agent takes no prompts, whoever typed or sent this one.
+        if phase == Phase.REQUEST:
+            closed = room_typing_refusal(request.app.state, conv)
+            if closed is not None:
+                return Response(
+                    content=json.dumps({"result": "POLICY_ACTION_DENY", "reason": closed}),
+                    media_type="application/json",
+                )
         from zof_neutral.server.mcp_identity import request_turn_id
 
         # Only the session's runner may name the turn; anything else is from no known turn.
@@ -1146,8 +1155,9 @@ def register_hooks_routes(
                 _caps, session_id, policy_store, conv.root_conversation_id
             )
             # A cached ALLOW would skip the hooks that flag untrusted turns.
+            # With rooms on, every event asks the server.
             if ALLOW_CACHE_FIELD in body:
-                if selected.mcp_servers:
+                if selected.mcp_servers or collaboration_on(request.app.state):
                     body = {"result": "POLICY_ACTION_ALLOW"}
             return Response(content=json.dumps(body), media_type="application/json")
 

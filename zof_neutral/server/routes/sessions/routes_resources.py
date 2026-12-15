@@ -1727,7 +1727,12 @@ def register_resources_routes(
     async def _hide_closed_address(request: Request, session_id: str, payload: Any) -> Any:
         """Where a terminal is stays with the room's own runner once typing into it is closed."""
         return await hide_closed_terminal_address(
-            request.app.state, conversation_store, session_id, payload, headers=request.headers
+            request.app.state,
+            conversation_store,
+            session_id,
+            payload,
+            headers=request.headers,
+            explain=True,
         )
 
     def _keep_workspace_access(request: Request, session_id: str, *, owner: bool) -> None:

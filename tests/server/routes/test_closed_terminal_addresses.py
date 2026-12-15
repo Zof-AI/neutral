@@ -126,6 +126,11 @@ async def test_terminal_answers_carry_the_address_only_while_typing_is_open(
     if state in ("closed", "handed_off"):
         assert "tmux_" not in resp.text and SOCKET not in resp.text
         assert '"running":true' in resp.text
+        closed = handed_off_state(resources_app.state) if state == "handed_off" else {}
+        # Launchers show this in the address's place.
+        assert (HANDED_OFF_SENTENCE if closed else ROOM_TERMINAL_CLOSED) in resp.text
+        room = closed.get("neutral.room", SID)
+        assert f'"room_session_id":"{room}"' in resp.text
     else:
         assert SOCKET in resp.text and '"tmux_target":"main"' in resp.text
 
