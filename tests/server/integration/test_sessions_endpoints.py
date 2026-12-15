@@ -9370,7 +9370,12 @@ async def test_mcp_relay_tool_call_ask_approval_persists_checkpoint(
     # Not recorded until approve.
     assert (store.get_conversation(sid).session_state or {}).get(_ASK_APPROVED_KEY) is None
 
-    # Retry carrying the approval → the deferred checkpoint must persist
+    answered = await client.post(
+        f"/v1/sessions/{sid}/elicitations/{eid}/resolve", json={"action": "accept"}
+    )
+    assert answered.status_code == 202, answered.text
+
+    # Retry after the approval → the deferred checkpoint must persist
     # (the subsequent tool exec errors for lack of a runner, after the write).
     await client.post(
         f"/v1/sessions/{sid}/mcp",

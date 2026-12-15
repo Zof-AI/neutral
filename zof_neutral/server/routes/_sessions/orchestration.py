@@ -666,21 +666,26 @@ async def _publish_and_wait_for_harness_elicitation(
     :returns: Web verdict, or ``None`` on terminal-side resolution,
         timeout, or disconnect.
     """
-    if elicitation_id is None:
-        elicitation_id = f"elicit_{secrets.token_hex(16)}"
-    elif (
-        not server_issued
-        and (
-            _SERVER_ISSUED_PROMPT_ID_RE.fullmatch(elicitation_id)
-            or elicitation_id in _pending_policy_ask_writes
-        )
-    ) or not may_open(session_id, elicitation_id, source):
-        raise ZofNeutralError("This elicitation id is taken.", code=ErrorCode.INVALID_INPUT)
     conversation = (
         await asyncio.to_thread(conversation_store.get_conversation, session_id)
         if conversation_store is not None
         else None
     )
+    # Nothing may yield from here until the prompt is registered, or two could claim one id.
+    if elicitation_id is None:
+        elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    elif (
+        _harness_elicitation_owners.get(elicitation_id) not in (None, session_id)
+        or (
+            not server_issued
+            and (
+                _SERVER_ISSUED_PROMPT_ID_RE.fullmatch(elicitation_id)
+                or elicitation_id in _pending_policy_ask_writes
+            )
+        )
+        or not may_open(session_id, elicitation_id, source)
+    ):
+        raise ZofNeutralError("This elicitation id is taken.", code=ErrorCode.INVALID_INPUT)
     event_payload = seal_request(
         session_id,
         ElicitationRequestEvent(

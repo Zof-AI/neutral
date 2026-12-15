@@ -22,6 +22,18 @@ upstream = _policy.upstream
 _ADMIN = {"username": "owner", "password": "owner-pw-12345"}
 
 
+@pytest.fixture(autouse=True)
+async def _no_leftover_clears() -> AsyncIterator[None]:
+    """Stop this test's delayed card clears, which the next test's event loop can't await."""
+    from zof_neutral.server.routes._sessions.common import _deferred_elicitation_clear_tasks
+
+    yield
+    leftover = set(_deferred_elicitation_clear_tasks)
+    for task in leftover:
+        task.cancel()
+    await asyncio.gather(*leftover, return_exceptions=True)
+
+
 @pytest.fixture
 def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
     """The connector app, with accounts sign-in."""
