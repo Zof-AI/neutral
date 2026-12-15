@@ -64,15 +64,18 @@ const SPACED_MENTION_MAX = 80;
  * :param text: The full textarea value.
  * :param caret: The caret offset (``selectionStart``).
  * :param sessionTitles: Titles the menu currently lists, e.g. ``["Casual greeting"]``.
+ * :param roomNames: People and agents in the room. A space after a whole name finishes
+ *   that tag, even when a session's title goes on from it.
  * :returns: The active :class:`MentionState`, or ``null``.
  */
 export function detectMentionAt(
   text: string,
   caret: number,
   sessionTitles: readonly string[] = [],
+  roomNames: readonly string[] = [],
 ): MentionState | null {
   const before = text.slice(0, caret);
-  const m = MENTION_RE.exec(before) ?? spacedMention(before, sessionTitles);
+  const m = MENTION_RE.exec(before) ?? spacedMention(before, sessionTitles, roomNames);
   if (!m) return null;
   const query = m[1];
   // ``m.index`` points at the matched whitespace (or -1+1=0 at line start);
@@ -81,10 +84,19 @@ export function detectMentionAt(
   return { query, start, end: caret };
 }
 
-function spacedMention(before: string, sessionTitles: readonly string[]): RegExpExecArray | null {
+function spacedMention(
+  before: string,
+  sessionTitles: readonly string[],
+  roomNames: readonly string[],
+): RegExpExecArray | null {
   const m = SPACED_MENTION_RE.exec(before);
   if (!m || m[1].length > SPACED_MENTION_MAX) return null;
   const needle = m[1].toLowerCase();
+  const names = roomNames.map((name) => name.toLowerCase());
+  // A whole name and its space finish the tag; "@Codex 2" then reopens it for a longer name.
+  if (names.some((name) => needle === `${name} `)) return null;
+  if (names.some((name) => name.includes(needle))) return m;
+  if (names.some((name) => needle.startsWith(`${name} `))) return null;
   return sessionTitles.some((title) => title.toLowerCase().includes(needle)) ? m : null;
 }
 

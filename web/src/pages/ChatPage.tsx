@@ -4974,10 +4974,12 @@ function ComposerImpl(
     if (attachmentError !== null) clearError();
     // Sessions are taggable in every harness; files only in native ones.
     setMention(
-      detectMentionAt(input.value, input.selectionStart ?? input.value.length, [
-        ...roomMentions.map((member) => member.name),
-        ...sessionEntries.map((session) => session.title),
-      ]),
+      detectMentionAt(
+        input.value,
+        input.selectionStart ?? input.value.length,
+        sessionEntries.map((session) => session.title),
+        roomMentions.map((member) => member.name),
+      ),
     );
     recallingRef.current = false;
     resetCursor();
