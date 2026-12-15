@@ -7761,6 +7761,36 @@ describe("chatStore — startStreamPump reconnect loop", () => {
     expect(useChatStore.getState().abortController).toBeNull();
   });
 
+  it("says the chat is no longer shared, and stops, when an open chat becomes not found", async () => {
+    seedSession("conv_unshared", []);
+    const sink = pushableStream();
+    let opens = 0;
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (/\/v1\/sessions\/[^/]+\/stream$/.test(url)) {
+        opens += 1;
+        if (opens === 1) return mockResponse(null, { bodyStream: sink.stream });
+        return Promise.resolve(Response.json({ error: { code: "not_found" } }, { status: 404 }));
+      }
+      return defaultFetchHandler(input, init);
+    });
+    const controller = new AbortController();
+    useChatStore.setState({ conversationId: "conv_unshared", abortController: controller });
+
+    const loop = startStreamPump("conv_unshared", controller, setState, getState);
+    await vi.advanceTimersByTimeAsync(1);
+    sink.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await loop;
+
+    expect(opens).toBe(2);
+    expect(useChatStore.getState().abortController).toBeNull();
+    expect(useChatStore.getState().blocks.at(-1)).toMatchObject({
+      type: "error",
+      title: "You no longer have access to this chat",
+    });
+  });
+
   it("rides out a handful of transient 404s (backend restart) without failing the session", async () => {
     seedSession("conv_404flap", []);
     const sinks: StreamSink[] = [];

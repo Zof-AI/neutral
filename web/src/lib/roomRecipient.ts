@@ -1,9 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { isSlashCommandText } from "@/components/SlashCommandMenu";
 import { getCurrentUserId } from "./identity";
 import type { ReplyDraft } from "./replyDraft";
-import type { RoomAgent, RoomMembers } from "./roomMembers";
-import { routedTagSpans, startsWithRoomTag, type RoomTags } from "./roomTags";
+import type { RoomAgent, useRoomMembersState } from "./roomMembers";
+import { openingRoomTag, routedTagSpans, type RoomTags } from "./roomTags";
 
 const STORAGE_KEY = "zof-neutral:room-recipients";
 // Oldest choices drop out, so rooms nobody opens again don't pile up in storage.
@@ -14,7 +13,7 @@ type Choice = [key: string, name: string];
 
 const listeners = new Set<() => void>();
 // This tab's choices while storage refuses to save them, so picking still works.
-let unsaved: Record<string, Choice | null> = {};
+const unsaved = new Map<string, Choice | null>();
 
 // Two people can share a browser, so each has their own choice.
 const choiceKey = (room: string) => `${getCurrentUserId() ?? ""}|${room}`;
@@ -44,9 +43,9 @@ function store(room: string, choice: Choice | null): void {
       STORAGE_KEY,
       JSON.stringify(Object.fromEntries(entries.slice(-MAX_ROOMS))),
     );
-    unsaved = {};
+    unsaved.delete(key);
   } catch {
-    unsaved = { ...unsaved, [key]: choice };
+    unsaved.set(key, choice);
   }
   listeners.forEach((listener) => listener());
 }
@@ -78,6 +77,8 @@ export interface RoomRecipient {
   recipient: RoomAgent | null;
   /** Why it isn't the agent the person picked, in a sentence; null while it is. */
   lost: string | null;
+  /** The person picked someone, but who is in the room isn't known yet: don't send for now. */
+  pending: boolean;
 }
 
 /**
@@ -86,60 +87,88 @@ export interface RoomRecipient {
  */
 export function useRoomRecipient(
   room: string | null | undefined,
-  members: RoomMembers | null,
+  { members, state }: ReturnType<typeof useRoomMembersState>,
 ): RoomRecipient {
   // A string, so an unchanged choice is the same snapshot on every read.
   const snapshot = useSyncExternalStore(subscribe, () => {
     if (!room) return "";
     const key = choiceKey(room);
-    const choice = key in unsaved ? unsaved[key] : saved()[key];
+    const choice = unsaved.has(key) ? unsaved.get(key) : saved()[key];
     return choice ? JSON.stringify(choice) : "";
   });
   return useMemo(() => {
-    // Nothing is known to be lost until the room's members have loaded.
-    if (!members) return { recipient: null, lost: null };
+    if (!members) {
+      const lost =
+        snapshot && state === "failed"
+          ? "Couldn't load who is in this room. Your messages go to the room's own agent."
+          : null;
+      return { recipient: null, lost, pending: snapshot !== "" && state === "loading" };
+    }
     const main = members.agents.find((agent) => agent.isDefault) ?? null;
     const choice = snapshot ? (JSON.parse(snapshot) as Choice) : null;
-    const picked = choice && members.agents.find((agent) => agent.key === choice[0]);
+    const picked =
+      choice &&
+      members.agents.find(
+        // The name too: a later agent can get a removed one's key.
+        (agent) => agent.key === choice[0] && agent.name === choice[1],
+      );
     const several = members.agents.length > 1;
     if (!choice || (picked && !picked.handedOff)) {
-      return { recipient: several ? (picked ?? main) : null, lost: null };
+      return { recipient: several ? (picked ?? main) : null, lost: null, pending: false };
     }
     const why = picked ? "handed off its work" : "is no longer in this room";
     const now = main ? main.name : "the room's own agent";
     return {
       recipient: several ? main : null,
       lost: `${choice[1]} ${why}. Your messages go to ${now} now.`,
+      pending: false,
     };
-  }, [members, snapshot]);
+  }, [members, state, snapshot]);
 }
 
+// A list, quote, heading, table or code fence only starts on a line of its own.
+const BLOCK_START = /^\s*(?:```|~~~|[-*+>#|]|\d+[.)]\s)/;
+
 /**
- * The message with the chosen agent's tag in front, exactly as the "@" menu writes it, so it
- * takes the same path. What the person typed wins: a tag, an @Zof or a slash command is kept.
+ * The message with the chosen agent's tag in front, so it takes the same path as a typed "@".
+ * What the person typed wins: a tag or an @Zof is kept, and *command* (one this session knows)
+ * stays with the room's own agent.
  */
 export function addressMessage(
   draft: ReplyDraft,
   plainText: string,
   recipient: RoomAgent | null,
   tags: RoomTags,
+  command = false,
 ): { draft: ReplyDraft; plainText: string } {
-  const opening = draft.quotes.length > 0 ? draft.quotes[0]!.before : plainText;
-  const typed = [...draft.quotes.map((quote) => quote.before), plainText].join("\n\n");
-  if (
-    !recipient ||
-    recipient.isDefault ||
-    isSlashCommandText(opening.trim()) ||
-    startsWithRoomTag(opening, tags.agents) ||
-    routedTagSpans(typed, tags).length > 0
-  ) {
-    return { draft, plainText };
-  }
-  const tagged = (text: string) => `@${recipient.name} ${text}`.trimEnd();
+  const unchanged = { draft, plainText };
+  if (!recipient || command) return unchanged;
   const [first, ...rest] = draft.quotes;
-  if (!first) return { draft, plainText: tagged(plainText) };
-  return {
-    draft: { ...draft, quotes: [{ ...first, before: tagged(first.before) }, ...rest] },
-    plainText,
-  };
+  if (!first) {
+    const typed = openingRoomTag(plainText, tags.agents) || routedTagSpans(plainText, tags).length;
+    return typed || recipient.isDefault
+      ? unchanged
+      : { draft, plainText: tagged(recipient.name, plainText) };
+  }
+  // A reply is sent with its quote first, so a tag typed below the quote moves above it.
+  const typed = [...draft.quotes.map((quote) => quote.before), draft.text];
+  const opening = typed.findIndex((text) => text.trim() !== "");
+  const tag = opening < 0 ? null : openingRoomTag(typed[opening]!, tags.agents);
+  if (tag && opening > 0 && tag.kind !== "zof") {
+    typed[0] = tag.tag;
+    typed[opening] = tag.rest.replace(/^[\s,:;]+/, "");
+    const quotes = draft.quotes.map((quote, index) => ({ ...quote, before: typed[index]! }));
+    return { draft: { ...draft, quotes, text: typed.at(-1)! }, plainText };
+  }
+  if (tag || recipient.isDefault || routedTagSpans(typed.join("\n\n"), tags).length > 0) {
+    return unchanged;
+  }
+  const before = tagged(recipient.name, first.before);
+  return { draft: { ...draft, quotes: [{ ...first, before }, ...rest] }, plainText };
+}
+
+/** The comma ends the name: "@Claude Code 2 tests fail" would reach an agent "Claude Code 2". */
+function tagged(name: string, text: string): string {
+  if (text.trim() === "") return `@${name}`;
+  return BLOCK_START.test(text) ? `@${name}\n${text}` : `@${name}, ${text.trimStart()}`;
 }

@@ -40,7 +40,11 @@ export function RoomLandConfirmDialog({
       }}
     >
       {preview && (
-        <DialogContent className="sm:max-w-md" data-testid="room-land-confirm">
+        <DialogContent
+          className="sm:max-w-md"
+          data-testid="room-land-confirm"
+          data-room-land-confirm=""
+        >
           <DialogHeader>
             <DialogTitle>Land this work?</DialogTitle>
             <DialogDescription>Not checked by Zof. Only conflicts were checked.</DialogDescription>

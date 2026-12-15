@@ -124,6 +124,7 @@ const mic = vi.hoisted(() => ({
 }));
 const roomMembersMock = vi.hoisted(() => ({
   current: null as RoomMembersModule.RoomMembers | null,
+  state: undefined as "loading" | "failed" | undefined,
 }));
 vi.mock("@/components/ComposerMicButton", async (importOriginal) => {
   const actual = await importOriginal<typeof ComposerMicButtonModule>();
@@ -309,11 +310,17 @@ vi.mock("@/hooks/useAgents", async (importOriginal) => ({
   ...(await importOriginal<typeof UseAgentsModule>()),
   useSessionAgent: sessionAgentQueryMock,
 }));
-// These sessions aren't shared rooms unless a test says so. A room's members are read by their own tests,
-// and a members request here would take the responses these tests give to fetch.
+// These sessions aren't shared rooms unless a test says so. A room's members and the harness list
+// are read by their own tests, and a request for either here would take the responses these tests
+// give to fetch.
 vi.mock("@/lib/roomMembers", async (importOriginal) => ({
   ...(await importOriginal<typeof RoomMembersModule>()),
   useRoomMembers: () => roomMembersMock.current,
+  useRoomMembersState: () => ({
+    members: roomMembersMock.current,
+    state: roomMembersMock.state ?? (roomMembersMock.current ? "ready" : "none"),
+  }),
+  fetchRoomMembers: () => Promise.resolve(null),
 }));
 vi.mock("@/hooks/RunnerHealthProvider", async (importOriginal) => ({
   ...(await importOriginal<typeof RunnerHealthProviderModule>()),
@@ -331,6 +338,7 @@ vi.mock("@/lib/agentLabels", async (importOriginal) => ({
     grok: "Grok Build",
   }),
   useFileMentionHarnesses: () => new Set<string>(),
+  useZofHarnessListed: () => null,
 }));
 vi.mock("@/lib/goalApi", async (importOriginal) => ({
   ...(await importOriginal<typeof GoalApiModule>()),
@@ -1217,6 +1225,7 @@ describe("Composer send shortcut", () => {
     });
     afterEach(() => {
       roomMembersMock.current = null;
+      roomMembersMock.state = undefined;
     });
 
     const send = (text: string) => {
@@ -1240,12 +1249,12 @@ describe("Composer send shortcut", () => {
       expect(trigger()).toHaveTextContent("Claude Code · Menu finisher");
       expect(textarea()).toHaveAttribute("placeholder", "Message Claude Code · Menu finisher…");
       send("second");
-      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher second", undefined);
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher, second", undefined);
 
       view.unmount();
       render(<Composer {...composerProps({ onSend })} />);
       send("third");
-      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher third", undefined);
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher, third", undefined);
     });
 
     it("lets a typed tag win for that message only", async () => {
@@ -1255,7 +1264,7 @@ describe("Composer send shortcut", () => {
       send("@Codex, review this");
       expect(onSend).toHaveBeenLastCalledWith("@Codex, review this", undefined);
       send("and then?");
-      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher and then?", undefined);
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher, and then?", undefined);
     });
 
     it("says when the picked agent is gone, until the next message", async () => {
@@ -1268,10 +1277,47 @@ describe("Composer send shortcut", () => {
       render(<Composer {...composerProps({ onSend })} />);
       const gone =
         "Claude Code · Menu finisher is no longer in this room. Your messages go to Codex now.";
-      expect(screen.getByTestId("room-recipient-lost")).toHaveTextContent(gone);
+      expect(screen.getByTestId("room-recipient-notice")).toHaveTextContent(gone);
       send("carry on");
       expect(onSend).toHaveBeenLastCalledWith("carry on", undefined);
-      expect(screen.queryByTestId("room-recipient-lost")).toBeNull();
+      expect(screen.queryByTestId("room-recipient-notice")).toBeNull();
+    });
+
+    it("sends words that only look like a command to the picked agent", async () => {
+      const onSend = vi.fn();
+      render(<Composer {...composerProps({ onSend })} />);
+      await pick(/Menu finisher/);
+      send("/tmp is full, clean it up");
+      expect(onSend).toHaveBeenLastCalledWith(
+        "@Claude Code · Menu finisher, /tmp is full, clean it up",
+        undefined,
+      );
+      // A command this session knows stays with the room's own agent, and the page says so.
+      fireEvent.change(textarea(), { target: { value: "/deslop the menu" } });
+      expect(screen.getByTestId("room-recipient-notice")).toHaveTextContent(
+        "Commands go to Codex.",
+      );
+    });
+
+    it("holds a message until it knows whether the picked agent is still there", async () => {
+      const onSend = vi.fn();
+      const view = render(<Composer {...composerProps({ onSend })} />);
+      await pick(/Menu finisher/);
+      view.unmount();
+      const room = roomMembersMock.current;
+      roomMembersMock.current = null;
+      roomMembersMock.state = "loading";
+      const next = render(<Composer {...composerProps({ onSend })} />);
+      send("too soon");
+      expect(onSend).not.toHaveBeenCalled();
+      expect(screen.getByText(/Still loading who is in this room/)).toBeInTheDocument();
+      expect(textarea()).toHaveValue("too soon");
+
+      roomMembersMock.current = room;
+      roomMembersMock.state = undefined;
+      next.rerender(<Composer {...composerProps({ onSend })} />);
+      fireEvent.keyDown(textarea(), { key: "Enter" });
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher, too soon", undefined);
     });
 
     it("says who a message goes to while the room's own agent works", async () => {

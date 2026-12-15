@@ -131,6 +131,21 @@ describe("useHostFilesystem", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("names an empty folder when the server reports it", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ object: "list", data: [], has_more: false, directory: "/workspace" }),
+      ),
+    );
+    const { result } = renderHook(() => useHostFilesystem("host_1", ""), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({
+      entries: [],
+      truncated: false,
+      directory: "/workspace",
+    });
+  });
+
   it("returns a single page when the server reports no more entries", async () => {
     // WHY: the happy path — one page, has_more=false stops the loop, and
     // truncated is false because nothing was cut off.
@@ -144,6 +159,8 @@ describe("useHostFilesystem", () => {
     expect(result.current.data).toEqual({
       entries: [entry("a"), entry("b")],
       truncated: false,
+      // This server doesn't name the listed folder.
+      directory: null,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     // The first page must not carry an `after` cursor.

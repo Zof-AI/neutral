@@ -1100,6 +1100,7 @@ async def _receive_loop(
                         ],
                         "has_more": frame.has_more,
                         "error": frame.error,
+                        "directory": frame.directory,
                     }
                 )
             continue

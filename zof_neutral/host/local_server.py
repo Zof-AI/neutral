@@ -402,7 +402,22 @@ def _write_local_server_record(
     else:
         with contextlib.suppress(OSError):
             _LOCAL_SERVER_LOG_REF_PATH.unlink()
+    _atomic_write(_last_port_path(), f"{port}\n")
     _atomic_write(_LOCAL_SERVER_PID_PATH, f"{pid}\n{port}\n")
+
+
+def _last_port_path() -> Path:
+    """File naming the last port served on; unlike the pidfile it outlives the server."""
+    return _LOCAL_SERVER_PID_PATH.with_name("local_server.port")
+
+
+def last_local_port() -> int | None:
+    """Port the local server last used, or ``None`` when there isn't a readable one."""
+    try:
+        port = int(_last_port_path().read_text().strip())
+    except (OSError, ValueError):
+        return None
+    return port if 0 < port < 65536 else None
 
 
 def _read_local_server_log_path() -> Path | None:
@@ -970,19 +985,23 @@ _DEFAULT_LOCAL_PORT = 6767
 
 
 def pick_local_port(preferred: int = _DEFAULT_LOCAL_PORT) -> int:
-    """Return ``preferred`` if it's bindable on loopback, else a free port.
+    """Return the port to serve on: the last one used, else ``preferred``, else a free one.
 
-    The local server prefers a stable, predictable port (6767) so the
-    URL is the same across ``zof-neutral server`` and daemon spawns —
-    but falls back to a free port when 6767 is already taken (another
-    app, a second OS user on a shared box). Reuse of an existing
-    zof-neutral server happens via the pidfile (:func:`register_local_server`
-    / :func:`local_server_url_if_healthy`), NOT by assuming the port, so
-    the fallback never breaks discovery.
+    Open pages, saved sign-ins and connected computers all hold the server's
+    address, so a restart keeps it whenever that port is still free. Reuse of a
+    running server goes through the pidfile (:func:`register_local_server` /
+    :func:`local_server_url_if_healthy`), never by assuming the port.
 
-    :param preferred: The port to try first, e.g. ``6767``.
-    :returns: ``preferred`` if free, otherwise an OS-assigned free port.
+    :param preferred: The port for a server that has not run before, e.g. ``6767``.
+    :returns: A port that could be bound on loopback just now.
     """
+    for port in (last_local_port(), preferred):
+        if port is not None and _can_bind_loopback(port):
+            return port
+    return _find_free_local_port()
+
+
+def _can_bind_loopback(port: int) -> bool:
     import socket
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -992,10 +1011,10 @@ def pick_local_port(preferred: int = _DEFAULT_LOCAL_PORT) -> int:
         # the listening socket is gone and uvicorn could successfully bind.
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            s.bind(("127.0.0.1", preferred))
+            s.bind(("127.0.0.1", port))
         except OSError:
-            return _find_free_local_port()
-        return preferred
+            return False
+        return True
 
 
 def _pid_listening_on_port(port: int) -> int | None:

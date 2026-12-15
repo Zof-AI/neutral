@@ -2219,7 +2219,7 @@ def _project_import_inode_roots(root: Path) -> tuple[set[Path], set[Path]]:
     except OSError as exc:
         raise OSError(f"Cannot validate sandbox launcher import root: {root}") from exc
     for child in children:
-        if child.name in {"zof-neutral", "__pycache__"}:
+        if child.name in {"zof_neutral", "__pycache__"}:
             continue
         if any(
             child.name.endswith(suffix) and child.name[: -len(suffix)].isidentifier()

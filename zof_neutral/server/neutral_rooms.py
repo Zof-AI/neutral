@@ -1505,6 +1505,7 @@ class RoomService:
         await asyncio.to_thread(self.store.delete_label, conv.id, member_label(key))
         if agent.session_id is not None and await self._genuine(conv.id, agent):
             # Its branch and worktree stay; past replies keep their bylines.
+            self._cancel_idle(agent.session_id)
             await self._stop(app, agent)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
@@ -2073,7 +2074,7 @@ class RoomService:
                 self._working.pop((room, agent.key), None)
                 _publish_agent_status(room, agent, "idle")
             if own_session:
-                self._schedule_idle_stop(app, agent)
+                self._schedule_idle_stop(app, room, agent)
 
     def _last_landed(self, room: str) -> tuple[str, str] | None:
         """The newest Land in *room* as ``(branch, commit)``; no label means nothing landed."""
@@ -2700,7 +2701,7 @@ class RoomService:
                 return {"error": f"{agent.name} didn't start. Check that its computer is online."}
             await asyncio.sleep(1)
         if not agent.default or agent.main_lane:
-            self._schedule_idle_stop(app, agent)
+            self._schedule_idle_stop(app, room, agent)
         return snap
 
     async def combined_check(self, app: Any, room: str, agents: Any) -> CheckOutcome:
@@ -2906,7 +2907,7 @@ class RoomService:
         if handle is not None:
             handle.cancel()
 
-    def _schedule_idle_stop(self, app: Any, agent: RoomAgent) -> None:
+    def _schedule_idle_stop(self, app: Any, room: str, agent: RoomAgent) -> None:
         if agent.session_id is None:
             return
         session = agent.session_id
@@ -2915,25 +2916,87 @@ class RoomService:
 
         def stop() -> None:
             self._idle.pop(session, None)
-            task = loop.create_task(self._stop(app, agent))
+            task = loop.create_task(self._stop_if_idle(app, room, agent))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
         self._idle[session] = loop.call_later(IDLE_STOP_S, stop)
 
-    async def _stop(self, app: Any, agent: RoomAgent) -> None:
-        """Stop an idle member's process. Stop isn't sticky: the next tag starts it again."""
+    async def _stop_if_idle(self, app: Any, room: str, agent: RoomAgent) -> None:
+        # Read first: nothing may wait between the last check for a turn and the stop.
+        running = False
+        with contextlib.suppress(Exception):
+            running = agent.session_id is not None and (
+                await self._runner(agent.session_id) is not None
+            )
+        # Its person can use it in its own session, which never resets the room's timer.
+        busy = await self._busy(room, agent)
+        if busy:
+            self._schedule_idle_stop(app, room, agent)
+        # Stopping one that isn't running succeeds too, and there is nothing to tell then.
+        elif busy is False and await self._stop(app, agent) and running:
+            with contextlib.suppress(Exception):
+                if await self._starts_again(room, agent):
+                    await self.post_zof(
+                        room,
+                        f"{agent.name} was stopped because it was idle. "
+                        "Message it to start it again.",
+                    )
+
+    async def _starts_again(self, room: str, agent: RoomAgent) -> bool:
+        """Whether a message still starts *agent*: it is in the room and kept its work."""
+        session = agent.session_id
+        if session is None or not await self._member_of(room, agent.key, session):
+            return False
+        conv = await asyncio.to_thread(
+            self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
+        )
+        return conv is not None and HANDED_OFF_LABEL not in conv.labels
+
+    async def _stop(self, app: Any, agent: RoomAgent) -> bool:
+        """Stop a member's process; whether it was sent. The next tag starts it again."""
         from zof_neutral.server.startup_inputs import StartupInputContext
 
-        startup = getattr(app.state, "startup_inputs", None)
-        dispatch = getattr(startup, "dispatch", None)
+        # The app's own handler: a server without managed sandboxes has no startup queue.
+        dispatch = getattr(app.state, "post_session_event", None)
         if dispatch is None or agent.session_id is None or agent.added_by is None:
-            return
+            return False
         context = StartupInputContext(app, Headers({}), agent.added_by, uuid4().hex)
         try:
             await dispatch(context, agent.session_id, SessionEventInput(type="stop_session"))
         except Exception:
-            _logger.info("could not stop idle room agent %s", agent.session_id, exc_info=True)
+            _logger.info("could not stop room agent %s", agent.session_id, exc_info=True)
+            return False
+        return True
+
+    async def _busy(self, room: str, agent: RoomAgent) -> bool | None:
+        """Whether stopping *agent* would lose something; ``None`` once its session is gone.
+
+        An unreadable state counts as busy. Background work and open questions are read
+        too: both outlive a turn, and the session reads as idle then.
+        """
+        session = agent.session_id
+        if session is None:
+            return None
+        try:
+            conv = await asyncio.to_thread(
+                self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
+            )
+            # The hand-off already stopped it, and no message starts it again.
+            if conv is None or conv.archived or HANDED_OFF_LABEL in conv.labels:
+                return None
+            if (
+                conv.background_work_running
+                or conv.pending_elicitation_count
+                or await asyncio.to_thread(self.store.sessions_with_pending_inputs, [session])
+                or await asyncio.to_thread(self.agent_status, room, agent) == "working"
+            ):
+                return True
+        except Exception:
+            _logger.info("could not read room agent %s", session, exc_info=True)
+            return True
+        # Last and without waiting: a turn may have started during the reads above.
+        return bool(self._working.get((room, agent.key)))
 
     async def shutdown(self) -> None:
         for handle in self._idle.values():

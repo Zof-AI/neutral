@@ -225,6 +225,7 @@ async def fs_setup(
                     status=reply.get("status", "ok"),
                     entries=reply.get("entries", []),
                     has_more=reply.get("has_more", False),
+                    directory=reply.get("directory"),
                     error=reply.get("error"),
                 )
             await comm.send_input(
@@ -538,6 +539,7 @@ async def test_list_filesystem_returns_paginated_entries(
             ),
         ],
         "has_more": False,
+        "directory": "/Users/you/foo",
     }
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/you/projects")
@@ -545,6 +547,7 @@ async def test_list_filesystem_returns_paginated_entries(
     payload = resp.json()
     assert payload["object"] == "list"
     assert payload["has_more"] is False
+    assert payload["directory"] == "/Users/you/foo"
     names = [entry["name"] for entry in payload["data"]]
     assert names == ["src", "README.md"]
     # Type field present and correct so the Web UI can pick the

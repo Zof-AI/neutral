@@ -98,7 +98,7 @@ def install_crash_handler(
     crashes_dir: str | Path | None = None,
     keep_reports: int = 10,
     enable_faulthandler: bool = True,
-    first_party_prefixes: tuple[str, ...] = ("zof-neutral",),
+    first_party_prefixes: tuple[str, ...] = ("zof_neutral",),
 ) -> None:
     """Install the friendly crash handler.
 
@@ -120,8 +120,8 @@ def install_crash_handler(
                       own code in the compact traceback (always shown,
                       never collapsed — even when installed under
                       site-packages in a distributed wheel). Defaults to
-                      ``("zof-neutral")``, which covers the three core
-                      packages (``zof-neutral``, ``zof_neutral_client``,
+                      ``("zof_neutral",)``, which covers the three core
+                      packages (``zof_neutral``, ``zof_neutral_client``,
                       ``zof_neutral_ui_sdk``) via the ``<prefix>_`` rule.
     """
     _CONFIG["app_name"] = app_name
@@ -129,7 +129,7 @@ def install_crash_handler(
     _CONFIG["version"] = version if version is not None else _read_version()
     _CONFIG["crashes_dir"] = str(crashes_dir) if crashes_dir else None
     _CONFIG["keep_reports"] = keep_reports
-    _CONFIG["first_party_prefixes"] = tuple(first_party_prefixes) or ("zof-neutral",)
+    _CONFIG["first_party_prefixes"] = tuple(first_party_prefixes) or ("zof_neutral",)
     sys.excepthook = _excepthook
     threading.excepthook = _threading_excepthook
     if enable_faulthandler:
@@ -257,7 +257,7 @@ def handle_crash(
             exc=exc,
             tb=tb or exc.__traceback__,
             stream=stream,
-            first_party_prefixes=_CONFIG.get("first_party_prefixes", ("zof-neutral",)),
+            first_party_prefixes=_CONFIG.get("first_party_prefixes", ("zof_neutral",)),
         )
 
         if interactive is None:

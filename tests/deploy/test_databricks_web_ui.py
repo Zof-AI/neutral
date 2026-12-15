@@ -323,7 +323,7 @@ def test_build_wheels_requests_the_spa_archive_outside_the_wheel(
     def fake_run(cmd: list[str], **kwargs: object) -> None:
         captured.update(kwargs["env"])  # type: ignore[arg-type]
         (tmp_path / "dist").mkdir(exist_ok=True)
-        (tmp_path / "dist" / "zof-neutral-1.0-py3-none-any.whl").write_bytes(b"w")
+        (tmp_path / "dist" / "zof_neutral-1.0-py3-none-any.whl").write_bytes(b"w")
 
     monkeypatch.setattr(deploy_mod, "_repo_root", lambda: tmp_path)
     monkeypatch.setattr(deploy_mod.subprocess, "run", fake_run)
@@ -354,7 +354,7 @@ def test_build_wheels_mode_ignores_the_ambient_environment(
     def fake_run(cmd: list[str], **kwargs: object) -> None:
         captured.update(kwargs["env"])  # type: ignore[arg-type]
         (tmp_path / "dist").mkdir(exist_ok=True)
-        (tmp_path / "dist" / "zof-neutral-1.0-py3-none-any.whl").write_bytes(b"w")
+        (tmp_path / "dist" / "zof_neutral-1.0-py3-none-any.whl").write_bytes(b"w")
 
     monkeypatch.setattr(deploy_mod, "_repo_root", lambda: tmp_path)
     monkeypatch.setattr(deploy_mod.subprocess, "run", fake_run)

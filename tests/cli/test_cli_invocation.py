@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.cli_invocation import DEFAULT_CLI_NAME, WRAPPER_COMMAND_ENV, cli_invocation
+from zof_neutral.cli_invocation import (
+    DEFAULT_CLI_NAME,
+    WRAPPER_COMMAND_ENV,
+    cli_invocation,
+    typed_cli_command,
+)
 
 
 def test_defaults_to_zof_neutral_when_wrapper_unset() -> None:
@@ -48,6 +53,13 @@ def test_rendered_hint_names_the_wrapper() -> None:
     env = {WRAPPER_COMMAND_ENV: "isaac omni"}
     assert f"Run `{cli_invocation(env=env)} stop`" == "Run `isaac omni stop`"
     assert f"Run `{cli_invocation(env={})} stop`" == "Run `zof-neutral stop`"
+
+
+def test_a_copied_command_names_uv_run_only_under_uv_run() -> None:
+    under_uv = {"UV_RUN_RECURSION_DEPTH": "1"}
+    assert typed_cli_command(env={}) == "zof-neutral"
+    assert typed_cli_command(env=under_uv) == "uv run zof-neutral"
+    assert typed_cli_command(env={**under_uv, WRAPPER_COMMAND_ENV: "acme cli"}) == "acme cli"
 
 
 def test_zof_neutral_entry_point_resolves_to_cli_main() -> None:
