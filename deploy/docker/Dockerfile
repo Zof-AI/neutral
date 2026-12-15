@@ -235,8 +235,11 @@ RUN apt-get update \
 # range per OpenShell's bring-your-own-container guidance, so that without
 # user-namespace remapping the sandbox user maps to an unprivileged, unused
 # host id. Unused by the root-based providers.
+# /var/lib/zof-neutral is the Docker sandbox's state volume mount. A fresh
+# volume copies this directory's owner, so `sandbox` can write it.
 RUN groupadd -g 1000660000 sandbox \
- && useradd -m -d /sandbox -u 1000660000 -g sandbox sandbox
+ && useradd -m -d /sandbox -u 1000660000 -g sandbox sandbox \
+ && install -d -m 0700 -o sandbox -g sandbox /var/lib/zof-neutral
 
 # Unprivileged account for user shells. A host that runs as root starts every
 # shell tab as this account when ZOF_NEUTRAL_SESSION_USER=zof-session is set

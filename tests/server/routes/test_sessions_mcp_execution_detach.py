@@ -22,6 +22,20 @@ _SESSION_ID = "conv_mcp_detach"
 
 
 class _ConversationStore:
+    def __init__(self) -> None:
+        self.labels: dict[str, str] = {}
+
+    def get_labels(self, _session_id: str, _keys: tuple[str, ...]) -> dict[str, str]:
+        return dict(self.labels)
+
+    def replace_label_if(
+        self, _session_id: str, key: str, *, expected: str | None, value: str
+    ) -> bool:
+        if self.labels.get(key) != expected:
+            return False
+        self.labels[key] = value
+        return True
+
     def get_conversation(self, session_id: str) -> Conversation | None:
         if session_id != _SESSION_ID:
             return None

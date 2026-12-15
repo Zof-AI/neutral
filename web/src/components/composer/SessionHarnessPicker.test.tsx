@@ -227,3 +227,62 @@ it("marks models served by the harness vendor's own hosted provider", () => {
     "Hosted by",
   );
 });
+
+const roomAgent = (key: string, name: string, isDefault: boolean) => ({
+  key,
+  name,
+  harness: isDefault ? "codex-native" : "claude-native",
+  status: "idle" as const,
+  isDefault,
+  addedByName: "Leila Arden",
+  removable: !isDefault,
+  canHandOff: false,
+  handedOff: false,
+});
+
+function roomPicker(props: Partial<ComponentProps<typeof SessionHarnessPicker>>) {
+  const agents = [roomAgent("codex", "Codex", true), roomAgent("menu", "Menu finisher", false)];
+  return (
+    <TooltipProvider>
+      <SessionHarnessPicker
+        busy={false}
+        busyRef={{ current: false }}
+        setBusy={() => {}}
+        agentName={null}
+        harnessLabel="Codex"
+        showModels
+        showEffort={false}
+        effortLevels={[]}
+        modelPickerKind="claude"
+        supportsModelReset={false}
+        codexModelOptions={OPTIONS}
+        modelLabelOptions={OPTIONS}
+        modelLabelHostId={null}
+        costRoutingEligible={false}
+        modelPickWakesSession={false}
+        disabled={false}
+        room={{ agents, recipient: agents[1]!, onPick: () => {} }}
+        {...props}
+      />
+    </TooltipProvider>
+  );
+}
+
+it("lets someone who can't change the session still pick who a message goes to", async () => {
+  render(roomPicker({ disabled: true }));
+  const trigger = screen.getByTestId("composer-config-gear");
+  expect(trigger).toHaveTextContent("Menu finisher");
+  expect(trigger).toBeEnabled();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  expect(await screen.findAllByRole("menuitemradio")).toHaveLength(2);
+  // The room's own agent's model stays its owner's to change.
+  expect(screen.queryByTestId("composer-agent-edit")).toBeNull();
+});
+
+it("opens on the room's agents from the keyboard shortcut, with the model one row further", async () => {
+  const view = render(roomPicker({ openNonce: 0 }));
+  view.rerender(roomPicker({ openNonce: 1 }));
+  expect(await screen.findAllByRole("menuitemradio")).toHaveLength(2);
+  expect(screen.getByTestId("composer-agent-edit")).toBeInTheDocument();
+  expect(screen.queryByTestId("composer-agent-config-menu")).toBeNull();
+});

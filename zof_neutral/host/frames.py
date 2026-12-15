@@ -113,6 +113,8 @@ CAP_CHROME_PROFILE_SETUP = "chrome_profile_setup"
 # The host runs ``host.chrome_profile_setup*`` and ``host.chrome_profile_reset``
 # for its host-owned Chrome:
 CAP_CHROME_PROFILE_SETUP_FLOW = "chrome_profile_setup_flow"
+# The host's runners take the server's word on whether rooms are on, so nobody sets it twice:
+CAP_ROOMS_BY_SERVER = "rooms_by_server"
 
 # Every capability THIS build supports; reported verbatim in the hello frame.
 HOST_CAPABILITIES: list[str] = [
@@ -139,6 +141,7 @@ HOST_CAPABILITIES: list[str] = [
     CAP_MEMORY_IMPORT_SKILL,
     CAP_CHROME_PROFILE_SETUP,
     CAP_CHROME_PROFILE_SETUP_FLOW,
+    CAP_ROOMS_BY_SERVER,
 ]
 # The workspace API needs the optional `zof-neutral[workspace-api]` extra.
 if importlib.util.find_spec("connectrpc") is not None:
