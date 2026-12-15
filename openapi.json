@@ -17025,6 +17025,11 @@
             ],
             "title": "Name"
           },
+          "stop_background": {
+            "default": false,
+            "title": "Stop Background",
+            "type": "boolean"
+          },
           "with_diff": {
             "default": false,
             "title": "With Diff",

@@ -61,6 +61,11 @@ from zof_neutral.server.proactive_agent import (
     is_proactive_task,
     reject_proactive_agent_id,
 )
+from zof_neutral.server.room_direct_writes import (
+    ROOM_AUTOMATION_COPY_CLOSED,
+    room_closed_sentence,
+    room_closed_to_direct_writes,
+)
 from zof_neutral.server.routes._agent_origin import require_agent_origin
 from zof_neutral.server.routes._auth_helpers import require_access_and_level, require_user
 from zof_neutral.server.routes._host_launch import resolve_host_owner
@@ -1820,6 +1825,12 @@ def create_scheduled_tasks_router(
                             owner,
                             cloned_task_id=cloned_from.id if cloned_from is not None else None,
                         )
+                        if room_closed_to_direct_writes(request.app.state, source.labels):
+                            # Its history holds teammates' messages that nobody may have approved.
+                            raise ZofNeutralError(
+                                room_closed_sentence(source.labels, ROOM_AUTOMATION_COPY_CLOSED),
+                                code=ErrorCode.CONFLICT,
+                            )
                         await role_source_launch_options(
                             source, agent, permission_mode, agent_cache
                         )
