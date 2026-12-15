@@ -20,12 +20,26 @@ def reject_direct_response_id(response_id: str) -> None:
         )
 
 
+def _is_server_event(item_type: object, data: object) -> bool:
+    if item_type != "resource_event" or not isinstance(data, dict):
+        return False
+    event_type = data.get("event_type")
+    return isinstance(event_type, str) and event_type.strip().startswith(SERVER_EVENT_PREFIX)
+
+
+def claims_server_event(frame: object) -> bool:
+    """Whether a runner's live *frame* poses as a room event, which only the server sends."""
+    if not isinstance(frame, dict):
+        return False
+    kind, item = frame.get("type"), frame.get("item")
+    return (isinstance(kind, str) and kind.strip().startswith("room.")) or (
+        isinstance(item, dict) and _is_server_event(item.get("type"), item)
+    )
+
+
 def reject_server_event(item_type: str, data: object) -> None:
     """Refuse a room event from outside the server, so what a room shows is what happened."""
-    if item_type != "resource_event" or not isinstance(data, dict):
-        return
-    event_type = data.get("event_type")
-    if isinstance(event_type, str) and event_type.strip().startswith(SERVER_EVENT_PREFIX):
+    if _is_server_event(item_type, data):
         raise ZofNeutralError(
             "This event type is reserved for the server", code=ErrorCode.INVALID_INPUT
         )

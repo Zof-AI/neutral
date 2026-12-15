@@ -523,6 +523,7 @@ from zof_neutral.util.session_lifecycle import (
     title_without_closed_marker,
 )
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
+from zof_neutral.zof import claims_server_event
 
 if TYPE_CHECKING:
     from zof_neutral.entities.workflow import Workflow
@@ -11163,6 +11164,9 @@ async def _relay_runner_stream_once(
                     try:
                         event = json.loads(payload)
                     except json.JSONDecodeError:
+                        continue
+                    if claims_server_event(event):
+                        _logger.warning("Relay: dropped a room event session=%s", session_id)
                         continue
                     evt_type = event.get("type", "")
                     status_intake = _next_status_intake() if evt_type == "session.status" else None

@@ -23,6 +23,7 @@ from zof_neutral.server.neutral_room_brief import (
     render_brief,
 )
 from zof_neutral.server.neutral_room_folder import RetryLater
+from zof_neutral.server.neutral_room_requests import approved_for
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
     RoomAgent,
@@ -36,6 +37,7 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
+from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
 
 if TYPE_CHECKING:
     from zof_neutral.entities import Conversation
@@ -452,6 +454,11 @@ def _brief_lines(rooms: RoomService, conv: Conversation, agent: RoomAgent) -> li
         item
         for item in reversed(rows.data)
         if _readable(item, "user")
+        # A request nobody approved must not become the next agent's goal.
+        and (
+            not item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
+            or approved_for(rooms.store, conv.id, item.id, agent.key)
+        )
         and any(
             turn.kind == "agent" and turn.target == agent.key
             for turn in split_turns(_item_text(item), agents)

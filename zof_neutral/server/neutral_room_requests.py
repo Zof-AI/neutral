@@ -23,6 +23,7 @@ from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 if TYPE_CHECKING:
     from zof_neutral.entities.conversation import Conversation
     from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
+    from zof_neutral.stores import ConversationStore
 
 REQUEST_EVENT = "neutral.room.request"
 REQUEST_RESOURCE = "room_request"
@@ -38,7 +39,7 @@ NEEDS_SIGN_IN = (
 BROWSER_SIGN_IN = frozenset({"accounts", "oidc"})
 HIDDEN_TEXT = (
     "This message has hidden characters, so the person approving it couldn't see all of it. "
-    "Type it again without them."
+    "The first is U+{code:04X}, at position {at}. Remove it and send the message again."
 )
 UNDECIDABLE = "This request can't be decided. Ask for a new one."
 NOT_FOUND = "This request isn't in this room."
@@ -74,6 +75,28 @@ def has_hidden_text(text: str) -> bool:
     return _HIDDEN.search(text) is not None
 
 
+def _request_id(room: str, source: str) -> str:
+    return uuid5(NAMESPACE_OID, f"neutral-room-request:{room}:{source}").hex
+
+
+def approved_for(store: ConversationStore, room: str, source: str, agent_key: str) -> bool:
+    """Whether the waiting message *source* was approved as *agent_key*'s turn; blocking."""
+    ident = _request_id(room, source)
+    found = []
+    for item in (store.get_item(room, ident), store.get_item(room, _decision_id(ident))):
+        data = item.data if item is not None else None
+        found.append(data if isinstance(data, ResourceEventData) else None)
+    asked, decided = found
+    return (
+        asked is not None
+        and asked.event_type == REQUEST_EVENT
+        and (asked.resource or {}).get("agent") == agent_key
+        and decided is not None
+        and decided.event_type == DECISION_EVENT
+        and (decided.resource or {}).get("status") == "approved"
+    )
+
+
 def _decision_id(request: str) -> str:
     return uuid5(NAMESPACE_OID, f"neutral-room-request-decision:{request}").hex
 
@@ -94,9 +117,18 @@ def request_item(
         raise ZofNeutralError(
             f"{agent.name} has no owner who can OK this message.", code=ErrorCode.CONFLICT
         )
-    if any(has_hidden_text(shown) for shown in (turn.text, *file_names)):
-        raise ZofNeutralError(HIDDEN_TEXT, code=ErrorCode.INVALID_INPUT)
-    ident = uuid5(NAMESPACE_OID, f"neutral-room-request:{room}:{source}").hex
+    for shown in (turn.text, *file_names):
+        if (hidden := _HIDDEN.search(shown)) is not None:
+            raise ZofNeutralError(
+                HIDDEN_TEXT.format(code=ord(hidden[0][0]), at=hidden.start() + 1),
+                code=ErrorCode.INVALID_INPUT,
+            )
+    if not turn.text.strip() and not file_names:
+        raise ZofNeutralError(
+            "This message's files aren't in the room anymore. Attach them again.",
+            code=ErrorCode.CONFLICT,
+        )
+    ident = _request_id(room, source)
     now = _now()
     return NewConversationItem(
         response_id=DIRECT_RESPONSE_PREFIX + ident,
