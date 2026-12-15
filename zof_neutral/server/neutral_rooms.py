@@ -561,6 +561,11 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
     return sorted(aliases, key=lambda pair: -len(pair[0]))
 
 
+def tag_names(agents: list[RoomAgent]) -> list[str]:
+    """What to call each agent and Zof when suggesting a tag, e.g. ``"OpenCode"``."""
+    return [*(agent.name for agent in agents if not agent.idle), "Zof"]
+
+
 def _tags_clash(agents: list[RoomAgent]) -> bool:
     """Whether one tag would name two different agents in the room."""
     targets: dict[str, str] = {}

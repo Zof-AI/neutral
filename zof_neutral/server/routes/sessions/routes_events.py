@@ -1176,6 +1176,46 @@ def register_events_routes(
             return conv.runner_id == request.runner_id
         return has_bound_runner_authority(request.headers, conv)
 
+    def _typed_in_room(
+        request: Request | _RunnerEventContext | StartupInputContext,
+        conv: Conversation,
+        body: SessionEventInput,
+        user_id: str | None,
+    ) -> str | None:
+        """What a person typed into this room themselves; ``None`` for any other message."""
+        if (
+            not isinstance(request, Request)
+            or is_agent_connection(request)
+            or user_id is None
+            or user_id == RESERVED_USER_PUBLIC
+            or conv.labels.get(MEMBER_ROOM_LABEL)
+            or body.data.get("is_meta")
+        ):
+            return None
+        typed = typed_message(body.data.get("content"))
+        return typed[0] if typed is not None else None
+
+    def _refuse_unknown_name(conv: Conversation, text: str) -> None:
+        """Raise when *text* opens with a name nobody in a room with several agents has.
+
+        Otherwise the room's own agent would quietly do what someone else was asked.
+        """
+        from zof_neutral.server.neutral_room_names import (
+            refuse_unknown_name,
+            unknown_opening_name,
+        )
+
+        members = room_members(conv.labels)
+        if rooms is None or not members or unknown_opening_name(text, [], ()) is None:
+            return
+        default = default_agent(conv, None)
+        people = [
+            name for person in rooms.people(conv.id) for name in (person["name"], person["id"])
+        ]
+        unknown = unknown_opening_name(text, [*([default] if default else []), *members], people)
+        if unknown is not None:
+            raise refuse_unknown_name(unknown, default)
+
     def _room_turns(
         request: Request | _RunnerEventContext | StartupInputContext,
         conv: Conversation,
@@ -1190,19 +1230,9 @@ def register_events_routes(
         """
         from zof_neutral.server.zof_speaker import addresses_zof, zof_answers_here
 
-        if (
-            not isinstance(request, Request)
-            or is_agent_connection(request)
-            or user_id is None
-            or user_id == RESERVED_USER_PUBLIC
-            or conv.labels.get(MEMBER_ROOM_LABEL)
-            or body.data.get("is_meta")
-        ):
+        text = _typed_in_room(request, conv, body, user_id)
+        if text is None:
             return None
-        typed = typed_message(body.data.get("content"))
-        if typed is None:
-            return None
-        text = typed[0]
         default, members = default_agent(conv, None), room_members(conv.labels)
         main_lane = rooms is not None and rooms.collaboration
         turns = plan_turns(text, default, members, main_lane=main_lane)
@@ -2126,6 +2156,10 @@ def register_events_routes(
         from zof_neutral.server.zof_speaker import answer_as_zof, direct_question
 
         addressed_question = direct_question(body, native_harness) if zof_human_actor else None
+        if human_input and body.type == "message":
+            typed_text = _typed_in_room(request, conv, body, user_id)
+            if typed_text is not None:
+                await asyncio.to_thread(_refuse_unknown_name, conv, typed_text)
         room_turns = (
             _room_turns(request, conv, body, user_id, native_harness)
             if rooms is not None and human_input and body.type == "message"

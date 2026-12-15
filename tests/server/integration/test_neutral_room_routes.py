@@ -1,6 +1,7 @@
 """People and agents in one signed-in room: the member list, access, and routing."""
 
 import asyncio
+import json
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -1445,3 +1446,62 @@ async def test_an_input_saved_before_the_handoff_is_never_delivered(
             with pytest.raises(ZofNeutralError, match=HANDED_OFF):
                 await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
     assert _messages(native_inputs) == []
+
+
+async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(
+    accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    app = accounts_app.app
+    runs, native_inputs = [], []
+
+    async def run(self, app, room, turns, actor, source, default, members, files=None):
+        runs.append([(turn.kind, turn.target) for turn in turns])
+
+    async def created(self, request, conv, agent):
+        return RoomAgent(
+            agent.key, agent.harness, leila, "member-session", added_at=agent.added_at
+        )
+
+    async def on_native(request):
+        body = json.loads(request.content)
+        # Starting the agent's terminal posts here too; only messages count.
+        if body.get("type") == "message":
+            native_inputs.append(body)
+        return httpx.Response(202, json={"queued": True})
+
+    monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_create_member", created)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        async with install_recording_runner(monkeypatch, on_native).client:
+
+            async def send(text):
+                return await client.post(
+                    f"{base}/events", headers=cookies[theo], json=message(text)
+                )
+
+            before = (await client.get(f"{base}/items", headers=cookies[theo])).json()["data"]
+            refused = await send("@Codx fix the menu")
+            assert refused.status_code == 400, refused.text
+            assert refused.json()["error"] == {
+                "code": "unknown_room_name",
+                "message": "No one here is called @Codx. Did you mean @Codex? To send it as "
+                'typed, start it with an agent\'s name, like "@Claude Code @Codx …".',
+            }
+            after = (await client.get(f"{base}/items", headers=cookies[theo])).json()["data"]
+            assert after == before and runs == [] and native_inputs == []
+
+            # Starting with an agent's name sends it, and other uses of @ are just text.
+            assert (await send("@Codex @Codx fix the menu")).status_code == 202
+            assert runs == [[("agent", "codex")]]
+            for text in (
+                "mail leila@example.test about the menu",
+                "@app.route('/menu') returns 500",
+                "@property\ndef total(self): ...",
+                "@Leila can you look?",
+            ):
+                sent = await send(text)
+                assert sent.status_code == 202, (text, sent.text)
+            assert len(native_inputs) == 4
