@@ -1999,6 +1999,7 @@ class _LaunchReturningRegistry(TerminalRegistry):
         cwd_override: str | None = None,
         sandbox_override: str | None = None,
         program_status_app: str | None = None,
+        agent_cli: bool = False,
     ) -> TerminalInstance:
         """Return the fixed instance, ignoring the launch spec.
 
