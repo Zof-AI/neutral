@@ -681,6 +681,50 @@ async def test_a_terminal_attached_before_a_handoff_takes_no_input_after_it(
     assert conn.received == [b"ls\n"]
 
 
+async def test_a_terminal_opened_while_rooms_were_off_stops_typing_once_they_are_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The admin's switch is read again while the terminal is open, not only when it opens."""
+    import time
+
+    from tests.server.helpers import room_state
+    from zof_neutral.server import room_direct_writes
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 0.0)
+    switch = [False]
+    monkeypatch.setattr(room_direct_writes, "rooms_enabled", lambda flags: switch[0])
+    conv_store = _StubConversationStore()
+    perm_store = _StubPermissionStore()
+    perm_store.add_grant("alice@example.com", "conv_room", LEVEL_OWNER)
+    app = FastAPI()
+    conv_store.add("conv_room", labels=room_state(app.state, "closed"))
+    app.include_router(
+        create_terminal_attach_router(
+            auth_provider=UnifiedAuthProvider(source="header"),
+            permission_store=perm_store,  # type: ignore[arg-type]
+            conversation_store=conv_store,  # type: ignore[arg-type]
+        ),
+        prefix="/v1",
+    )
+    url = "/v1/sessions/conv_room/resources/terminals/terminal_bash_s1/attach"
+    conn = _FakeRunnerWSConn(wait_close_after=2)
+    set_runner_ws_factory(_FakeRunnerWSFactory(conn))
+    with TestClient(app).websocket_connect(
+        url, headers={"X-Forwarded-Email": "alice@example.com"}
+    ) as ws:
+        ws.send_bytes(b"ls\n")
+        deadline = time.monotonic() + 5
+        while not conn.received and time.monotonic() < deadline:
+            time.sleep(0.01)
+        switch[0] = True
+        ws.send_bytes(b"rm -rf build\n")
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_bytes()
+    assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+    assert conn.received == [b"ls\n"]
+
+
 async def test_an_open_terminal_stops_typing_the_moment_this_server_hands_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

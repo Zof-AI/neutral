@@ -1335,7 +1335,7 @@ class _LocalShareRoom(_ShareRoom):
 
     def __init__(self, store, runner, main="main-lane"):
         super().__init__(store, runner)
-        self.collaboration = True
+        self.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
         self.main = main
 
     def room_agents(self, conv):  # type: ignore[override]
@@ -1512,7 +1512,7 @@ def test_a_partial_local_check_never_says_clear(store):
 def test_flag_off_push_off_runs_no_check(store):
     room, member = _room_with_members(store, push=False)
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
-    service.collaboration = False
+    service.features = FeatureFlags()
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths"]
     assert _room_texts(store, room) == []
@@ -1521,7 +1521,7 @@ def test_flag_off_push_off_runs_no_check(store):
 def test_flag_off_folder_without_a_remote_stops_after_the_notice(store):
     room, member = _room_with_members(store, push=True)
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
-    service.collaboration = False
+    service.features = FeatureFlags()
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths", "publish"]
     assert _room_texts(store, room) == [
