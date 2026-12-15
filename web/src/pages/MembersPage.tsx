@@ -80,6 +80,8 @@ export function MembersPage() {
   const [meId, setMeId] = useState<string | null>(null);
   const [users, setUsers] = useState<AccountListEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // OIDC servers can take invites for people outside their allowed domains.
+  const [oidcInvites, setOidcInvites] = useState(false);
 
   // Modal state (only one open at a time — keeps the render simple).
   const [inviteResult, setInviteResult] = useState<InviteCreated | null>(null);
@@ -91,7 +93,7 @@ export function MembersPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const list = await listUsers();
+    const list = await listUsers(setOidcInvites);
     if (list === null) {
       setLoadError(
         "Could not load members. You may not have admin permission, or the server is unreachable.",
@@ -221,10 +223,8 @@ export function MembersPage() {
     >
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">Members</h1>
-        {/* Invite mints a password-backed account — accounts mode only.
-        Under OIDC, accounts are provisioned by the IdP on first login, so
-        there's nothing to invite here. */}
-        {manageable && (
+        {/* Under OIDC an invite only admits one person to the provider's sign-in. */}
+        {(manageable || oidcInvites) && (
           <SettingsItem entry={MEMBERS_INVITE_ENTRY}>
             <Button
               {...settingsControlProps(MEMBERS_INVITE_ENTRY, "invite")}
@@ -353,20 +353,24 @@ export function MembersPage() {
           <DialogHeader>
             <DialogTitle>Invite a member</DialogTitle>
             <DialogDescription>
-              A single-use invite URL will be created. Share it with the person you want to add.
-              They'll choose their own username and password when they redeem it.
+              A single-use invite URL will be created. Share it with the person you want to add.{" "}
+              {manageable
+                ? "They'll choose their own username and password when they redeem it."
+                : "They'll sign in with your identity provider when they redeem it."}
             </DialogDescription>
           </DialogHeader>
-          <label className="flex items-center gap-2 text-ui">
-            <input
-              {...settingsControlProps(MEMBERS_INVITE_ENTRY, "grantAdmin")}
-              type="checkbox"
-              checked={inviteAsAdmin}
-              onChange={(e) => setInviteAsAdmin(e.target.checked)}
-              disabled={pendingAction}
-            />
-            Grant admin privileges
-          </label>
+          {manageable && (
+            <label className="flex items-center gap-2 text-ui">
+              <input
+                {...settingsControlProps(MEMBERS_INVITE_ENTRY, "grantAdmin")}
+                type="checkbox"
+                checked={inviteAsAdmin}
+                onChange={(e) => setInviteAsAdmin(e.target.checked)}
+                disabled={pendingAction}
+              />
+              Grant admin privileges
+            </label>
+          )}
           {actionError !== null && (
             <div
               role="alert"

@@ -169,6 +169,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import needs_browser_session
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -3734,6 +3735,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TITLE_TYPE:
@@ -3769,6 +3771,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TODOS_TYPE:

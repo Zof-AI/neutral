@@ -28,7 +28,12 @@ export function useGridPermissionControl(
   const chip =
     kind === null
       ? null
-      : permissionChip(kind, entry.claudePermissionMode, entry.codexApprovalMode);
+      : permissionChip(
+          kind,
+          entry.claudePermissionMode,
+          entry.codexApprovalMode,
+          entry.reportedPermissionMode,
+        );
   const owner = isOwnerLevel(permissionLevel);
   const [busy, setBusy] = useState(false);
   // Refs gate a second press in the same tick, before the busy state re-renders.

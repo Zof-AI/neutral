@@ -106,6 +106,10 @@ CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY = "zof_neutral.codex_native.bypass_sandbox
 # Codex collaboration mode of a codex-native session (``"plan"`` / ``"default"``),
 # persisted by the in-session Plan toggle or seeded by the New Session screen.
 CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY = "zof_neutral.codex_native.collaboration_mode"
+# The mode a harness's own terminal last reported, where that can't be told from a program's
+# word. Shown as a report; it never selects a mode.
+CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY = "zof_neutral.claude_native.reported_permission_mode"
+CODEX_NATIVE_REPORTED_MODE_LABEL_KEY = "zof_neutral.codex_native.reported_approval_mode"
 
 # Reserved label key that stores a session's sidebar "project" membership
 # (implicit collections — a project exists while ≥1 session carries this key).
@@ -341,6 +345,9 @@ _SANDBOX_REPO_LABEL_KEY = "zof_neutral.sandbox.repo"
 # ``REQUESTED_HOST_ID_LABEL_KEY`` (cross-checked by a store test).
 _SANDBOX_REQUESTED_HOST_ID_LABEL_KEY = "zof_neutral.sandbox.requested_host_id"
 _FORK_ONLY_DROPPED_LABEL_KEYS = IMPORT_PROVENANCE_LABEL_KEYS | {
+    # What the source's terminal reported says nothing about the fork's.
+    CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
     # Pending inputs do not move to forks, so their outstanding caps cannot move either,
     # and neither does the closure of the source's queue during a continuation.
     "zof_neutral.factory_forwarded_caps",

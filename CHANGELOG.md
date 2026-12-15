@@ -41,6 +41,29 @@ Unreleased until it ships to `main`.
   A script that does either with a token now gets a 403: "sign in to the web app
   with your password to do this". Use **Settings → Members** instead.
   `zof-neutral login` works as before.
+- On servers with sign-in (accounts or OIDC), anything that lets agents do more
+  now needs a person signed in to the web app. With a bearer token these answer
+  403 and say which page to open:
+  - looser connector tool rules, for the workspace or for yourself; adding,
+    refreshing or disabling a connector, and setting its shared account, its
+    sign-in app or your own account; turning on an MCP server on a computer
+    (**Settings → Integrations**);
+  - changing server policies (**Settings → Policies**), or changing or removing a
+    session's policies;
+  - invites on OIDC servers, now on **Settings → Members**, and approving another
+    device or command line;
+  - switching a running session to a looser permission mode, changing its launch
+    options, replacing its agent, or changing an agent that sessions are using.
+
+  A token can still make rules and modes stricter, and add session policies that
+  only block or ask. Scripted servers set their policies in the config file before
+  the first start; see [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies).
+  Servers without sign-in work as before.
+- On those servers, a mode you switch to inside Claude Code's or Codex's own
+  terminal shows as "(reported)" and isn't kept when the session restarts. Choose
+  it in the web app to keep it.
+- A session started from one that has read outside content asks before connector
+  writes too.
 - After a tool returns outside content, connector writes keep asking until you
   send new messages from the web app. On a server without sign-in they keep
   asking for the rest of that session.

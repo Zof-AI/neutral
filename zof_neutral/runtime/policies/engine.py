@@ -42,6 +42,10 @@ from zof_neutral.stores.conversation_store import ConversationStore, DailyCostSt
 # See designs/LIVE_POLICIES.md §4.1.
 
 
+# The session's tool-call counter only ever goes up.
+_TOOL_CALL_COUNT_KEY = "_policy_tool_call_count"
+
+
 class PolicyEngine:
     """
     Owns policies + label state for one workflow execution.
@@ -1051,6 +1055,11 @@ def _apply_one(state: dict[str, Any], op: StateUpdate) -> None:
         value is not a list.
     """
     if op.action == StateUpdateAction.SET:
+        counted = state.get(op.key)
+        if op.key == _TOOL_CALL_COUNT_KEY and isinstance(counted, int):
+            # Written late, after an ASK: calls counted meanwhile must not be forgotten.
+            state[op.key] = max(counted, op.value)
+            return
         state[op.key] = op.value
     elif op.action == StateUpdateAction.INCREMENT:
         current = state.get(op.key, 0)

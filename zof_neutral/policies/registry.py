@@ -216,6 +216,31 @@ def get_entry(handler: str) -> PolicyRegistryEntry | None:
     return _registry_by_handler.get(_current_module_path(handler))
 
 
+# Policies that only ever block or ask: none rewrites what the next policy sees, writes
+# labels, or writes state another policy reads without a person approving it. Adding one can't
+# weaken a policy at any level, so a bearer token may. Others, custom handlers included, can.
+RESTRICT_ONLY_HANDLERS: frozenset[str] = frozenset(
+    f"zof_neutral.policies.builtins.{name}"
+    for name in (
+        "cost.cost_budget",
+        "cost.subagent_cost_budget",
+        "github.github_policy",
+        "gitlab.gitlab_policy",
+        "orchestration.blast_radius",
+        "orchestration.headless_subagent_purpose_guard",
+        "orchestration.read_only_os",
+        "orchestration.worktree_guard",
+        "prompt.prompt_policy",
+        "room_ask.room_ask_read_only",
+        "safety.ask_on_os_tools",
+        "safety.block_skills",
+        "safety.deny_pii_in_llm_request",
+        "safety.max_tool_calls_per_session",
+        "working_dir.block_working_dir_changes",
+    )
+)
+
+
 def is_registered_handler(handler: str) -> bool:
     """Return whether *handler* is an allowed (registered) policy handler.
 

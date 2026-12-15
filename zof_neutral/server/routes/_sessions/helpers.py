@@ -422,34 +422,38 @@ def _publish_collaboration_mode(session_id: str, mode: str) -> None:
     session_stream.publish(session_id, event.model_dump())
 
 
-def _publish_permission_mode(session_id: str, mode: str) -> None:
+def _publish_permission_mode(session_id: str, mode: str, *, reported: bool = False) -> None:
     """
     Publish the live claude-native permission mode for a session.
 
     :param session_id: Session/conversation identifier, e.g. ``"conv_abc123"``.
     :param mode: The active permission mode, e.g. ``"auto"``.
+    :param reported: Whether the harness's terminal only reported it, unverified.
     :returns: None.
     """
     event = SessionPermissionModeEvent(
         type="session.permission_mode",
         conversation_id=session_id,
         permission_mode=mode,
+        reported=reported,
     )
     session_stream.publish(session_id, event.model_dump())
 
 
-def _publish_codex_approval_mode(session_id: str, mode: str) -> None:
+def _publish_codex_approval_mode(session_id: str, mode: str, *, reported: bool = False) -> None:
     """
     Publish the live codex-native approval/sandbox mode for a session.
 
     :param session_id: Session/conversation identifier, e.g. ``"conv_abc123"``.
     :param mode: The active approval mode, e.g. ``"read-only"``.
+    :param reported: Whether Codex's terminal only reported it, unverified.
     :returns: None.
     """
     event = SessionCodexApprovalModeEvent(
         type="session.codex_approval_mode",
         conversation_id=session_id,
         approval_mode=mode,
+        reported=reported,
     )
     session_stream.publish(session_id, event.model_dump())
 
@@ -3142,11 +3146,61 @@ async def _persist_external_codex_collaboration_mode_change(
     _publish_collaboration_mode(session_id, mode)
 
 
+async def _record_unverified_mode(
+    session_id: str,
+    conv: Conversation,
+    harness: str,
+    mode: str,
+    conversation_store: ConversationStore,
+) -> None:
+    """Keep a mode report beside the confirmed mode, without selecting it.
+
+    A program can send the same report as the harness's terminal, so it never changes launch
+    args or the confirmed mode. One that agrees with the confirmed mode clears the last one.
+    """
+    from zof_neutral.native.permission_modes import asks_for_everything
+    from zof_neutral.server.scheduled.harness_settings import confirmed_permission_mode
+    from zof_neutral.stores.conversation_store import (
+        CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+        CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    )
+
+    if harness == _CLAUDE_NATIVE_HARNESS:
+        key, reported_key = (
+            _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
+            CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+        )
+        publish = _publish_permission_mode
+    else:
+        key, reported_key = (
+            _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
+            CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+        )
+        publish = _publish_codex_approval_mode
+    confirmed = confirmed_permission_mode(conv, harness)
+    previous = conv.labels.get(reported_key)
+    if mode == confirmed or (confirmed is None and asks_for_everything(harness, mode)):
+        if previous is not None:
+            await asyncio.to_thread(conversation_store.delete_label, session_id, reported_key)
+        if conv.labels.get(key) != mode:
+            await asyncio.to_thread(conversation_store.set_labels, session_id, {key: mode})
+        elif previous is None:
+            return
+        publish(session_id, mode)
+        return
+    if previous == mode:
+        return
+    await asyncio.to_thread(conversation_store.set_labels, session_id, {reported_key: mode})
+    publish(session_id, mode, reported=True)
+
+
 async def _persist_external_permission_mode_change(
     session_id: str,
     conv: Conversation,
     body: SessionEventInput,
     conversation_store: ConversationStore,
+    *,
+    unverified: bool = False,
 ) -> None:
     """
     Persist a pane-observed claude-native permission mode as a session label.
@@ -3160,6 +3214,7 @@ async def _persist_external_permission_mode_change(
     :param body: Event body; ``data.permission_mode`` must be a mode the pane
         footer can report (the switchable modes plus ``bypassPermissions``).
     :param conversation_store: Store used to upsert the mode label.
+    :param unverified: Whether the report could be a program's, on a server with sign-in.
     :returns: None.
     :raises ZofNeutralError: If ``data.permission_mode`` is missing or unsupported.
     """
@@ -3195,6 +3250,11 @@ async def _persist_external_permission_mode_change(
             "external_permission_mode_change requires data.initial_observation to be a boolean",
             code=ErrorCode.INVALID_INPUT,
         )
+    if unverified:
+        await _record_unverified_mode(
+            session_id, conv, _CLAUDE_NATIVE_HARNESS, mode, conversation_store
+        )
+        return
     merged_args = _merge_claude_permission_launch_args(
         conv.terminal_launch_args,
         mode,
@@ -3221,6 +3281,8 @@ async def _persist_external_codex_approval_mode_change(
     conv: Conversation,
     body: SessionEventInput,
     conversation_store: ConversationStore,
+    *,
+    unverified: bool = False,
 ) -> None:
     """Persist a Codex-observed approval change (from a TUI ``/permissions`` switch).
 
@@ -3228,7 +3290,8 @@ async def _persist_external_codex_approval_mode_change(
     ``terminal_launch_args`` (the create/fork/resume vocabulary, merged into the
     row) and ``approval_mode`` (the runtime ``/permissions`` preset, stamped on
     the read-back label + published live so the web picker tracks the TUI). Both
-    are optional but at least one must be present.
+    are optional but at least one must be present. With *unverified*, the report
+    could be a program's, so the mode is kept as a report and the args are ignored.
     """
     raw_args = body.data.get("terminal_launch_args")
     raw_mode = body.data.get("approval_mode")
@@ -3274,7 +3337,7 @@ async def _persist_external_codex_approval_mode_change(
             terminal_launch_args = role_relaunch_args(
                 "codex-native", conv.labels, terminal_launch_args
             )
-        if conv.terminal_launch_args != terminal_launch_args:
+        if conv.terminal_launch_args != terminal_launch_args and not unverified:
             await asyncio.to_thread(
                 conversation_store.update_conversation,
                 session_id,
@@ -3288,6 +3351,11 @@ async def _persist_external_codex_approval_mode_change(
             f"{sorted(CODEX_NATIVE_PERMISSION_VALUES)}; got {raw_mode!r}",
             code=ErrorCode.INVALID_INPUT,
         )
+    if unverified:
+        await _record_unverified_mode(
+            session_id, conv, _CODEX_NATIVE_HARNESS, raw_mode, conversation_store
+        )
+        return
     if conv.labels.get(_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY) == raw_mode:
         return
     await asyncio.to_thread(
@@ -3296,6 +3364,21 @@ async def _persist_external_codex_approval_mode_change(
         {_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY: raw_mode},
     )
     _publish_codex_approval_mode(session_id, raw_mode)
+
+
+def _store_codex_launch_mode(
+    conversation_store: ConversationStore, conv: Conversation, mode: str
+) -> None:
+    """Make a relaunch of *conv* open in the Codex *mode* just confirmed."""
+    from zof_neutral.factory.role_launch import role_relaunch_args, role_requires_approval
+
+    args: list[str] | None = _merge_codex_permission_launch_args(
+        conv.terminal_launch_args, PERMISSION_LAUNCH_ARGS[_CODEX_NATIVE_HARNESS][mode]
+    )
+    if role_requires_approval(conv.labels):
+        args = role_relaunch_args(_CODEX_NATIVE_HARNESS, conv.labels, args)
+    if args != conv.terminal_launch_args:
+        conversation_store.update_conversation(conv.id, terminal_launch_args=args)
 
 
 def _merge_codex_permission_launch_args(
@@ -11898,12 +11981,14 @@ def _session_live_permission_mode(conv: Conversation) -> tuple[str, str] | None:
         when the session isn't a Claude Code session with a known mode.
     """
     from zof_neutral.harnesses.claude_native.bridge import claude_launch_permission_mode
+    from zof_neutral.server.scheduled.harness_settings import stricter_reported_mode
 
     native_agent = _native_coding_agent_for_session(conv)
     if native_agent is None or native_agent.harness != _CLAUDE_NATIVE_HARNESS:
         return None
     mode = conv.labels.get(_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY)
     mode = mode or claude_launch_permission_mode(list(conv.terminal_launch_args or []))
+    mode = stricter_reported_mode(conv, _CLAUDE_NATIVE_HARNESS, mode)
     return (_CLAUDE_NATIVE_HARNESS, mode) if mode else None
 
 
@@ -13988,6 +14073,7 @@ __all__ = [
     "_read_state_entry",
     "_read_upload_capped",
     "_record_daily_cost",
+    "_record_unverified_mode",
     "_registered_runner_id",
     "_reject_reserved_cost_control_label_seed",
     "_reject_server_reserved_label_seed",
@@ -14029,6 +14115,7 @@ __all__ = [
     "_stop_session_host_runner",
     "_stop_session_via_runner",
     "_stop_superseded_loops",
+    "_store_codex_launch_mode",
     "_stored_file_to_resource",
     "_stream_live_events",
     "_structured_ask_user_question",

@@ -14,11 +14,24 @@ Policies are set at three levels. Each level serves a different persona:
 
 | Level | Who | How | Evaluated |
 |-------|-----|-----|-----------|
-| **Server-wide** | Admin | `policies` in server config YAML, or REST API | Last |
+| **Server-wide** | Admin | `policies` in server config YAML, or **Settings → Policies** | Last |
 | **Agent spec** | Agent developer | `policies` in agent YAML | Middle |
-| **Session** | End user | Session settings panel in the UI | First |
+| **Session** | End user | The session's **Agent info** in the UI | First |
 
 Session policies evaluate first and can short-circuit (DENY) before spec or admin policies run.
+
+### Who may loosen a policy
+
+On a server with sign-in (accounts or OIDC), a program or an agent can hold its owner's bearer token. A token can make things stricter, but only a person signed in to the web app can loosen them:
+
+| Change | With a token | In the browser |
+|--------|--------------|----------------|
+| Add, change, turn off or delete a server-wide policy | 403 | **Settings → Policies** |
+| Add a session policy that only blocks or asks | Yes | The session's **Agent info** |
+| Add any other session policy, such as a CEL or custom one | 403 | The session's **Agent info** |
+| Change, turn off or delete a session policy | 403 | The session's **Agent info** |
+
+The 403 says which page to open. A server without sign-in can't tell a person from a program, so nothing changes there.
 
 ![Policy trust model](images/policy-trust-model.png)
 
@@ -65,7 +78,15 @@ policies:
 zof-neutral server --config server_config.yaml
 ```
 
-After starting, you can also add or remove policies at runtime through the REST API (see [Admin policy REST API](#admin-policy-rest-api)).
+On a scripted server, do this before the first start: policies in the file given to `--config` apply from the first session, need no sign-in, and show in **Settings → Policies** as read-only. To change them, edit the file and restart. The Docker image reads the same keys from `/data/config.yaml` on its volume, or from the file `ZOF_NEUTRAL_CONFIG` names.
+
+**5. Change policies later in the browser.** Sign in to the web app as an admin and open **Settings → Policies**:
+
+- **Add policy**: pick one from the list, fill in its settings and save.
+- The switch turns a policy off or on.
+- The bin deletes it.
+
+Changes apply to the next tool call.
 
 ### Attachment admission controls
 
@@ -228,7 +249,7 @@ and `function.arguments` on the same policy is rejected.
 Session-level policies let you customize agent behavior for your current task. There are two ways to add them:
 
 1. **UI** -- Open the information window to browse available policies and toggle them on or off.
-2. **Chat** -- Tell the agent directly, e.g. *"add a policy that asks me before running shell commands"*. The agent has a built-in `sys_add_policy` tool and will configure the policy for you.
+2. **Chat** -- Tell the agent directly, e.g. *"add a policy that asks me before running shell commands"*. The agent has a built-in `sys_add_policy` tool and will configure the policy for you, once you approve. On a server with sign-in it can add only policies that block or ask.
 
 Session policies evaluate before agent spec and admin policies, so they can enforce stricter rules or add additional gates for your specific workflow.
 
@@ -775,7 +796,7 @@ policy_modules:
 
 ## Appendix: Admin policy REST API
 
-After starting the server, admins can manage default policies at runtime through these endpoints:
+These endpoints are what **Settings → Policies** uses. On a server with sign-in, a bearer token can read policies, but `POST`, `PATCH` and `DELETE` answer 403 (see [Who may loosen a policy](#who-may-loosen-a-policy)); a scripted server sets them in its [config file](#setting-up-server-wide-policies) instead. On a local server without sign-in:
 
 ```bash
 # Create a server-wide policy

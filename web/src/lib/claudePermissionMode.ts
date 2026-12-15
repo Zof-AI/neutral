@@ -103,3 +103,19 @@ export function claudePermissionModeFromSession(
   if (flagIndex >= 0 && flagIndex + 1 < args.length) return args[flagIndex + 1];
   return null;
 }
+
+const REPORTED_MODE_LABEL_KEYS = [
+  "zof_neutral.claude_native.reported_permission_mode",
+  "zof_neutral.codex_native.reported_approval_mode",
+];
+
+/** The mode the harness's terminal reported when it differs from the confirmed one, else `""`. */
+export function reportedPermissionModeFromSession(
+  session: { labels?: Record<string, string | null> | null } | null | undefined,
+): string {
+  for (const key of REPORTED_MODE_LABEL_KEYS) {
+    const mode = session?.labels?.[key];
+    if (typeof mode === "string" && mode) return mode;
+  }
+  return "";
+}

@@ -143,6 +143,7 @@ from zof_neutral.server.scheduled.harness_settings import (
     permission_mode_launch_options,
     role_source_launch_options,
     scheduled_agent_harness,
+    unverified_permission_mode,
     validate_scheduled_permission_mode,
 )
 from zof_neutral.server.scheduled.rrule import is_one_time_rule
@@ -1675,6 +1676,10 @@ def session_approval_skipping_mode(conv: Conversation) -> str | None:
     label, check every original argument first, then permission options using
     the equals spelling, without inferring CLI-specific parsing rules.
     """
+    for harness in ("claude-native", "codex-native"):
+        unverified = unverified_permission_mode(conv, harness)
+        if unverified in APPROVAL_SKIPPING_PERMISSION_MODES:
+            return unverified
     claude_mode = conv.labels.get(_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY)
     if claude_mode:
         return claude_mode if claude_mode in APPROVAL_SKIPPING_PERMISSION_MODES else None

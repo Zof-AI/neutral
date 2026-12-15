@@ -95,12 +95,41 @@ export function permissionChipKind(
   return null;
 }
 
-/** The chip's menu options, selected value and label for a session's current modes. */
+export interface PermissionChip {
+  options: readonly { value: string; label: string }[];
+  value: string;
+  label: string;
+  /** Why the label names a mode nobody chose here. */
+  note?: string;
+}
+
+/**
+ * The chip's menu options, selected value and label for a session's current modes.
+ * A differing *reported* mode is named as a report; the selected one stays the confirmed mode.
+ */
 export function permissionChip(
   kind: PermissionChipKind,
   claudePermissionMode: string,
   codexApprovalMode: string,
-): { options: readonly { value: string; label: string }[]; value: string; label: string } {
+  reported = "",
+): PermissionChip {
+  const chip = confirmedPermissionChip(kind, claudePermissionMode, codexApprovalMode);
+  if (!reported || reported === chip.value) return chip;
+  const mode =
+    kind === "codex" ? codexApprovalModeLabel(reported) : claudePermissionModeLabel(reported);
+  const harness = kind === "codex" ? "Codex" : "Claude Code";
+  return {
+    ...chip,
+    label: `${mode} (reported)`,
+    note: `${harness} reports ${mode}. It wasn't chosen here.`,
+  };
+}
+
+function confirmedPermissionChip(
+  kind: PermissionChipKind,
+  claudePermissionMode: string,
+  codexApprovalMode: string,
+): PermissionChip {
   if (kind === "codex")
     return {
       options: CODEX_NATIVE_RUNTIME_APPROVAL_PRESETS,

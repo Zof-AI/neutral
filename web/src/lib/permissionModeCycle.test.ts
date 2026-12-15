@@ -160,6 +160,20 @@ describe("permissionChip", () => {
     });
   });
 
+  it("names a mode the harness only reported, and keeps the chosen one selected", () => {
+    expect(permissionChip("claude", "default", "", "auto")).toMatchObject({
+      value: "default",
+      label: "Auto (reported)",
+      note: "Claude Code reports Auto. It wasn't chosen here.",
+    });
+    expect(permissionChip("codex", "", "read-only", "full-access")).toMatchObject({
+      value: "read-only",
+      label: "Full Access (reported)",
+      note: "Codex reports Full Access. It wasn't chosen here.",
+    });
+    expect(permissionChip("claude", "auto", "", "auto")).toMatchObject({ label: "Auto" });
+  });
+
   it("shows an unknown Devin mode as its raw value", () => {
     expect(permissionChip("devin", "custom", "").label).toBe("custom");
   });

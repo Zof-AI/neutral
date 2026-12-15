@@ -210,7 +210,10 @@ import { sendVerdictFromServer, snapshotRefusesSend } from "@/lib/userInputDeliv
 import type { ActiveResponse, UploadFailure } from "./types";
 import { supportsEffortControl } from "@/lib/sessionCapabilities";
 import { fetchHarnessCatalog, type HarnessCatalog } from "@/lib/agentLabels";
-import { claudePermissionModeFromSession } from "@/lib/claudePermissionMode";
+import {
+  claudePermissionModeFromSession,
+  reportedPermissionModeFromSession,
+} from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
 import { codexPlanModeFromSession, isCodexNativeSession } from "@/lib/codexPlanMode";
 import {
@@ -1060,6 +1063,11 @@ export interface ConversationState {
    * (non-codex session, or not yet observed).
    */
   codexApprovalMode: string;
+  /**
+   * A different mode the harness's own terminal reported, on a server with sign-in, where a
+   * report can't be told from a program's. Empty when it agrees with the mode above.
+   */
+  reportedPermissionMode: string;
   /**
    * True when older items exist before the loaded history window. Binds
    * hydrate only the most recent page (see `fetchSessionItemsPage`);
@@ -2640,6 +2648,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   codexPlanMode: false,
   claudePermissionMode: "",
   codexApprovalMode: "",
+  reportedPermissionMode: "",
   hasMoreHistory: false,
   loadingMoreHistory: false,
   oldestItemId: null,
@@ -4623,7 +4632,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ claudePermissionMode: mode });
     try {
       const session = await updateSession(conversationId, { claudePermissionMode: mode });
-      patchSet({ claudePermissionMode: claudePermissionModeFromSession(session) ?? "" });
+      patchSet({
+        claudePermissionMode: claudePermissionModeFromSession(session) ?? "",
+        reportedPermissionMode: reportedPermissionModeFromSession(session),
+      });
     } catch (err) {
       patchSet({ claudePermissionMode: previous });
       throw err;
@@ -4641,7 +4653,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ codexApprovalMode: mode });
     try {
       const session = await updateSession(conversationId, { codexApprovalMode: mode });
-      patchSet({ codexApprovalMode: codexApprovalModeFromSession(session) ?? "" });
+      patchSet({
+        codexApprovalMode: codexApprovalModeFromSession(session) ?? "",
+        reportedPermissionMode: reportedPermissionModeFromSession(session),
+      });
     } catch (err) {
       patchSet({ codexApprovalMode: previous });
       throw err;
@@ -5690,6 +5705,7 @@ function sessionBindingPatch(
   | "codexPlanMode"
   | "claudePermissionMode"
   | "codexApprovalMode"
+  | "reportedPermissionMode"
   | "contextWindow"
   | "gitBranch"
   | "codexModelOptions"
@@ -5728,6 +5744,7 @@ function sessionBindingPatch(
     codexApprovalMode: isCodexNativeSession(session)
       ? (codexApprovalModeFromSession(session) ?? "")
       : "",
+    reportedPermissionMode: reportedPermissionModeFromSession(session),
     contextWindow: session.contextWindow ?? null,
     gitBranch: session.gitBranch ?? null,
     codexModelOptions: session.codexModelOptions ?? [],
@@ -10011,11 +10028,14 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       });
       return;
     case "session_permission_mode":
-      // Pane-driven (in-TUI shift+tab) or UI-driven; either way the server
-      // has confirmed this is the session's live mode.
-      applyToNamedConversation(event.conversationId, {
-        claudePermissionMode: event.permissionMode,
-      });
+      // Pane-driven (in-TUI shift+tab) or UI-driven. A reported one is shown beside
+      // the confirmed mode, never as it.
+      applyToNamedConversation(
+        event.conversationId,
+        event.reported
+          ? { reportedPermissionMode: event.permissionMode }
+          : { claudePermissionMode: event.permissionMode, reportedPermissionMode: "" },
+      );
       return;
     case "session_collaboration_mode":
       // A Codex /plan switch made in either the web UI or native TUI.
@@ -10034,9 +10054,12 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
     case "session_codex_approval_mode":
       // A Codex approval switch made in the web picker or the native TUI's
       // /permissions popup; the server has confirmed it's the live mode.
-      applyToNamedConversation(event.conversationId, {
-        codexApprovalMode: event.approvalMode,
-      });
+      applyToNamedConversation(
+        event.conversationId,
+        event.reported
+          ? { reportedPermissionMode: event.approvalMode }
+          : { codexApprovalMode: event.approvalMode, reportedPermissionMode: "" },
+      );
       return;
     case "room_agent_status":
       if (event.conversationId === sourceConversationId && queryClient)

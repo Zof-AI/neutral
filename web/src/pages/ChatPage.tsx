@@ -2956,6 +2956,7 @@ function ComposerImpl(
   const composerBranch = useChatStore((s) => s.gitBranch);
   const claudePermissionMode = useChatStore((s) => s.claudePermissionMode);
   const codexApprovalMode = useChatStore((s) => s.codexApprovalMode);
+  const reportedPermissionMode = useChatStore((s) => s.reportedPermissionMode);
   const [configBusy, setConfigBusy] = useState(false);
   const configBusyRef = useRef(false);
   // The active conversation's picker props; ChatPage's fallbacks arrive through the inputs.
@@ -3035,7 +3036,13 @@ function ComposerImpl(
     options: permissionOptions,
     label: permissionLabel,
     value: selectedPermissionMode,
-  } = permissionChip(permissionKind, claudePermissionMode, codexApprovalMode);
+    note: permissionNote,
+  } = permissionChip(
+    permissionKind,
+    claudePermissionMode,
+    codexApprovalMode,
+    reportedPermissionMode,
+  );
   const permissionControlInteractive =
     (showClaudePermissionMode || showCodexApprovalMode) &&
     !isReadOnly &&
@@ -5529,6 +5536,7 @@ function ComposerImpl(
                     value={permissionLabel || "Permission mode"}
                     harness={sessionHarness}
                     selectedValue={selectedPermissionMode}
+                    note={permissionNote}
                     options={permissionOptions}
                     disabled={!permissionControlInteractive || configBusy}
                     disabledReason={

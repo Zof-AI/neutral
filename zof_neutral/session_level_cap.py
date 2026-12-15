@@ -14,6 +14,8 @@ ZOF_TURNS_LABEL = "zof_neutral.zof_human_turns"
 ZOF_SPEAKER_CLAIM = "zof_neutral.zof_speaker_claim"
 # The runner turns an untrusted tool result was seen in.
 UNTRUSTED_TURN_LABEL = "zof_neutral.untrusted_turn"
+# Stands in that label for what the session this one was started from had read.
+UNTRUSTED_SOURCE_MARK = "started_from"
 
 
 def is_zof_turn_label(key: str) -> bool:

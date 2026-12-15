@@ -234,6 +234,7 @@ export function ComposerPermissionPicker({
   value,
   harness,
   selectedValue,
+  note,
   options,
   disabled = false,
   disabledReason,
@@ -249,6 +250,8 @@ export function ComposerPermissionPicker({
   value: string;
   harness?: string | null;
   selectedValue?: string | null;
+  /** One line under the menu's heading. */
+  note?: string;
   options: readonly { value: string; label: string }[];
   disabled?: boolean;
   /** Hover text explaining why the picker is disabled. */
@@ -324,6 +327,7 @@ export function ComposerPermissionPicker({
         }}
       >
         <div className="px-2 py-1 text-xs text-muted-foreground">{label}</div>
+        {note && <div className="max-w-64 px-2 pb-1 text-xs text-muted-foreground">{note}</div>}
         <DropdownMenuRadioGroup value={selectedValue ?? undefined} onValueChange={onSelect}>
           {options.map((option) => (
             <DropdownMenuRadioItem

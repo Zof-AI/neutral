@@ -723,6 +723,7 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       type: "session_permission_mode",
       conversationId,
       permissionMode,
+      ...(data.reported === true && { reported: true }),
     } satisfies SessionPermissionModeEvent;
   }
   if (eventType === "session.background_tasks") {
@@ -752,6 +753,7 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       type: "session_codex_approval_mode",
       conversationId,
       approvalMode,
+      ...(data.reported === true && { reported: true }),
     } satisfies SessionCodexApprovalModeEvent;
   }
   if (eventType === "session.agent_changed") {
