@@ -12,6 +12,7 @@ import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./Ro
 
 const ROOM = "conv_room";
 const collaborationOn = { features: { room_collaboration: true } } as unknown as ServerInfo;
+const collaborationOff = { features: { room_collaboration: false } } as unknown as ServerInfo;
 
 const members = {
   people: [
@@ -56,14 +57,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderButton(props: { compact?: boolean } = {}) {
+function renderButton(props: { compact?: boolean } = {}, info = collaborationOn) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <CapabilitiesProvider info={collaborationOn}>
-        <TooltipProvider>
-          <RoomMembersButton sessionId={ROOM} {...props} />
-        </TooltipProvider>
+      <CapabilitiesProvider info={info}>
+        <MemoryRouter>
+          <TooltipProvider>
+            <RoomMembersButton sessionId={ROOM} {...props} />
+          </TooltipProvider>
+        </MemoryRouter>
       </CapabilitiesProvider>
     </QueryClientProvider>,
   );
@@ -75,6 +78,62 @@ async function openPanel() {
 }
 
 describe("RoomMembersButton", () => {
+  describe("hand off", () => {
+    // The viewer added Codex, so the server shows them its session.
+    const handable = {
+      ...members,
+      agents: [members.agents[0], { ...members.agents[1], status: "idle", session_id: "s_codex" }],
+    };
+
+    it("offers Hand off only for an agent the viewer added, with collaboration on", async () => {
+      vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(handable));
+      renderButton();
+      const panel = await openPanel();
+      expect(within(panel).getAllByRole("button", { name: /^Hand off/ })).toHaveLength(1);
+      expect(within(panel).getByRole("button", { name: "Hand off Codex" })).toBeEnabled();
+    });
+
+    it("hides Hand off when collaboration is off", async () => {
+      vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(handable));
+      renderButton({}, collaborationOff);
+      const panel = await openPanel();
+      expect(within(panel).queryByRole("button", { name: /^Hand off/ })).toBeNull();
+    });
+
+    it("marks an agent that handed off and offers it no second hand-off", async () => {
+      const done = {
+        ...handable,
+        agents: [members.agents[0], { ...handable.agents[1], idle: true }],
+      };
+      vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(done));
+      renderButton();
+      const panel = await openPanel();
+      expect(within(panel).getAllByTestId("room-agent")[2]).toHaveTextContent(
+        "Handed off · added by Theo Vale",
+      );
+      expect(within(panel).queryByRole("button", { name: /^Hand off/ })).toBeNull();
+    });
+
+    it.each([false, true])(
+      "opens the dialog with the server's brief, compact: %s",
+      async (compact) => {
+        vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+          String(path).includes("/handoff")
+            ? Response.json({ brief: "Goal", chars: 4, tokens: 1 })
+            : Response.json(handable),
+        );
+        renderButton({ compact });
+        const panel = await openPanel();
+        fireEvent.click(within(panel).getByRole("button", { name: "Hand off Codex" }));
+        const dialog = await screen.findByTestId("room-handoff-dialog");
+        expect(within(dialog).getByText("Hand off Codex's work")).toBeInTheDocument();
+        expect(
+          await within(dialog).findByRole("textbox", { name: "Brief for the next agent" }),
+        ).toHaveValue("Goal");
+      },
+    );
+  });
+
   it("renders nothing when the server has no shared rooms", async () => {
     const fetch = vi
       .spyOn(identity, "authenticatedFetch")

@@ -6505,6 +6505,26 @@ def test_handle_list_dir_returns_sorted_entries(tmp_path: Path) -> None:
     assert by_name["build"].bytes is None
 
 
+def test_home_paths_open_the_session_users_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``~`` lists, stats and creates in the folder the host resolves it to, even when empty."""
+    from zof_neutral.host import connect as connect_mod
+
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    monkeypatch.setattr(
+        connect_mod, "expand_user_path", lambda path: path.replace("~", str(folder), 1)
+    )
+    host = _make_host_process()
+    listed = host._handle_list_dir(HostListDirFrame(request_id="r", path="~"))
+    assert (listed.entries, listed.directory) == ([], str(folder))
+    stat = host._handle_stat(HostStatFrame(request_id="r", path="~"))
+    assert stat.canonical_path == os.path.realpath(folder)
+    host._handle_create_dir(HostCreateDirFrame(request_id="r", path="~/app"))
+    assert (folder / "app").is_dir()
+
+
 def test_handle_list_dir_missing_path_returns_error(tmp_path: Path) -> None:
     """
     Verify a missing path returns ``status: "ok"`` with an error

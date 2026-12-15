@@ -1126,10 +1126,56 @@ async def test_land_needs_manage(collaboration, accounts_app, db_uri, monkeypatc
         base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
         denied = await client.post(f"{base}/land", headers=cookies[leila])
         assert denied.status_code == 403, denied.text
+        denied = await client.post(f"{base}/land/preview", headers=cookies[leila])
+        assert denied.status_code == 403, denied.text
         # The owner passes the permission check and reaches the next refusal, never a 500.
         owner = await client.post(f"{base}/land", headers=cookies["admin"])
         assert owner.status_code == 409, owner.text
-        assert "Land needs Zof's check. Invite Zof to this room first." in owner.text
+        assert "Zof isn't connected to this room, so Land needs your OK." in owner.text
+
+
+async def test_the_owner_previews_then_confirms_a_land_without_zof(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
+    from zof_neutral.server.neutral_room_land import LandRun, LocalWork, RoomLand
+
+    leila = "leila@example.test"
+    counts = {"files": 2, "added": 7, "removed": 1}
+    agent = {"key": "codex", "name": "Codex", "working": False, **counts}
+    oks = []
+
+    async def preview(self, app, conv):
+        return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1")
+
+    async def start(self, app, conv, actor, confirmed=None):
+        oks.append(confirmed)
+        return LandRun(
+            "a" * 32, "2026-12-15T10:00:00Z", asyncio.get_running_loop().create_future()
+        )
+
+    monkeypatch.setattr(RoomLand, "preview", preview)
+    monkeypatch.setattr(RoomLand, "start", start)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        shown = await client.post(f"{base}/land/preview", headers=cookies["admin"])
+        assert shown.status_code == 200, shown.text
+        assert shown.json() == {"confirm": "ok-1", "running": False, "agents": [agent], **counts}
+        ok = {"confirm": "ok-1"}
+        # An agent can't OK unchecked work with its person's sign-in, nor with the token a
+        # runner or command-line tool holds for them, nor can a member.
+        as_agent = {**cookies["admin"], ORCHESTRATION_SOURCE_HEADER: "a-session"}
+        bearer = {"Authorization": cookies["runner"]["Authorization"]}
+        seen = await client.post(f"{base}/land/preview", headers=bearer)
+        assert seen.status_code == 200, seen.text
+        for headers in (as_agent, bearer, cookies[leila]):
+            denied = await client.post(f"{base}/land", headers=headers, json=ok)
+            assert denied.status_code == 403, denied.text
+        assert oks == []
+        started = await client.post(f"{base}/land", headers=cookies["admin"], json=ok)
+        assert started.status_code == 202, started.text
+    assert oks == ["ok-1"]
 
 
 async def test_land_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
@@ -1172,7 +1218,7 @@ async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_
 
     leila = "leila@example.test"
 
-    async def start(self, app, conv, actor):
+    async def start(self, app, conv, actor, confirmed=None):
         return LandRun(
             "a" * 32, "2026-12-14T10:00:00Z", asyncio.get_running_loop().create_future()
         )

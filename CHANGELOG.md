@@ -23,6 +23,10 @@ Unreleased until it ships to `main`.
 - A local model relay that Codex, OpenCode and Pi can use, so the model
   credential stays out of the agent's process. It is off unless you configure
   it.
+- Land works without Zof, still behind the room collaboration flag. Neutral
+  checks the agents' work for conflicts on your computer, shows you what will
+  land, and lands it once you confirm. The room always says the work was not
+  checked by Zof. Where Zof is connected, its check is still required.
 
 ### Changed
 

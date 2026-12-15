@@ -587,6 +587,7 @@ describe("parseEvent — room.land_ended", () => {
     sentence: "Land didn't run because Zof's check was inconclusive.",
     commit: null,
     started_at: "2026-12-14T10:00:00Z",
+    checked: null,
   };
 
   it("parses the stream event and its stored item into the same end", () => {
@@ -596,6 +597,7 @@ describe("parseEvent — room.land_ended", () => {
       sentence: fields.sentence,
       commit: null,
       startedAt: fields.started_at,
+      checked: null,
     };
     expect(parseEvent("room.land_ended", { conversation_id: "conv_room", ...fields })).toEqual({
       type: "room_land_ended",
@@ -616,6 +618,23 @@ describe("parseEvent — room.land_ended", () => {
       conversationId: null,
       ...end,
     });
+  });
+
+  it("keeps whether Zof checked the landing, and treats a missing answer as unknown", () => {
+    const checked = (value?: unknown) => {
+      const end = parseEvent("room.land_ended", {
+        conversation_id: "conv_room",
+        ...fields,
+        checked: value,
+      });
+      return end?.type === "room_land_ended" ? end.checked : undefined;
+    };
+    expect([checked(true), checked(false), checked(), checked("true")]).toEqual([
+      true,
+      false,
+      null,
+      null,
+    ]);
   });
 
   it("drops an end without its run id, start or a known outcome", () => {

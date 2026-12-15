@@ -2889,6 +2889,99 @@ def test_main_lane_reply_mirrored(store, monkeypatch):
     assert _room_texts(store, conv.id) == ["Retries are in."]
 
 
+def _idle_room(store, status="idle", waiting=(), **row):
+    """A room service on a server without managed sandboxes, and what it was asked to stop."""
+    service = RoomService(store, None)
+    service.agent_status = (  # type: ignore[method-assign]
+        status if callable(status) else lambda room, agent: status
+    )
+    fields = {
+        "archived": False,
+        "background_work_running": None,
+        "pending_elicitation_count": None,
+    }
+    service.store = SimpleNamespace(
+        sessions_with_pending_inputs=lambda ids: list(waiting),
+        get_conversation=lambda session, label_keys=None: SimpleNamespace(**{**fields, **row}),
+    )
+    stopped: list[tuple[str, str, str]] = []
+
+    async def dispatch(context, session, event):
+        stopped.append((context.user_id, session, event.type))
+        return {"queued": False}
+
+    app = SimpleNamespace(state=SimpleNamespace(startup_inputs=None, post_session_event=dispatch))
+    return service, app, stopped
+
+
+_IDLE_AGENT = RoomAgent("claude", "claude-native", "theo", "s1")
+
+
+def test_idle_agent_stops_without_managed_sandboxes(store):
+    service, app, stopped = _idle_room(store)
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert stopped == [("theo", "s1", "stop_session")] and service._idle == {}
+
+
+def test_removed_agent_stops_at_once_even_while_working(store):
+    service, app, stopped = _idle_room(store, "working")
+    asyncio.run(service._stop(app, _IDLE_AGENT))
+    assert stopped == [("theo", "s1", "stop_session")]
+
+
+def test_archived_agent_is_neither_stopped_nor_checked_again(store):
+    # Removed with a message still waiting: rechecking it would never end.
+    service, app, stopped = _idle_room(store, waiting=("s1",), archived=True)
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert stopped == [] and service._idle == {}
+
+
+def test_agent_given_a_turn_during_the_check_is_not_stopped(store):
+    service, app, stopped = _idle_room(store)
+    read = service.store.sessions_with_pending_inputs
+
+    def turn_starts(ids):
+        service._working[("room", "claude")] = 1
+        return read(ids)
+
+    service.store.sessions_with_pending_inputs = turn_starts
+
+    async def run():
+        await service._stop_if_idle(app, "room", _IDLE_AGENT)
+        await service.shutdown()
+
+    asyncio.run(run())
+    assert stopped == []
+
+
+def _unreadable(room, agent):
+    raise RuntimeError("status store down")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # Its person may be using it in its own session, which never resets the room's timer.
+        {"status": "working"},
+        {"waiting": ("s1",)},
+        {"status": _unreadable},
+        # A background test run or build outlives its turn, and the session reads as idle.
+        {"background_work_running": True},
+        {"pending_elicitation_count": 1},
+    ],
+    ids=["working", "message waiting", "unreadable status", "background work", "open question"],
+)
+def test_busy_agent_is_not_stopped_and_is_checked_again(store, case):
+    service, app, stopped = _idle_room(store, **case)
+
+    async def run():
+        await service._stop_if_idle(app, "room", _IDLE_AGENT)
+        assert stopped == [] and list(service._idle) == ["s1"]
+        await service.shutdown()
+
+    asyncio.run(run())
+
+
 def test_main_lane_idle_stop_scheduled(store, monkeypatch):
     monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
     conv = _lane_room_with_member(store)
@@ -2898,7 +2991,9 @@ def test_main_lane_idle_stop_scheduled(store, monkeypatch):
 
     async def scenario():
         monkeypatch.setattr(
-            service, "_schedule_idle_stop", lambda app, agent: scheduled.append(agent.session_id)
+            service,
+            "_schedule_idle_stop",
+            lambda app, room, agent: scheduled.append(agent.session_id),
         )
         await service.agent_turn(None, conv.id, main, "add retries", "theo")
         await service.shutdown()

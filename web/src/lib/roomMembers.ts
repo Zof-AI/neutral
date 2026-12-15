@@ -21,6 +21,10 @@ export interface RoomAgent {
   isDefault: boolean;
   addedByName: string | null;
   removable: boolean;
+  /** The viewer added this agent and it has work to pass on, so they may hand it off. */
+  canHandOff: boolean;
+  /** It handed its work to another agent and takes no more turns. */
+  handedOff: boolean;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
 }
@@ -69,6 +73,9 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     isDefault: agent.default === true,
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
+    // The server shows the session only to the agent's adder, the one person who may hand off.
+    canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    handedOff: agent.idle === true,
     ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }
@@ -167,17 +174,156 @@ export interface RoomLandRun {
   startedAt: string;
 }
 
+/** What one agent's work adds to the room's folder. */
+export interface RoomLandingAgent {
+  key: string;
+  name: string;
+  working: boolean;
+  files: number;
+  added: number;
+  removed: number;
+}
+
+/** Work a person must OK before it lands without Zof's check. */
+export interface RoomLandPreview {
+  /** Sent back with Land, so only the work shown here can land. */
+  confirm: string;
+  agents: RoomLandingAgent[];
+  files: number;
+  added: number;
+  removed: number;
+}
+
+const countOf = (value: unknown) => (typeof value === "number" ? value : 0);
+
+function parseLandingAgent(raw: unknown): RoomLandingAgent | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const { key, name, working, files, added, removed } = raw as Record<string, unknown>;
+  if (!nonEmpty(key) || !nonEmpty(name)) return null;
+  return {
+    key,
+    name,
+    working: working === true,
+    files: countOf(files),
+    added: countOf(added),
+    removed: countOf(removed),
+  };
+}
+
+/** What a press of Land meets: work to OK, a Land already running, or Zof's check. */
+export type RoomLandStart = RoomLandPreview | "running" | "checked";
+
+/** Ask what Land would do; nothing is written. Work comes back only where Zof isn't connected. */
+export async function previewRoomLand(sessionId: string): Promise<RoomLandStart> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/land/preview`, {
+    method: "POST",
+  });
+  // A server without previews lands only what Zof checked.
+  if (response.status === 404) return "checked";
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body = (await response.json()) as Record<string, unknown>;
+  if (!nonEmpty(body.confirm)) return body.running === true ? "running" : "checked";
+  return {
+    confirm: body.confirm,
+    agents: listOf(body.agents, parseLandingAgent),
+    files: countOf(body.files),
+    added: countOf(body.added),
+    removed: countOf(body.removed),
+  };
+}
+
 /**
  * Start Land: Zof checks the agents' combined work, then it lands in the room's folder.
+ * With *confirm*, the person OKed that preview and it lands without Zof's check.
  * Null when the server didn't name the run, so its end can't be followed.
  */
-export async function landRoom(sessionId: string): Promise<RoomLandRun | null> {
-  const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, { method: "POST" });
+export async function landRoom(sessionId: string, confirm?: string): Promise<RoomLandRun | null> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, {
+    method: "POST",
+    ...(confirm && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm }),
+    }),
+  });
   if (!response.ok) throw await apiErrorFromResponse(response);
   const body: unknown = await response.json().catch(() => null);
   if (body === null || typeof body !== "object") return null;
   const { land_id: landId, started_at: startedAt } = body as Record<string, unknown>;
   return nonEmpty(landId) && nonEmpty(startedAt) ? { landId, startedAt } : null;
+}
+
+/** The server's own cap on a hand-off brief; an edited brief over it is refused. */
+export const HANDOFF_BRIEF_CAP = 12_000;
+
+export interface HandoffDraft {
+  brief: string;
+  chars: number;
+  tokens: number;
+}
+
+/** "4,210 characters · about 1,053 tokens", counted in code points as the server counts. */
+export function briefSize(brief: string): {
+  chars: number;
+  tokens: number;
+  line: string;
+  over: boolean;
+} {
+  const chars = [...brief].length;
+  const tokens = Math.ceil(chars / 4);
+  const count = (n: number) => n.toLocaleString("en-US");
+  return {
+    chars,
+    tokens,
+    line: `${count(chars)} characters · about ${count(tokens)} tokens`,
+    over: chars > HANDOFF_BRIEF_CAP,
+  };
+}
+
+const handoffPath = (sessionId: string, key: string) =>
+  `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}/handoff`;
+
+/** The brief the next agent would get, built by the server from the room's record. */
+export async function fetchHandoffBrief(
+  sessionId: string,
+  key: string,
+  withDiff: boolean,
+  signal?: AbortSignal,
+): Promise<HandoffDraft> {
+  const response = await authenticatedFetch(
+    `${handoffPath(sessionId, key)}?with_diff=${withDiff}`,
+    { signal },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  const { brief, chars, tokens } = (body ?? {}) as Record<string, unknown>;
+  if (typeof brief !== "string" || typeof chars !== "number" || typeof tokens !== "number") {
+    throw new Error("The server didn't send the brief. Try again.");
+  }
+  return { brief, chars, tokens };
+}
+
+export interface HandoffStart {
+  harness: string;
+  brief: string;
+  withDiff: boolean;
+}
+
+/** The person's Start: checkpoint the agent's work and start the next agent on it. */
+export async function postHandoff(
+  sessionId: string,
+  key: string,
+  start: HandoffStart,
+): Promise<void> {
+  const response = await authenticatedFetch(handoffPath(sessionId, key), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      harness: start.harness,
+      brief: start.brief,
+      with_diff: start.withDiff,
+    }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
 }
 
 /** What each agent's work changes so far, by agent key. */

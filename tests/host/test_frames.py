@@ -1993,6 +1993,18 @@ def test_list_dir_result_round_trip() -> None:
     assert decoded.entries[1].bytes == 1234
 
 
+def test_list_dir_result_names_its_folder() -> None:
+    """An empty folder has no entry to derive its path from, so the frame carries it."""
+    original = HostListDirResultFrame(request_id="r", status="ok", directory="/workspace")
+    decoded = decode_host_frame(encode_host_frame(original))
+    assert isinstance(decoded, HostListDirResultFrame)
+    assert decoded.directory == "/workspace"
+    # A host that predates the field.
+    old = decode_host_frame('{"kind": "host.list_dir_result", "request_id": "r", "status": "ok"}')
+    assert isinstance(old, HostListDirResultFrame)
+    assert old.directory is None
+
+
 def test_list_dir_result_empty_entries_round_trip() -> None:
     """
     Verify a result with an empty entry list round-trips.
