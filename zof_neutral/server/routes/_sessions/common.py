@@ -49,6 +49,7 @@ from zof_neutral.harness_plugins import (
     harness_capabilities,
 )
 from zof_neutral.native.elicitation_reattach import PRE_RESOLVED_ELICITATION_TTL_S
+from zof_neutral.native.turn_identity import RUNNER_START_TURN
 from zof_neutral.runner.routing import RunnerRouter
 from zof_neutral.server.host_registry import HostRegistry
 from zof_neutral.server.schemas import (
@@ -911,7 +912,10 @@ def untrusted_in_turn(
     if turn_id is None or carried_turn_ids is None:
         return True
     marked = _untrusted_turns(labels.get(_UNTRUSTED_TURN_LABEL))
-    return _UNKNOWN_TURN in marked or any(t in marked for t in (turn_id, *carried_turn_ids))
+    turns = (turn_id, *carried_turn_ids)
+    if RUNNER_START_TURN in turns:
+        return bool(marked)
+    return _UNKNOWN_TURN in marked or any(t in marked for t in turns)
 
 
 def mark_untrusted_turn(
