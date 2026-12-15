@@ -46,8 +46,9 @@ export interface FileDiffWorkerRequest {
   request: FileDiffRequest;
 }
 
+/** `started` is the worker's first word, before it takes any file. */
 export type FileDiffWorkerResponse =
-  { id: number; fileDiff: FileDiffMetadata } | { id: number; error: string };
+  { started: true } | { id: number; fileDiff: FileDiffMetadata } | { id: number; error: string };
 
 /** Computes diffs off the main thread, one request at a time per worker. */
 export interface FileDiffComputer {
@@ -61,9 +62,31 @@ function defaultWorkerFactory(): Worker {
   return new Worker(new URL("./fileDiffWorker.ts", import.meta.url), { type: "module" });
 }
 
-/** A computer backed by one worker, or the main thread when `Worker` is missing. */
+/** How long a worker may take to start before the page diffs the files itself. */
+export const FILE_DIFF_WORKER_STARTUP_MS = 2_000;
+/** After this many failed starts, the page diffs every file for as long as the review is open. */
+const MAX_WORKER_FAILURES = 3;
+
+/** Diff on the page, yielding first so a burst of files doesn't block a frame. */
+function computeOnPage(request: FileDiffRequest): Promise<FileDiffMetadata> {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      try {
+        resolve(computeFileDiff(request));
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    }, 0);
+  });
+}
+
+/**
+ * A computer backed by one worker, or the page when `Worker` is missing. A worker that can't
+ * start, says nothing in time or crashes hands its files to the page; another is tried behind it.
+ */
 export function createFileDiffComputer(
   createWorker: WorkerFactory | null = typeof Worker === "undefined" ? null : defaultWorkerFactory,
+  startupMs: number = FILE_DIFF_WORKER_STARTUP_MS,
 ): FileDiffComputer {
   if (!createWorker) {
     return {
@@ -72,50 +95,85 @@ export function createFileDiffComputer(
     };
   }
   let worker: Worker | null = null;
+  let started = false;
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
   let nextId = 0;
+  let disposed = false;
   const pending = new Map<
     number,
-    { resolve: (fileDiff: FileDiffMetadata) => void; reject: (error: Error) => void }
+    {
+      request: FileDiffRequest;
+      resolve: (fileDiff: FileDiffMetadata) => void;
+      reject: (error: Error) => void;
+    }
   >();
-  const rejectAll = (message: string) => {
-    for (const { reject } of pending.values()) reject(new Error(message));
-    pending.clear();
+  const stopWorker = () => {
+    clearTimeout(startTimer);
+    worker?.terminate();
+    worker = null;
+    started = false;
   };
-  const ensureWorker = () => {
-    if (worker) return worker;
-    worker = createWorker();
-    worker.onmessage = (event: MessageEvent<FileDiffWorkerResponse>) => {
-      const entry = pending.get(event.data.id);
+  const giveUp = () => {
+    stopWorker();
+    failures += 1;
+    const waiting = [...pending.values()];
+    pending.clear();
+    for (const { request, resolve, reject } of waiting) {
+      computeOnPage(request).then(resolve, reject);
+    }
+  };
+  const startWorker = () => {
+    if (worker || failures >= MAX_WORKER_FAILURES) return;
+    let next: Worker;
+    try {
+      next = createWorker();
+    } catch {
+      giveUp();
+      return;
+    }
+    worker = next;
+    startTimer = setTimeout(() => {
+      if (worker === next && !started) giveUp();
+    }, startupMs);
+    next.onmessage = ({ data }: MessageEvent<FileDiffWorkerResponse>) => {
+      if (worker !== next) return;
+      // Anything it says means it runs, so a long diff is left to finish.
+      started = true;
+      clearTimeout(startTimer);
+      if ("started" in data) return;
+      const entry = pending.get(data.id);
       if (!entry) return;
-      pending.delete(event.data.id);
-      if ("error" in event.data) entry.reject(new Error(event.data.error));
-      else entry.resolve(event.data.fileDiff);
+      pending.delete(data.id);
+      if ("error" in data) entry.reject(new Error(data.error));
+      else entry.resolve(data.fileDiff);
     };
-    worker.onerror = () => {
-      worker?.terminate();
-      worker = null;
-      rejectAll("The diff couldn't be computed.");
+    next.onerror = () => {
+      if (worker === next) giveUp();
     };
-    return worker;
   };
   return {
     compute(request) {
+      if (disposed) return Promise.reject(new Error("The diff review closed."));
+      startWorker();
+      // After a failure the page works until a later worker says it runs, so no file waits again.
+      if (!worker || (failures > 0 && !started)) return computeOnPage(request);
+      const target = worker;
       const id = nextId++;
       return new Promise<FileDiffMetadata>((resolve, reject) => {
-        pending.set(id, { resolve, reject });
+        pending.set(id, { request, resolve, reject });
         try {
-          ensureWorker().postMessage({ id, request } satisfies FileDiffWorkerRequest);
-        } catch (error) {
-          // A worker that can't start or take the request leaves nothing waiting on it.
-          pending.delete(id);
-          reject(error instanceof Error ? error : new Error(String(error)));
+          target.postMessage({ id, request } satisfies FileDiffWorkerRequest);
+        } catch {
+          giveUp();
         }
       });
     },
     dispose() {
-      worker?.terminate();
-      worker = null;
-      rejectAll("The diff review closed.");
+      disposed = true;
+      stopWorker();
+      for (const { reject } of pending.values()) reject(new Error("The diff review closed."));
+      pending.clear();
     },
   };
 }

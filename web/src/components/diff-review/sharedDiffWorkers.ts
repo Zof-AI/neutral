@@ -3,11 +3,14 @@
 // once it has started; until then, or after it fails, a review starts its own as before. Pools
 // given up on are shut down only once no review holds them.
 
+import { preloadHighlighter } from "@pierre/diffs";
+import { useWorkerPool } from "@pierre/diffs/react";
 import { WorkerPoolManager } from "@pierre/diffs/worker";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { runInIdleSlices } from "@/lib/idleWork";
 import { DIFF_SYNTAX_THEME } from "@/lib/diffTheme";
+import { loadPlainDiffs } from "./plainDiffTheme";
 
 /** How long a pool may take to start before it's given up on. */
 export const SHARED_WORKERS_STARTUP_MS = 10_000;
@@ -195,7 +198,7 @@ export function warmSharedDiffWorkers(): () => void {
   });
 }
 
-/** Which workers a review renders with, chosen once when it mounts. */
+/** How a review draws its diffs. */
 export type DiffWorkersChoice =
   /** The shared pool, started and working; the review holds it while mounted. */
   | { kind: "shared"; pool: WorkerPoolManager }
@@ -204,28 +207,125 @@ export type DiffWorkersChoice =
    */
   | { kind: "own" }
   /** No workers, where workers can't run. */
-  | { kind: "none" };
+  | { kind: "none" }
+  /** Plain text drawn on the page, as its workers failed or didn't answer; `ready` once it can. */
+  | { kind: "page"; ready: boolean }
+  /** Nothing could draw it. */
+  | { kind: "failed" };
+
+/** How long a review's own workers may take to start before the page draws the diff itself. */
+export const OWN_WORKERS_STARTUP_MS = 2_000;
+/** How long the page may take to get ready to draw a plain diff. */
+export const PAGE_DRAW_STARTUP_MS = 5_000;
+
+// Set once a review's own workers failed here, so the next review doesn't wait for them again.
+let ownWorkersFailed = false;
+
+function chooseDiffWorkers(): DiffWorkersChoice {
+  if (!sharedDiffWorkers) return { kind: "none" };
+  const pool = sharedDiffWorkers.peekReady();
+  if (pool) {
+    ownWorkersFailed = false;
+    return { kind: "shared", pool };
+  }
+  return ownWorkersFailed ? { kind: "page", ready: false } : { kind: "own" };
+}
+
+export interface DiffWorkers {
+  choice: DiffWorkersChoice;
+  /** The review's own workers failed or didn't start in time. */
+  ownFailed: () => void;
+  /** Start over, after nothing could draw the diff. */
+  retry: () => void;
+}
 
 /**
- * The workers a review mounting now renders with. The choice holds while it's mounted, so the
- * shared pool becoming ready later never remounts it; a review that started its own starts the
- * shared one for the next.
+ * The workers a review mounting now renders with. A working choice holds while it's mounted, so
+ * the shared pool becoming ready later never remounts it; a review without it starts it for the
+ * next. Only a review that can't draw yet changes: to plain text, and failing that, to `failed`.
  */
-export function useDiffWorkers(): DiffWorkersChoice {
-  const [choice] = useState<DiffWorkersChoice>(() => {
-    if (!sharedDiffWorkers) return { kind: "none" };
-    const pool = sharedDiffWorkers.peekReady();
-    return pool ? { kind: "shared", pool } : { kind: "own" };
-  });
+export function useDiffWorkers(): DiffWorkers {
+  const [choice, setChoice] = useState<DiffWorkersChoice>(chooseDiffWorkers);
   // The hold lasts exactly as long as the review is mounted.
   useEffect(() => {
     if (!sharedDiffWorkers || choice.kind !== "shared") return undefined;
     return sharedDiffWorkers.hold(choice.pool);
   }, [choice]);
   useEffect(() => {
-    if (sharedDiffWorkers && choice.kind === "own") sharedDiffWorkers.start();
+    if (choice.kind === "own" || choice.kind === "page") sharedDiffWorkers?.start();
   }, [choice]);
-  return choice;
+  useEffect(() => {
+    let live = true;
+    const become = (next: DiffWorkersChoice) => {
+      if (!live) return;
+      live = false;
+      setChoice(next);
+    };
+    if (choice.kind === "none") {
+      // Without workers the page highlights the diff, unless it can't get the theme.
+      preloadHighlighter({ themes: Object.values(DIFF_SYNTAX_THEME), langs: ["text"] }).catch(() =>
+        become({ kind: "page", ready: false }),
+      );
+    } else if (choice.kind === "page" && !choice.ready) {
+      const timer = setTimeout(() => become({ kind: "failed" }), PAGE_DRAW_STARTUP_MS);
+      loadPlainDiffs().then(
+        () => become({ kind: "page", ready: true }),
+        () => become({ kind: "failed" }),
+      );
+      return () => {
+        live = false;
+        clearTimeout(timer);
+      };
+    }
+    return () => {
+      live = false;
+    };
+  }, [choice]);
+  const ownFailed = useCallback(() => {
+    setChoice((current) => {
+      if (current.kind !== "own") return current;
+      ownWorkersFailed = true;
+      return { kind: "page", ready: false };
+    });
+  }, []);
+  const retry = useCallback(() => {
+    ownWorkersFailed = false;
+    setChoice(chooseDiffWorkers());
+  }, []);
+  return { choice, ownFailed, retry };
+}
+
+/**
+ * Calls `onFailed` when the pool around it fails or hasn't started in time. Pierre draws nothing
+ * until its workers start and only logs their errors, so the review would stay empty.
+ */
+export function OwnDiffWorkersWatch({
+  errors,
+  onFailed,
+}: {
+  /** Hears a worker's own error events. */
+  errors: Set<() => void>;
+  onFailed: () => void;
+}): null {
+  const pool = useWorkerPool();
+  useEffect(() => {
+    if (!pool) return undefined;
+    // Once started, the pool draws plain text by itself even if a worker dies.
+    const check = () => {
+      if (!pool.isInitialized()) onFailed();
+    };
+    const timer = setTimeout(check, OWN_WORKERS_STARTUP_MS);
+    errors.add(check);
+    const unsubscribe = pool.subscribeToStatChanges(() => {
+      if (!pool.isWorkingPool()) check();
+    });
+    return () => {
+      clearTimeout(timer);
+      errors.delete(check);
+      unsubscribe();
+    };
+  }, [pool, errors, onFailed]);
+  return null;
 }
 
 /**

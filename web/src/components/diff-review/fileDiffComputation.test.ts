@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   computeFileDiff,
   createFileDiffComputer,
+  FILE_DIFF_WORKER_STARTUP_MS,
   type FileDiffWorkerRequest,
   type FileDiffWorkerResponse,
 } from "./fileDiffComputation";
@@ -86,37 +87,93 @@ describe("createFileDiffComputer", () => {
     await expect(second).rejects.toThrow("too big");
   });
 
-  it("rejects work whose worker can't start, and starts one for the next request", async () => {
+  /** Workers the test holds; each start can be made to throw. */
+  function workerPool(throws = () => false) {
     const workers: FakeWorker[] = [];
-    let starts = 0;
     const computer = createFileDiffComputer(() => {
-      starts += 1;
-      if (starts === 1) throw new Error("Worker blocked");
+      if (throws()) throw new Error("Worker blocked");
       const worker = new FakeWorker();
       workers.push(worker);
       return worker as unknown as Worker;
     });
-    await expect(computer.compute(request("a\n", "b\n"))).rejects.toThrow("Worker blocked");
-    const next = computer.compute(request("a\n", "b\n"));
-    expect(workers).toHaveLength(1);
-    computer.dispose();
-    await expect(next).rejects.toThrow("closed");
+    return { workers, computer };
+  }
+
+  it("diffs on the page when a worker can't be made, and uses a later one that runs", async () => {
+    let blocked = true;
+    const { workers, computer } = workerPool(() => blocked);
+    await expect(computer.compute(request("a\n", "b\n"))).resolves.toMatchObject({
+      type: "change",
+    });
+    blocked = false;
+    // The next file doesn't wait for the worker tried behind it.
+    await expect(computer.compute(request("a\n", "b\n"))).resolves.toMatchObject({
+      type: "change",
+    });
+    expect(workers[0]!.posted).toHaveLength(0);
+    workers[0]!.reply({ started: true });
+    const onWorker = computer.compute(request("c\n", "d\n"));
+    const [sent] = workers[0]!.posted;
+    workers[0]!.reply({ id: sent!.id, fileDiff: computeFileDiff(sent!.request) });
+    await expect(onWorker).resolves.toMatchObject({ type: "change" });
   });
 
-  it("rejects pending work when the worker crashes, then starts a new one", async () => {
-    const workers: FakeWorker[] = [];
-    const computer = createFileDiffComputer(() => {
-      const worker = new FakeWorker();
-      workers.push(worker);
-      return worker as unknown as Worker;
-    });
-    const pending = computer.compute(request("a\n", "b\n"));
+  it("diffs on the page when the worker fails to load or crashes", async () => {
+    const { workers, computer } = workerPool();
+    const pending = [
+      computer.compute(request("a\n", "b\n")),
+      computer.compute(request("c\n", "d\n")),
+    ];
     workers[0]!.onerror?.();
-    await expect(pending).rejects.toThrow("couldn't be computed");
-    const discarded = computer.compute(request("a\n", "b\n"));
-    expect(workers).toHaveLength(2);
+    const diffs = await Promise.all(pending);
+    expect(diffs.map((diff) => diff.additionLines)).toEqual([["b\n"], ["d\n"]]);
+    expect(workers[0]!.terminate).toHaveBeenCalled();
+  });
+
+  it("diffs on the page when the worker never answers, and stops trying after three", async () => {
+    vi.useFakeTimers();
+    try {
+      const { workers, computer } = workerPool();
+      for (let round = 0; round < 5; round += 1) {
+        const diff = computer.compute(request("a\n", "b\n"));
+        await vi.advanceTimersByTimeAsync(FILE_DIFF_WORKER_STARTUP_MS);
+        await expect(diff).resolves.toMatchObject({ type: "change" });
+      }
+      expect(workers).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a long diff to a worker that runs", async () => {
+    vi.useFakeTimers();
+    try {
+      const { workers, computer } = workerPool();
+      const done = vi.fn();
+      void computer.compute(request("a\n", "b\n")).then(done);
+      workers[0]!.reply({ started: true });
+      await vi.advanceTimersByTimeAsync(FILE_DIFF_WORKER_STARTUP_MS * 5);
+      expect(done).not.toHaveBeenCalled();
+      const [sent] = workers[0]!.posted;
+      workers[0]!.reply({ id: sent!.id, fileDiff: computeFileDiff(sent!.request) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails a file the page can't diff either", async () => {
+    const { computer } = workerPool(() => true);
+    const broken = { ...request("a\n", "b\n"), after: 7 as unknown as string };
+    await expect(computer.compute(broken)).rejects.toThrow();
+  });
+
+  it("lets go of waiting files when the review closes", async () => {
+    const { workers, computer } = workerPool();
+    const pending = computer.compute(request("a\n", "b\n"));
     computer.dispose();
-    await expect(discarded).rejects.toThrow("closed");
-    expect(workers[1]!.terminate).toHaveBeenCalled();
+    await expect(pending).rejects.toThrow("closed");
+    expect(workers[0]!.terminate).toHaveBeenCalled();
   });
 });

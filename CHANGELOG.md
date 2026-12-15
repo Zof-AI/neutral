@@ -52,6 +52,8 @@ Unreleased until it ships to `main`.
 
 ### Fixed
 
+- Changes always shows the diff. When the browser blocks or loses the diff's
+  background workers, the page draws it without syntax colors.
 - `zof-neutral host` finds your sign-in whether you type `localhost` or
   `127.0.0.1`.
 - Connector sign-in returns you to the page you started from and says whether

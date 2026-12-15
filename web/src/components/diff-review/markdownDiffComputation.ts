@@ -20,8 +20,9 @@ export interface MarkdownDiffWorkerRequest {
   request: MarkdownDiffRequest;
 }
 
+/** `started` is the worker's first word, before it takes any document. */
 export type MarkdownDiffWorkerResponse =
-  { id: number; result: MarkdownDiffResult } | { id: number; error: string };
+  { started: true } | { id: number; result: MarkdownDiffResult } | { id: number; error: string };
 
 export interface MarkdownDiffComputer {
   /** Rejects with an `AbortError` once `signal` aborts, and with an `Error` when the diff fails. */
@@ -31,6 +32,8 @@ export interface MarkdownDiffComputer {
 
 /** How long one diff may run on the worker. */
 export const MARKDOWN_DIFF_TIMEOUT_MS = 10_000;
+/** How long the worker may take to start before the page does the work. */
+export const MARKDOWN_WORKER_STARTUP_MS = 2_000;
 
 export const TIMED_OUT_MESSAGE = "This file took too long to compare as a rich diff.";
 export const COMPUTE_FAILED_MESSAGE = "The rich diff couldn't be prepared.";
@@ -78,17 +81,35 @@ interface Job {
 export function createMarkdownDiffComputer(
   createWorker: WorkerFactory | null = typeof Worker === "undefined" ? null : defaultWorkerFactory,
   timeoutMs: number = MARKDOWN_DIFF_TIMEOUT_MS,
+  startupMs: number = MARKDOWN_WORKER_STARTUP_MS,
 ): MarkdownDiffComputer {
   let workerFactory = createWorker;
   let worker: Worker | null = null;
+  let started = false;
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
   let running: { job: Job; timer: ReturnType<typeof setTimeout> } | null = null;
   const queue: Job[] = [];
   let nextId = 0;
   let disposed = false;
 
   const stopWorker = () => {
+    clearTimeout(startTimer);
     worker?.terminate();
     worker = null;
+    started = false;
+  };
+
+  /** The worker never ran: the page takes its diff and every later one. */
+  const neverStarted = () => {
+    const job = running?.job;
+    stopWorker();
+    workerFactory = null;
+    if (running) {
+      clearTimeout(running.timer);
+      running = null;
+    }
+    if (job) queue.unshift(job);
+    pump();
   };
 
   const settle = (job: Job) => {
@@ -108,7 +129,15 @@ export function createMarkdownDiffComputer(
       workerFactory = null;
       return null;
     }
+    const next = worker;
+    startTimer = setTimeout(() => {
+      if (worker === next && !started) neverStarted();
+    }, startupMs);
     worker.onmessage = (event: MessageEvent<MarkdownDiffWorkerResponse>) => {
+      if (worker !== next) return;
+      started = true;
+      clearTimeout(startTimer);
+      if ("started" in event.data) return;
       const job = running?.job;
       if (!job || job.id !== event.data.id) return;
       settle(job);
@@ -117,6 +146,8 @@ export function createMarkdownDiffComputer(
       pump();
     };
     worker.onerror = () => {
+      if (worker !== next) return;
+      if (!started) return neverStarted();
       const job = running?.job;
       stopWorker();
       if (job) {

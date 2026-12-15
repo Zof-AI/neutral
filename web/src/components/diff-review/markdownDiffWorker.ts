@@ -25,3 +25,5 @@ scope.onmessage = ({ data }) => {
     });
   }
 };
+// Says the worker runs, so the page leaves a long diff to it.
+scope.postMessage({ started: true });

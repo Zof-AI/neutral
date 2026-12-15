@@ -3,17 +3,18 @@
 // own, as before sharing, never the shared one; once it's ready, the next review takes it.
 
 import type { FileDiffMetadata } from "@pierre/diffs";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as DiffReviewModule from "./DiffReview";
 import type * as DiffReviewModelModule from "./diffReviewModel";
 import type * as FileDiffComputationModule from "./fileDiffComputation";
 import type * as SharedDiffWorkersModule from "./sharedDiffWorkers";
+import { viewFileAction } from "./viewFileAction";
 
 /** How the test's workers answer Pierre's start-up request: never, with an error, or at once. */
 const workers = vi.hoisted(() => ({
-  behaviour: "silent" as "silent" | "error" | "answer",
+  behaviour: "silent" as "silent" | "error" | "answer" | "throws",
   made: [] as FakeWorker[],
   rendered: [] as string[],
   // The languages each worker was asked to load before it starts.
@@ -25,6 +26,7 @@ class FakeWorker extends EventTarget {
   private readonly behaviour = workers.behaviour;
   constructor() {
     super();
+    if (this.behaviour === "throws") throw new Error("Worker blocked");
     workers.made.push(this);
   }
   private renderOptions: RenderOptions | undefined;
@@ -117,6 +119,7 @@ function review(
     after: "const one = 1;\nconst two = 2;\n",
     revision: "r1",
   },
+  openFile?: (path: string) => void,
 ) {
   const fileDiff = computeFileDiff({ path: PATH, ...change, ignoreWhitespace: false });
   return (
@@ -131,12 +134,58 @@ function review(
       findFocusRequest={0}
       onFindClose={() => undefined}
       emptyMessage="No changes"
+      fileActions={openFile && ((file) => [viewFileAction(file.path, openFile)])}
     />
   );
 }
 
 /** The diff's own text, once CodeView has drawn it in the file's shadow root. */
 const drawn = () => document.querySelector("diffs-container")?.shadowRoot?.textContent ?? "";
+
+describe("a review whose workers can't draw", () => {
+  const kind = () =>
+    document.querySelector("[data-diff-workers]")?.getAttribute("data-diff-workers");
+
+  it.each(["silent", "error", "throws"] as const)(
+    "draws the diff on the page when its workers are: %s",
+    async (behaviour) => {
+      workers.behaviour = behaviour;
+      render(review());
+      await waitFor(() => expect(drawn()).toContain("const two = 2;"), { timeout: 4_000 });
+      expect(kind()).toBe("page");
+    },
+  );
+
+  it("doesn't wait for them again in the next review, and takes the pool once it starts", async () => {
+    workers.behaviour = "error";
+    const first = render(review());
+    await waitFor(() => expect(kind()).toBe("page"));
+    first.unmount();
+    // Workers run again: this review still draws at once, and starts the pool for the next.
+    workers.behaviour = "answer";
+    const second = render(review());
+    expect(kind()).toBe("page");
+    await waitFor(() => expect(shared.status()).toBe("ready"));
+    second.unmount();
+    render(review());
+    expect(kind()).toBe("shared");
+    await waitFor(() => expect(drawn()).toContain("const two = 2;"));
+  });
+
+  it("says so, with Try again and Open file, when the page can't draw it either", async () => {
+    const plain = await import("./plainDiffTheme");
+    const load = vi.spyOn(plain, "loadPlainDiffs").mockRejectedValueOnce(new Error("no theme"));
+    const open = vi.fn();
+    workers.behaviour = "error";
+    render(review(undefined, open));
+    await screen.findByText("Couldn’t show this change");
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    expect(open).toHaveBeenCalledWith(PATH);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(drawn()).toContain("const two = 2;"));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("a review while the shared pool starts or fails", () => {
   it("shows its diff with its own workers while the shared pool's start never answers", async () => {

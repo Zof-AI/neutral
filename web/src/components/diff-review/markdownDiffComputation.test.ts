@@ -4,6 +4,7 @@ import {
   COMPUTE_FAILED_MESSAGE,
   createMarkdownDiffComputer,
   isAbortError,
+  MARKDOWN_WORKER_STARTUP_MS,
   TIMED_OUT_MESSAGE,
   type MarkdownDiffWorkerRequest,
   type MarkdownDiffWorkerResponse,
@@ -112,6 +113,7 @@ describe("createMarkdownDiffComputer", () => {
     const computer = createMarkdownDiffComputer(factory);
     const crashed = computer.compute(edit);
     const reported = computer.compute(edit);
+    workers[0]!.reply({ started: true });
     workers[0]!.onerror?.();
     await expect(crashed).rejects.toThrow(COMPUTE_FAILED_MESSAGE);
     const { id } = workers[1]!.posted[0]!;
@@ -128,6 +130,23 @@ describe("createMarkdownDiffComputer", () => {
       status: "tooLarge",
       message: TOO_LARGE_MESSAGE,
     });
+  });
+
+  it.each([
+    ["fails to load", (worker: FakeWorker) => worker.onerror?.()],
+    ["never answers", () => vi.advanceTimersByTime(MARKDOWN_WORKER_STARTUP_MS)],
+  ])("draws on the page when the worker %s, without trying it again", async (_case, act) => {
+    vi.useFakeTimers();
+    const { workers, factory } = workerPool();
+    const computer = createMarkdownDiffComputer(factory);
+    const first = computer.compute(edit);
+    const second = computer.compute(edit);
+    act(workers[0]!);
+    await vi.runAllTimersAsync();
+    await expect(first).resolves.toMatchObject({ status: "ready" });
+    await expect(second).resolves.toMatchObject({ status: "ready" });
+    expect(workers).toHaveLength(1);
+    expect(workers[0]!.terminate).toHaveBeenCalled();
   });
 
   it("computes on the page without workers", async () => {

@@ -46,6 +46,7 @@ import {
   XIcon,
 } from "lucide-react";
 import type { DiffReviewFileAction } from "./diffReviewFileAction";
+import { VIEW_FILE_ACTION_ID } from "./viewFileAction";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
 import { changedFileCommands } from "./changedFileCommands";
 import { newTabFileAction } from "./newTabFileAction";
@@ -92,7 +93,8 @@ import {
   rememberReviewFilters,
   useReviewFilterMemoryKey,
 } from "./reviewFilterMemory";
-import { useDiffWorkers } from "./sharedDiffWorkers";
+import { PLAIN_DIFF_THEME } from "./plainDiffTheme";
+import { OwnDiffWorkersWatch, useDiffWorkers } from "./sharedDiffWorkers";
 import {
   type DiffReviewBase,
   DiffReviewToolbar,
@@ -1770,15 +1772,30 @@ export function DiffReview<A = undefined>({
   );
 
   // The shared pool once it's started; before that, or after it fails, its own as before.
-  const workers = useDiffWorkers();
+  const { choice: workers, ownFailed, retry: retryWorkers } = useDiffWorkers();
+  const plain = workers.kind === "page";
+  const [workerErrors] = useState(() => new Set<() => void>());
   const poolOptions = useMemo(
     () => ({
       poolSize: Math.max(2, Math.min(4, navigator.hardwareConcurrency || 2)),
-      workerFactory: () =>
-        new Worker(new URL("@pierre/diffs/worker/worker.js", import.meta.url), { type: "module" }),
+      workerFactory: () => {
+        const worker = new Worker(new URL("@pierre/diffs/worker/worker.js", import.meta.url), {
+          type: "module",
+        });
+        worker.addEventListener("error", () => {
+          for (const heard of [...workerErrors]) heard();
+        });
+        return worker;
+      },
     }),
-    [],
+    [workerErrors],
   );
+  // The view drawn on the page is a new one, so it's put back at the file the person opened.
+  useEffect(() => {
+    if (workers.kind !== "page" || !workers.ready) return;
+    const path = latestRevealPath.current;
+    if (path && !latestRevealTarget.current && !pendingAnchor.current) scrollToFile(path);
+  }, [workers, scrollToFile]);
   const onTextLayerPostRender = textLayer.onPostRender;
   const onLineSelection = source?.onLineSelection;
   const expandContext = source?.expandContext;
@@ -1797,7 +1814,9 @@ export function DiffReview<A = undefined>({
   }, [onLineSelection]);
   const options = useMemo(
     () => ({
-      theme: DIFF_SYNTAX_THEME,
+      theme: plain ? PLAIN_DIFF_THEME : DIFF_SYNTAX_THEME,
+      // Every file counts as too long to highlight, so it's drawn as plain text at once.
+      ...(plain && { tokenizeMaxLength: 0 }),
       themeType,
       diffStyle: shownLayout,
       diffIndicators: "classic" as const,
@@ -1832,6 +1851,7 @@ export function DiffReview<A = undefined>({
       layout: { gap: 8, paddingTop: 0, paddingBottom: 16 },
     }),
     [
+      plain,
       themeType,
       shownLayout,
       wrapLines,
@@ -2439,6 +2459,7 @@ export function DiffReview<A = undefined>({
 
   const codeView = (
     <CodeView
+      key={workers.kind}
       ref={viewer}
       items={items}
       options={options}
@@ -2449,7 +2470,7 @@ export function DiffReview<A = undefined>({
         overflowY: "scroll",
         scrollbarGutter: "stable",
       }}
-      disableWorkerPool={workers.kind === "none"}
+      disableWorkerPool={workers.kind === "none" || plain}
       renderHeaderPrefix={renderHeaderPrefix}
       renderHeaderFilenameSuffix={renderHeaderFilenameSuffix}
       renderHeaderMetadata={renderHeaderMetadata}
@@ -2502,6 +2523,20 @@ export function DiffReview<A = undefined>({
         message={messages.onlyWhitespace.message}
       />
     );
+  } else if (workers.kind === "failed") {
+    const file = currentFile ?? listedFiles[0];
+    const open = file && fileActions?.(file).find((action) => action.id === VIEW_FILE_ACTION_ID);
+    body = (
+      <DiffReviewMessage
+        title="Couldn’t show this change"
+        action={{ label: "Try again", run: retryWorkers }}
+        secondAction={
+          open && !open.disabledReason ? { label: "Open file", run: open.run } : undefined
+        }
+      />
+    );
+  } else if (workers.kind === "page" && !workers.ready) {
+    body = <DiffReviewMessage title="Loading changes…" />;
   } else {
     body =
       workers.kind === "own" ? (
@@ -2509,6 +2544,7 @@ export function DiffReview<A = undefined>({
           poolOptions={poolOptions}
           highlighterOptions={OWN_POOL_HIGHLIGHTER}
         >
+          <OwnDiffWorkersWatch errors={workerErrors} onFailed={ownFailed} />
           {codeView}
         </WorkerPoolContextProvider>
       ) : workers.kind === "shared" ? (
@@ -2618,10 +2654,12 @@ function DiffReviewMessage({
   title,
   message,
   action,
+  secondAction,
 }: {
   title: string;
-  message: string;
+  message?: string;
   action?: { label: string; run: () => void };
+  secondAction?: { label: string; run: () => void };
 }) {
   return (
     <div
@@ -2629,11 +2667,15 @@ function DiffReviewMessage({
       className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center text-ui"
     >
       <strong className="font-medium">{title}</strong>
-      <span className="text-muted-foreground">{message}</span>
+      {message && <span className="text-muted-foreground">{message}</span>}
       {action && (
-        <Button type="button" variant="outline" size="sm" onClick={action.run}>
-          {action.label}
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          {[action, ...(secondAction ? [secondAction] : [])].map(({ label, run }) => (
+            <Button key={label} type="button" variant="outline" size="sm" onClick={run}>
+              {label}
+            </Button>
+          ))}
+        </div>
       )}
     </div>
   );
