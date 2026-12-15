@@ -30,6 +30,7 @@ from zof_neutral.server.neutral_rooms import (
     _display_names,
     _item_text,
     encode_member,
+    has_background_work,
     room_members,
     room_settings,
     split_turns,
@@ -53,6 +54,8 @@ OTHER_HOST_NOT_READY = (
     "Hand off to another computer isn't ready yet: that computer has no copy of this "
     "room's folder. The work is saved on the remote; pick this computer to continue."
 )
+# Long enough to recognise a command, short enough for one line.
+_COMMAND_CHARS = 80
 PERSON_ONLY = "Only a person can start a hand-off."
 CHECKPOINT_MESSAGE = "handoff checkpoint"
 _ROOM_MESSAGES = 200
@@ -101,6 +104,8 @@ async def start_handoff(
     target: HandoffTarget,
     brief: str,
     started_by: str,
+    *,
+    stop_background: bool = False,
 ) -> RoomAgent:
     """Checkpoint *source_key*'s work, start *target* on its branch, and send it *brief*.
 
@@ -118,7 +123,7 @@ async def start_handoff(
         _check_brief(brief)
         _ready(source, fresh)
         assert source.session_id is not None
-        await _settled(rooms, room, source)
+        await _settled(rooms, room, source, stop_background=stop_background)
         # The successor runs and spends as the person who added the source agent.
         agent = await asyncio.to_thread(
             rooms._new_agent,
@@ -166,7 +171,7 @@ async def start_handoff(
             )
             await asyncio.to_thread(rooms._save_agent, room, handed)
             # A message sent during the checkpoint would run after the hand-off; refuse it.
-            await _settled(rooms, room, source)
+            await _settled(rooms, room, source, stop_background=stop_background)
             # Terminals first, while the agent's pane is still listed; then stop its process.
             if not await _close_terminals(rooms, source):
                 raise ZofNeutralError(
@@ -303,13 +308,21 @@ async def _member(rooms: RoomService, conv: Conversation, key: str, viewer: str)
     return agent
 
 
-async def _settled(rooms: RoomService, room: str, agent: RoomAgent) -> None:
-    """Refuse while *agent* works or has a message waiting, or its state can't be read."""
+async def _settled(
+    rooms: RoomService, room: str, agent: RoomAgent, *, stop_background: bool
+) -> None:
+    """Refuse while *agent* works or has a message waiting, or its state can't be read.
+
+    Also while it runs something in the background, unless the person chose to stop that.
+    """
     assert agent.session_id is not None
     try:
         status = await asyncio.to_thread(rooms.agent_status, room, agent)
         waiting = await asyncio.to_thread(
             rooms.store.sessions_with_pending_inputs, [agent.session_id]
+        )
+        own = await asyncio.to_thread(
+            rooms.store.get_conversation, agent.session_id, label_keys=()
         )
     except Exception as exc:
         raise ZofNeutralError(
@@ -326,6 +339,29 @@ async def _settled(rooms: RoomService, room: str, agent: RoomAgent) -> None:
             "or press Stop to clear it.",
             code=ErrorCode.CONFLICT,
         )
+    if own is not None and has_background_work(own) and not stop_background:
+        command = _background_command(agent.session_id)
+        running = f"a command running: {command}" if command else "a background command running"
+        raise ZofNeutralError(
+            f"{agent.name} still has {running}. Handing off would stop it.",
+            code=ErrorCode.BACKGROUND_WORK_RUNNING,
+        )
+
+
+def _background_command(session: str) -> str | None:
+    """The command *session* still runs, if it is the only one known and safe to show."""
+    from zof_neutral.process_logging import redact_log_text
+    from zof_neutral.server.routes._sessions.common import _session_background_tasks_cache
+
+    tasks = _session_background_tasks_cache.get(session) or []
+    command = " ".join((tasks[0].command or "").split()) if len(tasks) == 1 else ""
+    if (
+        not command
+        or not command.isprintable()
+        or redact_log_text(command, include_whitespace_credentials=True) != command
+    ):
+        return None
+    return command if len(command) <= _COMMAND_CHARS else command[: _COMMAND_CHARS - 1] + "…"
 
 
 def _ready(agent: RoomAgent, conv: Conversation) -> None:

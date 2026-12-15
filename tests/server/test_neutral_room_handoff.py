@@ -159,6 +159,7 @@ def _start(
     host_id=None,
     created=None,
     app=None,
+    stop_background=False,
 ):
     made = [] if created is None else created
     app = app or _app(store, made, [_host(ROOM_HOST, "theo"), _host(OTHER_HOST, "theo")])
@@ -171,6 +172,7 @@ def _start(
             HandoffTarget("codex-native", host_id=host_id),
             brief,
             actor,
+            stop_background=stop_background,
         )
         await asyncio.gather(*list(service._tasks))
         return agent
@@ -460,6 +462,83 @@ def test_a_message_saved_during_the_checkpoint_stops_the_handoff(store):
     assert created == [] and service.runs == []
     assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
     assert _member(store, conv.id, "claude").idle is False
+
+
+def _runs_in_background(store, session, *commands):
+    from zof_neutral.server.routes._sessions.helpers import _store_background_task_tally
+    from zof_neutral.server.schemas import BackgroundTaskInfo
+
+    store.set_background_work_running(session, True)
+    tasks = [BackgroundTaskInfo(type="shell", command=command) for command in commands]
+    _store_background_task_tally(session, len(tasks), tasks)
+
+
+@pytest.mark.parametrize(
+    ("commands", "named"),
+    [
+        (["npm run build"], "a command running: npm run build"),
+        (["npm   run\n build"], "a command running: npm run build"),
+        (["x" * 200], f"a command running: {'x' * 79}…"),
+        # Never shown: it holds a credential, hides characters, or isn't known for sure.
+        (
+            ["curl -H 'Authorization: Bearer abcdef0123456789abcdef'"],
+            "a background command running",
+        ),
+        (["echo \u202e hidden"], "a background command running"),
+        (["npm test", "npm run build"], "a background command running"),
+        ([None], "a background command running"),
+        ([], "a background command running"),
+    ],
+)
+def test_handoff_waits_for_the_persons_choice_while_a_command_runs(store, commands, named):
+    conv, member, _, _ = _room(store)
+    _runs_in_background(store, member.session_id, *commands)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    created: list = []
+    app = _app(store, created)
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, created=created, app=app)
+    assert (refused.value.code, refused.value.message) == (
+        "background_work_running",
+        f"Claude Code still has {named}. Handing off would stop it.",
+    )
+    # Nothing was saved, stopped or started, so waiting changes nothing.
+    assert service.calls == [] and created == [] and app.stops == []
+    assert _member(store, conv.id, "claude").idle is False
+
+
+def test_handoff_stops_a_background_command_once_the_person_chose_to(store):
+    conv, member, _, _ = _room(store)
+    _runs_in_background(store, member.session_id, "npm run build")
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    app = _app(store, [])
+    _start(service, store, conv, app=app, stop_background=True)
+    assert app.stops == [("theo", member.session_id, "stop_session")]
+    assert _member(store, conv.id, "claude").idle is True
+
+
+def test_a_command_started_during_the_checkpoint_stops_the_handoff(store):
+    conv, member, _, _ = _room(store)
+
+    def checkpoint(payload):
+        _runs_in_background(store, member.session_id, "npm run build")
+        return CHECKPOINT
+
+    service = _HandoffRoom(store, {"checkpoint": checkpoint})
+    created: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, created=created)
+    assert refused.value.code == "background_work_running" and created == []
+    assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
+
+
+def test_choosing_to_stop_a_command_never_stops_a_turn(store):
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    service._working[(conv.id, "claude")] = 1
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, stop_background=True)
+    assert refused.value.message == "Claude Code is working. Hand off when its turn ends."
 
 
 def test_handoff_refused_when_the_source_status_is_unreadable(store, monkeypatch):
