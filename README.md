@@ -112,19 +112,19 @@ Use two terminals, both in the `zof-neutral` folder.
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://localhost:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below.
+The server prints its URL, usually `http://127.0.0.1:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below. A restart keeps the same port when it is free. Always open the address the server printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed one.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
 ```bash
 # Terminal 2: sign in from the CLI, then register this machine as a host
-uv run zof-neutral login http://localhost:6767
-uv run zof-neutral host --server http://localhost:6767
+uv run zof-neutral login http://127.0.0.1:6767
+uv run zof-neutral host --server http://127.0.0.1:6767
 ```
 
 A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://localhost:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
