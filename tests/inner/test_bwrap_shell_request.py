@@ -67,6 +67,7 @@ def _policy(cwd: Path) -> SandboxPolicy:
         "relative",
         "flags",
         "kernel",
+        "identity",
         "memfd",
     ],
 )
@@ -114,8 +115,10 @@ def test_unsupported_launchers_are_rejected_before_any_shell_spawn(
     memory = MagicMock(side_effect=memfd_create)
     monkeypatch.setattr(shell_request.os, "memfd_create", memory)
     monkeypatch.setattr(shell_request.signal, "pidfd_send_signal", MagicMock())
+    if unsupported != "identity":
+        monkeypatch.setattr(shell_request, "_pidfd_identity", lambda _fd: (1, (1,)))
     assert shell_request.request_launcher(policy) is None
-    if unsupported in {"flags", "kernel", "missing", "relative", "memfd"}:
+    if unsupported in {"flags", "kernel", "identity", "missing", "relative", "memfd"}:
         which.assert_called_with("bwrap", path="/selected/host-tools")
     if unsupported == "memfd":
         assert len(pidfds) == 1
@@ -140,6 +143,7 @@ def test_launcher_probe_uses_the_selected_executable_and_rechecks_replacements(
         shell_request.os, "pidfd_open", lambda _pid: os.open(os.devnull, os.O_RDONLY)
     )
     monkeypatch.setattr(shell_request.signal, "pidfd_send_signal", MagicMock())
+    monkeypatch.setattr(shell_request, "_pidfd_identity", lambda _fd: (1, (1,)))
     run = MagicMock(
         return_value=subprocess.CompletedProcess(
             [], 0, stdout="--as-pid-1 --info-fd --add-seccomp-fd"

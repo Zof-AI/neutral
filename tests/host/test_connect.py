@@ -6424,6 +6424,7 @@ def test_build_runner_env_propagates_data_dir_paths_not_db_uri() -> None:
         "PATH": "/usr/bin:/bin",
         "ZOF_NEUTRAL_CONFIG_HOME": "/tmp/iso-home",
         "ZOF_NEUTRAL_DATA_DIR": "/tmp/iso-data",
+        "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT": "/var/lib/zof-neutral/codex-native-key",
         "ZOF_NEUTRAL_DATABASE_URI": "postgresql://user:pw@host/db",
     }
 
@@ -6440,6 +6441,9 @@ def test_build_runner_env_propagates_data_dir_paths_not_db_uri() -> None:
     # dir the CLI + daemon + local server use.
     assert env["ZOF_NEUTRAL_CONFIG_HOME"] == "/tmp/iso-home"
     assert env["ZOF_NEUTRAL_DATA_DIR"] == "/tmp/iso-data"
+    # Runners prepare provider-key Codex bridges, so they need the host's root.
+    key_root = env["ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"]
+    assert key_root == "/var/lib/zof-neutral/codex-native-key"
     # The DB URI is NOT propagated — it may carry credentials and a runner
     # (hosted or local) has no business holding the server's DB connection.
     assert "ZOF_NEUTRAL_DATABASE_URI" not in env

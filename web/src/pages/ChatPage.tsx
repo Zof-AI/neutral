@@ -39,7 +39,7 @@ import { startZofCheck, zofCommandTarget } from "@/lib/zofVerification";
 import { create } from "zustand";
 import { isKeyOwningOverlayOpen } from "@/lib/hotkeys";
 import { isImeCompositionKeyEvent } from "@/lib/ime";
-import { BotIcon, FileTextIcon, Loader2Icon, XIcon } from "lucide-react";
+import { BotIcon, FileTextIcon, XIcon } from "lucide-react";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   composerSendShortcutKeys,
@@ -311,7 +311,21 @@ import {
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
 import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
-import { composerMentionTargets, roomTagsOf, useRoomMembers } from "@/lib/roomMembers";
+import {
+  composerMentionTargets,
+  roomTagsOf,
+  useRoomMembers,
+  useRoomMembersState,
+  type RoomAgent,
+} from "@/lib/roomMembers";
+import { RoomRecipientLine } from "@/components/composer/RoomRecipientMenu";
+import { requestAddRoomAgent } from "@/lib/roomAddAgent";
+import {
+  addressMessage,
+  forgetRoomRecipient,
+  pickRoomRecipient,
+  useRoomRecipient,
+} from "@/lib/roomRecipient";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
 import { FilePathAwareMessageResponse } from "@/components/blocks/ChatMarkdown";
 import { ComposerMicButton } from "@/components/ComposerMicButton";
@@ -2099,9 +2113,24 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
 
 function HydratingPlaceholder() {
   return (
-    <div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground text-ui">
-      <Loader2Icon className="size-4 animate-spin" />
-      Loading conversation…
+    <div
+      className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-4 pt-20"
+      role="status"
+      data-testid="conversation-skeleton"
+    >
+      <span className="sr-only">Loading conversation…</span>
+      {[0, 1].map((turn) => (
+        <div
+          key={turn}
+          aria-hidden="true"
+          className="flex animate-pulse flex-col gap-3 motion-reduce:animate-none"
+        >
+          <div className="mb-5 h-10 w-2/5 self-end rounded-2xl bg-muted" />
+          <div className="h-3 w-11/12 rounded-full bg-muted" />
+          <div className="h-3 w-full rounded-full bg-muted" />
+          <div className="h-3 w-3/5 rounded-full bg-muted" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -3548,7 +3577,33 @@ function ComposerImpl(
   // Shared selection/chip/keyboard glue (see useMentionBrowser); the token state stays here.
   // Sharing keeps this composer and the launcher from drifting. ``setText`` also flags the
   // draft dirty so attach/drill participate in draft persistence.
-  const composerRoomMembers = useRoomMembers(conversationId);
+  const roomMembersState = useRoomMembersState(conversationId);
+  const composerRoomMembers = roomMembersState.members;
+  const {
+    recipient,
+    lost: lostRecipient,
+    pending: recipientPending,
+  } = useRoomRecipient(conversationId, roomMembersState);
+  const typedCommand =
+    recipient !== null &&
+    (matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null ||
+      // Built-in commands run in any case, e.g. "/Goal".
+      Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
+  const recipientChoice = useMemo(
+    () =>
+      conversationId && recipient && composerRoomMembers
+        ? {
+            agents: composerRoomMembers.agents,
+            recipient,
+            onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
+            onAdd:
+              composerRoomMembers.addable.length > 0
+                ? () => requestAddRoomAgent(conversationId)
+                : undefined,
+          }
+        : undefined,
+    [conversationId, recipient, composerRoomMembers],
+  );
   const zofInvite = useZofMentionInvite(conversationId ?? null);
   const roomMentions = composerMentionTargets(
     composerRoomMembers,
@@ -4517,6 +4572,10 @@ function ComposerImpl(
       setCommandError(highlight.refusal);
       return;
     }
+    if (recipientPending) {
+      setCommandError("Still loading who is in this room. Try again in a moment.");
+      return;
+    }
 
     const check = zofCommandTarget(
       draft.text,
@@ -4704,11 +4763,14 @@ function ComposerImpl(
     // the harness's "[Attached: <path>]" wording (the vendor reads the on-disk
     // path; no upload), sessions as "[Session: …]". A tagged session also adds
     // one tool hint at the end.
-    const outgoing = buildOutgoingMessage(
+    const addressed = addressMessage(
       draft,
       goalMessage ?? authoredOutgoingText(fullText, trimmed),
-      sendContext,
+      recipient,
+      roomTagsOf(composerRoomMembers, sessionHarness),
+      typedCommand,
     );
+    const outgoing = buildOutgoingMessage(addressed.draft, addressed.plainText, sendContext);
     // Sending while a prior response is streaming is fine — the
     // server queues the message and delivers it to the running task
     // (or starts a fresh one once the current drains). Escape still
@@ -4722,6 +4784,9 @@ function ComposerImpl(
     } else {
       onSend(outgoing.text, sendFiles);
     }
+    // They sent past the notice, so from now on this is simply who messages go to. Not when
+    // the members couldn't be read: the picked agent may well still be there.
+    if (lostRecipient && composerRoomMembers && conversationId) forgetRoomRecipient(conversationId);
     if (draft.quotes.length === 0 && goalMessage) refreshGoalAfterActivity();
     dirtyRef.current = true;
     clearComposerAfterSend(resetNativeInputSession);
@@ -5157,6 +5222,15 @@ function ComposerImpl(
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
         <RoomTypingIndicator sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
+        <RoomRecipientLine
+          recipient={recipient}
+          lost={lostRecipient}
+          commandFor={
+            typedCommand && !recipient?.isDefault
+              ? composerRoomMembers?.agents.find((agent) => agent.isDefault)?.name
+              : null
+          }
+        />
         {/* Design tool requests still on their way to this session. */}
         <DesignOutboxStrip conversationId={conversationId} widthClassName="mx-3 w-auto" />
         {/* Queued messages — peeks above the workspace bar like the
@@ -5300,9 +5374,11 @@ function ComposerImpl(
                     ? "Respond to the pending request above to continue"
                     : disabled && sendDisabledReason === null
                       ? "Waiting for agents…"
-                      : isStreaming
-                        ? "Send a follow-up (queued) — Esc to stop"
-                        : readyPlaceholder,
+                      : recipient && !recipient.isDefault
+                        ? `Message ${recipient.name}…`
+                        : isStreaming
+                          ? "Send a follow-up (queued) — Esc to stop"
+                          : readyPlaceholder,
           rows: 1,
           heightMode: draft.quotes.length > 0 && replyDocument === null ? "unbounded" : "compact",
           disabled: inputDisabled,
@@ -5578,6 +5654,7 @@ function ComposerImpl(
                         : undefined
                     }
                     {...sessionHarnessPicker}
+                    room={recipientChoice}
                   />
                 </div>
               </MobileHeaderControlPortal>

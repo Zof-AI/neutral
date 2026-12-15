@@ -49,6 +49,9 @@ const REGEX_SPECIAL = /[\\^$.*+?()[\]{}|#&~-]/g;
 /** An ASCII word character, which every Unicode version, and so ripgrep's `\w`, agrees on. */
 const ASCII_WORD_CHARACTER = /^[A-Za-z0-9_]$/;
 
+/** A permanent noncharacter: valid in a pattern, never assigned to text. */
+const UNUSED = "\\x{10FFFF}";
+
 /**
  * The pattern for a literal's first or last character `character`. An ASCII
  * character is classified here; a word character gets a boundary on `side`.
@@ -56,7 +59,8 @@ const ASCII_WORD_CHARACTER = /^[A-Za-z0-9_]$/;
  * other character, so ripgrep classifies it: `[c&&\w]` and `[c&&\W]` each match
  * `c` only when ripgrep counts it as a word or a non-word character, and only
  * the word alternative needs the boundary. Both consume just `c`, so the
- * reported match is still the literal itself.
+ * reported match is still the literal itself. Ripgrep 13 (Debian 12) refuses a
+ * class that matches nothing, so each also lists a code point no text uses.
  */
 function edgePattern(character: string, side: { start: boolean; end: boolean }): string {
   const start = side.start ? "\\b" : "";
@@ -66,7 +70,7 @@ function edgePattern(character: string, side: { start: boolean; end: boolean }):
   // Every Unicode version agrees that any other ASCII character is not a word character.
   if (codePoint < 0x80) return escapeLiteral(character);
   const code = `\\x{${codePoint.toString(16).toUpperCase()}}`;
-  return `(?:${start}[${code}&&\\w]${end}|[${code}&&\\W])`;
+  return `(?:${start}[${UNUSED}[${code}&&\\w]]${end}|[${UNUSED}[${code}&&\\W]])`;
 }
 
 function escapeLiteral(text: string): string {

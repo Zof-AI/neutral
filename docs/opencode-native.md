@@ -101,8 +101,8 @@ call follows the new mode. With sign-in, that switch needs the web app.
   says so. If you switch such a chat to **Asks before edits**, your own config's
   rules apply from its next start.
 - Workers that another agent's spec declares don't ask either, unless the spec
-  sets `permission_mode: default`. A worker of an OpenCode chat that asks always
-  asks.
+  sets `permission_mode: default`. A worker that a person's asking OpenCode chat
+  starts asks too.
 
 ## What is mirrored
 
