@@ -209,8 +209,8 @@ async def test_templates_are_listed_for_members(client: httpx.AsyncClient) -> No
     [template] = response.json()["data"]
     assert template["id"] == "tickets"
     assert template["tools"] == [
-        {"name": "close_ticket", "risk": "write", "default_rule": "block"},
-        {"name": "read_ticket", "risk": "read", "default_rule": "allow"},
+        {"name": "close_ticket", "title": None, "risk": "write", "default_rule": "block"},
+        {"name": "read_ticket", "title": None, "risk": "read", "default_rule": "allow"},
     ]
 
 
