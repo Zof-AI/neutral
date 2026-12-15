@@ -1380,19 +1380,39 @@ _CODEX_MODEL_KEYS = (
 )
 
 
-_CODEX_DROPPED_MODEL_FILE = ".zof-neutral-dropped-model.json"
+def _codex_config_tables(
+    document: Mapping[str, object], config_profile: str | None = None
+) -> list[Mapping[str, object]]:
+    """The tables Codex reads a model from: the top level and the selected inline profile."""
+    profiles = document.get("profiles")
+    names = {config_profile, document.get("profile")}
+    selected = (
+        [table for name, table in profiles.items() if name in names]
+        if isinstance(profiles, Mapping)
+        else []
+    )
+    return [document, *(table for table in selected if isinstance(table, Mapping))]
 
 
-def drop_unpaired_codex_model(codex_home: Path, config_overrides: Iterable[str]) -> None:
+def drop_unpaired_codex_model(
+    codex_home: Path,
+    source_home: Path,
+    config_overrides: Iterable[str],
+    *,
+    config_profile: str | None = None,
+) -> None:
     """Remove a custom provider's model from the copied config when the launch overrides it.
 
     Codex then runs the launched provider's own default instead of asking it for a model only
-    the configured provider serves. What was removed is recorded in *codex_home*, so a relaunch
-    keeps a model the user picked since.
+    the configured provider serves. Only values still equal to *source_home*'s are removed, so
+    a model the user picked in the session survives a relaunch.
     """
     import tomlkit
 
-    from zof_neutral.onboarding.codex_auth_readiness import effective_codex_model_provider
+    from zof_neutral.onboarding.codex_auth_readiness import (
+        effective_codex_model_provider,
+        load_codex_config,
+    )
 
     launched = None
     names_model = False
@@ -1413,32 +1433,27 @@ def drop_unpaired_codex_model(codex_home: Path, config_overrides: Iterable[str])
     # With no provider of its own, the config's model is the user's choice for any route.
     if configured in (None, "openai", launched):
         return
-    tables: list[object] = [document]
-    profiles = document.get("profiles")
-    if isinstance(profiles, MutableMapping):
-        tables.append(profiles.get(str(document.get("profile"))))
-    dropped_path = codex_home / _CODEX_DROPPED_MODEL_FILE
-    try:
-        dropped_before = json.loads(dropped_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        dropped_before = None
-    dropped: dict[str, list[object]] = dropped_before if isinstance(dropped_before, dict) else {}
+    source_names = ["config.toml"]
+    if config_profile is not None:
+        source_names.append(f"{config_profile}.config.toml")
+    source_tables = [
+        table
+        for name in source_names
+        if (source := load_codex_config(source_home / name)) is not None
+        for table in _codex_config_tables(source, config_profile)
+    ]
     changed = False
-    for table in tables:
+    for table in _codex_config_tables(document, config_profile):
         if not isinstance(table, MutableMapping):
             continue
         for key in _CODEX_MODEL_KEYS:
             if key not in table or (key == "model" and names_model):
                 continue
-            value = tomlkit.item(table[key]).unwrap()
-            if dropped_before is not None and value not in dropped.get(key, []):
-                continue
-            del table[key]
-            dropped.setdefault(key, []).append(value)
-            changed = True
+            if any(key in source and source[key] == table[key] for source in source_tables):
+                del table[key]
+                changed = True
     if changed:
         config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
-        dropped_path.write_text(json.dumps(dropped), encoding="utf-8")
 
 
 def materialize_codex_provider_config(
@@ -3492,7 +3507,9 @@ class _CodexAppServerSession:
                 else None
             ),
         )
-        drop_unpaired_codex_model(self._codex_home_dir, self._codex_config_overrides)
+        drop_unpaired_codex_model(
+            self._codex_home_dir, config_source, self._codex_config_overrides
+        )
         if self._signer is not None or brokered_gateway:
             # The signer replaces gateway attribution from its own launch metadata.
             self._codex_config_overrides = materialize_codex_provider_config(

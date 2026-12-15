@@ -1120,7 +1120,7 @@ def test_chatgpt_login_launch_drops_the_custom_providers_model(_isolated: Path) 
     launch = resolve_native_codex_launch(model=None)
     assert launch.config_overrides == ['model_provider="openai"']
 
-    drop_unpaired_codex_model(private, launch.config_overrides)
+    drop_unpaired_codex_model(private, _isolated / ".codex", launch.config_overrides)
     config = tomllib.loads((private / "config.toml").read_text())
     assert "model" not in config and "model_context_window" not in config
     assert config["sandbox_mode"] == "read-only"
@@ -1154,7 +1154,7 @@ def test_codex_config_model_is_kept_with_its_own_provider(
     _isolated: Path, config: str, overrides: list[str]
 ) -> None:
     private = _codex_homes(_isolated, config)
-    drop_unpaired_codex_model(private, overrides)
+    drop_unpaired_codex_model(private, _isolated / ".codex", overrides)
     assert (private / "config.toml").read_text() == config
 
 
@@ -1164,7 +1164,7 @@ def test_active_codex_profile_model_is_dropped_with_its_provider(_isolated: Path
         'profile = "work"\n[profiles.work]\nmodel_provider = "azure"\nmodel = "gpt-6-astra"\n'
         '[profiles.home]\nmodel = "gpt-5.5"\n',
     )
-    drop_unpaired_codex_model(private, ['model_provider="openai"'])
+    drop_unpaired_codex_model(private, _isolated / ".codex", ['model_provider="openai"'])
     profiles = tomllib.loads((private / "config.toml").read_text())["profiles"]
     assert profiles == {"work": {"model_provider": "azure"}, "home": {"model": "gpt-5.5"}}
 
@@ -1206,13 +1206,17 @@ async def test_native_codex_start_never_pairs_chatgpt_with_the_azure_model(
 
 def test_gateway_launch_drops_the_custom_providers_model(_isolated: Path) -> None:
     private = _codex_homes(_isolated, _AZURE_CONFIG)
-    drop_unpaired_codex_model(private, ['model_provider="zof_neutral_provider"'])
+    drop_unpaired_codex_model(
+        private, _isolated / ".codex", ['model_provider="zof_neutral_provider"']
+    )
     assert "model" not in tomllib.loads((private / "config.toml").read_text())
 
 
 def test_a_model_the_launch_names_keeps_none_of_the_custom_models_limits(_isolated: Path) -> None:
     private = _codex_homes(_isolated, _AZURE_CONFIG)
-    drop_unpaired_codex_model(private, ['model_provider="openai"', 'model="gpt-5.5"'])
+    drop_unpaired_codex_model(
+        private, _isolated / ".codex", ['model_provider="openai"', 'model="gpt-5.5"']
+    )
     assert "model_context_window" not in tomllib.loads((private / "config.toml").read_text())
 
 
@@ -1220,12 +1224,41 @@ def test_relaunch_keeps_a_model_picked_since_the_first_launch(_isolated: Path) -
     private = _codex_homes(_isolated, _AZURE_CONFIG)
     overrides = ['model_provider="openai"']
     config_path = private / "config.toml"
-    drop_unpaired_codex_model(private, overrides)
+    drop_unpaired_codex_model(private, _isolated / ".codex", overrides)
     without_model = config_path.read_text()
     config_path.write_text('model = "gpt-5.5"\n' + without_model)
-    drop_unpaired_codex_model(private, overrides)
+    drop_unpaired_codex_model(private, _isolated / ".codex", overrides)
     assert tomllib.loads(config_path.read_text())["model"] == "gpt-5.5"
-    # A profile file merged again at each start brings the custom model back.
-    config_path.write_text('model = "gpt-6-astra"\n' + without_model)
-    drop_unpaired_codex_model(private, overrides)
-    assert "model" not in tomllib.loads(config_path.read_text())
+
+
+def test_relaunch_keeps_a_model_picked_after_a_launch_that_named_one(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    source = _isolated / ".codex"
+    drop_unpaired_codex_model(private, source, ['model_provider="openai"', 'model="gpt-5.5"'])
+    picked = _AZURE_CONFIG.replace("gpt-6-astra", "gpt-5.6-sol")
+    (private / "config.toml").write_text(picked)
+    drop_unpaired_codex_model(private, source, ['model_provider="openai"'])
+    assert tomllib.loads((private / "config.toml").read_text())["model"] == "gpt-5.6-sol"
+
+
+def test_launch_profile_files_model_is_dropped_with_its_provider(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, "")
+    source = _isolated / ".codex"
+    (source / "config.toml").write_text("")
+    (source / "work.config.toml").write_text(_AZURE_CONFIG)
+    # Start folds the selected profile file into the session's private config.
+    (private / "config.toml").write_text(_AZURE_CONFIG)
+    drop_unpaired_codex_model(private, source, ['model_provider="openai"'], config_profile="work")
+    assert "model" not in tomllib.loads((private / "config.toml").read_text())
+
+
+def test_codex_model_probe_follows_an_edited_source_model(_isolated: Path) -> None:
+    from zof_neutral.harnesses.codex_native.app_server import _probe_codex_home
+
+    _codex_homes(_isolated, _AZURE_CONFIG)
+    for model in ("az-one", "az-two"):
+        (_isolated / ".codex" / "config.toml").write_text(
+            _AZURE_CONFIG.replace("gpt-6-astra", model)
+        )
+        probe = _probe_codex_home(['model_provider="openai"'])
+        assert "model" not in tomllib.loads((probe / "config.toml").read_text())

@@ -2042,7 +2042,7 @@ def _probe_codex_home(config_overrides: Sequence[str]) -> Path:
         )
         document.update(picker_config)
         config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
-        drop_unpaired_codex_model(home, config_overrides)
+        drop_unpaired_codex_model(home, source_home, config_overrides)
     return home
 
 
@@ -2892,7 +2892,12 @@ class CodexNativeAppServer:
             mcp_servers=mcp_servers,
             routed_spawns=routed_spawns,
         )
-        drop_unpaired_codex_model(self.codex_home, self.config_overrides)
+        drop_unpaired_codex_model(
+            self.codex_home,
+            config_source,
+            self.config_overrides,
+            config_profile=self.config_profile,
+        )
         if self.pinned_model:
             _pin_codex_config_model(self.codex_home, self.pinned_model)
             if model_migration_target is not None:
