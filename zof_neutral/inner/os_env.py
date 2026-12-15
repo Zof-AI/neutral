@@ -96,6 +96,7 @@ OpRequest: TypeAlias = dict[str, Any]  # type: ignore[explicit-any]
 _REPLAY_SAFE_OPS = frozenset({"read", "shell_encoding"})
 _SHELL_METADATA_TIMEOUT_S = 10.0
 _MAX_SHELL_METADATA_BYTES = 64 * 1024
+_SANDBOX_REFUSED = "This computer refused to start the Linux sandbox that commands run in."
 
 logger = logging.getLogger(__name__)
 
@@ -461,6 +462,10 @@ def _wait_shell_metadata_pipe(
     raise RequestCancelled("Shell request was cancelled during metadata preparation")
 
 
+class _SandboxRefusedError(RuntimeError):
+    """The launcher failed before the helper started, so the request can't have run."""
+
+
 class _HelperProcessClient:
     """JSON-line RPC client for the sandboxed OS helper process."""
 
@@ -738,6 +743,8 @@ class _HelperProcessClient:
                     written = os.write(input_fd, outgoing)
                 except BlockingIOError:
                     continue
+                except BrokenPipeError as exc:
+                    raise OSError(self._helper_exit_detail_locked()) from exc
                 if written <= 0:
                     raise OSError("OS helper closed before shell metadata preparation")
                 outgoing = outgoing[written:]
@@ -748,7 +755,7 @@ class _HelperProcessClient:
                 except BlockingIOError:
                     continue
                 if not chunk:
-                    raise OSError("OS helper closed during shell metadata preparation")
+                    raise OSError(self._helper_exit_detail_locked())
                 incoming.extend(chunk)
                 if len(incoming) > _MAX_SHELL_METADATA_BYTES:
                     raise OSError("OS helper returned oversized shell metadata")
@@ -795,17 +802,26 @@ class _HelperProcessClient:
 
         encoded_request = json.dumps(payload) + "\n"
         try:
-            self._proc.stdin.write(encoded_request)
-            self._proc.stdin.flush()
-            line = self._proc.stdout.readline()
+            try:
+                self._proc.stdin.write(encoded_request)
+                self._proc.stdin.flush()
+                line = self._proc.stdout.readline()
+            except BrokenPipeError:
+                # It exited before reading the request; its stderr says why.
+                line = ""
             if not line:
-                raise RuntimeError(self._helper_exit_detail_locked())
+                detail = self._helper_exit_detail_locked()
+                if detail.startswith(_SANDBOX_REFUSED):
+                    raise _SandboxRefusedError(detail)
+                raise RuntimeError(detail)
             result = json.loads(line)
         except Exception as exc:  # noqa: BLE001 — helper IO failures are retried or surfaced via error dict
             op = payload.get("op")
             if op in _REPLAY_SAFE_OPS:
                 return self._resend_on_new_helper_locked(payload, allow_retry=allow_retry, exc=exc)
             self._stop_locked()
+            if isinstance(exc, _SandboxRefusedError):
+                return {"error": str(exc)}
             return {
                 "error": (
                     f"Lost the os_env helper during {op!r}; it may already have run, "
@@ -1106,6 +1122,9 @@ class _HelperProcessClient:
             except Exception:  # noqa: BLE001 — stderr read is best-effort for error detail
                 stderr = ""
         returncode = self._proc.poll()
+        if stderr.startswith("bwrap: "):
+            # Bubblewrap itself failed, before it ran anything.
+            return f"{_SANDBOX_REFUSED} Nothing was run. Details: {stderr}"
         if stderr:
             return f"OS environment helper exited with code {returncode}: {stderr}"
         return f"OS environment helper exited with code {returncode}"

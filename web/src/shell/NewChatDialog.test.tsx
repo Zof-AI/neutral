@@ -8748,7 +8748,7 @@ describe("NewChatLandingScreen", () => {
   });
 
   it.each(["wide", "narrow"])(
-    "shows only the full-opacity Zof mascot above the composer on a %s screen",
+    "shows only the mascot above the composer on a %s screen",
     async (width) => {
       const restore = width === "narrow" ? forceMobileViewport() : undefined;
       try {
@@ -8766,10 +8766,9 @@ describe("NewChatLandingScreen", () => {
         });
         await screen.findByTestId("new-chat-landing-input");
         expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
-        const mark = screen.getByRole("img", { name: "Zof" });
-        expect(mark).toHaveAttribute("src", "/v1/branding/logo/main");
-        expect(mark).toHaveAttribute("data-zof-logo", "eyes");
-        expect(mark).not.toHaveClass("opacity-40");
+        // Our own brand shows the mascot, even on a server that names a logo file for it.
+        expect(screen.getByRole("button", { name: "Say hello" })).toBeInTheDocument();
+        expect(screen.queryByRole("img", { name: "Zof" })).not.toBeInTheDocument();
         // The upstream credit lives in the repo (README, NOTICE), not the interface.
         expect(screen.queryByText(/Powered by/)).not.toBeInTheDocument();
       } finally {

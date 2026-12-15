@@ -417,6 +417,11 @@ def test_workspace_files_keep_the_level_they_opened_with(
     conversations.update_conversation(live.chat, share_workspace_files=True)
     check()
     child_check()
+    conversations.update_conversation(live.chat, share_workspace_files=False)
+    with pytest.raises(ZofNeutralError):
+        child_check()
+    conversations.update_conversation(live.chat, share_workspace_files=True)
+    child_check()
     live.unshare()
     with pytest.raises(ZofNeutralError):
         child_check()

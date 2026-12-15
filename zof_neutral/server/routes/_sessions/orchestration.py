@@ -195,6 +195,7 @@ from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     SessionAccess,
     require_access_and_level_sync,
+    workspace_files_shared,
 )
 from zof_neutral.server.routes._auth_helpers import (
     attribution_user as _attribution_user,
@@ -16773,6 +16774,10 @@ def _read_session_snapshot_inputs(
             conv = conversation_store.get_conversation(session_id)
         if conv is None:
             raise _session_not_found()
+        # The page offers the files this person can open, so it needs the deciding chat's answer.
+        conv = dataclasses.replace(
+            conv, share_workspace_files=workspace_files_shared(conv, conversation_store)
+        )
         agent: Agent | None = None
         if conv.agent_id is not None:
             try:
