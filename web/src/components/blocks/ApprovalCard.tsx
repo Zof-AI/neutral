@@ -298,6 +298,9 @@ function SubagentRequesterLine({ sessionId, ancestorSessionId }: SubagentRequest
  */
 export const ApprovalAnswerableContext = createContext(true);
 
+/** Whether the viewer may also change the mode or allow later requests, which only the owner may. */
+export const ApprovalOwnerContext = createContext(true);
+
 /** The command a shell prompt would run, with a note when the preview cut it short. */
 function ShellCommandView({
   subject,
@@ -640,6 +643,8 @@ export function ApprovalCard({
   const answerable = answerableProp ?? answerableFromContext;
   // A send the server refused as forbidden means the viewer can't answer either.
   const readOnly = !answerable || sendFailure?.reason === "forbidden";
+  const ownerOnlyRefused = sendFailure?.reason === "owner";
+  const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused;
   const submitVerdict: SubmitApprovalFn =
     onSubmit ??
     ((id, action, content, meta, digest) => {
@@ -831,7 +836,7 @@ export function ApprovalCard({
           Approve
         </Button>
       </KeyboardShortcutTooltip>
-      {agyPermission?.alwaysAllowPattern && (
+      {canAllowMore && agyPermission?.alwaysAllowPattern && (
         <>
           <CommandPrefixButton
             lead="Allow commands starting with"
@@ -852,7 +857,7 @@ export function ApprovalCard({
           />
         </>
       )}
-      {codexPersistModes.includes("session") && (
+      {canAllowMore && codexPersistModes.includes("session") && (
         <Button
           size="sm"
           variant="outline"
@@ -864,7 +869,7 @@ export function ApprovalCard({
           Approve for this session
         </Button>
       )}
-      {codexPersistModes.includes("always") && (
+      {canAllowMore && codexPersistModes.includes("always") && (
         <Button
           size="sm"
           variant="outline"
@@ -876,7 +881,7 @@ export function ApprovalCard({
           Always allow
         </Button>
       )}
-      {hasPermissionDirectories && (
+      {canAllowMore && hasPermissionDirectories && (
         <Button
           size="sm"
           variant="outline"
@@ -888,7 +893,7 @@ export function ApprovalCard({
           Approve &amp; allow directories for this session
         </Button>
       )}
-      {!hasPermissionDirectories && allowAutoMode && (
+      {canAllowMore && !hasPermissionDirectories && allowAutoMode && (
         <Button
           size="sm"
           variant="outline"
@@ -901,7 +906,7 @@ export function ApprovalCard({
           Approve &amp; switch to auto mode
         </Button>
       )}
-      {!hasPermissionDirectories && allowAllEdits && (
+      {canAllowMore && !hasPermissionDirectories && allowAllEdits && (
         <Button
           size="sm"
           variant="outline"
@@ -913,7 +918,7 @@ export function ApprovalCard({
           Accept & allow all edits
         </Button>
       )}
-      {!hasPermissionDirectories && rememberTarget && (
+      {canAllowMore && !hasPermissionDirectories && rememberTarget && (
         <Button
           size="sm"
           variant="outline"
@@ -957,7 +962,7 @@ export function ApprovalCard({
           Approve
         </Button>
       </KeyboardShortcutTooltip>
-      {execPolicyPrefix && codexCommand?.requestFingerprint && (
+      {canAllowMore && execPolicyPrefix && codexCommand?.requestFingerprint && (
         <CommandPrefixButton
           lead="Approve and remember commands starting with"
           prefix={execPolicyPrefix}
@@ -992,7 +997,9 @@ export function ApprovalCard({
     ? `Not sent. ${sendFailure.detail ?? "This request changed. Check it before you answer."}`
     : sendFailure?.reason === "offline"
       ? "Not sent. You're offline."
-      : "Not sent. Couldn't send.";
+      : ownerOnlyRefused
+        ? "Not sent. Only the owner can allow more than this one request."
+        : "Not sent. Couldn't send.";
   const sendFailureNotice =
     sendFailure && !readOnly ? (
       <div
@@ -1000,7 +1007,7 @@ export function ApprovalCard({
         className="flex flex-wrap items-center gap-2 text-sm text-destructive"
       >
         <span>{sendFailureText}</span>
-        {!requestChanged && (
+        {!requestChanged && !ownerOnlyRefused && (
           <Button size="sm" variant="outline" onClick={retrySend} componentId="approval.retry_send">
             Retry
           </Button>
@@ -1324,7 +1331,7 @@ export function ApprovalCard({
             ) : (
               <ExitPlanModeReview
                 plan={planMarkdown}
-                onAcceptAuto={submitAllowAllEdits}
+                onAcceptAuto={canAllowMore ? submitAllowAllEdits : undefined}
                 onAccept={() => submitBinary("accept")}
                 onReject={submitPlanRejection}
                 acceptKeys={approveKeys}

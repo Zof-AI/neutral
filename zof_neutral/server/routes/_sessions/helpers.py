@@ -162,6 +162,7 @@ from zof_neutral.server.managed_hosts import (
     ManagedSandboxDeployment,
     RepoWorkspace,
 )
+from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access as _require_access,
 )
@@ -10563,6 +10564,50 @@ async def _require_approval_source(
     )
 
 
+# Answers that widen what the agent may do after this one request.
+_STANDING_GRANTS = ("allow_auto_mode", "allow_all_edits", "allow_directories", "remember")
+
+
+def _grants_more_than_this_request(answer: Mapping[str, Any]) -> bool:
+    """Whether an approval also changes the mode, or allows later requests unasked."""
+    if answer.get("action") != "accept":
+        return False
+    content = answer.get("content")
+    if isinstance(content, Mapping) and any(content.get(key) for key in _STANDING_GRANTS):
+        return True
+    return any(
+        isinstance(meta, Mapping) and bool(meta.get("persist"))
+        for meta in (answer.get("_meta"), answer.get("meta"))
+    )
+
+
+async def _require_owner_for_standing_grant(
+    user_id: str | None,
+    conv: Conversation,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> None:
+    """Hold an approval that outlives its request to the bar of changing the mode directly.
+
+    :raises ZofNeutralError: 403 when someone other than the owner gives it.
+    """
+    if permission_store is None or not _grants_more_than_this_request(answer):
+        return
+    if not await asyncio.to_thread(
+        check_session_access,
+        user_id,
+        conv.id,
+        LEVEL_OWNER,
+        permission_store,
+        conversation_store,
+    ):
+        raise ZofNeutralError(
+            "Only the owner can allow more than this one request. You can still approve it once.",
+            code=ErrorCode.FORBIDDEN,
+        )
+
+
 async def _require_answerable(
     request: Request,
     user_id: str | None,
@@ -10573,8 +10618,8 @@ async def _require_answerable(
 ) -> dict[str, Any]:
     """Return the verdict once this caller may give it and it names the request now shown.
 
-    :raises ZofNeutralError: 403 when it needs the browser; 404 or 409 when it names a request
-        that is gone or changed.
+    :raises ZofNeutralError: 403 when it needs the browser or the owner; 404 or 409 when it
+        names a request that is gone or changed.
     """
     elicitation_id = answer.get("elicitation_id")
 
@@ -10585,6 +10630,9 @@ async def _require_answerable(
         return shown_digest(found[1]) if found is not None else None
 
     checked = _now_shown()
+    await _require_owner_for_standing_grant(
+        user_id, conv, request.app.state.permission_store, conversation_store, answer
+    )
     await _require_approval_source(
         request, user_id, auth_provider, conv, conversation_store, answer
     )

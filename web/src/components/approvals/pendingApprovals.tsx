@@ -213,7 +213,7 @@ export function useApprovalVerdicts(items: InboxItem[], snapshotVersionKey: stri
             [elicitationId]: {
               fingerprint,
               failure: {
-                ...describeApprovalFailure(error),
+                ...describeApprovalFailure(error, content, meta),
                 action,
                 ...(content === undefined ? {} : { content }),
                 ...(meta === undefined ? {} : { meta }),

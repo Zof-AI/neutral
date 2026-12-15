@@ -12,6 +12,17 @@ describe("approvalSendFailureReason", () => {
     expect(approvalSendFailureReason(new ApiError("forbidden", 403, null))).toBe("forbidden");
   });
 
+  it.each([
+    [{ allow_auto_mode: true }, undefined],
+    [{ allow_all_edits: true }, undefined],
+    [{ allow_directories: true }, undefined],
+    [{ remember: true }, undefined],
+    [undefined, { persist: "session" }],
+  ])("reads a 403 on a wider grant as the owner's alone (%j, %j)", (content, meta) => {
+    const refused = new ApiError("forbidden", 403, null);
+    expect(approvalSendFailureReason(refused, content, meta)).toBe("owner");
+  });
+
   it("reads other HTTP errors as a plain failure", () => {
     expect(approvalSendFailureReason(new ApiError("boom", 500, null))).toBe("failed");
   });

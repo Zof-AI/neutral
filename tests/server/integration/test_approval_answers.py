@@ -420,6 +420,85 @@ async def test_a_token_cannot_grant_a_standing_permission(person, bearer, conten
     assert (await hook_call).status_code == 200
 
 
+@pytest.fixture
+async def guest(app, db_uri) -> AsyncIterator[httpx.AsyncClient]:
+    """A second person signed in to the web app, who isn't an admin."""
+    from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
+    from zof_neutral.server.passwords import hash_password
+
+    login = {"username": "guest", "password": "guest-password-1"}
+    SqlAlchemyAccountStore(db_uri).create_user_with_password(
+        login["username"], hash_password(login["password"])
+    )
+    async with _client(app) as signed_in:
+        answer = await signed_in.post("/auth/login", json=login)
+        assert answer.status_code == 200, answer.text
+        yield signed_in
+
+
+async def _give(
+    client: httpx.AsyncClient, session_id: str, elicitation_id: str, route: str, extra: Any
+) -> httpx.Response:
+    answer = {"action": "accept", **extra}
+    if route == "resolve":
+        return await client.post(
+            f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve", json=answer
+        )
+    return await client.post(
+        f"/v1/sessions/{session_id}/events",
+        json={"type": "approval", "data": {"elicitation_id": elicitation_id, **answer}},
+    )
+
+
+@pytest.mark.parametrize("route", ["resolve", "events"])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"content": {"allow_auto_mode": True}},
+        {"content": {"allow_all_edits": True}},
+        {"content": {"allow_directories": True}},
+        {"content": {"remember": True}},
+        {"_meta": {"persist": "session"}},
+        {"_meta": {"persist": "always"}},
+    ],
+)
+async def test_only_the_owner_can_allow_more_than_the_request(person, guest, route, extra):
+    session_id = await _claude_session(person)
+    shared = await person.put(
+        f"/v1/sessions/{session_id}/permissions", json={"user_id": "guest", "level": 2}
+    )
+    assert shared.status_code == 200, shared.text
+    hook_call, asked = await _parked(
+        person, session_id, "permission-request", _claude_prompt("Write", file_path="/tmp/a")
+    )
+    (elicitation_id,) = asked["inputRequests"]
+
+    refused = await _give(guest, session_id, elicitation_id, route, extra)
+    assert refused.status_code == 403, refused.text
+    assert "Only the owner" in refused.text
+    assert not hook_call.done()
+
+    once = await _give(guest, session_id, elicitation_id, route, {})
+    assert once.status_code == 202, once.text
+    decision = (await hook_call).json()["hookSpecificOutput"]["decision"]
+    assert decision == {"behavior": "allow"}
+
+
+@pytest.mark.parametrize("route", ["resolve", "events"])
+async def test_the_owner_can_still_allow_every_edit(person, route):
+    session_id = await _claude_session(person)
+    hook_call, asked = await _parked(
+        person, session_id, "permission-request", _claude_prompt("Write", file_path="/tmp/a")
+    )
+    (elicitation_id,) = asked["inputRequests"]
+    given = await _give(
+        person, session_id, elicitation_id, route, {"content": {"allow_all_edits": True}}
+    )
+    assert given.status_code == 202, given.text
+    decision = (await hook_call).json()["hookSpecificOutput"]["decision"]
+    assert decision["updatedPermissions"][0]["mode"] == "acceptEdits"
+
+
 async def test_a_session_started_from_one_that_read_outside_content_needs_the_browser(
     person, bearer
 ):
