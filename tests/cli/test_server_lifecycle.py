@@ -940,3 +940,47 @@ def test_server_stop_finds_untracked_orphan_when_pidfile_lost(
 
     assert result.exit_code == 0, result.output
     assert "Stopped the background server." in result.output
+
+
+@pytest.mark.parametrize(
+    ("last", "picked", "expected"),
+    [
+        (None, 6767, None),
+        (None, 50000, "port 6767 is busy — using 50000 instead"),
+        (50000, 50000, None),
+        (50000, 6767, "port 50000 is busy, so this server's address changed"),
+    ],
+    ids=["first-start", "first-start-busy", "same-as-last-time", "moved"],
+)
+def test_the_start_message_says_when_the_address_moved(
+    last: int | None, picked: int, expected: str | None
+) -> None:
+    from zof_neutral.cli import _local_port_notice
+
+    notice = _local_port_notice(requested=6767, last=last, picked=picked)
+
+    if expected is None:
+        assert notice is None
+        return
+    assert notice is not None and expected in notice
+    # A moved server strands connected computers, so the way back is spelled out.
+    assert ("host --server http://127.0.0.1:6767" in notice) is (last is not None)
+
+
+def test_a_wrong_password_gives_no_advice_about_host_processes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import click
+    import httpx
+
+    from zof_neutral.cli import _accounts_login
+    from zof_neutral.cli_diagnostics import suppresses_recovery_hint
+
+    answers = iter(["maya", "wrong"])
+    monkeypatch.setattr(click, "prompt", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: httpx.Response(401))
+
+    with pytest.raises(click.ClickException, match="Invalid username or password") as error:
+        _accounts_login("http://127.0.0.1:6767")
+
+    assert suppresses_recovery_hint(error.value)
