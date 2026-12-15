@@ -7,6 +7,8 @@ selection and its refresh behaviour are asserted in one place.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -33,7 +35,6 @@ def _run_generated_helper(
     :returns: The helper's stdout, stripped.
     """
     import os
-    import subprocess
 
     fake = tmp_path / "databricks"
     fake.write_text(
@@ -557,7 +558,6 @@ def test_the_generated_helper_retries_a_transient_mint_failure(tmp_path: Path) -
     CLI error), then succeed. Without a retry the helper prints nothing.
     """
     import os
-    import subprocess
 
     from zof_neutral.inner.databricks_executor import databricks_bearer_token_command
 
@@ -594,7 +594,6 @@ def test_shell_metacharacters_in_the_selector_stay_literal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, template: str
 ) -> None:
     """A profile or host reaching ``sh -c`` must not run substitutions or commands."""
-    import subprocess
 
     from zof_neutral.inner.databricks_executor import databricks_bearer_token_command
 
@@ -617,3 +616,42 @@ def test_shell_metacharacters_in_the_selector_stay_literal(
         )
         assert completed.stdout.strip() == "stub-token"
         assert not marker.exists(), "the selector was executed by the shell"
+
+
+@pytest.mark.posix_only
+@pytest.mark.parametrize("jq_installed", [False, True])
+def test_a_missing_jq_is_named_when_no_token_could_be_read(
+    tmp_path: Path, jq_installed: bool
+) -> None:
+    from zof_neutral.inner.databricks_executor import databricks_bearer_token_command
+
+    stubs = {
+        "databricks": 'echo \'{"access_token":"cached"}\'',
+        "jq": "cat >/dev/null",
+        "python3": "exit 1",
+        "sleep": ":",
+    }
+    if not jq_installed:
+        del stubs["jq"]
+    for name, body in stubs.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    for name in ("cat", "env", "grep", "sh"):
+        source = shutil.which(name)
+        assert source is not None
+        (tmp_path / name).symlink_to(source)
+
+    result = subprocess.run(
+        ["sh", "-c", databricks_bearer_token_command("https://workspace.example.com", "agent")],
+        env={"PATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.stdout.strip() == ""
+    explained = (
+        "Neutral needs jq to sign in to Databricks, and it is not installed. "
+        "Install it with `brew install jq` or `apt install jq`, then try again."
+    ) in result.stderr
+    assert explained is not jq_installed

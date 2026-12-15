@@ -6915,12 +6915,10 @@ describe("NewChatLandingScreen", () => {
     openPermissions();
     expect(screen.queryByRole("dialog")).toBeNull();
     const menu = screen.getByTestId("new-chat-landing-permission-menu");
-    expect(
-      within(menu)
-        .getAllByRole("menuitemradio")
-        .map((item) => item.textContent),
-    ).toEqual([
-      "Default",
+    const [first, ...rest] = within(menu).getAllByRole("menuitemradio");
+    expect(first).toHaveAccessibleName("Default");
+    expect(first).toHaveTextContent("Follows your Codex settings, which may not ask first");
+    expect(rest.map((item) => item.textContent)).toEqual([
       "Ask for approval",
       "Approve for me",
       "Full Access",
@@ -8748,7 +8746,7 @@ describe("NewChatLandingScreen", () => {
   });
 
   it.each(["wide", "narrow"])(
-    "shows only the full-opacity Zof mascot above the composer on a %s screen",
+    "shows only the mascot above the composer on a %s screen",
     async (width) => {
       const restore = width === "narrow" ? forceMobileViewport() : undefined;
       try {
@@ -8766,10 +8764,9 @@ describe("NewChatLandingScreen", () => {
         });
         await screen.findByTestId("new-chat-landing-input");
         expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
-        const mark = screen.getByRole("img", { name: "Zof" });
-        expect(mark).toHaveAttribute("src", "/v1/branding/logo/main");
-        expect(mark).toHaveAttribute("data-zof-logo", "eyes");
-        expect(mark).not.toHaveClass("opacity-40");
+        // Our own brand shows the mascot, even on a server that names a logo file for it.
+        expect(screen.getByRole("button", { name: "Say hello" })).toBeInTheDocument();
+        expect(screen.queryByRole("img", { name: "Zof" })).not.toBeInTheDocument();
         // The upstream credit lives in the repo (README, NOTICE), not the interface.
         expect(screen.queryByText(/Powered by/)).not.toBeInTheDocument();
       } finally {
@@ -12140,8 +12137,8 @@ describe("NewChatLandingScreen Auto harness", () => {
   it("sends no permission override for Auto, even after a stale mode was stored", async () => {
     // Permissions are inherited from the machine's own Claude Code / Codex
     // config, which is expressed by sending nothing: the permission mode rides
-    // `terminal_launch_args` as ["--permission-mode", mode], and the default
-    // omits the field entirely (same as launching claude-code on Default).
+    // `terminal_launch_args` as ["--permission-mode", mode], and Auto
+    // omits the field entirely.
     localStorage.setItem(HARNESS_OPTIONS_KEY, JSON.stringify({ auto: { mode: "plan" } }));
     authenticatedFetchMock.mockResolvedValue({
       ok: true,
@@ -12718,7 +12715,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
   });
 });
 
-describe("claude-code default permission mode (payload anchor for Auto)", () => {
+describe("claude-code default permission mode", () => {
   beforeEach(setupLandingMocks);
   afterEach(() => {
     cleanup();
@@ -12743,9 +12740,8 @@ describe("claude-code default permission mode (payload anchor for Auto)", () => 
     expect(input).not.toHaveAttribute("aria-keyshortcuts");
   });
 
-  it("omits terminal_launch_args when the permission mode is left on Default", async () => {
-    // The behavior Auto matches: Default = inherit the machine's own config, so
-    // the create call carries no permission flag at all.
+  it("sends the Manual mode the picker shows when it is left untouched", async () => {
+    // Unlike Auto, Claude Code names a mode on screen, so that mode is what launches.
     authenticatedFetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({ id: "conv_claude" }),
@@ -12755,10 +12751,10 @@ describe("claude-code default permission mode (payload anchor for Auto)", () => 
       expect(screen.getByTestId("new-chat-landing-workspace-chip").textContent).toContain("repo"),
     );
     selectAgent("a1");
-    const { raw } = await submitAndReadBody();
-    expect(JSON.parse(raw).agent_id).toBe("a1");
-    expect(JSON.parse(raw).terminal_launch_args).toBeUndefined();
-    expect(raw).not.toContain("permission");
+    expect(screen.getByTestId("new-chat-landing-permission-chip").textContent).toContain("Manual");
+    const { body } = await submitAndReadBody();
+    expect(body.agent_id).toBe("a1");
+    expect(body.terminal_launch_args).toEqual(["--permission-mode", "default"]);
   });
 });
 // ---------------------------------------------------------------------------

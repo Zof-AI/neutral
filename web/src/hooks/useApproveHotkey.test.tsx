@@ -545,7 +545,7 @@ describe("useApproveHotkey with an owner of ⌘↵", () => {
     "leaves the chord to %s marked as owning it, and answers elsewhere (macOS: %s)",
     (shape, mac) => {
       blocks = [pending];
-      renderHook(() => useApproveHotkey(mac));
+      bindWithCards(mac);
       const { owner, target } = markedOwner(shape);
       document.body.append(owner);
       owners.push(owner);

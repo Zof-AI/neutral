@@ -33,6 +33,14 @@ def test_modes_that_keep_approval_use_the_automation_launch_args(harness: str, m
     )
 
 
+@pytest.mark.parametrize(
+    ("harness", "mode"), [("claude-native", "default"), ("devin-native", "normal")]
+)
+def test_a_named_default_mode_is_passed_to_the_cli(harness: str, mode: str) -> None:
+    # Left out, the CLI follows its own settings, which may not be the mode shown.
+    assert PERMISSION_LAUNCH_ARGS[harness][mode] == ["--permission-mode", mode]
+
+
 @pytest.mark.parametrize(("harness", "mode"), _SKIPPING)
 def test_modes_that_skip_approval_are_refused(harness: str, mode: str) -> None:
     # Every harness has one, so the refusal can't be bypassed by picking another harness.

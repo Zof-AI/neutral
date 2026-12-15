@@ -22,6 +22,7 @@ from zof_neutral.server.neutral_rooms import (
     member_label,
     room_members,
 )
+from zof_neutral.server.schemas import UpdateSessionRequest
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 OLDER_COMPUTER = "zof_neutral.server.neutral_room_switch._host_follows"
@@ -113,15 +114,15 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             )
             assert unknown.status_code == 400
 
-            # Anyone who may edit the room may tag Theo's agent; Zof then waits for it.
+            # Theo tags his own agent, which needs no OK; Zof then waits for it.
             sent = await client.post(
                 f"{base}/events",
-                headers=cookies[leila],
+                headers=cookies[theo],
                 json=message("@Claude Code, reuse the payment ID. @Zof, retest."),
             )
             assert sent.status_code == 202, sent.text
             actor, turns, sessions = runs[-1]
-            assert actor == leila
+            assert actor == theo
             assert [(turn.kind, turn.target) for turn in turns] == [
                 ("agent", "claude"),
                 ("zof", "zof"),
@@ -132,7 +133,7 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             items = (await client.get(f"{base}/items", headers=cookies[reader])).json()["data"]
             routed = [item for item in items if item.get("role") == "user"][-1]
             assert routed["response_id"].startswith("room_agent_")
-            assert routed["created_by"] == leila
+            assert routed["created_by"] == theo
 
             # A reader can't tag an agent.
             blocked = await client.post(
@@ -319,9 +320,25 @@ async def test_only_owners_and_managers_turn_on_sharing_through_the_remote(
         )
         assert cleared.json() == {"push": True, "base": None}
 
-        work = await client.get(f"{base}/agents/work", headers=cookies[reader])
-        assert work.status_code == 200, work.text
-        assert work.json() == {"paths": {}, "conflicts": None}
+        changing = {"codex": ["src/app.py"]}
+        monkeypatch.setattr(
+            "zof_neutral.server.neutral_rooms.RoomService.changed_paths",
+            lambda _self, _room: changing,
+        )
+
+        async def work(name):
+            answer = await client.get(f"{base}/agents/work", headers=cookies[name])
+            assert answer.status_code == 200, answer.text
+            return answer.json()
+
+        # A view-only person sees what the agents change once the room shares its files.
+        assert await work(reader) == {"paths": {}, "conflicts": None}
+        assert await work(manager) == {"paths": changing, "conflicts": None}
+        shared = await client.patch(
+            base, headers=cookies[manager], json={"share_workspace_files": True}
+        )
+        assert shared.status_code == 200, shared.text
+        assert await work(reader) == {"paths": changing, "conflicts": None}
 
 
 async def test_add_agent_with_name(collaboration, accounts_app, db_uri, monkeypatch):
@@ -1542,3 +1559,182 @@ async def test_an_input_saved_before_the_handoff_is_never_delivered(
             with pytest.raises(ZofNeutralError, match=HANDED_OFF):
                 await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
     assert _messages(native_inputs) == []
+
+
+_SETTINGS = [{"model_override": "claude-opus-4-7"}, {"reasoning_effort": "high"}]
+
+
+async def _change_settings(
+    app,
+    db_uri,
+    monkeypatch,
+    body,
+    *,
+    add=True,
+    actor="leila",
+    method="PATCH",
+    path="",
+    harness="claude",
+):
+    """Change one setting in a room; return the answer and what the room's runner was sent."""
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(200, json={"applied": True})
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila, add=add)
+        if harness == "codex":
+            SqlAlchemyConversationStore(db_uri).set_labels(
+                base.rsplit("/", 1)[1], {"zof_neutral.wrapper": "codex-native-ui"}
+            )
+        async with install_recording_runner(monkeypatch, on_native).client:
+            headers = dict(cookies["admin" if actor == "admin" else leila])
+            if actor == "runner":
+                headers |= cookies["runner"]
+            url = f"{base}/{path}" if path else base
+            sent = await client.request(method, url, headers=headers, json=body)
+    return sent, _messages(native_inputs)
+
+
+def test_only_the_rooms_own_fields_may_change_in_a_closed_room():
+    """Adding a session field means deciding whether it reaches the room's idle agent.
+
+    One that doesn't, such as a title, goes in ``_ROOM_FIELDS`` and here. Anything else needs
+    nothing: it is refused, and the test below tries it.
+    """
+    from zof_neutral.server.routes.sessions.routes_core import _ROOM_FIELDS
+
+    assert {
+        *("archived", "delete_worktree", "external_session_id", "family_pinned", "labels"),
+        *("nest_source_id", "project_id", "runner_id", "share_workspace_files", "silent"),
+        "title",
+    } == _ROOM_FIELDS
+    assert set(UpdateSessionRequest.model_fields) >= _ROOM_FIELDS
+
+
+def _agent_changes():
+    """One PATCH for every field and label that reaches a session's agent, new ones included."""
+    from zof_neutral.server.routes.sessions.routes_core import _AGENT_LABELS, _ROOM_FIELDS
+
+    # A list of strings also names its "str", so lists come first.
+    samples = {"list": ["--verbose"], "str": "auto", "bool": True, "int": 1}
+    for name, field in UpdateSessionRequest.model_fields.items():
+        if name not in _ROOM_FIELDS:
+            kind = next(key for key in samples if key in str(field.annotation))
+            yield pytest.param({name: samples[kind]}, id=name)
+    for label in sorted(_AGENT_LABELS):
+        yield pytest.param({"labels": {label: "auto"}}, id=label)
+
+
+@pytest.mark.parametrize("actor", ["leila", "admin"])
+@pytest.mark.parametrize("body", _agent_changes())
+async def test_no_agent_setting_reaches_the_rooms_idle_agent(
+    collaboration, accounts_app, db_uri, monkeypatch, body, actor
+):
+    """Whoever asks: leila may edit the room, admin owns it."""
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, actor=actor
+    )
+    # An editor is already refused the settings only an owner may change.
+    assert sent.status_code == 409 or (actor == "leila" and sent.status_code == 403), sent.text
+    assert actor == "leila" or "not in the room" in sent.text
+    assert native_inputs == []
+
+
+async def test_a_closed_room_can_still_be_renamed(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, {"title": "Payments"}
+    )
+    assert (sent.status_code, sent.json()["title"]) == (200, "Payments"), sent.text
+    assert native_inputs == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("PUT", "codex_goal", {"objective": "ship it"}),
+        ("PATCH", "codex_goal/status", {"status": "active"}),
+        ("DELETE", "codex_goal", None),
+    ],
+)
+async def test_a_goal_change_cannot_start_the_rooms_idle_agent(
+    collaboration, accounts_app, db_uri, monkeypatch, method, path, body
+):
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, method=method, path=path, harness="codex"
+    )
+    assert sent.status_code == 409, sent.text
+    assert "not in the room" in sent.text
+    assert native_inputs == []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+async def test_model_and_effort_changes_cannot_reach_the_rooms_idle_agent(
+    collaboration, accounts_app, db_uri, monkeypatch, body
+):
+    sent, native_inputs = await _change_settings(accounts_app.app, db_uri, monkeypatch, body)
+    assert sent.status_code == 409, sent.text
+    assert "not in the room" in sent.text
+    assert native_inputs == []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+@pytest.mark.parametrize(
+    ("flag", "add", "actor"),
+    [(False, True, "leila"), (True, False, "leila"), (True, True, "runner")],
+    ids=["flag off", "no members", "its own runner"],
+)
+async def test_model_and_effort_changes_elsewhere_are_unchanged(
+    accounts_app, db_uri, monkeypatch, body, flag, add, actor
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    if flag:
+        accounts_app.app.state.feature_flags = FeatureFlags(
+            frozenset({Feature.ROOM_COLLABORATION})
+        )
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, add=add, actor=actor
+    )
+    assert sent.status_code == 200, sent.text
+    assert native_inputs != []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+async def test_model_and_effort_changes_wait_while_the_first_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch, body
+):
+    monkeypatch.setattr(
+        "zof_neutral.server.room_direct_writes.room_is_joining",
+        lambda room: True,
+        raising=False,
+    )
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, add=False
+    )
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert native_inputs == []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+async def test_a_settings_change_already_being_checked_stops_when_a_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch, body
+):
+    answers = iter([False])
+    monkeypatch.setattr(
+        "zof_neutral.server.room_direct_writes.room_is_joining",
+        lambda room: next(answers, True),
+        raising=False,
+    )
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, add=False
+    )
+    assert sent.status_code == 503, sent.text
+    assert native_inputs == []

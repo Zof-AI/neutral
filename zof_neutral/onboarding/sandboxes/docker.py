@@ -10,6 +10,8 @@ The model is entrypoint-as-host, like the Kubernetes launcher:
 :meth:`DockerSandboxLauncher.start_host` creates, per sandbox:
 
 - a named volume mounted as the writable ``HOME`` (the workspace lives in it);
+- a named state volume outside ``HOME`` for the files an agent must not write,
+  such as provider-key Codex bridges;
 - an internal network with no route out;
 - a gateway container on that network and on a per-instance network shared
   with the server. It relays the ``server_url`` port to the server and nothing
@@ -98,6 +100,13 @@ REASON_INVALID_SANDBOX_ID = "invalid_sandbox_id"
 _RUN_AS_USER = "1000660000:1000660000"
 _HOME_DIR = "/sandbox"
 _WORKSPACE = f"{_HOME_DIR}/workspace"
+# Persistent and outside every root an agent's commands can write. The host
+# image creates it owned by `sandbox`, and a fresh volume copies that owner.
+_STATE_DIR = "/var/lib/zof-neutral"
+_KEY_BRIDGE_ROOT = f"{_STATE_DIR}/codex-native-key"
+# codex_native.bridge.CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR, named here so the
+# server doesn't import a harness module.
+_KEY_BRIDGE_ROOT_ENV_VAR = "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"
 
 _DEFAULT_CPUS = 2.0
 _DEFAULT_MEMORY_MB = 4096
@@ -488,10 +497,16 @@ def build_container_spec(
     pids_limit: int,
     runtime: str | None,
     user: str = _RUN_AS_USER,
+    state_volume: str | None = None,
 ) -> dict[str, Any]:
     """Build the ``/containers/create`` body; every hardening decision lives here."""
+    mounts = [{"Type": "volume", "Source": volume, "Target": _HOME_DIR, "ReadOnly": False}]
+    if state_volume is not None:
+        mounts.append(
+            {"Type": "volume", "Source": state_volume, "Target": _STATE_DIR, "ReadOnly": False}
+        )
     host_config: dict[str, Any] = {
-        "Mounts": [{"Type": "volume", "Source": volume, "Target": _HOME_DIR, "ReadOnly": False}],
+        "Mounts": mounts,
         "ReadonlyRootfs": True,
         "Tmpfs": {
             "/tmp": f"rw,nosuid,nodev,size={_TMP_SIZE_MB}m",
@@ -536,8 +551,13 @@ def _host_command(
     """Prepare the workspace in a child shell, then exec the host under Docker's init."""
     prep = _render_workspace_prep_command(_WORKSPACE, repos, server_url, host_id, host_config)[2]
     # The child shell keeps prep-only state (GIT_CONFIG_GLOBAL, its EXIT trap) out of the host.
+    # Provider-key Codex bridges go to the state volume, not the 256 MB /var/tmp
+    # tmpfs. An image without the state dir leaves the volume root-owned, so
+    # the host keeps the old default rather than fail every key session.
     script = (
         f"bash -c {shlex.quote(prep)} || exit $?\n"
+        f"if [ -w {_STATE_DIR} ]; then "
+        f"export {_KEY_BRIDGE_ROOT_ENV_VAR}={_KEY_BRIDGE_ROOT}; fi\n"
         f"exec zof-neutral host --server {shlex.quote(server_url)}"
     )
     return ["bash", "-lc", script]
@@ -837,6 +857,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         return f"{sandbox_id}-home"
 
     @staticmethod
+    def _state_volume_name(sandbox_id: str) -> str:
+        return f"{sandbox_id}-state"
+
+    @staticmethod
     def _gateway_name(sandbox_id: str) -> str:
         return f"{sandbox_id}-gw"
 
@@ -1027,6 +1051,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         image = self._resolve_image()
         network = self._network_name(sandbox_id)
         volume = self._volume_name(sandbox_id)
+        state_volume = self._state_volume_name(sandbox_id)
         gateway = self._gateway_name(sandbox_id)
         spec = build_container_spec(
             image=image,
@@ -1034,6 +1059,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             env=env,
             labels=labels,
             volume=volume,
+            state_volume=state_volume,
             network=network,
             cpus=self._cpus,
             memory_mb=self._memory_mb,
@@ -1058,6 +1084,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 deny=self._host_denylist(engine, gateway_network) if egress else (),
             )
             engine.create_volume(volume, labels)
+            engine.create_volume(state_volume, labels)
             # Internal in both modes: the gateway is the sandbox's only way off it.
             engine.create_network(network, internal=True, labels=labels)
             self._create_container(engine, gateway, image, gateway_spec)
@@ -1180,12 +1207,14 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         engine = self._client()
         network = self._network_name(sandbox_id)
         volume = self._volume_name(sandbox_id)
+        state_volume = self._state_volume_name(sandbox_id)
         gateway = self._gateway_name(sandbox_id)
         return [
             ("container", lambda: engine.remove_container(sandbox_id)),
             ("gateway", lambda: engine.remove_container(gateway)),
             ("network", lambda: self._remove_network(engine, network)),
             ("volume", lambda: engine.remove_volume(volume)),
+            ("state volume", lambda: engine.remove_volume(state_volume)),
         ]
 
     def _best_effort_teardown(self, sandbox_id: str) -> None:

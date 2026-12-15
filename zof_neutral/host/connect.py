@@ -729,6 +729,9 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # cli._ensure_host_daemon), never to a (possibly hosted) runner.
         "ZOF_NEUTRAL_CONFIG_HOME",
         "ZOF_NEUTRAL_DATA_DIR",
+        # Where provider-key Codex bridges go when the data dir is writable to
+        # the agent. Runners prepare those bridges, so they must see the same path.
+        "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT",
         # Path to the MCP sign-in status file; the executor must read the
         # same file the host lists in /mcp to reconnect after sign-in.
         "ZOF_NEUTRAL_MCP_AUTH_STATUS_FILE",

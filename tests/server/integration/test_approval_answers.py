@@ -22,6 +22,23 @@ upstream = _policy.upstream
 _ADMIN = {"username": "owner", "password": "owner-pw-12345"}
 
 
+@pytest.fixture(autouse=True)
+async def _no_leftover_clears() -> AsyncIterator[None]:
+    """Stop this test's delayed card clears, which the next test's event loop can't await."""
+    from zof_neutral.server.routes._sessions.common import _deferred_elicitation_clear_tasks
+
+    yield
+    here = asyncio.get_running_loop()
+    await _stop(*[task for task in _deferred_elicitation_clear_tasks if task.get_loop() is here])
+
+
+async def _stop(*calls: asyncio.Task[Any]) -> None:
+    """Cancel calls and see them end, so nothing they start on the way out outlives the test."""
+    for call in calls:
+        call.cancel()
+    await asyncio.gather(*calls, return_exceptions=True)
+
+
 @pytest.fixture
 def app(runtime_init, db_uri, tmp_path, monkeypatch, request):
     """The connector app, with accounts sign-in."""
@@ -376,7 +393,7 @@ async def test_a_prompt_reusing_an_id_is_judged_by_what_is_shown(person, bearer)
             assert (await _answer(bearer, session_id, asked, "accept")).status_code == 403
     assert (await _answer(person, session_id, asked, "accept")).status_code == 202
     for hook_call in calls:
-        hook_call.cancel()
+        await _stop(hook_call)
 
 
 @pytest.mark.parametrize(
@@ -498,7 +515,7 @@ async def test_a_long_command_is_judged_whole(person, bearer):
     card = (await person.get(f"/v1/sessions/{session_id}/elicitations/{elicitation_id}")).json()
     assert "more characters not shown" in card["content_preview"]
     # The answer to the first must not be waiting for the second.
-    hook_call.cancel()
+    await _stop(hook_call)
     await asyncio.sleep(0)
     assert (await _answer(bearer, session_id, asked, "accept")).status_code == 202
     second = asyncio.create_task(
@@ -735,8 +752,7 @@ async def test_a_click_on_a_card_that_was_swapped_approves_nothing(person, beare
     )
     assert answer.status_code == 202
     assert "allow" in (await again).text
-    for call in (first, swap):
-        call.cancel()
+    await _stop(*(first, swap))
 
 
 @pytest.mark.parametrize(
@@ -811,7 +827,7 @@ async def test_a_policy_answer_runs_one_call_once(person, monkeypatch, second_ta
     second = gate(second_tail)
     await _until_shown(person, session_id, elicitation_id, "pending")
     assert not second.done()
-    second.cancel()
+    await _stop(second)
 
 
 async def test_a_child_session_cannot_redraw_its_parents_card(person, bearer):
@@ -841,5 +857,4 @@ async def test_a_child_session_cannot_redraw_its_parents_card(person, bearer):
     )
     await _stream_prompt(child, prompt_id, "Read README?")
     assert await _card(person, parent, prompt_id) == before
-    for call in (parents_call, childs_call):
-        call.cancel()
+    await _stop(*(parents_call, childs_call))

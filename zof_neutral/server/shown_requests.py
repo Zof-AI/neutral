@@ -17,7 +17,7 @@ SHORTENED_KEY: Final = "request_shortened"
 _SERVER_KEYS = frozenset({DIGEST_KEY, SHORTENED_KEY, "target_session_id"})
 
 REQUEST_CHANGED = "This request changed. Reload to see the current request."
-REQUEST_NOT_NAMED = "This answer doesn't say which request it is for. Reload to see it."
+REQUEST_NOT_NAMED = "This page is out of date. Reload to see the current request."
 REQUEST_CUT_SHORT = "Open the full request before approving it."
 REQUEST_GONE = "This request was already answered or is no longer waiting."
 

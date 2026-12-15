@@ -56,7 +56,7 @@ import type {
   UserMessageBlock,
 } from "@/lib/blocks";
 import { userInputElicitationKey } from "@/lib/askUserQuestion";
-import { type ApprovalSendFailure, describeSendFailure } from "@/lib/approvalSendFailure";
+import { type ApprovalSendFailure, describeApprovalFailure } from "@/lib/approvalSendFailure";
 import { clearAskUserQuestionDraft } from "@/lib/askUserQuestionDrafts";
 import {
   itemIdsShownBy,
@@ -115,7 +115,11 @@ import { createPresenceIdleTracker } from "@/lib/presenceIdle";
 import { randomUUID } from "@/lib/randomUUID";
 import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
-import { describeSendFailure } from "@/lib/sendFailure";
+import {
+  describeSendFailure,
+  SERVER_UNREACHABLE_CODE,
+  SERVER_UNREACHABLE_RETRY,
+} from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
@@ -3761,7 +3765,11 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
           initialDraft: undefined,
           uploadFailure: {
             fileId: failedFile === undefined ? undefined : pendingFileIdOf(failedFile),
-            message: cancelled ? UPLOAD_CANCELLED_MESSAGE : message,
+            message: cancelled
+              ? UPLOAD_CANCELLED_MESSAGE
+              : code === SERVER_UNREACHABLE_CODE
+                ? SERVER_UNREACHABLE_RETRY
+                : message,
             stableId,
             retry: () => {
               if (settled) return;
@@ -3979,7 +3987,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       }
       queryClient?.invalidateQueries({ queryKey: ["conversations"] });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const { message, code } = describeSendFailure(err);
       // Settle the conversation this command targeted, wherever the user is
       // now: its echo must roll back and its status must not stay "streaming"
       // forever. Target `postedSessionId ?? submitConversationId` (mirrors
@@ -3998,7 +4006,6 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       } else {
         // Same as `send`: surface the failure without settling a turn that may
         // still be live, so a failed command can't vanish silently.
-        const { code } = describeSendFailure(err);
         failSet((s) => ({ blocks: [...s.blocks, makeClientErrorBlock(message, code)] }));
       }
     } finally {
@@ -4287,11 +4294,18 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       // reopen an unrelated chat's card while leaving this one wrongly
       // answered.
       const sendFailure: ApprovalSendFailure = {
-        ...describeSendFailure(error),
+        ...describeApprovalFailure(error),
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { meta }),
       };
+      // The card already shows the request that replaced the answered one, so say why it's back.
+      const answeredAnotherRequest = (b: AnyBlock): b is ElicitationBlock =>
+        sendFailure.reason === "changed" &&
+        b.type === "elicitation" &&
+        b.elicitationId === elicitationId &&
+        b.status === "pending" &&
+        b.requestDigest !== originalBlock?.requestDigest;
       write((s) => ({
         blocks: s.blocks.map((b) =>
           b.type === "elicitation" &&
@@ -4304,7 +4318,9 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
                 sendFailure,
                 ...(b.nativeDelivery ? { nativeDelivery: originalBlock?.nativeDelivery } : {}),
               }
-            : b,
+            : answeredAnotherRequest(b)
+              ? { ...b, sendFailure: changedRequestFailure(sendFailure) }
+              : b,
         ),
       }));
       // Put the request that is waiting now on the card, so it can be answered without a reload.
@@ -8525,6 +8541,11 @@ async function recheckAnsweredElicitation(
   if (current) revivePendingElicitationBlock(setterFor(conversationId), elicitationId, current);
 }
 
+/** The server asks for a reload, but this card has already been brought up to date. */
+function changedRequestFailure(failure: ApprovalSendFailure): ApprovalSendFailure {
+  return { reason: "changed", action: failure.action };
+}
+
 /** Whether two requests under one id differ, so the card must show the incoming one. */
 function namesAnotherRequest(incoming: ElicitationBlock, shown: ElicitationBlock): boolean {
   const incomingCodex = incoming.codexCommand?.requestFingerprint;
@@ -8559,11 +8580,13 @@ function revivePendingElicitationBlock(
     // A reused id carrying a different request replaces the card, including a
     // pending card or one with an in-flight verdict for the old request.
     if (namesAnotherRequest(incoming, target)) {
+      const refused = target.sendFailure?.reason === "changed" ? target.sendFailure : null;
       const updated: ElicitationBlock = {
         ...incoming,
         ctx: target.ctx,
         status: "pending",
         response: null,
+        ...(refused ? { sendFailure: changedRequestFailure(refused) } : {}),
       };
       return { blocks: [...s.blocks.slice(0, idx), updated, ...s.blocks.slice(idx + 1)] };
     }

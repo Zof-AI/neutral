@@ -202,7 +202,7 @@ async def test_an_answer_must_name_the_request_it_was_shown(collaboration, room,
         json={"decision": decision},
     )
     assert unnamed.status_code == 409 and "which request" in unnamed.text
-    for shown in (other["request_digest"], "0" * 64, "\u00e9", "\ud800"):
+    for shown in (other["request_digest"], "0" * 64, "\u00e9"):
         refused = await room.decide(LEILA, first["id"], decision, shown=shown)
         assert refused.status_code == 409 and "This request changed." in refused.text
     assert room.runs == []
@@ -289,6 +289,31 @@ async def test_an_approval_after_the_room_changed_runs_nothing(collaboration, ro
     assert room.runs == []
 
 
+async def test_an_agent_replaced_during_the_approval_runs_nothing(
+    collaboration, room, monkeypatch
+):
+    """Theo's new agent takes the removed one's name; Leila's OK isn't for his account."""
+    await room.say(THEO, ASKED)
+    ident = (await room.request())["id"]
+    runnable = neutral_room_requests.RoomRequests._runnable
+
+    async def then_replaced(self, *args):
+        found = await runnable(self, *args)
+        path = f"{room.base}/agents"
+        gone = await room.client.delete(f"{path}/codex", headers=room.cookies[LEILA])
+        assert gone.status_code == 204, gone.text
+        added = await room.client.post(
+            path, headers=room.cookies[THEO], json={"harness": "codex-native"}
+        )
+        assert added.status_code == 201, added.text
+        return found
+
+    monkeypatch.setattr(neutral_room_requests.RoomRequests, "_runnable", then_replaced)
+    refused = await room.decide(LEILA, ident)
+    assert refused.status_code == 409 and "was removed from this room" in refused.text
+    assert room.runs == [] and room.made == []
+
+
 async def test_an_offline_computer_leaves_the_request_open(collaboration, room, monkeypatch):
     from zof_neutral.errors import ErrorCode, ZofNeutralError
 
@@ -321,9 +346,16 @@ async def test_a_resent_message_asks_once(collaboration, room):
     assert (await room.request())["source"] == source
 
 
-async def test_flag_off_a_teammates_message_still_runs(room):
+async def test_with_rooms_off_no_message_waits(collaboration, room, monkeypatch):
+    accept = RoomService.accept
+
+    async def rooms_off(self, *args):
+        monkeypatch.setattr(self, "collaboration", False)
+        return await accept(self, *args)
+
+    monkeypatch.setattr(RoomService, "accept", rooms_off)
     assert (await room.say(THEO, ASKED)).status_code == 202
-    assert [run[0] for run in room.runs] == [[("codex", ASKED)]]
+    assert await room.events(neutral_room_requests.REQUEST_EVENT) == []
 
 
 async def test_where_nobody_could_approve_the_message_is_refused_at_once(

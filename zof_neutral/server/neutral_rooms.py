@@ -122,6 +122,9 @@ def unsent_note(count: int) -> str:
     return f"{count} messages sent before another agent joined weren't run. Send them again."
 
 
+REMOVED_NOTE = "This agent was removed from the room, so what the room last sent it wasn't run."
+
+
 # Room settings the room's owner or managers set, e.g. sharing through the remote.
 SETTINGS_LABEL = "neutral.room.settings"
 # On an agent's session: the last commit it pushed, the lease for its next push.
@@ -1531,6 +1534,8 @@ class RoomService:
         if agent.session_id is not None and await self._genuine(conv.id, agent):
             # Its branch and worktree stay; past replies keep their bylines.
             self._cancel_idle(agent.session_id)
+            # Before the stop, so nothing the room sent it starts it again.
+            await self._withdraw(app, agent.session_id)
             await self._stop(app, agent)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
@@ -1749,7 +1754,11 @@ class RoomService:
                         ),
                         None,
                     )
-                    if now is None:
+                    # Someone else's new agent may have taken its name, and their account.
+                    if now is None or (now.added_by, now.added_at) != (
+                        agent.added_by,
+                        agent.added_at,
+                    ):
                         raise ZofNeutralError(
                             f"{agent.name} was removed from this room.", code=ErrorCode.CONFLICT
                         )
@@ -2047,20 +2056,26 @@ class RoomService:
 
     async def _member_of(self, room: str, key: str, session: str) -> bool:
         """Whether *room* lists *session* as its agent *key*, and its adder may still edit."""
+        return await self._listed(room, key, session) is not None
+
+    async def _listed(self, room: str, key: str, session: str) -> RoomAgent | None:
+        """Agent *key* as *room* lists it now, if it is *session* and its adder may still edit."""
         conv = await asyncio.to_thread(self.store.get_conversation, room)
         if conv is None:
-            return False
+            return None
         agents = room_members(conv.labels)
         if self.collaboration and conv.labels.get(MAIN_LABEL) == session:
             owner = await asyncio.to_thread(self.owner, room)
             agents = [a for a in [default_agent(conv, owner, main_lane=True)] if a is not None]
         agent = next((a for a in agents if a.key == key), None)
-        return (
-            agent is not None
-            and agent.session_id == session
-            and agent.added_by is not None
-            and await asyncio.to_thread(self._still_allowed, agent.added_by, room)
-        )
+        if (
+            agent is None
+            or agent.session_id != session
+            or agent.added_by is None
+            or not await asyncio.to_thread(self._still_allowed, agent.added_by, room)
+        ):
+            return None
+        return agent
 
     async def _genuine(self, room: str, agent: RoomAgent) -> bool:
         """Whether *agent*'s session points back to *room* and belongs to its adder."""
@@ -2088,6 +2103,54 @@ class RoomService:
         return check_session_access(
             actor, room, LEVEL_EDIT, self.permissions, self.store, conversation=conv
         )
+
+    async def _withdraw(self, app: Any, session: str) -> None:
+        """Drop what a removed agent was sent and hasn't taken yet."""
+        from zof_neutral.server.startup_inputs import session_inputs
+
+        startup = session_inputs(app)
+        if startup is None:
+            return
+        try:
+            await startup.drop_unclaimed(
+                session,
+                lambda _item: True,
+                note_id=f"room_removed_{uuid4().hex}",
+                note=lambda _count: REMOVED_NOTE,
+            )
+        except Exception:
+            # Its session is stopped and archived next, so nothing left there runs by itself.
+            _logger.exception("Could not drop the saved inputs of removed agent %s", session)
+
+    async def _left_room(self, room: str, agent: RoomAgent, *, ran: bool = False) -> str | None:
+        """Why *agent* takes no turn here: it was removed or handed off. ``None`` if it may.
+
+        :param ran: Its turn ended. A hand-off waits for that, so its reply still counts.
+        """
+        own_session = not agent.default or agent.main_lane
+        if not self.collaboration or not own_session:
+            return None
+        now = await self._listed(room, agent.key, agent.session_id or "")
+        if now is None:
+            return f"{agent.name} isn't in this room anymore"
+        return f"{agent.name} handed its work on" if now.idle and not ran else None
+
+    async def _stopped_if_left(
+        self, app: Any, room: str, agent: RoomAgent, *, ran: bool = False
+    ) -> str | None:
+        """Stop a turn already under way if *agent* left the room, maybe on another server."""
+        left = await self._left_room(room, agent, ran=ran)
+        if left is None:
+            return None
+        # The server that removed it may not reach its computer; this one gave it the turn.
+        stopped = await self._stop(app, agent)
+        what = (
+            "so its turn was stopped"
+            if stopped
+            else "but its turn couldn't be stopped. Stop it on its computer"
+        )
+        await self.post_zof(room, f"{left}, {what}.")
+        return left
 
     async def agent_turn(
         self,
@@ -2119,6 +2182,10 @@ class RoomService:
                     "has access to this room.",
                 )
                 return f"{agent.name} couldn't take its turn"
+            # Before anything touches its copy; asked again when the turn is handed over.
+            if (left := await self._left_room(room, agent)) is not None:
+                await self.post_zof(room, f"{left}, so this didn't run.")
+                return left
         session = agent.session_id
         self._cancel_idle(session)
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
@@ -2142,13 +2209,27 @@ class RoomService:
             # The room's own session gets the turn as the person who sent it; a member
             # runs as the person who added it, and the main lane as the room's owner.
             sender = agent.added_by if own_session else actor
-            sent = await startup.enqueue(
-                session, event, user_id=sender, headers=Headers({}), first=False
-            )
+            # Removing or handing off holds the same lock, so it stops this here or drops it.
+            async with self._member_locks.setdefault(room, asyncio.Lock()):
+                if (left := await self._left_room(room, agent)) is not None:
+                    await self.post_zof(room, f"{left}, so this didn't run.")
+                    return left
+                sent = await startup.enqueue(
+                    session, event, user_id=sender, headers=Headers({}), first=False
+                )
             # A member made a moment ago has no runner yet; its input waits for one.
             deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
             woken = False
-            while not await startup.deliver_pending(app, session):
+            while True:
+                # Under that lock too, so a removal already asked for goes first.
+                async with self._member_locks.setdefault(room, asyncio.Lock()):
+                    if (left := await self._left_room(room, agent)) is not None:
+                        # Another server may have removed it without seeing what was saved here.
+                        await self._withdraw(app, session)
+                        await self.post_zof(room, f"{left}, so this didn't run.")
+                        return left
+                    if await startup.deliver_pending(app, session):
+                        break
                 if not woken:
                     woken = True
                     refused = await self._wake(app, session)
@@ -2161,7 +2242,12 @@ class RoomService:
                     )
                     return f"{agent.name} didn't start"
                 await asyncio.sleep(1)
+            if (left := await self._stopped_if_left(app, room, agent)) is not None:
+                return left
             items = await self._wait_turn(session, cursor, sent.id)
+            if (left := await self._stopped_if_left(app, room, agent, ran=True)) is not None:
+                # What it did until then stays in its own session.
+                return left
             if items is None:
                 await self.post_zof(
                     room,

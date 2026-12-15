@@ -88,6 +88,7 @@ from zof_neutral.server.read_only_code_hosts import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_FILES_CLOSED,
+    ROOM_TERMINAL_CLOSED,
     room_closed_sentence,
     room_closed_to_direct_writes,
 )
@@ -100,6 +101,9 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import keep_access as _keep_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access_and_level as _require_access_and_level,
+)
+from zof_neutral.server.routes._auth_helpers import (
+    require_workspace_files as _require_workspace_files,
 )
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
@@ -150,6 +154,7 @@ from zof_neutral.server.schemas import (
     SessionResourcePaginatedList,
     TerminalShellState,
 )
+from zof_neutral.server.terminal_addresses import hide_closed_terminal_address
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.file_store import FileStore
@@ -461,6 +466,10 @@ def register_resources_routes(
                 last_id=local_data[-1].id if local_data else None,
                 has_more=resource_page.has_more,
             )
+        resources = [item.model_dump() for item in page.data]
+        shown = await _hide_closed_address(request, session_id, resources)
+        if shown is not resources:
+            page.data = [SessionResourceObject.model_validate(resource) for resource in shown]
 
         # Files live in the server's file store, not on the runner, so a
         # ``type`` filter for non-file resources must skip the merge.
@@ -971,7 +980,8 @@ def register_resources_routes(
         machine — owner-only, exactly as :func:`_browse_level` decides for a
         mutation. A workspace-relative read needs ``LEVEL_EDIT`` *unless* the
         session owner opted into ``share_workspace_files``, which lowers the
-        bar to ``LEVEL_READ``.
+        bar to ``LEVEL_READ``. A sub-agent follows its top-level chat's opt-in,
+        and a room agent's session its room's.
 
         Fail-closed by default: a plain read grant shares the *conversation*,
         not the raw filesystem — workspace files routinely hold secrets
@@ -1033,17 +1043,18 @@ def register_resources_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if conv is None:
                 raise _session_not_found()
-        # ``level is None`` means permissions are disabled (single-user) or, on a
-        # child session, access inherited from the parent chain with no direct
-        # grant. Edit collaborators keep the workspace unconditionally; a
-        # view-only grant reaches it only once the owner shares its files.
-        if access.level is None or access.level >= LEVEL_EDIT or conv.share_workspace_files:
-            return conv, await _owns_session(user_id, conv, access.level)
-        raise ZofNeutralError(
-            f"{user_id!r} needs edit access to browse the workspace of session "
-            f"{session_id!r}, or the owner must enable file sharing",
-            code=ErrorCode.FORBIDDEN,
-        )
+        # Edit collaborators keep the workspace unconditionally; a view-only
+        # person reaches it only once its files are shared. A child session's own
+        # level says nothing, since its access comes from the parent chain.
+        if (
+            conv.parent_conversation_id is not None
+            or access.level is None
+            or access.level < LEVEL_EDIT
+        ):
+            await asyncio.to_thread(
+                _require_workspace_files, user_id, conv, permission_store, conversation_store
+            )
+        return conv, await _owns_session(user_id, conv, access.level)
 
     async def _owns_session(user_id: str | None, conv: Conversation, level: int | None) -> bool:
         """Whether the caller clears the owner bar :func:`_browse_level` sets.
@@ -1711,7 +1722,13 @@ def register_resources_routes(
         # The loopback listener writes with no server check, so a closed session gets no URL.
         if not room_closed_to_direct_writes(request.app.state, conv.labels):
             await _annotate_direct_attach(page, conv, request)
-        return page
+        return await _hide_closed_address(request, session_id, page)
+
+    async def _hide_closed_address(request: Request, session_id: str, payload: Any) -> Any:
+        """Where a terminal is stays with the room's own runner once typing into it is closed."""
+        return await hide_closed_terminal_address(
+            request.app.state, conversation_store, session_id, payload, headers=request.headers
+        )
 
     def _keep_workspace_access(request: Request, session_id: str, *, owner: bool) -> None:
         """Stop this workspace stream once its gate would refuse the caller."""
@@ -1940,7 +1957,7 @@ def register_resources_routes(
             conversation_store=conversation_store,
             resource=payload,
         )
-        return payload
+        return await _hide_closed_address(request, session_id, payload)
 
     @router.get(
         "/sessions/{session_id}/resources/terminals/{terminal_id}",
@@ -1961,7 +1978,8 @@ def register_resources_routes(
         """
         conv = await _validate_session(session_id, request, LEVEL_READ)
         path = f"/v1/sessions/{session_id}/resources/terminals/{terminal_id}"
-        return await _proxy_get_to_runner(session_id, path, conv, for_control=True)
+        terminal = await _proxy_get_to_runner(session_id, path, conv, for_control=True)
+        return await _hide_closed_address(request, session_id, terminal)
 
     @router.get(
         "/sessions/{session_id}/resources/terminals/{terminal_id}/shell",
@@ -2095,7 +2113,14 @@ def register_resources_routes(
                 code=ErrorCode.INVALID_INPUT,
             )
         await require_session_scope(request, target_session_id)
-        await _validate_session(target_session_id, request, LEVEL_OWNER)
+        target = await _validate_session(target_session_id, request, LEVEL_OWNER)
+        # A closed session keeps its terminals, whichever side of the move it is on.
+        for closed in (conv, target):
+            if room_closed_to_direct_writes(request.app.state, closed.labels):
+                raise ZofNeutralError(
+                    room_closed_sentence(closed.labels, ROOM_TERMINAL_CLOSED),
+                    code=ErrorCode.CONFLICT,
+                )
 
         user_id = _get_user_id(request, auth_provider)
         # Sub-agents inherit their parent's host; check the host the terminal runs on.
@@ -2168,7 +2193,7 @@ def register_resources_routes(
             conversation_store=conversation_store,
             resource=payload,
         )
-        return payload
+        return await _hide_closed_address(request, target_session_id, payload)
 
     @router.delete(
         "/sessions/{session_id}/resources/terminals/{terminal_id}",
@@ -5226,7 +5251,8 @@ def register_resources_routes(
         """
         conv = await _validate_session(session_id, request, LEVEL_READ)
         path = f"/v1/sessions/{session_id}/resources/{resource_id}"
-        return await _proxy_get_to_runner(session_id, path, conv)
+        resource = await _proxy_get_to_runner(session_id, path, conv)
+        return await _hide_closed_address(request, session_id, resource)
 
     # Mount the gzip-wrapped file reads. Appended after every sibling route so
     # the `{relative_path:path}` catch-alls cannot shadow a more specific
