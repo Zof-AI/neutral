@@ -1,4 +1,4 @@
-"""What a bearer token may not do on a server with sign-in: loosen what agents may do."""
+"""Decisions that belong to a person: on a server with sign-in, a bearer token can't make them."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from starlette.requests import HTTPConnection
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import AuthProvider, UnifiedAuthProvider, auth_mode
-from zof_neutral.server.routes._agent_origin import is_agent_connection
 
+SHARING_PAGE = "/settings/sharing"
 INTEGRATIONS_PAGE = "/settings/integrations"
 POLICIES_PAGE = "/settings/policies"
 MEMBERS_PAGE = "/settings/members"
@@ -38,6 +38,9 @@ def needs_browser_session(request: object, auth_provider: AuthProvider | None) -
     """
     if not isinstance(auth_provider, UnifiedAuthProvider) or not has_sign_in(auth_provider):
         return False
+    # Imported here because that module's imports reach the share routes, which use this one.
+    from zof_neutral.server.routes._agent_origin import is_agent_connection
+
     # Input a runner sent over its tunnel, or that waited for a start, has no request.
     if not isinstance(request, HTTPConnection) or is_agent_connection(request):
         return True
