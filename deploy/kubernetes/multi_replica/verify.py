@@ -209,7 +209,7 @@ async def verify(args) -> None:
             "zof-neutral-prototype-client:local",
             "python",
             "-m",
-            "zof-neutral",
+            "zof_neutral",
             "host",
             "--server",
             args.url,
