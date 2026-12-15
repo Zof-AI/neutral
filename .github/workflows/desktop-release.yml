@@ -12,7 +12,7 @@ on:
       note: { description: "which change this is for", default: "" }
 permissions:
   contents: read
-env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}" }
+env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}", NODE_OPTIONS: "--max-old-space-size=12288" }
 jobs:
   web:
     if: inputs.types == 'yes' || inputs.web != ''
