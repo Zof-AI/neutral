@@ -518,7 +518,7 @@ describe("avatars", () => {
 
   it.each([
     ["Ada Lovelace", "AL"],
-    ["olaf-geirsson_data", "OG"],
+    ["olive-green_data", "OG"],
     ["ada", "AD"],
     ["  ", "?"],
   ])("gives %s the initials %s", (value, expected) => {

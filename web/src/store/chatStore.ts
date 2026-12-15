@@ -5993,8 +5993,7 @@ async function bindStream(
   // requests route by host, resolve the session's host_id FIRST (one fast
   // metadata GET that populates the map via sessionFromWire) so the stream and
   // snapshot key correctly. Best-effort: a failed resolve falls through to the
-  // client-keyed open (no worse than pre-fix). Re-apply after every resync, see
-  // agentbricks/mas/.claude/skills/sync-zof-neutral/SKILL.md.
+  // client-keyed open (no worse than pre-fix).
   if (isHostRoutingEnabled() && getSessionHost(id) === null) {
     try {
       // Prefer the registered resolver: it walks a hostless sub-agent child up

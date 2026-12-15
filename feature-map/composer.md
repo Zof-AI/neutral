@@ -705,18 +705,18 @@ and opens the composer with its prompt`).
   in-session composer, then close the browser. Reopen after startup and check
   that all three reached the agent in order. Ordinary busy-session queueing
   resumes after the first input is delivered.
-- For a managed sandbox that fails to start (e.g. an Arclet whose host never
+- For a managed sandbox that fails to start (e.g. one whose host never
   comes online), send a prompt with an attachment and wait for the failure. Check
   the prompt stays marked **Not delivered**, also after reload. **Copy message to
   new session** opens New Chat with the text and attachment.
 - Select a Codex host and workspace, then type `$<skill-name>` and select the
   namespaced plugin suggestion before starting the session; an unreadable
   plugin catalog shows the same warning and Retry here.
-- With an Arca connected, choose **Arclet Sandbox** with a native terminal agent
-  and type `/` for Claude or `$` for Codex before the first send. The menu previews that Arca's home-level
-  catalog; selecting a skill completes the prompt while the launch stays on Arclet.
+- With a cloud workspace connected, choose its managed sandbox with a native terminal agent
+  and type `/` for Claude or `$` for Codex before the first send. The menu previews that workspace's home-level
+  catalog; selecting a skill completes the prompt while the launch stays on the sandbox.
   Skill roots or plugins installed only on the connected host may be missing on
-  the sandbox. With no connected Arca, host skills become available after the sandbox starts.
+  the sandbox. With no connected cloud workspace, host skills become available after the sandbox starts.
   SDK agents continue using their bundled skills before the sandbox starts.
   Browser coverage: `tests/browser_ui/chat/test_arclet_skills.py`.
 - Open **MCPs** in the workspace bar above the composer (the plug icon when space is tight), then turn

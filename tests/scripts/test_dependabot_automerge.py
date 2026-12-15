@@ -1833,8 +1833,8 @@ def test_dependency_readiness_workflow_covers_evidence_and_authorization_events(
         assert parser_step["continue-on-error"]
     evidence_step = next(s for s in steps if s.get("id") == "dependency")
     for flag in [
-        "--trusted-author 'zof-neutral-resolve-agent[bot]'",
-        "--trusted-successor 'zof-neutral-resolve-agent[bot]'",
+        "--trusted-author 'example-agent[bot]'",
+        "--trusted-successor 'example-agent[bot]'",
     ]:
         assert flag in approval_step["run"] and flag in evidence_step["run"]
 

@@ -63,4 +63,4 @@ If the user's framework is not natively supported, let them know:
 - Offer to show them a pre-filled GitHub issue URL requesting first-class
   support for their framework.
 - If they want to start fresh instead, recommend generating a standard `llm` agent.
-- The issue URL format: `https://github.com/dbczumar/zof_neutral/issues/new?title=...&body=...`
+- The issue URL format: `https://github.com/Zof-AI/zof-neutral/issues/new?title=...&body=...`

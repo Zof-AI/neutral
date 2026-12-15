@@ -31,7 +31,7 @@
     "toolAction": "Reading package.json for tech stack details"
   },
   "viewFile": {
-    "absolutePathUri": "file:///Users/bryanli/.gemini/antigravity-cli/scratch/package.json",
+    "absolutePathUri": "file:///Users/example/.gemini/antigravity-cli/scratch/package.json",
     "endLine": 110,
     "lineRangeBytes": 3609,
     "numLines": 111,

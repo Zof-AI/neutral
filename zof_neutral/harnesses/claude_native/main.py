@@ -511,7 +511,7 @@ def _ambient_env_is_non_anthropic_gateway(configured_base_url: str | None = None
     """Whether managed settings or the process env route through a gateway.
 
     Used as the ``claude_config is None`` counterpart to
-    :func:`_serves_canonical_anthropic_ids`: when managed settings (e.g. Isaac)
+    :func:`_serves_canonical_anthropic_ids`: when managed settings
     set ``ANTHROPIC_BASE_URL`` to a Databricks gateway, the catalog and its
     fingerprint must treat the env as a non-canonical endpoint.
 
@@ -7669,7 +7669,7 @@ def _claude_terminal_request(
         append_system_prompt=append_system_prompt,
         allowed_tools=allowed_tools,
     )
-    # Let a registered launcher plugin (e.g. a wrapper such as isaac) rewrite the
+    # Let a registered launcher plugin (e.g. a wrapper such as acme) rewrite the
     # command/args to wrap the same fully-augmented Claude launch. Identity by
     # default. See zof_neutral.claude_launcher.
     settings_command = command

@@ -89,7 +89,7 @@ publication helper and has explicitly authorized direct publication.
 
 Any write to GitHub — `git push`, `gh pr create`, `gh pr edit --add-reviewer`,
 `gh pr comment`, `gh pr close` — needs the resolve-agent App installation token
-(`zof-neutral-resolve-agent[bot]`, Contents and Pull requests: write;
+(Contents and Pull requests: write;
 Actions: read and write on `Zof-AI/zof-neutral`). Actions access is needed to
 read review runs and completion artifacts and dispatch both review workflows.
 
@@ -136,7 +136,7 @@ gh auth setup-git   # route git pushes through gh's credential helper with this 
   PR whose author enabled maintainer edits. Never export it as `GH_TOKEN` and
   never pass it to `gh`; PR creation, comments, reviews, labels, and every other
   visible action must continue using the App token so GitHub attributes them to
-  `zof-neutral-resolve-agent[bot]`.
+  the App.
 
 Once the set is genuinely green:
 

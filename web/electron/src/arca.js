@@ -1,15 +1,15 @@
 "use strict";
 
 /**
- * Arca host connection.
+ * Cloud workspace host connection.
  *
- * Connecting an Arca instance as a Zof Neutral host means running, over
+ * Connecting a cloud workspace as a Zof Neutral host means running, over
  * `arca ssh`:
  *
  *   isaac omni host --server <url> --background --non-interactive
  *
  * The remote daemon then opens the ordinary outbound host tunnel using the
- * instance's own Zof Neutral OAuth grant; generic Arca sign-in is not sufficient.
+ * instance's own Zof Neutral OAuth grant; generic cloud workspace sign-in is not sufficient.
  * `--background` exits 0 only once the daemon registered with the server, and
  * `--non-interactive` fails instead of waiting on a browser login, so the exit
  * code is a reliable signal.
@@ -88,7 +88,7 @@ function isExecutableFile(p) {
 
 /**
  * Resolve `arca` on PATH via the shell (so login-shell PATHs resolve), else
- * null. Arca is macOS-only, so no Windows branch.
+ * null. The cloud workspace is macOS-only, so no Windows branch.
  *
  * @returns {string | null}
  */
@@ -211,7 +211,7 @@ function buildLoginArgs(serverUrl) {
  * falls through to the captured output.
  *
  * `errorKind` lets callers offer the one fix that applies (retry, sign in on
- * Arca, or `arca login` on this machine).
+ * the cloud workspace, or sign in on this machine).
  *
  * @param {{ code: number | null, stdout: string, stderr: string, timedOut?: boolean }} run
  * @returns {{
@@ -252,7 +252,7 @@ function describeConnectFailure(run) {
     };
   }
   // The remote shell couldn't find isaac (or isaac couldn't find zof-neutral) on the
-  // Arca instance.
+  // cloud workspace.
   if (run.code === 127 || /(isaac|zof-neutral(gent)?):? .*(command )?not found/i.test(output)) {
     return {
       ok: false,
@@ -407,7 +407,7 @@ function signalProcessGroup(child, signal, kill = process.kill) {
 }
 
 /**
- * Run a headless Arca command and capture both output streams.
+ * Run a headless cloud workspace command and capture both output streams.
  * @param {string} arcaPath
  * @param {string[]} args
  * @param {{ spawn?: typeof spawn, timeoutMs: number, killGraceMs?: number, maxOutputBytes?: number, env?: NodeJS.ProcessEnv }} options
@@ -566,7 +566,7 @@ function describeArcaCliFailure(run, action) {
 }
 
 /**
- * Read this machine's Arca instance state and shutdown time.
+ * Read this machine's cloud workspace state and shutdown time.
  * @param {{ resolveArcaPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
  * @returns {Promise<{ ok: true, state: string | null, hasInstance: boolean, shutdownAt: number | null, rawShutdownTime: string | null } | { ok: false, errorKind: ArcaErrorKind, error: string }>}
  */
@@ -607,7 +607,7 @@ async function readArcaStatus(deps = {}) {
 }
 
 /**
- * Extend this machine's Arca instance using an approved mode.
+ * Extend this machine's cloud workspace using an approved mode.
  * @param {string} mode
  * @param {{ resolveArcaPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
  * @returns {Promise<{ ok: true, shutdownAt: number | null } | { ok: false, errorKind: ArcaErrorKind, error: string }>}
@@ -654,7 +654,7 @@ async function runArcaExtend(mode, deps = {}) {
 }
 
 /**
- * Start connecting the user's Arca instance to `serverUrl` as a Zof Neutral
+ * Start connecting the user's cloud workspace to `serverUrl` as a Zof Neutral
  * host, streaming the command's live output. Built for the connect console:
  * the caller shows `command` to the user, pipes `onOutput` chunks into a
  * terminal pane, and may `cancel()` (window closed). The promise never
@@ -837,7 +837,7 @@ function startArcaLogin(serverUrl, deps = {}) {
 }
 
 /**
- * Connect the user's Arca instance to `serverUrl` as a Zof Neutral host. Thin
+ * Connect the user's cloud workspace to `serverUrl` as a Zof Neutral host. Thin
  * non-streaming wrapper over {@link startArcaConnect}; never rejects.
  *
  * @param {string} serverUrl The window's connected server URL.
@@ -880,7 +880,7 @@ function resolveDbcertPathAsync(deps = {}) {
 
 /**
  * Renew this machine's dbcert with `dbcert --force`, which signs in through
- * the browser. Unless skipped, dbcert also syncs the primary Arca instance.
+ * the browser. Unless skipped, the helper also syncs the primary cloud workspace.
  * `--force` mints a new certificate even while the current one is valid.
  *
  * @param {{ resolveDbcertPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number, skipArcaSync?: boolean }} [deps]
@@ -949,7 +949,7 @@ async function readDbcertStatus(dbcertPath, deps) {
 }
 
 /**
- * Check local credentials before provisioning an Arclet without starting sign-in.
+ * Check local credentials before provisioning a cloud sandbox without starting sign-in.
  * @param {Parameters<typeof runDbcertRefresh>[0]} [deps]
  * @returns {Promise<{ ok: true, valid: boolean } | { ok: false, error: string }>}
  */

@@ -22,7 +22,7 @@ const TERMINAL_ERROR = [
   "Terminal diagnostics:",
   "terminal: claude:main",
   "command: claude (8 args; argv omitted because terminal args may contain secrets)",
-  "cwd: /Users/corey.zumar",
+  "cwd: /Users/jane.doe",
   "shell: /bin/zsh",
   "pid: 48291",
   "runtime: claude-code 1.0.83",

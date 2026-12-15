@@ -3082,13 +3082,13 @@ function NewChatLandingContent({
   // consumed in the menu's onOpenChange) — connecting while the menu is open
   // looks janky. A ref so the close handler sees it synchronously.
   const pendingConnectRef = useRef(false);
-  // The desktop shell reports whether Arca is enabled. When it is, the picker
-  // offers connecting the user's Arca instance as a host.
+  // The desktop shell reports whether the cloud workspace is enabled. When it is, the picker
+  // offers connecting the user's cloud workspace as a host.
   const [arcaEnabled, setArcaEnabled] = useState(false);
   const [arcaPreviewRecovery, setArcaPreviewRecovery] = useState(false);
   const [connectingArca, setConnectingArca] = useState(false);
   const [arcaError, setArcaError] = useState<string | null>(null);
-  // Mirrors pendingConnectRef for the Arca row: connect after the menu closes.
+  // Mirrors pendingConnectRef for the cloud workspace row: connect after the menu closes.
   const pendingArcaConnectRef = useRef(false);
   // Sandbox repository inputs — composed into the managed create's
   // `workspace` string (`<url>[#<branch>]`); both blank = empty
@@ -6081,9 +6081,9 @@ function NewChatLandingContent({
   const selectedHostDisplayName = selectedHost
     ? displayNameForHost(selectedHost, thisMachineLabelHostId, navigator.userAgent)
     : null;
-  // The Arca row is remembered by host ID, never inferred from its machine hostname.
+  // The cloud workspace row is remembered by host ID, never inferred from its machine hostname.
   // A recovery-capable desktop restores preview identity on demand. Older
-  // shells keep Run on Arca visible because reconnecting is their only recovery.
+  // shells keep the cloud workspace option visible because reconnecting is their only recovery.
   const arcaHostId = arcaEnabled ? readArcaHostId() : null;
   const arcaHostOnline = arcaHostId !== null && onlineHosts.some((h) => h.host_id === arcaHostId);
   const showArcaOption =
@@ -6308,7 +6308,7 @@ function NewChatLandingContent({
     }
   }
 
-  // Connect the user's Arca instance as a host, then select it. The bridge
+  // Connect the user's cloud workspace as a host, then select it. The bridge
   // resolves once the remote daemon starts. The daemon registers a moment
   // later, so poll the host list briefly for the host that came online.
   async function connectArca() {
@@ -6337,7 +6337,7 @@ function NewChatLandingContent({
         return;
       }
       // The box's daemon was already connected — its host has been in the
-      // list all along (just not recognized as Arca, e.g. enrolled before
+      // list all along (just not recognized as the cloud workspace, e.g. enrolled before
       // this app remembered ids), so waiting for a NEW online host would
       // hang out the full grace window and then mislead.
       if (res.alreadyRunning) {
@@ -6352,7 +6352,7 @@ function NewChatLandingContent({
         const hostList = withoutSandboxHosts(await fetchHostsNow(queryClient));
         const fresh = hostList.find((h) => h.status === "online" && !onlineBefore.has(h.host_id));
         if (fresh) {
-          // Remember which host is the Arca instance so the picker can tag it.
+          // Remember which host is the cloud workspace so the picker can tag it.
           writeArcaHostId(fresh.host_id);
           selectHost(fresh.host_id);
           return;

@@ -1,7 +1,6 @@
 # PRD: Projects
 
 - Status: Draft
-- Author: Serena Ruan
 - Related: [`designs/SESSION_PROJECTS_SIDEBAR.md`](./SESSION_PROJECTS_SIDEBAR.md) (v1, label-based sidebar grouping), issue #863, PR #869
 
 ## 1. Overview

@@ -126,8 +126,8 @@ const markSandboxLaunchMock = vi.mocked(markSandboxLaunch);
 function host(overrides: Partial<Host> = {}): Host {
   return {
     host_id: "host_1",
-    name: "serena-laptop",
-    owner: "serena",
+    name: "alice-laptop",
+    owner: "alice",
     status: "online",
     ...overrides,
   } as Host;
@@ -1252,7 +1252,7 @@ describe("ForkSessionDialog", () => {
           ),
         ).toBeVisible();
         expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent(
-          provider ? "Same sandbox" : "serena-laptop",
+          provider ? "Same sandbox" : "alice-laptop",
         );
         expect(screen.getByTestId("workspace-path-input")).toBeVisible();
         expect(screen.getByTestId("workspace-path-input")).toHaveValue("");
@@ -2342,7 +2342,7 @@ describe("ForkSessionDialog", () => {
           isLoading: false,
           error: null,
         } as unknown as ReturnType<typeof useSession>);
-        // The source Arclet and another machine are both valid targets.
+        // The source cloud sandbox and another machine are both valid targets.
         setHosts([
           host({ sandbox_provider: "arclet" }),
           host({ host_id: "host_2", name: "laptop" }),

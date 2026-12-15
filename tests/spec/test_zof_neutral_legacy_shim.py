@@ -139,7 +139,7 @@ def test_legacy_content_tool_call_passes_dict_through() -> None:
 def test_legacy_content_tool_result_plain_string_passes_through() -> None:
     """
     TOOL_RESULT: zof-neutral passes the raw tool output string
-    (no longer wrapped — kasey bug #4 fix). Non-JSON strings
+    (no longer wrapped — user-reported bug #4 fix). Non-JSON strings
     pass through to the legacy callable unchanged so callables
     branching on ``isinstance(content, str)`` still work.
     """
@@ -222,7 +222,7 @@ def test_convert_args_three_arg_form_includes_context() -> None:
     """
     ctx = EvaluationContext(
         phase=Phase.TOOL_RESULT,
-        # Workflow now passes the raw tool output string (kasey
+        # Workflow now passes the raw tool output string (reported
         # bug #4 fix); shim's JSON-parse leaves a non-JSON string
         # untouched.
         content="ok",

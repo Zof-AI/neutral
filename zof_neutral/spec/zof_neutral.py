@@ -987,7 +987,7 @@ def agent_def_to_agent_spec(
     # when both are present. Authors who write ``instructions:
     # AGENTS.md`` are deliberately pointing at a file, and the
     # alternative — silently dropping it in favor of an inline
-    # ``prompt:`` — was the bug from kasey_uhlenhuth's report.
+    # ``prompt:`` — was the bug from a user report.
     instructions: str | None
     if agent_def.instructions is not None:
         instructions = agent_def.instructions

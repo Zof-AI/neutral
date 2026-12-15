@@ -120,7 +120,7 @@ def test_bundle_builder_is_reproducible(
 # ── Backwards-compatible loading of the shipped sub-agent examples ──────────
 #
 # polly and debby are the two shipped examples that ship *sub-agents*, so they
-# are the surface for the version-skew regression matei hit: a newer server
+# are the surface for the version-skew regression a user hit: a newer server
 # adds a sub-agent whose harness an older client can't validate, and the old
 # client must still launch the parent (dropping only the unsupported worker)
 # rather than failing every dispatch of the agent. These tests exercise the
@@ -172,7 +172,7 @@ def test_shipped_example_survives_unknown_harness_sub_agent(
 ) -> None:
     """A newer-server sub-agent the old client can't validate is dropped, not fatal.
 
-    Reproduces matei's incident on the real bundles: a server bumped polly to a
+    Reproduces a user's incident on the real bundles: a server bumped polly to a
     definition with an ``opencode`` sub-agent, and older runners/hosts failed to
     launch *any* polly because the then-unknown ``opencode-native`` harness
     failed the whole spec's validation. ``opencode-native`` is a recognized
@@ -211,7 +211,7 @@ def test_shipped_example_survives_unknown_harness_sub_agent(
     parent_cfg.setdefault("tools", {}).setdefault("agents", []).append("future_worker")
     (bundle / "config.yaml").write_text(yaml.dump(parent_cfg))
 
-    # Strict: the whole spec still fails (this is what matei hit, preserved for
+    # Strict: the whole spec still fails (this is what the user hit, preserved for
     # authoring/upload so real harness typos surface to the author).
     with pytest.raises(ZofNeutralError, match="invalid agent spec"):
         load(bundle, expand_env=False)

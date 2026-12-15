@@ -292,11 +292,11 @@ class TestRunCommandDone:
         """
         The output text comes from ``runCommand.combinedOutput.full``.
 
-        The fixture has ``combinedOutput.full = '/Users/bryanli/...scratch\\n'``.
+        The fixture has ``combinedOutput.full = '/Users/example/...scratch\\n'``.
         """
         step = _load("run_command_done")
         events = map_step_to_events(step, conversation_id=_CID)
-        assert _item(events[1])["output"] == "/Users/bryanli/.gemini/antigravity-cli/scratch\n"
+        assert _item(events[1])["output"] == "/Users/example/.gemini/antigravity-cli/scratch\n"
 
     def test_pair_shares_the_step_derived_call_id(self) -> None:
         """

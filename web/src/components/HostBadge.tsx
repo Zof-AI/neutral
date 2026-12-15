@@ -197,7 +197,7 @@ export function HostBadge({
     let tooltipRows = badge
       ? [
           { label: "Host", value: badge.label },
-          // An Arclet's host takes the Arclet's own name, e.g. "zof-neutral-arclet-1234",
+          // A cloud sandbox host takes the sandbox's own name, e.g. "zof-neutral-sandbox-1234",
           // which the provider label hides. Other providers' managed-<hex> names don't help.
           ...(host?.sandbox_provider === "arclet" ? [{ label: "Name", value: host.name }] : []),
           { label: "Status", value: connectionWord },

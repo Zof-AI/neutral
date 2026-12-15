@@ -425,7 +425,7 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
       ),
   },
   /**
-   * Connect the user's Arca instance to the window's
+   * Connect the user's cloud workspace to the window's
    * server as a host, via `arca ssh`. Native consent is asked in the main
    * process. Resolves a `{ ok, error?, authError? }` result.
    */
@@ -456,7 +456,7 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
         workspaceSocketRequest: (request) =>
           ipcRenderer.invoke("zof-neutral:workspace-socket-request", request),
       }),
-  /** Extend the local Arca instance with one of the main process's approved modes. */
+  /** Extend the local cloud workspace with one of the main process's approved modes. */
   extendArca: (mode) => ipcRenderer.invoke("zof-neutral:arca-extend", mode),
   /**
    * Renew this machine's dbcert. Resolves a `{ ok, error? }` result.

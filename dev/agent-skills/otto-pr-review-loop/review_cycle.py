@@ -19,8 +19,7 @@ from urllib.parse import urlencode
 from zipfile import BadZipFile, ZipFile
 
 REVIEWERS = {"polly": "polly-review.yml", "ocr": "open-code-review.yml"}
-REVIEW_BOTS = {"github-actions[bot]", "zof-neutral-ci[bot]"}
-RESOLVE_BOT = "zof-neutral-resolve-agent[bot]"
+REVIEW_BOTS = {"github-actions[bot]"}
 # The permission endpoint reports legacy roles only; maintain is reported as write.
 PERMISSIONS = {"admin", "write"}
 # Success outcomes per agent: Resolve and the feature agent.
@@ -270,7 +269,7 @@ def snapshot(repository: str, number: int, request=gh_json):
         login = actor(item)
         if login in REVIEW_BOTS:
             return True
-        if not login or login == RESOLVE_BOT or login.endswith("[bot]"):
+        if not login or login.endswith("[bot]"):
             return False
         if login not in permissions:
             try:

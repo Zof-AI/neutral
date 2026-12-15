@@ -3784,7 +3784,7 @@ describe("Run on Arca (flag-gated)", () => {
     vi.mocked(getDesktopFeatures).mockResolvedValue(null);
     renderLanding();
     await openHostMenu();
-    // The menu is open (the escape hatch renders), but no Arca entry.
+    // The menu is open (the escape hatch renders), but no cloud workspace entry.
     await screen.findByTestId("new-chat-landing-connect-host");
     expect(screen.queryByTestId("new-chat-landing-run-on-arca")).toBeNull();
   });
@@ -3886,7 +3886,7 @@ describe("Run on Arca (flag-gated)", () => {
       expect(await screen.findByTestId("new-chat-landing-run-on-arca")).toHaveTextContent(
         /^Run on Arca$/,
       );
-      // A stopped instance is reached through Run on Arca, not a dead Cloud row.
+      // A stopped instance is reached through the cloud workspace option, not a dead Cloud row.
       expect(screen.queryByTestId("new-chat-landing-host-arca-1")).toBeNull();
     },
   );
@@ -3982,7 +3982,7 @@ describe("Run on Arca (flag-gated)", () => {
 
   it("selects the host that newly came online after a successful connect", async () => {
     vi.mocked(connectArcaHost).mockResolvedValue({ ok: true });
-    // First post-connect poll already sees the freshly-registered Arca host.
+    // First post-connect poll already sees the freshly-registered cloud workspace host.
     vi.mocked(fetchHosts).mockResolvedValue([
       { host_id: "arca-1", name: "arca-box", owner: "me", status: "online" },
     ]);

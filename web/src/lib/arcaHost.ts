@@ -1,4 +1,4 @@
-/** Accepts the default "<user>'s arca" host name, or the id saved by Run on Arca. */
+/** Accepts the default per-user host name, or the id saved by the cloud workspace option. */
 
 import type { Host } from "@/hooks/useHosts";
 
@@ -14,7 +14,7 @@ export function isArcaHost(
   );
 }
 
-/** Prefer the remembered Arca, then one with the default name and a live connection. */
+/** Prefer the remembered cloud workspace, then one with the default name and a live connection. */
 export function findConnectedArcaHost(
   hosts: readonly Host[],
   storedArcaHostId: string | null,
@@ -26,7 +26,7 @@ export function findConnectedArcaHost(
   );
 }
 
-/** The host id last connected via Run on Arca, or null. */
+/** The host id last connected via the cloud workspace option, or null. */
 export function readArcaHostId(): string | null {
   try {
     return localStorage.getItem(ARCA_HOST_ID_STORAGE_KEY);
@@ -35,13 +35,13 @@ export function readArcaHostId(): string | null {
   }
 }
 
-/** Remember (or with null, forget) the Arca host id. */
+/** Remember (or with null, forget) the cloud workspace host id. */
 export function writeArcaHostId(hostId: string | null): void {
   try {
     if (hostId === null) localStorage.removeItem(ARCA_HOST_ID_STORAGE_KEY);
     else localStorage.setItem(ARCA_HOST_ID_STORAGE_KEY, hostId);
   } catch {
-    // Storage unavailable (private mode) — the Arca option simply stays
+    // Storage unavailable (private mode) — the cloud workspace option simply stays
     // offered; reconnecting an already-connected host is harmless.
   }
 }

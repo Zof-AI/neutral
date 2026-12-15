@@ -35,7 +35,7 @@
   "runCommand": {
     "commandLine": "git status && git log -n 5 --oneline",
     "proposedCommandLine": "git status && git log -n 5 --oneline",
-    "cwd": "/Users/bryanli/.gemini/antigravity-cli/scratch",
+    "cwd": "/Users/example/.gemini/antigravity-cli/scratch",
     "waitMsBeforeAsync": "5000",
     "blocking": true,
     "exitCode": 0,
