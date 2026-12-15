@@ -1869,6 +1869,28 @@ describe("chatStore — delivered-but-unacked send", () => {
     expect(pending()).toEqual([expect.objectContaining({ posted: true })]);
   });
 
+  it("says plainly that the server couldn't be reached", async () => {
+    useChatStore.setState({
+      conversationId: "conv_existing",
+      abortController: new AbortController(),
+    });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/v1/sessions/conv_existing/events") && init?.method === "POST") {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return defaultFetchHandler(input, init);
+    });
+
+    await useChatStore.getState().send("are you there?", "agent_xyz");
+
+    expect(errorCards()).toEqual([
+      expect.objectContaining({
+        code: "server_unreachable",
+        message: "Check this chat once Neutral reconnects, then try again.",
+      }),
+    ]);
+  });
+
   it("retracts the failed-send draft and card when its message commits under the send's stable id", async () => {
     useChatStore.setState({
       conversationId: "conv_existing",
@@ -1886,7 +1908,7 @@ describe("chatStore — delivered-but-unacked send", () => {
     const stableId = draft?.stableId;
     expect(stableId).toBeTruthy();
     expect(errorCards()).toEqual([
-      expect.objectContaining({ message: "Failed to fetch", unansweredSend: { stableId } }),
+      expect.objectContaining({ code: "server_unreachable", unansweredSend: { stableId } }),
     ]);
 
     handleSessionEvent({
@@ -1938,7 +1960,7 @@ describe("chatStore — delivered-but-unacked send", () => {
     await useChatStore.getState().send("file a single PR", "agent_xyz");
     expect(errorCards()).toEqual([
       expect.objectContaining({
-        message: "Load failed",
+        code: "server_unreachable",
         unansweredSend: { stableId: expect.any(String), text: "file a single PR" },
       }),
     ]);

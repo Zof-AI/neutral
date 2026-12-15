@@ -1,9 +1,11 @@
 import { ApiError } from "./sessionsApi";
+import { isNetworkFailure } from "./serverRestart";
 
 // Mirrors the server's ErrorCode.RUNNER_UNAVAILABLE (zof_neutral/errors.py) —
 // the 503 returned by POST /events when a host-bound runner never connects
 // within the connect-grace + relaunch window.
 const RUNNER_UNAVAILABLE_CODE = "runner_unavailable";
+export const SERVER_UNREACHABLE_CODE = "server_unreachable";
 
 // Replace only the server's no-context fallback; preserve phase-specific detail.
 const RUNNER_UNAVAILABLE_TERSE_MESSAGE = "No runner bound for session";
@@ -22,6 +24,13 @@ export function describeSendFailure(err: unknown): { message: string; code: stri
         ? err.message
         : "The runner didn't come online in time. Please try again.",
       code: RUNNER_UNAVAILABLE_CODE,
+    };
+  }
+  if (isNetworkFailure(err)) {
+    // The browser's own text ("Failed to fetch") names no cause and no next step.
+    return {
+      message: "Check this chat once Neutral reconnects, then try again.",
+      code: SERVER_UNREACHABLE_CODE,
     };
   }
   if (err instanceof ApiError) {

@@ -120,7 +120,7 @@ import { isImeCompositionKeyEvent } from "@/lib/ime";
 import { latestOutput } from "@/lib/lastAssistantText";
 import { isEditorLevel } from "@/lib/permissionsApi";
 import { randomUUID } from "@/lib/randomUUID";
-import { describeSendFailure } from "@/lib/sendFailure";
+import { describeSendFailure, SERVER_UNREACHABLE_CODE } from "@/lib/sendFailure";
 import { newSessionLocation } from "@/lib/newSessionHandoff";
 import {
   DISMISS_REASONS,
@@ -163,6 +163,8 @@ const SAME_SECOND_RECHECK_MS = 2000;
 // The server's hold message promises a resend the Inbox doesn't do.
 const HOST_OFFLINE_REPLY_MESSAGE =
   "The host for this session is offline, so the reply wasn’t sent. Try again once it reconnects.";
+const SERVER_UNREACHABLE_REPLY_MESSAGE =
+  "Couldn't reach the server. Try again once Neutral reconnects.";
 
 const INBOX_TABS: { value: InboxFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -915,10 +917,13 @@ export function InboxPage() {
         },
         (error: unknown) => {
           // Keep the draft so the user can retry or open the session instead.
+          const failure = describeSendFailure(error);
           const message =
             error instanceof ApiError && error.code === HOST_OFFLINE_CODE
               ? HOST_OFFLINE_REPLY_MESSAGE
-              : describeSendFailure(error).message;
+              : failure.code === SERVER_UNREACHABLE_CODE
+                ? SERVER_UNREACHABLE_REPLY_MESSAGE
+                : failure.message;
           setReplyStatuses((prev) => ({
             ...prev,
             [sessionId]: { state: "failed", message, retryStableId: stableId },
