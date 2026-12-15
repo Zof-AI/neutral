@@ -76,6 +76,9 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     isDefault: agent.default === true,
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
+    ...parseRoomAgentActivity(agent),
+    stoppable: agent.stoppable === true,
+    handedOff: agent.idle === true,
     ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }
