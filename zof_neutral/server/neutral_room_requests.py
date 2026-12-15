@@ -49,6 +49,10 @@ HIDDEN_TEXT = (
     "The first is U+{code:04X}, at position {at}. Remove it and send the message again."
 )
 UNDECIDABLE = "This request can't be decided. Ask for a new one."
+ROOMS_WERE_OFF = (
+    "Rooms were turned off on this server, so this request expired. "
+    "Once they are on, ask for a new one."
+)
 NOT_FOUND = "This request isn't in this room."
 
 Decision = Literal["approve", "decline"]
@@ -220,6 +224,9 @@ class RoomRequests:
         decided = await self._event(conv.id, _decision_id(ident), DECISION_EVENT)
         if decided is not None:
             return _same(decided, wanted)
+        if await self._rooms_went_off(asked):
+            await self._record(conv.id, asked, "expired", None, ROOMS_WERE_OFF)
+            raise ZofNeutralError(ROOMS_WERE_OFF, code=ErrorCode.CONFLICT)
         if _now() >= datetime.fromisoformat(asked["expires_at"]):
             await self._record(conv.id, asked, "expired", None, EXPIRED)
             raise ZofNeutralError(EXPIRED, code=ErrorCode.CONFLICT)
@@ -248,6 +255,15 @@ class RoomRequests:
                 asked["files"],
             )
         return _same(stored, wanted)
+
+    async def _rooms_went_off(self, asked: dict[str, Any]) -> bool:
+        """Whether rooms are off, or were since this was asked: either way it has expired."""
+        from zof_neutral.server.neutral_room_switch import rooms_off_since
+
+        if not self.rooms.collaboration:
+            return True
+        then = datetime.fromisoformat(asked["created_at"])
+        return await asyncio.to_thread(rooms_off_since, self.rooms.store, then)
 
     async def _runnable(self, room: str, asked: dict[str, Any]) -> tuple[RoomAgent | None, str]:
         """The agent as it is now, or why this approval can no longer run anything."""

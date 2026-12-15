@@ -2531,6 +2531,14 @@ def create_app(
         :param app_inst: The FastAPI app, used to attach
             per-AP state via ``app_inst.state.*``.
         """
+        if not resolved_feature_flags.enabled(Feature.ROOM_COLLABORATION):
+            from zof_neutral.server.neutral_room_switch import note_rooms_off
+
+            try:
+                await asyncio.to_thread(note_rooms_off, conversation_store)
+            except Exception:
+                # Nothing can be approved while off; only an old request could look open later.
+                _logger.exception("Could not record that rooms are off")
         # Limit FastAPI sync work independently of asyncio's default executor.
         from anyio import to_thread as _to_thread
 

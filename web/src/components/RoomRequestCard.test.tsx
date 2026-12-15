@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationScopeContext } from "@/components/chat/conversationScope";
+import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
+import type { ServerInfo } from "@/lib/capabilities";
 import type { ConversationItem } from "@/lib/conversationItems";
 import * as identity from "@/lib/identity";
 import { itemsToBlocks } from "@/lib/itemsToBlocks";
@@ -53,12 +55,16 @@ const decided = (status: string, reason: string | null = null) => ({
   resource: { id: "req1", status, reason },
 });
 
-function show(viewer: string | null, resource: Record<string, unknown> = {}) {
+const info = (on: boolean) => ({ features: { room_collaboration: on } }) as unknown as ServerInfo;
+
+function show(viewer: string | null, resource: Record<string, unknown> = {}, roomsOn = true) {
   vi.spyOn(identity, "getCurrentUserId").mockReturnValue(viewer);
   return render(
-    <ConversationScopeContext.Provider value={ROOM}>
-      <RoomRequestCard request={roomRequestItem(item(resource))!} />
-    </ConversationScopeContext.Provider>,
+    <CapabilitiesProvider info={info(roomsOn)}>
+      <ConversationScopeContext.Provider value={ROOM}>
+        <RoomRequestCard request={roomRequestItem(item(resource))!} />
+      </ConversationScopeContext.Provider>
+    </CapabilitiesProvider>,
   );
 }
 
@@ -130,12 +136,19 @@ describe("RoomRequestCard", () => {
   it.each([
     ["declined", null, "Declined by Leila"],
     ["expired", null, "Expired after 24 hours"],
+    ["expired", "Rooms were turned off.", "Rooms were turned off."],
     ["void", "Codex was removed from this room.", "Codex was removed from this room."],
   ])("shows a request that ended as %s from the room's history", (status, reason, said) => {
     recordRoomRequestDecisionsFromItems([null, decided(status, reason)]);
     show("leila@example.test");
     expect(screen.getByRole("status")).toHaveTextContent(said);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("can't be answered while rooms are turned off, and says why", () => {
+    show("leila@example.test", {}, false);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Rooms are turned off on this server");
   });
 
   it("expires while it is on screen", () => {

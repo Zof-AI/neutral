@@ -5,8 +5,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from uuid import NAMESPACE_OID, uuid5
 
+from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, workspace_scope
 from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import CAP_ROOMS_BY_SERVER
@@ -14,11 +17,38 @@ from zof_neutral.server.neutral_room_folder import NOT_CONNECTED, UNREACHABLE, W
 
 if TYPE_CHECKING:
     from zof_neutral.server.neutral_rooms import RoomService
+    from zof_neutral.stores import ConversationStore
 
 _logger = logging.getLogger(__name__)
 
 # On the room: "off" once it was told that rooms are turned off, so it's said once.
 ROOMS_OFF_LABEL = "neutral.room.switched_off"
+
+
+# Kept as a label under an id no chat has, in the default workspace: the switch is the server's.
+_SWITCH_ID = uuid5(NAMESPACE_OID, "neutral-rooms-switch").hex
+_OFF_AT_LABEL = "neutral.rooms.off_at"
+
+
+def note_rooms_off(store: ConversationStore) -> None:
+    """Remember that this server runs with rooms off; blocking.
+
+    What waited for an answer before then has expired, and stays expired once rooms are back.
+    """
+    with workspace_scope(DEFAULT_WORKSPACE_ID):
+        store.set_labels(_SWITCH_ID, {_OFF_AT_LABEL: datetime.now(UTC).isoformat()})
+
+
+def rooms_off_since(store: ConversationStore, then: datetime) -> bool:
+    """Whether rooms were off at any time after *then*; an unreadable record counts as yes."""
+    with workspace_scope(DEFAULT_WORKSPACE_ID):
+        value = store.get_labels(_SWITCH_ID, (_OFF_AT_LABEL,)).get(_OFF_AT_LABEL)
+    if value is None:
+        return False
+    try:
+        return datetime.fromisoformat(value) >= then
+    except (TypeError, ValueError):
+        return True
 
 
 def update_sentence(name: str | None) -> str:

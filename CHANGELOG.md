@@ -29,7 +29,8 @@ Unreleased until it ships to `main`.
   checked by Zof. Where Zof is connected, its check is still required.
 - In a room with agents, a message to an agent someone else added waits for that
   person. They see the exact text and approve or decline it; an approval runs it
-  once on their account. Still behind the room collaboration flag.
+  once on their account. Still behind the room collaboration flag. Turning
+  rooms off expires every request still waiting.
 
 ### Changed
 

@@ -465,3 +465,84 @@ async def test_an_id_taken_by_something_else_answers_plainly(collaboration, room
         refused = await room.decide(LEILA, ident, decision)
         assert refused.status_code == 409 and "can't be decided" in refused.text
     assert room.runs == []
+
+
+@pytest.mark.parametrize("decision", ["approve", "decline"])
+async def test_turning_rooms_off_expires_a_waiting_request_for_good(
+    collaboration, room, monkeypatch, decision
+):
+    from zof_neutral.server.neutral_room_requests import RoomRequests
+
+    await room.say(THEO, ASKED)
+    ident = (await room.request())["id"]
+    init = RoomRequests.__init__
+
+    def switched_off(self, rooms):
+        init(self, rooms)
+        monkeypatch.setattr(rooms, "collaboration", False)
+
+    with monkeypatch.context() as off:
+        off.setattr(RoomRequests, "__init__", switched_off)
+        refused = await room.decide(LEILA, ident, decision)
+    assert refused.status_code == 409 and "Rooms were turned off" in refused.text
+    (decided,) = await room.events(neutral_room_requests.DECISION_EVENT)
+    assert (decided["status"], decided["reason"]) == (
+        "expired",
+        neutral_room_requests.ROOMS_WERE_OFF,
+    )
+    assert room.runs == [] and room.made == []
+
+
+async def test_a_request_from_before_rooms_were_off_stays_expired(collaboration, room, db_uri):
+    """Nobody opened the room while rooms were off; turning them on again revives nothing."""
+    from zof_neutral.server.neutral_room_switch import note_rooms_off
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    await room.say(THEO, ASKED)
+    before = (await room.request())["id"]
+    # What a server does when it starts with rooms off.
+    note_rooms_off(SqlAlchemyConversationStore(db_uri))
+    refused = await room.decide(LEILA, before)
+    assert refused.status_code == 409 and "Rooms were turned off" in refused.text
+    assert (await room.decide(LEILA, before)).status_code == 409
+    assert room.runs == []
+    # One asked after they are back on is answered as usual.
+    await room.say(THEO, "@Codex, add a test.")
+    cards = await room.events(neutral_room_requests.REQUEST_EVENT)
+    after = next(card["id"] for card in cards if card["id"] != before)
+    assert (await room.decide(LEILA, after)).status_code == 200
+    assert [run[0] for run in room.runs] == [[("codex", "@Codex, add a test.")]]
+
+
+def test_an_unreadable_record_of_the_switch_counts_as_off(db_uri):
+    from zof_neutral.server import neutral_room_switch as switch
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    store, now = SqlAlchemyConversationStore(db_uri), datetime.now(UTC)
+    assert not switch.rooms_off_since(store, now)
+    store.set_labels(switch._SWITCH_ID, {switch._OFF_AT_LABEL: "not a time"})
+    assert switch.rooms_off_since(store, now)
+
+
+async def test_a_server_records_that_it_started_with_rooms_off(accounts_app, monkeypatch):
+    from zof_neutral.server import neutral_room_switch as switch
+
+    noted = []
+    monkeypatch.setattr(switch, "note_rooms_off", noted.append)
+    app = accounts_app.app
+    async with app.router.lifespan_context(app):
+        assert len(noted) == 1
+
+
+async def test_a_server_with_rooms_on_records_nothing(collaboration, accounts_app, monkeypatch):
+    from zof_neutral.server import neutral_room_switch as switch
+
+    noted = []
+    monkeypatch.setattr(switch, "note_rooms_off", noted.append)
+    app = accounts_app.app
+    async with app.router.lifespan_context(app):
+        assert noted == []
