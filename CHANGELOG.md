@@ -30,6 +30,13 @@ Unreleased until it ships to `main`.
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with
   room collaboration on).
+- Creating an invite or resetting a member's password needs a browser sign-in.
+  A script that does either with a token now gets a 403: "sign in to the web app
+  with your password to do this". Use **Settings → Members** instead.
+  `zof-neutral login` works as before.
+- After a tool returns outside content, connector writes keep asking until you
+  send new messages from the web app. On a server without sign-in they keep
+  asking for the rest of that session.
 
 ### Fixed
 
