@@ -3660,3 +3660,107 @@ def test_a_new_session_cancelled_while_labelled_is_archived(store, monkeypatch):
 
 def _raise_cancelled(target, labels):
     raise asyncio.CancelledError
+
+
+class _SavedTurn(_Startup):
+    """Saved inputs that run *during* at one step, as when the agent is removed right then."""
+
+    def __init__(self, at, during):
+        self.at, self.during = at, during
+        self.steps: list[str] = []
+        self.waiting: list[str] = []
+        self.delivered: list[str] = []
+
+    async def _step(self, step):
+        self.steps.append(step)
+        if step == self.at:
+            self.at = None
+            await self.during()
+
+    async def enqueue(self, session, event, **kwargs):
+        self.waiting.append(event.data["content"][0]["text"])
+        await self._step("saved")
+        return SimpleNamespace(id="sent")
+
+    async def deliver_pending(self, app, session):
+        await self._step("delivering")
+        self.delivered += self.waiting
+        self.waiting.clear()
+        return True
+
+    async def drop_unclaimed(self, session, dropped, *, note_id, note):
+        self.waiting.clear()
+        self.steps.append("dropped")
+        return 1
+
+
+@pytest.mark.parametrize("at", ["planned", "saved", "delivering"])
+@pytest.mark.parametrize("by", ["this server", "another server"])
+def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeypatch, at, by):
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    service.collaboration = True
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    removals: list[asyncio.Task] = []
+    stopped: list[str | None] = []
+
+    async def stop(app, agent):
+        stopped.append(agent.session_id)
+
+    monkeypatch.setattr(service, "_stop", stop)
+
+    async def remove():
+        if by == "another server":
+            # Its lock and its saved inputs aren't ours; only the room's record is.
+            store.delete_label(room, member_label("claude"))
+            return
+        conv = store.get_conversation(room)
+        removals.append(asyncio.create_task(service.remove(None, conv, "theo", "claude")))
+        await asyncio.sleep(0.05)
+
+    startup = _SavedTurn(at, remove)
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
+
+    async def run():
+        if at == "planned":
+            await remove()
+        said = await service.agent_turn(None, room, claude, "@Claude Code, push it.", "leila")
+        await asyncio.gather(*removals)
+        return said
+
+    assert asyncio.run(run()) == "Claude Code isn't in this room anymore"
+    if (by, at) == ("another server", "delivering"):
+        # Already on its way when the other server removed it: the agent is stopped instead.
+        assert stopped == [member]
+    else:
+        assert startup.delivered == []
+    assert startup.waiting == []
+    late = (by, at) == ("another server", "delivering")
+    what = "its turn was stopped" if late else "this didn't run"
+    assert f"Claude Code isn't in this room anymore, so {what}." in _room_texts(store, room)
+    assert service.agent_status(room, claude) != "working"
+
+
+def test_an_agent_removed_during_its_turn_posts_no_reply(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    service = _TurnRoom(
+        store,
+        _snapshots("a" * 40),
+        during=lambda session: store.delete_label(room, member_label("claude")),
+    )
+    service.collaboration = True
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    said = asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila"))
+    assert said == "Claude Code isn't in this room anymore"
+    assert _room_texts(store, room) == [
+        "Claude Code isn't in this room anymore, so its turn was stopped."
+    ]

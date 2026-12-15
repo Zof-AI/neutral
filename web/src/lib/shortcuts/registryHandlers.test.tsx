@@ -392,7 +392,7 @@ const HANDLERS: Partial<Record<ShortcutId, HandlerCase>> = {
     mount: () => {
       renderHook(() => {
         useApproveHotkey();
-        useApprovalPromptOnScreen("approval", true);
+        useApprovalPromptOnScreen("approval", true, { approvable: true });
       });
       return () => submitApproval.mock.calls.some(([, verdict]) => verdict === "decline");
     },

@@ -113,15 +113,15 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             )
             assert unknown.status_code == 400
 
-            # Anyone who may edit the room may tag Theo's agent; Zof then waits for it.
+            # Theo tags his own agent, which needs no OK; Zof then waits for it.
             sent = await client.post(
                 f"{base}/events",
-                headers=cookies[leila],
+                headers=cookies[theo],
                 json=message("@Claude Code, reuse the payment ID. @Zof, retest."),
             )
             assert sent.status_code == 202, sent.text
             actor, turns, sessions = runs[-1]
-            assert actor == leila
+            assert actor == theo
             assert [(turn.kind, turn.target) for turn in turns] == [
                 ("agent", "claude"),
                 ("zof", "zof"),
@@ -132,7 +132,7 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             items = (await client.get(f"{base}/items", headers=cookies[reader])).json()["data"]
             routed = [item for item in items if item.get("role") == "user"][-1]
             assert routed["response_id"].startswith("room_agent_")
-            assert routed["created_by"] == leila
+            assert routed["created_by"] == theo
 
             # A reader can't tag an agent.
             blocked = await client.post(
