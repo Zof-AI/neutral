@@ -27,6 +27,10 @@ Unreleased until it ships to `main`.
   checks the agents' work for conflicts on your computer, shows you what will
   land, and lands it once you confirm. The room always says the work was not
   checked by Zof. Where Zof is connected, its check is still required.
+- In a room with agents, a message to an agent someone else added waits for that
+  person. They see the exact text and approve or decline it; an approval runs it
+  once on their account. Still behind the room collaboration flag. Turning
+  rooms off expires every request still waiting.
 
 ### Changed
 

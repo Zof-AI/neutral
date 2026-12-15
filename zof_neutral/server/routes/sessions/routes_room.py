@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,6 +15,7 @@ from zof_neutral.server.auth import (
     LEVEL_MANAGE,
     LEVEL_READ,
     AuthProvider,
+    UnifiedAuthProvider,
 )
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
@@ -22,6 +23,7 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._auth_helpers import (
@@ -29,6 +31,7 @@ from zof_neutral.server.routes._auth_helpers import (
     require_access,
     require_workspace_files,
 )
+from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._browser_session import require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -88,6 +91,20 @@ class HandoffDraft(BaseModel):
     brief: str
     chars: int
     tokens: int
+
+
+class DecideRequest(BaseModel):
+    """The answer of the person who added the agent; the server runs the text it stored."""
+
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "decline"]
+    # The digest on the card the person answered.
+    request_digest: str | None = Field(default=None, max_length=64)
+
+
+class RequestDecided(BaseModel):
+    id: str
+    status: Literal["approved", "declined"]
 
 
 class StartHandoff(BaseModel):
@@ -150,6 +167,21 @@ def register_room_routes(
         person_decides(request, session_id, "hand off an agent's work")
         if user_id is None:
             raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
+        return conv, user_id
+
+    async def person_in_browser(request: Request, session_id: str) -> tuple[Any, str]:
+        """The signed-in person, proven by their browser's own sign-in.
+
+        Agents, runners and command-line tools can hold a token for the same person, so a
+        token is never enough to approve work that runs on that person's account.
+        """
+        conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        if (
+            is_agent_connection(request)
+            or not isinstance(auth, UnifiedAuthProvider)
+            or not auth.has_browser_session(request, user_id)
+        ):
+            raise ZofNeutralError(APPROVE_IN_BROWSER, code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -259,6 +291,20 @@ def register_room_routes(
         confirm = body.confirm if body is not None else None
         run = await land.start(request.app, conv, user_id, confirm)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.post("/sessions/{session_id}/requests/{request_id}")
+    async def decide_room_request(
+        request: Request, session_id: str, request_id: str, body: DecideRequest
+    ) -> RequestDecided:
+        """Approve or decline a teammate's message to an agent, for the person who added it only.
+
+        An approval runs the stored message once, on that person's computer and account.
+        """
+        conv, user_id = await person_in_browser(request, session_id)
+        decided = await RoomRequests(rooms).decide(
+            request, conv, request_id, body.decision, user_id, body.request_digest
+        )
+        return RequestDecided(**decided)
 
     @router.get("/sessions/{session_id}/agents/{key}/handoff")
     async def room_agent_handoff_draft(

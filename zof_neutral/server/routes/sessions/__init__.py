@@ -964,6 +964,8 @@ def create_sessions_router(
     start_posted_check = register_zof_check_routes(
         router, conversation_store, auth_provider, permission_store
     )
+    from zof_neutral.server.auth import auth_mode
+    from zof_neutral.server.neutral_room_requests import BROWSER_SIGN_IN
     from zof_neutral.server.neutral_rooms import RoomService
     from zof_neutral.server.routes.sessions.routes_room import register_room_routes
 
@@ -973,6 +975,7 @@ def create_sessions_router(
         start_posted_check=start_posted_check,
         file_store=file_store,
         features=feature_flags,
+        can_decide_requests=auth_mode(auth_provider) in BROWSER_SIGN_IN,
     )
     register_room_routes(router, conversation_store, auth_provider, permission_store, rooms)
 

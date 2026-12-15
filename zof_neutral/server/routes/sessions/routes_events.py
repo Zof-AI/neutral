@@ -413,6 +413,7 @@ from zof_neutral.util.session_lifecycle import (
     is_session_closed,
     title_without_closed_marker,
 )
+from zof_neutral.zof import reject_server_event
 from zof_neutral.zof.human_input import browser_chat_actor, person_wrote
 
 # custom-lint: disable-next=workspace-scoped-cache -- lock; collision only serializes
@@ -2051,6 +2052,7 @@ def register_events_routes(
             _EXTERNAL_CODEX_COLLABORATION_MODE_CHANGE_TYPE,
             _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE,
         ):
+            reject_server_event(body.type, body.data)
             try:
                 parse_item_data(body.type, {"type": body.type, **body.data})
             except (ValueError, TypeError) as exc:

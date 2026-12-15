@@ -48,7 +48,7 @@ from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.project_store import ProjectStore
 from zof_neutral.tools.browser_agent_tools import browser_agent_tools_creation_labels
-from zof_neutral.zof import reject_direct_response_id
+from zof_neutral.zof import reject_direct_response_id, reject_server_event
 
 _logger = logging.getLogger(__name__)
 
@@ -79,6 +79,7 @@ class ImportItemInput(BaseModel):
     def to_item(self) -> NewConversationItem:
         """Validate the type-specific payload and return a new item entity."""
         reject_direct_response_id(self.response_id)
+        reject_server_event(self.type, self.data)
         try:
             data = parse_item_data(self.type, self.data)
             return NewConversationItem(type=self.type, response_id=self.response_id, data=data)

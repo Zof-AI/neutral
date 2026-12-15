@@ -21,6 +21,7 @@ import {
   parseRoomLandEnd,
   roomLandEndedItem,
 } from "./conversationItems";
+import { roomRequestDecisionItem, roomRequestItem } from "./roomRequestItems";
 import type { JournalEntry } from "./sessionJournal";
 import { readSubagentActivity } from "./subagentActivity";
 import { readTaskActivity } from "./taskActivity";
@@ -1469,6 +1470,10 @@ function parseOutputItem(data: Record<string, unknown>): StreamEvent | null {
     return { type: "private_workspace_answer", itemId, responseId, reference };
   const changes = roomAgentChanges(rec);
   if (changes !== null) return { type: "room_agent_changes", itemId, responseId, changes };
+  const request = roomRequestItem(rec);
+  if (request) return { type: "room_request", itemId, responseId, request };
+  const decision = roomRequestDecisionItem(rec);
+  if (decision) return { type: "room_request_decided", decision };
   // Task markers place and fold like sub-agent markers, so they share the notice kind.
   if (readSubagentActivity(rec) || readTaskActivity(rec)) {
     return {

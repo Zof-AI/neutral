@@ -1,3 +1,4 @@
+import type { RoomRequest, RoomRequestDecision } from "./roomRequestItems";
 import type {
   AssistantMessagePhase,
   ReplySpeaker,
@@ -1116,6 +1117,8 @@ export type StreamEvent =
   | NativeToolCall
   | { type: "private_workspace_answer"; itemId: string; responseId: string; reference: string }
   | { type: "room_agent_changes"; itemId: string; responseId: string; changes: RoomAgentChanges }
+  | { type: "room_request"; itemId: string; responseId: string; request: RoomRequest }
+  | { type: "room_request_decided"; decision: RoomRequestDecision }
   | SlashCommand
   | RoutingDecision
   | TerminalCommandEvent
