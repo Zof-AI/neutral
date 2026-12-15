@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -92,6 +92,25 @@ class RoomTyping:
                     closed.append(terminal_id)
             return {"closed": done, "terminals": closed}
 
+    async def starting(self, session_id: str, labels: Mapping[str, str]) -> None:
+        """Close a room that already had agents before this runner's terminals open.
+
+        What an earlier runner closed went with it. Only a session with a room's labels is asked
+        about, and the server decides: an older one, or one with rooms off, leaves it open.
+        """
+        # Here, as it loads much of the server and most runners never close typing.
+        from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX
+
+        terminals = self._resources.terminal_registry
+        if (
+            terminals is None
+            or terminals.typing_closed(session_id)
+            or not any(label.startswith(AGENT_LABEL_PREFIX) for label in labels)
+        ):
+            return
+        if await self._closed_on_the_server(session_id, unsaid=False) is not False:
+            await self.close(session_id)
+
     async def reopen(self, session_id: str) -> None:
         """Let people type into *session_id* again; the shells closed meanwhile stay closed."""
         async with self._lock(session_id):
@@ -154,17 +173,22 @@ class RoomTyping:
                 return await self._reopen(session_id)
             return closed is not None
 
-    async def _closed_on_the_server(self, session_id: str) -> bool | None:
-        """Whether the server keeps this session closed to typing; ``None`` when it can't say."""
+    async def _closed_on_the_server(
+        self, session_id: str, *, unsaid: bool | None = None
+    ) -> bool | None:
+        """Whether the server keeps this session closed to typing; ``None`` when it can't say.
+
+        *unsaid* is the answer of a server too old to have one.
+        """
         try:
             resp = await self._server.get(
-                f"/v1/sessions/{quote(session_id, safe='')}/labels", timeout=10.0
+                f"/v1/sessions/{quote(session_id, safe='')}/labels", timeout=5.0
             )
             if resp.status_code == 404:
                 return False
             if resp.status_code != 200:
                 return None
-            closed = resp.json()["typing_closed"]
+            closed = resp.json().get("typing_closed", unsaid)
             return closed if isinstance(closed, bool) else None
         except Exception:
             _logger.debug("could not ask about room %s", session_id, exc_info=True)

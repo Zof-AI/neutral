@@ -3512,6 +3512,8 @@ def create_runner_app(
             session_id,
             init_context.envelope.execution_source if init_context.envelope is not None else None,
         )
+        if init_context.envelope is not None and _room_typing is not None:
+            await _room_typing.starting(session_id, init_context.envelope.snapshot.labels)
         if init_context.envelope is not None and _note_session_harness_override(
             session_id, init_context.envelope.snapshot.harness_override
         ):
