@@ -78,7 +78,7 @@ import {
 } from "@/lib/claudePermissionMode";
 import {
   AGY_NATIVE_DEFAULT_SKIP_MODE,
-  AGY_NATIVE_SKIP_MODES,
+  skipPermissionModes,
   AGY_NATIVE_SKIP_VALUE,
   CODEX_NATIVE_APPROVAL_MODES,
   CODEX_NATIVE_BYPASS_APPROVAL_OPTION,
@@ -88,6 +88,7 @@ import {
   CURSOR_NATIVE_EXEC_MODES,
   type NativeHarnessMode,
 } from "@/lib/nativeHarnessModes";
+import { openCodeModeFromSession } from "@/lib/openCodeMode";
 import {
   DescribedSelect,
   EFFORT_SELECT_NONE,
@@ -446,7 +447,7 @@ export function ForkRunConfig({
       : hasCursor
         ? CURSOR_NATIVE_EXEC_MODES
         : hasAgySkip
-          ? AGY_NATIVE_SKIP_MODES
+          ? skipPermissionModes(targetHarness)
           : [];
     const dflt = hasApproval
       ? CODEX_NATIVE_DEFAULT_APPROVAL_MODE
@@ -459,6 +460,10 @@ export function ForkRunConfig({
     if (isCodex && bypassed) {
       return CODEX_NATIVE_BYPASS_APPROVAL_VALUE;
     }
+    // A copy keeps the mode its OpenCode source runs in now, which its launch args can lag.
+    if (targetHarness === "opencode-native" && !remembered && sameAgentAsSource) {
+      return openCodeModeFromSession(sourceSession);
+    }
     // Match the source's launch args against the mode table (longest args first
     // so "--mode plan" isn't shadowed by an empty-args default).
     const match = [...table]
@@ -467,7 +472,16 @@ export function ForkRunConfig({
     // Copied args no preset names could be anything, full access included.
     if (!match && !remembered && source.length > 0) return SAME_AS_ORIGINAL.value;
     return match?.value ?? dflt;
-  }, [remembered, isCodex, sameAgentAsSource, sourceSession, hasApproval, hasCursor, hasAgySkip]);
+  }, [
+    remembered,
+    isCodex,
+    targetHarness,
+    sameAgentAsSource,
+    sourceSession,
+    hasApproval,
+    hasCursor,
+    hasAgySkip,
+  ]);
 
   const [effort, setEffort] = useState(seededEffort);
   const selectedEffort = effortOptions.some((option) => option.value === effort)
@@ -581,7 +595,8 @@ export function ForkRunConfig({
     } else if (hasCursor && sendsMode) {
       value.terminalLaunchArgs = CURSOR_NATIVE_EXEC_MODES.find((m) => m.value === mode)?.args ?? [];
     } else if (hasAgySkip && sendsMode) {
-      value.terminalLaunchArgs = AGY_NATIVE_SKIP_MODES.find((m) => m.value === mode)?.args ?? [];
+      value.terminalLaunchArgs =
+        skipPermissionModes(targetHarness).find((m) => m.value === mode)?.args ?? [];
     }
     onChange(value);
   }, [
@@ -592,6 +607,7 @@ export function ForkRunConfig({
     hasCursor,
     hasAgySkip,
     isCodex,
+    targetHarness,
     model,
     selectedEffort,
     permission,
@@ -741,7 +757,7 @@ export function ForkRunConfig({
             <DescribedSelect
               value={mode}
               onValueChange={changeMode}
-              options={withOriginal(AGY_NATIVE_SKIP_MODES, seededModeValue)}
+              options={withOriginal(skipPermissionModes(targetHarness), seededModeValue)}
               testId="fork-session-config-agy-skip"
               ariaLabel="Permissions"
               triggerClassName="text-sm"
@@ -757,8 +773,9 @@ export function ForkRunConfig({
             >
               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>
-                Danger: this session runs Antigravity with all tool permission prompts disabled. It
-                can edit any file and run any command without asking.
+                {targetHarness === "opencode-native"
+                  ? "OpenCode will change files and run commands without asking."
+                  : "Danger: this session runs Antigravity with all tool permission prompts disabled. It can edit any file and run any command without asking."}
               </span>
             </div>
           )}

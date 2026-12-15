@@ -28,6 +28,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping, MutableMapp
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
+from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
 from zof_neutral.util.claude_launch_args import (
     claude_legacy_launch_prompt,
     without_claude_session_id_arg,
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from zof_neutral.harnesses.opencode_native.app_server import OpenCodeNativeServer
     from zof_neutral.harnesses.opencode_native.client import OpenCodeClient
     from zof_neutral.harnesses.opencode_native.forwarder import OpenCodeNativeForwarder
+    from zof_neutral.harnesses.opencode_native.permissions import PermissionRules
     from zof_neutral.inner.datamodel import OSEnvSpec, TerminalEnvSpec
     from zof_neutral.inner.terminal import TerminalInstance
     from zof_neutral.runner.subagent_routing import SubagentRouter
@@ -1754,6 +1756,8 @@ class _OpenCodeNativeLaunchConfig:
     fork_carry_history: bool = False
     fork_source_id: str | None = None
     fork_source_external_id: str | None = None
+    #: Sessions from before permission modes run as they did, without the person's own rules.
+    has_permission_mode: bool = False
     #: Relay URL and session token when the runner's model relay is on; never persisted.
     relay: RelayLaunch | None = None
 
@@ -1823,6 +1827,7 @@ async def _opencode_native_launch_config(
         if isinstance(source_external, str) and source_external:
             fork_source_external_id = source_external
     relay = await model_relay_session.ensure_relay_token(session_id, "opencode-native")
+    has_permission_mode = isinstance(labels, dict) and OPENCODE_NATIVE_MODE_LABEL_KEY in labels
     return _OpenCodeNativeLaunchConfig(
         workspace=_codex_session_workspace(session_workspace),
         policy_server_url=_required_runner_env("RUNNER_SERVER_URL"),
@@ -1832,6 +1837,7 @@ async def _opencode_native_launch_config(
         fork_carry_history=fork_carry_history,
         fork_source_id=fork_source_id,
         fork_source_external_id=fork_source_external_id,
+        has_permission_mode=has_permission_mode,
         relay=relay,
     )
 
@@ -1895,6 +1901,7 @@ async def _resolve_opencode_session(
     server_client: httpx.AsyncClient | None,
     fork_source_session_id: str | None,
     fresh: bool = False,
+    user_rules: PermissionRules | None = None,
 ) -> str:
     """
     Resume, fork, or create the conversation's OpenCode session.
@@ -1914,12 +1921,15 @@ async def _resolve_opencode_session(
     :returns: The OpenCode session id to attach.
     """
     from zof_neutral.harnesses.opencode_native.client import OpenCodeClientError
-    from zof_neutral.harnesses.opencode_native.provider import ASK_ALL_PERMISSIONS
+    from zof_neutral.harnesses.opencode_native.permissions import session_permission_rules
 
+    permissions = session_permission_rules(user_rules or ())
     resume_lost_history = False
     if not fresh and launch_config.external_session_id is not None:
         existing = await client.get_session(launch_config.external_session_id)
         if existing is not None:
+            if user_rules is not None:
+                await client.set_permissions(existing.id, permissions)
             return existing.id
         resume_lost_history = True
     if not fresh and fork_source_session_id is not None:
@@ -1934,8 +1944,9 @@ async def _resolve_opencode_session(
                 extra={"session_id": zof_neutral_session_id},
             )
         else:
+            if user_rules is not None:
+                await client.set_permissions(forked.id, permissions)
             return forked.id
-    permissions: list[dict[str, object]] = [dict(rule) for rule in ASK_ALL_PERMISSIONS]
     created = await client.create_session(
         title=f"zof-neutral:{zof_neutral_session_id}",
         directory=workspace,
@@ -2291,6 +2302,15 @@ async def _auto_create_opencode_terminal(
             workspace=workspace,
         )
     )
+    from zof_neutral.harnesses.opencode_native.repo_config import opencode_user_rules
+
+    user_rules = (
+        await asyncio.to_thread(
+            opencode_user_rules, launch_config.workspace, home=Path(os.path.expanduser("~"))
+        )
+        if launch_config.has_permission_mode
+        else None
+    )
     # Keys an older runner posted into this session's agent-readable credential store.
     await asyncio.to_thread(purge_handoff_provider_keys, bridge_dir)
     server = OpenCodeNativeServer(
@@ -2325,6 +2345,7 @@ async def _auto_create_opencode_terminal(
                 server_client=server_client,
                 fork_source_session_id=fork_source_session_id,
                 fresh=fresh,
+                user_rules=user_rules,
             )
             # Persist a newly created or forked session id so a relaunch resumes it.
             if (
@@ -2384,6 +2405,7 @@ async def _auto_create_opencode_terminal(
             policy_evaluator=_build_opencode_policy_evaluator(
                 server_client=server_client,
                 conversation_id=session_id,
+                user_rules=user_rules,
             ),
         )
         forwarder_task = asyncio.create_task(
@@ -2498,6 +2520,7 @@ def _build_opencode_policy_evaluator(
     *,
     server_client: httpx.AsyncClient,
     conversation_id: str,
+    user_rules: PermissionRules | None = None,
 ) -> Callable[[Mapping[str, object]], Awaitable[Mapping[str, object] | None]]:
     """
     Build the policy evaluator the OpenCode permission forwarder consults.
@@ -2516,13 +2539,17 @@ def _build_opencode_policy_evaluator(
 
     :param server_client: Runner's Zof Neutral server HTTP client.
     :param conversation_id: Owning Zof Neutral session id, e.g. ``"conv_abc"``.
+    :param user_rules: The person's own OpenCode rules; a call one asks about is marked, so
+        the server asks too. ``None`` for a session without a permission mode.
     :returns: An async evaluator returning a verdict mapping, or a deny
         verdict on failure.
     """
     from zof_neutral.harnesses.opencode_native.permissions import (
         OPENCODE_NATIVE_HARNESS,
+        config_asks,
         evaluate_elicitation_id,
     )
+    from zof_neutral.policies.builtins.safety import OPENCODE_CONFIG_RULE_ARGUMENT
 
     session_component = urllib.parse.quote(conversation_id, safe="")
     url = f"/v1/sessions/{session_component}/policies/evaluate"
@@ -2540,6 +2567,13 @@ def _build_opencode_policy_evaluator(
         metadata = normalized.get("metadata")
         if isinstance(metadata, Mapping) and metadata:
             arguments.setdefault("metadata", dict(metadata))
+        resources = normalized.get("resources")
+        if (
+            user_rules is not None
+            and isinstance(resources, list)
+            and config_asks(user_rules, str(normalized.get("action") or ""), resources)
+        ):
+            arguments[OPENCODE_CONFIG_RULE_ARGUMENT] = "ask"
         body: dict[str, object] = {
             "event": {
                 "type": "PHASE_TOOL_CALL",
