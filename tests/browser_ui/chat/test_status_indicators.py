@@ -520,12 +520,12 @@ def test_action_banner_follows_the_launch(
         sandbox_status={
             "stage": "action_required",
             "provider": "arclet",
-            "details": "Refresh your dbcert on your laptop.",
+            "details": "Renew your certificate on your laptop.",
         },
     )
     page.goto(chat.url)
     chat.wait_for_stream()
-    banner = page.get_by_role("status").filter(has_text="Refresh your dbcert on your laptop.")
+    banner = page.get_by_role("status").filter(has_text="Renew your certificate on your laptop.")
     expect(banner).to_be_visible(timeout=20_000)
 
     # The credential arrives. Like the server, update the snapshot as well as the stream.

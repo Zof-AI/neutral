@@ -4721,8 +4721,8 @@ async def test_codex_discover_thread_and_forward_waits_while_terminal_alive(
     ("screen", "expect_early"),
     [
         (
-            "dbcert: Logging in via SSO...\n"
-            "dbcert: If the browser does not open automatically, please open the following URL:\n"
+            "signin: Logging in via SSO...\n"
+            "signin: If the browser does not open automatically, please open the following URL:\n"
             "https://databricks.okta.com/oauth2/v1/authorize?client_id=abc&state=xyz\n",
             True,
         ),

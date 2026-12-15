@@ -15519,7 +15519,7 @@ def test_inject_user_message_retries_a_swallowed_occupied_input_escape(
 
 
 # What the pane shows behind a launch wrapper before Claude Code draws its
-# input box (captured from ``isaac -- --resume <id>``).
+# input box (captured from ``acme -- --resume <id>``).
 _LAUNCHER_OUTPUT_PANE = """\
 Generating claude-code MCP client config...
 No changes made to /home/user/.claude.json.

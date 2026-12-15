@@ -1,6 +1,6 @@
 """Tests for :mod:`zof_neutral.cli_invocation`.
 
-Followup hints must name the configured wrapper (``isaac omni stop``) when
+Followup hints must name the configured wrapper (``acme neutral stop``) when
 ``ZOF_NEUTRAL_WRAPPER_COMMAND`` is set, and fall back to the naked binary token
 otherwise so default output is unchanged.
 """
@@ -28,9 +28,9 @@ def test_preserves_zof_neutral_alias_when_wrapper_unset() -> None:
 
 
 def test_wrapper_command_overrides_both_names() -> None:
-    env = {WRAPPER_COMMAND_ENV: "isaac omni"}
-    assert cli_invocation(env=env) == "isaac omni"
-    assert cli_invocation(name="zof-neutral", env=env) == "isaac omni"
+    env = {WRAPPER_COMMAND_ENV: "acme neutral"}
+    assert cli_invocation(env=env) == "acme neutral"
+    assert cli_invocation(name="zof-neutral", env=env) == "acme neutral"
 
 
 def test_blank_wrapper_command_is_ignored() -> None:
@@ -39,19 +39,19 @@ def test_blank_wrapper_command_is_ignored() -> None:
 
 
 def test_wrapper_command_is_stripped() -> None:
-    assert cli_invocation(env={WRAPPER_COMMAND_ENV: "  isaac omni  "}) == "isaac omni"
+    assert cli_invocation(env={WRAPPER_COMMAND_ENV: "  acme neutral  "}) == "acme neutral"
 
 
 def test_reads_process_environment_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(WRAPPER_COMMAND_ENV, "isaac omni")
-    assert cli_invocation() == "isaac omni"
+    monkeypatch.setenv(WRAPPER_COMMAND_ENV, "acme neutral")
+    assert cli_invocation() == "acme neutral"
     monkeypatch.delenv(WRAPPER_COMMAND_ENV, raising=False)
     assert cli_invocation() == "zof-neutral"
 
 
 def test_rendered_hint_names_the_wrapper() -> None:
-    env = {WRAPPER_COMMAND_ENV: "isaac omni"}
-    assert f"Run `{cli_invocation(env=env)} stop`" == "Run `isaac omni stop`"
+    env = {WRAPPER_COMMAND_ENV: "acme neutral"}
+    assert f"Run `{cli_invocation(env=env)} stop`" == "Run `acme neutral stop`"
     assert f"Run `{cli_invocation(env={})} stop`" == "Run `zof-neutral stop`"
 
 

@@ -82,7 +82,7 @@ os_env:
 
 terminals:
   worker:
-    command: isaac
+    command: acme
     os_env:
       type: caller_process
       # Explicit ``sandbox: type: none`` so the example runs on

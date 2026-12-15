@@ -407,7 +407,7 @@ def test_claude_terminal_request_launcher_plugin_wraps(tmp_path, monkeypatch) ->
 
     Exercises the local-CLI wiring of :func:`resolve_claude_launch`: with a
     launcher plugin selected, the terminal spec runs the wrapped command
-    (here ``isaac -- <augmented args>``) while the Zof Neutral bridge
+    (here ``acme -- <augmented args>``) while the Zof Neutral bridge
     (``--mcp-config`` / ``--settings``) survives intact in the passed-through
     argv.
     """
@@ -415,13 +415,13 @@ def test_claude_terminal_request_launcher_plugin_wraps(tmp_path, monkeypatch) ->
     from zof_neutral.claude_launcher import ClaudeLauncher
     from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 
-    class _IsaacLauncher(ClaudeLauncher):
+    class _PrefixLauncher(ClaudeLauncher):
         def launch(self, command, args):
-            return "isaac", ["--", *args]
+            return "acme", ["--", *args]
 
-    entry_point = SimpleNamespace(name="isaac", load=lambda: _IsaacLauncher)
+    entry_point = SimpleNamespace(name="acme", load=lambda: _PrefixLauncher)
     monkeypatch.setattr(importlib.metadata, "entry_points", lambda *, group: [entry_point])
-    monkeypatch.setenv("ZOF_NEUTRAL_CLAUDE_LAUNCHER", "isaac")
+    monkeypatch.setenv("ZOF_NEUTRAL_CLAUDE_LAUNCHER", "acme")
     monkeypatch.chdir(tmp_path)
     bridge_dir = _test_bridge_dir(tmp_path, monkeypatch)
     body = claude_native._claude_terminal_request(
@@ -431,8 +431,8 @@ def test_claude_terminal_request_launcher_plugin_wraps(tmp_path, monkeypatch) ->
         append_system_prompt="Claude Code is running in the session terminal.",
     )
     spec = body["spec"]
-    assert spec["command"] == "isaac"
-    # Claude's argv is now passed through isaac after the ``--`` separator.
+    assert spec["command"] == "acme"
+    # Claude's argv is now passed through acme after the ``--`` separator.
     assert spec["args"][0] == "--"
     assert spec["args"][1:3] == ["--resume", "s"]
     # A resumed launch keeps the caller's flag as is; Zof Neutral's prompt rides SessionStart.
@@ -12921,7 +12921,7 @@ def test_tool_use_result_regression_old_flatten_would_crash_resume() -> None:
     Pin the resume crash to the old ``toolUseResult = output`` flatten.
 
     Claude Code ``JSON.parse``s ``toolUseResult`` for its ``TaskOutput``
-    renderer at resume time. A real ``isaac review`` result whose text
+    renderer at resume time. A real ``acme review`` result whose text
     starts with ``<retrieval_status>...`` is not valid JSON, so the old
     verbatim flatten crashed the TUI at boot with "Unrecognized token
     '<'" before the input prompt rendered — the failure the user hit.
@@ -14254,7 +14254,7 @@ async def test_claude_model_catalog_filters_canonical_ids_for_ambient_gateway(
 ) -> None:
     """When claude_config is None but ANTHROPIC_BASE_URL is a gateway, filter canonical IDs.
 
-    Managed settings (e.g. Isaac) may set ANTHROPIC_BASE_URL to a Databricks
+    Managed settings (e.g. Acme) may set ANTHROPIC_BASE_URL to a Databricks
     gateway. The catalog must filter canonical claude-* IDs even when
     claude_config is None.
     """

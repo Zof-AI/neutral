@@ -227,9 +227,9 @@ def test_real_builders_pass_variables_forwarded_for_the_session(hostile_env, mon
     """Variables the launching shell forwarded to this runner reach every harness CLI."""
     # An exported-but-empty value is still a forwarded value, not an absent one.
     forwarded = {
-        "ARCATERM_CAPABILITY": "capability-for-pane-1",
+        "PANETERM_CAPABILITY": "capability-for-pane-1",
         "MACTERM_SOCKET": "/tmp/mt.sock",
-        "ARCATERM_PANE_TITLE": "",
+        "PANETERM_PANE_TITLE": "",
     }
     monkeypatch.setattr(
         "os.environ",
@@ -250,18 +250,18 @@ def test_forwarded_session_names_cannot_admit_runner_secrets_or_desktop_session(
     source = {
         "ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES": (
             "ZOF_NEUTRAL_RUNNER_TUNNEL_BINDING_TOKEN,zof_neutral_runner_initial_auth_token,"
-            "XDG_RUNTIME_DIR,OPENAI_API_KEY,ARCATERM_CAPABILITY"
+            "XDG_RUNTIME_DIR,OPENAI_API_KEY,PANETERM_CAPABILITY"
         ),
         "ZOF_NEUTRAL_RUNNER_TUNNEL_BINDING_TOKEN": "binding-secret",
         "zof_neutral_runner_initial_auth_token": "initial-secret",
         "XDG_RUNTIME_DIR": "/run/user/1000",
         "OPENAI_API_KEY": "developer-key",
-        "ARCATERM_CAPABILITY": "capability-for-pane-1",
+        "PANETERM_CAPABILITY": "capability-for-pane-1",
     }
 
     env = clean_agent_env(deny_exact=("OPENAI_API_KEY",), source=source)
 
-    assert env == {"ARCATERM_CAPABILITY": "capability-for-pane-1"}
+    assert env == {"PANETERM_CAPABILITY": "capability-for-pane-1"}
 
 
 def test_real_builders_strip_desktop_session(monkeypatch):

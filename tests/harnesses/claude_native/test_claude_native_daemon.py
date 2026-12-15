@@ -61,8 +61,8 @@ async def test_launch_or_reuse_daemon_runner_reuses_online_runner(
     environment it was launched with.
     """
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "ARCATERM_CAPABILITY")
-    monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-2")
+    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "PANETERM_CAPABILITY")
+    monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-2")
     posted: list[str] = []
 
     requests: list[httpx.Request] = []
@@ -135,7 +135,7 @@ async def test_launch_or_reuse_daemon_runner_rejects_reserved_forwarded_names_be
 ) -> None:
     """A forwarded-name list that could replace runner wiring fails before any request."""
     monkeypatch.setenv(
-        "ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "ARCATERM_CAPABILITY,RUNNER_SERVER_URL"
+        "ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "PANETERM_CAPABILITY,RUNNER_SERVER_URL"
     )
     requests: list[str] = []
 

@@ -3,27 +3,35 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import subprocess
 import sys
 from bisect import bisect_right
+from functools import lru_cache
 from pathlib import Path
 
 POLICY_FILES = frozenset({"dev/lint/lint_reference_policy.py"})
 PROHIBITED_NAMES = frozenset(
     {
-        "arca",
-        "arcas",
-        "arclet",
-        "arclets",
-        "isaac",
-        "dbcert",
-        "dbcerts",
         "lakebox",
         "ucode",
         "dbexec",
         "spog",
+    }
+)
+# SHA-256 of names for removed integrations, so this list doesn't name them either.
+REMOVED_NAME_DIGESTS = frozenset(
+    {
+        "b3e21da131b345617952df6c3837dcdb8c6578283c5d080fd0b45b1b176fe5f8",
+        "e3a79d717e613f4bb40a7972c417f5127056d3ec808d3df1371f6b224866daeb",
+        "ac9a861c5fc05d39d0f685de90723b2e135f8fab51763381c40bd06a56228521",
+        "d6ac1571b856a37adfb988d616516dad392a410a66f6206c37c06e0d8d666c79",
+        "a2e5a2d4b3a65ab3534152cc69525da3e2b8fe2b067215ecf433501ee475231b",
+        "1fd6227a465211891ddf2da7cd8b8f143097d5ebefa804e65afe3724ee127a20",
+        "c133e2d39fa03587fd214e7c5aaeaf87887620f01865a6c9a903ed6e2a5fa609",
+        "5500707106b1d53c059db9f6794fc248af121370b908d39ccc7b20a68ccda50c",
     }
 )
 PHRASES = re.compile(
@@ -56,16 +64,32 @@ def host_pattern(suffixes: tuple[str, ...]) -> re.Pattern[str]:
 HOST = host_pattern(HOST_SUFFIXES)
 
 
+@lru_cache(maxsize=100_000)
+def is_removed_name(word: str) -> bool:
+    """Whether a lowercase word names a removed integration."""
+    return hashlib.sha256(word.encode()).hexdigest() in REMOVED_NAME_DIGESTS
+
+
+def split_words(text: str) -> str:
+    """Put spaces between the words of camelCase names."""
+    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", words)
+
+
 def _violation_lines(text: str) -> set[int]:
     """Return LF-based locations, including phrases that wrap across lines."""
-    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
-    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", words)
+    words = split_words(text)
     lines = set()
     original_lines = text.split("\n")
     for line_number, normalized in enumerate(words.split("\n"), 1):
-        if PROHIBITED_NAMES.intersection(re.findall(r"[a-z]+", normalized.lower())) or any(
-            match.group().lower() not in PUBLIC_HOSTS
-            for match in HOST.finditer(original_lines[line_number - 1])
+        names = re.findall(r"[a-z]+", normalized.lower())
+        if (
+            PROHIBITED_NAMES.intersection(names)
+            or any(map(is_removed_name, names))
+            or any(
+                match.group().lower() not in PUBLIC_HOSTS
+                for match in HOST.finditer(original_lines[line_number - 1])
+            )
         ):
             lines.add(line_number)
     line_starts = [0, *(match.end() for match in re.finditer("\n", words))]

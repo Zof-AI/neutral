@@ -751,15 +751,15 @@ class TestSpawnEnv:
             source_env={
                 "PATH": "/usr/bin",
                 "ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES": (
-                    "ARCATERM_CAPABILITY,ARCATERM_PROJECTS_ROOT"
+                    "PANETERM_CAPABILITY,PANETERM_PROJECTS_ROOT"
                 ),
-                "ARCATERM_CAPABILITY": "capability-for-pane-1",
-                "ARCATERM_PROJECTS_ROOT": "",
+                "PANETERM_CAPABILITY": "capability-for-pane-1",
+                "PANETERM_PROJECTS_ROOT": "",
                 "UNLISTED_SECRET": "nope",
             },
         )
-        assert env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
-        assert env["ARCATERM_PROJECTS_ROOT"] == ""
+        assert env["PANETERM_CAPABILITY"] == "capability-for-pane-1"
+        assert env["PANETERM_PROJECTS_ROOT"] == ""
         assert env["PATH"] == "/usr/bin"
         assert "UNLISTED_SECRET" not in env
 

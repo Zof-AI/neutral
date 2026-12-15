@@ -32,7 +32,7 @@ from zof_neutral._platform import IS_WINDOWS
 _logger = logging.getLogger(__name__)
 
 # Comma-separated variable names the launching shell forwards to this
-# session's runner, e.g. ``ARCATERM_CAPABILITY,MACTERM_SOCKET``.
+# session's runner, e.g. ``PANETERM_CAPABILITY,MACTERM_SOCKET``.
 SESSION_ENV_PASSTHROUGH_ENV_VAR = "ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH"
 
 _NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -57,7 +57,7 @@ def _handoff_path(session_id: str, handoff_id: str) -> Path:
 def is_forwardable_name(name: str) -> bool:
     """Return whether *name* may be forwarded into a runner environment.
 
-    :param name: Candidate variable name, e.g. ``"ARCATERM_CAPABILITY"``.
+    :param name: Candidate variable name, e.g. ``"PANETERM_CAPABILITY"``.
     :returns: ``True`` for a valid name outside Zof Neutral's runner wiring.
     """
     return (

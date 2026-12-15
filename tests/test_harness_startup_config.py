@@ -320,21 +320,21 @@ def test_args_no_config_layer() -> None:
     assert resolve_harness_args("codex", ("--verbose",), cfg=None) == ["--verbose"]
 
 
-# ── isaac wrapper shape (the runner auto-create's contract) ──────────
+# ── acme wrapper shape (the runner auto-create's contract) ──────────
 # The runner's native terminal auto-create resolves command+args through the
-# resolvers above; these pin the exact `isaac -- <args>` / `isaac codex --
+# resolvers above; these pin the exact `acme -- <args>` / `acme codex --
 # <args>` shape a downstream integration configures. The config `args` base
 # prepends before Zof Neutral's already-augmented args, so the `--` stays first.
-def test_isaac_wrap_shape_claude_native() -> None:
-    cfg = {"harness": {"claude-native": {"command": "isaac", "args": ["--"]}}}
-    assert resolve_harness_command("claude-native", default="claude", cfg=cfg) == "isaac"
+def test_acme_wrap_shape_claude_native() -> None:
+    cfg = {"harness": {"claude-native": {"command": "acme", "args": ["--"]}}}
+    assert resolve_harness_command("claude-native", default="claude", cfg=cfg) == "acme"
     built = ("--model", "x", "--mcp-config", "{}")
     assert resolve_harness_args("claude-native", built, cfg=cfg) == ["--", *built]
 
 
-def test_isaac_wrap_shape_codex_native() -> None:
-    cfg = {"harness": {"codex-native": {"command": "isaac", "args": ["codex", "--"]}}}
-    assert resolve_harness_command("codex-native", default="codex", cfg=cfg) == "isaac"
+def test_acme_wrap_shape_codex_native() -> None:
+    cfg = {"harness": {"codex-native": {"command": "acme", "args": ["codex", "--"]}}}
+    assert resolve_harness_command("codex-native", default="codex", cfg=cfg) == "acme"
     built = ("--remote", "ws://127.0.0.1:9876")
     assert resolve_harness_args("codex-native", built, cfg=cfg) == ["codex", "--", *built]
 
@@ -354,11 +354,11 @@ def test_codex_app_server_command_is_separate_from_the_terminal_command(
     cfg = {
         "harness": {
             "codex-native": {
-                "command": "isaac",
+                "command": "acme",
                 "args": ["codex", "--"],
                 "app_server": {
                     "command": "env",
-                    "args": ["MODE=zof-neutral", "isaac", "codex", "--"],
+                    "args": ["MODE=zof-neutral", "acme", "codex", "--"],
                 },
             }
         }
@@ -366,7 +366,7 @@ def test_codex_app_server_command_is_separate_from_the_terminal_command(
     assert resolve_codex_app_server_command(cfg) == (
         "env",
         "MODE=zof-neutral",
-        "isaac",
+        "acme",
         "codex",
         "--",
     )
@@ -381,7 +381,7 @@ def test_codex_app_server_command_is_separate_from_the_terminal_command(
 
 def test_codex_app_server_command_unset_runs_codex_directly() -> None:
     assert resolve_codex_app_server_command({}) == ()
-    cfg = {"harness": {"codex-native": {"command": "isaac"}}}
+    cfg = {"harness": {"codex-native": {"command": "acme"}}}
     assert resolve_codex_app_server_command(cfg) == ()
 
 
@@ -418,7 +418,7 @@ def test_native_cli_persists_raw_args_not_config_merged(
     """The native ``codex``/``claude`` CLI must hand *raw* pass-through args to
     ``run_*_native``. The daemon runner is the single ``harness.<id>.args`` merge
     point (``_auto_create_*_terminal``), and every CLI launch reaches it; if the
-    CLI also pre-merged, a managed session wrapped twice (``isaac codex -- codex
+    CLI also pre-merged, a managed session wrapped twice (``acme codex -- codex
     -- …``), which broke the launch. Regression for that double-apply.
     """
     import click
@@ -431,8 +431,8 @@ def test_native_cli_persists_raw_args_not_config_merged(
 
     cfg = {
         "harness": {
-            "claude-native": {"command": "isaac", "args": ["--"]},
-            "codex-native": {"command": "isaac", "args": ["codex", "--"]},
+            "claude-native": {"command": "acme", "args": ["--"]},
+            "codex-native": {"command": "acme", "args": ["codex", "--"]},
         }
     }
     # Both are late-bound in cli_native to the zof_neutral.cli module (see _late_bound).

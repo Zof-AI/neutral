@@ -180,17 +180,17 @@ def test_filtered_server_env_keeps_variables_forwarded_for_the_session(
 ) -> None:
     monkeypatch.setenv(
         "ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES",
-        "ARCATERM_CAPABILITY,ARCATERM_EMPTY,OPENCODE_CONFIG",
+        "PANETERM_CAPABILITY,PANETERM_EMPTY,OPENCODE_CONFIG",
     )
-    monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-1")
-    monkeypatch.setenv("ARCATERM_EMPTY", "")
+    monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-1")
+    monkeypatch.setenv("PANETERM_EMPTY", "")
     monkeypatch.setenv("OPENCODE_CONFIG", "/home/user/.config/opencode/opencode.json")
     monkeypatch.setenv("UNLISTED_SECRET", "nope")
 
     env = filtered_server_env(bridge_dir=tmp_path, auth_secret="pw")
 
-    assert env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
-    assert env["ARCATERM_EMPTY"] == ""
+    assert env["PANETERM_CAPABILITY"] == "capability-for-pane-1"
+    assert env["PANETERM_EMPTY"] == ""
     assert "OPENCODE_CONFIG" not in env
     assert "UNLISTED_SECRET" not in env
 

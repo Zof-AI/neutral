@@ -1370,11 +1370,11 @@ async def test_cli_launch_forwards_named_shell_env_to_only_that_sessions_runner(
     host._auth_token_factory_resolved = True
     workspace = tmp_path / "project"
     workspace.mkdir()
-    forwarded_names = ("ARCATERM_CAPABILITY", "MACTERM_SOCKET", "ARCATERM_PROJECTS_ROOT")
+    forwarded_names = ("PANETERM_CAPABILITY", "MACTERM_SOCKET", "PANETERM_PROJECTS_ROOT")
     monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", " , ".join(forwarded_names))
-    monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-1")
+    monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-1")
     monkeypatch.setenv("MACTERM_SOCKET", "/tmp/macterm-pane-1.sock")
-    monkeypatch.delenv("ARCATERM_PROJECTS_ROOT", raising=False)
+    monkeypatch.delenv("PANETERM_PROJECTS_ROOT", raising=False)
     launch_requests: list[bytes] = []
     spawned_envs: dict[str, dict[str, str]] = {}
     original_popen = subprocess.Popen
@@ -1402,7 +1402,7 @@ async def test_cli_launch_forwards_named_shell_env_to_only_that_sessions_runner(
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(_server), base_url="https://server.example"
         ) as client:
-            for session_id in ("conv_arcaterm", "conv_plain"):
+            for session_id in ("conv_paneterm", "conv_plain"):
                 await daemon_launch.launch_or_reuse_daemon_runner(
                     client,
                     host_id="host_test_connect",
@@ -1415,20 +1415,20 @@ async def test_cli_launch_forwards_named_shell_env_to_only_that_sessions_runner(
 
     assert "did not receive" not in capsys.readouterr().err
     assert not any(b"capability-for-pane-1" in content for content in launch_requests)
-    arcaterm_body, plain_body = (json.loads(content) for content in launch_requests)
-    assert arcaterm_body.pop("session_env_handoff_id")
-    assert arcaterm_body == {"session_id": "conv_arcaterm", "workspace": str(workspace)}
+    paneterm_body, plain_body = (json.loads(content) for content in launch_requests)
+    assert paneterm_body.pop("session_env_handoff_id")
+    assert paneterm_body == {"session_id": "conv_paneterm", "workspace": str(workspace)}
     assert plain_body == {"session_id": "conv_plain", "workspace": str(workspace)}
-    arcaterm_env = spawned_envs["conv_arcaterm"]
-    assert arcaterm_env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
-    assert arcaterm_env["MACTERM_SOCKET"] == "/tmp/macterm-pane-1.sock"
-    assert "ARCATERM_PROJECTS_ROOT" not in arcaterm_env
+    paneterm_env = spawned_envs["conv_paneterm"]
+    assert paneterm_env["PANETERM_CAPABILITY"] == "capability-for-pane-1"
+    assert paneterm_env["MACTERM_SOCKET"] == "/tmp/macterm-pane-1.sock"
+    assert "PANETERM_PROJECTS_ROOT" not in paneterm_env
     assert (
-        arcaterm_env["ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES"]
-        == "ARCATERM_CAPABILITY,MACTERM_SOCKET"
+        paneterm_env["ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES"]
+        == "PANETERM_CAPABILITY,MACTERM_SOCKET"
     )
     plain_env = spawned_envs["conv_plain"]
-    assert not {"ARCATERM_CAPABILITY", "MACTERM_SOCKET"} & plain_env.keys()
+    assert not {"PANETERM_CAPABILITY", "MACTERM_SOCKET"} & plain_env.keys()
     assert "ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES" not in plain_env
 
 
@@ -5923,7 +5923,7 @@ def test_build_runner_env_allowlists_host_env_and_strips_secrets(tmp_path: Path)
         "ZOF_NEUTRAL_LOG_LEVEL": "DEBUG",
         "ZOF_NEUTRAL_LOG_TO_STDERR": "1",
         "ZOF_NEUTRAL_LOG_TTY_FD": "9",
-        "ZOF_NEUTRAL_WRAPPER_COMMAND": "isaac omni",
+        "ZOF_NEUTRAL_WRAPPER_COMMAND": "acme neutral",
         "ZOF_NEUTRAL_DEBUG_LOG_CLIENT_SECRET_COMMAND": "credential-helper --format raw",
         "ZOF_NEUTRAL_MCP_AUTH_STATUS_FILE": "/srv/zof_neutral/mcp-auth-status.json",
         "ZOF_NEUTRAL_CHROME_BROWSER_CDP_URL": "http://127.0.0.1:9222",
@@ -6014,7 +6014,7 @@ def test_build_runner_env_allowlists_host_env_and_strips_secrets(tmp_path: Path)
     assert env["ZOF_NEUTRAL_LOG_TO_STDERR"] == "1"
     assert env["ZOF_NEUTRAL_LOG_TTY_FD"] == "9"
     # Runner-side CLI hints name the wrapper the user runs.
-    assert env["ZOF_NEUTRAL_WRAPPER_COMMAND"] == "isaac omni"
+    assert env["ZOF_NEUTRAL_WRAPPER_COMMAND"] == "acme neutral"
     # Non-harness secrets are stripped — the point of the allowlist.
     assert "DATABRICKS_TOKEN" not in env
     assert "AWS_SECRET_ACCESS_KEY" not in env
@@ -6213,14 +6213,14 @@ def test_build_runner_env_session_env_bypasses_allowlist_and_overrides_daemon_va
         parent_pid=42,
         session_env={
             "SSH_AUTH_SOCK": "/tmp/pane-agent.sock",
-            "ARCATERM_CAPABILITY": "capability-for-pane-1",
+            "PANETERM_CAPABILITY": "capability-for-pane-1",
         },
     )
 
     assert env["SSH_AUTH_SOCK"] == "/tmp/pane-agent.sock"
-    assert env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
+    assert env["PANETERM_CAPABILITY"] == "capability-for-pane-1"
     assert env["RUNNER_SERVER_URL"] == "http://server"
-    assert env["ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES"] == "ARCATERM_CAPABILITY,SSH_AUTH_SOCK"
+    assert env["ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES"] == "PANETERM_CAPABILITY,SSH_AUTH_SOCK"
 
 
 def test_dispatch_trace_context_reaches_runner_but_not_daemon(
@@ -11534,7 +11534,7 @@ async def test_handle_launch_supersedes_previous_runner_for_same_session(
     with (
         patch("zof_neutral.host.connect.subprocess.Popen", side_effect=_fake_popen),
         session_env_handoff(
-            "conv_super", {"ARCATERM_CAPABILITY": "capability-for-pane-1"}
+            "conv_super", {"PANETERM_CAPABILITY": "capability-for-pane-1"}
         ) as handoff_id,
     ):
         first = await host._handle_launch(
@@ -11574,9 +11574,9 @@ async def test_handle_launch_supersedes_previous_runner_for_same_session(
     assert maintenance_reasons == ["runner_superseded"]
     assert second.runner_id in host._runners
     first_env, replacement_env = spawned_envs
-    assert first_env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
+    assert first_env["PANETERM_CAPABILITY"] == "capability-for-pane-1"
     assert (
-        not {"ARCATERM_CAPABILITY", "ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES"}
+        not {"PANETERM_CAPABILITY", "ZOF_NEUTRAL_RUNNER_SESSION_ENV_NAMES"}
         & replacement_env.keys()
     )
     _cleanup_host(host)

@@ -3425,7 +3425,7 @@ async def test_managed_launch_action_required_reaches_snapshot_and_stream(
     from zof_neutral.server.managed_hosts import SandboxStageObserver
 
     env = managed_session_env
-    details = "Refresh your dbcert on your laptop."
+    details = "Renew your certificate on your laptop."
     subscribed = asyncio.Event()
     finish = asyncio.Event()
 

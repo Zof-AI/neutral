@@ -52,10 +52,6 @@ KEEP_PATTERNS: list[str] = [
     rf"{OG}_slice_key",  # its WebSocket query param
     rf"(?i:{_O}box)",  # Chrome's address bar
     rf"(?i:{_O}(?:present|scien|potent|channel|vor))\w*",  # English words
-    rf"isaac {_O}\b",  # an external launcher's subcommand, and its argv forms below
-    rf'"isaac",\s*"{_O}"',
-    rf'prefixArgs(?:: \[|: |\[0\] === )"{_O}"',
-    rf'prefixArgs:\\s\*\\\["{_O}"',
 ]
 
 _KEEP_RE = re.compile("|".join(f"(?:{p})" for p in KEEP_PATTERNS))

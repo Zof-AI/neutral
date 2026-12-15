@@ -566,8 +566,8 @@ def test_launch_audit_context_is_bounded_and_contains_no_arguments() -> None:
 async def test_launch_warns_when_an_older_peer_leaves_forwarded_values_unconsumed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "ARCATERM_CAPABILITY")
-    monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-1")
+    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "PANETERM_CAPABILITY")
+    monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-1")
 
     def older_server(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"runner_id": "runner_from_older_server"})
@@ -596,7 +596,7 @@ async def test_overlapping_launches_of_one_session_each_offer_only_their_own_val
     from zof_neutral.host.session_env import consume_session_env_handoff
 
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "ARCATERM_CAPABILITY")
+    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "PANETERM_CAPABILITY")
     handoff_ids: list[str] = []
     both_in_flight = asyncio.Event()
     consumed: dict[str, dict[str, str]] = {}
@@ -622,18 +622,18 @@ async def test_overlapping_launches_of_one_session_each_offer_only_their_own_val
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(server), base_url="http://test"
     ) as client:
-        monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-a")
+        monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-a")
         first = launch(client)
         while not handoff_ids:
             await asyncio.sleep(0)
-        monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-b")
+        monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-b")
         second = launch(client)
         results = await asyncio.gather(first, second, return_exceptions=True)
 
     assert results[0] == "runner_a"
     assert isinstance(results[1], click.ClickException)
     assert len(set(handoff_ids)) == 2
-    assert consumed["winner"] == {"ARCATERM_CAPABILITY": "capability-for-pane-a"}
+    assert consumed["winner"] == {"PANETERM_CAPABILITY": "capability-for-pane-a"}
     assert not (tmp_path / "session-env").exists() or not any((tmp_path / "session-env").iterdir())
 
 
@@ -647,7 +647,7 @@ async def test_launch_frame_the_server_gave_up_on_cannot_take_the_retrys_values(
     from zof_neutral.host.session_env import consume_session_env_handoff
 
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "ARCATERM_CAPABILITY")
+    monkeypatch.setenv("ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH", "PANETERM_CAPABILITY")
     handoff_ids: list[str] = []
     consumed: dict[str, dict[str, str]] = {}
 
@@ -663,17 +663,17 @@ async def test_launch_frame_the_server_gave_up_on_cannot_take_the_retrys_values(
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(server), base_url="http://test"
     ) as client:
-        monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-a")
+        monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-a")
         with pytest.raises(click.ClickException, match="504"):
             await launch_or_reuse_daemon_runner(
                 client, host_id="host_x", session_id="conv_shared", workspace="/w", fresh=True
             )
-        monkeypatch.setenv("ARCATERM_CAPABILITY", "capability-for-pane-b")
+        monkeypatch.setenv("PANETERM_CAPABILITY", "capability-for-pane-b")
         await launch_or_reuse_daemon_runner(
             client, host_id="host_x", session_id="conv_shared", workspace="/w", fresh=True
         )
 
     assert consumed == {
         "timed_out": {},
-        "retry": {"ARCATERM_CAPABILITY": "capability-for-pane-b"},
+        "retry": {"PANETERM_CAPABILITY": "capability-for-pane-b"},
     }

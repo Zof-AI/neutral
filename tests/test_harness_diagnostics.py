@@ -181,7 +181,7 @@ def test_cookie_redaction_precedes_diagnostic_tail_clipping() -> None:
         ("Enter code 123456 at https://x.example/verify.", "https://x.example/verify", None),
         # Keys echoed into the pane while the launcher waits are not its output.
         (
-            "dbcert: If the browser does not open automatically, please open the following URL:\n"
+            "signin: If the browser does not open automatically, please open the following URL:\n"
             "\n\thttps://databricks.okta.com/oauth2/v1/authorize?client_id=0oa1&state=T4IU\n\n"
             "^[^[^[^[\n^[[A\n",
             "https://databricks.okta.com/oauth2/v1/authorize?client_id=0oa1&state=T4IU",
@@ -189,9 +189,9 @@ def test_cookie_redaction_precedes_diagnostic_tail_clipping() -> None:
         ),
         # The launcher's prompt: the address is the last thing printed while it waits.
         (
-            "dbcert: Certificate requested by: zof-neutral\n"
-            "dbcert: Logging in via SSO...\n"
-            "dbcert: If the browser does not open automatically, please open the following URL:\n"
+            "signin: Certificate requested by: zof-neutral\n"
+            "signin: Logging in via SSO...\n"
+            "signin: If the browser does not open automatically, please open the following URL:\n"
             "\n\thttps://databricks.okta.com/oauth2/v1/authorize?client_id=0oa1&state=T4IU\n\n",
             "https://databricks.okta.com/oauth2/v1/authorize?client_id=0oa1&state=T4IU",
             None,
@@ -241,10 +241,10 @@ def test_detect_sign_in_prompt_ignores_an_address_the_launcher_moved_past() -> N
     the spent address again.
     """
     screen = (
-        "dbcert: If the browser does not open automatically, please open the following URL:\n"
+        "signin: If the browser does not open automatically, please open the following URL:\n"
         "\n\thttps://databricks.okta.com/oauth2/v1/authorize?client_id=0oa1&state=T4IU\n\n"
-        "dbcert: All credentials successfully written\n"
-        "dbcert: Successfully copied certificates for bazel cache\n"
+        "signin: All credentials successfully written\n"
+        "signin: Successfully copied certificates for bazel cache\n"
         "Cloning hosted gateway models from gpt-5.5 because gpt-5.2 is not bundled\n"
         "\u256d\u2500\u2500 OpenAI Codex (v0.156.1) \u2500\u2500\u256e\n"
         "\u203a Ask Codex to do anything\n"
@@ -322,7 +322,7 @@ def test_detect_sign_in_prompt_ignores_a_later_endpoint_after_the_prompt_complet
     """An auth-shaped docs link below a finished prompt must not revive it."""
     screen = (
         "Open the following URL to sign in:\n"
-        "https://dbcert.example.com/x\n"
+        "https://signin.example.com/x\n"
         "Signed in as someone@example.com.\n"
         "Agent ready. Help: https://example.com/login\n"
     )
