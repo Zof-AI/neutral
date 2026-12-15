@@ -116,8 +116,12 @@ from zof_neutral.server.proactive_agent import fire_skip_reason, is_proactive_ta
 from zof_neutral.server.room_direct_writes import (
     ROOM_AUTOMATION_CLOSED,
     ROOM_CLOSED_ERROR_CODE,
+    ROOM_JOINING,
+    collaboration_on,
     room_closed_sentence,
     room_closed_to_direct_writes,
+    room_is_joining,
+    room_may_start_turns,
 )
 from zof_neutral.server.routes._session_create_validation import (
     validate_existing_host_workspace,
@@ -3258,15 +3262,28 @@ async def _send_prompt(
 
     with fire_stage("runner_start", session_id=conv.id):
         await _ensure_runner_session_initialized(
-            conv.id, conv, runner_client, deps.conversation_store
+            conv.id,
+            conv,
+            runner_client,
+            deps.conversation_store,
+            confirm_recovery_turn=collaboration_on(deps.app_state),
         )
     with fire_stage("prompt_prepare", session_id=conv.id):
         agent_revision = await _agent_revision(deps, conv)
+        # The runner may have taken a while to start, and an agent may have joined meanwhile.
+        allowed = await asyncio.to_thread(
+            room_may_start_turns, deps.app_state, deps.conversation_store, conv.id
+        )
+        if not allowed:
+            raise RuntimeError(ROOM_JOINING if allowed is None else ROOM_AUTOMATION_CLOSED)
     with fire_stage("prompt_send", session_id=conv.id):
         progress = _PROMPT_SEND_PROGRESS.get()
         if progress is not None:
             # From here a failure may come after the runner took the prompt.
             await progress.begin()
+        if collaboration_on(deps.app_state) and room_is_joining(conv.id):
+            # Nothing waits between this and the send, which a joining agent then waits for.
+            raise RuntimeError(ROOM_JOINING)
         dispatch_id = uuid.uuid4().hex
         log_delivery(
             "scheduled_run_prompt_dispatch_started", session_id=conv.id, dispatch_id=dispatch_id

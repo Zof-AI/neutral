@@ -7445,6 +7445,7 @@ async def _ensure_runner_session_initialized(
     suppress_recovery_turn: bool = False,
     require_success: bool = False,
     trigger: str = "session_ensure",
+    confirm_recovery_turn: bool = False,
 ) -> bool:
     """
     Drive — and wait for — the runner's session-init handshake.
@@ -7495,6 +7496,8 @@ async def _ensure_runner_session_initialized(
         finishes.
     :param require_success: Raise ``runner_unavailable`` when the handshake
         fails instead of using the message path's best-effort fallback.
+    :param confirm_recovery_turn: Without an *initializer*, which decides this itself: whether
+        the runner asks the server once more before it resumes a turn.
     :returns: ``True`` when a current runner explicitly confirmed its native
         terminal is ready; ``False`` for legacy or non-native responses.
     """
@@ -7518,6 +7521,7 @@ async def _ensure_runner_session_initialized(
                             conv,
                             server_version=VERSION,
                             suppress_recovery_turn=suppress_recovery_turn,
+                            confirm_recovery_turn=confirm_recovery_turn,
                         ),
                         conv,
                     ),
