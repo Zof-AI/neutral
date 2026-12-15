@@ -13,6 +13,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
+from zof_neutral._moved_modules import MOVED_MODULES
+
 LEGACY_EXECUTOR_TYPE = "omnigent"
 LEGACY_MODULE_PREFIX = "omnigent."
 LEGACY_KEYRING_SERVICE = LEGACY_EXECUTOR_TYPE
@@ -37,10 +39,6 @@ def executor_type(value: str) -> str:
         return _EXECUTOR_TYPE
     return value
 
-
-# Old module path -> new module path for modules moved inside ``zof_neutral``; the layout
-# grouping PRs fill it so stored dotted paths keep loading.
-MOVED_MODULES: dict[str, str] = {}
 
 
 def module_path(path: str) -> str:

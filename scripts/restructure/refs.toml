@@ -86,7 +86,7 @@ new = "../../packages/neutral/src/zof_neutral/server/static/web-ui"
 
 [[edit]]
 file = "web/electron/e2e/desktopHarness.js"
-old = 'path.join(REPO_ROOT, "zof-neutral", "server", "static", "web-ui")'
+old = 'path.join(REPO_ROOT, "zof_neutral", "server", "static", "web-ui")'
 new = 'path.join(REPO_ROOT, "packages", "neutral", "src", "zof_neutral", "server", "static", "web-ui")'
 
 [[edit]]
@@ -158,11 +158,6 @@ new = "files: ^apps/(web|desktop|mobile)/.*\\.(css|html|js|jsx|json|md|mdx|ts|ts
 file = ".pre-commit-config.yaml"
 old = "web/node_modules/.bin/prettier --write"
 new = "apps/web/node_modules/.bin/prettier --config apps/web/.prettierrc.json --write"
-
-[[edit]]
-file = "justfile"
-old = "dev/zof-neutral-dev"
-new = "scripts/zof_neutral_dev"
 
 [[edit]]
 file = "justfile"
@@ -1608,8 +1603,8 @@ new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"to
 # The one CHANGELOG line (plan: Review Focus 7; error text recorded by G-CLONE).
 [[edit]]
 file = "CHANGELOG.md"
-old = "## [v0.25.0] — 2026-12-09"
-new = "## Unreleased\n\n- Repository layout changed. If you run from a git clone, run `uv sync --extra all --group dev` after `git pull` (or `pip install -e .` again if you installed with pip). Until then `zof-neutral` fails with `ModuleNotFoundError: No module named 'zof_neutral'`.\n\n## [v0.25.0] — 2026-12-09"
+old = "## Unreleased\n\n### Added\n"
+new = "## Unreleased\n\n### Changed\n\n- The repository layout changed. If you run from a git clone, run `uv sync\n  --extra all --group dev` after `git pull` (or `pip install -e .` again if you\n  installed with pip). Until then `zof-neutral` fails with\n  `ModuleNotFoundError: No module named 'zof_neutral'`.\n\n### Added\n"
 
 # protoc, buf and pyrefly need the import root (packages/neutral/src), not the checkout root.
 
@@ -1663,7 +1658,7 @@ new = "os.environ[\"ZOF_NEUTRAL_HARNESS_TMP_PARENT\"] = str(_TEST_HARNESS_TMP_PA
 # The root check named `zof-neutral/`, which never existed; check the real package dir instead.
 [[edit]]
 file = "dev/zof_neutral_dev/src/paths.rs"
-old = 'if !external_profile && (!root.join("zof-neutral").is_dir() || !root.join("web").is_dir())'
+old = 'if !external_profile && (!root.join("zof_neutral").is_dir() || !root.join("web").is_dir())'
 new = """if !external_profile
                 && (!root.join("packages/neutral/src/zof_neutral").is_dir()
                     || !root.join("apps/web").is_dir())"""
@@ -1675,7 +1670,7 @@ new = '.unwrap_or_else(|| Path::new("apps/web"))'
 
 [[edit]]
 file = "dev/zof_neutral_dev/src/pod.rs"
-old = '.unwrap_or_else(|| Path::new("zof-neutral"))'
+old = '.unwrap_or_else(|| Path::new("zof_neutral"))'
 new = '.unwrap_or_else(|| Path::new("packages/neutral/src/zof_neutral"))'
 
 [[edit]]
@@ -1694,23 +1689,6 @@ old = 'let web = repo.join("web");'
 new = 'let web = repo.join("apps/web");'
 
 # The crate directory is `zof_neutral_dev`; these named `dev/zof-neutral-dev` before the move too.
-[[edit]]
-file = ".github/dependabot.yml"
-old = '"/dev/zof-neutral-dev"'
-new = '"/scripts/zof_neutral_dev"'
-
-[[edit]]
-file = "CONTRIBUTING.md"
-old = "cargo install --path dev/zof-neutral-dev --force"
-new = "cargo install --path scripts/zof_neutral_dev --force"
-
-[[edit]]
-file = "dev/zof_neutral_dev/README.md"
-old = "cd dev/zof-neutral-dev"
-new = "cd scripts/zof_neutral_dev"
-
-# --- Found by the full post-move test run -------------------------------------------------------
-# Sandboxed helpers import zof_neutral from its import root, which the move made packages/neutral/src.
 [[edit]]
 file = "zof_neutral/inner/sandbox.py"
 old = '            sandbox = with_additional_read_roots(sandbox, [_project_root() / "zof_neutral"])'
@@ -1849,20 +1827,6 @@ file = "tests/util/test_checkout.py"
 old = 'PACKAGE_ROOT / "zof_neutral/util/checkout.py"'
 new = 'PACKAGE_ROOT / "zof_neutral" / "util" / "checkout.py"'
 
-[[edit]]
-file = "tests/scripts/test_restructure_move_map.py"
-old = """import pytest
-
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-"""
-new = """import pytest
-
-from tests._helpers.repo_paths import REPO_ROOT
-
-_REPO_ROOT = REPO_ROOT
-"""
-
-# `tests` is importable from packages/neutral, not from the checkout root.
 [[edit]]
 file = "deploy/kubernetes/multi_replica/verify.py"
 old = """            cwd=ROOT,
@@ -2046,3 +2010,31 @@ new = "str(_WORKTREE / \"packages\" / \"sdk-ui\")"
 file = "tests/e2e/test_pi_native_unmanaged_model.py"
 old = "            str(_WORKTREE),\n"
 new = "            str(_WORKTREE / \"packages\" / \"neutral\" / \"src\"),\n"
+
+# --- Grouping support: old module paths keep importing ---
+[[edit]]
+file = "zof_neutral/__init__.py"
+old = "from typing import TYPE_CHECKING, Any  # noqa: E402\n"
+new = "from typing import TYPE_CHECKING, Any  # noqa: E402\n\nfrom zof_neutral import _moved_modules  # noqa: E402\n\n_moved_modules.install()\n"
+
+[[edit]]
+file = "zof_neutral/spec/legacy_names.py"
+old = "# Old module path -> new module path for modules moved inside ``zof_neutral``; the layout\n# grouping PRs fill it so stored dotted paths keep loading.\nMOVED_MODULES: dict[str, str] = {}\n\n"
+new = ""
+
+[[edit]]
+file = "zof_neutral/spec/legacy_names.py"
+old = "from pathlib import Path\n\nLEGACY_EXECUTOR_TYPE"
+new = "from pathlib import Path\n\nfrom zof_neutral._moved_modules import MOVED_MODULES\n\nLEGACY_EXECUTOR_TYPE"
+
+# --- Owner decision: package authors ---
+[[edit]]
+file = "pyproject.toml"
+old = "    { name = \"Databricks, Inc.\" },"
+new = "    { name = \"Zof AI, Inc.\" },"
+
+# --- How to carry a branch over ---
+[[edit]]
+file = "CONTRIBUTING.md"
+old = "### CI freshness\n"
+new = "### Moving a branch onto the new layout\n\nThe code now lives under `apps/`, `packages/` and `scripts/dev/`; `scripts/restructure/rules.toml`\nlists every move.\n\n- **Existing clones:** after `git pull`, run `uv sync --extra all --group dev` (or `pip install -e .`\n  again if you installed with pip). Until then `zof-neutral` fails with\n  `ModuleNotFoundError: No module named 'zof_neutral'`.\n- **A branch cut before the move:** from an up-to-date `dev` checkout with `.venv` active, run\n  `bash scripts/restructure/rebase_onto_new_layout.sh <branch>`. It works on a new branch,\n  `<branch>-relayout`, and leaves yours alone.\n- If it stops on a conflict with the old layout, resolve it, commit, and run the two commands it\n  prints to continue.\n- Once it prints \"Next:\", resolve any conflicts it lists, fix the old paths, commit, then run the\n  tests.\n- If modules your branch imports have moved inside `zof_neutral` since, update them with\n  `scripts/restructure/move_map.py codemod`.\n\n### CI freshness\n"
