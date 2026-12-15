@@ -59,6 +59,7 @@ from zof_neutral.server.auth import (
     RESERVED_USER_PUBLIC,
     effective_admin,
 )
+from zof_neutral.server.live_access import access_changed
 from zof_neutral.server.sharing_settings import effective_public_level
 from zof_neutral.stores.permission_store import (
     MAX_GRANTEE_ID_CHARS,
@@ -763,6 +764,7 @@ class SqlAlchemyPermissionStore(PermissionStore):
         )
         # Evict after commit: the grant changed this session's access picture.
         self._invalidate_resolve_cache_for_session(conversation_id)
+        self._recheck_open_connections(user_id, conversation_id)
         return SessionPermission(
             user_id=user_id,
             conversation_id=conversation_id,
@@ -838,6 +840,7 @@ class SqlAlchemyPermissionStore(PermissionStore):
         # Evict after commit: a revoke must not be served stale from this
         # instance's cache.
         self._invalidate_resolve_cache_for_session(conversation_id)
+        self._recheck_open_connections(user_id, conversation_id)
         return deleted
 
     def revoke_if_level(self, user_id: str, conversation_id: str, level: int) -> bool:
@@ -862,6 +865,7 @@ class SqlAlchemyPermissionStore(PermissionStore):
         )
         # Evict after commit, as revoke does.
         self._invalidate_resolve_cache_for_session(conversation_id)
+        self._recheck_open_connections(user_id, conversation_id)
         return deleted
 
     def get(self, user_id: str, conversation_id: str) -> SessionPermission | None:
@@ -1195,6 +1199,7 @@ class SqlAlchemyPermissionStore(PermissionStore):
         # The admin flag flips access on every session for this user; drop
         # this store's cache.
         self._invalidate_resolve_cache_all()
+        access_changed(user_id=user_id)
 
     def check_access(
         self,
@@ -1292,6 +1297,14 @@ class SqlAlchemyPermissionStore(PermissionStore):
             stale = [key for key in self._resolve_cache if key[0] == conversation_id]
             for key in stale:
                 del self._resolve_cache[key]
+
+    @staticmethod
+    def _recheck_open_connections(user_id: str, conversation_id: str) -> None:
+        """A personal grant concerns its person; the public one, whoever has the session open."""
+        if user_id == RESERVED_USER_PUBLIC:
+            access_changed(session_id=conversation_id)
+        else:
+            access_changed(user_id=user_id)
 
     def _invalidate_resolve_cache_all(self) -> None:
         """Drop the whole cache — for admin-flag or bulk-grant changes."""
