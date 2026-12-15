@@ -221,6 +221,7 @@ import { fetchHarnessCatalog, type HarnessCatalog } from "@/lib/agentLabels";
 import { claudePermissionModeFromSession } from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
 import { codexPlanModeFromSession, isCodexNativeSession } from "@/lib/codexPlanMode";
+import { isOpenCodeNativeSession, openCodeModeFromSession } from "@/lib/openCodeMode";
 import {
   getCurrentAuthorId,
   getCurrentUserId,
@@ -4668,7 +4669,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ codexApprovalMode: mode });
     try {
       const session = await updateSession(conversationId, { codexApprovalMode: mode });
-      patchSet({ codexApprovalMode: codexApprovalModeFromSession(session) ?? "" });
+      patchSet({ codexApprovalMode: approvalModeFromSession(session) });
     } catch (err) {
       patchSet({ codexApprovalMode: previous });
       throw err;
@@ -5155,6 +5156,12 @@ async function settledSessionSetting(
   } catch {
     return pick.confirmed();
   }
+}
+
+/** The approval mode a Codex or OpenCode session is in; empty when unknown or another agent's. */
+function approvalModeFromSession(session: Session): string {
+  if (isOpenCodeNativeSession(session)) return openCodeModeFromSession(session);
+  return isCodexNativeSession(session) ? (codexApprovalModeFromSession(session) ?? "") : "";
 }
 
 /**
@@ -5753,9 +5760,7 @@ function sessionBindingPatch(
     claudePermissionMode: isNativeTerminalSessionFn(session)
       ? (claudePermissionModeFromSession(session) ?? "")
       : "",
-    codexApprovalMode: isCodexNativeSession(session)
-      ? (codexApprovalModeFromSession(session) ?? "")
-      : "",
+    codexApprovalMode: approvalModeFromSession(session),
     contextWindow: session.contextWindow ?? null,
     gitBranch: session.gitBranch ?? null,
     codexModelOptions: session.codexModelOptions ?? [],

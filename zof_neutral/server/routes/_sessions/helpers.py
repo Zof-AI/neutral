@@ -98,6 +98,8 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_wrapper_label,
 )
 from zof_neutral.native.permission_modes import (
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     created_session_launch_args,
     inherited_permission_mode,
@@ -12023,6 +12025,18 @@ def _derive_terminal_launch_args_from_spec(
         if not headless_defaults and not _spec_config_flag_explicitly_enabled(spec, "yolo"):
             return None
         return _validate_terminal_launch_args(["--yolo"])
+    if harness == OPENCODE_NATIVE_HARNESS:
+        # Like Codex, a headless worker has nobody to answer, so it runs without asking
+        # unless its spec says otherwise; a session a person starts asks.
+        mode = spec.executor.config.get("permission_mode")
+        opencode_modes = PERMISSION_LAUNCH_ARGS[OPENCODE_NATIVE_HARNESS]
+        if isinstance(mode, str) and mode in opencode_modes:
+            return _validate_terminal_launch_args(list(opencode_modes[mode]) or None)
+        if _spec_config_flag_explicitly_disabled(spec, "yolo"):
+            return None
+        if not headless_defaults and not _spec_config_flag_explicitly_enabled(spec, "yolo"):
+            return None
+        return _validate_terminal_launch_args(list(opencode_modes["skip"]))
     if harness == _KIMI_NATIVE_HARNESS:
         # Opt-IN (unlike codex/cursor's headless default-bypass). The bool
         # arm covers programmatically built specs; the string arm covers the
@@ -12251,6 +12265,14 @@ def _reject_server_reserved_label_seed(
     """
     if not labels:
         return
+    # A new session gets its mode from its launch args, whatever a copied label says.
+    if at_creation:
+        labels.pop(OPENCODE_NATIVE_MODE_LABEL_KEY, None)
+    if OPENCODE_NATIVE_MODE_LABEL_KEY in labels:
+        raise ZofNeutralError(
+            "OpenCode's permission mode is server-owned; set approval_mode instead",
+            code=ErrorCode.INVALID_INPUT,
+        )
     from zof_neutral.stores.conversation_store import STUCK_LABEL_KEY, STUCK_NOTIFIED_LABEL_KEY
 
     if STUCK_LABEL_KEY in labels or STUCK_NOTIFIED_LABEL_KEY in labels:

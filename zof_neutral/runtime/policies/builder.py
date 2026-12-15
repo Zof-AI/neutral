@@ -32,6 +32,7 @@ from zof_neutral.entities import Policy as StoredPolicy
 from zof_neutral.errors import ErrorCode, ZofNeutralError, restart_on_stale_cursor
 from zof_neutral.llms.context_window import fetch_model_pricing_with_provider
 from zof_neutral.models.model_override import is_databricks_model_id
+from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
 from zof_neutral.policies.base import Policy
 from zof_neutral.policies.builtins.safety import SCHEDULED_TASK_APPROVAL_TOOLS
 from zof_neutral.policies.function import resolve_function_policy
@@ -117,6 +118,18 @@ _CHECK_SCHEDULED_TASK_CHANGE_SPEC = FunctionPolicySpec(
     ),
 )
 
+# OpenCode itself asks about every call; this decides which of them reach a person. The
+# name is the provenance the approval card reads to say "OpenCode".
+OPENCODE_MODE_POLICY_NAME = "opencode_native_permission"
+_ASK_BEFORE_OPENCODE_CHANGES_SPEC = FunctionPolicySpec(
+    name=OPENCODE_MODE_POLICY_NAME,
+    on=None,
+    function=FunctionRef(
+        path="zof_neutral.policies.builtins.safety.ask_before_opencode_changes",
+        arguments=None,
+    ),
+)
+
 # Appended after the session, agent, and admin policies (see _required_approval_specs).
 _REQUIRED_APPROVAL_SPECS: tuple[FunctionPolicySpec, ...] = (
     _ASK_ON_ADD_POLICY_SPEC,
@@ -142,7 +155,17 @@ def _required_approval_specs(
 
     if conversation is not None and session_skips_scheduled_task_review(conversation, harness):
         return (_ASK_ON_ADD_POLICY_SPEC, _CHECK_SCHEDULED_TASK_CHANGE_SPEC)
+    if _opencode_asks_first(conversation):
+        return (*_REQUIRED_APPROVAL_SPECS, _ASK_BEFORE_OPENCODE_CHANGES_SPEC)
     return _REQUIRED_APPROVAL_SPECS
+
+
+def _opencode_asks_first(conversation: Conversation | None) -> bool:
+    """Whether *conversation* is in OpenCode's "Asks before edits" mode."""
+    return (
+        conversation is not None
+        and conversation.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default"
+    )
 
 
 def _session_harness(conversation: Conversation | None, spec: AgentSpec) -> str | None:
@@ -518,6 +541,8 @@ def any_policies_apply(
     if phase == Phase.TOOL_CALL and (
         tool_name == "sys_add_policy" or tool_name in SCHEDULED_TASK_APPROVAL_TOOLS
     ):
+        return True
+    if phase == Phase.TOOL_CALL and _opencode_asks_first(conversation):
         return True
     if spec.guardrails and spec.guardrails.policies:
         return True
