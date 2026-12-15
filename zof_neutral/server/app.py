@@ -2603,6 +2603,7 @@ def create_app(
             conversation_store,
             runner_router,
             agent_store=agent_store,
+            may_start_turns=lambda sid: room_may_start_turns(app.state, conversation_store, sid),
         )
 
         from zof_neutral.runner.resource_registry import (

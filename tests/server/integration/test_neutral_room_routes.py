@@ -837,17 +837,6 @@ async def test_flag_off_agent_header_message_to_room_unchanged(accounts_app, db_
     assert ROOM_CLOSED not in sent.text
 
 
-async def test_room_bound_runner_keeps_its_authority(
-    collaboration, accounts_app, db_uri, monkeypatch
-):
-    # The room's own runner reports what happens in its terminal; that isn't refused.
-    sent, runs, _ = await _send_to_room(
-        accounts_app.app, db_uri, monkeypatch, message("typed in the terminal"), sender="runner"
-    )
-    assert sent.status_code == 202, sent.text
-    assert runs == []
-
-
 ONE_MESSAGE = "Send one text message at a time in a room."
 STOPPED = "The room's agent stopped when other agents joined."
 GATES = (ONE_MESSAGE, COMMAND_REFUSAL, ROOM_CLOSED, STOPPED)
@@ -1024,15 +1013,71 @@ async def test_a_room_without_members_keeps_every_event(
 
 @pytest.mark.parametrize(
     "event",
-    [message("typed in the terminal"), _role("assistant", "done"), TOOL_RESULT],
-    ids=["message", "assistant message", "tool result"],
+    [_role("assistant", "done"), TOOL_RESULT],
+    ids=["assistant message", "tool result"],
 )
-async def test_the_rooms_bound_runner_is_never_refused(
+async def test_the_rooms_bound_runner_may_always_report(
     collaboration, accounts_app, db_uri, monkeypatch, event
 ):
     sent, runs, _ = await _post_case(accounts_app.app, db_uri, monkeypatch, "runner", {}, event)
     assert not any(gate in sent.text for gate in GATES), sent.text
     assert runs == []
+
+
+RUNNER_TURNS = {
+    "timer or sub-agent": _meta("[System: timer t1 fired]"),
+    "saved prompt": message("a prompt from before Codex joined"),
+    "slash command": SKILL_COMMAND,
+}
+
+
+@pytest.mark.parametrize("case", list(RUNNER_TURNS))
+async def test_the_rooms_bound_runner_starts_no_turn_there(
+    collaboration, accounts_app, db_uri, monkeypatch, case
+):
+    """What its agent set up before the room had members ends at the server."""
+    sent, runs, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "runner", {}, RUNNER_TURNS[case]
+    )
+    assert sent.status_code == 409, sent.text
+    assert STOPPED in sent.text
+    assert runs == [] and _messages(native_inputs) == []
+
+
+@pytest.mark.parametrize("flag", [True, False], ids=["no members", "flag off"])
+@pytest.mark.parametrize("case", list(RUNNER_TURNS))
+async def test_a_bound_runner_starts_turns_elsewhere_as_before(
+    accounts_app, db_uri, monkeypatch, case, flag
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    if flag:
+        accounts_app.app.state.feature_flags = FeatureFlags(
+            frozenset({Feature.ROOM_COLLABORATION})
+        )
+    sent, _, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "runner", {}, RUNNER_TURNS[case], add=not flag
+    )
+    assert not any(gate in sent.text for gate in GATES), sent.text
+    assert native_inputs != []
+
+
+async def test_the_rooms_bound_runner_starts_no_turn_while_a_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr("zof_neutral.server.room_direct_writes.room_is_joining", lambda room: True)
+    sent, _, native_inputs = await _post_case(
+        accounts_app.app,
+        db_uri,
+        monkeypatch,
+        "runner",
+        {},
+        _meta("[System: timer t1 fired]"),
+        add=False,
+    )
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert _messages(native_inputs) == []
 
 
 async def test_an_input_saved_before_members_joined_never_reaches_the_rooms_runner(

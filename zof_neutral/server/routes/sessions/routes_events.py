@@ -149,9 +149,11 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
+    collaboration_on,
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
+    room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
     room_may_start_turns,
@@ -1931,6 +1933,23 @@ def register_events_routes(
             )
             == "claude-sdk"
         )
+        if (
+            starts_turn
+            and body.data.get("role") != "assistant"
+            and collaboration_on(request.app.state)
+            and _has_bound_runner_authority(request, conv)
+        ):
+            # A timer, a saved prompt or a finished sub-agent: in a closed room the runner keeps
+            # its authority to report, not to start a turn.
+            allowed = await asyncio.to_thread(
+                room_may_start_turns, request.app.state, conversation_store, session_id
+            )
+            if allowed is False:
+                raise ZofNeutralError(
+                    room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
+                )
+            if allowed is None or room_is_joining(session_id):
+                raise RetryLater(ROOM_JOINING)
         # Checked and marked with no await between, so an input and a
         # ``/clear`` moving the session cannot both proceed. Covers saved
         # startup inputs too, which are dispatched without ``in_flight``.

@@ -12571,6 +12571,7 @@ async def _wake_parent_for_blocked_child(
     conversation_store: ConversationStore,
     runner_router: RunnerRouter | None,
     agent_store: AgentStore | None = None,
+    may_start_turns: Callable[[str], bool | None] | None = None,
 ) -> bool:
     """
     Deliver a parent-wake notice when a sub-agent blocks on an approval.
@@ -12595,7 +12596,10 @@ async def _wake_parent_for_blocked_child(
         consulted as a fallback).
     :param agent_store: Resolves the parent agent's current bundle, so a
         reinstall since the parent's last turn reaches this wake turn too.
-    :returns: ``True`` when the notice was dispatched to the parent's runner;
+    :param may_start_turns: Blocking; whether the parent may start a turn nobody sent, e.g.
+        not in a room whose agents work in their own copies. ``None`` lets every parent.
+    :returns: ``True`` when the notice was dispatched to the parent's runner, or the
+        parent takes no turns, so trying again would change nothing;
         ``False`` when delivery could not happen (parent gone, no runner bound,
         or the forward raised a transport error).
     """
@@ -12608,6 +12612,10 @@ async def _wake_parent_for_blocked_child(
             child.id,
         )
         return False
+    if may_start_turns is not None:
+        allowed = await asyncio.to_thread(may_start_turns, parent_id)
+        if not allowed:
+            return allowed is False
     runner_client = await _get_runner_client(parent_id, runner_router)
     if runner_client is None:
         # WARNING (not DEBUG): an unbound parent is the transient-miss case the
@@ -12671,6 +12679,7 @@ def configure_subagent_block_notifier(
     conversation_store: ConversationStore,
     runner_router: RunnerRouter | None,
     agent_store: AgentStore | None = None,
+    may_start_turns: Callable[[str], bool | None] | None = None,
 ) -> Callable[[], None]:
     """
     Install the parent-wake notifier on the elicitation publish path.
@@ -12690,6 +12699,7 @@ def configure_subagent_block_notifier(
     :param runner_router: Router used by the wake to reach the parent's
         bound runner. ``None`` in in-process setups.
     :param agent_store: Lets each wake name the parent agent's current bundle.
+    :param may_start_turns: See :func:`_wake_parent_for_blocked_child`.
     :returns: A callable that uninstalls the observer and cancels any
         in-flight wake futures. Call from the lifespan teardown.
     """
@@ -12716,6 +12726,7 @@ def configure_subagent_block_notifier(
             conversation_store=conversation_store,
             runner_router=runner_router,
             agent_store=agent_store,
+            may_start_turns=may_start_turns,
         )
 
     notifier = SubagentBlockNotifier(
