@@ -528,8 +528,7 @@ def test_handoff_asks_when_the_agents_kind_never_reports_background_work(store):
         _start(service, store, conv)
     assert (refused.value.code, refused.value.message) == (
         "background_work_running",
-        "Zof can't tell whether Cursor still runs something in the background. "
-        "Handing off would stop it.",
+        "Neutral can't tell whether Cursor is still running something. Handing off would stop it.",
     )
     assert service.calls == []
     _start(service, store, conv, stop_background=True)

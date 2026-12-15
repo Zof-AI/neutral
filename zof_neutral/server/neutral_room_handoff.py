@@ -344,7 +344,7 @@ async def _settled(
         return
     if agent.harness not in REPORTS_BACKGROUND_WORK:
         raise ZofNeutralError(
-            f"Zof can't tell whether {agent.name} still runs something in the background. "
+            f"Neutral can't tell whether {agent.name} is still running something. "
             "Handing off would stop it.",
             code=ErrorCode.BACKGROUND_WORK_RUNNING,
         )
