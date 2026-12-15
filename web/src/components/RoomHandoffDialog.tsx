@@ -56,9 +56,10 @@ export function RoomHandoffDialog({
 }) {
   const ids = useId();
   // Another kind first: handing off to the same kind is the rarer choice.
-  const [harness, setHarness] = useState(
-    () => (addable.find((c) => c.harness !== agent.harness) ?? addable[0])?.harness ?? "",
-  );
+  const [harness, setHarness] = useState(() => {
+    const ready = addable.filter((c) => !c.blocked);
+    return (ready.find((c) => c.harness !== agent.harness) ?? ready[0])?.harness ?? "";
+  });
   const [withDiff, setWithDiff] = useState(false);
   const [brief, setBrief] = useState("");
   const [busy, setBusy] = useState(false);
@@ -138,10 +139,17 @@ export function RoomHandoffDialog({
             </SelectTrigger>
             <SelectContent>
               {addable.map((choice) => (
-                <SelectItem key={choice.harness} value={choice.harness}>
+                <SelectItem
+                  key={choice.harness}
+                  value={choice.harness}
+                  disabled={choice.blocked !== undefined}
+                >
                   <span className="flex items-center gap-2">
                     <RoomAgentMark harness={choice.harness} className="size-4" />
                     <span className="text-sm">{choice.name}</span>
+                    {choice.blocked && (
+                      <span className="text-sm text-muted-foreground">{choice.blocked}</span>
+                    )}
                   </span>
                 </SelectItem>
               ))}

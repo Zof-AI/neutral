@@ -3037,7 +3037,7 @@ def create_app(
     from zof_neutral.db.db_models import current_workspace_id
     from zof_neutral.planes.api import TurnDelivery, TurnDeliveryRequest
     from zof_neutral.planes.inprocess import InProcessSessionEvents, InProcessTurnDelivery
-    from zof_neutral.server.startup_inputs import ManagedStartupInputs
+    from zof_neutral.server.startup_inputs import ManagedStartupInputs, StartupDispatch
 
     # Only managed creates accept a durable first input, and only managed hosts
     # need their startup recovered on the replica holding the tunnel.
@@ -3056,6 +3056,13 @@ def create_app(
     )
 
     app.state.session_inputs = factory_inputs
+
+    def register_event_dispatch(handler: StartupDispatch) -> None:
+        # Kept on the app too: without managed sandboxes there may be no queue to hold it.
+        app.state.post_session_event = handler
+        if factory_inputs is not None:
+            factory_inputs.dispatch = handler
+
     # Deployments can replace this session-side boundary before workers start.
     app.state.turn_delivery = (
         turn_delivery if turn_delivery is not None else InProcessTurnDelivery(app, factory_inputs)
@@ -4997,11 +5004,7 @@ def create_app(
             project_store=project_store,
             background_title_coordinator=background_title_coordinator,
             pull_request_refresher=pull_request_refresher,
-            register_startup_dispatch=lambda handler: (
-                setattr(factory_inputs, "dispatch", handler)
-                if factory_inputs is not None
-                else None
-            ),
+            register_startup_dispatch=register_event_dispatch,
             register_initial_file_upload=lambda handler: setattr(
                 app.state, "initial_file_upload", handler
             ),

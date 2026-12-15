@@ -4,6 +4,7 @@ import { ArrowRightLeftIcon, PlusIcon } from "lucide-react";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { RoomAgentMark } from "@/components/RoomAgentMark";
@@ -23,6 +24,7 @@ import {
   type RoomAgent,
   type RoomAgentStatus,
 } from "@/lib/roomMembers";
+import { Link } from "@/lib/routing";
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +89,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [name, setName] = useState("");
   const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
   const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
   if (!members) return null;
@@ -97,6 +100,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
     try {
       await action();
       setChoosing(false);
+      setName("");
       await queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -128,13 +132,19 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
     })),
   ];
   const summary = roomMemberSummary(members);
+  // What can be added leads; the rest still says why it can't.
+  const choices = members.addable.toSorted((a, b) => Number(!!a.blocked) - Number(!!b.blocked));
 
   return (
     <>
       <Popover
         onOpenChange={(open) => {
-          if (!open) {
+          if (open) {
+            // An agent installed or signed in since the last read can now be added.
+            void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
+          } else {
             setChoosing(false);
+            setName("");
             setError(null);
           }
         }}
@@ -153,7 +163,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
         <PopoverContent
           align="start"
           data-testid="room-members-panel"
-          className="menu-surface w-96 max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
+          className="menu-surface max-h-(--radix-popover-content-available-height) w-96 overflow-y-auto max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
         >
           <div className={SECTION_CLASS}>People</div>
           {members.people.map((person) => (
@@ -175,6 +185,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
           {members.agents.map((agent) => (
             <AgentRow
               key={agent.key}
+              roomId={sessionId}
               agent={agent}
               disabled={busy}
               onHandOff={collaboration && agent.canHandOff ? () => setHandingOff(agent) : undefined}
@@ -184,19 +195,41 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
           {members.addable.length > 0 &&
             (choosing ? (
               <div className="mt-1 border-t border-border pt-1">
-                {members.addable.map((choice) => (
+                <Input
+                  aria-label="Agent name (optional)"
+                  placeholder="Name it, e.g. frontend (optional)"
+                  value={name}
+                  disabled={busy}
+                  onChange={(event) => setName(event.target.value)}
+                  className="my-1 h-8"
+                />
+                {choices.map((choice) => (
                   <button
                     key={choice.harness}
                     type="button"
-                    disabled={busy}
-                    onClick={() => void change(() => addRoomAgent(sessionId, choice.harness))}
+                    disabled={busy || choice.blocked !== undefined}
+                    onClick={() =>
+                      void change(() => addRoomAgent(sessionId, choice.harness, name.trim()))
+                    }
                     className={cn(
                       ROW_CLASS,
-                      "w-full text-left hover:bg-muted dark:hover:bg-muted/50",
+                      "w-full text-left enabled:hover:bg-muted dark:enabled:hover:bg-muted/50",
                     )}
                   >
-                    <RoomAgentMark harness={choice.harness} className="size-5" />
-                    <span className="min-w-0 flex-1 truncate">{choice.name}</span>
+                    <RoomAgentMark
+                      harness={choice.harness}
+                      className={cn("size-5", choice.blocked && "opacity-50")}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate", choice.blocked && "opacity-50")}>
+                        {choice.name}
+                      </span>
+                      {choice.blocked && (
+                        <span className="block text-sm text-muted-foreground">
+                          {choice.blocked}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -258,11 +291,13 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
 }
 
 function AgentRow({
+  roomId,
   agent,
   disabled,
   onHandOff,
   onRemove,
 }: {
+  roomId: string;
   agent: RoomAgent;
   disabled: boolean;
   /** Present only when the viewer may hand this agent's work off. */
@@ -274,7 +309,18 @@ function AgentRow({
       <RoomAgentMark harness={agent.harness} className="size-5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate">{agent.name}</span>
+          {/* Its own session holds its copy of the files, for the one person who can open it. */}
+          {agent.sessionId && agent.sessionId !== roomId ? (
+            <Link
+              to={`/c/${encodeURIComponent(agent.sessionId)}`}
+              title={`Open ${agent.name}'s session`}
+              className="truncate underline-offset-2 hover:underline focus-visible:underline"
+            >
+              {agent.name}
+            </Link>
+          ) : (
+            <span className="truncate">{agent.name}</span>
+          )}
           {agent.isDefault && (
             <span className="shrink-0 rounded border border-border px-1 text-micro text-muted-foreground">
               default

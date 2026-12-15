@@ -30,7 +30,7 @@ class AddRoomAgent(BaseModel):
     harness: str
     # A model the agent's own login can use, e.g. when its default needs another plan.
     model: str | None = Field(default=None, min_length=1, max_length=64)
-    # Its name in the room, e.g. "frontend"; tags and its branch use it.
+    # Its name in the room, e.g. "Menu finisher"; tags use it and its branch uses its slug.
     name: str | None = Field(default=None, min_length=1, max_length=64)
 
 
@@ -113,6 +113,7 @@ def register_room_routes(
             conv,
             user_id,
             agent_store=getattr(request.app.state, "agent_store", None),
+            host_store=getattr(request.app.state, "host_store", None),
         )
 
     @router.post("/sessions/{session_id}/agents", status_code=201)

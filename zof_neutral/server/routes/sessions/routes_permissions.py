@@ -38,6 +38,7 @@ from zof_neutral.server.auth import (
     AuthProvider,
     canonical_grantee_id,
 )
+from zof_neutral.server.neutral_rooms import publish_members_changed
 from zof_neutral.server.routes._auth_helpers import (
     get_session_owner_id as _get_session_owner_id,
 )
@@ -207,6 +208,7 @@ def register_permissions_routes(
         # Push the now-shared session to the GRANTEE's open tabs so it
         # appears in their sidebar without a list poll.
         _announce_session_added(grantee, session_id)
+        publish_members_changed(session_id)
         add_audit_attrs(target_user_id=grantee, level=perm.level)
         names = await asyncio.to_thread(_known_display_names, permission_store, [perm.user_id])
         return PermissionObject(
@@ -298,6 +300,7 @@ def register_permissions_routes(
                 code=ErrorCode.FORBIDDEN,
             )
         await asyncio.to_thread(permission_store.revoke, target_user_id, session_id)
+        publish_members_changed(session_id)
         # The leaver's own tab drops the row via the client mutation's success
         # handler; their other tabs converge on the next watch-set diff, which
         # reports the now-inaccessible id as removed. No extra push needed.

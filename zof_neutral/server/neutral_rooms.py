@@ -20,6 +20,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -63,6 +64,7 @@ from zof_neutral.stores.conversation_store import (
 )
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX, ROOM_AGENT_RESPONSE_PREFIX
 
 _logger = logging.getLogger(__name__)
@@ -140,8 +142,8 @@ _COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 # Names the room shows instead of an agent's own display name (the web logos use them).
 ROOM_AGENT_NAMES = {"claude-native": "Claude Code", "codex-native": "Codex"}
-# A named agent's name is its key and branch segment, so it must stay a safe slug.
-_AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
+# A name is shown and tagged as typed, so it has no punctuation that could end a tag.
+_AGENT_NAME = re.compile(r"[^\W_](?:[^\W_]|[ -]){0,23}")
 # Names the room or its git branches already use.
 _RESERVED_NAMES = frozenset({"zof", "combined", "main", "remote"})
 _RESERVED_NAME_PREFIXES = ("side-", "import-")
@@ -185,7 +187,7 @@ class RoomAgent:
     :param added_by: The person whose host and login run it.
     :param session_id: Its session; the room itself for the default agent, ``None``
         for a member that hasn't been tagged yet.
-    :param label: The name the person gave it, e.g. ``"frontend"``; also its key.
+    :param label: The name the person gave it, e.g. ``"Menu finisher"``; its slug is the key.
     :param main_lane: The default agent, working in its own session and worktree.
     :param idle: It handed its work to *handed_to*; it stays listed but takes no turns.
     """
@@ -241,9 +243,55 @@ def addable_agents(agent_store: Any) -> list[Any]:
     ]
 
 
+def _name_key(name: str) -> str:
+    """The slug a name is keyed and branched by; empty without an ASCII letter or digit."""
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9-]+", "-", ascii_name).strip("-")[:24]
+
+
+def add_blocked_reason(harness: str, host: Any, viewer: str | None) -> str | None:
+    """Why *harness* can't join from the room's *host*; ``None`` when it can or isn't known.
+
+    Only the host's owner is told: sharing a room doesn't share its computer's setup.
+    """
+    from zof_neutral.harness_availability import (
+        HARNESS_BINARY_MISSING,
+        HARNESS_CLI_UNRESPONSIVE,
+        HARNESS_NEEDS_AUTH,
+        HARNESS_TMUX_UNAVAILABLE,
+        HARNESS_VERSION_TOO_LOW,
+        reported_harness_availability,
+    )
+
+    if host is None or viewer is None or host.user_id != viewer:
+        return None
+    available, reason = reported_harness_availability(harness, host.configured_harnesses)
+    if available is not False or reason == HARNESS_CLI_UNRESPONSIVE:
+        return None
+    if reason == HARNESS_NEEDS_AUTH:
+        # The host can't see Pi's own login, so Pi may well be signed in.
+        if harness == "pi-native":
+            return None
+        return f"Not signed in on {host.name}"
+    if reason == HARNESS_VERSION_TOO_LOW:
+        return f"Needs an update on {host.name}"
+    if reason == HARNESS_TMUX_UNAVAILABLE:
+        return f"Needs tmux {MIN_TMUX_VERSION_HINT} or newer on {host.name}"
+    if reason == HARNESS_BINARY_MISSING:
+        return f"Not installed on {host.name}"
+    return f"Not set up on {host.name}"
+
+
 def _reserved_name(name: str) -> bool:
-    if name in _RESERVED_NAMES or name.startswith(_RESERVED_NAME_PREFIXES):
-        return True
+    return (
+        name in _RESERVED_NAMES
+        or name.startswith(_RESERVED_NAME_PREFIXES)
+        or _plain_agent_tag(name)
+    )
+
+
+def _plain_agent_tag(name: str) -> bool:
+    """Whether plain agents of some kind answer to *name*, e.g. ``"claude-code"`` or ``"pi-2"``."""
     for native in NATIVE_CODING_AGENTS:
         kinds = {native.key, native.terminal_name, native.display_name.split()[0].lower()}
         kinds |= {room_agent_title(native.harness).split()[0].lower()}
@@ -445,7 +493,10 @@ def _unchecked_reason(result: dict[str, Any] | None, *, local: bool) -> str:
 
 def next_key(harness: str, taken: set[str]) -> str:
     native = native_coding_agent_for_harness(harness)
-    base = native.key if native else harness
+    return _free_key(native.key if native else harness, taken)
+
+
+def _free_key(base: str, taken: set[str]) -> str:
     if base not in taken:
         return base
     number = 2
@@ -474,6 +525,16 @@ class Turn:
     text: str
 
 
+def _kind_tags(native: Any) -> set[str]:
+    """The tags a plain agent of this kind answers to, besides its own name and key."""
+    names = {native.key, native.terminal_name, native.display_name.split()[0]}
+    return names | {
+        room_agent_title(native.harness),
+        f"{native.key}-code",
+        f"{native.key}code",
+    }
+
+
 def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
     """Every tag name the room understands, longest first."""
     aliases: list[tuple[str, Turn]] = [(name, Turn("zof", "zof", "")) for name in _ZOF_NAMES]
@@ -483,21 +544,20 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
         names = {agent.name, agent.key}
         if agent.label:
             # A named agent answers only to its own name, never to its kind's tags.
-            names.add(f"{agent.kind_name.split()[0]}-{agent.label}")
+            names.add(agent.label)
+            # Not with a space: "Claude-Code review" would take "@claude-code review this".
+            if " " not in agent.label:
+                names.add(f"{agent.kind_name.split()[0]}-{agent.label}")
         elif not agent.key.rpartition("-")[2].isdigit():
             native = native_coding_agent_for_harness(agent.harness)
             if native is not None:
-                names |= {native.key, native.terminal_name, native.display_name.split()[0]}
-                names |= {f"{native.key}-code", f"{native.key}code"}
+                names |= _kind_tags(native)
         aliases += [(name, target) for name in names]
     for native in NATIVE_CODING_AGENTS:
         if native.harness in present:
             continue
-        name = room_agent_title(native.harness)
-        target = Turn("absent", name, "")
-        names = {name, native.key, native.terminal_name, native.display_name.split()[0]}
-        names |= {f"{native.key}-code", f"{native.key}code"}
-        aliases += [(alias, target) for alias in names]
+        target = Turn("absent", room_agent_title(native.harness), "")
+        aliases += [(alias, target) for alias in _kind_tags(native)]
     return sorted(aliases, key=lambda pair: -len(pair[0]))
 
 
@@ -511,6 +571,21 @@ def _tags_clash(agents: list[RoomAgent]) -> bool:
         ):
             return True
     return False
+
+
+def _takes_tagged_text(name: str, key: str, agents: list[RoomAgent]) -> bool:
+    """Whether *name* extends another tag, or the reverse, so "@Zof check" would miss Zof.
+
+    Every kind's tags count, even before one joins: a plain agent added later answers to them.
+    """
+    new = name.casefold()
+    tags = {alias for alias, turn in _aliases(agents) if turn.target != key}
+    for native in NATIVE_CODING_AGENTS:
+        tags |= _kind_tags(native)
+    return any(
+        new == tag or new.startswith(f"{tag} ") or tag.startswith(f"{new} ")
+        for tag in map(str.casefold, tags)
+    )
 
 
 def _tag_at(text: str, at: int, aliases: list[tuple[str, Turn]]) -> tuple[Turn, int] | None:
@@ -950,7 +1025,12 @@ class RoomService:
         }
 
     def members(
-        self, conv: Conversation, viewer: str | None, *, agent_store: Any = None
+        self,
+        conv: Conversation,
+        viewer: str | None,
+        *,
+        agent_store: Any = None,
+        host_store: Any = None,
     ) -> dict[str, Any]:
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -958,12 +1038,17 @@ class RoomService:
         default = default_agent(conv, owner, main_lane=self.collaboration)
         agents = ([default] if default else []) + room_members(conv.labels)
         settings = room_settings(conv.labels)
+        host = host_store.get_host(conv.host_id) if host_store and conv.host_id else None
         return {
             "people": self.people(conv.id),
             "agents": [self.describe(conv.id, agent, viewer, owner) for agent in agents],
             "zof": load_settings() is not None or _verification_configured(),
             "addable": [
-                {"harness": native.harness, "name": room_agent_title(native.harness)}
+                {
+                    "harness": native.harness,
+                    "name": room_agent_title(native.harness),
+                    "blocked": add_blocked_reason(native.harness, host, viewer),
+                }
                 for native in addable_agents(agent_store)
             ],
             "settings": {"push": settings.push, "base": settings.base},
@@ -1332,11 +1417,13 @@ class RoomService:
             raise ZofNeutralError(
                 "This agent can't join a room yet.", code=ErrorCode.INVALID_INPUT
             )
-        if name is not None and not _AGENT_NAME.fullmatch(name):
-            raise ZofNeutralError(
-                "Use up to 24 lowercase letters, numbers or dashes for the name.",
-                code=ErrorCode.INVALID_INPUT,
-            )
+        if name is not None:
+            name = re.sub(r" +", " ", name.strip(" "))
+            if not _AGENT_NAME.fullmatch(name):
+                raise ZofNeutralError(
+                    "Use up to 24 letters, numbers, spaces or dashes for the name.",
+                    code=ErrorCode.INVALID_INPUT,
+                )
         if default_agent(conv, None) is None:
             raise ZofNeutralError(
                 "Agents can join only a room that runs a coding agent.",
@@ -1348,8 +1435,11 @@ class RoomService:
         taken = {agent.key for agent in members} | ({default.key} if default else set())
         if model is None and default is not None and default.harness == harness:
             model = conv.model_override
+        slug = _name_key(name) if name is not None else ""
+        # A name with no usable letter never takes its kind's key, which is a plain agent's tag.
+        fallback = _free_key("agent", taken) if name is not None else next_key(harness, taken)
         agent = RoomAgent(
-            name or next_key(harness, taken),
+            slug or fallback,
             harness,
             actor,
             None,
@@ -1358,7 +1448,15 @@ class RoomService:
             label=name,
         )
         room = [*([default] if default else []), *members, agent]
-        if name is not None and (name in taken or _reserved_name(name) or _tags_clash(room)):
+        if name is not None and (
+            agent.key in taken
+            or (slug and _reserved_name(slug))
+            # "Claude-2 x" would take "@claude-2 x", and "2" would answer to "@Claude-2".
+            or _plain_agent_tag(name.split()[0].lower())
+            or _plain_agent_tag(f"{agent.kind_name.split()[0]}-{name}".lower())
+            or _tags_clash(room)
+            or _takes_tagged_text(name, agent.key, room)
+        ):
             raise ZofNeutralError(
                 f"Pick another name: {name} is taken.", code=ErrorCode.INVALID_INPUT
             )

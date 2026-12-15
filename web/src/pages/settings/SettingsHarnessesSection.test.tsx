@@ -857,7 +857,7 @@ describe("Harness details", () => {
 
     // The credential lives under the Settings tab.
     selectTab("Settings");
-    expect(screen.getByText("Isaac")).toBeTruthy();
+    expect(screen.getByText("Databricks gateway")).toBeTruthy();
     expect(screen.getByText("Databricks-managed credential via the Unity Gateway")).toBeTruthy();
     expect(screen.getByText("/opt/bin/claude")).toBeTruthy();
     for (const arg of STARTUP.args ?? []) expect(screen.getAllByText(arg)).toHaveLength(1);
@@ -870,9 +870,9 @@ describe("Harness details", () => {
     hosts = [{ ...ONLINE, gateway_inference: { "claude-native": true } }];
     renderHarnesses();
 
-    expect(within(card("claude-native")).getByText("· Isaac")).toBeTruthy();
+    expect(within(card("claude-native")).getByText("· Databricks gateway")).toBeTruthy();
     fireEvent.click(screen.getByTestId("harness-settings-claude-native"));
-    expect(screen.getByText("Isaac")).toBeTruthy();
+    expect(screen.getByText("Databricks gateway")).toBeTruthy();
     expect(screen.getByText("Databricks-managed credential via the Unity Gateway")).toBeTruthy();
   });
 
@@ -1086,7 +1086,7 @@ describe("Harness details", () => {
     renderHarnesses("codex-native");
     selectTab("Settings");
 
-    expect(screen.getAllByText("Isaac").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Databricks gateway").length).toBeGreaterThan(0);
     expect(screen.queryByText("Not signed in")).toBeNull();
     expect(screen.queryByText("Sign-in expired")).toBeNull();
   });
@@ -1291,7 +1291,7 @@ describe("Harness details", () => {
     fireEvent.click(screen.getByRole("button", { name: "Complete fix" }));
 
     expect(screen.getByText("Codex is ready on my-laptop. Checked just now.")).toBeTruthy();
-    expect(screen.getByText("· Isaac")).toBeTruthy();
+    expect(screen.getByText("· Databricks gateway")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reconfigure" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reconfigure credential" })).toBeNull();
     expect(queryClient.getQueryData<Host[]>(hostsKey)?.[0].configured_harnesses).toEqual({
@@ -1322,7 +1322,7 @@ describe("Harness details", () => {
 
     selectTab("Settings");
     expect(screen.getByText("Unity Gateway")).toBeTruthy();
-    expect(screen.queryByText("Isaac")).toBeNull();
+    expect(screen.queryByText("Databricks gateway")).toBeNull();
     expect(screen.queryByText("Machine")).toBeNull();
   });
 

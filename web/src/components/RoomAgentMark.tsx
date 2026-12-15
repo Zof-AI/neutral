@@ -1,9 +1,8 @@
-import { BotIcon } from "lucide-react";
 import { SpeakerMark } from "@/components/blocks/ReplySpeakerLogo";
-import { roomAgentSpeaker } from "@/lib/roomMembers";
+import { ComposerAgentIcon } from "@/components/ComposerAgentIcon";
 import { cn } from "@/lib/utils";
 
-/** An agent's logo, or Zof's mark, sized by ``className``. */
+/** An agent's logo as the agent picker shows it, or Zof's mark, sized by ``className``. */
 export function RoomAgentMark({
   harness,
   zof = false,
@@ -13,9 +12,6 @@ export function RoomAgentMark({
   zof?: boolean;
   className?: string;
 }) {
-  const speaker = zof ? "Zof" : harness ? roomAgentSpeaker(harness) : undefined;
-  if (!speaker) {
-    return <BotIcon aria-hidden className={cn("text-slate-500 dark:text-slate-400", className)} />;
-  }
-  return <SpeakerMark speaker={speaker} className={cn("rounded object-contain", className)} />;
+  if (zof) return <SpeakerMark speaker="Zof" className={cn("rounded object-contain", className)} />;
+  return <ComposerAgentIcon agent={{ name: "", harness: harness ?? null }} className={className} />;
 }

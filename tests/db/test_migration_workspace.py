@@ -122,15 +122,15 @@ def test_workspace_round_trip_null_and_value(db_engine: Engine) -> None:
             ),
             {
                 "id": "36d62d2d69c0f58390b4d2c17633053e",
-                "ws": "/Users/corey/projects/myapp",
+                "ws": "/Users/you/projects/myapp",
             },
         )
         result = conn.execute(
             sa.text("SELECT workspace FROM zof_neutral_conversation_metadata WHERE id = :id"),
             {"id": "36d62d2d69c0f58390b4d2c17633053e"},
         ).scalar_one()
-        assert result == "/Users/corey/projects/myapp", (
-            f"Round-trip mismatch: stored '/Users/corey/projects/myapp', got {result!r}."
+        assert result == "/Users/you/projects/myapp", (
+            f"Round-trip mismatch: stored '/Users/you/projects/myapp', got {result!r}."
         )
         conn.commit()
 
@@ -221,7 +221,7 @@ def test_check_constraint_allows_host_id_with_workspace(
             {
                 "id": "8ebb129f4017d3388ddf25bd4d2d731c",
                 "hid": "abb32306b80732bdfa6153b2f5f6eb92",
-                "ws": "/Users/corey/universe/src/foo",
+                "ws": "/Users/you/monorepo/src/foo",
             },
         )
         conn.commit()
@@ -233,7 +233,7 @@ def test_check_constraint_allows_host_id_with_workspace(
             {"id": "8ebb129f4017d3388ddf25bd4d2d731c"},
         ).one()
         assert result.host_id == "abb32306b80732bdfa6153b2f5f6eb92"
-        assert result.workspace == "/Users/corey/universe/src/foo"
+        assert result.workspace == "/Users/you/monorepo/src/foo"
 
 
 def test_host_id_index_dropped(db_engine: Engine) -> None:
@@ -362,7 +362,7 @@ def test_check_constraint_allows_cli_session_workspace_no_host(
             ),
             {
                 "id": "77049ba7474822eaa4e24c45c2c24999",
-                "ws": "/Users/corey/projects/cli-launched",
+                "ws": "/Users/you/projects/cli-launched",
             },
         )
         conn.commit()
@@ -375,7 +375,7 @@ def test_check_constraint_allows_cli_session_workspace_no_host(
             {"id": "77049ba7474822eaa4e24c45c2c24999"},
         ).one()
         assert result.host_id is None
-        assert result.workspace == "/Users/corey/projects/cli-launched"
+        assert result.workspace == "/Users/you/projects/cli-launched"
 
 
 def test_compressed_columns_are_binary_at_head(db_engine: Engine) -> None:

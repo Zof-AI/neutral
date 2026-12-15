@@ -98,23 +98,18 @@ def multi_user_server(
 
 
 @pytest.mark.flaky(reruns=2, reruns_delay=5)
-def test_all_sessions_filter_survives_a_reload(
+def test_own_sessions_filter_survives_a_reload(
     browser: Browser,
     multi_user_server: MultiUserServer,
 ) -> None:
-    """Picking "Me and Others" still scopes the list after a full page reload.
+    """Sessions others share show at first, and a picked filter survives a full page reload.
 
-    The default filter is "Me", which hides sessions shared to the
-    viewer by others. Seeds a session the viewer owns and one the admin shared
-    with them, picks "Me and Others" (bringing the shared row in), then reloads.
-    Without persistence the filter would snap back to the "Me" default
-    on load, dropping the shared row again.
+    Seeds a session the viewer owns and one the admin shared
+    with them, picks "Me" (dropping the shared row), then reloads.
 
-    "All" is a non-default slice, so this genuinely exercises persistence: a
-    reload that landed on the default would fail here. Asserts both the visible
-    effect (shared row returns and stays) and the menu state (the owner checkbox
-    reads checked), so a list that happened to look right for another reason
-    can't pass.
+    "Me" isn't the default on a server other people use, so a reload that landed on the
+    default would bring the shared row back. Asserts both the visible effect and the menu
+    state, so a list that happened to look right for another reason can't pass.
     """
     server = multi_user_server
     uniq = uuid.uuid4().hex[:6]
@@ -128,22 +123,20 @@ def test_all_sessions_filter_survives_a_reload(
         page.goto(f"{server.public_url}/c/{owned}")
         expect(page.locator(_FILTER)).to_be_visible(timeout=30_000)
 
-        # Default "Me": the owned row shows and the shared one is
-        # hidden, so picking "All" below is a real change rather than a no-op.
+        # A new viewer sees both, so picking "Me" below is a real change rather than a no-op.
         expect(_row(page, owned)).to_be_visible(timeout=30_000)
-        expect(_row(page, shared)).to_have_count(0, timeout=30_000)
+        expect(_row(page, shared)).to_be_visible(timeout=30_000)
 
-        _set_filter(page, "all")
-        expect(_row(page, shared)).to_be_visible(timeout=15_000)
+        _set_filter(page, "mine")
+        expect(_row(page, shared)).to_have_count(0, timeout=15_000)
         expect(_row(page, owned)).to_be_visible()
 
-        # The reload the fix is about: a fresh document, so the sidebar must
-        # re-seed the filter from storage rather than snap back to "Me".
+        # A fresh document, so the sidebar must re-seed the filter from storage.
         page.reload()
         expect(page.locator(_FILTER)).to_be_visible(timeout=30_000)
         expect(_row(page, owned)).to_be_visible(timeout=30_000)
-        expect(_row(page, shared)).to_be_visible(timeout=30_000)
-        _expect_checked_filter(page, "all")
+        expect(_row(page, shared)).to_have_count(0, timeout=30_000)
+        _expect_checked_filter(page, "mine")
 
 
 @pytest.mark.flaky(reruns=2, reruns_delay=5)
@@ -168,8 +161,7 @@ def test_shared_sessions_filter_survives_a_reload(
     with user_page(browser, headers={"X-Forwarded-Email": viewer_email}) as page:
         page.goto(f"{server.public_url}/c/{owned}")
         expect(page.locator(_FILTER)).to_be_visible(timeout=30_000)
-        # Default "Me" hides the shared row; picking "Shared" brings it
-        # in and drops the owned one.
+        # Both show at first; picking "Shared" drops the owned one.
         _set_filter(page, "shared")
         expect(_row(page, shared)).to_be_visible(timeout=15_000)
         expect(_row(page, owned)).to_have_count(0, timeout=15_000)

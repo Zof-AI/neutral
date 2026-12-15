@@ -7,7 +7,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as identity from "@/lib/identity";
-import type { RoomAgent } from "@/lib/roomMembers";
+import type { RoomAgent, RoomAgentChoice } from "@/lib/roomMembers";
 import { RoomHandoffDialog } from "./RoomHandoffDialog";
 
 const ROOM = "conv_room";
@@ -47,7 +47,7 @@ function serve(
   });
 }
 
-function renderDialog(onOpenChange = vi.fn()) {
+function renderDialog(onOpenChange = vi.fn(), choices: RoomAgentChoice[] = addable) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -56,7 +56,7 @@ function renderDialog(onOpenChange = vi.fn()) {
         onOpenChange={onOpenChange}
         sessionId={ROOM}
         agent={codex}
-        addable={addable}
+        addable={choices}
       />
     </QueryClientProvider>,
   );
@@ -182,6 +182,26 @@ describe("RoomHandoffDialog", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ harness: "claude-native", brief: "Edited goal", with_diff: false }),
     });
+  });
+
+  it("starts on an agent that is ready, never one that can't run here", async () => {
+    serve();
+    renderDialog(vi.fn(), [
+      { harness: "claude-native", name: "Claude Code", blocked: "Not signed in on studio" },
+      { harness: "codex-native", name: "Codex" },
+    ]);
+    expect(await brief()).toHaveValue("Goal");
+    expect(screen.getByRole("combobox")).toHaveTextContent("Codex");
+    expect(start()).toBeEnabled();
+  });
+
+  it("offers no Start when no agent is ready", async () => {
+    serve();
+    renderDialog(vi.fn(), [
+      { harness: "claude-native", name: "Claude Code", blocked: "Not installed on studio" },
+    ]);
+    expect(await brief()).toHaveValue("Goal");
+    expect(start()).toBeDisabled();
   });
 
   it("keeps the dialog open with the server's reason when Start is refused", async () => {

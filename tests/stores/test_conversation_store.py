@@ -3413,7 +3413,7 @@ def test_runner_host_rebind_does_not_bump_updated_at(
     _register_host(db_uri, host_id)
     monkeypatch.setattr(store_mod, "now_epoch", lambda: 1000)
     conv = conversation_store.create_conversation(
-        workspace="/Users/corey/projects/myapp",
+        workspace="/Users/you/projects/myapp",
     )
     assert conv.updated_at == 1000
 
@@ -4742,15 +4742,15 @@ def test_create_conversation_with_host_id(
     _register_host(db_uri, "4f64b6ee625f4e8259185c35c6e63f3d")
     conv = conversation_store.create_conversation(
         host_id="4f64b6ee625f4e8259185c35c6e63f3d",
-        workspace="/Users/corey/projects/myapp",
+        workspace="/Users/you/projects/myapp",
     )
     assert conv.host_id == "4f64b6ee625f4e8259185c35c6e63f3d"
-    assert conv.workspace == "/Users/corey/projects/myapp"
+    assert conv.workspace == "/Users/you/projects/myapp"
 
     fetched = conversation_store.get_conversation(conv.id)
     assert fetched is not None
     assert fetched.host_id == "4f64b6ee625f4e8259185c35c6e63f3d"
-    assert fetched.workspace == "/Users/corey/projects/myapp"
+    assert fetched.workspace == "/Users/you/projects/myapp"
 
 
 def test_create_conversation_with_git_branch(
@@ -4808,10 +4808,10 @@ def test_set_host_id(
     # Pre-set workspace so the host_id update doesn't violate the
     # workspace-required-for-host check constraint.
     conv = conversation_store.create_conversation(
-        workspace="/Users/corey/projects/myapp",
+        workspace="/Users/you/projects/myapp",
     )
     assert conv.host_id is None
-    assert conv.workspace == "/Users/corey/projects/myapp"
+    assert conv.workspace == "/Users/you/projects/myapp"
 
     updated = conversation_store.set_host_id(conv.id, "292dfcdf8a31f1319b469f4fa179ac6b")
     assert updated.host_id == "292dfcdf8a31f1319b469f4fa179ac6b"
@@ -4819,7 +4819,7 @@ def test_set_host_id(
     fetched = conversation_store.get_conversation(conv.id)
     assert fetched is not None
     assert fetched.host_id == "292dfcdf8a31f1319b469f4fa179ac6b"
-    assert fetched.workspace == "/Users/corey/projects/myapp"
+    assert fetched.workspace == "/Users/you/projects/myapp"
 
 
 def test_set_host_id_missing_conversation_raises(
@@ -4862,10 +4862,10 @@ def test_set_host_id_with_workspace_satisfies_constraint(
     updated = conversation_store.set_host_id(
         conv.id,
         "8f48061706cb92d5e7cd7c4aadc56ef0",
-        workspace="/Users/corey/projects/myapp",
+        workspace="/Users/you/projects/myapp",
     )
     assert updated.host_id == "8f48061706cb92d5e7cd7c4aadc56ef0"
-    assert updated.workspace == "/Users/corey/projects/myapp"
+    assert updated.workspace == "/Users/you/projects/myapp"
 
 
 @pytest.mark.parametrize(
@@ -4934,7 +4934,7 @@ def test_clear_host_binding_nulls_all_binding_fields(
     conversation_store.set_host_id(
         conv.id,
         "873f058a4a48002a654a80be0ee09bfb",
-        workspace="/Users/corey/repo-worktrees/feature-x",
+        workspace="/Users/you/repo-worktrees/feature-x",
         git_branch="feature/x",
     )
     assert conversation_store.set_runner_id(conv.id, "runner_token_abc") is True
@@ -4943,7 +4943,7 @@ def test_clear_host_binding_nulls_all_binding_fields(
     # Precondition: every binding field is set (so the assertions below
     # prove clearing, not a no-op on already-empty fields).
     assert bound.host_id == "873f058a4a48002a654a80be0ee09bfb"
-    assert bound.workspace == "/Users/corey/repo-worktrees/feature-x"
+    assert bound.workspace == "/Users/you/repo-worktrees/feature-x"
     assert bound.git_branch == "feature/x"
     assert bound.runner_id == "runner_token_abc"
 
@@ -4991,12 +4991,12 @@ def test_create_session_with_agent_records_workspace(
         agent_name="cli-test-agent",
         agent_bundle_location="28373c2f7c4d68719e6dbc4b9599b9b0/bundle1",
         agent_description=None,
-        workspace="/Users/corey/projects/cli-launch",
+        workspace="/Users/you/projects/cli-launch",
     )
 
     fetched = conversation_store.get_conversation(created.conversation.id)
     assert fetched is not None
-    assert fetched.workspace == "/Users/corey/projects/cli-launch"
+    assert fetched.workspace == "/Users/you/projects/cli-launch"
     assert fetched.host_id is None
 
 
@@ -5017,14 +5017,14 @@ def test_create_session_with_agent_records_host_id_with_workspace(
         agent_name="host-bound-bundle-agent",
         agent_bundle_location="5b6cf1f0662a1eab8722ca44e9d0b111/bundle1",
         agent_description=None,
-        workspace="/Users/corey/projects/bundled",
+        workspace="/Users/you/projects/bundled",
         host_id="3f866cafac81246fb60ae6ceb1a738da",
     )
 
     fetched = conversation_store.get_conversation(created.conversation.id)
     assert fetched is not None
     assert fetched.host_id == "3f866cafac81246fb60ae6ceb1a738da"
-    assert fetched.workspace == "/Users/corey/projects/bundled"
+    assert fetched.workspace == "/Users/you/projects/bundled"
 
 
 def test_create_session_with_agent_host_id_requires_workspace(
@@ -5449,15 +5449,15 @@ def test_workspace_persists_for_cli_session_without_host_id(
     layer might add a stricter rule than the schema enforces.
     """
     conv = conversation_store.create_conversation(
-        workspace="/Users/corey/projects/cli-launched",
+        workspace="/Users/you/projects/cli-launched",
     )
     assert conv.host_id is None
-    assert conv.workspace == "/Users/corey/projects/cli-launched"
+    assert conv.workspace == "/Users/you/projects/cli-launched"
 
     fetched = conversation_store.get_conversation(conv.id)
     assert fetched is not None
     assert fetched.host_id is None
-    assert fetched.workspace == "/Users/corey/projects/cli-launched"
+    assert fetched.workspace == "/Users/you/projects/cli-launched"
 
 
 def test_create_conversation_with_host_id_no_workspace_raises(

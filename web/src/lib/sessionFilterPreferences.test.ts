@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SESSION_FILTER,
+  defaultSidebarOwner,
   readSessionFilter,
   writeSessionFilter,
   readSidebarOwnerFilter,
@@ -17,6 +18,14 @@ describe("sessionFilterPreferences", () => {
     // A first-time viewer lands on their own sessions rather than the whole list.
     expect(DEFAULT_SESSION_FILTER).toBe("mine");
     expect(readSessionFilter(true)).toBe("mine");
+  });
+
+  it("leaves the owner unset until the viewer picks one, so the server can decide", () => {
+    expect(readSidebarOwnerFilter(true)).toBeNull();
+    expect(defaultSidebarOwner(true)).toBe("all");
+    expect(defaultSidebarOwner(false)).toBe("mine");
+    writeSidebarOwnerFilter("mine");
+    expect(readSidebarOwnerFilter(true)).toBe("mine");
   });
 
   it("round-trips every filter value", () => {

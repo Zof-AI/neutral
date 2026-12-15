@@ -205,7 +205,7 @@ class PathUnreachable(ResourceError):
 
     :param message: Description of the violation.
     :param reachable_roots: Absolute paths the environment can reach,
-        e.g. ``["/Users/corey/project"]``.
+        e.g. ``["/Users/you/project"]``.
     """
 
     code = "path_unreachable"

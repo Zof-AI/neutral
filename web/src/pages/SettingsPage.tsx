@@ -3018,7 +3018,7 @@ function LocalCliSection() {
 
             {status.customizationDisabled ? (
               <p className="text-sm text-muted-foreground">
-                Managed by your organization. Host enrollment uses <code>isaac omni</code>.
+                Managed by your organization. Host enrollment uses its own CLI.
               </p>
             ) : (
               <>

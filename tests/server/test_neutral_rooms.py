@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_rooms import (
     RoomAgent,
     RoomService,
     Turn,
+    add_blocked_reason,
     encode_member,
     member_label,
     next_key,
@@ -1834,12 +1835,40 @@ def test_addable_lists_every_registered_native_agent(store):
     room = _codex_room(store)
     agent_store = _registered("cursor-native", "claude-native", "codex-native")
     assert service.members(room, "leila", agent_store=agent_store)["addable"] == [
-        {"harness": "claude-native", "name": "Claude Code"},
-        {"harness": "codex-native", "name": "Codex"},
-        {"harness": "cursor-native", "name": "Cursor"},
+        {"harness": "claude-native", "name": "Claude Code", "blocked": None},
+        {"harness": "codex-native", "name": "Codex", "blocked": None},
+        {"harness": "cursor-native", "name": "Cursor", "blocked": None},
     ]
     # Without the agent list, nothing can be offered.
     assert service.members(room, "leila", agent_store=None)["addable"] == []
+
+
+@pytest.mark.parametrize(
+    ("readiness", "blocked"),
+    [
+        (True, None),
+        ("cli-unresponsive", None),
+        ("binary-missing", "Not installed on Laptop"),
+        (False, "Not set up on Laptop"),
+        ("needs-auth", "Not signed in on Laptop"),
+        ("version-too-low", "Needs an update on Laptop"),
+    ],
+)
+def test_an_agent_the_rooms_computer_cant_run_says_why_to_its_owner(readiness, blocked):
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"cursor-native": readiness}
+    )
+    assert add_blocked_reason("cursor-native", host, "leila") == blocked
+    # Sharing a room doesn't share what its computer has set up.
+    assert add_blocked_reason("cursor-native", host, "theo") is None
+    assert add_blocked_reason("cursor-native", None, "leila") is None
+
+
+def test_pi_is_never_called_signed_out_since_its_own_login_is_unseen():
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"pi-native": "needs-auth"}
+    )
+    assert add_blocked_reason("pi-native", host, "leila") is None
 
 
 def test_add_any_registered_native_harness(store):
@@ -1914,8 +1943,17 @@ def test_tag_by_name_and_kind_dash_name_routes():
         ("claude-2", "Pick another name: claude-2 is taken."),
         # Would share the "@Claude-frontend" tag of the agent named frontend.
         ("claude-frontend", "Pick another name: claude-frontend is taken."),
-        ("Front End", None),
+        # The same key as the agent named frontend.
+        ("Frontend", "Pick another name: Frontend is taken."),
+        # Would take "@Zof check this", "@Codex help" or "@frontend two" from their owners.
+        ("Zof check", "Pick another name: Zof check is taken."),
+        ("Codex help", "Pick another name: Codex help is taken."),
+        ("frontend two", "Pick another name: frontend two is taken."),
         ("-front", None),
+        ("   ", None),
+        ("front\nend", None),
+        ("front: end", None),
+        ("@front", None),
         ("a" * 25, None),
     ],
 )
@@ -1930,6 +1968,98 @@ def test_name_taken_or_reserved_refused(store, name, sentence):
     assert refused.value.code == ErrorCode.INVALID_INPUT
     if sentence is not None:
         assert str(refused.value) == sentence
+
+
+@pytest.mark.parametrize(
+    ("typed", "label", "key"),
+    [
+        ("Menu finisher", "Menu finisher", "menu-finisher"),
+        ("  Menu   finisher ", "Menu finisher", "menu-finisher"),
+        ("Café tests", "Café tests", "cafe-tests"),
+        # No letter a branch name can use; never its kind's key, which plain agents answer to.
+        ("菜单", "菜单", "agent"),
+    ],
+)
+def test_friendly_name_is_kept_and_its_key_is_a_slug(store, typed, label, key):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    agent = _add_named(service, store, room, "claude-native", name=typed)
+    assert (agent.key, agent.label) == (key, label)
+    assert agent.name == f"Claude Code · {label}"
+    assert room_members(store.get_conversation(room.id).labels) == [agent]
+    assert service.member_git(room, agent.key).branch_name == f"neutral/{room.id}/{key}"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Claude help",
+        "Claude Code 2",
+        "claude code tests",
+        "Goose notes",
+        "goose-2",
+        # Would take "@claude-2 x" from the second plain Claude Code.
+        "Claude-2 x",
+        # Their own "@Claude-2" and "@Claude-Code" tags would be a plain agent's.
+        "2",
+        "Code",
+    ],
+)
+def test_name_cannot_take_a_kinds_tags_before_that_kind_joins(store, name):
+    from zof_neutral.errors import ZofNeutralError
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    with pytest.raises(ZofNeutralError, match="is taken"):
+        _add_named(service, store, room, "claude-native", name=name)
+
+
+def test_plain_agent_added_after_named_ones_keeps_its_kinds_tags(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    for name in ("Menu finisher", "菜单", "点心"):
+        _add_named(service, store, room, "claude-native", name=name)
+    _add_named(service, store, room, "claude-native")
+    members = room_members(store.get_conversation(room.id).labels)
+    assert {agent.key for agent in members} == {"menu-finisher", "agent", "agent-2", "claude"}
+    codex = RoomAgent("codex", "codex-native", "leila", "room", default=True)
+    text = "@Claude help me. @菜单, go."
+    assert [(t.kind, t.target) for t in plan_turns(text, codex, members) or []] == [
+        ("agent", "claude"),
+        ("agent", "agent"),
+    ]
+
+
+@pytest.mark.parametrize("plain_first", [True, False])
+@pytest.mark.parametrize(
+    ("name", "key", "text", "reached"),
+    [
+        ("Code review", "code-review", "@claude-code review this", "claude"),
+        ("2 fast", "2-fast", "@claude-2 fast fix", "claude-2"),
+    ],
+)
+def test_spaced_name_never_takes_a_plain_agents_dashed_tag(
+    store, plain_first, name, key, text, reached
+):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    order = [None, None, name] if plain_first else [name, None, None]
+    for each in order:
+        _add_named(service, store, room, "claude-native", name=each)
+    members = room_members(store.get_conversation(room.id).labels)
+    codex = RoomAgent("codex", "codex-native", "leila", "room", default=True)
+    assert plan_turns(text, codex, members) == [Turn("agent", reached, text)]
+    for tag in (f"@{name}", f"@{key}", f"@Claude Code · {name}"):
+        assert plan_turns(f"{tag}, go.", codex, members) == [Turn("agent", key, f"{tag}, go.")]
+
+
+def test_friendly_name_is_a_tag():
+    codex = RoomAgent("codex", "codex-native", "leila", "room", default=True)
+    named = RoomAgent("menu-finisher", "claude-native", "theo", "s2", label="Menu finisher")
+    for tag in ("@Menu finisher", "@menu finisher", "@menu-finisher"):
+        assert plan_turns(f"{tag}, add a test.", codex, [named]) == [
+            Turn("agent", "menu-finisher", f"{tag}, add a test.")
+        ]
 
 
 def test_unnamed_second_agent_keeps_numbered_key(store):
