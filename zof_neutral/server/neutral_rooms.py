@@ -37,7 +37,11 @@ from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
     native_coding_agent_for_harness,
 )
-from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, COLLABORATION_STEPS
+from zof_neutral.runner.neutral_room_git import (
+    COLLABORATION_OFF,
+    COLLABORATION_STEPS,
+    ROOMS_ON_HEADER,
+)
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
@@ -302,6 +306,19 @@ def _plain_agent_tag(name: str) -> bool:
         if stem in kinds and number.isdigit():
             return True
     return False
+
+
+# Agent kinds whose runner tells the server when a background command starts and ends.
+REPORTS_BACKGROUND_WORK = frozenset({"claude-native", "codex-native"})
+
+
+def has_background_work(conv: Conversation) -> bool:
+    """Whether the runner says a command outlives this agent's turn.
+
+    ``False`` isn't proof of the opposite: only kinds in ``REPORTS_BACKGROUND_WORK`` report
+    at all, and their report can be missing.
+    """
+    return conv.background_work_running is True
 
 
 def member_label(key: str) -> str:
@@ -1197,6 +1214,10 @@ class RoomService:
                 refusal = await asyncio.to_thread(self._other_host, app, fresh, actor)
                 if refusal is not None:
                     raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
+                if self.collaboration:
+                    from zof_neutral.server.neutral_room_switch import confirm_computer
+
+                    await confirm_computer(self, app, fresh, actor)
             agent = await asyncio.to_thread(
                 self._new_agent, fresh, actor, harness, model, name=name, agent_store=agent_store
             )
@@ -2361,9 +2382,14 @@ class RoomService:
         client = await self._runner(session)
         if client is None:
             return None
+        # The server's own switch goes with the step, so the computer needs no setting.
+        headers = {ROOMS_ON_HEADER: "on"} if step in COLLABORATION_STEPS else None
         try:
             response = await client.post(
-                f"/v1/sessions/{session}/neutral/{step}", json=payload, timeout=120.0
+                f"/v1/sessions/{session}/neutral/{step}",
+                json=payload,
+                timeout=120.0,
+                headers=headers,
             )
         except Exception:
             _logger.warning("room git step %s failed for %s", step, session, exc_info=True)
@@ -2377,12 +2403,14 @@ class RoomService:
             return None
         if response.status_code != 200:
             detail = data.get("detail") if data.get("error") == "room_git" else None
-            if isinstance(detail, str):
+            # A runner too old to read the switch blames its own setting; it needs an update.
+            older = detail == COLLABORATION_OFF
+            if isinstance(detail, str) and not older:
                 return {"error": detail, "refused": True}
             # An older runner doesn't know the step.
             return {
                 "error": "The agent's computer couldn't do this.",
-                "missing_step": response.status_code == 404,
+                "missing_step": older or response.status_code == 404,
                 "status": response.status_code,
             }
         return data
@@ -2889,11 +2917,22 @@ class RoomService:
         target: Any,
         brief: str,
         started_by: str,
+        *,
+        stop_background: bool = False,
     ) -> RoomAgent:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
 
-        return await start_handoff(self, request, conv, source, target, brief, started_by)
+        return await start_handoff(
+            self,
+            request,
+            conv,
+            source,
+            target,
+            brief,
+            started_by,
+            stop_background=stop_background,
+        )
 
     # -- idle agents --------------------------------------------------------
 
@@ -2981,7 +3020,7 @@ class RoomService:
             if conv is None or conv.archived or HANDED_OFF_LABEL in conv.labels:
                 return None
             if (
-                conv.background_work_running
+                has_background_work(conv)
                 or conv.pending_elicitation_count
                 or await asyncio.to_thread(self.store.sessions_with_pending_inputs, [session])
                 or await asyncio.to_thread(self.agent_status, room, agent) == "working"
