@@ -840,15 +840,17 @@ async def test_switching_rooms_off_opens_typing_again(
 async def test_a_reconnect_leaves_an_ordinary_chat_as_it_is(
     room: _Room, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Also when the server can't say: only a clear yes closes a chat that is open."""
+    """Also when the server can't say, or is too old to: only a yes closes an open chat."""
     from zof_neutral.runner import room_typing
 
     monkeypatch.setattr(room_typing, "_CHECK_AFTER_S", 0.0)
     person = room.attach()
-    for up in (True, False):
-        room.link.up = up
+    for state in ("up", "older", "down"):
+        room.link.up, room.link.older = state != "down", state == "older"
         await room.typing.server_is_back()
-        assert await room.lands(person, f"up-{up}".lower())
+        assert await room.lands(person, f"server-{state}")
+        # Nobody asks again about a chat the server has answered for.
+        assert bool(room.typing._checks) is (state == "down")
     assert await _settings(room) == room.settings
 
 
