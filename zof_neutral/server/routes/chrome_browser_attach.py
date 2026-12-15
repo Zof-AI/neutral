@@ -9,7 +9,9 @@ from typing import Final
 
 from fastapi import APIRouter, Query, WebSocket
 
+from zof_neutral.db.utils import shared_read_scope
 from zof_neutral.debug_logging import set_current_user_id
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime import get_runner_ws_factory
 from zof_neutral.server._runner_ws_tunnel import (
     RunnerRuntimeSupportWSError,
@@ -17,7 +19,8 @@ from zof_neutral.server._runner_ws_tunnel import (
     WrongReplicaWSError,
 )
 from zof_neutral.server.auth import AuthProvider
-from zof_neutral.server.routes._auth_helpers import is_session_owner
+from zof_neutral.server.live_access import keep_checking
+from zof_neutral.server.routes._auth_helpers import is_session_owner, require_still_signed_in
 from zof_neutral.server.routes.terminal_attach import (
     _authorize_terminal_attach,
     _RunnerWSClosed,
@@ -94,6 +97,20 @@ def create_chrome_browser_attach_router(
                     reason="only the session owner can see this browser",
                 )
                 return
+
+            def still_owner() -> None:
+                with shared_read_scope():
+                    require_still_signed_in(websocket, auth_provider)
+                    current = conversation_store.get_conversation(session_id)
+                    if current is None or not is_session_owner(
+                        user_id,
+                        current,
+                        auth_provider=auth_provider,
+                        permission_store=permission_store,
+                    ):
+                        raise ZofNeutralError("Conversation not found", code=ErrorCode.NOT_FOUND)
+
+            keep_checking(websocket, still_owner, user_id=user_id, session_id=session_id)
 
         ws_factory = get_runner_ws_factory()
         if ws_factory is None:

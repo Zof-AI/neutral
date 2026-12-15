@@ -22,18 +22,21 @@ import asyncio
 import dataclasses
 
 from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from zof_neutral.db.utils import shared_read_scope
 from zof_neutral.entities import Conversation
 from zof_neutral.entities.agent import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import (
+    LEVEL_EDIT,
     LEVEL_OWNER,
     RESERVED_USER_LOCAL,
     AuthProvider,
     effective_admin,
     local_single_user_enabled,
 )
+from zof_neutral.server.live_access import keep_checking
 from zof_neutral.server.permissions import (
     check_session_access,
     project_level,
@@ -217,6 +220,73 @@ async def require_access(
         permission_store,
         conversation_store,
     )
+
+
+def require_still_signed_in(
+    connection: HTTPConnection, auth_provider: AuthProvider | None
+) -> None:
+    """Raise 401 once the sign-in that opened *connection* is revoked."""
+    if auth_provider is not None and not auth_provider.still_signed_in(connection):
+        raise ZofNeutralError("Authentication required", code=ErrorCode.UNAUTHORIZED)
+
+
+def keep_signed_in(
+    connection: HTTPConnection, user_id: str | None, auth_provider: AuthProvider | None
+) -> None:
+    """End this live connection once its sign-in is revoked.
+
+    For streams that check what they show at every read, or show only the caller's own work.
+    """
+    if auth_provider is not None and user_id is not None:
+        keep_checking(
+            connection,
+            lambda: require_still_signed_in(connection, auth_provider),
+            user_id=user_id,
+        )
+
+
+def keep_access(
+    connection: HTTPConnection,
+    user_id: str | None,
+    conversation_id: str,
+    required_level: int,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+    *,
+    auth_provider: AuthProvider | None,
+    workspace_files: bool = False,
+) -> None:
+    """End this live connection once :func:`require_access` would refuse it.
+
+    Reads the stored grants rather than ``resolve_access``'s cached answer, so a
+    change counts whichever server made it.
+
+    :param workspace_files: It shows the workspace's files, which a view-only person
+        reads only while the owner shares them.
+    """
+    if permission_store is None:
+        return
+
+    def check() -> None:
+        level = required_level
+        with shared_read_scope():
+            require_still_signed_in(connection, auth_provider)
+            if workspace_files:
+                # The file routes' own gate, which lets a sub-agent's inherited access in.
+                conversation = conversation_store.get_conversation(conversation_id)
+                inherited = (
+                    conversation is not None
+                    and conversation.parent_conversation_id is not None
+                    and permission_store.get_permission_level(user_id, conversation_id) is None
+                )
+                shared = conversation is not None and conversation.share_workspace_files
+                if not (inherited or shared):
+                    level = max(level, LEVEL_EDIT)
+            _require_access_sync(
+                user_id, conversation_id, level, permission_store, conversation_store
+            )
+
+    keep_checking(connection, check, user_id=user_id, session_id=conversation_id)
 
 
 def _get_permission_level_sync(

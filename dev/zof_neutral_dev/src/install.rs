@@ -151,7 +151,7 @@ fn record_installed_sha(config: &InstallConfig) {
 /// can't be read. Never touches the working directory.
 pub fn installed_commit() -> Option<String> {
     let dir = uv_tool_dir()?;
-    // …/zof_neutral/**/zof-neutral-*.dist-info/direct_url.json
+    // …/zof_neutral/**/zof_neutral-*.dist-info/direct_url.json
     let zof_neutral_root = dir.join("zof-neutral");
     let dist_info = find_dist_info(&zof_neutral_root)?;
     let text = std::fs::read_to_string(dist_info.join("direct_url.json")).ok()?;
@@ -177,7 +177,7 @@ fn uv_tool_dir() -> Option<PathBuf> {
     }
 }
 
-/// Find the `zof-neutral-*.dist-info` dir under a uv tool's environment. uv lays
+/// Find the `zof_neutral-*.dist-info` dir under a uv tool's environment. uv lays
 /// tools out as `<tool>/lib/pythonX.Y/site-packages/<pkg>-<ver>.dist-info`, so
 /// we walk rather than hardcode the python version.
 fn find_dist_info(root: &std::path::Path) -> Option<PathBuf> {
@@ -193,7 +193,7 @@ fn find_dist_info(root: &std::path::Path) -> Option<PathBuf> {
             }
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with("zof-neutral-") && name.ends_with(".dist-info") {
+            if name.starts_with("zof_neutral-") && name.ends_with(".dist-info") {
                 return Some(path);
             }
             stack.push(path);

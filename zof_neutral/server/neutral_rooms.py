@@ -308,6 +308,19 @@ def _plain_agent_tag(name: str) -> bool:
     return False
 
 
+# Agent kinds whose runner tells the server when a background command starts and ends.
+REPORTS_BACKGROUND_WORK = frozenset({"claude-native", "codex-native"})
+
+
+def has_background_work(conv: Conversation) -> bool:
+    """Whether the runner says a command outlives this agent's turn.
+
+    ``False`` isn't proof of the opposite: only kinds in ``REPORTS_BACKGROUND_WORK`` report
+    at all, and their report can be missing.
+    """
+    return conv.background_work_running is True
+
+
 def member_label(key: str) -> str:
     return AGENT_LABEL_PREFIX + key
 
@@ -2904,11 +2917,22 @@ class RoomService:
         target: Any,
         brief: str,
         started_by: str,
+        *,
+        stop_background: bool = False,
     ) -> RoomAgent:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
 
-        return await start_handoff(self, request, conv, source, target, brief, started_by)
+        return await start_handoff(
+            self,
+            request,
+            conv,
+            source,
+            target,
+            brief,
+            started_by,
+            stop_background=stop_background,
+        )
 
     # -- idle agents --------------------------------------------------------
 
@@ -2933,26 +2957,51 @@ class RoomService:
         self._idle[session] = loop.call_later(IDLE_STOP_S, stop)
 
     async def _stop_if_idle(self, app: Any, room: str, agent: RoomAgent) -> None:
+        # Read first: nothing may wait between the last check for a turn and the stop.
+        running = False
+        with contextlib.suppress(Exception):
+            running = agent.session_id is not None and (
+                await self._runner(agent.session_id) is not None
+            )
         # Its person can use it in its own session, which never resets the room's timer.
         busy = await self._busy(room, agent)
         if busy:
             self._schedule_idle_stop(app, room, agent)
-        elif busy is False:
-            await self._stop(app, agent)
+        # Stopping one that isn't running succeeds too, and there is nothing to tell then.
+        elif busy is False and await self._stop(app, agent) and running:
+            with contextlib.suppress(Exception):
+                if await self._starts_again(room, agent):
+                    await self.post_zof(
+                        room,
+                        f"{agent.name} was stopped because it was idle. "
+                        "Message it to start it again.",
+                    )
 
-    async def _stop(self, app: Any, agent: RoomAgent) -> None:
-        """Stop a member's process. Stop isn't sticky: the next tag starts it again."""
+    async def _starts_again(self, room: str, agent: RoomAgent) -> bool:
+        """Whether a message still starts *agent*: it is in the room and kept its work."""
+        session = agent.session_id
+        if session is None or not await self._member_of(room, agent.key, session):
+            return False
+        conv = await asyncio.to_thread(
+            self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
+        )
+        return conv is not None and HANDED_OFF_LABEL not in conv.labels
+
+    async def _stop(self, app: Any, agent: RoomAgent) -> bool:
+        """Stop a member's process; whether it was sent. The next tag starts it again."""
         from zof_neutral.server.startup_inputs import StartupInputContext
 
         # The app's own handler: a server without managed sandboxes has no startup queue.
         dispatch = getattr(app.state, "post_session_event", None)
         if dispatch is None or agent.session_id is None or agent.added_by is None:
-            return
+            return False
         context = StartupInputContext(app, Headers({}), agent.added_by, uuid4().hex)
         try:
             await dispatch(context, agent.session_id, SessionEventInput(type="stop_session"))
         except Exception:
             _logger.info("could not stop room agent %s", agent.session_id, exc_info=True)
+            return False
+        return True
 
     async def _busy(self, room: str, agent: RoomAgent) -> bool | None:
         """Whether stopping *agent* would lose something; ``None`` once its session is gone.
@@ -2964,11 +3013,14 @@ class RoomService:
         if session is None:
             return None
         try:
-            conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
-            if conv is None or conv.archived:
+            conv = await asyncio.to_thread(
+                self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
+            )
+            # The hand-off already stopped it, and no message starts it again.
+            if conv is None or conv.archived or HANDED_OFF_LABEL in conv.labels:
                 return None
             if (
-                conv.background_work_running
+                has_background_work(conv)
                 or conv.pending_elicitation_count
                 or await asyncio.to_thread(self.store.sessions_with_pending_inputs, [session])
                 or await asyncio.to_thread(self.agent_status, room, agent) == "working"

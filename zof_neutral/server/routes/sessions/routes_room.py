@@ -101,6 +101,8 @@ class StartHandoff(BaseModel):
     # Left out, the server builds the draft; an edited one over the cap is refused with its size.
     brief: str | None = Field(default=None, max_length=BRIEF_CAP * 4)
     with_diff: bool = False
+    # The person's choice to end a background command; without it such a hand-off is refused.
+    stop_background: bool = False
 
 
 class RoomSettingsPatch(BaseModel):
@@ -283,6 +285,8 @@ def register_room_routes(
             )
             brief = str(draft["brief"])
         target = HandoffTarget(body.harness, body.name, body.model, body.host_id)
-        agent = await rooms.start_handoff(request, conv, key, target, brief, user_id)
+        agent = await rooms.start_handoff(
+            request, conv, key, target, brief, user_id, stop_background=body.stop_background
+        )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)
