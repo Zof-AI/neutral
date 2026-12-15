@@ -62,7 +62,6 @@ OTHER_HOST_NOT_READY = (
 # A program or subcommand, e.g. "npm" or "test:unit"; no option, variable or address.
 _SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
 _COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
-PERSON_ONLY = "Only a person can start a hand-off."
 CHECKPOINT_MESSAGE = "handoff checkpoint"
 _ROOM_MESSAGES = 200
 _AGENT_MESSAGES = 50

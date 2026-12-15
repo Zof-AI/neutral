@@ -3226,6 +3226,45 @@ describe("ApprovalCard — naming the request it shows", () => {
     fetched.mockRestore();
   });
 
+  it("approves a cut request from the card only when the card draws all of it", () => {
+    const onSubmit = vi.fn();
+    const cut = {
+      ...shown,
+      requestDigest: "cut",
+      wholeFormDigest: "whole",
+      requestShortened: true,
+      onSubmit,
+    };
+    const { unmount } = render(
+      <TooltipProvider>
+        <ApprovalCard {...cut} exitPlanMode={{ plan: "# The plan" }} />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /manually approve/i }));
+    expect(onSubmit).toHaveBeenCalledWith("elic_x", "accept", undefined, undefined, "whole");
+    unmount();
+
+    // The server expected a form this card can't draw, so only a cut preview is on screen.
+    render(<ApprovalCard {...cut} />);
+    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show full request" })).toBeVisible();
+  });
+
+  it.each([
+    ["choices", { answer: { type: "string", enum: ["Allow once", "Always allow"] } }],
+    ["a form", { path: { type: "string" } }],
+  ])("shows what would run above %s", (_name, properties) => {
+    render(
+      <ApprovalCard
+        {...shown}
+        message="Agent wants to use **shell**"
+        contentPreview={'shell({"command":"make release"})'}
+        requestedSchema={{ type: "object", properties }}
+      />,
+    );
+    expect(screen.getByText(/make release/)).toBeVisible();
+  });
+
   it("says the request changed, without offering to send the old answer again", () => {
     render(
       <ApprovalCard

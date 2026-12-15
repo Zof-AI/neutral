@@ -74,6 +74,7 @@ from zof_neutral.server.schemas import (
     ReasoningSummaryTextDeltaEvent,
     ReasoningTextDeltaEvent,
 )
+from zof_neutral.server.shown_requests import plan_asks_for_more
 
 _logger = logging.getLogger(__name__)
 
@@ -1053,7 +1054,9 @@ class ExecutorAdapter(HarnessApp):
         extras: dict[str, Any] = (
             {"ask_user_question": ask_user_question} if ask_user_question else {}
         )
-        if label == "Claude":
+        if label == "Claude" and not (
+            tool_name == "ExitPlanMode" and plan_asks_for_more(tool_input)
+        ):
             # Lets the server tell a prompt about this computer from one it can't place.
             extras["own_computer"] = {
                 "tool_name": tool_name,

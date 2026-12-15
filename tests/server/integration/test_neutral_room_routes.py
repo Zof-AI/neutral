@@ -1360,7 +1360,7 @@ async def test_handoff_needs_person_start(collaboration, accounts_app, db_uri, m
         # An agent's request, even with its person's sign-in, never starts a hand-off.
         by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER}, json=HANDOFF)
         assert by_agent.status_code == 403, by_agent.text
-        assert "Only a person can start a hand-off." in by_agent.text
+        assert "To hand off an agent's work, sign in to the web app" in by_agent.text
         by_runner = await client.post(url, headers=cookies["runner"], json=HANDOFF)
         assert by_runner.status_code == 403, by_runner.text
         draft = await client.get(url, headers={**cookies[leila], **AGENT_HEADER})

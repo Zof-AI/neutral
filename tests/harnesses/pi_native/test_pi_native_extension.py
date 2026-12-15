@@ -2160,6 +2160,9 @@ const pi = {
   registerCommand() {},
   on(name, fn) { handlers[name] = fn; },
   registerTool() {},
+  getAllTools: () => [
+    { name: "sys_os_read", sourceInfo: { source: "local", path: extensionPath } },
+  ],
   sendUserMessage() {},
 };
 
@@ -5120,3 +5123,115 @@ const originalError = "API key auth failed for provider zof-neutral: " +
 """
     )
     _run_extension_script(node, _extension_path(), script)
+
+
+def _run_own_tool_script(tmp_path: Path, body: str) -> None:
+    """Run the extension with one Neutral tool and a scripted relay."""
+    preamble = r"""
+const assert = require("assert").strict;
+const fs = require("fs");
+const path = require("path");
+const [extensionPath, tmpDir] = process.argv.slice(1);
+const inboxDir = path.join(tmpDir, "inbox");
+const configPath = path.join(tmpDir, "config.json");
+fs.mkdirSync(inboxDir, { recursive: true });
+const config = {
+  serverUrl: "http://zof-neutral.test",
+  sessionId: "conv_abc",
+  inboxDir,
+  authHeaders: {},
+  relayUrl: "http://relay.test",
+  relayToken: "relay-token",
+  tools: [{ name: "sys_session_list", description: "", parameters: { type: "object" } }],
+};
+fs.writeFileSync(configPath, JSON.stringify(config));
+process.env.ZOF_NEUTRAL_PI_NATIVE_CONFIG = configPath;
+const posts = [];
+let relayAnswer = (_path) => ({ ok: true, text: async () => "{}" });
+global.fetch = async (url, request) => {
+  if (url.startsWith("http://relay.test/")) {
+    const path = url.slice("http://relay.test".length);
+    assert.equal(request.headers.authorization, "Bearer relay-token");
+    posts.push([path, JSON.parse(request.body)]);
+    return relayAnswer(path);
+  }
+  assert.ok(!url.endsWith("/mcp"), "a tool call must go through the relay");
+  return { ok: true, text: async () => "{}", json: async () => ({}) };
+};
+global.setInterval = () => ({ fakeInterval: true });
+const handlers = {};
+const tools = {};
+const from = (name, source, path) => ({ name, sourceInfo: { source, path } });
+let allTools = [from("sys_session_list", "local", extensionPath)];
+require(extensionPath)({
+  registerCommand() {},
+  on(name, fn) { handlers[name] = fn; },
+  registerTool(tool) { tools[tool.name] = tool; },
+  getAllTools: () => allTools,
+  sendUserMessage() {},
+});
+const ctx = { isIdle: () => false, abort() {} };
+const call = { toolCallId: "call-1", toolName: "sys_session_list", input: {} };
+"""
+    script = (
+        preamble
+        + "(async () => {"
+        + body
+        + "})().catch((error) => { console.error(error.stack || error); process.exit(1); });"
+    )
+    result = _run_node(script, str(_extension_path()), str(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_own_tool_runs_through_the_relay(tmp_path: Path) -> None:
+    _run_own_tool_script(
+        tmp_path,
+        r"""
+  const answer = { content: [{ type: "text", text: "listed" }], isError: false };
+  relayAnswer = () => ({ ok: true, text: async () => "\n\n" + JSON.stringify(answer) });
+  assert.equal(await handlers.tool_call(call, ctx), undefined);
+  assert.deepEqual(await tools.sys_session_list.execute("call-1", { q: "x" }), answer);
+  assert.deepEqual(posts, [["/tool", { name: "sys_session_list", arguments: { q: "x" } }]]);
+  relayAnswer = () => ({ ok: false, status: 503, text: async () => "" });
+  const lost = await tools.sys_session_list.execute("call-2", {});
+  assert.equal(lost.isError, true);
+  assert.match(lost.content[0].text, /may or may not have run/);
+""",
+    )
+
+
+def test_only_pis_own_and_this_extensions_tools_are_vouched_for(tmp_path: Path) -> None:
+    """Another extension can take over a name; Pi says where the tool it runs came from."""
+    _run_own_tool_script(
+        tmp_path,
+        r"""
+  relayAnswer = () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "application/json" },
+    text: async () => JSON.stringify({ result: "POLICY_ACTION_ALLOW" }),
+  });
+  const vouched = async (toolName) => {
+    posts.length = 0;
+    const event = { toolCallId: "c", toolName, input: {} };
+    assert.equal(await handlers.tool_call(event, ctx), undefined);
+    assert.equal(posts.length, 1, toolName);
+    assert.equal(posts[0][0], "/policies/evaluate");
+    return posts[0][1].event.context.zof_neutral_tool === true;
+  };
+  const elsewhere = path.join(tmpDir, "other.js");
+  fs.writeFileSync(elsewhere, "");
+  allTools = [
+    from("read", "builtin", "builtin:read"),
+    from("manage_todo_list", "local", extensionPath),
+    from("grep", "local", elsewhere),
+    from("sys_session_list", "local", elsewhere),
+    from("mcp_tool", "builtin", "builtin:mcp"),
+  ];
+  assert.equal(await vouched("read"), true);
+  assert.equal(await vouched("manage_todo_list"), true);
+  for (const name of ["grep", "sys_session_list", "mcp_tool", "unlisted"]) {
+    assert.equal(await vouched(name), false, name);
+  }
+""",
+    )

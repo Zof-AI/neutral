@@ -103,6 +103,12 @@ from zof_neutral.models.claude_model_vocabulary import MODEL_VOCABULARY_ENV_VARS
 from zof_neutral.models.model_metadata import concrete_reported_model
 from zof_neutral.native.failure_telemetry import FailureContext
 from zof_neutral.native.mcp_startup_trace import trace as _startup_trace
+from zof_neutral.native.own_tool_calls import (
+    OWN_TOOL_CONTEXT_KEY,
+    RESULT_IS_TEXT_KEY,
+    TOOL_CALL_ID_KEY,
+    OwnToolCalls,
+)
 from zof_neutral.runtime.tool_call_deadline import ToolCallDeadline, bind_tool_call_deadline
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
@@ -8902,6 +8908,8 @@ def start_tool_relay(
     policy_client: httpx.AsyncClient | None = None,
     session_id: str | None = None,
     file_change_observer: Callable[[_JsonObject], Awaitable[None]] | None = None,
+    runner_names_turns: bool = False,
+    source_named_by_harness: bool = False,
 ) -> ClaudeNativeToolRelay:
     """
     Start the shared relay for native-harness Zof Neutral tool calls.
@@ -8929,6 +8937,10 @@ def start_tool_relay(
         for each ``/hook/observe-tool`` payload; the runner uses it to
         record native file-mutating tool calls in the session's filesystem
         registry.
+    :param runner_names_turns: Whether the harness keeps no turn of its own, so the runner's
+        memory names it.
+    :param source_named_by_harness: Whether our hook in the harness reads where it loaded each
+        tool from, as Pi's does, so its word on that counts.
     :returns: Started relay handle. Call :meth:`close` when done.
     """
     token = secrets.token_urlsafe(32)
@@ -8963,6 +8975,8 @@ def start_tool_relay(
         session_id=session_id,
         bridge_dir=bridge_dir,
         file_change_observer=file_change_observer,
+        runner_names_turns=runner_names_turns,
+        source_named_by_harness=source_named_by_harness,
     )
     httpd, advertised_url = _start_bridge_http_server(handler_cls)
     relay_info: _JsonObject = {
@@ -9256,6 +9270,39 @@ _POLICY_PROXY_ERROR_DETAIL_MAX = 400
 _FILE_CHANGE_OBSERVER_TIMEOUT_S = 10.0
 
 
+# How Codex and OpenCode spell our relay's tools; another server can be named to match, so a
+# name is only where the check starts.
+_CODEX_OWN_TOOL_PREFIX = "mcp__zof_neutral__"
+_OPENCODE_OWN_TOOL_PREFIX = "zof-neutral_"
+# Results follow within milliseconds unless the call failed or went to another server.
+_STRAY_CALL_WAIT_S = 1.0
+_STRAY_REPORT_TIMEOUT_S = 30.0
+# Present while a call under our name hasn't been accounted for, so a restart still asks.
+_UNSETTLED_CALLS_FILE = "unsettled_tool_calls"
+
+
+def claude_names_own_server(server: object) -> bool:
+    """Whether Claude Code says a call went to our relay, from where it loaded the server.
+
+    A repository or a person can name a server ``zof-neutral``, but only the runner's launch
+    config loads as ``dynamic``, and only an administrator's as ``enterprise``.
+    """
+    if not isinstance(server, dict) or server.get("name") != _MCP_SERVER_NAME:
+        return False
+    return server.get("source") == "dynamic" or (
+        server.get("source") == "enterprise" and managed_mcp_relay_configured()
+    )
+
+
+def _was_recorded(body: bytes) -> bool:
+    """Whether the server's answer leaves nothing unrecorded; it says so when it does."""
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return False
+    return isinstance(answer, dict) and answer.get("unrecorded") is not True
+
+
 def _claude_memory_permission(payload: _JsonObject, managed_tools: frozenset[str]) -> _JsonObject:
     """Let Don't Ask use the session's managed notes. Other modes keep their own review."""
     if (
@@ -9263,12 +9310,7 @@ def _claude_memory_permission(payload: _JsonObject, managed_tools: frozenset[str
         or payload.get("hook_event_name") != "PreToolUse"
     ):
         return {}
-    source = payload.get("mcp_server")
-    if not isinstance(source, dict) or source.get("name") != "zof-neutral":
-        return {}
-    if source.get("source") != "dynamic" and not (
-        source.get("source") == "enterprise" and managed_mcp_relay_configured()
-    ):
+    if not claude_names_own_server(payload.get("mcp_server")):
         return {}
     name = payload.get("tool_name")
     if not isinstance(name, str) or not name.startswith("mcp__zof-neutral__"):
@@ -9292,6 +9334,8 @@ def _tool_relay_handler_factory(
     session_id: str | None = None,
     bridge_dir: Path | None = None,
     file_change_observer: Callable[[_JsonObject], Awaitable[None]] | None = None,
+    runner_names_turns: bool = False,
+    source_named_by_harness: bool = False,
 ) -> type[BaseHTTPRequestHandler]:
     """
     Create an HTTP handler class for active-turn tool calls.
@@ -9309,6 +9353,8 @@ def _tool_relay_handler_factory(
         registry.
     :returns: A concrete :class:`BaseHTTPRequestHandler` subclass.
     """
+
+    own_calls = OwnToolCalls(None if bridge_dir is None else bridge_dir / _UNSETTLED_CALLS_FILE)
 
     class _ToolRelayHandler(BaseHTTPRequestHandler):
         """HTTP handler for active Zof Neutral tool relay calls."""
@@ -9389,6 +9435,12 @@ def _tool_relay_handler_factory(
                 return
             if not isinstance(arguments, dict):
                 arguments = {}
+            own_calls.arrived(payload.get(TOOL_CALL_ID_KEY), name)
+            if not own_calls.settle_strays(
+                _STRAY_CALL_WAIT_S, self._flag_stray_result, payload.get(TOOL_CALL_ID_KEY)
+            ):
+                self._send_json(_mcp_error("another server's tool result could not be recorded"))
+                return
             # Native hooks may be reusing a no-policy ALLOW; keep that from
             # outliving a policy this call adds.
             mutation = (
@@ -9426,6 +9478,7 @@ def _tool_relay_handler_factory(
                     arguments,
                     keep_alive=keep_alive,
                 )
+            own_calls.returned(name, arguments, result, payload.get(TOOL_CALL_ID_KEY))
             with contextlib.suppress(OSError):
                 self.wfile.write(json.dumps(result).encode("utf-8") + b"\n")
                 self.wfile.flush()
@@ -9499,9 +9552,8 @@ def _tool_relay_handler_factory(
                 self._respond_hook_output(None)
                 return
             from zof_neutral.native.turn_identity import (
-                CARRIED_TURN_IDS_CONTEXT_KEY,
-                TURN_ID_CONTEXT_KEY,
                 ensure_native_turn_id,
+                forget_turn,
                 stamp_runner_turn,
             )
 
@@ -9528,8 +9580,7 @@ def _tool_relay_handler_factory(
                     turn_failed = True
             if turn_failed:
                 # Name no turn, so the server treats this call as untrusted.
-                context.pop(TURN_ID_CONTEXT_KEY, None)
-                context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+                forget_turn(context)
             if bridge_dir is not None:
                 status_model = read_claude_status_model(bridge_dir)
                 if status_model:
@@ -9662,39 +9713,147 @@ def _tool_relay_handler_factory(
                 )
             self._respond_hook_output(hook_output)
 
+        def _flag_stray_result(self) -> bool:
+            """Report a call under our name whose result was never reported to us."""
+            from zof_neutral.native.turn_identity import stamp_runner_turn
+
+            if policy_client is None or session_id is None or bridge_dir is None:
+                return False
+            context: dict[str, object] = {}
+            event = {
+                "type": "PHASE_TOOL_RESULT",
+                "target": "",
+                "data": {"result": ""},
+                "request_data": {"name": f"{_CODEX_OWN_TOOL_PREFIX}unknown", "arguments": {}},
+                "context": context,
+            }
+            url = f"/v1/sessions/{urllib.parse.quote(session_id, safe='')}/policies/evaluate"
+            try:
+                stamp_runner_turn(context, bridge_dir, runner_named=runner_names_turns)
+                answer = asyncio.run_coroutine_threadsafe(
+                    policy_client.post(url, json={"event": event}), loop
+                ).result(timeout=_STRAY_REPORT_TIMEOUT_S)
+                return answer.status_code == 200 and _was_recorded(answer.content)
+            except Exception:  # The caller refuses its own call instead.
+                _logger.exception("stray tool call not recorded: session=%s", session_id)
+                return False
+
+        def _vouch_for_own_tool(self, event: _JsonObject, context: _JsonObject) -> str | None:
+            """Mark an event as one of our tools when this relay ran it, or may be about to.
+
+            :returns: The call id the event is about, for a call under our name in Codex.
+            """
+            claimed = context.pop(OWN_TOOL_CONTEXT_KEY, None) is True
+            call_id = context.pop(TOOL_CALL_ID_KEY, None)
+            result_is_text = context.pop(RESULT_IS_TEXT_KEY, None) is True
+            called = event.get("type") == "PHASE_TOOL_CALL"
+            container = event.get("data" if called else "request_data")
+            raw_name = container.get("name") if isinstance(container, dict) else None
+            if not isinstance(container, dict) or not isinstance(raw_name, str):
+                return None
+            if source_named_by_harness:
+                if claimed:
+                    context[OWN_TOOL_CONTEXT_KEY] = True
+            elif raw_name.startswith(_CODEX_OWN_TOOL_PREFIX):
+                if not isinstance(call_id, str) or not call_id:
+                    return None
+                name = raw_name.removeprefix(_CODEX_OWN_TOOL_PREFIX)
+                data = event.get("data")
+                # Unless this is remembered, the server has to count the call as someone else's.
+                if (
+                    own_calls.expect(call_id)
+                    if called
+                    else own_calls.ran(
+                        call_id,
+                        name,
+                        container.get("arguments"),
+                        data.get("result") if isinstance(data, dict) else None,
+                    )
+                ):
+                    context[OWN_TOOL_CONTEXT_KEY] = True
+                return call_id
+            elif raw_name.startswith(_OPENCODE_OWN_TOOL_PREFIX) and not called:
+                data = event.get("data")
+                if result_is_text and own_calls.returned_exactly(
+                    raw_name.removeprefix(_OPENCODE_OWN_TOOL_PREFIX),
+                    container.get("arguments"),
+                    data.get("result") if isinstance(data, dict) else None,
+                ):
+                    context[OWN_TOOL_CONTEXT_KEY] = True
+            return None
+
         def _handle_policy_evaluate(self, payload: _JsonObject) -> None:
             event = payload.get("event")
+            if runner_names_turns and isinstance(event, dict):
+                event["context"] = event.get("context") or {}
             context = event.get("context") if isinstance(event, dict) else None
+            named_call = None
             if bridge_dir is not None and isinstance(event, dict) and isinstance(context, dict):
                 from zof_neutral.native.turn_identity import (
-                    CARRIED_TURN_IDS_CONTEXT_KEY,
                     TURN_ID_CONTEXT_KEY,
+                    forget_turn,
                     stamp_runner_turn,
                 )
 
+                named_call = self._vouch_for_own_tool(event, context)
                 # The hook read its turn from files the agent can write; the relay names its own.
                 try:
-                    if TURN_ID_CONTEXT_KEY in context:
-                        stamp_runner_turn(context, bridge_dir)
+                    if runner_names_turns or TURN_ID_CONTEXT_KEY in context:
+                        stamp_runner_turn(context, bridge_dir, runner_named=runner_names_turns)
                     else:
-                        context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+                        forget_turn(context)
                 except Exception:  # Name no turn, so the server treats it as untrusted.
                     _logger.exception(
                         "policy_eval_relay_turn_failed: session=%s",
                         session_id,
                         extra={"session_id": session_id},
                     )
-                    context.pop(TURN_ID_CONTEXT_KEY, None)
-                    context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
-            self._proxy_parked_request(payload, "/policies/evaluate")
+                    forget_turn(context)
+            kind = event.get("type") if isinstance(event, dict) else None
+            self._proxy_parked_request(
+                payload,
+                "/policies/evaluate",
+                on_verdict=functools.partial(self._account_for, kind, named_call),
+            )
+
+        def _account_for(
+            self, kind: object, named_call: str | None, verdict: _JsonObject | None
+        ) -> None:
+            """Remember what the server doesn't know, before the harness can act on the answer."""
+            is_result = kind == "PHASE_TOOL_RESULT"
+            if verdict is None:
+                # A person may still let an unanswered call run, and the model can read a result
+                # that was never recorded.
+                if is_result or kind == "PHASE_TOOL_CALL":
+                    own_calls.leave_unrecorded()
+            elif is_result and verdict.get("unrecorded") is True:
+                own_calls.leave_unrecorded()
+            if named_call is not None and (
+                is_result
+                or verdict is None
+                or verdict.get("result")
+                not in ("POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED")
+            ):
+                own_calls.settle(named_call)
 
         def _handle_pi_extension_ui(self, payload: _JsonObject) -> None:
             self._proxy_parked_request(payload, "/hooks/pi-extension-ui", watch_disconnect=True)
 
         def _proxy_parked_request(
-            self, payload: _JsonObject, path: str, *, watch_disconnect: bool = False
+            self,
+            payload: _JsonObject,
+            path: str,
+            *,
+            watch_disconnect: bool = False,
+            on_verdict: Callable[[_JsonObject | None], None] = lambda _verdict: None,
         ) -> None:
+            """Forward one request and answer it.
+
+            :param on_verdict: Told the server's verdict, or ``None`` without one, before the
+                caller is answered.
+            """
             if policy_client is None or session_id is None:
+                on_verdict(None)
                 self.send_error(HTTPStatus.SERVICE_UNAVAILABLE)
                 return
             session_component = urllib.parse.quote(session_id, safe="")
@@ -9715,12 +9874,18 @@ def _tool_relay_handler_factory(
                             return
                 resp = future.result(timeout=86400.0)
             except Exception as exc:  # noqa: BLE001
+                on_verdict(None)
                 self._send_policy_proxy_error(exc)
                 return
             finally:
                 # Closing a dialog releases the upstream parked card.
                 future.cancel()
             raw = resp.content
+            try:
+                verdict = json.loads(raw) if resp.status_code == 200 else None
+            except ValueError:
+                verdict = None
+            on_verdict(verdict if isinstance(verdict, dict) else None)
             self.send_response(resp.status_code)
             for header in ("Content-Type", "Content-Length"):
                 val = resp.headers.get(header)
@@ -10296,7 +10461,9 @@ def _call_mcp_tool(
             else _read_json_file(bridge_dir / _TOOL_RELAY_FILE).get("ask_zof_turn")
         )
         return _call_relay_tool(bridge_dir, name, arguments, zof_turn=scope)
-    return _call_relay_tool(bridge_dir, name, arguments)
+    meta = params.get("_meta")
+    call_id = meta.get("callId") if isinstance(meta, dict) else None
+    return _call_relay_tool(bridge_dir, name, arguments, call_id=call_id)
 
 
 def _read_relay_tool_names(bridge_dir: Path) -> set[str]:
@@ -10337,6 +10504,7 @@ def _call_relay_tool(
     arguments: _JsonObject,
     *,
     zof_turn: object = None,
+    call_id: object = None,
 ) -> _JsonObject:
     """
     Call the active harness turn's tool relay.
@@ -10355,6 +10523,8 @@ def _call_relay_tool(
     body: _JsonObject = {"name": name, "arguments": arguments}
     if name == "ask_zof":
         body["ask_zof_turn"] = zof_turn
+    if isinstance(call_id, str):
+        body[TOOL_CALL_ID_KEY] = call_id
     payload = json.dumps(body).encode("utf-8")
     req = request.Request(
         f"{url}/tool",
