@@ -307,6 +307,19 @@ def create_accounts_auth_router(
             max_age_seconds=_session_max_age,
         )
 
+    def _needs_browser_sign_in(request: Request, admin_id: str) -> Response | None:
+        """Refuse to open a way into an account unless a person asked from the web app.
+
+        A host and its agent hold the owner's bearer token, so it must not be able to turn
+        into a browser session by way of a new account or password.
+        """
+        if auth_provider.has_browser_session(request, admin_id):
+            return None
+        return JSONResponse(
+            status_code=403,
+            content={"error": "sign in to the web app with your password to do this"},
+        )
+
     # ── Login / logout / me ───────────────────────────────────────
 
     @router.post("/login")
@@ -447,6 +460,8 @@ def create_accounts_auth_router(
         admin_id = auth_provider.get_user_id(request)
         if admin_id is None or not effective_admin(account_store.is_admin(admin_id)):
             return JSONResponse(status_code=403, content={"error": "admin only"})
+        if (refused := _needs_browser_sign_in(request, admin_id)) is not None:
+            return refused
 
         token_id = secrets.token_urlsafe(32)
         now = int(time.time())
@@ -720,7 +735,8 @@ def create_accounts_auth_router(
         account_store.mark_logged_in(token.user_id, now)
         # Admin list applies on magic-link sign-in too (additive).
         promote_if_listed(admin_list, account_store, token.user_id)
-        session_jwt = account_token(token.user_id, user.account_generation, browser=True)
+        # The link can be minted with a bearer token, so it doesn't prove a person signed in.
+        session_jwt = account_token(token.user_id, user.account_generation)
         resp = RedirectResponse(url=f"{config.base_url}/", status_code=302)
         _set_session_cookie(
             resp,
@@ -820,6 +836,8 @@ def create_accounts_auth_router(
         admin_id = auth_provider.get_user_id(request)
         if admin_id is None or not effective_admin(account_store.is_admin(admin_id)):
             return JSONResponse(status_code=403, content={"error": "admin only"})
+        if (refused := _needs_browser_sign_in(request, admin_id)) is not None:
+            return refused
 
         user = account_store.get_user(user_id)
         if user is None:

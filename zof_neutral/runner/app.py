@@ -8907,7 +8907,8 @@ def create_runner_app(
                     note_person_message(
                         _relay_binding.bridge_dir,
                         _delivery_identities(message_body),
-                        session_idle=_was_idle,
+                        # Rechecked: another message may have started a turn while this waited.
+                        session_idle=_was_idle and conversation_id not in _active_turns,
                     )
                 _raw_content = message_body.get("content")
                 if isinstance(_raw_content, list):
