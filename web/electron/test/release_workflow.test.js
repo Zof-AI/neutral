@@ -195,6 +195,18 @@ describe("release preflight", () => {
     assert.match(lines.join("\n"), /::warning::win build is unsigned/);
   });
 
+  it("warns, but builds, when a manual run's signing is half set up", () => {
+    const lines = [];
+    const result = run(
+      ["--platform", "win", "--ref", "refs/heads/dev"],
+      { AZURE_CLIENT_ID: "i" },
+      { log: (l) => lines.push(l) },
+    );
+    assert.equal(result.ok, true);
+    assert.equal(result.outputs.signed, "false");
+    assert.match(lines.join("\n"), /::warning::win build is unsigned.*CERTIFICATE_PROFILE/);
+  });
+
   it("never echoes a secret value", () => {
     const lines = [];
     const secret = "do-not-print-this";
