@@ -319,9 +319,25 @@ async def test_only_owners_and_managers_turn_on_sharing_through_the_remote(
         )
         assert cleared.json() == {"push": True, "base": None}
 
-        work = await client.get(f"{base}/agents/work", headers=cookies[reader])
-        assert work.status_code == 200, work.text
-        assert work.json() == {"paths": {}, "conflicts": None}
+        changing = {"codex": ["src/app.py"]}
+        monkeypatch.setattr(
+            "zof_neutral.server.neutral_rooms.RoomService.changed_paths",
+            lambda _self, _room: changing,
+        )
+
+        async def work(name):
+            answer = await client.get(f"{base}/agents/work", headers=cookies[name])
+            assert answer.status_code == 200, answer.text
+            return answer.json()
+
+        # A view-only person sees what the agents change once the room shares its files.
+        assert await work(reader) == {"paths": {}, "conflicts": None}
+        assert await work(manager) == {"paths": changing, "conflicts": None}
+        shared = await client.patch(
+            base, headers=cookies[manager], json={"share_workspace_files": True}
+        )
+        assert shared.status_code == 200, shared.text
+        assert await work(reader) == {"paths": changing, "conflicts": None}
 
 
 async def test_add_agent_with_name(collaboration, accounts_app, db_uri, monkeypatch):
