@@ -188,14 +188,14 @@ describe("fileShareAvailability", () => {
       owner: true,
       ownerUnknown: false,
       topLevel: true,
-      server: { singleUser: false, sharingOff: false, local: false },
+      server: { singleUser: false, sharingOff: false },
       workspace: SHARED,
       restrictedReadOnly: false,
       ...overrides,
     });
   }
   const server = (overrides: Partial<FileShareFacts["server"]>) => ({
-    server: { singleUser: false, sharingOff: false, local: false, ...overrides },
+    server: { singleUser: false, sharingOff: false, ...overrides },
   });
 
   it("shares a file once the owner has shared the workspace's files", () => {
@@ -219,15 +219,11 @@ describe("fileShareAvailability", () => {
     const noWorkspace = { workspace: { path: null, filesShared: false } };
     expect(fileShare({ ...noWorkspace, owner: false })).toEqual(HIDDEN);
     expect(fileShare({ ...noWorkspace, ...server({ sharingOff: true }) })).toEqual(HIDDEN);
-    expect(fileShare({ ...noWorkspace, ...server({ local: true }) })).toEqual(HIDDEN);
   });
 
   it("says why, server reasons first, then the owner, then the workspace", () => {
-    expect(fileShare({ ...server({ sharingOff: true, local: true }), owner: false })).toEqual(
+    expect(fileShare({ ...server({ sharingOff: true }), owner: false })).toEqual(
       unavailableBecause("Sharing has been disabled for this Zof Neutral server."),
-    );
-    expect(fileShare(server({ local: true }))).toEqual(
-      unavailableBecause("Sharing is unavailable from a local server."),
     );
     expect(fileShare({ owner: false, workspace: { path: "/repo", filesShared: false } })).toEqual(
       unavailableBecause("Only the session owner can share this session"),

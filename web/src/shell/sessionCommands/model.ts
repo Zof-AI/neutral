@@ -160,14 +160,11 @@ function when(condition: boolean, availability: CommandAvailability): CommandAva
   return condition ? availability : HIDDEN;
 }
 
-/** A local server's links open nowhere else, so there's nothing to share. */
-export const LOCAL_SHARING_REASON = "Sharing is unavailable from a local server.";
-
 /** What sharing a session, or a file in it, depends on. */
 export type SessionShareFacts = Pick<SessionCommandFacts, "owner" | "ownerUnknown"> & {
   /** False for a sub-agent, which shares through its parent; unset when the row doesn't say. */
   topLevel?: boolean;
-  server: Pick<SessionCommandFacts["server"], "singleUser" | "sharingOff"> & { local?: boolean };
+  server: Pick<SessionCommandFacts["server"], "singleUser" | "sharingOff">;
 };
 
 /** Whether the viewer can share the session, or one of its files. */
@@ -177,7 +174,6 @@ export function sessionShareAvailability(facts: SessionShareFacts): CommandAvail
   if (server.singleUser || facts.topLevel === false) return HIDDEN;
   // Server-wide reasons outrank the viewer's own.
   if (server.sharingOff) return unavailableBecause(SHARING_OFF_REASON);
-  if (server.local) return unavailableBecause(LOCAL_SHARING_REASON);
   return ownerOnly(facts, OWNER_ONLY_REASONS.share);
 }
 
