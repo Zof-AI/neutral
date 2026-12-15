@@ -353,6 +353,7 @@ from zof_neutral.server.session_instructions import with_session_instructions
 from zof_neutral.server.session_metadata_logging import harness_attributes
 from zof_neutral.server.session_provenance import with_execution_source
 from zof_neutral.server.startup_inputs import ManagedStartupInputs, StartupInputContext
+from zof_neutral.server.terminal_addresses import hide_closed_terminal_address
 from zof_neutral.spec.types import (
     AgentSpec,
     Phase,
@@ -10978,6 +10979,8 @@ async def _stream_live_events(
     viewer_user_id: str | None = None,
     viewer_idle: bool = False,
     presence_root_id: str | None = None,
+    *,
+    conversation_store: ConversationStore | None = None,
 ) -> AsyncIterator[str]:
     """
     Yield SSE-formatted events from the conversation's live stream.
@@ -11041,6 +11044,8 @@ async def _stream_live_events(
         viewers of different agents/sub-agents in one session see
         each other. Required when *viewer_user_id* is set; ignored
         otherwise.
+    :param conversation_store: Where each event's session is re-read, so a
+        terminal's address stops the moment typing into it is closed.
     :returns: An async iterator of SSE message strings.
     :raises ValueError: If *viewer_user_id* is set without
         *presence_root_id* — a per-conversation presence scope would
@@ -11090,7 +11095,12 @@ async def _stream_live_events(
                         if error.code == ErrorCode.NOT_FOUND:
                             continue
                         raise
-                yield _format_sse(event_type, validated.model_dump())
+                data = validated.model_dump()
+                if (app := getattr(request, "app", None)) is not None:
+                    data = await hide_closed_terminal_address(
+                        app.state, conversation_store, session_id, data, headers=request.headers
+                    )
+                yield _format_sse(event_type, data)
     except session_stream.SubscriberOverflowError:
         _logger.warning(
             "session stream subscriber overflowed for %s; closing for snapshot reconnect",

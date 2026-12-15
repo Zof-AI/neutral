@@ -2429,6 +2429,22 @@ describe("chatStore — a stopped upload keeps its message until the user acts",
     vi.mocked(getCurrentUserId).mockReturnValue(null);
   });
 
+  it("says plainly when an upload loses the server", async () => {
+    const file = new File(["bytes"], "notes.txt", { type: "text/plain" });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/resources/files")
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : defaultFetchHandler(input, init),
+    );
+
+    await useChatStore.getState().send("read this", "agent_xyz", [file]);
+    await flush();
+
+    expect(useChatStore.getState().failedUploads[0]?.uploadFailure?.message).toBe(
+      "Couldn't reach the server. Try again once Neutral reconnects.",
+    );
+  });
+
   it("a Cancel after the uploads finish names the message, not a file", async () => {
     const file = new File(["bytes"], "notes.txt", { type: "text/plain" });
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>

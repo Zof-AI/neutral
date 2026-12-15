@@ -144,6 +144,7 @@ from zof_neutral.server.proactive_agent import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_SIDE_CHAT_CLOSED,
+    refuse_closed_settings,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_continuation_closed,
@@ -329,6 +330,7 @@ from zof_neutral.server.session_orchestration import (
     require_orchestration_source,
 )
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.server.terminal_addresses import search_excerpt
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.comment_store import CommentStore
@@ -375,6 +377,32 @@ from zof_neutral.util.uuid import normalize_uuid, uuid_to_bytes
 from zof_neutral.version import VERSION
 from zof_neutral.zof.human_input import browser_chat_actor
 
+# What a PATCH may still change once a room has agents. Every other field reaches its idle agent,
+# so a new one is refused there until it is added here.
+_ROOM_FIELDS = frozenset(
+    {
+        "archived",
+        "delete_worktree",
+        "external_session_id",
+        "family_pinned",
+        "labels",
+        "nest_source_id",
+        "project_id",
+        "runner_id",
+        "share_workspace_files",
+        "silent",
+        "title",
+    }
+)
+# Labels that set the agent's mode, as their fields do.
+_AGENT_LABELS = frozenset(
+    {
+        _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
+        _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
+        _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
+        _CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY,
+    }
+)
 # Harnesses whose sessions offer ``/rewind``.
 _REWIND_HARNESSES = frozenset({"claude-sdk", "claude-native"})
 
@@ -3669,6 +3697,7 @@ def register_core_routes(
             item.family = family_info.get(item.id)
             if item.family and item.family.pinned and item.family.representative_id == item.id:
                 item.labels[PINNED_LABEL_KEY] = item.family.pinned_at or "1"
+            item.search_snippet = search_excerpt(request.app.state, item.search_snippet)
         # Apart from the bounded orphan-suspect probe above, the list does not
         # compute per-item liveness
         # (runner_online / host_online). No list consumer reads it: the
@@ -4716,6 +4745,13 @@ def register_core_routes(
                     allowed_tunnel_tokens=runner_tunnel_tokens,
                     multi_user=permission_store is not None,
                 )
+        changes_agent = not body.model_fields_set <= _ROOM_FIELDS or not _AGENT_LABELS.isdisjoint(
+            body.labels or {}
+        )
+        if changes_agent:
+            await refuse_closed_settings(
+                request.app.state, request.headers, conversation_store, session_id
+            )
         collaboration_mode_requested = "collaboration_mode" in body.model_fields_set
         requested_codex_collaboration_mode: str | None = None
         conv_for_collaboration_mode: Conversation | None = None
@@ -5431,6 +5467,11 @@ def register_core_routes(
                 session_id,
                 body.nest_source_id,
                 user_id=user_id,
+            )
+        if changes_agent:
+            # Asked again: an agent may have joined while the rest of the request was checked.
+            await refuse_closed_settings(
+                request.app.state, request.headers, conversation_store, session_id
             )
         update_result = await asyncio.to_thread(
             conversation_store.update_conversation_with_changes,
