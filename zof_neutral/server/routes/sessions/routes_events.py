@@ -130,12 +130,18 @@ from zof_neutral.server.failed_status_diagnostics import (
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
 from zof_neutral.server.neutral_room_folder import RetryLater
+from zof_neutral.server.neutral_room_switch import (
+    as_ordinary_chat,
+    refuse_older_computer,
+    say_switch,
+)
 from zof_neutral.server.neutral_rooms import (
     MEMBER_ROOM_LABEL,
     ROOM_AGENT_STOPPED,
     RoomService,
     Turn,
     default_agent,
+    has_room_agents,
     plan_turns,
     room_members,
     split_turns,
@@ -1208,7 +1214,8 @@ def register_events_routes(
         )
 
         members = room_members(conv.labels)
-        if rooms is None or not members or not opens_with_name(text):
+        # With rooms off, the chat's own agent takes every message, tags included.
+        if rooms is None or not rooms.collaboration or not members or not opens_with_name(text):
             return
         default = default_agent(conv, None)
         agents = [*([default] if default else []), *members]
@@ -1237,8 +1244,10 @@ def register_events_routes(
         text = _typed_in_room(request, conv, body, user_id)
         if text is None:
             return None
-        default, members = default_agent(conv, None), room_members(conv.labels)
         main_lane = rooms is not None and rooms.collaboration
+        # With rooms off, the chat's own agent takes every message, tags included.
+        members = room_members(conv.labels) if main_lane else []
+        default = default_agent(conv, None)
         turns = plan_turns(text, default, members, main_lane=main_lane)
         if (
             turns is not None
@@ -2519,8 +2528,15 @@ def register_events_routes(
                 auth_provider,
                 agent_store,
             )
+        if rooms is not None and human_input and body.type == "message":
+            await say_switch(rooms, conv)
         if room_turns and rooms is not None and user_id is not None:
-            return await rooms.accept(request, conv, body, user_id, room_turns)
+            # A chat without other agents needs nothing new from its computer.
+            if rooms.collaboration and has_room_agents(conv.labels):
+                await refuse_older_computer(request.app, conv, user_id)
+            # With rooms off, what Zof is asked here is about this chat alone.
+            room = conv if rooms.collaboration else as_ordinary_chat(conv)
+            return await rooms.accept(request, room, body, user_id, room_turns)
         if (
             rooms is not None
             and body.type == "message"
@@ -2528,8 +2544,9 @@ def register_events_routes(
             and not body.data.get("is_meta")
             and (human_input or isinstance(request, StartupInputContext))
         ):
-            body = await rooms.with_room_context(conv, body)
-            if human_input:
+            if rooms.collaboration or not conv.labels.get(MEMBER_ROOM_LABEL):
+                body = await rooms.with_room_context(conv, body)
+            if human_input and rooms.collaboration:
                 await rooms.watch_default_turn(conv)
 
         async def _wake_bound_runner_for_control(

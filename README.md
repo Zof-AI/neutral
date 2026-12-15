@@ -1,17 +1,19 @@
 <div align="center">
 
-<img src="docs/images/zof-mark.svg" alt="Zof" width="96" />
+<img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
 
 # Neutral
 
 ### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
+
+<sub>Zip, our mascot, keeps an eye on your agents' work.</sub>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
 </div>
 
-Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+Meet Neutral. It is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
@@ -25,10 +27,10 @@ It is for teams that write code with AI coding agents and want one shared place 
 <p align="center">
   <img src="docs/images/neutral-room.png" alt="A room: Codex added a function, then asking @Zof shows the invite to add Zof as a third eye" width="880" />
   <br />
-  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof brings in Lens with an invite to add a third eye.</sub>
+  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof shows an invite to add a third eye.</sub>
 </p>
 
-<img src="docs/images/zof-lens.svg" alt="Lens, Zof's character, waving" width="120" align="right" />
+<img src="docs/images/zip-scan.webp" alt="The mascot scanning a change" width="120" align="right" />
 
 ## Why Neutral
 
@@ -167,15 +169,15 @@ If a repository is disconnected while a check runs, Zof doesn't show its result.
 
 ## Agents working together
 
-Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server and the host from the [Quick start](#quick-start), then start both with `room_collaboration` turned on:
+Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server from the [Quick start](#quick-start), then start it with `room_collaboration` turned on. The server decides for every computer, so the host needs no setting:
 
 ```bash
-# Terminal 1
 ZOF_NEUTRAL_FEATURES=room_collaboration ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
-
-# Terminal 2
-ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://localhost:6767
 ```
+
+If adding an agent says to update Neutral on a computer, update it there and restart its host.
+
+If you turn rooms off again, each room becomes an ordinary chat with its own agent. Nothing is deleted: every other agent keeps its chat, its copy and its branch, and the person who added it can continue it from their chats.
 
 If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
 

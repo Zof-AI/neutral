@@ -67,6 +67,8 @@ export interface HarnessFixDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mode: HarnessFixMode;
+  /** False shows the Update button first, when the person asked how and not yet to update. */
+  startsUpdate?: boolean;
   host: Host;
   harness: string;
   harnessLabel: string;
@@ -108,7 +110,16 @@ interface FinishOptions {
 }
 
 export function HarnessFixDialog(props: HarnessFixDialogProps) {
-  const { open, onOpenChange, mode: requestedMode, host, harness, harnessLabel, onFixed } = props;
+  const {
+    open,
+    onOpenChange,
+    mode: requestedMode,
+    startsUpdate = true,
+    host,
+    harness,
+    harnessLabel,
+    onFixed,
+  } = props;
   const hostId = host.host_id;
   const hostName = host.name;
   const queryClient = useQueryClient();
@@ -161,7 +172,7 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
   // active mode can move on from the one the dialog was opened with.
   const [mode, setMode] = useState<HarnessFixMode>(requestedMode);
   const requiresManualSetup = !installable && (mode === "install" || mode === "update");
-  const initialPhase = phaseForMode(requestedMode);
+  const initialPhase = phaseForMode(requestedMode, startsUpdate);
 
   const [phase, setPhase] = useState<Phase>(initialPhase);
   const [choice, setChoice] = useState<HarnessCredentialKind>("personal");
@@ -340,6 +351,8 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
     nextStep,
     requiresManualSetup,
   ]);
+  const startsUpdateRef = useRef(startsUpdate);
+  startsUpdateRef.current = startsUpdate;
   const startRef = useRef(start);
   startRef.current = start;
 
@@ -356,7 +369,9 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
     setDeviceLogin(null);
     setMode(requestedMode);
     setPhase(initialPhaseRef.current);
-    if (requestedMode === "update" && installableRef.current) void startRef.current();
+    if (requestedMode === "update" && startsUpdateRef.current && installableRef.current) {
+      void startRef.current();
+    }
     return () => {
       runId.current += 1;
       const loginId = activeLogin.current;
