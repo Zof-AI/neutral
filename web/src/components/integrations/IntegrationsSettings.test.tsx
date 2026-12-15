@@ -294,7 +294,7 @@ describe("Settings > Integrations > Apps", () => {
     const card = (await screen.findByRole("button", { name: "Notes" })).closest("li")!;
     await userEvent.click(within(card).getByRole("button", { name: "Connect" }));
     expect(await within(card).findByRole("alert")).toHaveTextContent(
-      "Zof Neutral isn't allowed to reach Notes.",
+      "Neutral isn't allowed to reach Notes.",
     );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
@@ -382,18 +382,48 @@ describe("Settings > Integrations > Apps", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Work tracker" })).toHaveFocus());
   });
 
-  it("shows a member the rules without letting them change any", async () => {
-    serve({
+  it("lets a member be stricter for themselves and undo it, never looser than the admin", async () => {
+    let mine: string | null = null;
+    const server = serve({
       "GET /v1/mcp-registry/services": registryOf([
         { id: "tracker", auth: "oauth", connected: true },
       ]),
-      "GET /v1/connectors": json({ data: [app("tracker", "Work tracker", "notes")] }),
+      // The admin's limit for close_ticket is ask.
+      "GET /v1/connectors": () =>
+        json({
+          data: [
+            app("tracker", "Work tracker", "notes", {
+              tools: tracker.tools.map((tool) =>
+                tool.name === "close_ticket" && mine !== null
+                  ? { ...tool, my_rule: mine, effective_rule: mine as "ask" | "block" }
+                  : tool,
+              ),
+            }),
+          ],
+        }),
+      "PUT /v1/connectors/tracker/my-rules": (init) => {
+        mine = (JSON.parse(String(init?.body)) as { rules: Record<string, string> }).rules
+          .close_ticket!;
+        return json({});
+      },
     });
     renderPage("/settings/integrations?tab=apps&item=tracker", { isAdmin: false });
     const dialog = await screen.findByRole("dialog", { name: "Work tracker" });
-    expect(within(dialog).getByText("Your admin sets these for everyone here.")).toBeVisible();
-    expect(within(dialog).getByText("Asks first")).toBeVisible();
-    expect(within(dialog).queryByRole("radio")).toBeNull();
+    expect(within(dialog).getByText("Only for you. Your admin sets the limit.")).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: /Can change/ }));
+    expect(within(dialog).getByText("Your admin's limit: Ask", { selector: "p" })).toBeVisible();
+    const close = within(dialog).getByRole("radiogroup", { name: "Close ticket" });
+    expect(within(close).getByRole("radio", { name: "Allow" })).toBeDisabled();
+    for (const rule of ["Block", "Ask"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one choice after the other
+      await userEvent.click(within(close).getByRole("radio", { name: rule }));
+      // oxlint-disable-next-line no-await-in-loop -- saved before the next
+      await waitFor(() => expect(within(close).getByRole("radio", { name: rule })).toBeChecked());
+    }
+    expect(server.calls.filter((c) => c.key.startsWith("PUT"))).toEqual([
+      { key: "PUT /v1/connectors/tracker/my-rules", body: { rules: { close_ticket: "block" } } },
+      { key: "PUT /v1/connectors/tracker/my-rules", body: { rules: { close_ticket: "ask" } } },
+    ]);
     expect(within(dialog).queryByRole("button", { name: "Refresh tools" })).toBeNull();
   });
 
@@ -555,6 +585,8 @@ describe("Settings > Integrations > apps an admin must set up", () => {
       "href",
       "https://chat.example.com/apps?new_app=1",
     );
+    expect(within(dialog).getByText(REDIRECT)).not.toBeVisible();
+    await userEvent.click(within(dialog).getByText("Need to enter these by hand?"));
     expect(within(dialog).getByText(REDIRECT)).toBeVisible();
     expect(within(dialog).queryByText(/asks for an https address/)).toBeNull();
     expect(within(dialog).getByText("search:read, users:read")).toBeVisible();

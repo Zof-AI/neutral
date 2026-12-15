@@ -9,7 +9,6 @@ from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 from zof_neutral.tools.connectors.oauth_discovery import (
-    CLIENT_NAME,
     OAuthFlowError,
     Upstream,
     post_form,
@@ -17,6 +16,9 @@ from zof_neutral.tools.connectors.oauth_discovery import (
 from zof_neutral.tools.connectors.templates import AppSetup, ConnectorTemplate
 
 _logger = logging.getLogger(__name__)
+
+# The name suggested for the app an admin makes; they can change it on the provider's page.
+APP_NAME = "Neutral"
 
 # The code and token are made up, so a provider that knows the app refuses only those.
 _PLACEHOLDER = "zof-neutral-setup-check"
@@ -40,7 +42,7 @@ def app_page(template: ConnectorTemplate, setup: AppSetup, redirect_uri: str | N
         return str(setup.app_url)
     if setup.prefill == "slack_manifest":
         manifest = {
-            "display_information": {"name": CLIENT_NAME},
+            "display_information": {"name": APP_NAME},
             "oauth_config": {
                 "redirect_urls": [redirect_uri],
                 "scopes": {"user": template.oauth_scopes},
@@ -56,7 +58,7 @@ def app_page(template: ConnectorTemplate, setup: AppSetup, redirect_uri: str | N
         # GitHub App names are unique across GitHub, so each server gets its own.
         suffix = hashlib.sha256(redirect_uri.encode()).hexdigest()[:6]
         query = {
-            "name": f"{CLIENT_NAME} {suffix}",
+            "name": f"{APP_NAME} {suffix}",
             "url": f"{parsed.scheme}://{parsed.netloc}",
             "callback_urls[]": redirect_uri,
             "webhook_active": "false",

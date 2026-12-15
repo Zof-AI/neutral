@@ -26,7 +26,7 @@ const SETUP_DOCS = "https://github.com/Zof-AI/zof-neutral";
 
 function genericSteps(title: string): string[] {
   return [
-    `In ${title}'s developer settings, create an app for Zof Neutral.`,
+    `In ${title}'s developer settings, create an app for Neutral.`,
     "Enter the redirect URL below in that app.",
     "Copy the app's Client ID and client secret into the fields below.",
   ];
@@ -173,14 +173,14 @@ export function AppSetupDialog({
     >
       {redirectUri === null && (
         <p role="alert" className="text-sm text-destructive">
-          Zof Neutral doesn't know its own web address yet, so sign-in can't work. Ask the person
-          who runs it to set the address.
+          Neutral doesn't know its own web address yet, so sign-in can't work. Ask the person who
+          runs it to set the address.
         </p>
       )}
       {insecure && template && (
         <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
           {title} asks for an https address. This one is {new URL(redirectUri!).origin}, so {title}{" "}
-          may refuse it. Give Zof Neutral an https address before you create the app.{" "}
+          may refuse it. Give Neutral an https address before you create the app.{" "}
           <a
             {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "setupHelp")}
             className="font-medium underline underline-offset-2"
@@ -221,12 +221,30 @@ export function AppSetupDialog({
           </li>
         ))}
       </ol>
-      {redirectUri !== null && (
-        <CopyRow label="Redirect URL" value={redirectUri} part="copyRedirect" />
-      )}
-      {setup && setup.scopes.length > 0 && (
-        <CopyRow label="Permissions to allow" value={setup.scopes.join(", ")} part="copyScopes" />
-      )}
+      {redirectUri !== null &&
+        (setup ? (
+          // The link in step 1 already fills these in.
+          <details className="text-sm">
+            <summary
+              {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "enterByHand")}
+              className="w-fit cursor-pointer rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              Need to enter these by hand?
+            </summary>
+            <div className="mt-2 space-y-3">
+              <CopyRow label="Redirect URL" value={redirectUri} part="copyRedirect" />
+              {setup.scopes.length > 0 && (
+                <CopyRow
+                  label="Permissions to allow"
+                  value={setup.scopes.join(", ")}
+                  part="copyScopes"
+                />
+              )}
+            </div>
+          </details>
+        ) : (
+          <CopyRow label="Redirect URL" value={redirectUri} part="copyRedirect" />
+        ))}
       <AddFlowField label="Client ID" error={idError}>
         {(field) => (
           <Input

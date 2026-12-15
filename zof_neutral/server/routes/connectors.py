@@ -9,7 +9,7 @@ import logging
 import math
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
@@ -471,6 +471,11 @@ def create_connectors_router(
                 return row
         raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
 
+    def require_tools(connector_id: str, names: Iterable[str]) -> None:
+        current = {t.name for t in store.tools(connector_id) if not t.removed}
+        if not current.issuperset(names):
+            raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
+
     def taken(connector_id: str) -> bool:
         return (
             connector_id == FACTORY_MCP_SERVICE
@@ -863,9 +868,7 @@ def create_connectors_router(
 
         def write() -> None:
             load(connector_id)
-            current = {t.name for t in store.tools(connector_id) if not t.removed}
-            if not current.issuperset(body.rules):
-                raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
+            require_tools(connector_id, body.rules)
             now = int(time.time())
             store.set_rules(
                 [
@@ -883,29 +886,41 @@ def create_connectors_router(
         user_id = user_of(request)
         body = await _parse(request, RuleBody)
 
-        def write() -> None:
-            load(connector_id)
-            current_tool(connector_id, tool)
-            workspace = next(
-                (r.rule for r in store.rules(connector_id, None) if r.tool == tool),
-                None,
-            )
+        await asyncio.to_thread(tighten, connector_id, user_id, {tool: body.rule})
+        return {"connector_id": connector_id, "tool": tool, "my_rule": body.rule}
+
+    def tighten(connector_id: str, user_id: str, rules: Mapping[str, str]) -> None:
+        """Save a member's own rules together; none may be looser than the workspace's."""
+        load(connector_id)
+        require_tools(connector_id, rules)
+        workspace = {r.tool: r.rule for r in store.rules(connector_id, None)}
+        for tool, rule in rules.items():
             try:
-                floor = ToolRule(workspace) if workspace is not None else ToolRule.BLOCK
+                floor = ToolRule(workspace.get(tool, ToolRule.BLOCK))
             except ValueError:
                 floor = ToolRule.BLOCK
-            if _STRICTNESS[ToolRule(body.rule)] < _STRICTNESS[floor]:
+            if _STRICTNESS[ToolRule(rule)] < _STRICTNESS[floor]:
                 raise ConnectorApiError(
                     400,
                     "rule_would_loosen",
                     f"The workspace rule is {floor.value}; your rule can only be stricter.",
                 )
-            store.set_rule(
-                RuleRow(connector_id, tool, "user", user_id, body.rule, user_id, int(time.time()))
-            )
+        now = int(time.time())
+        store.set_rules(
+            [
+                RuleRow(connector_id, tool, "user", user_id, rule, user_id, now)
+                for tool, rule in sorted(rules.items())
+            ]
+        )
 
-        await asyncio.to_thread(write)
-        return {"connector_id": connector_id, "tool": tool, "my_rule": body.rule}
+    @router.put("/connectors/{connector_id}/my-rules")
+    @_handled
+    async def set_my_rules(request: Request, connector_id: str) -> Any:
+        """Several of the caller's own rules at once, saved together or not at all."""
+        user_id = user_of(request)
+        body = await _parse(request, RulesBody)
+        await asyncio.to_thread(tighten, connector_id, user_id, body.rules)
+        return {"connector_id": connector_id, "my_rules": body.rules}
 
     @router.post("/connectors/{connector_id}/refresh")
     @_handled

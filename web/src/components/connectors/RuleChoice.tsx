@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
-import type { ToolRule } from "@/lib/connectorsApi";
+import { looserThan, type ToolRule } from "@/lib/connectorsApi";
 import { cn } from "@/lib/utils";
 
 const RULES: readonly ToolRule[] = ["allow", "ask", "block"];
@@ -20,18 +20,24 @@ export function RuleChoice({
   label,
   value,
   askLabel = "Ask",
-  disabled,
+  limit = "allow",
+  limitId,
   onChange,
 }: {
   /** Names the group, such as the tool it is for. */
   label: string;
   value: ToolRule | null;
   askLabel?: "Ask" | "Ask first";
-  disabled?: boolean;
+  /** The loosest rule this person may pick; looser ones show but can't be chosen. */
+  limit?: ToolRule;
+  /** The text that says why some choices are off. */
+  limitId?: string;
   onChange: (rule: ToolRule) => void;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const focusable = value === null ? 0 : RULES.indexOf(value);
+  const off = (rule: ToolRule) => looserThan(rule, limit);
+  const focusable =
+    value === null || off(value) ? RULES.findIndex((rule) => !off(rule)) : RULES.indexOf(value);
   const className = (rule: ToolRule) =>
     cn(
       "h-7 rounded-md px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-colors max-sm:h-9",
@@ -47,15 +53,17 @@ export function RuleChoice({
     const step = STEPS[event.key];
     if (!step) return;
     event.preventDefault();
-    // Arrows only move focus: a rule applies to everyone, so it takes a press to change.
-    const index = refs.current.indexOf(event.currentTarget);
-    refs.current[(index + step + RULES.length) % RULES.length]?.focus();
+    // Arrows only move focus: a rule takes effect at once, so it takes a press to change.
+    let index = refs.current.indexOf(event.currentTarget);
+    do index = (index + step + RULES.length) % RULES.length;
+    while (off(RULES[index]!));
+    refs.current[index]?.focus();
   };
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      aria-disabled={disabled || undefined}
+      aria-describedby={limitId}
       className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-0.5"
     >
       <button
@@ -67,7 +75,7 @@ export function RuleChoice({
         data-settings-row-action="allow"
         aria-checked={value === "allow"}
         tabIndex={focusable === 0 ? 0 : -1}
-        disabled={disabled}
+        disabled={off("allow")}
         className={className("allow")}
         onClick={() => choose("allow")}
         onKeyDown={onKeyDown}
@@ -84,7 +92,7 @@ export function RuleChoice({
           data-settings-row-action="ask"
           aria-checked={value === "ask"}
           tabIndex={focusable === 1 ? 0 : -1}
-          disabled={disabled}
+          disabled={off("ask")}
           className={className("ask")}
           onClick={() => choose("ask")}
           onKeyDown={onKeyDown}
@@ -101,7 +109,7 @@ export function RuleChoice({
           data-settings-row-action="askFirst"
           aria-checked={value === "ask"}
           tabIndex={focusable === 1 ? 0 : -1}
-          disabled={disabled}
+          disabled={off("ask")}
           className={className("ask")}
           onClick={() => choose("ask")}
           onKeyDown={onKeyDown}
@@ -118,7 +126,7 @@ export function RuleChoice({
         data-settings-row-action="block"
         aria-checked={value === "block"}
         tabIndex={focusable === 2 ? 0 : -1}
-        disabled={disabled}
+        disabled={off("block")}
         className={className("block")}
         onClick={() => choose("block")}
         onKeyDown={onKeyDown}

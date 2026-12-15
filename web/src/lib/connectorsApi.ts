@@ -240,6 +240,20 @@ export function setOAuthClient(connectorId: string, clientId: string, clientSecr
   );
 }
 
+/** Makes tools stricter for the caller alone; the server refuses anything looser than the admin's. */
+export function setMyRules(connectorId: string, rules: Record<string, ToolRule>) {
+  return connectorsRequest(
+    `/${encodeURIComponent(connectorId)}/my-rules`,
+    jsonInit("PUT", { rules }),
+  );
+}
+
+const STRICTNESS: Record<ToolRule, number> = { allow: 0, ask: 1, block: 2 };
+
+export function looserThan(rule: ToolRule, limit: ToolRule): boolean {
+  return STRICTNESS[rule] < STRICTNESS[limit];
+}
+
 /** Asks the provider whether it knows this app, before anything is saved. */
 export function checkOAuthClient(input: {
   templateId?: string;
@@ -262,13 +276,13 @@ export function checkOAuthClient(input: {
 const CONNECT_REASONS: Record<string, (title: string) => string> = {
   oauth_client_required: (title) => `Your admin needs to set up ${title} first.`,
   oauth_not_configured: () =>
-    "Sign-in isn't ready here yet. Ask the person who runs Zof Neutral to finish setting it up.",
+    "Sign-in isn't ready here yet. Ask the person who runs Neutral to finish setting it up.",
   egress_refused: (title) =>
-    `Zof Neutral isn't allowed to reach ${title}. Ask the person who runs it to allow it.`,
+    `Neutral isn't allowed to reach ${title}. Ask the person who runs it to allow it.`,
   oauth_discovery_unreachable: (title) => `${title} couldn't be reached. Try again in a moment.`,
   oauth_discovery_failed: (title) => `${title}'s sign-in page couldn't be opened. Try again later.`,
   oauth_registration_failed: (title) =>
-    `${title} didn't accept Zof Neutral. Try again, or ask your admin to set up ${title}.`,
+    `${title} didn't accept Neutral. Try again, or ask your admin to set up ${title}.`,
   client_id_rejected: (title) => `${title} doesn't know this Client ID. Copy it again.`,
   client_secret_rejected: (title) =>
     `${title} didn't accept this client secret. Copy it again, or make a new one.`,

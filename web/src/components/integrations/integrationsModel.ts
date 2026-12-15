@@ -4,9 +4,10 @@ import type {
   ConnectorView,
   SignIn,
   ToolRisk,
+  ToolRule,
   UnreadableConnector,
 } from "@/lib/connectorsApi";
-import { isUnreadable } from "@/lib/connectorsApi";
+import { asToolRule, isUnreadable } from "@/lib/connectorsApi";
 import type { IntegrationsTabId } from "@/lib/integrationsPaths";
 import type { RegistryService } from "@/lib/mcpRegistry";
 
@@ -181,6 +182,8 @@ export interface ItemTool {
   risk: ToolRisk | null;
   /** The rule in force; before an app is added, the one it would start with. */
   rule: string | null;
+  /** The loosest rule this person may pick: the admin's, or anything for an admin. */
+  limit: ToolRule;
   needsReview: boolean;
 }
 
@@ -209,6 +212,8 @@ export function itemTools(item: IntegrationItem, isAdmin: boolean): ItemTool[] {
       risk: tool.risk,
       // An admin sets everyone's rule, so that is what the choice must show.
       rule: isAdmin ? tool.workspace_rule : tool.effective_rule,
+      // A missing or unreadable rule counts as block, as it does on the server.
+      limit: isAdmin ? "allow" : (asToolRule(tool.workspace_rule) ?? "block"),
       needsReview: tool.needs_review,
     }));
   }
@@ -218,6 +223,7 @@ export function itemTools(item: IntegrationItem, isAdmin: boolean): ItemTool[] {
       label: label(tool),
       risk: tool.risk,
       rule: tool.default_rule,
+      limit: "allow",
       needsReview: false,
     }));
   }
@@ -227,6 +233,7 @@ export function itemTools(item: IntegrationItem, isAdmin: boolean): ItemTool[] {
     label: label({ name }),
     risk: null,
     rule: "allow",
+    limit: "allow",
     needsReview: false,
   }));
 }

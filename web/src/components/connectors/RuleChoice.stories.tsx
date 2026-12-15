@@ -13,4 +13,4 @@ type Story = StoryObj<typeof meta>;
 export const Row: Story = {};
 export const Blocked: Story = { args: { value: "block" } };
 export const MixedGroup: Story = { args: { value: null, askLabel: "Ask first" } };
-export const Saving: Story = { args: { disabled: true } };
+export const MemberStricterOnly: Story = { args: { value: "block", limit: "ask" } };

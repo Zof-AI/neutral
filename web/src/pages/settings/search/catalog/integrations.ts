@@ -94,7 +94,7 @@ export const INTEGRATION_DETAIL_ENTRY = settingsEntry({
   section: "integrations",
   label: "Details",
   description:
-    "Connect an app or server, and see what agents can do with it. Admins choose whether each thing is allowed, asks first or is blocked for everyone.",
+    "Connect an app or server, and see what agents can do with it. Admins choose whether each thing is allowed, asks first or is blocked for everyone; members can make it stricter for themselves.",
   keywords: ["tools", "allow", "ask", "block", "rules", "disconnect", "refresh", "key", "token"],
   parts: {
     close: "Close details",
@@ -115,6 +115,7 @@ export const INTEGRATION_DETAIL_ENTRY = settingsEntry({
     refreshTools: "Refresh tools",
     setupHelp: "How to use an https address",
     openProvider: "Open the provider's page",
+    enterByHand: "Need to enter these by hand?",
     copyRedirect: "Copy redirect URL",
     copyScopes: "Copy permissions",
     clientId: "Client ID",
@@ -148,6 +149,7 @@ export const INTEGRATION_DETAIL_ENTRY = settingsEntry({
     refreshTools: { states: ["admin connector"] },
     setupHelp: { overlay: "setUp", states: ["http address"] },
     openProvider: { overlay: "setUp", states: ["setup steps"] },
+    enterByHand: { overlay: "setUp", states: ["setup steps"] },
     copyRedirect: { overlay: "setUp", states: ["setup steps"] },
     copyScopes: { overlay: "setUp", states: ["setup steps"] },
     clientId: { overlay: "setUp", states: ["setup steps"] },

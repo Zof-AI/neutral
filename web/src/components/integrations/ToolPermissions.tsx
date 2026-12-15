@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import {
   asToolRule,
   connectorErrorText,
+  looserThan,
+  setMyRules,
   setWorkspaceRules,
   type ToolRule,
 } from "@/lib/connectorsApi";
@@ -34,18 +36,32 @@ function sharedRule(tools: readonly ItemTool[]): ToolRule | null {
   return tools.every((tool) => tool.rule === first) ? first : null;
 }
 
+/** The strictest limit among tools, which a choice for all of them must respect. */
+function sharedLimit(tools: readonly ItemTool[]): ToolRule {
+  return tools.reduce<ToolRule>(
+    (limit, tool) => (looserThan(limit, tool.limit) ? tool.limit : limit),
+    "allow",
+  );
+}
+
+const LIMIT_WORDS: Record<ToolRule, string> = {
+  allow: "",
+  ask: "Your admin's limit: Ask",
+  block: "Blocked by your admin",
+};
+
 function ToolRow({
   tool,
   editable,
-  busy,
   onChange,
 }: {
   tool: ItemTool;
   editable: boolean;
-  busy: boolean;
   onChange: (rule: ToolRule) => void;
 }) {
   const rule = asToolRule(tool.rule);
+  const limitId = useId();
+  const limited = editable && tool.limit !== "allow";
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2">
       <div className="min-w-0 flex-1 basis-28">
@@ -55,9 +71,20 @@ function ToolRow({
           {tool.needsReview && <Badge variant="outline">New</Badge>}
         </p>
         <p className="font-mono text-[11px] break-all text-muted-foreground">{tool.name}</p>
+        {limited && (
+          <p id={limitId} className="text-xs text-muted-foreground">
+            {LIMIT_WORDS[tool.limit]}
+          </p>
+        )}
       </div>
       {editable ? (
-        <RuleChoice label={tool.label} value={rule} disabled={busy} onChange={onChange} />
+        <RuleChoice
+          label={tool.label}
+          value={rule}
+          limit={tool.limit}
+          limitId={limited ? limitId : undefined}
+          onChange={onChange}
+        />
       ) : (
         <span className="text-xs text-muted-foreground">{RULE_WORDS[rule ?? "block"]}</span>
       )}
@@ -72,7 +99,6 @@ function ToolGroup({
   all,
   searching,
   editable,
-  busy,
   onSave,
 }: {
   label: string;
@@ -83,13 +109,14 @@ function ToolGroup({
   all: readonly ItemTool[];
   searching: boolean;
   editable: boolean;
-  busy: boolean;
   onSave: (tools: readonly ItemTool[], rule: ToolRule) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const open = expanded || searching;
   const shared = sharedRule(all);
+  const limit = sharedLimit(all);
+  const limitId = useId();
   return (
     <div data-settings-region-row className="rounded-xl border border-border">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
@@ -116,13 +143,19 @@ function ToolGroup({
           </span>
         </button>
         <div className="flex items-center gap-2">
+          {editable && limit !== "allow" && (
+            <span id={limitId} className="sr-only">
+              {LIMIT_WORDS[limit]}
+            </span>
+          )}
           {shared === null && <span className="text-xs text-muted-foreground">Mixed</span>}
           {editable ? (
             <RuleChoice
               label={`Everything under ${label}`}
               value={shared}
+              limit={limit}
+              limitId={editable && limit !== "allow" ? limitId : undefined}
               askLabel="Ask first"
-              disabled={busy}
               onChange={(rule) => onSave(all, rule)}
             />
           ) : (
@@ -140,7 +173,6 @@ function ToolGroup({
                 key={tool.name}
                 tool={tool}
                 editable={editable}
-                busy={busy}
                 onChange={(rule) => onSave([tool], rule)}
               />
             ))}
@@ -167,7 +199,7 @@ export function ToolPermissions({
   const { connector } = item;
   const tools = itemTools(item, isAdmin);
   const connected = item.status === "connected" || item.status === "reconnect";
-  const editable = isAdmin && connected && connector !== undefined;
+  const editable = connected && connector !== undefined;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (tool: ItemTool) => {
     const text = `${tool.label} ${tool.name}`.toLowerCase();
@@ -179,14 +211,13 @@ export function ToolPermissions({
   }).filter((group) => group.shown.length > 0);
 
   async function save(changed: readonly ItemTool[], rule: ToolRule) {
+    // The choices stay focusable while one saves, so the keyboard keeps its place.
     if (!connector || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await setWorkspaceRules(
-        connector.id,
-        Object.fromEntries(changed.map((tool) => [tool.name, rule])),
-      );
+      const rules = Object.fromEntries(changed.map((tool) => [tool.name, rule]));
+      await (isAdmin ? setWorkspaceRules : setMyRules)(connector.id, rules);
       await onChanged();
     } catch (e) {
       setError(connectorErrorText(e));
@@ -198,10 +229,10 @@ export function ToolPermissions({
   const note = !connected
     ? "You can set these after connecting."
     : editable
-      ? "Applies to everyone here."
-      : connector
-        ? "Your admin sets these for everyone here."
-        : "Set by the person who runs Zof Neutral.";
+      ? isAdmin
+        ? "Applies to everyone here."
+        : "Only for you. Your admin sets the limit."
+      : "Set by the person who runs Neutral.";
 
   return (
     <section aria-label="What agents can do" className="space-y-3">
@@ -256,7 +287,6 @@ export function ToolPermissions({
               all={group.all}
               searching={words.length > 0}
               editable={editable}
-              busy={busy}
               onSave={(changed, rule) => void save(changed, rule)}
             />
           ))}

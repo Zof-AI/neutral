@@ -838,6 +838,33 @@ async def test_several_rules_are_saved_together_or_not_at_all(client: httpx.Asyn
     assert await rules() == {"search": "ask", "drop": "ask"}
 
 
+async def test_a_member_can_tighten_several_tools_for_themselves_and_undo_it(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await create_custom(client)).status_code == 201
+    everyone = {"rules": {"search": "allow", "drop": "ask"}}
+    await client.put("/v1/connectors/notes/rules", json=everyone, headers=as_user(ADMIN))
+    url = "/v1/connectors/notes/my-rules"
+
+    async def effective(user: str) -> dict[str, str]:
+        rows = (await client.get("/v1/connectors", headers=as_user(user))).json()["data"]
+        return {t["name"]: t["effective_rule"] for t in rows[0]["tools"]}
+
+    loose = {"rules": {"search": "block", "drop": "allow"}}
+    assert_refusal(
+        await client.put(url, json=loose, headers=as_user(MEMBER)), 400, "rule_would_loosen"
+    )
+    assert await effective(MEMBER) == everyone["rules"]
+
+    stricter = {"rules": {"search": "block", "drop": "block"}}
+    assert (await client.put(url, json=stricter, headers=as_user(MEMBER))).status_code == 200
+    assert await effective(MEMBER) == stricter["rules"]
+    assert await effective(ADMIN) == everyone["rules"]
+
+    assert (await client.put(url, json=everyone, headers=as_user(MEMBER))).status_code == 200
+    assert await effective(MEMBER) == everyone["rules"]
+
+
 QUERY_SECRET = "vendor-query-secret-48ab"
 
 

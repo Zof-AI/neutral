@@ -33,7 +33,7 @@ const LAST_ERROR: Record<string, string> = {
   upstream_auth_failed: "it refused your account",
   upstream_unavailable: "it couldn't be reached",
   not_connected: "no account was connected",
-  egress_refused: "Zof Neutral isn't allowed to reach it",
+  egress_refused: "Neutral isn't allowed to reach it",
 };
 
 interface DetailProps {

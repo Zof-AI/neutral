@@ -50,13 +50,13 @@ const CALLBACK_REASONS: Record<string, string> = {
   sign_in_expired: "Sign-in expired. Connect again.",
   invalid_state: "That sign-in didn't match your account. Connect again.",
   oauth_not_configured:
-    "Sign-in isn't ready here yet. Ask the person who runs Zof Neutral to finish setting it up.",
+    "Sign-in isn't ready here yet. Ask the person who runs Neutral to finish setting it up.",
   oauth_token_rejected: "The provider refused the sign-in. Connect again.",
   oauth_discovery_unreachable: "The provider could not be reached. Try again in a moment.",
   unauthenticated:
-    "Sign-in finished, but you are signed in to Zof Neutral at another address. Open Zof Neutral at the address the server printed, then connect again.",
+    "Sign-in finished, but you are signed in to Neutral at another address. Open Neutral at the address the server printed, then connect again.",
   sign_in_cancelled: "Sign-in was cancelled. Connect again when you're ready.",
-  wrong_user: "This sign-in was started by another Zof Neutral account. Connect again.",
+  wrong_user: "This sign-in was started by another Neutral account. Connect again.",
   wrong_workspace:
     "This sign-in was started in another workspace. Switch to it, or connect again here.",
 };

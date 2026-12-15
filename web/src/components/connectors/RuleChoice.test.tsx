@@ -31,3 +31,14 @@ it("checks nothing for a group whose tools differ", () => {
   for (const radio of screen.getAllByRole("radio")) expect(radio).not.toBeChecked();
   expect(screen.getByRole("radio", { name: "Ask first" })).toBeVisible();
 });
+
+it("shows but refuses choices looser than the limit, and skips them with the arrows", async () => {
+  const onChange = vi.fn();
+  render(<RuleChoice label="Search code" value="block" limit="ask" onChange={onChange} />);
+  expect(screen.getByRole("radio", { name: "Allow" })).toBeDisabled();
+  await userEvent.tab();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(screen.getByRole("radio", { name: "Ask" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(onChange).toHaveBeenCalledWith("ask");
+});

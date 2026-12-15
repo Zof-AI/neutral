@@ -184,7 +184,7 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 
 1. Open **Settings → Integrations**. Only admins can add a connector.
 2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
-3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can see the rules but not change them.
+3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
 4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
 
 ### Sign in to a connector
@@ -202,13 +202,13 @@ Slack's guide says an app's redirect URLs [must use HTTPS](https://docs.slack.de
 
 1. In **Settings → Integrations**, choose **Set up** on Slack, then **Open Slack**. Pick your workspace and create the app. The redirect URL and scopes are already filled in.
 2. In the Slack app's settings, open **Agents** and check that **Slack Model Context Protocol (MCP) Server** is on. Then install the app to your workspace.
-3. Open **Basic Information → App Credentials**. Copy the **Client ID** and **Client Secret** into Zof Neutral, choose **Test**, then **Save and sign in**.
+3. Open **Basic Information → App Credentials**. Copy the **Client ID** and **Client Secret** into Neutral, choose **Test**, then **Save and sign in**.
 
 ### Set up GitHub
 
 1. In **Settings → Integrations**, choose **Set up** on GitHub, then **Open GitHub**. Create the app. The redirect URL and read-only permissions are already filled in.
 2. On the app's page, generate a client secret. Then, under **Install App**, choose the repositories your agents may read.
-3. Copy the **Client ID** and the client secret into Zof Neutral, choose **Test**, then **Save and sign in**.
+3. Copy the **Client ID** and the client secret into Neutral, choose **Test**, then **Save and sign in**.
 
 If the server already has its own GitHub App ([docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md)), GitHub uses that instead and shows **Connect**.
 
