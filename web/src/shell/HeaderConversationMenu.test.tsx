@@ -965,14 +965,14 @@ describe("HeaderConversationMenu", () => {
         labels: { "zof_neutral.pinned": "1700000000000" },
       },
       shareDisabled: true,
-      shareDisabledReason: "Sharing is unavailable from a local server.",
+      shareDisabledReason: "Turn on accounts on this server to add people.",
     });
     openMenu();
 
     expect(screen.getByRole("menuitem", { name: "Unpin" })).toBeInTheDocument();
     const share = screen.getByRole("menuitem", { name: "Share" });
     expect(share).toHaveAttribute("data-disabled");
-    expect(share).toHaveAttribute("title", "Sharing is unavailable from a local server.");
+    expect(share).toHaveAttribute("title", "Turn on accounts on this server to add people.");
   });
 });
 
@@ -1152,7 +1152,10 @@ describe("automations started from this session", () => {
   });
 
   it("deletes the automation that runs from a session before the session", async () => {
-    renderWithInfo({}, { ...AGENT_SESSION, labels: { "zof_neutral.scheduled_task_source": "st_1" } });
+    renderWithInfo(
+      {},
+      { ...AGENT_SESSION, labels: { "zof_neutral.scheduled_task_source": "st_1" } },
+    );
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 

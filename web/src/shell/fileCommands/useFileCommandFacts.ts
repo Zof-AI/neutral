@@ -6,7 +6,7 @@
 import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
 import { useContext, useMemo } from "react";
 import { useHostSshTarget } from "@/hooks/useHostSshTarget";
-import { isSingleUserMode } from "@/lib/capabilities";
+import { hasSignIn, isSingleUserMode } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { CODE_EDITORS, editorLink, type CodeEditor } from "@/lib/editorLinks";
 import { isAndroidShell, isIOSShell, supportsFileReveal } from "@/lib/nativeBridge";
@@ -136,7 +136,7 @@ function useFileShareAvailability(conversationId: string | null): CommandAvailab
   const sharingOff = serverInfo !== "loading" && serverInfo.sharing_mode === "off";
   const restrictedReadOnly =
     serverInfo !== "loading" && serverInfo.sharing_mode === "restricted_read_only";
-  const local = isCurrentServerLocal();
+  const local = isCurrentServerLocal() && !hasSignIn(serverInfo);
   return useMemo(() => {
     if (conversationId === null) return HIDDEN;
     // Until the snapshot loads, whose session it is stays unknown, so Share waits.

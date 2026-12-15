@@ -1153,7 +1153,7 @@ describe("Sidebar session list", () => {
   });
 
   it.each([false, true])(
-    "offers Owner checkboxes and defaults to Me (local frontend: %s)",
+    "offers Owner checkboxes and defaults to every owner (local frontend: %s)",
     (local) => {
       isServerLocalMock.mockReturnValue(local);
       mockConversations([
@@ -1164,9 +1164,8 @@ describe("Sidebar session list", () => {
       fireEvent.pointerDown(screen.getByTestId("session-filter"), { button: 0, ctrlKey: false });
       fireEvent.keyDown(screen.getByTestId("session-display-menu"), { key: "ArrowRight" });
       expect(screen.getByTestId("session-owner-mine")).toHaveAttribute("aria-checked", "true");
-      expect(screen.getByTestId("session-owner-shared")).toHaveAttribute("aria-checked", "false");
       // A local frontend can proxy a sharing backend; its normal menu must reach both owners.
-      fireEvent.click(screen.getByTestId("session-owner-shared"));
+      expect(screen.getByTestId("session-owner-shared")).toHaveAttribute("aria-checked", "true");
       fireEvent.keyDown(document.activeElement!, { key: "Escape" });
       fireEvent.keyDown(document.activeElement!, { key: "Escape" });
       expect(screen.getByText("conv_mine")).toBeInTheDocument();
@@ -1176,13 +1175,14 @@ describe("Sidebar session list", () => {
 
   it("keeps the picked filter across a remount", () => {
     localStorage.clear();
+    localStorage.setItem("zof-neutral:sidebar-owner", "mine");
     mockConversations([
       conv("conv_mine", "Claude Code"),
       conv("conv_shared", "Claude Code", { owner: "other@example.com" }),
     ]);
     renderSidebar();
 
-    // Archiving from the default Me view preserves the owner scope after remount.
+    // Archiving from the Me view preserves the owner scope after remount.
     fireEvent.pointerDown(screen.getByTestId("session-filter"), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByTestId("session-filter-archived"));
     cleanup();
@@ -1197,7 +1197,7 @@ describe("Sidebar session list", () => {
     localStorage.clear();
     renderSidebar();
 
-    // Pick a non-default slice (default is "mine") so the remount below proves
+    // Pick a non-default slice (default is every owner) so the remount below proves
     // the pick was persisted, not just that we landed back on the default.
     selectSessionFilter("shared");
     expect(screen.queryByText("conv_mine")).toBeNull();
@@ -1321,6 +1321,7 @@ describe("Sidebar session list", () => {
   });
 
   it("re-scopes the list across Owner and Archived combinations, in both directions", () => {
+    localStorage.setItem("zof-neutral:sidebar-owner", "mine");
     mockConversations([
       conv("conv_owned", "Claude Code", { permission_level: 4 }),
       conv("conv_from_other", "Claude Code", {
@@ -3363,7 +3364,7 @@ describe("Sidebar load-more vs collapsed Sessions", () => {
   it("auto-fetches the next page when the sentinel scrolls into view (infinite scroll)", () => {
     // Start on the "all" tab so the background all-sessions paginator doesn't
     // fire on mount (it only runs on "mine"/"shared" tabs). The default tab is
-    // "mine" (DEFAULT_SESSION_FILTER), so force "all" via localStorage before
+    // "all" with several users, so force "all" via localStorage before
     // rendering. This isolates the test to sentinel-triggered pagination only.
     localStorage.setItem("zof-neutral:session-filter", "all");
 
@@ -6947,6 +6948,7 @@ describe("sidebar_grouping_ui release flag", () => {
   });
 
   it("files no shared runs on My sessions when it doesn't load shared sessions", () => {
+    localStorage.setItem("zof-neutral:sidebar-owner", "mine");
     projectsMock.push("Alpha");
     mockScopedConversations(SHARED_RUNS);
     const view = renderGroupingSidebar({ ...sidebarConfig, inboxIncludesShared: false });

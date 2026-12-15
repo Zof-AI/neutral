@@ -1243,7 +1243,9 @@ describe("AppShell header", () => {
       onTestFinished(() => matchMedia.mockRestore());
     }
 
-    function terminalFirstSession(labels: Record<string, string> = { "zof_neutral.ui": "terminal" }) {
+    function terminalFirstSession(
+      labels: Record<string, string> = { "zof_neutral.ui": "terminal" },
+    ) {
       mockConversations([{ id: "conv_terminal", permission_level: null, labels }]);
       useTerminalsMock.mockReturnValue({
         terminals: [{ id: "terminal_claude_main", name: "claude", session: "main", running: true }],
@@ -1494,7 +1496,10 @@ describe("AppShell header", () => {
       isLoading: false,
       error: null,
     });
-    sessionStorage.setItem("zof_neutral.web.panel-key:conv_terminal", "terminal:terminal_claude_main");
+    sessionStorage.setItem(
+      "zof_neutral.web.panel-key:conv_terminal",
+      "terminal:terminal_claude_main",
+    );
 
     renderShell("/c/conv_terminal?view=chat");
 
@@ -5883,7 +5888,7 @@ describe("AppShell file sharing", () => {
   });
 
   it.each([
-    ["http://localhost:6767", "on", "Sharing is unavailable from a local server."],
+    ["http://localhost:6767", "on", "Turn on accounts on this server to add people."],
     ["https://app.example.com", "off", "Sharing has been disabled for this Zof Neutral server."],
   ] as const)(
     "disables file sharing for %s with sharing mode %s",
@@ -7051,10 +7056,27 @@ describe("AppShell share action", () => {
       expect(shareButton).toBeDisabled();
       expect(
         screen.getByLabelText(
-          "Share session disabled: Sharing is unavailable from a local server.",
+          "Share session disabled: Turn on accounts on this server to add people.",
         ),
       ).toBeInTheDocument();
-      expect(shareButton).toHaveAttribute("title", "Sharing is unavailable from a local server.");
+      expect(shareButton).toHaveAttribute(
+        "title",
+        "Turn on accounts on this server to add people.",
+      );
+    });
+  });
+
+  it("lets a local server with accounts add people, and says its links stay here", async () => {
+    await withWindowOrigin("http://localhost:6767", async () => {
+      mockConversations([{ id: "conv_top", permission_level: 4 }]);
+      renderShell("/c/conv_top", serverInfo({ accounts_enabled: true, login_url: "/login" }));
+      const shareButton = screen.getByRole("button", { name: /share session/i });
+      expect(shareButton).toBeEnabled();
+      fireEvent.click(shareButton);
+      expect(await screen.findByRole("button", { name: /^grant$/i })).toBeInTheDocument();
+      expect(
+        screen.getByText("This server runs on this computer, so links only open here."),
+      ).toBeInTheDocument();
     });
   });
 

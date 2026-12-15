@@ -944,6 +944,8 @@ export function InboxPage() {
         unread
         expanded={expanded}
         onToggle={onToggle}
+        // Opening is reading, as with Open session below.
+        open={isError ? { to: `/c/${sessionId}`, onOpen: markRead } : undefined}
       >
         <div>
           <SessionLine title={title} />
@@ -1272,6 +1274,7 @@ function InboxCard({
   unread,
   expanded,
   onToggle,
+  open,
   children,
 }: {
   testId: string;
@@ -1285,8 +1288,49 @@ function InboxCard({
   unread: boolean;
   expanded: boolean;
   onToggle: () => void;
+  /** Where the row goes when clicked; its details then open from a button at its end. */
+  open?: { to: string; onOpen: () => void };
   children: ReactNode;
 }) {
+  const row = (
+    <>
+      <span className="shrink-0">{tile}</span>
+      <span
+        className={cn(
+          // The tile already signals the kind, so narrow screens drop the
+          // label column to keep room for the title; it stays in the name.
+          "w-[140px] shrink-0 truncate text-ui max-sm:sr-only sm:block",
+          expanded ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {kindLabel}
+      </span>
+      {expanded ? (
+        // The expanded row drops its inline title; the name still needs it to identify the row.
+        <span className="flex-1">
+          <span className="sr-only">{title}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate text-ui">
+          <span className="font-medium">{title}</span>
+          {preview && <span className="text-muted-foreground"> — {preview}</span>}
+        </span>
+      )}
+      <span className="min-w-8 shrink-0 text-right text-sm text-muted-foreground">
+        {/* Server timestamps are epoch seconds; relativeTime takes ms. */}
+        {relativeTime(at * 1000)}
+      </span>
+      {unread ? (
+        <span
+          role="img"
+          aria-label="Unread"
+          className="size-1.5 shrink-0 rounded-full bg-foreground"
+        />
+      ) : (
+        <span aria-hidden className="w-1.5 shrink-0" />
+      )}
+    </>
+  );
   return (
     <div
       data-testid={testId}
@@ -1297,48 +1341,40 @@ function InboxCard({
         expanded ? "rounded-2xl bg-card shadow-lg" : "rounded-xl bg-transparent",
       )}
     >
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={onToggle}
-        className="flex w-full cursor-pointer items-center gap-3.5 p-2 text-left"
-      >
-        <span className="shrink-0">{tile}</span>
-        <span
-          className={cn(
-            // The tile already signals the kind, so narrow screens drop the
-            // label column to keep room for the title; it stays in the name.
-            "w-[140px] shrink-0 truncate text-ui max-sm:sr-only sm:block",
-            expanded ? "text-foreground" : "text-muted-foreground",
-          )}
+      {open ? (
+        <div className="flex items-center">
+          <Link
+            to={open.to}
+            onClick={open.onOpen}
+            componentId="inbox.row.open_session"
+            className="flex min-w-0 flex-1 items-center gap-3.5 p-2 text-left"
+          >
+            {row}
+          </Link>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-expanded={expanded}
+            aria-label={`Details of ${title}`}
+            onClick={onToggle}
+            className="mobile-touch-target mr-2 shrink-0"
+          >
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3.5 transition-transform", expanded && "rotate-180")}
+            />
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onToggle}
+          className="flex w-full cursor-pointer items-center gap-3.5 p-2 text-left"
         >
-          {kindLabel}
-        </span>
-        {expanded ? (
-          // The expanded row drops its inline title; the name still needs it to identify the row.
-          <span className="flex-1">
-            <span className="sr-only">{title}</span>
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-ui">
-            <span className="font-medium">{title}</span>
-            {preview && <span className="text-muted-foreground"> — {preview}</span>}
-          </span>
-        )}
-        <span className="min-w-8 shrink-0 text-right text-sm text-muted-foreground">
-          {/* Server timestamps are epoch seconds; relativeTime takes ms. */}
-          {relativeTime(at * 1000)}
-        </span>
-        {unread ? (
-          <span
-            role="img"
-            aria-label="Unread"
-            className="size-1.5 shrink-0 rounded-full bg-foreground"
-          />
-        ) : (
-          <span aria-hidden className="w-1.5 shrink-0" />
-        )}
-      </button>
+          {row}
+        </button>
+      )}
       {expanded && <div className="flex flex-col gap-3 pr-4 pb-4 pl-[58px]">{children}</div>}
     </div>
   );

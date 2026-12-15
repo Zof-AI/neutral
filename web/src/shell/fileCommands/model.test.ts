@@ -157,7 +157,7 @@ describe("fileCommands", () => {
     });
 
     it("takes the session's own answer, such as why it can't be shared", () => {
-      const reason = unavailableBecause("Sharing is unavailable from a local server.");
+      const reason = unavailableBecause("Turn on accounts on this server to add people.");
       expect(share({ share: reason })).toEqual(reason);
       expect(share({ share: HIDDEN })).toEqual(HIDDEN);
     });
@@ -227,7 +227,7 @@ describe("fileShareAvailability", () => {
       unavailableBecause("Sharing has been disabled for this Zof Neutral server."),
     );
     expect(fileShare(server({ local: true }))).toEqual(
-      unavailableBecause("Sharing is unavailable from a local server."),
+      unavailableBecause("Turn on accounts on this server to add people."),
     );
     expect(fileShare({ owner: false, workspace: { path: "/repo", filesShared: false } })).toEqual(
       unavailableBecause("Only the session owner can share this session"),

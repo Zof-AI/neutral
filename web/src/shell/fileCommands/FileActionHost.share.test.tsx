@@ -154,10 +154,12 @@ describe("Share file", () => {
 
   it("says why on a local server or with sharing turned off", () => {
     serverLocal.value = true;
-    renderHost();
+    renderHost({
+      info: { ...MULTI_USER, accounts_enabled: false, login_url: null } as ServerInfo,
+    });
     expect(focusedShare("docs/guide.md")?.availability).toEqual({
       available: false,
-      reason: "Sharing is unavailable from a local server.",
+      reason: "Turn on accounts on this server to add people.",
     });
     cleanup();
     serverLocal.value = false;

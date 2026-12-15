@@ -16,8 +16,13 @@ export const DEFAULT_SESSION_FILTER: SessionFilter = DEFAULT_SIDEBAR_OWNER;
 
 const SESSION_FILTERS = new Set<string>(["all", "mine", "shared", "archived"]);
 
+/** A new viewer on a multi-user server also sees what others share with them. */
+function defaultOwner(multiUser: boolean): SidebarOwnerFilter & SessionFilter {
+  return multiUser ? "all" : DEFAULT_SIDEBAR_OWNER;
+}
+
 /**
- * Read the persisted session filter. Returns {@link DEFAULT_SESSION_FILTER}
+ * Read the persisted session filter. Returns the viewer's default
  * when nothing is stored, on a server render (no `window`), when storage is
  * inaccessible, or when the stored value isn't a filter this build knows —
  * never throws, so a corrupt or stale entry can't strand the viewer on a slice
@@ -33,9 +38,9 @@ export function readSessionFilter(multiUser: boolean): SessionFilter {
   try {
     raw = window.localStorage.getItem(STORAGE_KEY);
   } catch {
-    return DEFAULT_SESSION_FILTER;
+    return defaultOwner(multiUser);
   }
-  if (raw === null || !SESSION_FILTERS.has(raw)) return DEFAULT_SESSION_FILTER;
+  if (raw === null || !SESSION_FILTERS.has(raw)) return defaultOwner(multiUser);
   if (raw === "shared" && !multiUser) return DEFAULT_SESSION_FILTER;
   return raw as SessionFilter;
 }
@@ -63,7 +68,7 @@ export function readSidebarOwnerFilter(multiUser: boolean): SidebarOwnerFilter {
         ? DEFAULT_SIDEBAR_OWNER
         : (value as SidebarOwnerFilter);
   } catch {
-    return DEFAULT_SIDEBAR_OWNER;
+    return defaultOwner(multiUser);
   }
   const previous = readSessionFilter(multiUser);
   // The former Archived view included accessible sessions from every owner.

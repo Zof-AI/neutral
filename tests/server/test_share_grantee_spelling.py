@@ -35,6 +35,20 @@ def test_session_share_can_be_revoked_by_the_returned_id(setup_app, grantee):  #
     assert alice.get(f"/v1/sessions/{session_id}").status_code == 404
 
 
+def test_sharing_and_unsharing_tell_the_open_room_its_people_changed(setup_app, monkeypatch):  # noqa: F811
+    from zof_neutral.server.routes.sessions import routes_permissions
+
+    admin, _, _, _ = setup_app
+    told = []
+    monkeypatch.setattr(routes_permissions, "publish_members_changed", told.append)
+    session_id = create_session(admin).json()["session_id"]
+    path = f"/v1/sessions/{session_id}/permissions"
+    assert admin.put(path, json={"user_id": "alice", "level": LEVEL_READ}).status_code == 200
+    assert told == [session_id]
+    assert admin.delete(f"{path}/alice").status_code == 204
+    assert told == [session_id, session_id]
+
+
 @pytest.mark.parametrize("setup_app", [True], indirect=True)
 @pytest.mark.parametrize("grantee", _GRANTEE_SPELLINGS)
 def test_automation_share_can_be_revoked_by_the_returned_id(setup_app, grantee):  # noqa: F811

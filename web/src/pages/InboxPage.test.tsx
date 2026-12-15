@@ -905,6 +905,18 @@ describe("InboxPage unread sessions", () => {
     expect(within(item).getByText("Error")).toBeInTheDocument();
   });
 
+  it("opens the failed session from its row", async () => {
+    const row = unreadConversation({ status: "failed" });
+    vi.mocked(conversationsHook.useConversations).mockReturnValue(conversationsStub([row]));
+    renderPage();
+
+    const item = await screen.findByTestId("inbox-unread");
+    expect(within(item).getByRole("link", { name: /Unread Session/ })).toHaveAttribute(
+      "href",
+      `/c/${row.id}`,
+    );
+  });
+
   it("leaves sessions the viewer has already read out of the inbox", async () => {
     const row = conversation({ id: "sess_read", status: "idle", pending_elicitations_count: 0 });
     seedReadState([{ id: row.id, viewer_last_seen: row.updated_at }]);
@@ -1240,7 +1252,7 @@ describe("InboxPage replies", () => {
     const item = await screen.findByTestId("inbox-unread");
     expect(item).toHaveAttribute("data-kind", "error");
     await within(item).findByText(/Model overloaded/);
-    fireEvent.click(within(item).getByRole("button", { name: /Unread Session/ }));
+    fireEvent.click(within(item).getByRole("button", { name: "Details of Unread Session" }));
     await typeAndSend(item, "Try a smaller model");
 
     // The row is still failed until the new turn runs; that alone settles nothing.
