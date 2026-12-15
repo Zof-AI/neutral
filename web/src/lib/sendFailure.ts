@@ -6,6 +6,9 @@ import { isNetworkFailure } from "./serverRestart";
 // within the connect-grace + relaunch window.
 const RUNNER_UNAVAILABLE_CODE = "runner_unavailable";
 export const SERVER_UNREACHABLE_CODE = "server_unreachable";
+/** For a send that is safe to repeat: it never left, or the server drops duplicates. */
+export const SERVER_UNREACHABLE_RETRY =
+  "Couldn't reach the server. Try again once Neutral reconnects.";
 
 // Replace only the server's no-context fallback; preserve phase-specific detail.
 const RUNNER_UNAVAILABLE_TERSE_MESSAGE = "No runner bound for session";
@@ -29,7 +32,8 @@ export function describeSendFailure(err: unknown): { message: string; code: stri
   if (isNetworkFailure(err)) {
     // The browser's own text ("Failed to fetch") names no cause and no next step.
     return {
-      message: "Check this chat once Neutral reconnects, then try again.",
+      message:
+        "Couldn't reach the server. Check this chat once Neutral reconnects, then try again.",
       code: SERVER_UNREACHABLE_CODE,
     };
   }

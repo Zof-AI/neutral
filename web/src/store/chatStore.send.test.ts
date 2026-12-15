@@ -1869,6 +1869,29 @@ describe("chatStore — delivered-but-unacked send", () => {
     expect(pending()).toEqual([expect.objectContaining({ posted: true })]);
   });
 
+  it("says the same for a skill command sent while a turn is running", async () => {
+    useChatStore.setState({
+      conversationId: "conv_existing",
+      abortController: new AbortController(),
+      status: "streaming",
+    });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/v1/sessions/conv_existing/events") && init?.method === "POST") {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return defaultFetchHandler(input, init);
+    });
+
+    await useChatStore.getState().sendSlashCommand("deslop", "", "agent_xyz");
+
+    expect(errorCards()).toEqual([
+      expect.objectContaining({
+        code: "server_unreachable",
+        message: expect.stringContaining("Couldn't reach the server."),
+      }),
+    ]);
+  });
+
   it("says plainly that the server couldn't be reached", async () => {
     useChatStore.setState({
       conversationId: "conv_existing",
@@ -1886,7 +1909,8 @@ describe("chatStore — delivered-but-unacked send", () => {
     expect(errorCards()).toEqual([
       expect.objectContaining({
         code: "server_unreachable",
-        message: "Check this chat once Neutral reconnects, then try again.",
+        message:
+          "Couldn't reach the server. Check this chat once Neutral reconnects, then try again.",
       }),
     ]);
   });
