@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from zof_neutral._moved_modules import MOVED_MODULES
+from zof_neutral._moved_modules import _USED_BY_COMMANDS, MOVED_MODULES
 
 _OLD_PATHS = sorted(MOVED_MODULES)
 
@@ -31,8 +31,9 @@ def test_an_old_path_is_the_moved_module_whichever_is_imported_first(old: str) -
             f"    a = importlib.import_module({first!r})\n"
             f"    b = importlib.import_module({second!r})\n"
             f"assert a is b and a.__name__ == {new!r} and a.__spec__.name == {new!r}\n"
-            f"assert any({new!r} in str(w.message) and w.category is DeprecationWarning"
+            f"warned = any({new!r} in str(w.message) and w.category is DeprecationWarning"
             " for w in seen)\n"
+            f"assert warned is {old not in _USED_BY_COMMANDS}\n"
         )
         assert result.returncode == 0, result.stderr
 
