@@ -1,5 +1,5 @@
 id: sentry
-version: 1.0.0
+version: 1.1.0
 title: Sentry
 description: Search errors, issues, traces and logs in Sentry.
 vendor: Sentry
@@ -14,6 +14,11 @@ tools:
   search_errors: read
   search_traces: read
   search_logs: read
+tool_titles:
+  search_issues: Search issues
+  search_errors: Search errors
+  search_traces: Search traces
+  search_logs: Search logs
 egress_host: mcp.sentry.dev
 # Verified by docs and probe; no member sign-in yet.
 verified: probe

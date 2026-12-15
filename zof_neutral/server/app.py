@@ -6559,6 +6559,8 @@ def create_app(
     if mcp_registry is not None:
         from zof_neutral.server.routes.mcp_registry import create_mcp_registry_router
 
+        mcp_registry.catalog.github_connection = app.state.github_store is not None
+
         app.include_router(
             create_mcp_registry_router(mcp_registry, auth_provider),
             prefix="/v1",

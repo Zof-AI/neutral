@@ -505,6 +505,36 @@ function appConnector(id: string, title: string, template: string) {
   };
 }
 
+/** A ready-made app an admin must register with its provider first. */
+const CHAT_TEMPLATE = {
+  id: "chat",
+  version: 1,
+  title: "Chat",
+  description: "Team chat",
+  vendor: "Example Vendor",
+  docs_url: "https://docs.example.com/chat",
+  sign_in: "oauth",
+  verified: "probe",
+  needs_setup: true,
+  setup: {
+    app_url: "https://chat.example.com/apps",
+    steps: ["Create the app.", "Install it.", "Copy the keys."],
+    scopes: ["search:read"],
+    requires_https: false,
+  },
+  tools: [{ name: "search", title: "Search", risk: "read", default_rule: "allow" }],
+};
+
+/** An app whose account was refused, with enough tools to search. */
+const REFUSED_APP = (() => {
+  const wiki = appConnector("wiki", "Wiki", "notes");
+  return {
+    ...wiki,
+    health: { ...wiki.health, status: "error", last_error_kind: "upstream_auth_failed" },
+    tools: Array.from({ length: 13 }, (_, n) => ({ ...wiki.tools[0]!, name: `search_${n}` })),
+  };
+})();
+
 const MCP_OFF = "connectors are off";
 const ON_APPS = "It's on the Apps tab.";
 const ON_MCP = "It's on the MCP servers tab.";
@@ -526,12 +556,12 @@ const ACCOUNTS_SHOWN = {
 } as const;
 
 /** A button in the open details pane, by its name. */
-function detailButton(name: string): HTMLElement {
+function detailButton(name: string | RegExp): HTMLElement {
   return rowButton("integration-detail", name);
 }
 
 /** A button in one catalog row, by the row's entry id and the button's name. */
-function rowButton(entryId: string, name: string): HTMLElement {
+function rowButton(entryId: string, name: string | RegExp): HTMLElement {
   const row = document.querySelector<HTMLElement>(`[data-settings-item="${CSS.escape(entryId)}"]`);
   if (!row) throw new Error(`no row ${entryId}`);
   return within(row).getByRole("button", { name });
@@ -883,25 +913,34 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         body: { data: [service("wiki", "Wiki", "oauth", true)], next_cursor: null },
       },
     ],
-    ready: [{ label: "Close details" }, { label: "Workspace rule for wiki_search" }],
+    ready: [{ label: "Close details" }, "Applies to everyone here."],
     states: {
       ...SEVERAL_TABS,
-      "integration-detail": [
-        "signed in",
-        "own account connected",
-        "can test",
-        "admin connector",
-        "admin OAuth connector",
-      ],
+      "integration-detail": ["details", "has more actions", "ready-made app", "admin connector"],
     },
     hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+    actions: [
+      {
+        name: "Wiki's other actions",
+        origin: "integration-detail:more",
+        open: () => userEvent.click(detailButton("More actions")),
+        witness: "Disconnect",
+        states: {
+          "integration-detail": [
+            "can test",
+            "signed in",
+            "own account connected",
+            "admin sign-in app",
+          ],
+        },
+      },
+    ],
     inlineActions: [
       {
-        name: "Wiki's OAuth app form",
-        open: () => userEvent.click(detailButton("Set OAuth app")),
-        witness: { label: "Client ID for Wiki" },
-        states: { "integration-detail": ["OAuth app form"] },
-        close: () => userEvent.click(detailButton("Set OAuth app")),
+        name: "what agents can look at",
+        open: () => userEvent.click(detailButton(/^Can look/)),
+        witness: "wiki_search",
+        close: () => userEvent.click(detailButton(/^Can look/)),
       },
     ],
   },
@@ -909,9 +948,110 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     section: "integrations",
     scenario: "web › a suggested app's details",
     path: "/settings/integrations?tab=apps&item=template%3Anotes",
-    ready: [{ label: "Close details" }, "Starts at Allow"],
-    states: { ...SEVERAL_TABS, "integration-detail": ["can connect"] },
+    ready: [{ label: "Close details" }, "You can set these after connecting."],
+    states: {
+      ...SEVERAL_TABS,
+      "integration-detail": ["details", "can connect", "has more actions", "ready-made app"],
+    },
     hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+  },
+  {
+    section: "integrations",
+    scenario: "web › an app an admin must set up",
+    path: "/settings/integrations?tab=apps&item=template%3Achat",
+    routes: [
+      {
+        url: "/v1/connectors",
+        body: {
+          data: [],
+          oauth_redirect_uri: "https://neutral.example.com/v1/connectors/oauth/callback",
+        },
+      },
+      { url: "/v1/connectors/templates", body: { data: [CHAT_TEMPLATE] } },
+      {
+        method: "POST",
+        url: "/v1/connectors/oauth-client/check",
+        body: { accepted: true },
+      },
+      { method: "POST", url: "/v1/connectors", body: appConnector("chat", "Chat", "chat") },
+      { method: "PUT", url: "/v1/connectors/chat/oauth-client", body: { oauth_client: "set" } },
+      {
+        method: "POST",
+        url: "/v1/connectors/chat/connect",
+        status: 503,
+        body: { reason: "oauth_discovery_unreachable", message: "Try again." },
+      },
+    ],
+    ready: [{ label: "Close details" }, "Set up"],
+    states: { ...SEVERAL_TABS, "integration-detail": ["details", "needs setup", "ready-made app"] },
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+    actions: [
+      {
+        name: "Chat's setup steps",
+        origin: "integration-detail:setUp",
+        open: () => userEvent.click(detailButton("Set up")),
+        witness: { label: "Client ID for Chat" },
+        states: { "integration-detail": ["setup steps"] },
+        steps: [
+          {
+            name: "saved",
+            run: async () => {
+              const dialog = within(screen.getByRole("dialog", { name: "Set up Chat" }));
+              await userEvent.type(dialog.getByLabelText("Client ID for Chat"), "app");
+              await userEvent.type(dialog.getByLabelText("Client secret for Chat"), "example");
+              await userEvent.click(dialog.getByRole("button", { name: "Test" }));
+              await dialog.findByText("Chat accepted the Client ID and secret");
+              await userEvent.click(dialog.getByRole("button", { name: "Save and sign in" }));
+            },
+            witness: "Chat is set up, but sign-in didn't start.",
+            states: { "integration-detail": ["app saved"] },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    section: "integrations",
+    scenario: "web › an app that needs a new sign-in and has many tools",
+    path: "/settings/integrations?tab=apps&item=wiki",
+    routes: [
+      { url: "/v1/connectors", body: { data: [REFUSED_APP] } },
+      {
+        url: "/v1/mcp-registry/services",
+        body: { data: [service("wiki", "Wiki", "oauth", true)], next_cursor: null },
+      },
+    ],
+    ready: [{ label: "Close details" }, { label: "Search what agents can do" }],
+    states: {
+      ...SEVERAL_TABS,
+      "integration-detail": [
+        "details",
+        "reconnect needed",
+        "has more actions",
+        "ready-made app",
+        "many tools",
+      ],
+    },
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+  },
+  {
+    section: "integrations",
+    scenario: "web › a server that signs in through Accounts",
+    info: { enabled_connections: ["mcp", "databricks"] },
+    path: "/settings/integrations?tab=mcp&item=lake",
+    routes: [
+      {
+        url: "/v1/mcp-registry/services",
+        body: { data: [service("lake", "Lake", "databricks", false)], next_cursor: null },
+      },
+    ],
+    ready: [{ label: "Close details" }, "Connect in Accounts"],
+    states: {
+      ...SEVERAL_TABS,
+      "mcp-servers": ["admin"],
+      "integration-detail": ["details", "provider account"],
+    },
+    hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES },
   },
   {
     section: "integrations",
@@ -927,8 +1067,11 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         body: { data: [service("code", "Code", "github", true)], next_cursor: null },
       },
     ],
-    ready: [{ label: "Close details" }, { label: "Manage in Accounts" }],
-    states: { ...SEVERAL_TABS, "integration-detail": ["provider account", "admin connector"] },
+    ready: [{ label: "Close details" }, "Connected"],
+    states: {
+      ...SEVERAL_TABS,
+      "integration-detail": ["details", "has more actions", "ready-made app", "admin connector"],
+    },
     hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
   },
   {
@@ -1017,20 +1160,20 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         body: { data: [connector("wiki", "Wiki", "oauth"), connector("logs", "Logs", "bearer")] },
       },
     ],
-    ready: [{ label: "Close details" }, { label: "Workspace rule for logs_search" }],
+    ready: [{ label: "Close details" }, "You can set these after connecting."],
     states: {
       ...SEVERAL_TABS,
       "mcp-servers": ["admin"],
-      "integration-detail": ["needs a key", "admin connector"],
+      "integration-detail": ["details", "can connect"],
     },
     hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES },
     inlineActions: [
       {
         name: "Logs' key form",
-        open: () => userEvent.click(detailButton("Add my key")),
+        open: () => userEvent.click(detailButton("Connect")),
         witness: { label: "Key for Logs" },
         states: { "integration-detail": ["key form"] },
-        close: () => userEvent.click(detailButton("Add my key")),
+        close: () => userEvent.click(detailButton("Connect")),
       },
     ],
   },
@@ -1045,13 +1188,22 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         body: { data: [service("logs", "Logs", "bearer", true)], next_cursor: null },
       },
     ],
-    ready: [{ label: "Replace my key" }],
+    ready: [{ label: "Close details" }, "Connected"],
     states: {
       ...SEVERAL_TABS,
       "mcp-servers": ["admin"],
-      "integration-detail": ["key saved", "own account connected", "can test", "admin connector"],
+      "integration-detail": ["details", "has more actions", "admin connector"],
     },
     hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES },
+    actions: [
+      {
+        name: "Logs' other actions",
+        origin: "integration-detail:more",
+        open: () => userEvent.click(detailButton("More actions")),
+        witness: "Replace my key",
+        states: { "integration-detail": ["key saved", "own account connected", "can test"] },
+      },
+    ],
   },
   {
     section: "integrations",

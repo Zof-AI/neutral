@@ -22,13 +22,16 @@ from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, effective
 from zof_neutral.server.mcp_registry import (
     SHARED_ACCOUNT_USER,
     McpRegistry,
+    _tls_context,
     credential_providers,
     url_query_provider,
 )
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.stores.connector_store import ConnectorExistsError, ConnectorNotFoundError
+from zof_neutral.tools.connectors.app_setup import setup_view
 from zof_neutral.tools.connectors.catalog import ConnectorIdError
 from zof_neutral.tools.connectors.egress import plain_http_allowed
+from zof_neutral.tools.connectors.oauth_discovery import discover, mark_client_needed
 from zof_neutral.tools.connectors.policy import (
     TOOL_LIST_MAX_AGE_S,
     PolicyInput,
@@ -36,7 +39,13 @@ from zof_neutral.tools.connectors.policy import (
     resolve_tool_policy,
 )
 from zof_neutral.tools.connectors.probe import ProbeResult, probe
-from zof_neutral.tools.connectors.refresh import UNLISTED_SCHEMA, failure_kind, plan_refresh
+from zof_neutral.tools.connectors.refresh import (
+    UNLISTED_SCHEMA,
+    failure_kind,
+    plan_refresh,
+    shown_text,
+)
+from zof_neutral.tools.connectors.templates import ConnectorTemplate
 from zof_neutral.tools.connectors.types import (
     Connector,
     ConnectorKind,
@@ -51,6 +60,7 @@ _logger = logging.getLogger(__name__)
 
 RETRY_AFTER_S = 30
 _STORE_RETRY_AFTER_S = 5
+_SETUP_LOOKUP_S = 10
 _STRICTNESS = {ToolRule.ALLOW: 0, ToolRule.ASK: 1, ToolRule.BLOCK: 2}
 SHARED_ACCOUNT_WARNING = (
     "Every member now acts as this one account: their calls run with its access, "
@@ -164,16 +174,12 @@ class CheckUrl(_Key):
     url: str = Field(min_length=1, max_length=2048)
 
 
-def _shown_text(value: str | None) -> str | None:
-    """Upstream text cut to one short plain line, since a server may send anything."""
-    if value is None:
-        return None
-    line = "".join(c for c in value if ord(c) >= 32 and ord(c) != 127).strip()[:80]
-    return line or None
-
-
 class RuleBody(_Body):
     rule: Literal["allow", "ask", "block"]
+
+
+class RulesBody(_Body):
+    rules: dict[str, Literal["allow", "ask", "block"]] = Field(min_length=1, max_length=1000)
 
 
 class SharedAccountBody(_Key):
@@ -272,6 +278,9 @@ def _view(
     now: int,
     url_query_set: bool | None = None,
     token_expires_at: int | None = None,
+    sign_in: SignIn | None = None,
+    needs_setup: bool = False,
+    titles: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     workspace = {r.tool: r.rule for r in rules if r.scope == "workspace"}
     mine = {r.tool: r.rule for r in rules if r.scope == "user" and r.user_id == user_id}
@@ -295,6 +304,7 @@ def _view(
         entries.append(
             {
                 "name": tool.name,
+                "title": (titles or {}).get(tool.name) or tool.title,
                 "risk": None if tool.risk is None else tool.risk.value,
                 "needs_review": tool.needs_review,
                 "workspace_rule": workspace.get(tool.name),
@@ -316,7 +326,9 @@ def _view(
         "url": connector.url,
         "kind": connector.kind.value,
         "source": connector.source.value,
-        "sign_in": connector.sign_in.value,
+        "sign_in": (sign_in or connector.sign_in).value,
+        # An admin must enter the provider's app before anyone can sign in.
+        "needs_setup": needs_setup,
         "template_id": connector.template_id,
         "template_version": connector.template_version,
         "shared_account": connector.shared_account,
@@ -381,6 +393,56 @@ def create_connectors_router(
     if store is None or credentials is None:
         raise ValueError("the connector API needs the connector and credential stores")
     router = APIRouter()
+
+    from zof_neutral.server.routes.connector_oauth import (
+        client_slots,
+        create_connector_oauth_router,
+        template_client_provider,
+    )
+
+    def client_sources() -> dict[str, object]:
+        """Who supplied each sign-in app in this workspace, by its credential provider."""
+        rows = credentials.list_for_user(RESERVED_USER_LOCAL)
+        return {row.provider: row.metadata.get("source") for row in rows}
+
+    def template_needs_setup(template: ConnectorTemplate, sources: dict[str, object]) -> bool:
+        return (
+            template.setup is not None
+            and catalog.template_sign_in(template) is SignIn.OAUTH
+            and sources.get(template_client_provider(template.id)) != "admin"
+        )
+
+    def needs_setup(connector: Connector, sources: dict[str, object]) -> bool:
+        if catalog.sign_in(connector) is not SignIn.OAUTH:
+            return False
+        source = sources.get(client_slots(connector).entered[1])
+        template = (
+            catalog.templates.get(connector.template_id or "")
+            if connector.source is ConnectorSource.TEMPLATE
+            else None
+        )
+        if template is not None and template_needs_setup(template, sources):
+            return True
+        return source == "needed"
+
+    def tool_titles(connector: Connector) -> dict[str, str]:
+        if connector.source is not ConnectorSource.TEMPLATE:
+            return {}
+        template = catalog.templates.get(connector.template_id or "")
+        return {} if template is None else template.tool_titles
+
+    async def note_missing_client(connector: Connector) -> None:
+        """Learn now whether a new server registers apps itself, so its card can say so."""
+        if connector.sign_in is not SignIn.OAUTH:
+            return
+        try:
+            async with asyncio.timeout(_SETUP_LOOKUP_S):
+                info = await discover(connector.url, registry.upstream(await _tls_context()))
+            if info.registration_url is None:
+                slot = client_slots(connector).entered
+                await asyncio.to_thread(mark_client_needed, credentials, slot)
+        except Exception as exc:  # noqa: BLE001 — the connector is saved; Connect finds out later
+            _logger.info("Connector %s setup lookup: %s", connector.id, type(exc).__name__)
 
     def user_of(request: Request) -> str:
         return caller(request, auth_provider)
@@ -487,6 +549,9 @@ def create_connectors_router(
             user_id,
             int(time.time()),
             url_query_set([connector_id])[connector_id],
+            sign_in=catalog.sign_in(connector),
+            needs_setup=needs_setup(connector, client_sources()),
+            titles=tool_titles(connector),
         )
         return JSONResponse(view, status_code=201)
 
@@ -624,6 +689,7 @@ def create_connectors_router(
                 ) from None
 
         await asyncio.to_thread(write)
+        await note_missing_client(connector)
         return await asyncio.to_thread(created_view, connector_id, admin)
 
     @router.get("/connectors/templates")
@@ -632,6 +698,8 @@ def create_connectors_router(
         user_of(request)
         response.headers["Cache-Control"] = "no-store"
         data = []
+        sources = await asyncio.to_thread(client_sources)
+        redirect_uri = registry.connector_redirect_uri()
         for template in sorted(catalog.templates.values(), key=lambda t: t.id):
             data.append(
                 {
@@ -641,11 +709,16 @@ def create_connectors_router(
                     "description": template.description,
                     "vendor": template.vendor,
                     "docs_url": str(template.official_server_docs),
-                    "sign_in": template.sign_in.value,
+                    "sign_in": catalog.template_sign_in(template).value,
+                    "needs_setup": template_needs_setup(template, sources),
+                    "setup": setup_view(template, redirect_uri)
+                    if catalog.template_sign_in(template) is SignIn.OAUTH
+                    else None,
                     "verified": template.verified,
                     "tools": [
                         {
                             "name": name,
+                            "title": template.tool_titles.get(name),
                             "risk": risk.value,
                             "default_rule": default_rule(ConnectorSource.TEMPLATE, risk).value,
                         }
@@ -694,13 +767,10 @@ def create_connectors_router(
         listed = result.tools or []
         plan = plan_refresh(connector, [], listed, None, now=now, actor=admin, review_new=False)
         rules = {r.tool: r.rule for r in plan.resets}
-        titles = {
-            t.name: t.title or (t.annotations.title if t.annotations else None) for t in listed
-        }
         tools = [
             {
                 "name": tool.name,
-                "title": _shown_text(titles.get(tool.name)),
+                "title": tool.title,
                 "risk": None if tool.risk is None else tool.risk.value,
                 "default_rule": rules[tool.name],
             }
@@ -710,7 +780,7 @@ def create_connectors_router(
             "url": url,
             "transport": result.transport,
             "sign_in": result.sign_in.value,
-            "server_name": _shown_text(result.server_name),
+            "server_name": shown_text(result.server_name),
             "tools": tools,
             "tool_count": len(tools),
         }
@@ -731,6 +801,7 @@ def create_connectors_router(
             tools, rules, bad_tools = store.catalog_rows(user_id)
             flags = url_query_set([c.id for c in connectors]) if is_admin else {}
             expiries = token_expiries(user_id)
+            sources = client_sources()
             now = int(time.time())
             entries: dict[str, dict[str, Any]] = {}
             for connector_id in [*unreadable, *bad_tools]:
@@ -754,11 +825,18 @@ def create_connectors_router(
                             if connector.shared_account
                             else f"mcp:{connector.id}"
                         ),
+                        catalog.sign_in(connector),
+                        needs_setup(connector, sources),
+                        tool_titles(connector),
                     )
             live = {c.id for c in connectors} | set(unreadable)
             return [entries[k] for k in sorted(entries) if k in live]
 
-        return {"data": await asyncio.to_thread(read)}
+        return {
+            "data": await asyncio.to_thread(read),
+            # Where a provider sends people back; an admin enters it in the provider's app.
+            "oauth_redirect_uri": registry.connector_redirect_uri(),
+        }
 
     @router.put("/connectors/{connector_id}/tools/{tool}/rule")
     @_handled
@@ -775,6 +853,29 @@ def create_connectors_router(
 
         await asyncio.to_thread(write)
         return {"connector_id": connector_id, "tool": tool, "rule": body.rule}
+
+    @router.put("/connectors/{connector_id}/rules")
+    @_handled
+    async def set_rules(request: Request, connector_id: str) -> Any:
+        """Several workspace rules at once, such as a whole group; saved together or not at all."""
+        admin = await admin_of(request)
+        body = await _parse(request, RulesBody)
+
+        def write() -> None:
+            load(connector_id)
+            current = {t.name for t in store.tools(connector_id) if not t.removed}
+            if not current.issuperset(body.rules):
+                raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
+            now = int(time.time())
+            store.set_rules(
+                [
+                    RuleRow(connector_id, tool, "workspace", None, rule, admin, now)
+                    for tool, rule in sorted(body.rules.items())
+                ]
+            )
+
+        await asyncio.to_thread(write)
+        return {"connector_id": connector_id, "rules": body.rules}
 
     @router.put("/connectors/{connector_id}/tools/{tool}/my-rule")
     @_handled
@@ -881,13 +982,14 @@ def create_connectors_router(
 
         def write() -> dict[str, Any]:
             connector = load(connector_id)
-            if connector.sign_in not in (SignIn.API_KEY, SignIn.BEARER, SignIn.OAUTH):
+            sign_in = catalog.sign_in(connector)
+            if sign_in not in (SignIn.API_KEY, SignIn.BEARER, SignIn.OAUTH):
                 raise ConnectorApiError(
                     400,
                     "shared_account_not_applicable",
                     "Only connectors that sign in with a key or OAuth can share one account.",
                 )
-            oauth = connector.sign_in is SignIn.OAUTH
+            oauth = sign_in is SignIn.OAUTH
             if oauth and body.key is not None:
                 raise ConnectorApiError(
                     400,
@@ -961,8 +1063,6 @@ def create_connectors_router(
             return store.events(connector_id, limit)
 
         return {"data": await asyncio.to_thread(read)}
-
-    from zof_neutral.server.routes.connector_oauth import create_connector_oauth_router
 
     router.include_router(create_connector_oauth_router(registry, auth_provider, permission_store))
     return router

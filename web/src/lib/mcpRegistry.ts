@@ -126,7 +126,11 @@ export function testAccount(serviceId: string): Promise<{ tools: string[] }> {
 /** Where the browser goes to sign a service's account in, coming back to `returnTo`. */
 export async function accountSignInUrl(service: RegistryService, returnTo: string) {
   if (isWorkspaceOAuthConnector(service)) return startConnectorSignIn(service.id, returnTo);
+  return providerSignInUrl(service.connect_provider, returnTo);
+}
+
+export function providerSignInUrl(provider: string, returnTo: string): string {
   return withBasePath(
-    `/v1/connections/${encodeURIComponent(service.connect_provider)}/connect?return_to=${encodeURIComponent(returnTo)}`,
+    `/v1/connections/${encodeURIComponent(provider)}/connect?return_to=${encodeURIComponent(returnTo)}`,
   );
 }

@@ -5,11 +5,10 @@ export type ToolRule = "allow" | "ask" | "block";
 export type ToolRisk = "read" | "write" | "destructive";
 export type SignIn = "none" | "api_key" | "bearer" | "oauth" | "github";
 
-export const TOOL_RULES: readonly ToolRule[] = ["allow", "ask", "block"];
-const STRICTNESS: Record<ToolRule, number> = { allow: 0, ask: 1, block: 2 };
-
 export interface ConnectorToolView {
   name: string;
+  /** What it does, for people; absent from older servers. */
+  title?: string | null;
   risk: ToolRisk | null;
   needs_review: boolean;
   workspace_rule: string | null;
@@ -36,6 +35,8 @@ export interface ConnectorView {
   template_id: string | null;
   template_version: number | null;
   shared_account: boolean;
+  /** An admin must enter the provider's app before anyone can sign in. */
+  needs_setup?: boolean;
   /** When the caller's connection token expires (epoch seconds); absent from older servers. */
   token_expires_at?: number | null;
   health: ConnectorHealth;
@@ -53,6 +54,16 @@ export interface UnreadableConnector {
 
 export type ConnectorEntry = ConnectorView | UnreadableConnector;
 
+/** How an admin makes this server's own app with a provider that registers none itself. */
+export interface AppSetup {
+  /** The provider's new-app page, with what it accepts already filled in. */
+  app_url: string;
+  steps: string[];
+  /** Scopes or permissions to tick. */
+  scopes: string[];
+  requires_https: boolean;
+}
+
 export interface ConnectorTemplate {
   id: string;
   version: number;
@@ -62,7 +73,9 @@ export interface ConnectorTemplate {
   docs_url: string;
   sign_in: SignIn;
   verified: "probe" | "sign_in";
-  tools: { name: string; risk: ToolRisk; default_rule: ToolRule }[];
+  needs_setup?: boolean;
+  setup?: AppSetup | null;
+  tools: { name: string; title?: string | null; risk: ToolRisk; default_rule: ToolRule }[];
 }
 
 /** What `POST /v1/connectors/check` found at a URL; nothing is saved. */
@@ -164,8 +177,14 @@ export function isUnreadable(entry: ConnectorEntry): entry is UnreadableConnecto
   return "unreadable" in entry && entry.unreadable === true;
 }
 
-export async function listConnectors(): Promise<ConnectorEntry[]> {
-  return (await connectorsRequest<{ data: ConnectorEntry[] }>("")).data;
+export interface ConnectorList {
+  data: ConnectorEntry[];
+  /** Where a provider sends people back after sign-in; null when the server can't tell. */
+  oauth_redirect_uri?: string | null;
+}
+
+export function listConnectors(): Promise<ConnectorList> {
+  return connectorsRequest<ConnectorList>("");
 }
 
 export async function listTemplates(): Promise<ConnectorTemplate[]> {
@@ -203,11 +222,9 @@ export function setWorkspaceRule(connectorId: string, tool: string, rule: ToolRu
   );
 }
 
-export function setMyRule(connectorId: string, tool: string, rule: ToolRule) {
-  return connectorsRequest<{ my_rule: ToolRule }>(
-    toolPath(connectorId, tool, "my-rule"),
-    jsonInit("PUT", { rule }),
-  );
+/** Sets several tools' rules for everyone, together or not at all. */
+export function setWorkspaceRules(connectorId: string, rules: Record<string, ToolRule>) {
+  return connectorsRequest(`/${encodeURIComponent(connectorId)}/rules`, jsonInit("PUT", { rules }));
 }
 
 export function refreshTools(connectorId: string): Promise<RefreshSummary> {
@@ -223,6 +240,47 @@ export function setOAuthClient(connectorId: string, clientId: string, clientSecr
   );
 }
 
+/** Asks the provider whether it knows this app, before anything is saved. */
+export function checkOAuthClient(input: {
+  templateId?: string;
+  connectorId?: string;
+  clientId: string;
+  clientSecret: string;
+}): Promise<{ accepted: boolean }> {
+  return connectorsRequest(
+    "/oauth-client/check",
+    jsonInit("POST", {
+      ...(input.connectorId
+        ? { connector_id: input.connectorId }
+        : { template_id: input.templateId }),
+      client_id: input.clientId.trim(),
+      client_secret: input.clientSecret,
+    }),
+  );
+}
+
+const CONNECT_REASONS: Record<string, (title: string) => string> = {
+  oauth_client_required: (title) => `Your admin needs to set up ${title} first.`,
+  oauth_not_configured: () =>
+    "Sign-in isn't ready here yet. Ask the person who runs Zof Neutral to finish setting it up.",
+  egress_refused: (title) =>
+    `Zof Neutral isn't allowed to reach ${title}. Ask the person who runs it to allow it.`,
+  oauth_discovery_unreachable: (title) => `${title} couldn't be reached. Try again in a moment.`,
+  oauth_discovery_failed: (title) => `${title}'s sign-in page couldn't be opened. Try again later.`,
+  oauth_registration_failed: (title) =>
+    `${title} didn't accept Zof Neutral. Try again, or ask your admin to set up ${title}.`,
+  client_id_rejected: (title) => `${title} doesn't know this Client ID. Copy it again.`,
+  client_secret_rejected: (title) =>
+    `${title} didn't accept this client secret. Copy it again, or make a new one.`,
+  client_rejected: (title) => `${title} didn't accept these. Copy the Client ID and secret again.`,
+};
+
+/** Why connecting an app failed, naming the app and nothing technical. */
+export function connectErrorText(error: unknown, title: string): string {
+  const words = error instanceof ConnectorsApiError ? CONNECT_REASONS[error.reason] : undefined;
+  return words ? words(title) : connectorErrorText(error);
+}
+
 /** Starts the member's own OAuth sign-in; the server returns where to send the browser. */
 export async function startConnectorSignIn(connectorId: string, returnTo: string) {
   const { authorize_url } = await connectorsRequest<{ authorize_url: string }>(
@@ -230,17 +288,6 @@ export async function startConnectorSignIn(connectorId: string, returnTo: string
     jsonInit("POST", { return_to: returnTo }),
   );
   return authorize_url;
-}
-
-/** The rule a workspace sets; anything missing or unreadable counts as block, as the server does. */
-export function workspaceFloor(tool: ConnectorToolView): ToolRule {
-  const rule = tool.workspace_rule;
-  return rule === "allow" || rule === "ask" || rule === "block" ? rule : "block";
-}
-
-/** Whether a member may pick `rule`: only the workspace rule or something stricter. */
-export function memberMayChoose(tool: ConnectorToolView, rule: ToolRule): boolean {
-  return STRICTNESS[rule] >= STRICTNESS[workspaceFloor(tool)];
 }
 
 /**

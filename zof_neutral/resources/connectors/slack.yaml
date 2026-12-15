@@ -1,5 +1,5 @@
 id: slack
-version: 1.0.0
+version: 1.1.0
 title: Slack
 description: Search and read messages, channels and files in Slack.
 vendor: Slack
@@ -19,10 +19,25 @@ oauth_scopes:
   - channels:read
   - groups:read
   - users:read
+setup:
+  app_url: https://api.slack.com/apps
+  prefill: slack_manifest
+  steps:
+    - Open Slack's new-app page, pick your workspace and create the app. The redirect URL and scopes are already filled in.
+    - Under Agents, check that the Slack Model Context Protocol (MCP) Server is on. Then, under Install App, install it to your workspace.
+    - Under Basic Information, find App Credentials. Copy the Client ID and Client Secret into the fields below.
+  requires_https: true
+  # Checks the client id, then the secret, then the token.
+  check_url: https://slack.com/api/oauth.v2.exchange
+  unknown_id: [invalid_client_id]
+  wrong_secret: [bad_client_secret]
 # Slack's docs name only these tools; refresh lists the rest for an admin to review.
 tools:
   slack_get_file_upload_url: write
   slack_complete_file_upload: write
+tool_titles:
+  slack_get_file_upload_url: Start a file upload
+  slack_complete_file_upload: Finish a file upload
 egress_host: mcp.slack.com
 # Verified by docs and probe; no member sign-in yet.
 verified: probe

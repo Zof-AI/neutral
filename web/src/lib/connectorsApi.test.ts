@@ -1,13 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type * as IdentityModule from "./identity";
 import { authenticatedFetch } from "./identity";
-import {
-  ConnectorsApiError,
-  listConnectors,
-  memberMayChoose,
-  workspaceFloor,
-  type ConnectorToolView,
-} from "./connectorsApi";
+import { ConnectorsApiError, listConnectors } from "./connectorsApi";
 
 vi.mock("./identity", async (importOriginal) => ({
   ...(await importOriginal<typeof IdentityModule>()),
@@ -15,24 +9,6 @@ vi.mock("./identity", async (importOriginal) => ({
 }));
 
 beforeEach(() => vi.mocked(authenticatedFetch).mockReset());
-
-const tool = (workspace_rule: string | null): ConnectorToolView => ({
-  name: "t",
-  risk: null,
-  needs_review: false,
-  workspace_rule,
-  my_rule: null,
-  effective_rule: "block",
-  reason: "",
-});
-
-it("treats a missing or unreadable workspace rule as block, so members can only block", () => {
-  for (const raw of [null, "Allow ", "yes"]) {
-    expect(workspaceFloor(tool(raw))).toBe("block");
-    expect(memberMayChoose(tool(raw), "ask")).toBe(false);
-    expect(memberMayChoose(tool(raw), "block")).toBe(true);
-  }
-});
 
 it("keeps the server's reason and message and adds when to retry on a 503", async () => {
   vi.mocked(authenticatedFetch).mockResolvedValue(

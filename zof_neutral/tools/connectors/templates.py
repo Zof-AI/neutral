@@ -22,6 +22,34 @@ class TemplateError(ValueError):
     """An entry file is invalid; raised at startup so a bad file never ships quietly."""
 
 
+def _https_url(value: HttpUrl) -> HttpUrl:
+    parsed = urlsplit(str(value))
+    if parsed.scheme != "https" or parsed.username or parsed.password or parsed.fragment:
+        raise ValueError("entry URLs must be plain HTTPS")
+    return value
+
+
+class AppSetup(BaseModel):
+    """For a provider that registers no apps on its own: how an admin makes one, once."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    app_url: HttpUrl
+    #: Which link format fills in the provider's new-app page.
+    prefill: Literal["slack_manifest", "github_app"]
+    steps: tuple[str, str, str]
+    #: Repository permissions for a provider whose apps have those instead of scopes.
+    permissions: dict[str, Literal["read", "write"]] = Field(default_factory=dict)
+    #: The provider refuses a plain HTTP redirect URL, even on this machine.
+    requires_https: bool = False
+    #: Answers a made-up code or token by first naming a wrong client id or secret.
+    check_url: HttpUrl
+    unknown_id: tuple[str, ...] = Field(min_length=1)
+    wrong_secret: tuple[str, ...] = Field(min_length=1)
+
+    _https_only = field_validator("app_url", "check_url")(_https_url)
+
+
 class ConnectorTemplate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -34,7 +62,11 @@ class ConnectorTemplate(BaseModel):
     url: HttpUrl
     sign_in: SignIn
     oauth_scopes: list[str] = Field(default_factory=list)
+    #: Set only when an admin must register an app before anyone can sign in.
+    setup: AppSetup | None = None
     tools: dict[str, ToolRisk]
+    #: What a tool does, in words a person would use; others show the server's own title.
+    tool_titles: dict[str, str] = Field(default_factory=dict)
     egress_host: str = Field(max_length=253, pattern=_HOSTNAME)
     #: How far the entry was checked: ``probe`` (docs plus an unauthenticated probe) until a
     #: real member sign-in has been done against the vendor, then ``sign_in``.
@@ -47,13 +79,7 @@ class ConnectorTemplate(BaseModel):
             raise ValueError("ids cannot contain the tool namespace separator '__'")
         return value
 
-    @field_validator("url", "official_server_docs")
-    @classmethod
-    def _https_only(cls, value: HttpUrl) -> HttpUrl:
-        parsed = urlsplit(str(value))
-        if parsed.scheme != "https" or parsed.username or parsed.password or parsed.fragment:
-            raise ValueError("entry URLs must be plain HTTPS")
-        return value
+    _https_only = field_validator("url", "official_server_docs")(_https_url)
 
 
 def load_templates(root: Traversable | Path | None = None) -> dict[str, ConnectorTemplate]:

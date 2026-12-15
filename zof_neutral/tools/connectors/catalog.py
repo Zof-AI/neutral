@@ -49,6 +49,8 @@ class ConnectorCatalog:
         self._store = store
         # Plain HTTP only where the operator's boundary admits it (see plain_http_allowed).
         self._boundary = boundary or EgressBoundary(mode="public")
+        #: This server has its own GitHub App, so GitHub entries reuse members' connections.
+        self.github_connection = True
         self._templates = load_templates() if templates is None else templates
         self.operator: dict[str, McpService] = (
             {s.id: s for s in operator.services} if operator else {}
@@ -147,17 +149,35 @@ class ConnectorCatalog:
             _logger.warning("Connector %s has an invalid id or URL and is hidden", connector.id)
             return None
 
-    def _auth(self, connector: Connector) -> str | None:
-        if connector.sign_in is not SignIn.GITHUB:
-            return _AUTH.get(connector.sign_in)
-        # The built-in GitHub token goes only to the packaged entry's reviewed server URL.
+    def template_sign_in(self, template: ConnectorTemplate) -> SignIn:
+        """Without the server's GitHub App, a GitHub entry signs in through an admin's own app."""
+        if template.sign_in is SignIn.GITHUB and not self.github_connection and template.setup:
+            return SignIn.OAUTH
+        return template.sign_in
+
+    def sign_in(self, connector: Connector) -> SignIn:
+        """How members sign in now, which for GitHub depends on this server's settings."""
+        template = self._packaged_github(connector)
+        return connector.sign_in if template is None else self.template_sign_in(template)
+
+    def _packaged_github(self, connector: Connector) -> ConnectorTemplate | None:
         template = self._templates.get(connector.template_id or "")
         if (
-            connector.source is ConnectorSource.TEMPLATE
+            connector.sign_in is SignIn.GITHUB
+            and connector.source is ConnectorSource.TEMPLATE
             and template is not None
             and template.sign_in is SignIn.GITHUB
             and _same_url(str(template.url), connector.url)
         ):
+            return template
+        return None
+
+    def _auth(self, connector: Connector) -> str | None:
+        sign_in = self.sign_in(connector)
+        if sign_in is not SignIn.GITHUB:
+            return _AUTH.get(sign_in)
+        # The built-in GitHub token goes only to the packaged entry's reviewed server URL.
+        if self._packaged_github(connector) is not None:
             return "github"
         _logger.warning("Connector %s is hidden: GitHub sign-in needs its template", connector.id)
         return None

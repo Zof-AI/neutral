@@ -812,6 +812,32 @@ async def test_registry_catalog_includes_connector_rules_for_the_caller(
     assert services["tracker"]["template_id"] is None
 
 
+async def test_several_rules_are_saved_together_or_not_at_all(client: httpx.AsyncClient) -> None:
+    assert (await create_custom(client)).status_code == 201
+    url = "/v1/connectors/notes/rules"
+    body = {"rules": {"search": "ask", "drop": "ask"}}
+    assert (await client.put(url, json=body, headers=as_user(MEMBER))).status_code == 403
+
+    async def rules() -> dict[str, str]:
+        rows = (await client.get("/v1/connectors", headers=as_user(MEMBER))).json()["data"]
+        return {t["name"]: t["workspace_rule"] for t in rows[0]["tools"]}
+
+    before = await rules()
+    unknown = {"rules": {"search": "allow", "gone": "allow"}}
+    assert_refusal(
+        await client.put(url, json=unknown, headers=as_user(ADMIN)), 404, "tool_not_found"
+    )
+    for bad in ({"rules": {}}, {"rules": {"search": "yes"}}):
+        assert_refusal(
+            await client.put(url, json=bad, headers=as_user(ADMIN)), 400, "invalid_request"
+        )
+    assert await rules() == before
+
+    saved = await client.put(url, json=body, headers=as_user(ADMIN))
+    assert saved.status_code == 200, saved.text
+    assert await rules() == {"search": "ask", "drop": "ask"}
+
+
 QUERY_SECRET = "vendor-query-secret-48ab"
 
 
