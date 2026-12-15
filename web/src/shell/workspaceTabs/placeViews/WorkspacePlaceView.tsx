@@ -8,7 +8,15 @@ import { lazy, Suspense, useCallback, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CompactShortcutKeys } from "@/components/ui/kbd";
-import { turnChangesIn } from "@/lib/blocks";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { type AnyBlock, turnChangesIn } from "@/lib/blocks";
+import { turnScopes } from "@/lib/turnScopes";
 import { cn } from "@/lib/utils";
 import { shortcutKeys } from "@/lib/shortcuts/registry";
 import { useChatStore } from "@/store/chatStore";
@@ -378,10 +386,68 @@ function FilesPlaceView({
 
 /** The Changes tab: one turn's changes, or every changed file of the session. */
 function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace }) {
-  return props.place.turn === undefined ? (
-    <SessionChangesPlaceView {...props} />
-  ) : (
-    <TurnChangesPlaceView {...props} turn={props.place.turn} />
+  const { place, onNavigate } = props;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
+      <ChangesScopeBar
+        conversationId={props.conversationId}
+        turn={place.turn}
+        onNavigate={onNavigate}
+      />
+      {place.turn === undefined ? (
+        <SessionChangesPlaceView {...props} />
+      ) : (
+        <TurnChangesPlaceView {...props} turn={place.turn} />
+      )}
+    </div>
+  );
+}
+
+const ALL_CHANGES = "all";
+const NO_BLOCKS: readonly AnyBlock[] = [];
+
+/** Which changes the tab shows: the session's, or one turn's. Absent where no turn lists any. */
+function ChangesScopeBar({
+  conversationId,
+  turn,
+  onNavigate,
+}: {
+  conversationId: string;
+  turn: string | undefined;
+  onNavigate: WorkspacePlaceViewProps["onNavigate"];
+}) {
+  const blocks = useChatStore((state) =>
+    state.conversationId === conversationId ? state.blocks : NO_BLOCKS,
+  );
+  const scopes = useMemo(() => turnScopes(blocks, turn), [blocks, turn]);
+  if (scopes.length === 0) return null;
+  return (
+    <div className="flex shrink-0 items-center border-b border-border px-2 py-1">
+      <Select
+        value={turn ?? ALL_CHANGES}
+        onValueChange={(value) =>
+          onNavigate(
+            value === ALL_CHANGES ? { kind: "changes" } : { kind: "changes", turn: value },
+            { replace: false },
+          )
+        }
+      >
+        <SelectTrigger
+          aria-label="Changes to show"
+          className="h-7 w-auto max-w-full border-0 bg-transparent px-2 shadow-none dark:bg-transparent"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" align="start">
+          {scopes.map((scope) => (
+            <SelectItem key={scope.turn} value={scope.turn}>
+              {scope.label}
+            </SelectItem>
+          ))}
+          <SelectItem value={ALL_CHANGES}>All changes</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -390,26 +456,12 @@ function TurnChangesPlaceView({
   place,
   turn,
   active,
-  onNavigate,
 }: WorkspacePlaceViewProps & { place: ChangesPlace; turn: string }) {
   const changes = useChatStore((state) =>
     state.conversationId === conversationId ? turnChangesIn(state.blocks, turn) : null,
   );
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 text-ui">
-        <span className="min-w-0 flex-1 truncate">
-          {changes?.agentName ? `${changes.agentName}'s turn` : "This turn"}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => onNavigate({ kind: "changes" }, { replace: false })}
-        >
-          All changes
-        </Button>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col">
       {changes ? (
         <Suspense fallback={null}>
           <TurnDiffReview
@@ -445,7 +497,7 @@ function SessionChangesPlaceView({
   const linePosition = usePosition(place.line);
   const revealPosition = position ?? linePosition;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
+    <div className="flex min-h-0 flex-1 flex-col">
       <Suspense fallback={null}>
         <ChangesReview
           conversationId={conversationId}
