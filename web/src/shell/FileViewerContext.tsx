@@ -72,6 +72,8 @@ interface FileViewerContextType {
   showPullRequests?: (target: PullRequestsTarget, options: ShowPullRequestsOptions) => void;
   /** This chat's workspace sidebar shows each pull request in its own tab (Pull Requests v2). */
   showsPullRequestTabs?: boolean;
+  /** Show one turn's changes in the Changes tab, at a file; absent without the tabs sidebar. */
+  openTurnChanges?: (turn: string, path?: string) => void;
   /** Show a host-absolute folder in the Files tree; absent where no Files panel exists. */
   openFolder?: (absolutePath: string) => void;
   /**
@@ -110,6 +112,11 @@ export const FileViewerContext = createContext<FileViewerContextType | null>(nul
  */
 export function useFileViewer(): ((path: string, options?: OpenFileOptions) => void) | null {
   return useContext(FileViewerContext)?.openFile ?? null;
+}
+
+/** Returns the callback that shows a turn's changes in the Changes tab, or `null` without one. */
+export function useTurnChangesOpener(): ((turn: string, path?: string) => void) | null {
+  return useContext(FileViewerContext)?.openTurnChanges ?? null;
 }
 
 /** Returns the callback that shows a folder in the Files tree, or `null` when there is none. */

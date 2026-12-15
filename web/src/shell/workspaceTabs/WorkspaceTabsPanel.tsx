@@ -1518,7 +1518,10 @@ function WorkspaceTabsPanelImpl({
       case "changes":
       case "pulls":
       case "pull": {
-        if ((place.kind === "files" || place.kind === "changes") && !showFilesPanel) {
+        // A turn's changes come with the chat, so they show without the session's files.
+        const readsFiles =
+          place.kind === "files" || (place.kind === "changes" && place.turn === undefined);
+        if (readsFiles && !showFilesPanel) {
           return (
             <Unavailable
               text={
