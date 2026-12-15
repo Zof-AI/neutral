@@ -55,7 +55,7 @@ from zof_neutral.server.neutral_room_folder import (
     stored_folder,
     worktree_sentence,
 )
-from zof_neutral.server.neutral_room_requests import needs_ok, request_item
+from zof_neutral.server.neutral_room_requests import NEEDS_SIGN_IN, needs_ok, request_item
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import (
@@ -919,8 +919,11 @@ class RoomService:
         start_posted_check: PostedCheckStarter | None = None,
         file_store: FileStore | None = None,
         features: FeatureFlags | None = None,
+        can_decide_requests: bool = False,
     ) -> None:
         self.store = store
+        # Off where nobody could prove they approved, so such messages are refused at once.
+        self.can_decide_requests = can_decide_requests
         # No flags given leaves collaboration off, the safe answer for tests and callers.
         self.collaboration = (features or FeatureFlags()).enabled(Feature.ROOM_COLLABORATION)
         self.file_store = file_store
@@ -1626,6 +1629,9 @@ class RoomService:
         turns, held, rest = self._hold(conv, owner, members, turns, actor)
         items = [user]
         if held is not None:
+            if not self.can_decide_requests:
+                # Waiting for an answer nobody can give would be a silent dead end.
+                raise ZofNeutralError(NEEDS_SIGN_IN, code=ErrorCode.CONFLICT)
             agent, turn = held
             people = [person for person in (actor, agent.added_by) if person is not None]
             names = await asyncio.to_thread(_display_names, self.permissions, people)

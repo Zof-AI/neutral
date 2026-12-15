@@ -273,3 +273,32 @@ async def test_a_resent_message_asks_once(collaboration, room):
 async def test_flag_off_a_teammates_message_still_runs(room):
     assert (await room.say(THEO, ASKED)).status_code == 202
     assert [run[0] for run in room.runs] == [[("codex", ASKED)]]
+
+
+async def test_where_nobody_could_approve_the_message_is_refused_at_once(
+    collaboration, room, monkeypatch
+):
+    accept = RoomService.accept
+
+    async def behind_a_proxy(self, *args):
+        self.can_decide_requests = False
+        return await accept(self, *args)
+
+    monkeypatch.setattr(RoomService, "accept", behind_a_proxy)
+    refused = await room.say(THEO, "@Codex, add retries. @Claude Code, review it.")
+    assert refused.status_code == 409, refused.text
+    assert (
+        "Change requests need Neutral's own sign-in. "
+        "Ask the person who added this agent to send it."
+    ) in refused.text
+    # Nothing is saved, asked or run, and the agent's own person isn't held up.
+    items = (await room.client.get(f"{room.base}/items", headers=room.cookies[THEO])).json()
+    assert [item for item in items["data"] if item.get("role") == "user"] == []
+    assert await room.events(neutral_room_requests.REQUEST_EVENT) == []
+    assert room.runs == [] and room.made == []
+    assert (await room.say(LEILA, ASKED)).status_code == 202
+    assert len(room.runs) == 1
+
+
+def test_only_neutrals_own_sign_in_can_prove_a_person_answered():
+    assert {"accounts", "oidc"} == neutral_room_requests.BROWSER_SIGN_IN

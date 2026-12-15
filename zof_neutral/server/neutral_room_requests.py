@@ -30,6 +30,11 @@ DECISION_RESOURCE = "room_request_decision"
 EXPIRES_AFTER = timedelta(hours=24)
 EXPIRED = "This request expired after 24 hours. Ask for a new one."
 APPROVE_IN_BROWSER = "Only a person signed in to Neutral in a browser can decide a request."
+NEEDS_SIGN_IN = (
+    "Change requests need Neutral's own sign-in. Ask the person who added this agent to send it."
+)
+# Sign-in modes that can prove a person answered in a browser.
+BROWSER_SIGN_IN = frozenset({"accounts", "oidc"})
 NOT_FOUND = "This request isn't in this room."
 
 Decision = Literal["approve", "decline"]
