@@ -1004,10 +1004,11 @@ def _fail_next_request(
 
 
 @pytest.mark.parametrize("wait_for_exit", [False, True])
+@pytest.mark.parametrize("reusable_shell", [False, True])
 def test_a_refused_sandbox_says_so_and_that_nothing_ran(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wait_for_exit: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wait_for_exit: bool, reusable_shell: bool
 ) -> None:
-    os_env = _helper_env(tmp_path, "none")
+    os_env = _helper_env(tmp_path, "none", relaunch_when_stale=reusable_shell)
     helper = os_env._helper
 
     def start() -> None:
@@ -1027,7 +1028,12 @@ def test_a_refused_sandbox_says_so_and_that_nothing_ran(
 
     monkeypatch.setattr(helper, "_ensure_started_locked", start)
     try:
-        error = helper.request({"op": "shell", "command": "true", "timeout": 5})["error"]
+        if reusable_shell:
+            with pytest.raises(OSError) as failure:
+                asyncio.run(os_env.isolated_shell("true", timeout=5))
+            error = str(failure.value)
+        else:
+            error = helper.request({"op": "shell", "command": "true", "timeout": 5})["error"]
     finally:
         os_env.close()
 

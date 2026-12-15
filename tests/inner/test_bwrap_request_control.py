@@ -785,11 +785,11 @@ class _LiveBwrapRequest:
 def live_bwrap_request(tmp_path: Path, ending: str) -> Iterator[_LiveBwrapRequest]:
     own_pidfd = os.pidfd_open(os.getpid())
     try:
-        request_control._pidfd_identity(own_pidfd)
-    except OSError:
-        pytest.skip("Kernel requires the disposable shell compatibility path")
+        fdinfo = Path(f"/proc/self/fdinfo/{own_pidfd}").read_text()
     finally:
         os.close(own_pidfd)
+    if "\nNSpid:" not in fdinfo:
+        pytest.skip("Kernel requires the disposable shell compatibility path")
     descendant_ready = tmp_path / "descendant-ready"
     policy = SandboxPolicy(
         backend_type="linux_bwrap",

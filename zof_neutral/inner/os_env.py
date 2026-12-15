@@ -93,10 +93,10 @@ OpResult: TypeAlias = dict[str, Any]  # type: ignore[explicit-any]
 OpRequest: TypeAlias = dict[str, Any]  # type: ignore[explicit-any]
 
 # Ops without side effects: safe to send again if the helper died before replying.
-_SANDBOX_REFUSED = "This computer refused to start the Linux sandbox that commands run in."
 _REPLAY_SAFE_OPS = frozenset({"read", "shell_encoding"})
 _SHELL_METADATA_TIMEOUT_S = 10.0
 _MAX_SHELL_METADATA_BYTES = 64 * 1024
+_SANDBOX_REFUSED = "This computer refused to start the Linux sandbox that commands run in."
 
 logger = logging.getLogger(__name__)
 
@@ -743,6 +743,8 @@ class _HelperProcessClient:
                     written = os.write(input_fd, outgoing)
                 except BlockingIOError:
                     continue
+                except BrokenPipeError as exc:
+                    raise OSError(self._helper_exit_detail_locked()) from exc
                 if written <= 0:
                     raise OSError("OS helper closed before shell metadata preparation")
                 outgoing = outgoing[written:]
@@ -753,7 +755,7 @@ class _HelperProcessClient:
                 except BlockingIOError:
                     continue
                 if not chunk:
-                    raise OSError("OS helper closed during shell metadata preparation")
+                    raise OSError(self._helper_exit_detail_locked())
                 incoming.extend(chunk)
                 if len(incoming) > _MAX_SHELL_METADATA_BYTES:
                     raise OSError("OS helper returned oversized shell metadata")
