@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
+from zof_neutral.server.neutral_room_changes import (
+    RoomChanges,
+    RoomChangesReader,
+    RoomFileChange,
+)
 from zof_neutral.server.neutral_room_handoff import (
     PERSON_ONLY,
     HandoffTarget,
@@ -83,6 +88,7 @@ def register_room_routes(
 ) -> None:
     router.add_event_handler("shutdown", rooms.shutdown)
     land = RoomLand(rooms)
+    changes = RoomChangesReader(rooms)
 
     async def room_for(request: Request, session_id: str, level: int) -> tuple[Any, str | None]:
         room = parse_uuid(session_id)
@@ -167,6 +173,23 @@ def register_room_routes(
         conv, _ = await room_for(request, session_id, LEVEL_READ)
         conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
+
+    @router.get("/sessions/{session_id}/changes")
+    async def room_changes(request: Request, session_id: str) -> RoomChanges:
+        """The room's work that hasn't landed, by file, with the agents that changed each."""
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        return await changes.changes(conv)
+
+    @router.get("/sessions/{session_id}/changes/file")
+    async def room_changed_file(
+        request: Request,
+        session_id: str,
+        path: Annotated[str, Query(min_length=1, max_length=4096)],
+        author: Annotated[str, Query(min_length=1, max_length=80)],
+    ) -> RoomFileChange:
+        """One agent's version of a file beside the version its work started from."""
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        return await changes.file(conv, path, author)
 
     @router.post("/sessions/{session_id}/land", status_code=202)
     async def land_room(request: Request, session_id: str) -> LandStarted:
