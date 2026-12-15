@@ -58,6 +58,7 @@ describe("parseRoomMembers", () => {
       addable: [{ harness: "claude-native", name: "Claude Code" }],
       // Sharing stays off, and settings locked, unless the server says otherwise.
       settings: { push: false, base: null },
+      folder: null,
       canManage: false,
       canStopAll: false,
     });
