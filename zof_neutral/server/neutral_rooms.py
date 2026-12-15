@@ -439,25 +439,20 @@ def _span(lines: object) -> str:
     return f" line {start}" if start == end else f" lines {start}–{end}"
 
 
-def conflict_places(paths: object) -> str:
-    """The first conflicting files and lines, e.g. ``"app.py lines 3–5, README.md"``."""
-    return ", ".join(
-        f"{file.get('path')}{_span(file.get('lines'))}"
-        for file in (paths if isinstance(paths, list) else [])[:3]
-        if isinstance(file, dict) and isinstance(file.get("path"), str)
-    )
-
-
 def conflict_notice(pairs: list[dict[str, Any]], names: dict[str, str]) -> str:
     """Say which agents changed the same lines, e.g. "Codex and Claude Code both changed …"."""
     sentences = []
     for pair in pairs[:3]:
-        files = conflict_places(pair.get("paths", []))
+        files = [
+            f"{file.get('path')}{_span(file.get('lines'))}"
+            for file in pair.get("paths", [])[:3]
+            if isinstance(file, dict) and isinstance(file.get("path"), str)
+        ]
         if not files:
             continue
         first = names.get(pair.get("a", ""), pair.get("a", ""))
         second = names.get(pair.get("b", ""), pair.get("b", ""))
-        sentences.append(f"{first} and {second} both changed {files}.")
+        sentences.append(f"{first} and {second} both changed {', '.join(files)}.")
     return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
 
 

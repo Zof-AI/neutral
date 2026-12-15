@@ -32,9 +32,9 @@ from zof_neutral.server.neutral_rooms import (
     _display_names,
     _publish_item,
     _readable,
+    _span,
     _unchecked_reason,
     conflict_notice,
-    conflict_places,
     encode_landed,
 )
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
@@ -604,7 +604,9 @@ def _local_conflicts(answer: dict[str, Any], names: dict[str, str]) -> str | Non
         said.append(conflict_notice(answer["pairs"], names))
     for conflict in (answer.get("behind") or [])[:3]:
         name = names.get(conflict["key"], conflict["key"])
-        places = conflict_places(conflict["paths"])
+        places = ", ".join(
+            f"{file['path']}{_span(file.get('lines'))}" for file in conflict["paths"][:3]
+        )
         said.append(f"{name}'s work conflicts with the rest of the room's work in {places}.")
     if not said:
         return None
