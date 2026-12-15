@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from zof_neutral.harnesses.codex_native.bridge import CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR
 from zof_neutral.onboarding.sandboxes import docker as docker_sbx
 from zof_neutral.onboarding.sandboxes.docker import (
     DockerApiError,
@@ -255,6 +256,17 @@ def test_container_spec_mounts_only_the_workspace_volume() -> None:
     assert not host.get("Devices")
 
 
+def test_container_spec_mounts_the_state_volume_outside_home() -> None:
+    mounts = _spec(state_volume="state")["HostConfig"]["Mounts"]
+    assert mounts[1] == {
+        "Type": "volume",
+        "Source": "state",
+        "Target": "/var/lib/zof-neutral",
+        "ReadOnly": False,
+    }
+    assert not mounts[1]["Target"].startswith(("/sandbox", "/tmp", "/var/tmp"))
+
+
 def test_container_spec_sets_runtime_when_given() -> None:
     assert _spec(runtime="runsc")["HostConfig"]["Runtime"] == "runsc"
 
@@ -291,6 +303,11 @@ def test_start_host_creates_isolated_container_network_and_volume() -> None:
     assert spec["Labels"]["neutral.zof.ai/sandbox"] == sandbox_id
     assert "zof-neutral host --server" in spec["Cmd"][-1]
     assert f"{sandbox_id}-home" in engine.volumes
+    assert f"{sandbox_id}-state" in engine.volumes
+    assert [mount["Source"] for mount in spec["HostConfig"]["Mounts"]] == [
+        f"{sandbox_id}-home",
+        f"{sandbox_id}-state",
+    ]
 
     network = engine.networks[f"{sandbox_id}-net"]
     assert network["Internal"] is True
@@ -302,6 +319,20 @@ def test_start_host_creates_isolated_container_network_and_volume() -> None:
     assert "server-container" in gateway_net["Containers"]
     gateway_cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
     assert gateway_cmd.endswith("--relay-port 8000 --relay-target server-container:8000")
+
+
+def test_host_puts_provider_key_bridges_on_the_state_volume_when_writable() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    script = engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
+    export = (
+        "if [ -w /var/lib/zof-neutral ]; then export "
+        f"{CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR}=/var/lib/zof-neutral/codex-native-key; fi"
+    )
+    assert export in script
+    assert script.index(export) < script.index("exec zof-neutral host")
 
 
 def test_gateway_container_is_locked_down() -> None:
@@ -725,6 +756,7 @@ def _orphan(engine: FakeEngine, sandbox_id: str, *, state: str, instance: str = 
         }
     engine.create_network(f"{sandbox_id}-net", internal=True, labels=labels)
     engine.create_volume(f"{sandbox_id}-home", labels)
+    engine.create_volume(f"{sandbox_id}-state", labels)
 
 
 def test_sweep_removes_stopped_sandboxes_of_this_instance_only() -> None:
@@ -758,6 +790,7 @@ def test_sweep_spares_young_resources_that_may_still_be_starting() -> None:
     engine.containers["zof-neutral-new-1"]["Created"] = 1_000
     del engine.networks["zof-neutral-new-1-net"]
     del engine.volumes["zof-neutral-new-1-home"]
+    del engine.volumes["zof-neutral-new-1-state"]
     assert _launcher(engine).sweep_orphans(now=1_010) == []
     assert "zof-neutral-new-1" in engine.containers
 

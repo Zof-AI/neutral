@@ -33,6 +33,7 @@ from zof_neutral.runner.mcp_execution_registry import (
 )
 from zof_neutral.runner.mcp_manager import McpSchemasResult
 from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
+from zof_neutral.runner.tool_dispatch import execute_tool
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -739,12 +740,23 @@ async def test_call_tool_server_reattach_failure_keeps_operation_evidence(
             manager = ProxyMcpManager(
                 session_id="conv_test", ap_client=client, execution_registry=registry
             )
-            expected = "no replacement" if retained else "without a reserved"
-            with caplog.at_level(logging.WARNING), pytest.raises(RuntimeError, match=expected):
-                await manager.call_tool(None, "sys_os_write", {"content": "private-file-content"})
+            with caplog.at_level(logging.WARNING):
+                output = await execute_tool(
+                    tool_name="sys_os_write",
+                    arguments=json.dumps({"content": "private-file-content"}),
+                    agent_spec=AgentSpec(spec_version=1, name="t"),
+                    mcp_manager=manager,
+                )
     finally:
         pending_approvals.reset_for_tests()
 
+    # This is the text the agent reads as the tool's result.
+    assert output == (
+        "Error: RuntimeError: Neutral's server connection was lost during 'sys_os_write' "
+        "in session 'conv_test' and "
+        f"{'did not come back within 0s' if retained else 'the call could not be picked up again'}"
+        ". The tool may already have finished, so check before trying again"
+    )
     assert len(transport.calls) == 1
     [record] = [
         r for r in caplog.records if getattr(r, "event_name", None) == "mcp_proxy_call_failed"

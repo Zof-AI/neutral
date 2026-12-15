@@ -115,7 +115,11 @@ import { createPresenceIdleTracker } from "@/lib/presenceIdle";
 import { randomUUID } from "@/lib/randomUUID";
 import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
-import { describeSendFailure } from "@/lib/sendFailure";
+import {
+  describeSendFailure,
+  SERVER_UNREACHABLE_CODE,
+  SERVER_UNREACHABLE_RETRY,
+} from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
@@ -1699,6 +1703,11 @@ const streamEventRevisions = new Map<string, number>();
 const streamTurnEdgeRevisions = new Map<string, number>();
 /** Status events alone: a stop's own "interrupted" isn't news about whether the turn ended. */
 const streamStatusRevisions = new Map<string, number>();
+
+/** Count a status the server gave, live or in a snapshot, so a failed stop can't undo it. */
+function noteServerStatus(id: string): void {
+  streamStatusRevisions.set(id, (streamStatusRevisions.get(id) ?? 0) + 1);
+}
 conversationRegistry.subscribeDisposed((id) => {
   streamEventRevisions.delete(id);
   streamTurnEdgeRevisions.delete(id);
@@ -3759,7 +3768,11 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
           initialDraft: undefined,
           uploadFailure: {
             fileId: failedFile === undefined ? undefined : pendingFileIdOf(failedFile),
-            message: cancelled ? UPLOAD_CANCELLED_MESSAGE : message,
+            message: cancelled
+              ? UPLOAD_CANCELLED_MESSAGE
+              : code === SERVER_UNREACHABLE_CODE
+                ? SERVER_UNREACHABLE_RETRY
+                : message,
             stableId,
             retry: () => {
               if (settled) return;
@@ -3977,7 +3990,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       }
       queryClient?.invalidateQueries({ queryKey: ["conversations"] });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const { message, code } = describeSendFailure(err);
       // Settle the conversation this command targeted, wherever the user is
       // now: its echo must roll back and its status must not stay "streaming"
       // forever. Target `postedSessionId ?? submitConversationId` (mirrors
@@ -3996,7 +4009,6 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       } else {
         // Same as `send`: surface the failure without settling a turn that may
         // still be live, so a failed command can't vanish silently.
-        const { code } = describeSendFailure(err);
         failSet((s) => ({ blocks: [...s.blocks, makeClientErrorBlock(message, code)] }));
       }
     } finally {
@@ -4063,7 +4075,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
           makeClientErrorBlock(
             err instanceof ApiError
               ? err.message
-              : "Couldn't reach the server, so the agent wasn't stopped. Please try again.",
+              : "Couldn't reach the server, so the agent may still be working. Please try again.",
             STOP_FAILED_CODE,
           ),
         ],
@@ -6825,6 +6837,7 @@ async function reconcileActiveSessionStatus(
     for (const pendingId of consumedPendingIds) recovery.revealedPendingIds.add(pendingId);
     return;
   }
+  noteServerStatus(id);
   set((s) => {
     const patch = reconnectStatusPatch(
       session,
@@ -7275,6 +7288,7 @@ async function reconcileOnReconnect(
   }
   if (stale()) return "skipped";
   // A live turn edge or send latch change during these reads owns the turn lifecycle.
+  if (settleStatus) noteServerStatus(id);
   const statusPatchFor = (s: ChatState): Partial<ChatState> =>
     settleStatus
       ? reconnectStatusPatch(
@@ -10172,12 +10186,7 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       emitBrowserActionRequest(event, sourceConversationId);
       return;
     case "session_status": {
-      if (!isConversationDisposed(event.conversationId)) {
-        streamStatusRevisions.set(
-          event.conversationId,
-          (streamStatusRevisions.get(event.conversationId) ?? 0) + 1,
-        );
-      }
+      if (!isConversationDisposed(event.conversationId)) noteServerStatus(event.conversationId);
       // Captured BEFORE the patch below adopts event.responseId, so a
       // running/waiting status carrying an unseen id marks a new turn.
       const prevResponseId = useChatStore.getState().activeResponse?.responseId;
