@@ -10,6 +10,7 @@ import {
 import type { WorkspaceTab } from "./workspaceTab";
 import { saveWorkspaceTabsSession } from "./workspaceTabsPersistence";
 import {
+  commentOnWorkspaceFile,
   existingWorkspaceTabsSession,
   openWorkspaceFile,
   openWorkspaceFileLink,
@@ -303,6 +304,25 @@ describe("openWorkspaceLink", () => {
     vi.spyOn(session.store, "open").mockResolvedValueOnce({ ok: false, stale: true });
     await openWorkspaceLink("s1", { place: { kind: "changes", path: "a.ts" } }, { opener: "user" });
     expect(session.fileRequest(review.tabId)?.position).toEqual({ line: 4 });
+  });
+});
+
+describe("commentOnWorkspaceFile", () => {
+  it("opens the file with the selection to comment on, until the tab moves on", async () => {
+    const session = workspaceTabsSession("s1");
+    const request = {
+      id: "r1",
+      path: "a.ts",
+      text: "one\ntwo\n",
+      start_index: 4,
+      end_index: 7,
+      anchor_content: "two",
+    };
+    const opened = await commentOnWorkspaceFile("s1", request);
+    if (!opened.ok) throw new Error("the file didn't open");
+    expect(session.fileRequest(opened.tabId)).toEqual({ position: { line: 2 }, comment: request });
+    await openWorkspaceLink("s1", { place: { kind: "files", path: "a.ts" } }, { opener: "user" });
+    expect(session.fileRequest(opened.tabId)?.comment).toBeUndefined();
   });
 });
 
