@@ -1399,3 +1399,92 @@ async def test_an_input_saved_before_the_handoff_is_never_delivered(
             with pytest.raises(ZofNeutralError, match=HANDED_OFF):
                 await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
     assert _messages(native_inputs) == []
+
+
+_SETTINGS = [{"model_override": "claude-opus-4-7"}, {"reasoning_effort": "high"}]
+
+
+async def _change_settings(app, db_uri, monkeypatch, body, *, add=True, actor="leila"):
+    """PATCH one setting in a room; return the answer and what the room's runner was sent."""
+    leila = "leila@example.test"
+    native_inputs = []
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(200, json={"applied": True})
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila, add=add)
+        async with install_recording_runner(monkeypatch, on_native).client:
+            headers = dict(cookies[leila])
+            if actor == "runner":
+                headers |= cookies["runner"]
+            sent = await client.patch(base, headers=headers, json=body)
+    return sent, _messages(native_inputs)
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+async def test_model_and_effort_changes_cannot_reach_the_rooms_idle_agent(
+    collaboration, accounts_app, db_uri, monkeypatch, body
+):
+    sent, native_inputs = await _change_settings(accounts_app.app, db_uri, monkeypatch, body)
+    assert sent.status_code == 409, sent.text
+    assert "not in the room" in sent.text
+    assert native_inputs == []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+@pytest.mark.parametrize(
+    ("flag", "add", "actor"),
+    [(False, True, "leila"), (True, False, "leila"), (True, True, "runner")],
+    ids=["flag off", "no members", "its own runner"],
+)
+async def test_model_and_effort_changes_elsewhere_are_unchanged(
+    accounts_app, db_uri, monkeypatch, body, flag, add, actor
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    if flag:
+        accounts_app.app.state.feature_flags = FeatureFlags(
+            frozenset({Feature.ROOM_COLLABORATION})
+        )
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, add=add, actor=actor
+    )
+    assert sent.status_code == 200, sent.text
+    assert native_inputs != []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+async def test_model_and_effort_changes_wait_while_the_first_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch, body
+):
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions.routes_core.room_is_joining",
+        lambda room: True,
+        raising=False,
+    )
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, add=False
+    )
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert native_inputs == []
+
+
+@pytest.mark.parametrize("body", _SETTINGS, ids=["model", "effort"])
+async def test_a_settings_change_already_being_checked_stops_when_a_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch, body
+):
+    answers = iter([False])
+    monkeypatch.setattr(
+        "zof_neutral.server.routes.sessions.routes_core.room_is_joining",
+        lambda room: next(answers, True),
+        raising=False,
+    )
+    sent, native_inputs = await _change_settings(
+        accounts_app.app, db_uri, monkeypatch, body, add=False
+    )
+    assert sent.status_code == 503, sent.text
+    assert native_inputs == []

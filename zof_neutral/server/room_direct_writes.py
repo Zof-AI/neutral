@@ -20,6 +20,7 @@ from zof_neutral.server.neutral_rooms import (
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
+ROOM_SETTINGS_CLOSED = "Change the model or effort in the agent's own session, not in the room."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"

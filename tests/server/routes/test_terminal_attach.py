@@ -596,10 +596,11 @@ async def test_attach_terminal_in_a_room_with_agents_is_read_only(state: str) ->
     interactive_factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
     set_runner_ws_factory(interactive_factory)
     if state == "closed":
-        with pytest.raises(WebSocketDisconnect) as exc_info:
-            with TestClient(app).websocket_connect(url, headers=headers):
-                pass
-        assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+        with TestClient(app).websocket_connect(url, headers=headers) as ws:
+            assert ROOM_TERMINAL_CLOSED in ws.receive_bytes().decode()
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                ws.receive_bytes()
+        assert (exc_info.value.code, exc_info.value.reason) == (4405, ROOM_TERMINAL_CLOSED)
         assert interactive_factory.calls == []
     else:
         with TestClient(app).websocket_connect(url, headers=headers) as ws:
@@ -631,12 +632,13 @@ async def test_attach_terminal_of_an_agent_that_handed_off_is_read_only() -> Non
     url = "/v1/sessions/conv_member/resources/terminals/terminal_bash_s1/attach"
     factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
     set_runner_ws_factory(factory)
-    with pytest.raises(WebSocketDisconnect) as exc_info:
-        with TestClient(app).websocket_connect(
-            url, headers={"X-Forwarded-Email": "alice@example.com"}
-        ):
-            pass
-    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    with TestClient(app).websocket_connect(
+        url, headers={"X-Forwarded-Email": "alice@example.com"}
+    ) as ws:
+        assert HANDED_OFF_SENTENCE in ws.receive_bytes().decode()
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_bytes()
+    assert (exc_info.value.code, exc_info.value.reason) == (4405, HANDED_OFF_SENTENCE)
     assert factory.calls == []
 
 
@@ -677,7 +679,7 @@ async def test_a_terminal_attached_before_a_handoff_takes_no_input_after_it(
         ws.send_bytes(b"rm -rf build\n")
         with pytest.raises(WebSocketDisconnect) as exc_info:
             ws.receive_bytes()
-    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert (exc_info.value.code, exc_info.value.reason) == (4405, HANDED_OFF_SENTENCE)
     assert conn.received == [b"ls\n"]
 
 
@@ -722,7 +724,7 @@ async def test_an_open_terminal_stops_typing_the_moment_this_server_hands_off(
                 ws.receive_bytes()
         finally:
             unmark_handed_off("conv_fresh")
-    assert (exc_info.value.code, exc_info.value.reason) == (1008, HANDED_OFF_SENTENCE)
+    assert (exc_info.value.code, exc_info.value.reason) == (4405, HANDED_OFF_SENTENCE)
     assert conn.received == [b"ls\n"]
 
 
@@ -743,10 +745,11 @@ async def test_attach_terminal_without_room_state_types_only_with_collaboration_
     factory = _FakeRunnerWSFactory(_FakeRunnerWSConn(outgoing=[b"output"]))
     set_runner_ws_factory(factory)
     if collaboration:
-        with pytest.raises(WebSocketDisconnect) as exc_info:
-            with TestClient(app).websocket_connect(url):
-                pass
-        assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+        with TestClient(app).websocket_connect(url) as ws:
+            assert ROOM_TERMINAL_CLOSED in ws.receive_bytes().decode()
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                ws.receive_bytes()
+        assert (exc_info.value.code, exc_info.value.reason) == (4405, ROOM_TERMINAL_CLOSED)
         assert factory.calls == []
     else:
         with TestClient(app).websocket_connect(url) as ws:

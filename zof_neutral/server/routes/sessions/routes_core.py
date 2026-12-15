@@ -127,6 +127,7 @@ from zof_neutral.server.creation_logging import creation_metadata, creation_stag
 from zof_neutral.server.failed_status_diagnostics import bound_runner_connection
 from zof_neutral.server.feature_flags import Feature
 from zof_neutral.server.host_registry import HostLaunchResult, HostRegistry, RunnerExitReports
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.openapi_request_bodies import SESSION_CREATE_OPENAPI_EXTRA
 from zof_neutral.server.permissions import check_session_access, project_session_levels
 from zof_neutral.server.proactive_agent import (
@@ -137,10 +138,15 @@ from zof_neutral.server.proactive_agent import (
     start_provisioning as start_proactive_provisioning,
 )
 from zof_neutral.server.room_direct_writes import (
+    ROOM_JOINING,
+    ROOM_SETTINGS_CLOSED,
     ROOM_SIDE_CHAT_CLOSED,
+    collaboration_on,
+    has_bound_runner_authority,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_continuation_closed,
+    room_is_joining,
     room_label_keys,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -323,6 +329,7 @@ from zof_neutral.server.session_orchestration import (
     require_orchestration_source,
 )
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.server.terminal_addresses import search_excerpt
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.comment_store import CommentStore
@@ -3637,6 +3644,7 @@ def register_core_routes(
             item.family = family_info.get(item.id)
             if item.family and item.family.pinned and item.family.representative_id == item.id:
                 item.labels[PINNED_LABEL_KEY] = item.family.pinned_at or "1"
+            item.search_snippet = search_excerpt(request.app.state, item.search_snippet)
         # Apart from the bounded orphan-suspect probe above, the list does not
         # compute per-item liveness
         # (runner_online / host_online). No list consumer reads it: the
@@ -4550,6 +4558,21 @@ def register_core_routes(
     if register_session_archive is not None:
         register_session_archive(archive_session_for_person)
 
+    async def _refuse_closed_settings(request: Request, session_id: str) -> None:
+        """A model or effort change is typed into the session's own agent, like a message."""
+        if not collaboration_on(request.app.state):
+            return
+        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        # Its own runner only reports what the terminal already runs.
+        if conv is None or has_bound_runner_authority(request.headers, conv):
+            return
+        if room_is_joining(conv.id):
+            raise RetryLater(ROOM_JOINING)
+        if room_closed_to_direct_writes(request.app.state, conv.labels):
+            raise ZofNeutralError(
+                room_closed_sentence(conv.labels, ROOM_SETTINGS_CLOSED), code=ErrorCode.CONFLICT
+            )
+
     async def _update_session(
         request: Request,
         session_id: str,
@@ -4682,6 +4705,8 @@ def register_core_routes(
                     allowed_tunnel_tokens=runner_tunnel_tokens,
                     multi_user=permission_store is not None,
                 )
+        if body.model_override is not None or body.reasoning_effort is not None:
+            await _refuse_closed_settings(request, session_id)
         collaboration_mode_requested = "collaboration_mode" in body.model_fields_set
         requested_codex_collaboration_mode: str | None = None
         conv_for_collaboration_mode: Conversation | None = None
@@ -5387,6 +5412,9 @@ def register_core_routes(
                 body.nest_source_id,
                 user_id=user_id,
             )
+        if body.model_override is not None or body.reasoning_effort is not None:
+            # Asked again: an agent may have joined while the rest of the request was checked.
+            await _refuse_closed_settings(request, session_id)
         update_result = await asyncio.to_thread(
             conversation_store.update_conversation_with_changes,
             session_id,

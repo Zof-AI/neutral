@@ -4916,6 +4916,7 @@ def register_events_routes(
                 # the CHILD conversation's stream, and per-conversation
                 # scoping would hide co-viewers on other agents.
                 presence_root_id=conv.root_conversation_id,
+                conversation_store=conversation_store,
             ),
             media_type="text/event-stream",
             headers={
