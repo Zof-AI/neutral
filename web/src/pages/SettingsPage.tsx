@@ -236,7 +236,7 @@ import {
 } from "@/hooks/useConversations";
 import { conversationDisplayLabel } from "@/shell/sidebarNav";
 import { absoluteTime } from "@/lib/relativeTime";
-import { useLocation, useNavigate } from "@/lib/routing";
+import { useLocation, useNavigate, useReplaceSearchParams, useSearchParams } from "@/lib/routing";
 import { LEGACY_INTEGRATIONS_SECTIONS, useSettingsRoute } from "@/shell/settingsNav";
 import { ImportSessionsPanel } from "@/shell/ImportSessionsPanel";
 import { isThemeMode, normalizeThemeMode, type ThemeMode } from "@/components/theme/themeMode";
@@ -1665,6 +1665,24 @@ function SandboxAccounts({
   );
 }
 
+/** A sign-in callback's outcome, taken out of the URL so going back or reloading can't repeat it. */
+function useAccountOutcome(marker: "github" | "databricks") {
+  const [params] = useSearchParams();
+  const replaceParams = useReplaceSearchParams();
+  const [notice, setNotice] = useState<"connected" | "error" | null>(null);
+  useEffect(() => {
+    const outcome = params.get(marker);
+    if (outcome !== "connected" && outcome !== "error") return;
+    setNotice(outcome);
+    const next = new URLSearchParams(params);
+    next.delete(marker);
+    // The marker alone can be what opened this tab, so name the tab before removing it.
+    next.set("tab", "accounts");
+    void replaceParams(next);
+  }, [marker, params, replaceParams]);
+  return notice;
+}
+
 /**
  * Connect / disconnect a GitHub account. Once connected, a managed
  * sandbox launched by this user authenticates ``gh`` / git as them and
@@ -1675,7 +1693,7 @@ function SandboxAccounts({
 function GithubIntegrationControl() {
   const [status, setStatus] = useState<GithubConnectionStatus | null | "loading">("loading");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<"connected" | "error" | null>(null);
+  const notice = useAccountOutcome("github");
 
   const refresh = useCallback(async () => {
     try {
@@ -1687,16 +1705,6 @@ function GithubIntegrationControl() {
 
   useEffect(() => {
     void refresh();
-    // Surface the callback outcome carried back in the URL, then strip it
-    // so a reload doesn't re-show the banner.
-    const params = new URLSearchParams(window.location.search);
-    const outcome = params.get("github");
-    if (outcome === "connected" || outcome === "error") {
-      setNotice(outcome);
-      params.delete("github");
-      const qs = params.toString();
-      window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
-    }
   }, [refresh]);
 
   const onDisconnect = useCallback(async () => {
@@ -1869,7 +1877,7 @@ function DeleteWorktreesOnArchiveControl() {
 function DatabricksIntegrationControl() {
   const [status, setStatus] = useState<DatabricksConnectionStatus | null | "loading">("loading");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<"connected" | "error" | null>(null);
+  const notice = useAccountOutcome("databricks");
   const [workspace, setWorkspace] = useState("");
 
   const refresh = useCallback(async () => {
@@ -1882,14 +1890,6 @@ function DatabricksIntegrationControl() {
 
   useEffect(() => {
     void refresh();
-    const params = new URLSearchParams(window.location.search);
-    const outcome = params.get("databricks");
-    if (outcome === "connected" || outcome === "error") {
-      setNotice(outcome);
-      params.delete("databricks");
-      const qs = params.toString();
-      window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
-    }
   }, [refresh]);
 
   const onDisconnect = useCallback(async () => {

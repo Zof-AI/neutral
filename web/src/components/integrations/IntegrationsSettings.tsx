@@ -26,7 +26,7 @@ import {
   type ConnectorTemplate,
 } from "@/lib/connectorsApi";
 import { accountSignInUrl } from "@/lib/mcpRegistry";
-import { useLocation, useNavigate, useSearchParams } from "@/lib/routing";
+import { useLocation, useReplaceSearchParams, useSearchParams } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 import {
   CONNECTORS_ENTRY,
@@ -377,15 +377,15 @@ export function IntegrationsSettings({
     [params, setParams],
   );
 
-  const goTo = useNavigate();
+  const replaceParams = useReplaceSearchParams();
   useEffect(() => {
     // A pop-up's opener polls this URL for the outcome, so it must stay there.
     if (params.has(POPUP_PARAM)) return;
     const next = withoutCallback(params);
     if (!next) return;
     setNotice(callbackNotice(params));
-    goTo({ search: next.toString(), hash: location.hash }, { replace: true });
-  }, [params, goTo, location.hash]);
+    void replaceParams(next);
+  }, [params, replaceParams]);
 
   const selectTab = (value: string) => {
     const next = parseTab(value);
@@ -432,6 +432,12 @@ export function IntegrationsSettings({
         // First Connect on a suggested app adds it, so there is no separate add step.
         connector = await createFromTemplate(item.template.id);
         await data.reload();
+        if (selectedKey === item.key) {
+          // Its details stay open under the id it has now that it is added.
+          const added = connector.id;
+          lastOpened.current = added;
+          update((p) => p.set("item", added), true);
+        }
       }
       const id = connector?.id ?? item.service?.id;
       if (!id) return;
@@ -448,7 +454,7 @@ export function IntegrationsSettings({
       setKeyFor(signIn === "api_key" || signIn === "bearer" ? id : null);
       open(id);
     },
-    [data, navigate, open, tab],
+    [data, navigate, open, selectedKey, tab, update],
   );
 
   const connectFromCard = (item: IntegrationItem) => {
@@ -457,6 +463,17 @@ export function IntegrationsSettings({
     connect(item)
       .catch((e: unknown) => setConnectError(`${item.title}: ${connectorErrorText(e)}`))
       .finally(() => setConnecting(null));
+  };
+
+  const connectFromDetail = async (item: IntegrationItem) => {
+    setConnectError(null);
+    try {
+      await connect(item);
+    } catch (e) {
+      // Adding an app replaces its details, so the reason shows above them instead.
+      if (item.status !== "not_added") throw e;
+      setConnectError(`${item.title}: ${connectorErrorText(e)}`);
+    }
   };
 
   const lookup = (items: readonly IntegrationItem[]) =>
@@ -473,14 +490,15 @@ export function IntegrationsSettings({
           startWithKey={keyFor === item.key}
           headingRef={headingRef}
           onClose={close}
-          onConnect={connect}
+          onConnect={connectFromDetail}
           onChanged={data.reload}
         />
       </SettingsItem>
     ) : null;
 
-  const notices = (
-    <>
+  // Above the list and the details: on narrow screens an open item hides the list.
+  const notices = (notice || connectError) && (
+    <div className="mb-4 space-y-1">
       {notice?.ok && (
         <p role="status" className="text-sm">
           {notice.text}
@@ -496,7 +514,7 @@ export function IntegrationsSettings({
           {connectError}
         </p>
       )}
-    </>
+    </div>
   );
 
   const off = <ConnectorsOffNotice isAdmin={isAdmin} />;
@@ -507,6 +525,7 @@ export function IntegrationsSettings({
     return (
       <SettingsItem entry={CONNECTORS_ENTRY}>
         <h2 className="sr-only">{CONNECTORS_ENTRY.label}</h2>
+        {notices}
         <ListAndDetail detail={detailFor(lookup(data.lists.apps))} onClose={close}>
           <SearchBox>
             <Input
@@ -519,7 +538,6 @@ export function IntegrationsSettings({
               onChange={(e) => setQuery((q) => ({ ...q, apps: e.target.value }))}
             />
           </SearchBox>
-          {notices}
           <LoadError error={data.error} registryError={data.registryError}>
             <Button
               size="sm"
@@ -595,6 +613,7 @@ export function IntegrationsSettings({
     return (
       <SettingsItem entry={MCP_SERVERS_ENTRY}>
         <h2 className="sr-only">{MCP_SERVERS_ENTRY.label}</h2>
+        {notices}
         <ListAndDetail detail={detailFor(lookup(data.lists.servers))} onClose={close}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <SearchBox>
@@ -620,7 +639,6 @@ export function IntegrationsSettings({
               </Button>
             )}
           </div>
-          {notices}
           <LoadError error={data.error} registryError={data.registryError}>
             <Button
               size="sm"

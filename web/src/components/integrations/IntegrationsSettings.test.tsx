@@ -251,6 +251,30 @@ describe("Settings > Integrations > Apps", () => {
     });
   });
 
+  it("keeps a new app's details open and says why its sign-in could not start", async () => {
+    let added = false;
+    serve({
+      "GET /v1/connectors": () => json({ data: added ? [app("slack", "Team chat", "slack")] : [] }),
+      "POST /v1/connectors": () => {
+        added = true;
+        return json(app("slack", "Team chat", "slack"), 201);
+      },
+      "POST /v1/connectors/slack/connect": json(
+        { reason: "oauth_client_required", message: "An admin must set an OAuth app first." },
+        409,
+      ),
+    });
+    renderPage("/settings/integrations?tab=apps&item=template%3Aslack");
+    const details = await screen.findByRole("complementary", { name: "Details" });
+    await userEvent.click(within(details).getByRole("button", { name: "Connect" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("An admin must set an OAuth app first.");
+    expect(where()).toBe("/settings/integrations?tab=apps&item=slack");
+    expect(screen.getByRole("button", { name: "Set OAuth app" })).toBeVisible();
+    // An open item hides the list on narrow screens, so the reason must sit outside both.
+    expect(alert.closest("[class*='@container/integrations']")).toBeNull();
+  });
+
   it("says why a Connect failed", async () => {
     serve({
       "POST /v1/connectors": json(

@@ -2435,6 +2435,19 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
   });
 
+  it.each([
+    ["github", "Couldn't connect your GitHub account"],
+    ["databricks", "Couldn't connect"],
+  ])("shows a failed %s sign-in once, then takes it out of the URL", async (marker, text) => {
+    mocks.enabledConnections = ["mcp", "github", "databricks"];
+    renderPage(`/settings/integrations?${marker}=error`);
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    // It stays on Accounts, which the marker alone had opened.
+    expect(screen.getByTestId("location-search")).toHaveTextContent(/^\?tab=accounts$/);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP servers" }));
+    expect(screen.getByTestId("location-search")).toHaveTextContent(/^\?tab=mcp$/);
+  });
+
   it("renders the account connection rows from their Settings catalog entries", async () => {
     mocks.enabledConnections = ["github", "databricks"];
     renderPage("/settings/integrations");
