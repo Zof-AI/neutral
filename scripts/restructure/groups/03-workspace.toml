@@ -1,0 +1,5 @@
+[modules]
+workspace_fs = "workspace.fs"
+workspace_content_search = "workspace.content_search"
+workspace_file_search = "workspace.file_search"
+spaces = "workspace.spaces"
