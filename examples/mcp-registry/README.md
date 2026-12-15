@@ -9,9 +9,9 @@ authentication and allowed tools/users. The **gateway** executes requests throug
 a per-service `/v1/mcp/{service}` endpoint. A Zof Neutral policy adapter validates
 session context and applies request/response policies around the execution backend.
 
-See the [architecture overview](../../designs/MCP_REGISTRY_GATEWAY.md) for component
+See the [architecture overview](../../docs/design/MCP_REGISTRY_GATEWAY.md) for component
 ownership and the OAuth, launch, tool-call, refresh and credential-broker diagrams.
-The [API reference](../../designs/MCP_REGISTRY_API.md) covers HTTP requests,
+The [API reference](../../docs/design/MCP_REGISTRY_API.md) covers HTTP requests,
 existing Python hooks and bringing your own registry or gateway.
 
 ```mermaid
@@ -377,6 +377,31 @@ sequenceDiagram
   G-->>H: Policy-checked result
 ```
 
+### Connector network boundary
+
+`ZOF_NEUTRAL_CONNECTOR_EGRESS` (optional) sets where workspace connectors may
+connect. Operator YAML services above are not affected. Unset or `public` allows
+public internet addresses only. Any other value is the path of a YAML file; an
+unreadable or invalid file fails startup.
+
+```yaml
+mode: allowlist          # or: public, proxy
+allow:                   # host names, *.suffix, or CIDRs (a CIDR may admit private ranges)
+  - mcp.internal.example.com
+  - "*.tools.example.com"
+  - 10.20.0.0/16
+# proxy_url: http://proxy.example.com:3128   # proxy mode only
+```
+
+The check runs on the resolved address at every connect, and the connection goes
+to the checked address, so a name that later resolves elsewhere is refused.
+A listed name is admitted only at a public address; private ranges need a CIDR.
+Cloud metadata addresses are always refused. In `proxy` mode the proxy resolves
+names; loopback and metadata names are still refused, and `allow`, if set,
+limits host names. The proxy must enforce its own policy for internal ranges,
+and `proxy_url` takes no credentials (a URL with a user or password fails
+startup). Hosted deployments leave this unset.
+
 ## Embedding and downstream compatibility
 
 The registry and gateway are enabled only when `ZOF_NEUTRAL_MCP_REGISTRY` is configured.
@@ -454,7 +479,7 @@ routing and credentials; it does not need to understand Zof Neutral sessions.
 
 For a proprietary gateway, implement `McpGatewayBackend` and pass it to
 `create_app(mcp_gateway_backend=...)`. The same `McpPolicyAdapter` protects both
-backends. See the [API extension contract](../../designs/MCP_REGISTRY_API.md#execution-extension-point).
+backends. See the [API extension contract](../../docs/design/MCP_REGISTRY_API.md#execution-extension-point).
 This does not replace catalog/account UI or implement enterprise token exchange.
 
 To inspect the gateway directly, use an authenticated client to POST to
@@ -467,7 +492,7 @@ For policy checks, attach a request policy that denies `tracker__read_ticket` an
 confirm no upstream call runs. Change it to ASK, approve in the existing approval
 UI, and inspect the returned tool result. A result policy can replace or suppress
 that output. Result-review ASK withholds it; interactive result review is not
-implemented. The [result-review design](../../designs/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
+implemented. The [result-review design](../../docs/design/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
 explains the retained-result continuation needed to add it. A separate ambient MCP
 configuration is outside this gateway path.
 

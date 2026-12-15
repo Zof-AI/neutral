@@ -5,7 +5,7 @@ export default {
     alias: {
       "@zof-neutral/extension-sdk": resolve(
         __dirname,
-        "../../../../sdks/web-extension/src/index.ts",
+        "../../../../packages/web-extension/src/index.ts",
       ),
     },
   },

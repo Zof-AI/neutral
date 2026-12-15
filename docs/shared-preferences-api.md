@@ -118,7 +118,7 @@ Invalid operation bodies return 422 with a short `detail` string, rather than
 FastAPI's field-error list. Streaming request bodies are not described in OpenAPI.
 
 Values, conflicts and retry receipts commit atomically in the existing
-`preferences` table. See the [store](../zof_neutral/stores/preference_store/sqlalchemy_store.py)
+`preferences` table. See the [store](../packages/neutral/src/zof_neutral/stores/preference_store/sqlalchemy_store.py)
 for locking and bounded-query details.
 
 Per user/workspace, version 1 allows 512 distinct keys including deletions,
@@ -140,7 +140,7 @@ earlier development revisions.
 
 ## Verify the implemented path
 
-The [feature map](../feature-map/preferences.md) owns entry-point coverage.
+The [feature map](features/preferences.md) owns entry-point coverage.
 The isolated server test drives the real CLI, HTTP routes, authentication,
 database, two replicas, and a restart. It calls no model provider and applies no
 native plugin settings:

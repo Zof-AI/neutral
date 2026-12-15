@@ -246,7 +246,7 @@ Spaces with per-viewer collections are refused by releases from before them,
 so while replicas are mixed, or after a rollback, those spaces don't load there
 rather than keep private records as shared ones.
 
-See [`designs/SPACES.md`](../designs/SPACES.md) for details.
+See [`designs/SPACES.md`](../docs/design/SPACES.md) for details.
 
 ## Execution model
 
@@ -267,6 +267,10 @@ deployed; every user launches one on their own machine with
 This separation is why the server image is small (no `tmux`, no
 harness SDKs, no LLM API keys in the image) and why no agent code
 runs inside it.
+
+If several people share one machine for runners, give each user their own
+host or OS user: an agent's shell commands can read the model key its agent
+process holds. See [Agents on shared or hosted machines](../SECURITY.md#agents-on-shared-or-hosted-machines).
 
 ## Connect your laptop
 
@@ -785,10 +789,14 @@ restrict_to_agent_names: [polly, claude-native-ui]  # New Chat offers only these
 default_agent_name: polly                            # where a user with no history starts
 ```
 
-With `restrict_to_agent_names` set, New Chat shows one flat list: no Harnesses
-heading, no "Other..." submenus, no "Create custom agent" and no Smart Routing.
-A user's own earlier pick wins over `default_agent_name` while it is still
-offered. The server logs a warning at startup for a name it can't offer.
+With `restrict_to_agent_names` set, New Chat shows the server's agents as one
+flat list: no Harnesses heading, no "Other..." submenus and no Smart Routing. The
+list curates only the server's built-in agents: each person's own custom agents
+always follow under "Your agents", with "Create custom agent" when the server
+allows custom agents (`agent_install`). An agent whose harness isn't ready on the
+chosen host shows disabled, with the reason. A user's own earlier pick wins over
+`default_agent_name` while it is still offered. The server logs a warning at
+startup for a name it can't offer.
 
 This is display only, not access control: the API, the CLI, the automation and
 project-default pickers, and existing sessions still reach every agent. To

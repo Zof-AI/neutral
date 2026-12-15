@@ -183,7 +183,7 @@ nor `ZOF_NEUTRAL_DOMAIN`), the feature logs a warning and **stays disabled**.
 
 > The at-rest encryption of stored tokens is the credential store's concern
 > (`ZOF_NEUTRAL_CREDENTIAL_*` / KMS), not GitHub's — see
-> [`designs/CREDENTIAL_STORE.md`](../designs/CREDENTIAL_STORE.md).
+> [`designs/CREDENTIAL_STORE.md`](design/CREDENTIAL_STORE.md).
 
 ---
 

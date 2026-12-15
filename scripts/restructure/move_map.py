@@ -528,10 +528,15 @@ def refs_problems(
         elif edit["old"] not in text and edit["new"] not in text:
             problems.append(f"{edit['file']}: no match for {edit['old']!r}")
     for rewrite in refs.rewrites:
+        excluded = set(expand(rules, tree, list(rewrite.get("exclude", []))))  # type: ignore[arg-type]
         # A named file must match on its own; a glob must match somewhere.
         for pattern in rewrite["files"]:  # type: ignore[attr-defined]
             hits = 0
-            files = [f for f in expand(rules, tree, [pattern]) if only is None or f in only]
+            files = [
+                f
+                for f in expand(rules, tree, [pattern])
+                if (only is None or f in only) and f not in excluded
+            ]
             for rel in files:
                 text = tree.read(rel) if rel in tree.files else None
                 if text is None:
@@ -576,8 +581,9 @@ def cmd_refs(args: argparse.Namespace, rules: list[Rule]) -> int:
             continue
         path.write_text(text.replace(edit["old"], edit["new"]))
     for rewrite in refs.rewrites:
+        excluded = set(expand(rules, tree, list(rewrite.get("exclude", []))))  # type: ignore[arg-type]
         for rel in expand(rules, tree, list(rewrite["files"])):  # type: ignore[arg-type]
-            if only is not None and rel not in only:
+            if (only is not None and rel not in only) or rel in excluded:
                 continue
             path = args.repo / rel
             if not path.exists():

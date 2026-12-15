@@ -1,6 +1,6 @@
 ---
 name: antigravity-native-e2e-dev
-description: Spin up a live local Zof Neutral server + runner and exercise the native Antigravity (agy) TUI harness (antigravity-native) end-to-end — launch the real `agy` CLI via `zof-neutral antigravity`, drive turns through the web UI, smoke-test, and bug-bash. Load when developing, testing, or debugging the antigravity-native harness (zof_neutral/inner/antigravity_native_executor.py, zof_neutral/antigravity_native.py, antigravity_native_bridge.py, antigravity_native_rpc.py, antigravity_native_reader.py, antigravity_native_launch.py) or its agy launch / RPC mirror / tmux delivery / OAuth / MCP-relay behavior. NOT the in-process `antigravity` Gemini SDK harness.
+description: Spin up a live local Zof Neutral server + runner and exercise the native Antigravity (agy) TUI harness (antigravity-native) end-to-end — launch the real `agy` CLI via `zof-neutral antigravity`, drive turns through the web UI, smoke-test, and bug-bash. Load when developing, testing, or debugging the antigravity-native harness (packages/neutral/src/zof_neutral/inner/antigravity_native_executor.py, packages/neutral/src/zof_neutral/antigravity_native.py, antigravity_native_bridge.py, antigravity_native_rpc.py, antigravity_native_reader.py, antigravity_native_launch.py) or its agy launch / RPC mirror / tmux delivery / OAuth / MCP-relay behavior. NOT the in-process `antigravity` Gemini SDK harness.
 ---
 
 # Antigravity native harness: end-to-end dev & testing (local server/runner)
@@ -37,7 +37,7 @@ your TTY ── (attach / pexpect) ──► zof-neutral antigravity (CLI, local
 
 Three transports, easy to confuse:
 
-1. **Write path = typing into the TUI.** Every web/mobile turn is *typed* into the
+1. **Write path = typing into the TUI.** Every apps/web/mobile turn is *typed* into the
    agy pane via tmux (`inject_user_message_via_tui`), creating a real
    `CORTEX_STEP_TYPE_USER_INPUT` step on the **same** cascade the TUI shows
    (#1156/#1158). It is **not** delivered over `SendUserCascadeMessage` (that
@@ -213,7 +213,7 @@ Key facts:
 2. **`config.yaml`'s `server:` defaults to a remote server.** Always pass
    `--server "$SERVER"` (or `--server ""` for local). If a *local* server rejects
    `antigravity-native`, it's stale — restart it from your checkout
-   (allowlist: `zof_neutral/spec/_zof_neutral_compat.py`).
+   (allowlist: `packages/neutral/src/zof_neutral/spec/_zof_neutral_compat.py`).
 3. **Check the selected credential path.** A saved Gemini default outranks
    ambient keys and OAuth. OpenAI Responses endpoints are incompatible with
    native Gemini, even if they serve a Gemini model. Use the gateway guide above.
@@ -229,31 +229,31 @@ Key facts:
 
 ## Code & tests
 
-- **Executor (write path — types into the TUI):** `zof_neutral/inner/antigravity_native_executor.py`
-- **Harness wrap (`harness: antigravity-native`):** `zof_neutral/inner/antigravity_native_harness.py`
-- **CLI launch / daemon-runner / tmux attach:** `zof_neutral/antigravity_native.py`
-  (`run_antigravity_native`); CLI command `antigravity(...)` in `zof_neutral/cli.py`
-- **agy argv / auth-mode / permission flag:** `zof_neutral/antigravity_native_launch.py`
-- **Bridge (state, tmux delivery, isolated HOME, MCP relay):** `zof_neutral/antigravity_native_bridge.py`
-- **connect-RPC client (port discovery, send/cancel/interaction):** `zof_neutral/antigravity_native_rpc.py`
-- **RPC read driver (trajectory mirror):** `zof_neutral/antigravity_native_reader.py`
-- **Steps / interactions / audit:** `zof_neutral/antigravity_native_steps.py`,
-  `zof_neutral/antigravity_native_interactions.py`, `zof_neutral/antigravity_native_audit.py`
-- **OAuth detection:** `zof_neutral/onboarding/gemini_auth.py`
+- **Executor (write path — types into the TUI):** `packages/neutral/src/zof_neutral/inner/antigravity_native_executor.py`
+- **Harness wrap (`harness: antigravity-native`):** `packages/neutral/src/zof_neutral/inner/antigravity_native_harness.py`
+- **CLI launch / daemon-runner / tmux attach:** `packages/neutral/src/zof_neutral/antigravity_native.py`
+  (`run_antigravity_native`); CLI command `antigravity(...)` in `packages/neutral/src/zof_neutral/cli.py`
+- **agy argv / auth-mode / permission flag:** `packages/neutral/src/zof_neutral/antigravity_native_launch.py`
+- **Bridge (state, tmux delivery, isolated HOME, MCP relay):** `packages/neutral/src/zof_neutral/antigravity_native_bridge.py`
+- **connect-RPC client (port discovery, send/cancel/interaction):** `packages/neutral/src/zof_neutral/antigravity_native_rpc.py`
+- **RPC read driver (trajectory mirror):** `packages/neutral/src/zof_neutral/antigravity_native_reader.py`
+- **Steps / interactions / audit:** `packages/neutral/src/zof_neutral/antigravity_native_steps.py`,
+  `packages/neutral/src/zof_neutral/antigravity_native_interactions.py`, `packages/neutral/src/zof_neutral/antigravity_native_audit.py`
+- **OAuth detection:** `packages/neutral/src/zof_neutral/onboarding/gemini_auth.py`
 - **Design/plan docs:** `docs/antigravity-native-rpc-core-design.md`,
   `docs/antigravity-native-rpc-core-plan.md`
 
 ```bash
 .venv/bin/python -m pytest \
-  tests/harnesses/antigravity_native/test_antigravity_native.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_bridge.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_launch.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_rpc.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_reader.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_steps.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_interactions.py \
-  tests/harnesses/antigravity_native/test_antigravity_native_audit.py \
-  tests/inner/test_antigravity_native_executor.py -q
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_bridge.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_launch.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_rpc.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_reader.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_steps.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_interactions.py \
+  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_audit.py \
+  packages/neutral/tests/inner/test_antigravity_native_executor.py -q
 ```
 
 ## Bug-bash (fan out)

@@ -1,0 +1,21 @@
+# Overlay: run each server-managed session in its own locked-down container.
+#
+#   cd deploy/docker
+#   docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
+#
+# The server needs the Docker socket to create sandbox containers. Anyone who
+# controls that socket controls the Docker host, so treat the server container
+# as root-equivalent on this machine (see "Docker sandboxes" in README.md, which
+# also shows how to put a socket proxy in between).
+
+services:
+  zof-neutral:
+    environment:
+      ZOF_NEUTRAL_CONFIG: /etc/zof-neutral/config.yaml
+      # Host image for sandboxes; empty uses the official image.
+      ZOF_NEUTRAL_DOCKER_HOST_IMAGE: "${ZOF_NEUTRAL_DOCKER_HOST_IMAGE:-}"
+      # Add here any variable named in sandbox.docker.env, e.g.:
+      # ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./sandbox-docker.yaml:/etc/zof-neutral/config.yaml:ro

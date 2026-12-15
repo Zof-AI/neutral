@@ -4,9 +4,7 @@
 **/__pycache__
 **/.pytest_cache
 graphify-out
-web
-tests
-editors
+apps
+packages/neutral/tests
 docs
-designs
-zof_neutral/server/static/web-ui
+packages/neutral/src/zof_neutral/server/static/web-ui

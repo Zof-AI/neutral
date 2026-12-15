@@ -1,0 +1,89 @@
+{
+  "name": "zof-neutral-vscode",
+  "displayName": "Zof Neutral",
+  "description": "Open your running local Zof Neutral server inside VS Code, in an editor-beside iframe.",
+  "version": "0.1.0",
+  "publisher": "databricks",
+  "license": "Apache-2.0",
+  "icon": "media/zof-neutral-icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Zof-AI/zof-neutral.git",
+    "directory": "apps/vscode"
+  },
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "configuration": {
+      "title": "Zof Neutral",
+      "properties": {
+        "zof_neutral.serverUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Manual Zof Neutral server URL override for a **localhost** server (e.g. `http://127.0.0.1:6767`). Leave empty to auto-discover a locally running Zof Neutral server. Non-localhost URLs are not supported in this build."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "zof-neutral-container",
+          "title": "Zof Neutral",
+          "icon": "media/zof-neutral-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "zof-neutral-container": [
+        {
+          "type": "tree",
+          "id": "zof_neutral.home",
+          "name": "Zof Neutral"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "zof_neutral.home",
+        "contents": "Open the running Zof Neutral server UI in an editor tab.\n[Open Zof Neutral](command:zof_neutral.open)\nStart a local server with `zof-neutral server`, or set `zof_neutral.serverUrl` to a localhost URL."
+      }
+    ],
+    "commands": [
+      {
+        "command": "zof_neutral.open",
+        "title": "Zof Neutral: Open",
+        "icon": "media/zof-neutral-icon.svg"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "zof_neutral.open",
+          "group": "navigation@99"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "zof_neutral.open"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.js",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.74.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.4.5",
+    "vitest": "catalog:"
+  }
+}

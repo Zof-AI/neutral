@@ -5,6 +5,10 @@ This file is generated at release time from each PR's `## Changelog` section
 PRs and author credits. The concise, curated highlights live on the website
 under `/releases`.
 
+## Unreleased
+
+- Repository layout changed. If you run from a git clone, run `uv sync --extra all --group dev` after `git pull` (or `pip install -e .` again if you installed with pip). Until then `zof-neutral` fails with `ModuleNotFoundError: No module named 'zof_neutral'`.
+
 ## [v0.25.0] — 2026-12-09
 
 - [UI / Feature] See file details by hovering or focusing a file in the classic Files panel, and see edit times inline when sorting by Last edited. (#8774, [@shayomi](https://github.com/shayomi))

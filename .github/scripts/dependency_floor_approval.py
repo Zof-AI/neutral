@@ -11,7 +11,7 @@ from typing import Any
 
 from maintainer_approval import gh_json, maintainers, paginated
 
-from dev.lint._framework import disabled_rules_by_line
+from scripts.dev.lint._framework import disabled_rules_by_line
 
 RULE_NAME = "young-dependency-floor"
 LABEL = "dependency-floor-approved"

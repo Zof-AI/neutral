@@ -4,7 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "@zof-neutral/extension-sdk": ["../../../../sdks/web-extension/src/index.ts"]
+      "@zof-neutral/extension-sdk": ["../../../../packages/web-extension/src/index.ts"]
     },
     "lib": ["ES2022", "DOM"],
     "strict": true,
