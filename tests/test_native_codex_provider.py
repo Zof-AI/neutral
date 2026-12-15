@@ -1146,8 +1146,8 @@ def test_codex_model_probe_drops_the_custom_providers_model(_isolated: Path) -> 
         (_AZURE_CONFIG, ['model_provider="azure"']),
         # No provider set means OpenAI.
         ('model = "gpt-5.5"\n', ['model_provider="openai"']),
-        # A model the launch names itself.
-        (_AZURE_CONFIG, ['model_provider="openai"', 'model="gpt-5.5"']),
+        # Without a provider of its own, the model is the user's choice for a key or gateway.
+        ('model = "gpt-5.5"\n', ['model_provider="zof_neutral_provider"']),
     ],
 )
 def test_codex_config_model_is_kept_with_its_own_provider(
@@ -1202,3 +1202,30 @@ async def test_native_codex_start_never_pairs_chatgpt_with_the_azure_model(
         await server.start()
     assert 'model_provider="openai"' in server.config_overrides
     assert "model" not in tomllib.loads((server.codex_home / "config.toml").read_text())
+
+
+def test_gateway_launch_drops_the_custom_providers_model(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    drop_unpaired_codex_model(private, ['model_provider="zof_neutral_provider"'])
+    assert "model" not in tomllib.loads((private / "config.toml").read_text())
+
+
+def test_a_model_the_launch_names_keeps_none_of_the_custom_models_limits(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    drop_unpaired_codex_model(private, ['model_provider="openai"', 'model="gpt-5.5"'])
+    assert "model_context_window" not in tomllib.loads((private / "config.toml").read_text())
+
+
+def test_relaunch_keeps_a_model_picked_since_the_first_launch(_isolated: Path) -> None:
+    private = _codex_homes(_isolated, _AZURE_CONFIG)
+    overrides = ['model_provider="openai"']
+    config_path = private / "config.toml"
+    drop_unpaired_codex_model(private, overrides)
+    without_model = config_path.read_text()
+    config_path.write_text('model = "gpt-5.5"\n' + without_model)
+    drop_unpaired_codex_model(private, overrides)
+    assert tomllib.loads(config_path.read_text())["model"] == "gpt-5.5"
+    # A profile file merged again at each start brings the custom model back.
+    config_path.write_text('model = "gpt-6-astra"\n' + without_model)
+    drop_unpaired_codex_model(private, overrides)
+    assert "model" not in tomllib.loads(config_path.read_text())

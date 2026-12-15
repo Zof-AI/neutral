@@ -1380,22 +1380,27 @@ _CODEX_MODEL_KEYS = (
 )
 
 
+_CODEX_DROPPED_MODEL_FILE = ".zof-neutral-dropped-model.json"
+
+
 def drop_unpaired_codex_model(codex_home: Path, config_overrides: Iterable[str]) -> None:
-    """Remove the copied config's model when the launch overrides the provider it belongs to.
+    """Remove a custom provider's model from the copied config when the launch overrides it.
 
     Codex then runs the launched provider's own default instead of asking it for a model only
-    the configured provider serves. A model the launch names itself is kept.
+    the configured provider serves. What was removed is recorded in *codex_home*, so a relaunch
+    keeps a model the user picked since.
     """
     import tomlkit
 
     from zof_neutral.onboarding.codex_auth_readiness import effective_codex_model_provider
 
-    launched: object = None
+    launched = None
+    names_model = False
     for override in config_overrides:
         key, _, value = override.partition("=")
         if key.strip() == "model":
-            return
-        if key.strip() == "model_provider":
+            names_model = True
+        elif key.strip() == "model_provider":
             launched = value.strip().strip("\"'")
     config_path = codex_home / "config.toml"
     if not launched or not config_path.is_file() or config_path.is_symlink():
@@ -1404,19 +1409,36 @@ def drop_unpaired_codex_model(codex_home: Path, config_overrides: Iterable[str])
         document = tomlkit.parse(config_path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, tomlkit.exceptions.TOMLKitError):
         return  # Codex reports a malformed config itself.
-    if launched == (effective_codex_model_provider(document.unwrap()) or "openai"):
+    configured = effective_codex_model_provider(document.unwrap())
+    # With no provider of its own, the config's model is the user's choice for any route.
+    if configured in (None, "openai", launched):
         return
     tables: list[object] = [document]
     profiles = document.get("profiles")
     if isinstance(profiles, MutableMapping):
         tables.append(profiles.get(str(document.get("profile"))))
-    dropped = False
+    dropped_path = codex_home / _CODEX_DROPPED_MODEL_FILE
+    try:
+        dropped_before = json.loads(dropped_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        dropped_before = None
+    dropped: dict[str, list[object]] = dropped_before if isinstance(dropped_before, dict) else {}
+    changed = False
     for table in tables:
-        if isinstance(table, MutableMapping):
-            for key in _CODEX_MODEL_KEYS:
-                dropped = table.pop(key, None) is not None or dropped
-    if dropped:
+        if not isinstance(table, MutableMapping):
+            continue
+        for key in _CODEX_MODEL_KEYS:
+            if key not in table or (key == "model" and names_model):
+                continue
+            value = tomlkit.item(table[key]).unwrap()
+            if dropped_before is not None and value not in dropped.get(key, []):
+                continue
+            del table[key]
+            dropped.setdefault(key, []).append(value)
+            changed = True
+    if changed:
         config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
+        dropped_path.write_text(json.dumps(dropped), encoding="utf-8")
 
 
 def materialize_codex_provider_config(
