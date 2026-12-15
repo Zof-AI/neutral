@@ -20,6 +20,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect as ws_connect
 
 from tests._helpers.polling import poll_until
+from tests.server.helpers import room_state
 from tests.server.test_account_revocation import (  # noqa: F401
     create_session,
     setup_app,
@@ -29,6 +30,7 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime import _globals, session_stream, set_runner_ws_factory
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, LEVEL_READ, RESERVED_USER_PUBLIC
 from zof_neutral.server.live_access import LiveAccessMiddleware, access_changed, keep_checking
+from zof_neutral.server.room_direct_writes import ROOM_TERMINAL_CLOSED
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 _NO_ACCESS = "You no longer have access to this chat."
@@ -331,6 +333,36 @@ def test_open_terminal_stops_when_signed_out_everywhere(
         terminal.output.append(b"secret")
         code, _reason, seen = _closed(socket)
         assert (code, seen) == (1013, [])
+
+
+def test_a_closed_rooms_terminal_follows_both_rules(
+    live: _Live, terminal: _RunnerTerminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Typing ends when the room closes, and watching still ends when the person's access does."""
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 0.0)
+    path = f"/v1/sessions/{live.chat}/resources/terminals/terminal_bash_s1/attach"
+    app_state = live.owner.app.state  # type: ignore[attr-defined]
+    before = app_state.feature_flags
+    labels = room_state(app_state, "closed")
+    try:
+        with live.socket(live.owner, path) as typing:
+            typing.send(b"ls\n")
+            poll_until(lambda: terminal.received == [b"ls\n"], timeout_s=5, interval_s=0.02)
+            live.stores["conversation_store"].set_labels(live.chat, labels)
+            typing.send(b"more\n")
+            assert _closed(typing) == (4405, ROOM_TERMINAL_CLOSED, [])
+        assert terminal.received == [b"ls\n"]
+
+        with live.socket(live.guest, f"{path}?read_only=true") as watching:
+            terminal.output.append(b"before")
+            assert watching.recv(timeout=10) == b"before"
+            live.unshare()
+            terminal.output.append(b"secret")
+            assert _closed(watching) == (1008, _NO_ACCESS, [])
+    finally:
+        app_state.feature_flags = before
 
 
 @pytest.mark.parametrize("end_access", _SIGN_OUTS)
