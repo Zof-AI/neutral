@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PlusIcon, SearchIcon } from "lucide-react";
 import { AddMcpServerDialog } from "@/components/connectors/AddMcpServerDialog";
 import { Button } from "@/components/ui/button";
@@ -17,6 +9,7 @@ import { withBasePath } from "@/lib/basePath";
 import { integrationsPath, POPUP_PARAM } from "@/lib/integrationsPaths";
 import {
   ConnectorsApiError,
+  connectErrorText,
   connectorErrorText,
   createFromTemplate,
   listConnectors,
@@ -25,13 +18,11 @@ import {
   type ConnectorEntry,
   type ConnectorTemplate,
 } from "@/lib/connectorsApi";
-import { accountSignInUrl } from "@/lib/mcpRegistry";
+import { accountSignInUrl, providerSignInUrl } from "@/lib/mcpRegistry";
 import { useLocation, useReplaceSearchParams, useSearchParams } from "@/lib/routing";
-import { cn } from "@/lib/utils";
 import {
   CONNECTORS_ENTRY,
   CONNECTORS_OFF_ENTRY,
-  INTEGRATION_DETAIL_ENTRY,
   INTEGRATIONS_TABS_ENTRY,
   MCP_SERVERS_ENTRY,
 } from "@/pages/settings/search/catalog/integrations";
@@ -44,7 +35,7 @@ import {
   SettingsOverlayOwner,
 } from "@/pages/settings/search/settingsOwnership";
 import { AppCard, ServerRow } from "./IntegrationCard";
-import { IntegrationDetail } from "./IntegrationDetail";
+import { IntegrationDialog } from "./IntegrationDialog";
 import {
   filterItems,
   integrationLists,
@@ -57,43 +48,62 @@ import {
 
 const CALLBACK_REASONS: Record<string, string> = {
   sign_in_expired: "Sign-in expired. Connect again.",
-  invalid_state: "Sign-in could not be matched to this account. Connect again.",
-  oauth_not_configured: "Sign-in is not set up on this server. Ask the operator to set it up.",
+  invalid_state: "That sign-in didn't match your account. Connect again.",
+  oauth_not_configured:
+    "Sign-in isn't ready here yet. Ask the person who runs Neutral to finish setting it up.",
   oauth_token_rejected: "The provider refused the sign-in. Connect again.",
   oauth_discovery_unreachable: "The provider could not be reached. Try again in a moment.",
   unauthenticated:
-    "Sign-in finished, but you are signed in to Zof Neutral at another address. Open Zof Neutral at the address the server printed, then connect again.",
+    "Sign-in finished, but you are signed in to Neutral at another address. Open Neutral at the address the server printed, then connect again.",
   sign_in_cancelled: "Sign-in was cancelled. Connect again when you're ready.",
-  wrong_user: "This sign-in was started by another Zof Neutral account. Connect again.",
+  wrong_user: "This sign-in was started by another Neutral account. Connect again.",
   wrong_workspace:
     "This sign-in was started in another workspace. Switch to it, or connect again here.",
 };
 
+interface Notice {
+  /** The app or server the sign-in was for, when the callback says. */
+  key: string | null;
+  ok: boolean;
+  text: string;
+}
+
+// Markers a GitHub or Databricks sign-in adds; on Accounts, that tab's own rows read them.
+const ACCOUNT_MARKERS = ["github", "databricks"];
+
 /** What a provider's sign-in callback added to this page's URL, in plain words. */
-function callbackNotice(params: URLSearchParams): { ok: boolean; text: string } | null {
+function callbackNotice(params: URLSearchParams): Notice | null {
+  const item = params.get("item");
   const status = params.get("connector_oauth");
-  if (status === "connected") return { ok: true, text: "Account connected." };
+  const key = params.get("connector") ?? item;
+  if (status === "connected") return { key, ok: true, text: "You're connected." };
   if (status === "error") {
     const reason = params.get("reason") ?? "";
-    return { ok: false, text: CALLBACK_REASONS[reason] ?? "Sign-in failed. Try connecting again." };
+    return {
+      key,
+      ok: false,
+      text: CALLBACK_REASONS[reason] ?? "Sign-in didn't finish. Try connecting again.",
+    };
   }
-  const failed = [...params].some(([key, value]) => key.startsWith("mcp-") && value === "error");
-  return failed ? { ok: false, text: "Account connection failed. Try connecting again." } : null;
+  const values = [...params]
+    .filter(([name]) => name.startsWith("mcp-") || ACCOUNT_MARKERS.includes(name))
+    .map(([, value]) => value);
+  if (values.includes("error")) {
+    return { key: item, ok: false, text: "Sign-in didn't finish. Try connecting again." };
+  }
+  return values.includes("connected") ? { key: item, ok: true, text: "You're connected." } : null;
 }
 
 /** This page's query without a sign-in callback's markers, or null when it has none. */
 function withoutCallback(params: URLSearchParams): URLSearchParams | null {
   const markers = [...params.keys()].filter(
-    (key) => key === "connector_oauth" || key.startsWith("mcp-"),
+    (key) => key === "connector_oauth" || key.startsWith("mcp-") || ACCOUNT_MARKERS.includes(key),
   );
   if (!markers.length) return null;
   const next = new URLSearchParams(params);
   for (const key of [...markers, "connector", "reason"]) next.delete(key);
   return next;
 }
-
-// Sandbox account callbacks land here with their own marker; they belong on the Accounts tab.
-const ACCOUNT_MARKERS = ["github", "databricks"];
 
 /** The tab a Settings search result is on, from the catalog entry its URL hash names. */
 function tabOfHash(hash: string): IntegrationsTab | null {
@@ -167,19 +177,21 @@ function useIntegrationsData(enabled: boolean, isAdmin: boolean) {
   const registry = useMcpRegistryCatalog(enabled);
   const [connectors, setConnectors] = useState<ConnectorEntry[] | null>(null);
   const [templates, setTemplates] = useState<ConnectorTemplate[]>([]);
+  const [redirectUri, setRedirectUri] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const request = useRef(0);
   const load = useCallback(async () => {
     // A reload after a save can overlap the first read; the newest one wins.
     const id = ++request.current;
     try {
-      const [data, ready] = await Promise.all([
+      const [list, ready] = await Promise.all([
         listConnectors(),
         // Members only use templates for descriptions, so a failure there costs them nothing.
         isAdmin ? listTemplates() : listTemplates().catch(() => []),
       ]);
       if (id === request.current) {
-        setConnectors(data);
+        setConnectors(list.data);
+        setRedirectUri(list.oauth_redirect_uri ?? null);
         setTemplates(ready);
         setError(null);
       }
@@ -206,6 +218,7 @@ function useIntegrationsData(enabled: boolean, isAdmin: boolean) {
   );
   return {
     lists,
+    redirectUri,
     loading: (connectors === null && error === null) || registry.loading,
     error,
     registryError: registry.error,
@@ -223,50 +236,6 @@ function SearchBox({ children }: { children: ReactNode }) {
         className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
       />
       {children}
-    </div>
-  );
-}
-
-/** The list, and the selected item's details beside it on wide screens or in its place on narrow. */
-function ListAndDetail({
-  detail,
-  onClose,
-  children,
-}: {
-  detail: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const open = detail !== null;
-  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    const target = event.target as HTMLElement;
-    // Escape in a field or a rule picker belongs to that control.
-    if (target.closest("input, select, textarea")) return;
-    event.preventDefault();
-    onClose();
-  }
-  return (
-    <div className="@container/integrations">
-      <div
-        className={cn(
-          "grid gap-6",
-          open && "@4xl/integrations:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]",
-        )}
-      >
-        <div className={cn("min-w-0 space-y-6", open && "@max-4xl/integrations:hidden")}>
-          {children}
-        </div>
-        {open && (
-          <aside
-            aria-label="Details"
-            className="min-w-0 @4xl/integrations:sticky @4xl/integrations:top-4 @4xl/integrations:self-start"
-            onKeyDown={onKeyDown}
-          >
-            {detail}
-          </aside>
-        )}
-      </div>
     </div>
   );
 }
@@ -361,11 +330,12 @@ export function IntegrationsSettings({
   });
   const [adding, setAdding] = useState(false);
   const [connecting, setConnecting] = useState<string | null>(null);
-  const [connectError, setConnectError] = useState<string | null>(null);
+  // An error belongs to the app it happened to, and shows only there.
+  const [connectError, setConnectError] = useState<{ key: string; text: string } | null>(null);
   // A card's Connect on a key-based app opens its details with the key form ready.
   const [keyFor, setKeyFor] = useState<string | null>(null);
-  const [notice, setNotice] = useState(() => callbackNotice(params));
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [setupFor, setSetupFor] = useState<string | null>(null);
+  const [notice, setNotice] = useState(() => (tab === "accounts" ? null : callbackNotice(params)));
   const lastOpened = useRef<string | null>(null);
 
   const update = useCallback(
@@ -380,12 +350,12 @@ export function IntegrationsSettings({
   const replaceParams = useReplaceSearchParams();
   useEffect(() => {
     // A pop-up's opener polls this URL for the outcome, so it must stay there.
-    if (params.has(POPUP_PARAM)) return;
+    if (params.has(POPUP_PARAM) || tab === "accounts") return;
     const next = withoutCallback(params);
     if (!next) return;
     setNotice(callbackNotice(params));
     void replaceParams(next);
-  }, [params, replaceParams]);
+  }, [params, replaceParams, tab]);
 
   const selectTab = (value: string) => {
     const next = parseTab(value);
@@ -411,13 +381,16 @@ export function IntegrationsSettings({
 
   const close = useCallback(() => {
     setKeyFor(null);
+    setSetupFor(null);
+    setConnectError(null);
+    setNotice(null);
     update((p) => p.delete("item"));
   }, [update]);
 
-  // Focus follows the selection: into the details when they open, back to the card when closed.
+  // The dialog takes focus while it is open; closing it returns focus to the card.
   useEffect(() => {
     if (selectedKey) {
-      headingRef.current?.focus();
+      lastOpened.current = selectedKey;
       return;
     }
     const key = lastOpened.current;
@@ -425,93 +398,118 @@ export function IntegrationsSettings({
     document.querySelector<HTMLElement>(`[data-integration-key="${CSS.escape(key)}"]`)?.focus();
   }, [selectedKey]);
 
+  /** Keeps the open details on an app that now has its own id. */
+  const follow = useCallback(
+    async (from: string, id: string) => {
+      await data.reload();
+      if (selectedKey === from) update((p) => p.set("item", id), true);
+    },
+    [data, selectedKey, update],
+  );
+
   const connect = useCallback(
     async (item: IntegrationItem) => {
       let { connector } = item;
-      if (!connector && item.template) {
-        // First Connect on a suggested app adds it, so there is no separate add step.
-        connector = await createFromTemplate(item.template.id);
-        await data.reload();
-        if (selectedKey === item.key) {
-          // Its details stay open under the id it has now that it is added.
-          const added = connector.id;
-          lastOpened.current = added;
-          update((p) => p.set("item", added), true);
+      let key = item.key;
+      setConnectError(null);
+      setNotice(null);
+      try {
+        if (!connector && item.template) {
+          // First Connect on a suggested app adds it, so there is no separate add step.
+          connector = await createFromTemplate(item.template.id);
+          key = connector.id;
+          await follow(item.key, key);
+        }
+        const id = connector?.id ?? item.service?.id;
+        if (!id) return;
+        const signIn = connector?.sign_in ?? item.service?.auth;
+        if (signIn === "oauth" && !connector?.shared_account) {
+          const back = withBasePath(integrationsPath(tab, id));
+          navigate(
+            connector
+              ? await startConnectorSignIn(id, back)
+              : await accountSignInUrl(item.service!, back),
+          );
+          return;
+        }
+        if (signIn === "github") {
+          navigate(providerSignInUrl("github", withBasePath(integrationsPath(tab, id))));
+          return;
+        }
+        setKeyFor(signIn === "api_key" || signIn === "bearer" ? id : null);
+        open(id);
+      } catch (e) {
+        setConnectError({ key, text: connectErrorText(e, item.title) });
+        // A server that turns out to need setup says so from now on.
+        if (e instanceof ConnectorsApiError && e.reason === "oauth_client_required") {
+          await data.reload();
         }
       }
-      const id = connector?.id ?? item.service?.id;
-      if (!id) return;
-      const signIn = connector?.sign_in ?? item.service?.auth;
-      if (signIn === "oauth" && !connector?.shared_account) {
-        const back = withBasePath(integrationsPath(tab, id));
-        navigate(
-          connector
-            ? await startConnectorSignIn(connector.id, back)
-            : await accountSignInUrl(item.service!, back),
-        );
-        return;
-      }
-      setKeyFor(signIn === "api_key" || signIn === "bearer" ? id : null);
-      open(id);
     },
-    [data, navigate, open, selectedKey, tab, update],
+    [data, follow, navigate, open, tab],
   );
 
   const connectFromCard = (item: IntegrationItem) => {
     setConnecting(item.key);
-    setConnectError(null);
-    connect(item)
-      .catch((e: unknown) => setConnectError(`${item.title}: ${connectorErrorText(e)}`))
-      .finally(() => setConnecting(null));
+    void connect(item).finally(() => setConnecting(null));
   };
 
-  const connectFromDetail = async (item: IntegrationItem) => {
+  const setUp = (item: IntegrationItem) => {
     setConnectError(null);
-    try {
-      await connect(item);
-    } catch (e) {
-      // Adding an app replaces its details, so the reason shows above them instead.
-      if (item.status !== "not_added") throw e;
-      setConnectError(`${item.title}: ${connectorErrorText(e)}`);
-    }
+    setNotice(null);
+    setSetupFor(item.key);
+    open(item.key);
   };
 
   const lookup = (items: readonly IntegrationItem[]) =>
     selectedKey ? (items.find((item) => item.key === selectedKey) ?? null) : null;
 
-  const detailFor = (item: IntegrationItem | null) =>
-    item ? (
-      <SettingsItem entry={INTEGRATION_DETAIL_ENTRY}>
-        <h2 className="sr-only">{INTEGRATION_DETAIL_ENTRY.label}</h2>
-        <IntegrationDetail
-          key={item.key}
-          item={item}
-          isAdmin={isAdmin}
-          startWithKey={keyFor === item.key}
-          headingRef={headingRef}
-          onClose={close}
-          onConnect={connectFromDetail}
-          onChanged={data.reload}
-        />
-      </SettingsItem>
-    ) : null;
+  const errorFor = (item: IntegrationItem) =>
+    connectError?.key === item.key
+      ? connectError.text
+      : notice && !notice.ok && notice.key === item.key
+        ? notice.text
+        : null;
 
-  // Above the list and the details: on narrow screens an open item hides the list.
-  const notices = (notice || connectError) && (
-    <div className="mb-4 space-y-1">
-      {notice?.ok && (
+  const detailFor = (item: IntegrationItem | null) => {
+    if (!item) return null;
+    const error = errorFor(item);
+    return (
+      <IntegrationDialog
+        key={item.key}
+        item={item}
+        tab={tab}
+        isAdmin={isAdmin}
+        hasAccounts={hasAccounts}
+        redirectUri={data.redirectUri}
+        startWithKey={keyFor === item.key}
+        startWithSetup={setupFor === item.key}
+        notice={
+          error !== null ? { ok: false, text: error } : notice?.key === item.key ? notice : null
+        }
+        navigate={navigate}
+        onClose={close}
+        onConnect={connect}
+        onChanged={data.reload}
+        onAdded={(id) => follow(item.key, id)}
+      />
+    );
+  };
+
+  // Only a sign-in result that names no app on this page has nowhere better to show.
+  const placed =
+    notice?.key != null &&
+    [...data.lists.apps, ...data.lists.servers].some((i) => i.key === notice.key);
+  const notices = notice && !placed && !data.loading && (
+    <div className="mb-4">
+      {notice.ok && (
         <p role="status" className="text-sm">
           {notice.text}
         </p>
       )}
-      {notice && !notice.ok && (
+      {!notice.ok && (
         <p role="alert" className="text-sm text-destructive">
           {notice.text}
-        </p>
-      )}
-      {connectError && (
-        <p role="alert" className="text-sm text-destructive">
-          {connectError}
         </p>
       )}
     </div>
@@ -526,7 +524,8 @@ export function IntegrationsSettings({
       <SettingsItem entry={CONNECTORS_ENTRY}>
         <h2 className="sr-only">{CONNECTORS_ENTRY.label}</h2>
         {notices}
-        <ListAndDetail detail={detailFor(lookup(data.lists.apps))} onClose={close}>
+        {detailFor(lookup(data.lists.apps))}
+        <div className="space-y-6">
           <SearchBox>
             <Input
               type="search"
@@ -575,7 +574,10 @@ export function IntegrationsSettings({
                           connecting={connecting === item.key}
                           canConnect={isAdmin || item.status !== "not_added"}
                           onOpen={() => open(item.key)}
+                          isAdmin={isAdmin}
+                          error={errorFor(item)}
                           onConnect={() => connectFromCard(item)}
+                          onSetUp={() => setUp(item)}
                         />
                       ))}
                     </ul>
@@ -594,7 +596,10 @@ export function IntegrationsSettings({
                           connecting={connecting === item.key}
                           canConnect={isAdmin || item.status !== "not_added"}
                           onOpen={() => open(item.key)}
+                          isAdmin={isAdmin}
+                          error={errorFor(item)}
                           onConnect={() => connectFromCard(item)}
+                          onSetUp={() => setUp(item)}
                         />
                       ))}
                     </ul>
@@ -603,7 +608,7 @@ export function IntegrationsSettings({
               )}
             </div>
           )}
-        </ListAndDetail>
+        </div>
       </SettingsItem>
     );
   };
@@ -614,7 +619,8 @@ export function IntegrationsSettings({
       <SettingsItem entry={MCP_SERVERS_ENTRY}>
         <h2 className="sr-only">{MCP_SERVERS_ENTRY.label}</h2>
         {notices}
-        <ListAndDetail detail={detailFor(lookup(data.lists.servers))} onClose={close}>
+        {detailFor(lookup(data.lists.servers))}
+        <div className="space-y-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <SearchBox>
               <Input
@@ -687,7 +693,7 @@ export function IntegrationsSettings({
               </SettingsDataRegion>
             </Group>
           )}
-        </ListAndDetail>
+        </div>
         {isAdmin && (
           <SettingsOverlayOwner entry={MCP_SERVERS_ENTRY} opener="add">
             <AddMcpServerDialog

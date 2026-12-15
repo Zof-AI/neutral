@@ -189,9 +189,30 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 
 ### Sign in to a connector
 
-- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the callback. After you sign in, the browser lands on the server's API address. Open `http://127.0.0.1:5173/settings/integrations` again; the app now shows as connected (`localhost` and `127.0.0.1` are the same server).
-- **GitHub** uses this server's GitHub App connection. Set the app up first; [docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md) has the steps.
+- **Atlassian, Linear, Notion and Sentry:** choose **Connect**, then sign in on the provider's page. Nothing to set up first.
+- **Slack and GitHub:** these need an app of your own, which an admin makes once. See [Set up Slack](#set-up-slack) and [Set up GitHub](#set-up-github). Until then, admins see **Set up** and members see that their admin needs to do it first.
+
+Sign-in needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
+
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
+
+### Set up Slack
+
+Slack's guide says an app's redirect URLs [must use HTTPS](https://docs.slack.dev/authentication/installing-with-oauth/), so it may refuse a plain `http://` address. On your own machine, put an HTTPS tunnel in front of the server first, and start the server with `ZOF_NEUTRAL_ACCOUNTS_BASE_URL` set to the tunnel's address.
+
+1. In **Settings → Integrations**, choose **Set up** on Slack, then **Open Slack**. Pick your workspace and create the app. The redirect URL and scopes are already filled in.
+2. In the Slack app's settings, open **Agents** and check that **Slack Model Context Protocol (MCP) Server** is on. Then install the app to your workspace.
+3. Open **Basic Information → App Credentials**. Copy the **Client ID** and **Client Secret** into Neutral, choose **Test**, then **Save and sign in**.
+
+### Set up GitHub
+
+1. In **Settings → Integrations**, choose **Set up** on GitHub, then **Open GitHub**. Create the app. The redirect URL and read-only permissions are already filled in.
+2. On the app's page, generate a client secret. Then, under **Install App**, choose the repositories your agents may read.
+3. Copy the **Client ID** and the client secret into Neutral, choose **Test**, then **Save and sign in**.
+
+If the server already has its own GitHub App ([docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md)), GitHub uses that instead and shows **Connect**.
+
+Client secrets are stored encrypted, like every other connector key, and are never shown again.
 
 ### Use an MCP server on your own machine
 

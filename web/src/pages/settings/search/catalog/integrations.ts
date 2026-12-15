@@ -20,6 +20,7 @@ const ACCOUNTS_TAB = { entry: "integrations-tabs", part: "tab", choice: "Account
 const CARD_ACTIONS = {
   open: { dataName: true },
   connect: "Connect",
+  setUp: "Set up",
   reconnect: "Reconnect",
 } as const;
 
@@ -79,61 +80,97 @@ export const MCP_SERVERS_ENTRY = settingsEntry({
   revealedBy: MCP_TAB,
 });
 
-// One app's or server's details. Each action shows only when it applies to that item.
+const RULE_ACTIONS = {
+  allow: "Allow",
+  ask: "Ask",
+  askFirst: "Ask first",
+  block: "Block",
+} as const;
+
+// One app's or server's details, in a dialog. Each action shows only when it applies to that item.
 export const INTEGRATION_DETAIL_ENTRY = settingsEntry({
   id: "integration-detail",
   available: (availability) => availability.mcpServices,
   section: "integrations",
   label: "Details",
   description:
-    "An app's or server's sign-in and its tools. Admins set each tool to allow, ask or block; members can make a tool stricter for themselves.",
+    "Connect an app or server, and see what agents can do with it. Admins choose whether each thing is allowed, asks first or is blocked for everyone; members can make it stricter for themselves.",
   keywords: ["tools", "allow", "ask", "block", "rules", "disconnect", "refresh", "key", "token"],
   parts: {
     close: "Close details",
     connect: "Connect",
+    setUp: "Set up",
     reconnect: "Reconnect",
-    addKey: "Add my key",
+    manageAccount: "Connect in Accounts",
+    more: "More actions",
+    testConnection: "Test connection",
+    signInAgain: "Sign in again",
     replaceKey: "Replace my key",
+    appSetup: "Use your own app",
+    disconnect: "Disconnect",
     key: "Key",
     saveKey: "Save key",
-    test: "Test connection",
-    disconnect: "Disconnect",
-    manageAccount: "Manage in Accounts",
+    searchTools: "Search what agents can do",
+    docs: "Docs",
     refreshTools: "Refresh tools",
-    setOAuthApp: "Set OAuth app",
+    setupHelp: "How to use an https address",
+    openProvider: "Open the provider's page",
+    enterByHand: "Need to enter these by hand?",
+    copyRedirect: "Copy redirect URL",
+    copyScopes: "Copy permissions",
     clientId: "Client ID",
     clientSecret: "Client secret",
-    saveOAuthApp: "Save OAuth app",
+    test: "Test",
+    save: "Save and sign in",
+    next: "Sign in",
   },
+  nameAlternatives: { test: { busy: "Testing…" }, save: { busy: "Saving…" } },
   nameTemplates: {
     key: { before: "Key for " },
     clientId: { before: "Client ID for " },
     clientSecret: { before: "Client secret for " },
   },
   presence: {
+    close: { states: ["details"] },
     connect: { states: ["can connect"] },
-    reconnect: { states: ["signed in"] },
-    addKey: { states: ["needs a key"] },
-    replaceKey: { states: ["key saved"] },
+    setUp: { states: ["needs setup"] },
+    reconnect: { states: ["reconnect needed"] },
+    manageAccount: { states: ["provider account"] },
+    more: { states: ["has more actions"] },
+    testConnection: { overlay: "more", states: ["can test"] },
+    signInAgain: { overlay: "more", states: ["signed in"] },
+    replaceKey: { overlay: "more", states: ["key saved"] },
+    appSetup: { overlay: "more", states: ["admin sign-in app"] },
+    disconnect: { overlay: "more", states: ["own account connected"] },
     key: { states: ["key form"] },
     saveKey: { states: ["key form"] },
-    test: { states: ["can test"] },
-    disconnect: { states: ["own account connected"] },
-    manageAccount: { states: ["provider account"] },
+    searchTools: { states: ["many tools"] },
+    docs: { states: ["ready-made app"] },
     refreshTools: { states: ["admin connector"] },
-    setOAuthApp: { states: ["admin OAuth connector"] },
-    clientId: { states: ["OAuth app form"] },
-    clientSecret: { states: ["OAuth app form"] },
-    saveOAuthApp: { states: ["OAuth app form"] },
+    setupHelp: { overlay: "setUp", states: ["http address"] },
+    openProvider: { overlay: "setUp", states: ["setup steps"] },
+    enterByHand: { overlay: "setUp", states: ["setup steps"] },
+    copyRedirect: { overlay: "setUp", states: ["setup steps"] },
+    copyScopes: { overlay: "setUp", states: ["setup steps"] },
+    clientId: { overlay: "setUp", states: ["setup steps"] },
+    clientSecret: { overlay: "setUp", states: ["setup steps"] },
+    test: { overlay: "setUp", states: ["setup steps"] },
+    save: { overlay: "setUp", states: ["setup steps"] },
+    next: { overlay: "setUp", states: ["app saved"] },
   },
-  // Each tool's rule: the workspace's for admins, the member's own for everyone else.
+  overlays: {
+    more: { captured: true },
+    setUp: { dialogActions: ["Close", "Cancel", "Done"], captured: true },
+  },
+  // Everyone's rule for a group, or for one thing in it.
   regions: {
-    tools: {
-      rowFields: {
-        workspaceRule: { before: "Workspace rule for " },
-        myRule: { before: "My rule for " },
+    groups: {
+      rowActions: {
+        expand: { dataName: true },
+        ...RULE_ACTIONS,
       },
     },
+    tools: { rowActions: RULE_ACTIONS },
   },
   revealedBy: "connectors",
 });

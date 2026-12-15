@@ -64,6 +64,18 @@ def _defaults(
     return tool_risk(tool.annotations), ConnectorSource.CUSTOM
 
 
+def shown_text(value: str | None) -> str | None:
+    """Upstream text cut to one short plain line, since a server may send anything."""
+    if value is None:
+        return None
+    line = "".join(c for c in value if ord(c) >= 32 and ord(c) != 127).strip()[:80]
+    return line or None
+
+
+def shown_title(tool: Tool) -> str | None:
+    return shown_text(tool.title or (tool.annotations.title if tool.annotations else None))
+
+
 def plan_refresh(
     connector: Connector,
     existing: list[ConnectorTool],
@@ -99,6 +111,7 @@ def plan_refresh(
                     old.first_seen_at,
                     old.needs_review,
                     False,
+                    shown_title(tool),
                 )
             )
             continue
@@ -106,7 +119,9 @@ def plan_refresh(
         (new if old is None else changed).append(name)
         first_seen = now if old is None else old.first_seen_at
         tools.append(
-            ConnectorTool(connector.id, name, risk, digest, first_seen, review_new, False)
+            ConnectorTool(
+                connector.id, name, risk, digest, first_seen, review_new, False, shown_title(tool)
+            )
         )
         rule = default_rule(source, risk).value
         resets.append(RuleRow(connector.id, name, "workspace", None, rule, actor, now))

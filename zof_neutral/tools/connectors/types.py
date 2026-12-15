@@ -69,6 +69,8 @@ class ConnectorTool:
     first_seen_at: int
     needs_review: bool
     removed: bool
+    #: The server's own name for people to read, already cut to one short plain line.
+    title: str | None = None
 
 
 @dataclass(frozen=True)
