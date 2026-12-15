@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -21,6 +23,7 @@ from tests.runner.test_suppress_recovery_turn import (
     _CatchUpServerClient,
 )
 from zof_neutral.runner import create_runner_app, subagent_work
+from zof_neutral.runner.app import _session_histories_ref
 
 # What the server answers about the session, and whether its agent may then start a turn.
 ANSWERS = {
@@ -28,6 +31,7 @@ ANSWERS = {
     "open": ({"starts_turns": True}, 200, True),
     "older server": ({}, 200, True),
     "unreadable": ({}, 503, False),
+    "can't tell yet": ({"starts_turns": None}, 200, False),
 }
 each_answer = pytest.mark.parametrize("answer", list(ANSWERS))
 
@@ -48,37 +52,70 @@ def _answering(server: Any) -> Any:
 
 
 @each_answer
-async def test_a_message_found_after_a_reconnect(answer: str) -> None:
+async def test_a_message_found_after_a_reconnect(
+    answer: str, _no_wake_backoff: list[float]
+) -> None:
     body, status, starts = ANSWERS[answer]
     server = _answering(_CatchUpServerClient())
-    app, pm, _ = _build_sdk_app(server)
+    app, _, harness = _build_sdk_app(server)
+
+    async def turns() -> int:
+        for task in list(app.state.active_turns.values()):
+            await asyncio.wait_for(asyncio.shield(task), timeout=budget(5.0))
+        return len(harness.posted_bodies)
+
     async with _runner_client(app) as client:
         created = await client.post(
             "/v1/sessions", json={"session_id": SESSION_ID, "agent_id": AGENT_ID}
         )
         assert created.status_code == 201, created.text
-        before = len(pm.get_client_calls)
-        server.expose_item, server.labels = True, (body, status)
-        await app.state.catch_up_scan()
-        assert (SESSION_ID in app.state.active_turns) is starts
-        if answer == "unreadable":
-            # It isn't lost: the next reconnect finds it, once the server can answer.
-            server.labels = ({"starts_turns": True}, 200)
+        _session_histories_ref[SESSION_ID] = []
+        try:
+            server.expose_item, server.labels = True, (body, status)
             await app.state.catch_up_scan()
-            assert SESSION_ID in app.state.active_turns
-        elif not starts:
-            assert len(pm.get_client_calls) == before
-        if turn := app.state.active_turns.get(SESSION_ID):
-            await asyncio.wait_for(turn, timeout=budget(5.0))
+            assert await turns() == (1 if starts else 0)
+            if answer in ("unreadable", "can't tell yet"):
+                # It isn't lost: the next reconnect finds it, once the server can answer.
+                assert _session_histories_ref[SESSION_ID] == []
+                server.labels = ({"starts_turns": True}, 200)
+                await app.state.catch_up_scan()
+                assert await turns() == 1
+        finally:
+            _session_histories_ref.pop(SESSION_ID, None)
 
 
-@each_answer
-async def test_a_sub_agents_result_kept_until_a_reconnect(
-    answer: str, _no_wake_backoff: list[float]
+async def test_one_failed_answer_does_not_delay_a_sub_agents_result(
+    _no_wake_backoff: list[float],
 ) -> None:
-    body, status, starts = ANSWERS[answer]
-    parent, child = "conv_closed_parent", "conv_closed_child"
+    """An ordinary chat hears about it now, not at the next reconnect."""
+    parent, child = "conv_open_parent", "conv_open_child"
     server = _answering(_OutageServerClient(parent))
+    server.down = False
+    answers = iter([({}, 503), ({}, 503), ({"starts_turns": True}, 200)])
+    answered = server.get
+
+    async def flaky(url: str, **kwargs: Any) -> Any:
+        if url.endswith(f"/{parent}/labels"):
+            server.labels = next(answers)
+        return await answered(url, **kwargs)
+
+    server.get = flaky
+    async with _parent_with_child(server, parent, child) as (_, client, _inbox):
+        reported = await client.post(
+            f"/v1/sessions/{child}/events",
+            json={
+                "type": "external_session_status",
+                "data": {"status": "idle", "output": "CHILD_DONE"},
+            },
+        )
+        assert reported.status_code == 204, reported.text
+        await asyncio.wait_for(server.delivered_seen.wait(), timeout=budget(5.0))
+        assert len(server.delivered_posts) == 1
+
+
+@contextlib.asynccontextmanager
+async def _parent_with_child(server: Any, parent: str, child: str) -> AsyncIterator[Any]:
+    """A runner app where *parent* waits for *child*; yields the app, a client and the inbox."""
     app = create_runner_app(
         process_manager=_FakeProcessManager(_ScriptedHarnessClient([])),  # type: ignore[arg-type]
         server_client=server,
@@ -90,15 +127,26 @@ async def test_a_sub_agents_result_kept_until_a_reconnect(
     )
     try:
         async with _runner_client(app) as client:
-            await _strand_a_completion(client, server, parent, child)
-            server.down, server.labels = False, (body, status)
-            await app.state.catch_up_scan()
-            if starts:
-                await asyncio.wait_for(server.delivered_seen.wait(), timeout=budget(5.0))
-            else:
-                await asyncio.sleep(0.3)
-            assert len(server.delivered_posts) == (1 if starts else 0)
-            assert inbox.qsize() == 1
+            yield app, client, inbox
     finally:
         subagent_work.unregister_subagent_work(child)
         subagent_work._session_inboxes_ref.pop(parent, None)
+
+
+@each_answer
+async def test_a_sub_agents_result_kept_until_a_reconnect(
+    answer: str, _no_wake_backoff: list[float]
+) -> None:
+    body, status, starts = ANSWERS[answer]
+    parent, child = "conv_closed_parent", "conv_closed_child"
+    server = _answering(_OutageServerClient(parent))
+    async with _parent_with_child(server, parent, child) as (app, client, inbox):
+        await _strand_a_completion(client, server, parent, child)
+        server.down, server.labels = False, (body, status)
+        await app.state.catch_up_scan()
+        if starts:
+            await asyncio.wait_for(server.delivered_seen.wait(), timeout=budget(5.0))
+        else:
+            await asyncio.sleep(0.3)
+        assert len(server.delivered_posts) == (1 if starts else 0)
+        assert inbox.qsize() == 1

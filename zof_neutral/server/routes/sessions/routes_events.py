@@ -1386,7 +1386,7 @@ def register_events_routes(
             raise ZofNeutralError("session is not bound to this runner", code=ErrorCode.FORBIDDEN)
         # Asked again here, as an agent may have joined since the runner was told to resume.
         if not await asyncio.to_thread(
-            room_may_start_turns, request.app.state, conversation_store, conv
+            room_may_start_turns, request.app.state, conversation_store, session_id
         ):
             return {"admitted": False}
         recoverer = getattr(request.app.state, "host_session_recoverer", None)

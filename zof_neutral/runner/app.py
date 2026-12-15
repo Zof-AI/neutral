@@ -5940,14 +5940,23 @@ def create_runner_app(
 
         Its room may have closed it since this runner last heard from the server.
         """
-        try:
-            response = await server_client.get(f"/v1/sessions/{session_id}/labels", timeout=10.0)
-            if response.status_code != 200:
-                return None
-            # A server without this answer lets every session, as before.
-            return response.json().get("starts_turns", True) is True
-        except (httpx.HTTPError, RuntimeError, ValueError, AttributeError):
-            return None
+        for attempt in range(_subagent_work._WAKE_POST_MAX_ATTEMPTS):
+            if attempt:
+                await _subagent_work._wake_retry_sleep(
+                    _subagent_work._WAKE_POST_RETRY_BASE_DELAY_S * 2 ** (attempt - 1)
+                )
+            try:
+                response = await server_client.get(
+                    f"/v1/sessions/{session_id}/labels", timeout=10.0
+                )
+                if response.status_code == 200:
+                    # A server without this answer lets every session, as before.
+                    allowed = response.json().get("starts_turns", True)
+                    if isinstance(allowed, bool):
+                        return allowed
+            except (TimeoutError, httpx.HTTPError, RuntimeError, ValueError, AttributeError):
+                _logger.debug("Could not ask about session %s", session_id, exc_info=True)
+        return None
 
     async def _post_subagent_wake_notice(
         parent_id: str,

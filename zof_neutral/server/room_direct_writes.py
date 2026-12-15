@@ -122,39 +122,32 @@ def room_closed_sentence(labels: Mapping[str, str], closed: str) -> str:
     return handed_off_sentence(labels) if handed_off(labels) else closed
 
 
-def room_typing_refusal(app_state: object, conv: Any) -> str | None:
-    """Why input to *conv*'s own agent is refused, or ``None`` while it takes any."""
-    if not collaboration_on(app_state):
-        return None
-    if room_is_joining(conv.id):
-        return ROOM_JOINING
-    if (successor := handed_off_here(conv.id)) is not None:
-        return handed_off_sentence({HANDED_OFF_LABEL: successor})
-    if room_closed_to_direct_writes(app_state, conv.labels):
-        return room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED)
-    return None
-
-
-def room_may_start_turns(app_state: object, store: Any, conv: Any) -> bool:
-    """Whether *conv*'s agent may start a turn by itself, e.g. as its runner comes back.
+def room_may_start_turns(app_state: object, store: Any, session_id: str) -> bool | None:
+    """Whether *session_id*'s agent may start a turn by itself, e.g. as its runner comes back.
 
     A closed room's agent may not, nor may its sub-agents, which work in the same folder. The
-    session is read now, and one that can't be read may not either.
+    session is read now. ``None``: not while it can't be read or an agent is joining.
     """
     if not collaboration_on(app_state):
         return True
     seen: set[str] = set()
-    current: str | None = conv.id
+    current: str | None = session_id
     try:
         while current is not None and current not in seen:
             seen.add(current)
+            if room_is_joining(current):
+                return None
             stored = store.get_conversation(current)
-            if stored is None or room_typing_refusal(app_state, stored) is not None:
+            if (
+                stored is None
+                or handed_off_here(current) is not None
+                or room_closed_to_direct_writes(app_state, stored.labels)
+            ):
                 return False
             current = stored.parent_conversation_id
     except Exception:
         _logger.warning("Could not read room state before a turn", exc_info=True)
-        return False
+        return None
     return True
 
 

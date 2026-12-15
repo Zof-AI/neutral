@@ -3305,7 +3305,7 @@ def register_core_routes(
             # user's pin key to a native harness bridge).
             labels=labels_with_closed_status(_labels_for_viewer(conv.labels, user_id), conv.title),
             starts_turns=await asyncio.to_thread(
-                room_may_start_turns, request.app.state, conversation_store, conv
+                room_may_start_turns, request.app.state, conversation_store, conv.id
             ),
         )
 
@@ -5201,6 +5201,12 @@ def register_core_routes(
                                         suppress_recovery_turn=(
                                             suppress_recovery_turn
                                             or conv.labels.get(SIDE_CHAT_LABEL_KEY) == "1"
+                                            or not await asyncio.to_thread(
+                                                room_may_start_turns,
+                                                request.app.state,
+                                                conversation_store,
+                                                session_id,
+                                            )
                                         ),
                                     ),
                                     conv,

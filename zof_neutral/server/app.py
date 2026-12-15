@@ -2478,7 +2478,7 @@ def create_app(
         file_store=file_store,
         agent_store=agent_store,
         agent_cache=agent_cache,
-        may_start_turns=lambda conv: room_may_start_turns(app.state, conversation_store, conv),
+        may_start_turns=lambda sid: room_may_start_turns(app.state, conversation_store, sid),
     )
     user_settings_store = open_user_settings_store(conversation_store)
     background_title_coordinator = BackgroundSessionTitleCoordinator(

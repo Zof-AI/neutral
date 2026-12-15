@@ -2224,12 +2224,12 @@ class SessionLabelsResponse(BaseModel):
         no labels have been written.
     :param starts_turns: Whether the session's runner may start a turn by
         itself, e.g. after a reconnect. ``False`` while the session takes
-        turns only from its room.
+        turns only from its room; ``None`` when that can't be told yet.
     """
 
     id: str
     labels: dict[str, str] = Field(default_factory=dict)
-    starts_turns: bool = True
+    starts_turns: bool | None = True
 
 
 # Stages of a managed-sandbox launch, in pipeline order: the sandbox

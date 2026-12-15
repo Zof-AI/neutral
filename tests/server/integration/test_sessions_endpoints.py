@@ -5373,6 +5373,7 @@ async def test_get_session_labels_returns_labels_only(
     assert resp.json() == {
         "id": session["id"],
         "labels": {"mode": "debug", "team": "infra", "zof_neutral.client_surface": "cli"},
+        "starts_turns": True,
     }
 
 

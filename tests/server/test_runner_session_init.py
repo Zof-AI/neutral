@@ -923,7 +923,9 @@ async def test_init_rejection_level_by_status(status: int, level: str) -> None:
     assert "finished" not in rejected["message"]
 
 
-@pytest.mark.parametrize("state", [*ROOM_STATES, "handed_off", "joining", "unreadable"])
+@pytest.mark.parametrize(
+    "state", [*ROOM_STATES, "handed_off", "joining", "unreadable", "sub-agent"]
+)
 @pytest.mark.parametrize(
     "asked",
     [
@@ -942,26 +944,31 @@ async def test_a_closed_rooms_agent_never_starts_a_turn_as_its_runner_returns(
         labels = handed_off_state(app_state)
     else:
         labels = room_state(app_state, state if state in ROOM_STATES else "no_members")
-    stored = replace(conversation, labels=labels)
+    stored = {conversation.id: replace(conversation, labels=labels)}
+    if state == "sub-agent":
+        stored = {
+            conversation.id: replace(conversation, parent_conversation_id="room"),
+            "room": replace(conversation, id="room", labels=room_state(app_state, "closed")),
+        }
 
     class Store:
-        def get_conversation(self, _session: str) -> Conversation:
+        def get_conversation(self, session: str) -> Conversation:
             if state == "unreadable":
                 raise RuntimeError("database is down")
-            return stored
+            return stored[session]
 
     client = _Client()
     client.release.set()
     initializer = RunnerSessionInitializer(  # type: ignore[arg-type]
         _Registry(),
         server_version="test",
-        may_start_turns=lambda conv: room_may_start_turns(app_state, Store(), conv),
+        may_start_turns=lambda sid: room_may_start_turns(app_state, Store(), sid),
     )
     joining = room_joining(conversation.id) if state == "joining" else contextlib.nullcontext()
     with joining:
         response = await initializer.initialize(conversation, client, timeout=10, **asked)  # type: ignore[arg-type]
 
-    assert response.status_code == 200
+    assert response.status_code == 201
     (sent,) = client.calls
     envelope = sent["session_init"]
     open_session = state in ("no_members", "flag_off")

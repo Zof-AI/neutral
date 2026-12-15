@@ -99,11 +99,11 @@ class RunnerSessionInitializer:
         file_store: FileStore | None = None,
         agent_store: AgentStore | None = None,
         agent_cache: AgentCache | None = None,
-        may_start_turns: Callable[[Conversation], bool] | None = None,
+        may_start_turns: Callable[[str], bool | None] | None = None,
     ) -> None:
         """
         :param may_start_turns: Blocking; whether this session's agent may start or resume a turn
-            as its runner comes back. ``None`` lets every session.
+            as its runner comes back; anything but ``True`` stops it. ``None`` lets every session.
         """
         self._may_start_turns = may_start_turns
         self._registry = registry
@@ -210,7 +210,7 @@ class RunnerSessionInitializer:
             resume_interrupted_turn or not suppress_recovery_turn
         ):
             async with store_slots or nullcontext():
-                allowed = await asyncio.to_thread(self._may_start_turns, conversation)
+                allowed = await asyncio.to_thread(self._may_start_turns, conversation.id)
             if not allowed:
                 suppress_recovery_turn, resume_interrupted_turn = True, False
                 recovery_id = recovery_prompt = None

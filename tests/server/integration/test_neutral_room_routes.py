@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -1737,7 +1738,6 @@ async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
     collaboration, accounts_app, db_uri, monkeypatch, add
 ):
     """Its runner still starts, for Land; it is told not to resume, and told so when it asks."""
-    from zof_neutral.server.host_session_recovery import HostSessionRecoverer
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
@@ -1746,10 +1746,11 @@ async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
     sent = []
 
     async def on_runner(request):
-        sent.append(json.loads(request.content))
+        sent.append(json.loads(request.content or b"{}"))
         return httpx.Response(201, json={"status": "initialized"})
 
-    monkeypatch.setattr(HostSessionRecoverer, "admit_turn", lambda *_args: True)
+    recoverer = SimpleNamespace(admit_turn=lambda *_args: True)
+    monkeypatch.setattr(app.state, "host_session_recoverer", recoverer, raising=False)
     transport = httpx.ASGITransport(app=app)
     async with (
         httpx.AsyncClient(transport=transport, base_url="http://testserver") as client,
@@ -1769,7 +1770,20 @@ async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
         admitted = await client.post(
             f"{base}/recovery/admit", params={"recovery_id": "r1"}, headers=cookies["admin"]
         )
-    told = [body["session_init"] for body in sent]
+        # Resuming the session from a terminal gives it its runner again, by another path.
+        started = len(sent)
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._registered_runner_id",
+            lambda _router, runner_id, **_kwargs: runner_id,
+        )
+        async with install_recording_runner(monkeypatch, on_runner).client:
+            resumed = await client.patch(
+                base, headers=cookies["admin"], json={"runner_id": conv.runner_id}
+            )
+        assert resumed.status_code == 200, resumed.text
+        resumed_with = [body["session_init"] for body in sent[started:] if "session_init" in body]
+        assert [each["suppress_recovery_turn"] for each in resumed_with] == [add]
+    told = [body["session_init"] for body in sent[:started]]
     assert told
     if add:
         assert all(
