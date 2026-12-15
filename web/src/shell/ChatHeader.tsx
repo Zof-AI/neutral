@@ -725,7 +725,7 @@ export function ChatHeader({
         )}
         {conversationId && !isMobile && !pending && (
           <>
-            <RoomMembersButton sessionId={conversationId} />
+            <RoomMembersButton key={`members:${conversationId}`} sessionId={conversationId} />
             <RoomLandButton key={conversationId} sessionId={conversationId} />
           </>
         )}
@@ -758,7 +758,7 @@ export function ChatHeader({
             nothing when the user is alone. */}
         {conversationId && !isMobile && <PresenceAvatars />}
         {conversationId && isMobile && !pending && (
-          <RoomMembersButton sessionId={conversationId} compact />
+          <RoomMembersButton key={conversationId} sessionId={conversationId} compact />
         )}
         {/* Desktop (md+) action buttons. On mobile these collapse into
             the three-dot "Session actions" menu below. Fork is also
