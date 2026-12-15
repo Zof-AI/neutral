@@ -744,6 +744,13 @@ to set and sanitize the identity header, and read
 [`docker/README.md#header-proxy-mode-for-deploys-behind-an-existing-sso-proxy`](docker/README.md#header-proxy-mode-for-deploys-behind-an-existing-sso-proxy)
 first.
 
+**Decisions that belong to a person are not a security boundary here.** Neutral
+can't tell a person from a program behind your proxy. It refuses sharing, landing,
+hand-offs and the sharing settings when a request is marked as an agent's, but any
+other request that reaches it with the identity header can make them. For that
+boundary, use Neutral's own sign-in (`accounts` or `oidc`), where they need a
+signed-in browser.
+
 ## Branding (white-labeling)
 
 Customize the app name, landing heading, and logos with a `branding:` block in

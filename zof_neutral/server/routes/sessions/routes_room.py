@@ -15,24 +15,21 @@ from zof_neutral.server.auth import (
     LEVEL_MANAGE,
     LEVEL_READ,
     AuthProvider,
-    UnifiedAuthProvider,
-    auth_mode,
 )
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
-    PERSON_ONLY,
     HandoffTarget,
     handoff_draft,
 )
-from zof_neutral.server.neutral_room_land import LAND_PERSON_ONLY, RoomLand
+from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
-from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id,
     require_access,
     require_workspace_files,
 )
+from zof_neutral.server.routes._browser_session import require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
@@ -145,11 +142,12 @@ def register_room_routes(
         if not rooms.collaboration:
             raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
 
+    def person_decides(request: Request, session_id: str, action: str) -> None:
+        require_person(request, auth, action, session_page(session_id))
+
     async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
-        # An agent's request never starts a hand-off, even with its person's sign-in.
-        if is_agent_connection(request):
-            raise ZofNeutralError(PERSON_ONLY, code=ErrorCode.FORBIDDEN)
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        person_decides(request, session_id, "hand off an agent's work")
         if user_id is None:
             raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
         return conv, user_id
@@ -175,6 +173,7 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to add an agent.", code=ErrorCode.FORBIDDEN)
+        person_decides(request, session_id, "add an agent to this room")
         require_rooms()
         agent = await rooms.add(
             conv,
@@ -208,6 +207,7 @@ def register_room_routes(
         request: Request, session_id: str, body: RoomSettingsPatch
     ) -> dict[str, Any]:
         conv, _ = await room_for(request, session_id, LEVEL_MANAGE)
+        person_decides(request, session_id, "change this room's settings")
         require_rooms()
         settings = await rooms.update_settings(
             conv,
@@ -255,17 +255,8 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_MANAGE)
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
+        person_decides(request, session_id, "land this room's work")
         confirm = body.confirm if body is not None else None
-        if confirm is not None and (
-            is_agent_connection(request)
-            or (
-                auth_mode(auth) in ("accounts", "oidc")
-                and isinstance(auth, UnifiedAuthProvider)
-                and not auth.has_browser_session(request, user_id)
-            )
-        ):
-            # An agent or runner can hold its person's token, so a token can't OK unchecked work.
-            raise ZofNeutralError(LAND_PERSON_ONLY, code=ErrorCode.FORBIDDEN)
         run = await land.start(request.app, conv, user_id, confirm)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
 
