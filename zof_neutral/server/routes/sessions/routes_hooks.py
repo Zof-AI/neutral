@@ -1783,9 +1783,11 @@ def register_hooks_routes(
                 "Native permission hook body must include 'elicitation_id'.",
                 code=ErrorCode.INVALID_INPUT,
             )
-        _require_vendor_prompt_id(
-            elicitation_id, "devin_question", "goose", "hermes", "kiro", "qwen"
-        )
+        # OpenCode's questions keep OpenCode's own form ids, which no other prompt uses.
+        if elicitation_id.startswith("elicit_"):
+            _require_vendor_prompt_id(
+                elicitation_id, "devin_question", "goose", "hermes", "kiro", "qwen"
+            )
         agent = payload.get("agent")
         if not isinstance(agent, str) or not agent:
             agent = "Agent"

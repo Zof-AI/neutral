@@ -44,6 +44,7 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.polling import poll_until
 
 _APPROVAL_CARD = '[data-testid="approval-card"]'
@@ -107,7 +108,7 @@ def test_elsewhere_resolved_approval_shows_verdict_not_ambiguous(
     # action="accept".
     resolve = httpx.post(
         f"{base_url}/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
-        json={"action": "accept"},
+        json=shown_answer(httpx, session_id, elicitation_id, "accept", base_url=base_url),
         timeout=15.0,
     )
     # The resolve endpoint acks with 202 Accepted (verdict fanned out async).

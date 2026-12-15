@@ -6,7 +6,7 @@ import { type QueryClient, useQueries, useQueryClient, type Query } from "@tanst
 
 import { ApprovalCard, type SubmitApprovalFn } from "@/components/blocks/ApprovalCard";
 import type { Conversation } from "@/hooks/useConversations";
-import { type ApprovalSendFailure, approvalSendFailureReason } from "@/lib/approvalSendFailure";
+import { type ApprovalSendFailure, describeSendFailure } from "@/lib/approvalSendFailure";
 import { clearAskUserQuestionDraft } from "@/lib/askUserQuestionDrafts";
 import { collectInboxItems, type InboxItem, type InboxSource } from "@/lib/inbox";
 import {
@@ -202,7 +202,7 @@ export function useApprovalVerdicts(items: InboxItem[], snapshotVersionKey: stri
             if (prev[elicitationId] !== verdict) return prev;
             return omitKey(prev, elicitationId);
           });
-          if (approvalSendFailureReason(error) === "changed") {
+          if (describeSendFailure(error).reason === "changed") {
             refetchPendingSnapshot(queryClient, item.row.id);
           }
           // A prompt id that now names a different request must not take this request's failure.
@@ -213,7 +213,7 @@ export function useApprovalVerdicts(items: InboxItem[], snapshotVersionKey: stri
             [elicitationId]: {
               fingerprint,
               failure: {
-                reason: approvalSendFailureReason(error),
+                ...describeSendFailure(error),
                 action,
                 ...(content === undefined ? {} : { content }),
                 ...(meta === undefined ? {} : { meta }),
