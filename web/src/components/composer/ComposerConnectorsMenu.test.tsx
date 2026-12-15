@@ -41,18 +41,20 @@ function agentResponse(attached: string[], editable = true) {
       id: "agent-1",
       object: "agent",
       name: "assistant",
-      mcp_servers: attached.map((name) => ({ name, transport: "registry" })),
+      mcp_servers: [...customServers, ...attached.map((name) => ({ name, transport: "registry" }))],
       mcp_registry_editable: editable,
     }),
   );
 }
 
 let attached: string[];
+let customServers: { name: string; transport: string }[];
 let mutation: (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 beforeEach(() => {
   vi.resetAllMocks();
   attached = [];
+  customServers = [];
   mutation = () => new Response(null, { status: 204 });
   vi.mocked(registryRequest).mockResolvedValue({ data: services });
   vi.mocked(authenticatedFetch).mockImplementation(async (input, init) => {
@@ -96,7 +98,7 @@ describe("ComposerConnectorsMenu", () => {
     expect(tracker).toBeChecked();
     expect(screen.getByRole("switch", { name: "Team docs" })).not.toBeChecked();
     expect(screen.getByText("Needs sign-in")).toBeInTheDocument();
-    expect(screen.getByText("Changes apply from your next message.")).toBeInTheDocument();
+    expect(screen.getByText("Restart the session to apply changes.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Manage connectors" })).toHaveAttribute(
       "href",
       "/settings/mcp",
@@ -147,6 +149,77 @@ describe("ComposerConnectorsMenu", () => {
       "Couldn't turn on Work tracker. Please try again.",
     );
     await waitFor(() => expect(tracker).not.toBeChecked());
+  });
+
+  it("shows a connector whose name a custom server already uses as unavailable", async () => {
+    customServers = [{ name: "tracker", transport: "http" }];
+    renderMenu();
+    const tracker = await openMenu(0);
+    expect(tracker).toBeDisabled();
+    expect(screen.getByText("A custom server already uses this name")).toBeInTheDocument();
+  });
+
+  it("keeps the switches off until the session's connectors load", async () => {
+    let loadAgent!: (response: Response) => void;
+    vi.mocked(authenticatedFetch).mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          loadAgent = resolve;
+        }),
+    );
+    renderMenu();
+    const tracker = await openMenu(0);
+    expect(tracker).toBeDisabled();
+    loadAgent(agentResponse([]));
+    await waitFor(() => expect(tracker).toBeEnabled());
+  });
+
+  it("says plainly when the session's connectors can't load", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue(new Response("{}", { status: 500 }));
+    renderMenu();
+    const tracker = await openMenu(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load this session's connectors. Close and reopen to try again.",
+    );
+    expect(tracker).toBeDisabled();
+    vi.mocked(authenticatedFetch).mockImplementation(async () => agentResponse([]));
+    const trigger = screen.getByRole("button", { name: "Connectors: 0 on" });
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.queryByTestId("composer-connectors-menu")).toBeNull());
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Work tracker" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("disables only the row being changed", async () => {
+    mutation = () => new Promise<Response>(() => {});
+    renderMenu();
+    const tracker = await openMenu(0);
+    fireEvent.click(tracker);
+    await waitFor(() => expect(tracker).toBeDisabled());
+    expect(screen.getByRole("switch", { name: "Team docs" })).toBeEnabled();
+  });
+
+  it("explains a connector this session can't use", async () => {
+    mutation = () => new Response(JSON.stringify({ detail: "sub-agent" }), { status: 400 });
+    renderMenu();
+    fireEvent.click(await openMenu(0));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't turn on Work tracker. This session can't use it.",
+    );
+  });
+
+  it("clears an old error when the menu opens again", async () => {
+    mutation = () => new Response("{}", { status: 500 });
+    renderMenu();
+    fireEvent.click(await openMenu(0));
+    await screen.findByRole("alert");
+    const trigger = screen.getByRole("button", { name: "Connectors: 0 on" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("composer-connectors-menu")).toBeNull());
+    fireEvent.click(trigger);
+    await screen.findByRole("switch", { name: "Work tracker" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("is read-only when the server says the caller can't change connectors", async () => {

@@ -31,22 +31,41 @@ function ConnectorsMenu({
   const [open, setOpen] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string[]>([]);
   const agent = useSessionAgent(sessionId);
   const catalog = useMcpRegistryCatalog(open);
   const toggle = useToggleSessionConnector(sessionId);
   const attached = sessionConnectorIds(agent.data);
   // The server decides ownership; an older server without the field falls back to the composer gate.
   const editable = canEdit && agent.data?.mcp_registry_editable !== false;
+  // Custom servers share the name space, so a registry connector with the same name can't be added.
+  const reservedNames = (agent.data?.mcp_servers ?? [])
+    .filter((server) => server.transport !== "registry")
+    .map((server) => server.name);
   const titleFor = (id: string) => catalog.services.find((s) => s.id === id)?.title ?? id;
   const onToggle = (id: string, enabled: boolean) => {
     setError(null);
+    setPending((ids) => [...ids, id]);
     toggle.mutate(
       { id, enabled },
-      { onError: (e) => setError(connectorErrorMessage(e, titleFor(id), enabled)) },
+      {
+        onError: (e) => setError(connectorErrorMessage(e, titleFor(id), enabled)),
+        onSettled: () => setPending((ids) => ids.filter((pendingId) => pendingId !== id)),
+      },
     );
   };
   return (
-    <Popover open={open} onOpenChange={(next) => !authorizing && setOpen(next)}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (authorizing) return;
+        if (next) {
+          setError(null);
+          if (agent.isError) void agent.refetch();
+        }
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -75,10 +94,15 @@ function ConnectorsMenu({
           <h3 className="text-sm font-medium">Connectors</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {editable
-              ? "Changes apply from your next message."
+              ? "Restart the session to apply changes."
               : "Only the session owner can change connectors."}
           </p>
         </div>
+        {agent.isError && (
+          <p role="alert" className="px-3 pt-2 text-xs text-destructive">
+            Couldn't load this session's connectors. Close and reopen to try again.
+          </p>
+        )}
         {error && (
           <p role="alert" className="px-3 pt-2 text-xs text-destructive">
             {error}
@@ -87,7 +111,9 @@ function ConnectorsMenu({
         <McpRegistryPicker
           attached={attached}
           catalog={catalog}
-          busy={!editable || toggle.isPending}
+          reservedNames={reservedNames}
+          busy={!editable || !agent.data}
+          busyIds={pending}
           onToggle={onToggle}
           onAuthorizingChange={setAuthorizing}
           manageLabel="Manage connectors"
