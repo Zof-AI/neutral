@@ -2,6 +2,7 @@
 // by the agent that made it or the person who added that agent.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Loader2Icon, Undo2Icon } from "lucide-react";
 import { DiffReview } from "@/components/diff-review/DiffReview";
 import { DiffContentLoader } from "@/components/diff-review/diffContentLoader";
@@ -51,12 +52,15 @@ export function RoomChangesReview({
   room,
   revealPath,
   active,
+  toolbar,
 }: {
   room: string;
   /** The file to scroll to. */
   revealPath?: string;
   /** False while mounted but hidden: nothing is read then. */
   active: boolean;
+  /** Where the filter goes, in the row of the view around this one. */
+  toolbar: HTMLElement | null;
 }) {
   const members = useRoomMembers(room);
   const working = members?.agents.some((agent) => agent.status === "working") ?? false;
@@ -97,26 +101,31 @@ export function RoomChangesReview({
   const undoAllBlocked = one ? undoBlocked(one, members, listed.length + one.more) : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="room-changes-review">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 text-ui">
-        <AuthorFilter changes={changes} filter={applied} onChange={setFilter} />
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {undoAllBlocked ?? fileCount(listed.length)}
-        </span>
-        {one && listed.length > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mobile-touch-target shrink-0 gap-1.5"
-            disabled={undoAllBlocked !== null}
-            aria-label={`Undo all of ${one.name}'s changes`}
-            onClick={() => askToUndo(one, listed)}
-          >
-            <Undo2Icon aria-hidden />
-            Undo all
-          </Button>
+      {toolbar &&
+        active &&
+        createPortal(
+          <>
+            <AuthorFilter changes={changes} filter={applied} onChange={setFilter} />
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              {undoAllBlocked ?? fileCount(listed.length)}
+            </span>
+            {one && listed.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mobile-touch-target shrink-0 gap-1.5"
+                disabled={undoAllBlocked !== null}
+                aria-label={`Undo all of ${one.name}'s changes`}
+                onClick={() => askToUndo(one, listed)}
+              >
+                <Undo2Icon aria-hidden />
+                Undo all
+              </Button>
+            )}
+          </>,
+          toolbar,
         )}
-      </div>
       <RoomChangesNotes changes={changes} failed={query.isError} />
       <RoomDiff
         key={room}

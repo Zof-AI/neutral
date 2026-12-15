@@ -30,6 +30,7 @@ const room = (agents: unknown[], canStopAll = true) => ({
     { id: "leila", name: "Leila Arden", role: "owner" },
     { id: "theo", name: "Theo Vale", role: "member" },
     { id: "sam", name: "Sam Reed", role: "member" },
+    { id: "kim", name: "Kim Lund", role: "member" },
   ],
   agents,
   zof: false,
@@ -82,10 +83,12 @@ describe("RoomLanes", () => {
   });
 
   it("opens to everyone, with who is here", async () => {
+    vi.spyOn(identity, "getCurrentAuthorId").mockReturnValue("leila");
     useChatStore.setState({
       viewers: [
         { userId: "leila", idle: false },
         { userId: "theo", idle: true },
+        { userId: "kim", idle: false },
       ],
     });
     show(
@@ -101,10 +104,11 @@ describe("RoomLanes", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(lanes()).toEqual(["Claude Code idle", "Codex handed its work on", "Pi not started"]);
     const rows = within(screen.getByTestId("room-lanes")).getAllByRole("listitem");
-    expect(rows.slice(0, 3).map((row) => row.textContent)).toEqual([
-      "LALeila ArdenHere",
+    expect(rows.slice(0, 4).map((row) => row.textContent)).toEqual([
+      "LALeila ArdenYou",
       "TVTheo ValeAway",
       "SRSam ReedNot here",
+      "KLKim LundHere",
     ]);
   });
 
