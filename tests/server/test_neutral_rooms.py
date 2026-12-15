@@ -2984,6 +2984,34 @@ def test_agent_handed_off_during_the_stop_is_not_said_to_start_again(store):
     assert service.notices == []
 
 
+def test_agent_given_a_turn_while_its_runner_is_looked_up_is_not_stopped(store):
+    service, app, stopped = _idle_room(store)
+
+    async def turn_starts(session):
+        service._working[("room", "claude")] = 1
+        return object()
+
+    service._runner = turn_starts  # type: ignore[method-assign]
+
+    async def run():
+        await service._stop_if_idle(app, "room", _IDLE_AGENT)
+        assert stopped == [] and service.notices == [] and list(service._idle) == ["s1"]
+        await service.shutdown()
+
+    asyncio.run(run())
+
+
+def test_idle_agent_still_stops_when_its_runner_cannot_be_looked_up(store):
+    service, app, stopped = _idle_room(store)
+
+    async def unreadable(session):
+        raise RuntimeError("database is locked")
+
+    service._runner = unreadable  # type: ignore[method-assign]
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert stopped == [("theo", "s1", "stop_session")] and service.notices == []
+
+
 def test_handed_off_agent_is_not_said_to_start_again(store):
     service, app, stopped = _idle_room(store, labels={HANDED_OFF_LABEL: "Codex 2"})
     asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))

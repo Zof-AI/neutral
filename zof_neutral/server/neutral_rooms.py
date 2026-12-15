@@ -2918,22 +2918,25 @@ class RoomService:
         self._idle[session] = loop.call_later(IDLE_STOP_S, stop)
 
     async def _stop_if_idle(self, app: Any, room: str, agent: RoomAgent) -> None:
+        # Read first: nothing may wait between the last check for a turn and the stop.
+        running = False
+        with contextlib.suppress(Exception):
+            running = agent.session_id is not None and (
+                await self._runner(agent.session_id) is not None
+            )
         # Its person can use it in its own session, which never resets the room's timer.
         busy = await self._busy(room, agent)
         if busy:
             self._schedule_idle_stop(app, room, agent)
-        elif busy is False:
-            session = agent.session_id
-            # Stopping one that isn't running succeeds too, and there is nothing to tell then.
-            running = session is not None and await self._runner(session) is not None
-            if await self._stop(app, agent) and running:
-                with contextlib.suppress(Exception):
-                    if await self._starts_again(room, agent):
-                        await self.post_zof(
-                            room,
-                            f"{agent.name} was stopped because it was idle. "
-                            "Message it to start it again.",
-                        )
+        # Stopping one that isn't running succeeds too, and there is nothing to tell then.
+        elif busy is False and await self._stop(app, agent) and running:
+            with contextlib.suppress(Exception):
+                if await self._starts_again(room, agent):
+                    await self.post_zof(
+                        room,
+                        f"{agent.name} was stopped because it was idle. "
+                        "Message it to start it again.",
+                    )
 
     async def _starts_again(self, room: str, agent: RoomAgent) -> bool:
         """Whether a message still starts *agent*: it is in the room and kept its work."""
