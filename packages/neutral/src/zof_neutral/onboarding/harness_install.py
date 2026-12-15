@@ -51,7 +51,6 @@ from typing import NamedTuple
 
 from packaging.version import InvalidVersion, Version
 
-from zof_neutral._platform import resolve_cli_binary
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.harness_install_spec import HarnessInstallSpec, SetupStep
@@ -64,6 +63,7 @@ from zof_neutral.harnesses.opencode_native.client import (
 from zof_neutral.inner import _proc
 from zof_neutral.inner._proc import run_isolated
 from zof_neutral.onboarding.provider_config import ANTHROPIC_FAMILY, GEMINI_FAMILY, OPENAI_FAMILY
+from zof_neutral.util.platform import resolve_cli_binary
 
 _logger = logging.getLogger(__name__)
 

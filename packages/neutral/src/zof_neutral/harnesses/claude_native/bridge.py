@@ -71,7 +71,6 @@ from urllib import request
 from filelock import FileLock
 from filelock import Timeout as FileLockTimeout
 
-from zof_neutral._platform import IS_WINDOWS, is_wsl, stable_user_id
 from zof_neutral.claude_paths import claude_account_home_dir as _account_home_dir
 from zof_neutral.claude_paths import claude_joined_path as _claude_joined_path
 from zof_neutral.harnesses.claude_native import (
@@ -105,6 +104,7 @@ from zof_neutral.native.failure_telemetry import FailureContext
 from zof_neutral.native.mcp_startup_trace import trace as _startup_trace
 from zof_neutral.runtime.tool_call_deadline import ToolCallDeadline, bind_tool_call_deadline
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import IS_WINDOWS, is_wsl, stable_user_id
 
 if TYPE_CHECKING:
     import httpx

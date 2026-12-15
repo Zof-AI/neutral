@@ -37,7 +37,6 @@ from starlette.responses import Response
 from starlette.routing import Match, Mount, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from zof_neutral._platform import resolve_repo_symlink
 from zof_neutral.cli_auth import ZOF_NEUTRAL_SLICE_KEY_HEADER
 from zof_neutral.db.account_authority import account_authority_scope
 from zof_neutral.db.db_models import InvalidUuidError
@@ -259,6 +258,7 @@ from zof_neutral.stores.user_settings_store import (
 )
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
+from zof_neutral.util.platform import resolve_repo_symlink
 
 if TYPE_CHECKING:
     from zof_neutral.db.utils import SchemaOptions

@@ -127,6 +127,7 @@ zof_neutral.last_task_error_runner_id
 zof_neutral.last_task_error_title
 zof_neutral.latest_activity_error
 zof_neutral.latest_activity_error_response
+zof_neutral.live_access
 zof_neutral.loader
 zof_neutral.loader.load_agent_def
 zof_neutral.localtest.me
@@ -142,6 +143,7 @@ zof_neutral.memory_store
 zof_neutral.message.append
 zof_neutral.message.payload
 zof_neutral.muted
+zof_neutral.never_existed
 zof_neutral.nonexistent_module.broken_policy
 zof_neutral.old_mod
 zof_neutral.old_mod.find_checkout_root
@@ -157,6 +159,9 @@ zof_neutral.pinned.someone
 zof_neutral.policy_store
 zof_neutral.preference_store
 zof_neutral.proactive_agent_settings
+zof_neutral.proc_log
+zof_neutral.proc_log.X
+zof_neutral.proc_log.kept
 zof_neutral.project_identity_id
 zof_neutral.project_identity_pending
 zof_neutral.project_store

@@ -47,7 +47,6 @@ from rich import box
 from rich.console import Console
 from rich.table import Table
 
-from zof_neutral._platform import IS_WINDOWS, resolve_repo_symlink
 from zof_neutral._startup_events import capture_cli_entry, record_startup_event
 from zof_neutral.cli_common import (
     RESUME_PICKER_SENTINEL as _RESUME_PICKER_SENTINEL,
@@ -136,6 +135,7 @@ from zof_neutral.process_logging import (
     process_log_dir_reference,
 )
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import IS_WINDOWS, resolve_repo_symlink
 from zof_neutral.util.server_url import ServerUrl, format_host_port
 from zof_neutral.util.server_url import org_id_from_url as _org_id_from_url
 from zof_neutral.util.uuid import normalize_uuid

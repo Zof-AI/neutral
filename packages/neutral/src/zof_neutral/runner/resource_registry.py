@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Literal, Protocol, TypedDict
 
 from cachetools import TTLCache
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.debug_logging import debug_event, runner_primary_session_id
 from zof_neutral.entities.pagination import PagedList
 from zof_neutral.entities.session_resources import (
@@ -49,6 +48,7 @@ from zof_neutral.native.native_dispatch import resolve_hook_for_key
 from zof_neutral.runner.identity import EXECUTION_SOURCE_ENV_VAR, EXECUTION_SOURCES
 from zof_neutral.server.feature_flags import Feature, resolve_feature_flags
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_ENV_VAR, CLIENT_SURFACES
+from zof_neutral.util.platform import IS_WINDOWS
 
 if TYPE_CHECKING:
     from zof_neutral.harnesses.claude_native.bridge import BackgroundAgentsAfterTurnReader

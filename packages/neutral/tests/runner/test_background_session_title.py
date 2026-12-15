@@ -611,7 +611,7 @@ async def test_claude_native_title_skips_under_windows_native_claude_on_wsl(
     )
     monkeypatch.setattr("zof_neutral.harnesses.claude_native.bridge.is_wsl", lambda: True)
     monkeypatch.setattr(
-        "zof_neutral._platform.resolve_cli_binary",
+        "zof_neutral.util.platform.resolve_cli_binary",
         lambda name, **kwargs: "/mnt/c/Users/example/AppData/Roaming/npm/claude.cmd",
     )
     monkeypatch.setattr(asyncio, "create_subprocess_exec", _unreached_subprocess_exec)

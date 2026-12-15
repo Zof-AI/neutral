@@ -24,9 +24,9 @@ from tests._helpers.live_server import (
     terminate_process,
 )
 from tests._helpers.polling import poll_until
-from zof_neutral._platform import IS_WINDOWS, resolve_cli_binary
 from zof_neutral.host.daemon_lifecycle import daemon_record_path
 from zof_neutral.onboarding.ambient import CLAUDE_CODE_MANAGED_SETTINGS_PATHS
+from zof_neutral.util.platform import IS_WINDOWS, resolve_cli_binary
 
 
 @pytest.mark.skipif(IS_WINDOWS, reason="Requires POSIX host lifecycle support")

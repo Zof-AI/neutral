@@ -85,7 +85,7 @@ def test_spawn_env_forwards_cwd_sandbox_and_quotes_command(
     # A resolved binary path containing a space must survive the round-trip
     # through the shlex-split command string.
     monkeypatch.setattr(
-        "zof_neutral._platform.resolve_cli_binary",
+        "zof_neutral.util.platform.resolve_cli_binary",
         lambda name, **k: "/opt/fake cli/fakecli" if name == "fakecli" else None,
     )
     os_env = OSEnvSpec(
@@ -369,7 +369,7 @@ def test_setup_drill_in_names_install_and_login(
 
     row = ACP_CLI_HARNESSES[name]
     # Force the "not installed" branch so the install hint has to be shown.
-    monkeypatch.setattr("zof_neutral._platform.resolve_cli_binary", lambda _binary: None)
+    monkeypatch.setattr("zof_neutral.util.platform.resolve_cli_binary", lambda _binary: None)
     cli_config._show_acp_cli_harness(name)
 
     out = capsys.readouterr().out
@@ -398,7 +398,7 @@ def test_spawn_env_forwards_permission_mode(monkeypatch: pytest.MonkeyPatch) -> 
     """
     monkeypatch.setitem(ACP_CLI_HARNESSES, "fakecli", _FAKE_ROW)
     monkeypatch.setattr(
-        "zof_neutral._platform.resolve_cli_binary", lambda _b, **k: "/usr/bin/fakecli"
+        "zof_neutral.util.platform.resolve_cli_binary", lambda _b, **k: "/usr/bin/fakecli"
     )
 
     env = _build_acp_cli_spawn_env(

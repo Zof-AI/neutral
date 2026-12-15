@@ -14,13 +14,13 @@ from types import SimpleNamespace
 import pytest
 from filelock import FileLock
 
-from zof_neutral._platform import stable_user_id
 from zof_neutral.harnesses.claude_native import bridge, hook, lifecycle
 from zof_neutral.inner.terminal_lifecycle import (
     TERMINAL_INSTANCE_ID_ENV,
     TERMINAL_LAUNCH_ID_ENV,
     TerminalLifecycleTrace,
 )
+from zof_neutral.util.platform import stable_user_id
 
 _INSTANCE_ID = "a" * 32
 

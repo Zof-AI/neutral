@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from zof_neutral._platform import IS_LINUX
+from zof_neutral.util.platform import IS_LINUX
 
 OWNER_PID_FILENAME = "owner.pid"
 

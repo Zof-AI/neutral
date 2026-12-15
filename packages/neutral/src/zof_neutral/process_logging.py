@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO, TextIO, TypedDict, cast
 
-from zof_neutral._platform import IS_POSIX
+from zof_neutral.util.platform import IS_POSIX
 
 DATA_DIR_ENV_VAR = "ZOF_NEUTRAL_DATA_DIR"
 LOG_LEVEL_ENV_VAR = "ZOF_NEUTRAL_LOG_LEVEL"

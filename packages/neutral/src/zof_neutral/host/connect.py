@@ -39,12 +39,6 @@ import psutil
 import websockets.asyncio.client
 from websockets.exceptions import ConnectionClosed, InvalidStatus, InvalidURI
 
-from zof_neutral._platform import (
-    IS_POSIX,
-    WINDOWS_ENV_PASSTHROUGH,
-    installed_interactive_shells,
-    normalize_interactive_shells,
-)
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.debug_logging import (
     ORIGIN_WORKSPACE_ID_ENV_VAR,
@@ -271,6 +265,12 @@ from zof_neutral.scheduled_context import current_scheduled_run, scheduled_run_s
 from zof_neutral.util.env_credentials import (
     env_names_with_zof_neutral_prefix,
     is_server_only_credential,
+)
+from zof_neutral.util.platform import (
+    IS_POSIX,
+    WINDOWS_ENV_PASSTHROUGH,
+    installed_interactive_shells,
+    normalize_interactive_shells,
 )
 from zof_neutral.util.suspend_watch import watch_for_resume
 from zof_neutral.util.tls import client_ssl_context

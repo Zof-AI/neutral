@@ -25,9 +25,9 @@ from dataclasses import dataclass, field
 from types import FrameType, TracebackType
 from typing import IO, Literal
 
-from zof_neutral._platform import IS_POSIX
 from zof_neutral.debug_logging import close_debug_log_sink, debug_event
 from zof_neutral.process_logging import drain_terminal_output, process_log_dir
+from zof_neutral.util.platform import IS_POSIX
 
 _logger = logging.getLogger(__name__)
 

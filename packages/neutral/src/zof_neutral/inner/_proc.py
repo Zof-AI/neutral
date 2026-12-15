@@ -36,7 +36,7 @@ from typing import Any, Protocol, TypedDict
 
 import psutil  # type: ignore[import-untyped]
 
-from zof_neutral._platform import IS_LINUX, IS_POSIX
+from zof_neutral.util.platform import IS_LINUX, IS_POSIX
 
 logger = logging.getLogger(__name__)
 

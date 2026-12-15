@@ -23,7 +23,6 @@ import cachetools
 import httpx
 from pydantic import TypeAdapter
 
-from zof_neutral._platform import normalize_interactive_shells
 from zof_neutral._wrapper_labels import (
     ACP_SUBAGENT_ID_LABEL_KEY,
     ANTIGRAVITY_NATIVE_SUBAGENT_WRAPPER_VALUE,
@@ -68,6 +67,7 @@ from zof_neutral.stores.conversation_store import (
     RUNNER_LIVENESS_TTL_S,
     ConversationStore,
 )
+from zof_neutral.util.platform import normalize_interactive_shells
 
 # Pinned to the historical module path so log records keep landing on the
 # ``zof_neutral.server.routes.sessions`` logger after the split into this package.

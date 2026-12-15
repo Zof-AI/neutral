@@ -32,7 +32,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypeAlias, TypedDict, TypeGuard
 from urllib.parse import urlparse
 
-from zof_neutral._platform import default_shell_argv
 from zof_neutral.databricks_ai_gateway import (
     DATABRICKS_AI_GATEWAY_LABEL,
     DATABRICKS_TRUSTED_HOST_SUFFIXES,
@@ -77,6 +76,7 @@ from zof_neutral.onboarding.provider_config import (
     load_config,
 )
 from zof_neutral.runtime.credentials.databricks import resolve_databricks_workspace
+from zof_neutral.util.platform import default_shell_argv
 from zof_neutral.util.reasoning_effort import (
     EFFORT_CLEAR_VALUES,
     PI_EFFORTS,

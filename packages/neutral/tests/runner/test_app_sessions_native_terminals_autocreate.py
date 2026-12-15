@@ -2351,7 +2351,7 @@ async def test_auto_create_claude_terminal_rejects_windows_native_claude_under_w
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(config_home))
     windows_claude = "/mnt/c/Users/example/AppData/Roaming/npm/claude.cmd"
     monkeypatch.setattr(
-        "zof_neutral._platform.shutil.which",
+        "zof_neutral.util.platform.shutil.which",
         lambda name: windows_claude if name == "claude" else None,
     )
 
@@ -2414,7 +2414,7 @@ async def test_auto_create_claude_terminal_rejects_windows_native_claude_env_ove
     # The override is an absolute path; resolution passes it through
     # rather than looking up the bare "claude" name.
     monkeypatch.setattr(
-        "zof_neutral._platform.shutil.which",
+        "zof_neutral.util.platform.shutil.which",
         lambda name: windows_claude if name == windows_claude else None,
     )
 
@@ -2478,7 +2478,7 @@ async def test_auto_create_claude_terminal_honors_compatible_claude_env_override
     monkeypatch.setenv("ZOF_NEUTRAL_CLAUDE_PATH", str(compatible_override))
     windows_claude = "/mnt/c/Users/example/AppData/Roaming/npm/claude.cmd"
     monkeypatch.setattr(
-        "zof_neutral._platform.shutil.which",
+        "zof_neutral.util.platform.shutil.which",
         lambda name: (
             str(compatible_override)
             if name == str(compatible_override)
