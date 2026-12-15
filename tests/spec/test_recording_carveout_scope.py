@@ -2,9 +2,10 @@
 
 from pathlib import Path
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 
-_DEV = Path(__file__).resolve().parents[2] / "dev"
+_DEV = REPO_ROOT / "dev"
 _REPRO_AGENT = _DEV / "repro-agent"
 
 

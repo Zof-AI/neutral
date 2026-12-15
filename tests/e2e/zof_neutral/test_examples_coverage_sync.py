@@ -30,6 +30,8 @@ from pathlib import Path
 
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 
 def _is_agent_yaml(path: Path) -> bool:
     """
@@ -229,7 +231,7 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
     :raises AssertionError: When an agent is missing coverage
         or a test file points at a removed agent.
     """
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = REPO_ROOT
     e2e_dir = repo_root / "tests" / "e2e" / "zof_neutral"
 
     # Agent roots. These MUST stay in lock-step with the resolution

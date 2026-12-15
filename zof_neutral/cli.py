@@ -5598,8 +5598,12 @@ def _warn_if_web_ui_stale() -> None:
     """
     from zof_neutral.server.app import _WEB_UI_DIST
     from zof_neutral.server.web_ui_freshness import stale_web_ui_warning
+    from zof_neutral.util.checkout import source_checkout_root
 
-    message = stale_web_ui_warning(_WEB_UI_DIST, Path(__file__).resolve().parent.parent)
+    repo_root = source_checkout_root()
+    if repo_root is None:
+        return
+    message = stale_web_ui_warning(_WEB_UI_DIST, repo_root)
     if message is not None:
         click.echo(message, err=True)
 
@@ -5852,8 +5856,10 @@ def stop(force: bool) -> None:
 
 def _uninstall_script_path() -> Path:
     """Return an executable uninstall script path for source and wheel installs."""
-    repo_script = Path(__file__).resolve().parent.parent / "scripts" / "uninstall_oss.sh"
-    if repo_script.exists():
+    from zof_neutral.util.checkout import checkout_path
+
+    repo_script = checkout_path("scripts", "uninstall_oss.sh")
+    if repo_script is not None and repo_script.exists():
         return repo_script
     try:
         resource = resources.files("zof_neutral.resources.scripts").joinpath("uninstall_oss.sh")

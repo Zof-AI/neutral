@@ -5,7 +5,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-_SCRIPT = Path(__file__).parents[2] / ".github" / "scripts" / "pr-template" / "hygiene.py"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_SCRIPT = REPO_ROOT / ".github" / "scripts" / "pr-template" / "hygiene.py"
 _SPEC = importlib.util.spec_from_file_location("pr_hygiene", _SCRIPT)
 assert _SPEC is not None and _SPEC.loader is not None
 pr_hygiene = importlib.util.module_from_spec(_SPEC)

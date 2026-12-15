@@ -12,7 +12,9 @@ import httpx
 import pytest
 import yaml
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 _MODEL = "e2e-selected-model"
 _PROVIDER = "e2e-model-pin-gateway"

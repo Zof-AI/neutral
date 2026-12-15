@@ -47,6 +47,7 @@ from typing import Any, TextIO
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._native_resume_helpers import poll_for_pending_elicitation
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -215,7 +216,7 @@ def repl_env(
         "ZOF_NEUTRAL_SKIP_ONBOARD": "1",
         # Test tool callables live in this repo's ``tests`` package.
         "PYTHONPATH": os.pathsep.join(
-            filter(None, (str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")))
+            filter(None, (str(REPO_ROOT), os.environ.get("PYTHONPATH")))
         ),
         # Force ANSI on — pexpect captures everything, stripping
         # happens per-assertion via _strip_ansi.

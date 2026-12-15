@@ -15,7 +15,6 @@ correctness change. See the comment on ``uvicorn.Config`` in ``zof_neutral/cli.p
 from __future__ import annotations
 
 import importlib
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -23,6 +22,7 @@ import pytest
 import uvicorn
 import uvicorn.server
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.server.graceful_shutdown import SERVER_GRACEFUL_SHUTDOWN_TIMEOUT_S
 from zof_neutral.util.tunnel_limits import (
     RUNNER_TUNNEL_MAX_MESSAGE_BYTES,
@@ -32,7 +32,7 @@ from zof_neutral.util.tunnel_limits import (
     uvicorn_tunnel_kwargs,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+_REPO_ROOT = REPO_ROOT
 
 
 def test_max_message_bytes_is_100mb() -> None:

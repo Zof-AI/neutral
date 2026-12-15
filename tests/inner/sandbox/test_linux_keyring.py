@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.inner.sandbox.conftest import run_async
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import create_os_environment
@@ -176,7 +177,7 @@ def test_sandbox_cannot_reach_known_desktop_bus_or_parent_env(
         cwd=str(workspace),
         sandbox=OSEnvSandboxSpec(
             type="linux_bwrap",
-            read_paths=[str(Path(__file__).resolve().parents[3])],
+            read_paths=[str(REPO_ROOT)],
             env_passthrough=["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"],
         ),
     )

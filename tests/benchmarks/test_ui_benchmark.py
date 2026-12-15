@@ -29,9 +29,10 @@ from dev.benchmarks.ui.run import (
     required_journeys,
 )
 from dev.benchmarks.zof_neutral import schema
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._image_fixtures import _TINY_PNG_BASE64
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = REPO_ROOT
 
 
 @pytest.fixture(autouse=True)

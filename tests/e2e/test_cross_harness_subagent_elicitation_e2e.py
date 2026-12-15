@@ -31,6 +31,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     create_runner_bound_session,
@@ -41,7 +42,7 @@ from tests.e2e.conftest import (
 from zof_neutral.onboarding.ambient import CLAUDE_CODE_MANAGED_SETTINGS_PATHS
 
 pytestmark = pytest.mark.timeout(360, method="signal")
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _PARENT_MODEL = "mock-codex-parent"
 _CHILD_MODEL = "claude-sonnet-4-6"
 _QUESTION = "Which color should we use?"

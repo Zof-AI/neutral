@@ -68,6 +68,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.pi_native import bridge as pi_native_bridge
 
 pytestmark = pytest.mark.skipif(
@@ -77,7 +78,7 @@ pytestmark = pytest.mark.skipif(
 
 # tests/e2e/<this file> -> parents[2] is the worktree root; the Node subprocess
 # runs from there so it resolves the same checkout's extension file.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # A registered Zof Neutral tool the extension will expose via pi.registerTool. Its
 # execute() round-trips through POST /v1/sessions/{id}/mcp -- the boundary the

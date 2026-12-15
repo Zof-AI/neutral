@@ -4,7 +4,9 @@ import os
 import subprocess
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "deploy/azure/deploy.sh"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / "deploy/azure/deploy.sh"
 STUB = r"""#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_LOG"
 if [[ "$1 $2" == "acr run" && -n ${STUB_TASK:-} ]]; then

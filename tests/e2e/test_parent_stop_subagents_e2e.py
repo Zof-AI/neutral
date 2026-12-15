@@ -29,6 +29,7 @@ import pytest
 import yaml
 
 from dev.repro_env.runtime import write_model_config
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle
 from tests.e2e.conftest import get_mock_requests, set_fallback_mock_llm
@@ -37,7 +38,7 @@ from zof_neutral.onboarding.ambient import CLAUDE_CODE_MANAGED_SETTINGS_PATHS
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 from zof_neutral.server.routes.sessions import RUNNER_DISCONNECT_GRACE_S
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _MODELS = {"claude": "claude-sonnet-4-20250514", "codex": "gpt-4o"}
 pytestmark = pytest.mark.timeout(360)
 

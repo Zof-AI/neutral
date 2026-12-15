@@ -5,13 +5,13 @@ import contextlib
 import hashlib
 import json
 from collections import Counter
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 from _pytest.junitxml import LogXML
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harness_aliases import harness_account_key
 from zof_neutral.harness_plugins import valid_harnesses
 from zof_neutral.mcp_disabled_servers import HARNESS_EXECUTORS
@@ -27,7 +27,7 @@ def test_every_supported_executor_has_exactly_one_launch_hook():
     assert listed == supported
     calls = Counter()
     settings_reapplications = 0
-    root = Path(__file__).resolve().parents[1] / "zof_neutral"
+    root = REPO_ROOT / "zof_neutral"
     for path in root.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if not isinstance(node, ast.Call):

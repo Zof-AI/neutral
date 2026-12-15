@@ -17,13 +17,13 @@ from __future__ import annotations
 
 import importlib
 import logging
-from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.server.managed_hosts import ManagedSandboxConfig, ManagedSandboxDeployment
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 @pytest.fixture

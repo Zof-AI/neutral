@@ -44,10 +44,11 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Boot budget for the spawned server + runner pair.
 _HEALTH_TIMEOUT_S = 60.0

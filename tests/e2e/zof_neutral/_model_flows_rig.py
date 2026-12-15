@@ -37,6 +37,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.routing._helpers import wait_for
 
 #: Opt-in gate: this suite launches real claude/codex TUIs and does real
@@ -54,7 +55,7 @@ RIG_REPO_ENV = "ZOF_NEUTRAL_E2E_MODEL_FLOWS_REPO"
 #: relative to its web/ sources.
 SPA_DIST_ENV = "ZOF_NEUTRAL_E2E_MODEL_FLOWS_WEB_DIST"
 
-_THIS_REPO = Path(__file__).resolve().parents[3]
+_THIS_REPO = REPO_ROOT
 
 _SERVER_HEALTH_TIMEOUT_S = 60.0
 _HOST_REGISTER_TIMEOUT_S = 60.0

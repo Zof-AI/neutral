@@ -22,9 +22,10 @@ import subprocess
 from pathlib import Path
 
 from tests._helpers.live_server import reserve_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._native_resume_helpers import zof_neutral_console_script
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The worktree source dirs the CLI resolves at runtime. `zof_neutral_ui_sdk` (and
 # its `zof_neutral_client` dependency) live under `sdks/`, so they must be on the

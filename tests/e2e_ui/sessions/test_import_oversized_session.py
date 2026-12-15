@@ -41,11 +41,12 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.runner.transports.ws_tunnel.limits import RUNNER_TUNNEL_MAX_MESSAGE_BYTES
 
 pytestmark = pytest.mark.min_server_version("0.16.0")
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # First-user-message texts double as the imported sessions' synthesized
 # titles, which the normal sidebar session list renders.

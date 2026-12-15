@@ -19,12 +19,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.resilience.lab.observe import SessionWatcher
 
 if TYPE_CHECKING:
     from tests.e2e.resilience.lab.lab import Lab
 
-_REPO_ROOT = Path(__file__).resolve().parents[4]
+_REPO_ROOT = REPO_ROOT
 REPORT_DIR_ENV = "ZOF_NEUTRAL_RESILIENCE_REPORT_DIR"
 
 

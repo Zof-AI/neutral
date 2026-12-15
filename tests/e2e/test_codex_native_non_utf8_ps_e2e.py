@@ -30,6 +30,7 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.native.native_coding_agents import CODEX_NATIVE_AGENT_NAME
@@ -86,7 +87,7 @@ def _spawn_host_daemon(
     :param live_server: Test server base URL.
     :returns: The spawned daemon subprocess handle.
     """
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = os.environ.copy()
     env["HOME"] = str(home_dir)
     env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
