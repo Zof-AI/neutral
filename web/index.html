@@ -66,6 +66,8 @@
       /* An app that is ready within 200 ms never shows the character. */
       .opening-content {
         position: relative;
+        /* Its full height from the start, so nothing shifts while the page still arrives. */
+        height: 168px;
         animation: opening-appear 0.2s 0.2s ease-out backwards;
       }
       .opening-content p {

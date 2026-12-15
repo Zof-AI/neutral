@@ -162,15 +162,6 @@
 .zip[data-paused] .zip-blink {
   animation-play-state: paused;
 }
-@keyframes zip-mini-scan {
-  0%,
-  100% {
-    transform: translate(-9%, 1%);
-  }
-  50% {
-    transform: translate(9%, -1%);
-  }
-}
 @keyframes zip-float {
   50% {
     transform: translateY(-2.2%);
@@ -186,31 +177,9 @@
     transform: scaleY(0.08);
   }
 }
-/* Zip's head alone, for message rows and lists. */
-.zip-mini {
-  position: relative;
-  display: inline-block;
-  flex-shrink: 0;
-  aspect-ratio: 1.46;
-  pointer-events: none;
-}
-.zip-mini > .zip {
-  position: absolute;
-  left: -2.76%;
-  top: -6.2%;
-  width: 105.52%;
-}
-.zip-mini .zip-eye {
-  transform: scale(1.35);
-}
-.zip-mini[data-working="true"] .zip-mini-eyes {
-  animation: zip-mini-scan 2s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .zip-float,
-  .zip-blink,
-  .zip-mini[data-working="true"] .zip-mini-eyes {
+  .zip-blink {
     animation: none;
   }
   .zip-turn,
