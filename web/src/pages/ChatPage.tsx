@@ -310,6 +310,7 @@ import {
   SlashCommandMenu,
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
+import { FreeFlowButton } from "@/components/FreeFlowButton";
 import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
 import {
   composerMentionTargets,
@@ -5621,6 +5622,7 @@ function ComposerImpl(
                   />
                 </SessionControlPortal>
               )}
+              <FreeFlowButton key={composerSessionId ?? "none"} sessionId={composerSessionId} />
               {composerSessionId && !subAgentLabel && (
                 <ComposerConnectorsMenu
                   sessionId={composerSessionId}
