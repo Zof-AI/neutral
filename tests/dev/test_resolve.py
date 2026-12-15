@@ -53,7 +53,7 @@ def test_parse_session_ref_rejects_empty() -> None:
     [
         (
             "https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184",
-            {"org": "zof-ai", "repo": "zof-neutral-internal", "run_id": "30974269184"},
+            {"org": "Zof-AI", "repo": "zof-neutral-internal", "run_id": "30974269184"},
         ),
         (
             "https://github.com/o/r/actions/runs/123/job/456",
@@ -151,12 +151,12 @@ def test_build_payload_ticket_only_and_target_repo() -> None:
         build_payload(
             session=None,
             ci_link=None,
-            bug_url="https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/x",
+            bug_url="https://linear.app/acme/issue/ZOF-6145/x",
             target_repo="Zof-AI/zof-neutral-internal",
         )
     )
     assert payload == {
-        "bug_url": "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/x",
+        "bug_url": "https://linear.app/acme/issue/ZOF-6145/x",
         "target_repo": "Zof-AI/zof-neutral-internal",
     }
     assert "target_repo" not in json.loads(
@@ -173,8 +173,8 @@ def test_build_payload_rejects_both_pointers_and_no_pointer() -> None:
 
 def test_branch_slug_ticket_only() -> None:
     assert (
-        ticket_slug("https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/slug")
-        == "zof-neutral-6145"
+        ticket_slug("https://linear.app/acme/issue/ZOF-6145/slug")
+        == "zof-6145"
     )
     assert ticket_slug("https://github.com/Zof-AI/zof-neutral/issues/1234") == "issue-1234"
     assert ticket_slug("https://example.com/") == "bug"
@@ -182,9 +182,9 @@ def test_branch_slug_ticket_only() -> None:
         branch_slug(
             session=None,
             ci_link=None,
-            bug_url="https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/x",
+            bug_url="https://linear.app/acme/issue/ZOF-6145/x",
         )
-        == "zof-neutral-6145"
+        == "zof-6145"
     )
     assert (
         branch_slug(

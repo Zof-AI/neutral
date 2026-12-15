@@ -546,7 +546,6 @@ def test_main_requires_selected_dependencies_before_reporting_success(
         "fi\n"
     )
     zof_neutral.chmod(0o755)
-    (bindir / "zof-neutral").symlink_to(zof_neutral)
     fault = "curl() { return 22; }" if download_fails else ""
     r = run(
         lib,
