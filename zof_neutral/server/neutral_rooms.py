@@ -304,6 +304,19 @@ def _plain_agent_tag(name: str) -> bool:
     return False
 
 
+# Agent kinds whose runner tells the server when a background command starts and ends.
+REPORTS_BACKGROUND_WORK = frozenset({"claude-native", "codex-native"})
+
+
+def has_background_work(conv: Conversation) -> bool:
+    """Whether the runner says a command outlives this agent's turn.
+
+    ``False`` isn't proof of the opposite: only kinds in ``REPORTS_BACKGROUND_WORK`` report
+    at all, and their report can be missing.
+    """
+    return conv.background_work_running is True
+
+
 def member_label(key: str) -> str:
     return AGENT_LABEL_PREFIX + key
 
@@ -2889,11 +2902,22 @@ class RoomService:
         target: Any,
         brief: str,
         started_by: str,
+        *,
+        stop_background: bool = False,
     ) -> RoomAgent:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
 
-        return await start_handoff(self, request, conv, source, target, brief, started_by)
+        return await start_handoff(
+            self,
+            request,
+            conv,
+            source,
+            target,
+            brief,
+            started_by,
+            stop_background=stop_background,
+        )
 
     # -- idle agents --------------------------------------------------------
 
@@ -2981,7 +3005,7 @@ class RoomService:
             if conv is None or conv.archived or HANDED_OFF_LABEL in conv.labels:
                 return None
             if (
-                conv.background_work_running
+                has_background_work(conv)
                 or conv.pending_elicitation_count
                 or await asyncio.to_thread(self.store.sessions_with_pending_inputs, [session])
                 or await asyncio.to_thread(self.agent_status, room, agent) == "working"

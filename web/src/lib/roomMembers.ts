@@ -252,6 +252,9 @@ export async function landRoom(sessionId: string, confirm?: string): Promise<Roo
   return nonEmpty(landId) && nonEmpty(startedAt) ? { landId, startedAt } : null;
 }
 
+/** The server's code for a hand-off that would stop a background command. */
+export const BACKGROUND_WORK_RUNNING = "background_work_running";
+
 /** The server's own cap on a hand-off brief; an edited brief over it is refused. */
 export const HANDOFF_BRIEF_CAP = 12_000;
 
@@ -306,6 +309,8 @@ export interface HandoffStart {
   harness: string;
   brief: string;
   withDiff: boolean;
+  /** The person chose to end a command the agent still runs in the background. */
+  stopBackground?: boolean;
 }
 
 /** The person's Start: checkpoint the agent's work and start the next agent on it. */
@@ -321,6 +326,7 @@ export async function postHandoff(
       harness: start.harness,
       brief: start.brief,
       with_diff: start.withDiff,
+      ...(start.stopBackground && { stop_background: true }),
     }),
   });
   if (!response.ok) throw await apiErrorFromResponse(response);

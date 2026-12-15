@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import logging
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -25,11 +27,13 @@ from zof_neutral.server.neutral_room_brief import (
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
+    REPORTS_BACKGROUND_WORK,
     RoomAgent,
     Turn,
     _display_names,
     _item_text,
     encode_member,
+    has_background_work,
     room_members,
     room_settings,
     split_turns,
@@ -53,6 +57,9 @@ OTHER_HOST_NOT_READY = (
     "Hand off to another computer isn't ready yet: that computer has no copy of this "
     "room's folder. The work is saved on the remote; pick this computer to continue."
 )
+# A program or subcommand, e.g. "npm" or "test:unit"; no option, variable or address.
+_SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
+_COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
 PERSON_ONLY = "Only a person can start a hand-off."
 CHECKPOINT_MESSAGE = "handoff checkpoint"
 _ROOM_MESSAGES = 200
@@ -101,6 +108,8 @@ async def start_handoff(
     target: HandoffTarget,
     brief: str,
     started_by: str,
+    *,
+    stop_background: bool = False,
 ) -> RoomAgent:
     """Checkpoint *source_key*'s work, start *target* on its branch, and send it *brief*.
 
@@ -118,7 +127,7 @@ async def start_handoff(
         _check_brief(brief)
         _ready(source, fresh)
         assert source.session_id is not None
-        await _settled(rooms, room, source)
+        await _settled(rooms, room, source, stop_background=stop_background)
         # The successor runs and spends as the person who added the source agent.
         agent = await asyncio.to_thread(
             rooms._new_agent,
@@ -166,7 +175,7 @@ async def start_handoff(
             )
             await asyncio.to_thread(rooms._save_agent, room, handed)
             # A message sent during the checkpoint would run after the hand-off; refuse it.
-            await _settled(rooms, room, source)
+            await _settled(rooms, room, source, stop_background=stop_background)
             # Terminals first, while the agent's pane is still listed; then stop its process.
             if not await _close_terminals(rooms, source):
                 raise ZofNeutralError(
@@ -303,13 +312,21 @@ async def _member(rooms: RoomService, conv: Conversation, key: str, viewer: str)
     return agent
 
 
-async def _settled(rooms: RoomService, room: str, agent: RoomAgent) -> None:
-    """Refuse while *agent* works or has a message waiting, or its state can't be read."""
+async def _settled(
+    rooms: RoomService, room: str, agent: RoomAgent, *, stop_background: bool
+) -> None:
+    """Refuse while *agent* works or has a message waiting, or its state can't be read.
+
+    Also while it runs something in the background, unless the person chose to stop that.
+    """
     assert agent.session_id is not None
     try:
         status = await asyncio.to_thread(rooms.agent_status, room, agent)
         waiting = await asyncio.to_thread(
             rooms.store.sessions_with_pending_inputs, [agent.session_id]
+        )
+        own = await asyncio.to_thread(
+            rooms.store.get_conversation, agent.session_id, label_keys=()
         )
     except Exception as exc:
         raise ZofNeutralError(
@@ -326,6 +343,54 @@ async def _settled(rooms: RoomService, room: str, agent: RoomAgent) -> None:
             "or press Stop to clear it.",
             code=ErrorCode.CONFLICT,
         )
+    if stop_background or own is None:
+        return
+    running = _still_running(agent, own)
+    if running is not None:
+        raise ZofNeutralError(
+            f"{running} Handing off would stop it.", code=ErrorCode.BACKGROUND_WORK_RUNNING
+        )
+
+
+def _still_running(agent: RoomAgent, own: Conversation) -> str | None:
+    """What *agent* runs in the background, in a sentence; ``None`` only when it is surely nothing.
+
+    The flag alone can miss a command: some kinds never report one, an older Claude Code
+    can't, and its status file may never be found. Its last turn's count then still hints at it.
+    """
+    from zof_neutral.server.routes._sessions.common import (
+        _session_background_task_count_cache,
+        _session_background_tasks_cache,
+    )
+
+    count = _session_background_task_count_cache.get(own.id, 0)
+    if has_background_work(own):
+        tasks = _session_background_tasks_cache.get(own.id) or []
+        command = _command_words(tasks[0].command) if count == len(tasks) == 1 else None
+        if command:
+            return f"{agent.name} still has a command running: {command}."
+        return f"{agent.name} still has something running in the background."
+    reported = agent.harness in REPORTS_BACKGROUND_WORK and own.background_work_running is not None
+    if reported and count == 0:
+        return None
+    return f"Neutral can't tell whether {agent.name} is still running something."
+
+
+def _command_words(command: str | None) -> str | None:
+    """The plain words a single command opens with, e.g. ``"npm run build"``.
+
+    Options, variables and addresses are left out, as secrets usually sit there. Several
+    commands in one line give ``None``: the first words could name one that has ended.
+    """
+    from zof_neutral.process_logging import redact_log_text
+
+    if not command or _SEVERAL_COMMANDS.search(command.strip()):
+        return None
+    words = list(itertools.takewhile(_COMMAND_WORD.fullmatch, command.split()))[:3]
+    text = " ".join(words)
+    if not text or redact_log_text(text, include_whitespace_credentials=True) != text:
+        return None
+    return text
 
 
 def _ready(agent: RoomAgent, conv: Conversation) -> None:

@@ -10,6 +10,7 @@ import pytest
 from tests.server.helpers import install_recording_runner
 from tests.server.integration.test_mcp_proxy import _shared_advisory_room
 from tests.server.integration.test_mcp_proxy import accounts_app as accounts_app
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.server.neutral_rooms import ZOF_NOT_CONNECTED, RoomAgent, RoomService
@@ -1278,6 +1279,32 @@ async def test_handoff_needs_person_start(collaboration, accounts_app, db_uri, m
         draft = await client.get(url, headers={**cookies[leila], **AGENT_HEADER})
         assert draft.status_code == 403, draft.text
     assert started == []
+
+
+async def test_handoff_stops_a_command_only_when_the_request_says_so(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    chosen = []
+
+    async def start_handoff(self, *args, stop_background, **kwargs):
+        chosen.append(stop_background)
+        raise ZofNeutralError(
+            "Codex still has a background command running. Handing off would stop it.",
+            code=ErrorCode.BACKGROUND_WORK_RUNNING,
+        )
+
+    monkeypatch.setattr(RoomService, "start_handoff", start_handoff)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        asked = await client.post(url, headers=cookies[theo], json=HANDOFF)
+        # The web dialog offers its two choices on exactly this code.
+        assert asked.status_code == 409, asked.text
+        assert asked.json()["error"]["code"] == "background_work_running"
+        await client.post(url, headers=cookies[theo], json={**HANDOFF, "stop_background": True})
+    assert chosen == [False, True]
 
 
 async def test_handoff_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
