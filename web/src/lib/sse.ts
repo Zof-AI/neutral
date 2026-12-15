@@ -21,6 +21,7 @@ import {
   parseRoomLandEnd,
   roomLandEndedItem,
 } from "./conversationItems";
+import { roomRequestDecisionItem, roomRequestItem } from "./roomRequestItems";
 import type { JournalEntry } from "./sessionJournal";
 import { readSubagentActivity } from "./subagentActivity";
 import { readTaskActivity } from "./taskActivity";
@@ -1218,6 +1219,13 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
           : null,
       fileEdit: fileEditRequestFromWire(p.file_edit),
       ...(typeof cwd === "string" && cwd ? { cwd } : {}),
+      ...(typeof p.request_digest === "string" && p.request_digest
+        ? { requestDigest: p.request_digest }
+        : {}),
+      ...(p.request_shortened === true ? { requestShortened: true } : {}),
+      ...(typeof p.whole_form_digest === "string" && p.whole_form_digest
+        ? { wholeFormDigest: p.whole_form_digest }
+        : {}),
       codexCommand:
         phase === "codex_command_approval" && typeof command === "string" && command
           ? {
@@ -1462,6 +1470,10 @@ function parseOutputItem(data: Record<string, unknown>): StreamEvent | null {
     return { type: "private_workspace_answer", itemId, responseId, reference };
   const changes = roomAgentChanges(rec);
   if (changes !== null) return { type: "room_agent_changes", itemId, responseId, changes };
+  const request = roomRequestItem(rec);
+  if (request) return { type: "room_request", itemId, responseId, request };
+  const decision = roomRequestDecisionItem(rec);
+  if (decision) return { type: "room_request_decided", decision };
   // Task markers place and fold like sub-agent markers, so they share the notice kind.
   if (readSubagentActivity(rec) || readTaskActivity(rec)) {
     return {

@@ -161,6 +161,7 @@ def _evaluate_policy(args: argparse.Namespace, payload: dict[str, Any]) -> int:
     session_id = state.session_id
 
     hook_event = payload.get("hook_event_name", "")
+    from zof_neutral.native.own_tool_calls import TOOL_CALL_ID_KEY
     from zof_neutral.native.turn_identity import TURN_ID_CONTEXT_KEY, write_native_turn_id
 
     # Recorded before the relay call that follows this PreToolUse, so that call names it too.
@@ -178,6 +179,8 @@ def _evaluate_policy(args: argparse.Namespace, payload: dict[str, Any]) -> int:
     context["harness"] = "codex-native"
     if turn_id is not None:
         context[TURN_ID_CONTEXT_KEY] = turn_id
+    if isinstance(call_id := payload.get("tool_use_id"), str):
+        context[TOOL_CALL_ID_KEY] = call_id
     model = read_codex_config_model(bridge_dir)
     if model:
         context["model"] = model

@@ -1,3 +1,4 @@
+import type { RoomRequest, RoomRequestDecision } from "./roomRequestItems";
 import type {
   AssistantMessagePhase,
   ReplySpeaker,
@@ -253,6 +254,12 @@ export interface ElicitationRequest {
    * structured command details that let the UI render the approval
    * without dumping the full Codex JSON-RPC payload.
    */
+  /** Names exactly this request; an answer must carry it. */
+  requestDigest?: string;
+  /** The card shows only part of the request, so it can't be approved until opened in full. */
+  requestShortened?: boolean;
+  /** Approves a shortened request from a card that draws all of it, such as a whole diff or plan. */
+  wholeFormDigest?: string;
   /** Working directory the gated tool runs in, when the producer sent one (Claude prompts). */
   cwd?: string | null;
   codexCommand?: {
@@ -1110,6 +1117,8 @@ export type StreamEvent =
   | NativeToolCall
   | { type: "private_workspace_answer"; itemId: string; responseId: string; reference: string }
   | { type: "room_agent_changes"; itemId: string; responseId: string; changes: RoomAgentChanges }
+  | { type: "room_request"; itemId: string; responseId: string; request: RoomRequest }
+  | { type: "room_request_decided"; decision: RoomRequestDecision }
   | SlashCommand
   | RoutingDecision
   | TerminalCommandEvent

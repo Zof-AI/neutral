@@ -311,7 +311,11 @@ async def test_write_permission_matches_recorded_path_before_delivering(
         record_offset=0,
     )
     assert [call[-1] for call in calls if "send-keys" in call] == keys
-    assert client.posts[0][1]["content_preview"] == "Creating kiro-approval-check.txt"
+    posted = client.posts[0][1]
+    assert posted["message"] == "Kiro wants approval for Creating kiro-approval-check.txt"
+    title, _, details = posted["content_preview"].partition("\n")
+    assert title == "Creating kiro-approval-check.txt"
+    assert json.loads(details) == message["params"]["toolCall"]["rawInput"]
 
 
 @pytest.mark.asyncio

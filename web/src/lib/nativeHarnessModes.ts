@@ -17,6 +17,8 @@ export interface NativeHarnessMode {
   label: string;
   description: string;
   args: string[];
+  /** Shown under the label where the CLI's own settings decide, so the name promises nothing. */
+  note?: string;
 }
 
 export type PermissionModeConcept =
@@ -47,6 +49,10 @@ const PERMISSION_MODE_CONCEPTS: Record<string, Record<string, PermissionModeConc
     yolo: "full-access",
   },
   "antigravity-native": {
+    default: "manual",
+    skip: "full-access",
+  },
+  "opencode-native": {
     default: "manual",
     skip: "full-access",
   },
@@ -94,9 +100,10 @@ export const AGY_NATIVE_SKIP_VALUE = "skip";
 export const AGY_NATIVE_SKIP_MODES: NativeHarnessMode[] = [
   {
     value: "default",
-    label: "Ask every time",
-    description: "Prompts before each tool runs",
+    label: "Default",
+    description: "Antigravity's default permissions, or your Antigravity settings",
     args: [],
+    note: "Follows your Antigravity settings, which may not ask first",
   },
   {
     value: "skip",
@@ -105,6 +112,28 @@ export const AGY_NATIVE_SKIP_MODES: NativeHarnessMode[] = [
     args: ["--dangerously-skip-permissions"],
   },
 ];
+
+// OpenCode asks Neutral about every tool call, and the server decides which of them reach
+// a person, so this is a mode the server keeps rather than one OpenCode's settings can change.
+export const OPENCODE_NATIVE_MODES: NativeHarnessMode[] = [
+  {
+    value: "default",
+    label: "Asks before edits",
+    description: "Asks before changing files or running commands",
+    args: [],
+  },
+  {
+    value: "skip",
+    label: "Doesn’t ask",
+    description: "Changes files and runs commands without asking",
+    args: ["--auto"],
+  },
+];
+
+/** The ask-or-don't table of a harness with the `skipPermissions` capability. */
+export function skipPermissionModes(harness: string | null | undefined): NativeHarnessMode[] {
+  return harness === "opencode-native" ? OPENCODE_NATIVE_MODES : AGY_NATIVE_SKIP_MODES;
+}
 
 // The Auto Harness's Permissions vocabulary: Default only. No cross-harness
 // permission mapping exists, so the row stays locked and the create call sends
@@ -123,8 +152,9 @@ export const CURSOR_NATIVE_EXEC_MODES: NativeHarnessMode[] = [
   {
     value: "default",
     label: "Default",
-    description: "Normal agent mode; prompts before running commands",
+    description: "Cursor's default permissions, or your Cursor settings",
     args: [],
+    note: "Follows your Cursor settings, which may not ask first",
   },
   {
     value: "auto-review",
@@ -153,8 +183,8 @@ export const CURSOR_NATIVE_EXEC_MODES: NativeHarnessMode[] = [
 ];
 
 // Devin's own permission vocabulary (`devin --help`), deliberately NOT Claude's:
-// Devin's rungs differ, and it reads them from `--permission-mode`. "auto" is
-// Devin's own default, so it sends no flag. Keep in sync with `devin --help`.
+// Devin's rungs differ, and it reads them from `--permission-mode`. Every rung is
+// sent, so Devin's own settings can't start another one. Keep in sync with `devin --help`.
 // Values are Devin's CANONICAL names (it also accepts `auto` for `normal` and
 // `bypass`/`yolo` for `dangerous`), because a mid-session switch stores the mode
 // the pane confirmed — which is always the canonical one.
@@ -164,7 +194,7 @@ export const DEVIN_NATIVE_PERMISSION_MODES: NativeHarnessMode[] = [
     value: "normal",
     label: "Normal",
     description: "Auto-approves read-only tools; prompts for anything else",
-    args: [],
+    args: ["--permission-mode", "normal"],
   },
   {
     value: "accept-edits",
@@ -198,6 +228,7 @@ export const CODEX_NATIVE_APPROVAL_MODES: NativeHarnessMode[] = [
     label: "Default",
     description: "Codex's default permissions, or your Codex config",
     args: [],
+    note: "Follows your Codex settings, which may not ask first",
   },
   {
     value: "ask-for-approval",

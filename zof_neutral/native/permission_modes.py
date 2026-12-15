@@ -1,5 +1,15 @@
 """Native permission modes accepted by automations and their launch arguments."""
 
+from collections.abc import Mapping, Sequence
+
+# The mode a new OpenCode session runs in. The server acts on it for every tool call, so a
+# session without it (started before modes existed, or by an automation) never asks.
+OPENCODE_NATIVE_MODE_LABEL_KEY = "zof_neutral.opencode_native.permission_mode"
+OPENCODE_NATIVE_HARNESS = "opencode-native"
+# How OpenCode spells Neutral's own tools. Another tool server can be named to match, so this
+# only decides whether a call asks first, never whether its result is trusted.
+OPENCODE_OWN_TOOL_PREFIX = "zof-neutral_"
+
 # Keep these mappings aligned with the web permission constants in
 # claudePermissionMode.ts and nativeHarnessModes.ts.
 PERMISSION_LAUNCH_ARGS: dict[str, dict[str, list[str]]] = {
@@ -41,8 +51,10 @@ PERMISSION_LAUNCH_ARGS: dict[str, dict[str, list[str]]] = {
         "yolo": ["--yolo"],
     },
     "antigravity-native": {"default": [], "skip": ["--dangerously-skip-permissions"]},
+    # OpenCode's own flag. "default" asks before edits and commands.
+    OPENCODE_NATIVE_HARNESS: {"default": [], "skip": ["--auto"]},
     "devin-native": {
-        "normal": [],
+        "normal": ["--permission-mode", "normal"],
         "accept-edits": ["--permission-mode", "accept-edits"],
         "smart": ["--permission-mode", "smart"],
         "dangerous": ["--permission-mode", "dangerous"],
@@ -62,7 +74,7 @@ APPROVAL_SKIPPING_PERMISSION_MODES: frozenset[str] = frozenset(
         "full-access",  # codex-native
         "bypass",  # codex-native
         "yolo",  # cursor-native
-        "skip",  # antigravity-native
+        "skip",  # antigravity-native, opencode-native
         "dangerous",  # devin-native
     }
 )
@@ -123,7 +135,30 @@ PERMISSION_MODE_CONCEPTS: dict[str, dict[str, str]] = {
         "yolo": "full-access",
     },
     "antigravity-native": {"default": "manual", "skip": "full-access"},
+    OPENCODE_NATIVE_HARNESS: {"default": "manual", "skip": "full-access"},
 }
+
+
+def opencode_mode_labels(
+    harness: str | None,
+    launch_args: Sequence[str] | None,
+    *started_by: Mapping[str, str] | None,
+) -> dict[str, str]:
+    """The label that puts a new session in the mode its launch args select.
+
+    :param harness: The session's canonical harness; any but OpenCode gets no label.
+    :param launch_args: Its launch args, e.g. ``["--auto"]`` to run without asking.
+    :param started_by: Labels of the sessions that start it. An OpenCode chat that asks can't
+        start one that doesn't.
+    :returns: ``{OPENCODE_NATIVE_MODE_LABEL_KEY: "default" | "skip"}``, or ``{}``.
+    """
+    if harness != OPENCODE_NATIVE_HARNESS:
+        return {}
+    asks = "--auto" not in (launch_args or ()) or any(
+        (labels or {}).get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default" for labels in started_by
+    )
+    return {OPENCODE_NATIVE_MODE_LABEL_KEY: "default" if asks else "skip"}
+
 
 # A child spawned to do work inherits these. A planning or read-only parent's
 # child would stop to ask before its first edit, so those modes stay with the parent.
