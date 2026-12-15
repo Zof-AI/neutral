@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiffReview } from "@/components/diff-review/DiffReview";
@@ -28,6 +28,8 @@ const author = (key: string, name: string, person: string) => ({
   harness: `${key}-native`,
   added_by: person.toLowerCase(),
   added_by_name: person,
+  commit: "a".repeat(40),
+  can_undo: key === "codex",
   files: 1,
   more: 0,
 });
@@ -48,10 +50,14 @@ const listing = {
   as_of: new Date().toISOString(),
 };
 
+let membersAgents: unknown[] = [];
+let undoAnswer = () => Response.json({ undone: ["pay.ts"] });
+
 function serve(body: unknown, status = 200) {
   return vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
     const url = String(path);
-    if (url.endsWith("/members")) return Response.json({ people: [], agents: [] });
+    if (url.endsWith("/members")) return Response.json({ people: [], agents: membersAgents });
+    if (url.endsWith("/undo")) return undoAnswer();
     if (url.includes("/changes/file"))
       return Response.json({ before: { text: "one\n" }, after: { text: "two\n" } });
     return Response.json(body, { status });
@@ -69,8 +75,17 @@ function show(props: Partial<ComponentProps<typeof RoomChangesReview>> = {}) {
 
 const files = () => screen.getAllByTestId("file").map((file) => file.textContent);
 
+async function pick(name: string) {
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Show changes by" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name }), { key: "Enter" });
+}
+
 afterEach(() => {
   cleanup();
+  membersAgents = [];
+  undoAnswer = () => Response.json({ undone: ["pay.ts"] });
   vi.restoreAllMocks();
 });
 
@@ -142,5 +157,81 @@ describe("RoomChangesReview", () => {
     const fetch = serve(listing);
     show({ active: false });
     expect(fetch.mock.calls.some(([path]) => String(path).includes("/changes"))).toBe(false);
+  });
+});
+
+describe("undoing an agent's work", () => {
+  it("says exactly what goes back, then sends the work that was shown", async () => {
+    const fetch = serve({
+      ...listing,
+      files: [
+        { path: "pay.ts", authors: [row("codex")] },
+        { path: "new.ts", authors: [{ ...row("codex"), change: "added" }] },
+        { path: "old.ts", authors: [{ ...row("codex"), change: "deleted" }] },
+        { path: "theirs.ts", authors: [row("claude")] },
+      ],
+    });
+    show();
+    await pick("Codex");
+    fireEvent.click(await screen.findByRole("button", { name: "Undo all of Codex's changes" }));
+    const dialog = screen.getByRole("dialog", { name: "Undo Codex's changes to 3 files?" });
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["pay.ts goes back to before its changes", "new.ts is removed", "old.ts comes back"]);
+    expect(fetch.mock.calls.some(([path]) => String(path).endsWith("/undo"))).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo 3 files" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetch).toHaveBeenCalledWith("/v1/sessions/r1/agents/codex/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commit: "a".repeat(40), paths: ["pay.ts", "new.ts", "old.ts"] }),
+    });
+  });
+
+  it("keeps the dialog open with the reason when the server refuses", async () => {
+    undoAnswer = () =>
+      Response.json(
+        { error: { code: "conflict", message: "This agent's files changed since you looked." } },
+        { status: 409 },
+      );
+    serve(listing);
+    show();
+    await pick("Codex");
+    fireEvent.click(await screen.findByRole("button", { name: "Undo all of Codex's changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo 2 files" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed since you looked");
+  });
+
+  it("is offered only for agents the viewer may undo, one file at a time too", async () => {
+    serve(listing);
+    show();
+    await pick("Claude Code");
+    await waitFor(() => expect(files()).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Undo all/ })).toBeNull();
+    const file = (path: string) => captured.review!.files.find((listed) => listed.path === path)!;
+    expect(captured.review!.fileActions!(file("pay.ts"))).toEqual([]);
+
+    await pick("Codex");
+    await waitFor(() => expect(files()).toHaveLength(2));
+    const [undo] = captured.review!.fileActions!(file("pay.ts"));
+    act(() => undo!.run());
+    expect(
+      screen.getByRole("dialog", { name: "Undo Codex's changes to 1 file?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("waits for the agent's turn to end", async () => {
+    membersAgents = [
+      { key: "codex", name: "Codex", harness: "codex-native", status: "working", default: false },
+    ];
+    serve(listing);
+    show();
+    await pick("Codex");
+    const undo = await screen.findByRole("button", { name: "Undo all of Codex's changes" });
+    await waitFor(() => expect(undo).toBeDisabled());
+    expect(screen.getByText("Undo when Codex's turn ends")).toBeInTheDocument();
   });
 });

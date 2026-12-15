@@ -8,6 +8,8 @@ const author = (key: string, name: string, addedByName: string) => ({
   harness: "codex-native",
   addedBy: addedByName,
   addedByName,
+  commit: null,
+  canUndo: false,
   files: 1,
   more: 0,
 });

@@ -15,6 +15,10 @@ export interface RoomChangeAuthor {
   harness: string;
   addedBy: string | null;
   addedByName: string | null;
+  /** The work listed, which an undo names so it never touches anything newer. */
+  commit: string | null;
+  /** The viewer added this agent or owns the room, so may put its files back. */
+  canUndo: boolean;
   files: number;
   /** Files past the server's listing limit. */
   more: number;
@@ -78,6 +82,8 @@ export function parseRoomChanges(raw: unknown): RoomChanges | null {
             harness: author.harness,
             addedBy: text(author.added_by) ? author.added_by : null,
             addedByName: text(author.added_by_name) ? author.added_by_name : null,
+            commit: text(author.commit) ? author.commit : null,
+            canUndo: author.can_undo === true,
             files: count(author.files) ?? 0,
             more: count(author.more) ?? 0,
           }
@@ -171,6 +177,26 @@ export async function fetchRoomFileText(
   const after = side(body?.after);
   if (before === undefined || after === undefined) return { unavailable: BINARY };
   return { before, after };
+}
+
+/** The most files one undo takes, as the server and the agent's computer allow. */
+export const MAX_UNDO_FILES = 200;
+
+/** Puts files in one agent's copy back to before its work; refused if they changed since. */
+export async function undoRoomAgentWork(
+  room: string,
+  author: RoomChangeAuthor,
+  paths: readonly string[],
+): Promise<void> {
+  const response = await authenticatedFetch(
+    `/v1/sessions/${encodeURIComponent(room)}/agents/${encodeURIComponent(author.key)}/undo`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commit: author.commit, paths }),
+    },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
 }
 
 /** The agents a filter covers. */

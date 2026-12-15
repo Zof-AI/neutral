@@ -2,12 +2,14 @@
 // by the agent that made it or the person who added that agent.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Loader2Icon } from "lucide-react";
+import { Loader2Icon, Undo2Icon } from "lucide-react";
 import { DiffReview } from "@/components/diff-review/DiffReview";
 import { DiffContentLoader } from "@/components/diff-review/diffContentLoader";
-import { reviewFile } from "@/components/diff-review/diffReviewModel";
+import type { DiffReviewFileAction } from "@/components/diff-review/diffReviewFileAction";
+import { type DiffReviewFile, reviewFile } from "@/components/diff-review/diffReviewModel";
 import { createFileDiffComputer } from "@/components/diff-review/fileDiffComputation";
 import { RoomAgentMark, RoomPersonInitials } from "@/components/RoomMembers";
+import { RoomUndoDialog, type RoomUndoRequest } from "@/components/RoomUndoDialog";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -27,13 +29,16 @@ import {
   fetchRoomFileText,
   filterAuthors,
   filterValue,
+  MAX_UNDO_FILES,
   parseFilterValue,
   type RoomAuthorFilter,
+  type RoomChangeAuthor,
   type RoomChanges,
+  type RoomShownFile,
   shownFiles,
   useRoomChanges,
 } from "@/lib/roomChanges";
-import { useRoomMembers } from "@/lib/roomMembers";
+import { type RoomMembers, useRoomMembers } from "@/lib/roomMembers";
 
 const EVERYONE: RoomAuthorFilter = { kind: "everyone" };
 /** A read older than this says when it was: the room's computer is asleep. */
@@ -57,6 +62,7 @@ export function RoomChangesReview({
   const working = members?.agents.some((agent) => agent.status === "working") ?? false;
   const query = useRoomChanges(room, { enabled: active, working });
   const [filter, setFilter] = useState<RoomAuthorFilter>(EVERYONE);
+  const [undoing, setUndoing] = useState<RoomUndoRequest | null>(null);
   const changes = query.data;
 
   if (!changes) {
@@ -78,13 +84,38 @@ export function RoomChangesReview({
   }
   // An agent or person with nothing left to show falls back to everyone.
   const applied = filterAuthors(changes.authors, filter).length > 0 ? filter : EVERYONE;
+  const listed = shownFiles(changes, applied);
+  const askToUndo = (author: RoomChangeAuthor, files: readonly RoomShownFile[]) =>
+    setUndoing({
+      author,
+      files: files.map(({ path, shown }) => ({ path, change: shown.change })),
+    });
+  const one =
+    applied.kind === "agent"
+      ? changes.authors.find((author) => author.key === applied.key && author.canUndo)
+      : undefined;
+  const undoAllBlocked = one ? undoBlocked(one, members, listed.length + one.more) : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="room-changes-review">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 text-ui">
         <AuthorFilter changes={changes} filter={applied} onChange={setFilter} />
-        <span className="min-w-0 truncate text-muted-foreground">
-          {fileCount(shownFiles(changes, applied).length)}
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {undoAllBlocked ?? fileCount(listed.length)}
         </span>
+        {one && listed.length > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mobile-touch-target shrink-0 gap-1.5"
+            disabled={undoAllBlocked !== null}
+            aria-label={`Undo all of ${one.name}'s changes`}
+            onClick={() => askToUndo(one, listed)}
+          >
+            <Undo2Icon aria-hidden />
+            Undo all
+          </Button>
+        )}
       </div>
       <RoomChangesNotes changes={changes} failed={query.isError} />
       <RoomDiff
@@ -95,9 +126,24 @@ export function RoomChangesReview({
         listedAt={query.dataUpdatedAt}
         revealPath={revealPath}
         active={active}
+        members={members}
+        onUndo={(author, file) => askToUndo(author, [file])}
       />
+      {undoing && <RoomUndoDialog room={room} request={undoing} onClose={() => setUndoing(null)} />}
     </div>
   );
+}
+
+/** Why an agent's work can't go back right now, or null when it can. */
+function undoBlocked(
+  author: RoomChangeAuthor,
+  members: RoomMembers | null,
+  files: number,
+): string | null {
+  const agent = members?.agents.find((member) => member.key === author.key);
+  if (agent?.status === "working") return `Undo when ${author.name}'s turn ends`;
+  if (files > MAX_UNDO_FILES) return `Over ${MAX_UNDO_FILES} files: undo them one by one`;
+  return null;
 }
 
 function AuthorFilter({
@@ -186,6 +232,8 @@ function RoomDiff({
   listedAt,
   revealPath,
   active,
+  members,
+  onUndo,
 }: {
   room: string;
   changes: RoomChanges;
@@ -193,6 +241,8 @@ function RoomDiff({
   listedAt: number;
   revealPath?: string;
   active: boolean;
+  members: RoomMembers | null;
+  onUndo: (author: RoomChangeAuthor, file: RoomShownFile) => void;
 }) {
   const layout = useFileViewPreference("diffLayout");
   const ignoreWhitespace = useFileViewPreference("hideWhitespace");
@@ -236,6 +286,22 @@ function RoomDiff({
       }),
     [listed, names],
   );
+
+  const fileActions = (file: DiffReviewFile): DiffReviewFileAction[] => {
+    const row = listed.find(({ path }) => path === file.path);
+    const author = row && names.get(row.shown.key);
+    if (!author?.canUndo) return [];
+    const blocked = undoBlocked(author, members, 1);
+    return [
+      {
+        id: "undo",
+        label: `Undo ${author.name}'s changes…`,
+        icon: Undo2Icon,
+        ...(blocked ? { disabledReason: blocked } : {}),
+        run: () => onUndo(author, row),
+      },
+    ];
+  };
 
   // Which agent's version each path loads; read as each request starts.
   const shownAuthor = useRef(new Map<string, string>());
@@ -289,6 +355,7 @@ function RoomDiff({
         onFindClose={() => setFindOpen(false)}
         onRenderedFilesChange={(paths) => loader?.prioritize(...paths)}
         emptyMessage="Files the room's agents change appear here until they land."
+        fileActions={fileActions}
         reviewScope={`room:${room}`}
       />
     </div>
