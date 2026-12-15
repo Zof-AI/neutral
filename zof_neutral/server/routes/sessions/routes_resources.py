@@ -69,6 +69,7 @@ from zof_neutral.server.auth import (
 )
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.pull_request_viewers import (
     OWNER_ONLY_CHANGES_MESSAGE,
@@ -88,9 +89,11 @@ from zof_neutral.server.read_only_code_hosts import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_FILES_CLOSED,
+    ROOM_JOINING,
     ROOM_TERMINAL_CLOSED,
     room_closed_sentence,
     room_closed_to_direct_writes,
+    room_is_joining,
 )
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -2121,6 +2124,8 @@ def register_resources_routes(
                     room_closed_sentence(closed.labels, ROOM_TERMINAL_CLOSED),
                     code=ErrorCode.CONFLICT,
                 )
+            if room_is_joining(closed.id):
+                raise RetryLater(ROOM_JOINING)
 
         user_id = _get_user_id(request, auth_provider)
         # Sub-agents inherit their parent's host; check the host the terminal runs on.

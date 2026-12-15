@@ -791,6 +791,29 @@ async def test_switching_rooms_off_opens_typing_again(
     assert room.has_agents()
     await _can_be_used(room)
 
+    # Switched on again, with people attached since: the runner never stopped.
+    room.link.rooms = True
+    launcher, in_shell = room.attach(), room.attach(name="bash", key="s9")
+    assert await room.lands(launcher, "while-off")
+    await room.typing.server_is_back()
+    assert not await room.lands(in_shell, "after-on", within=1.5)
+    await _nobody_can_type(room, [launcher, room.attach()])
+
+
+async def test_a_reconnect_leaves_an_ordinary_chat_as_it_is(
+    room: _Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also when the server can't say: only a clear yes closes a chat that is open."""
+    from zof_neutral.runner import room_typing
+
+    monkeypatch.setattr(room_typing, "_CHECK_AFTER_S", 0.0)
+    person = room.attach()
+    for up in (True, False):
+        room.link.up = up
+        await room.typing.server_is_back()
+        assert await room.lands(person, f"up-{up}".lower())
+    assert await _settings(room) == room.settings
+
 
 def test_the_runner_waits_out_the_slowest_join() -> None:
     from zof_neutral.runner import room_typing
