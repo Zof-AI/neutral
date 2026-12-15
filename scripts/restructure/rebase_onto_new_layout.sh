@@ -18,7 +18,7 @@ for ref in "$branch" "$pre_move" "$move"; do
   git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "unknown ref: $ref" >&2; exit 1; }
 done
 
-start="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
+start="$(git symbolic-ref --quiet --short HEAD || echo "--detach $(git rev-parse HEAD)")"
 
 # A rerun after resolving conflicts continues on the same copy.
 target="${branch%-relayout}-relayout"

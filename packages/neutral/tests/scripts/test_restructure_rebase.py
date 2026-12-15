@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests._helpers.repo_paths import REPO_ROOT
 
 _TOOLS = REPO_ROOT / "scripts" / "restructure"
@@ -111,13 +113,18 @@ def test_rebase_script_relocates_branch_changes(tmp_path: Path) -> None:
     _assert_relocated(repo, before)
 
 
-def test_rebase_script_continues_after_an_ordinary_conflict(tmp_path: Path) -> None:
+@pytest.mark.parametrize("detached", [False, True])
+def test_rebase_script_continues_after_an_ordinary_conflict(
+    tmp_path: Path, detached: bool
+) -> None:
     repo = _old_layout(tmp_path)
     before = _branch_work(repo)
     _run(repo, "git", "switch", "-q", "main")
     other = "\n".join([*_LINES[:10], "other = True", *_LINES[10:]]) + "\n"
     _commit(repo, "same line on main", {"zof_neutral/cli_auth.py": other})
     _move(repo)
+    if detached:
+        _run(repo, "git", "switch", "-q", "--detach", "main")
 
     stopped = _run(repo, "bash", _SCRIPT, "feature", code=1)
     _run(repo, "git", "checkout", "-q", "--ours", "zof_neutral/cli_auth.py")
