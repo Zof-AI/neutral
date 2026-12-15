@@ -160,7 +160,7 @@ def _open_offline_arca_chat(
 
     :param page: Playwright page before navigation.
     :param seeded_session: ``(base_url, session_id)`` of the seeded chat.
-    :param remembered: Whether this browser saved the host via Run on Arca.
+    :param remembered: Whether this browser saved the host via Run on a cloud workspace.
     :param host_name: Host name the server reports, e.g. ``"e2e's arca"``.
     :returns: The composer host picker and the mutable host-online state.
     """
@@ -202,9 +202,9 @@ def test_desktop_reconnects_arca_from_current_chat(
 
     host_picker.click()
     page.get_by_role("menuitem", name="Reconnect host", exact=True).click()
-    expect(page.get_by_text("Reconnecting Arca…", exact=True)).to_be_visible()
+    expect(page.get_by_text("Reconnecting the cloud workspace…", exact=True)).to_be_visible()
     assert page.evaluate("window.__connectArcaCalls") == 1
-    expect(page.get_by_text("Arca is back online.", exact=True)).not_to_be_visible()
+    expect(page.get_by_text("The cloud workspace is back online.", exact=True)).not_to_be_visible()
     page.wait_for_timeout(1500)
 
     host_state["online"] = True
@@ -212,7 +212,7 @@ def test_desktop_reconnects_arca_from_current_chat(
     expect(host_picker).to_have_attribute(
         "aria-label", re.compile(rf"{re.escape(host_name)}, online$")
     )
-    expect(page.get_by_text("Arca is back online.", exact=True)).to_be_visible()
+    expect(page.get_by_text("The cloud workspace is back online.", exact=True)).to_be_visible()
     assert page.evaluate("window.__reconnectDialogShown") is False
     assert page.evaluate("window.__connectArcaCalls") == 1
     page.wait_for_timeout(1500)
@@ -230,7 +230,7 @@ def test_desktop_arca_reconnect_failure_offers_retry(
 
     host_picker.click()
     page.get_by_role("menuitem", name="Reconnect host", exact=True).click()
-    expect(page.get_by_text("Reconnecting Arca…", exact=True)).to_be_visible()
+    expect(page.get_by_text("Reconnecting the cloud workspace…", exact=True)).to_be_visible()
     dialog = page.get_by_test_id("reconnect-session-dialog")
     expect(dialog).not_to_be_visible()
     page.wait_for_timeout(1200)
@@ -242,8 +242,10 @@ def test_desktop_arca_reconnect_failure_offers_retry(
     )
     page.wait_for_timeout(1200)
 
-    dialog.get_by_role("button", name="Reconnect Arca", exact=True).click()
-    expect(dialog.get_by_role("button", name="Reconnecting Arca…", exact=True)).to_be_disabled()
+    dialog.get_by_role("button", name="Reconnect remote host", exact=True).click()
+    expect(
+        dialog.get_by_role("button", name="Reconnecting remote host…", exact=True)
+    ).to_be_disabled()
     assert page.evaluate("window.__connectArcaCalls") == 2
     page.wait_for_timeout(1200)
 
@@ -251,7 +253,7 @@ def test_desktop_arca_reconnect_failure_offers_retry(
     page.evaluate("window.__finishArcaReconnect({ ok: true })")
     expect(dialog).not_to_be_visible()
     expect(host_picker).to_have_attribute("aria-label", re.compile(r"e2e's arca, online$"))
-    expect(page.get_by_text("Arca is back online.", exact=True)).to_be_visible()
+    expect(page.get_by_text("The cloud workspace is back online.", exact=True)).to_be_visible()
     page.wait_for_timeout(1500)
 
 
@@ -273,10 +275,12 @@ def test_desktop_send_reconnects_offline_arca_then_sends(
     page.on("request", _record_post)
 
     composer = page.get_by_label("Message the agent")
-    expect(composer).to_have_attribute("placeholder", "Send a message to reconnect Arca…")
+    expect(composer).to_have_attribute(
+        "placeholder", "Send a message to reconnect the cloud workspace…"
+    )
     composer.fill("hello after the reconnect")
     composer.press("Enter")
-    expect(page.get_by_text("Reconnecting Arca…", exact=True)).to_be_visible()
+    expect(page.get_by_text("Reconnecting the cloud workspace…", exact=True)).to_be_visible()
     expect(page.get_by_text("Waiting for host", exact=True)).to_be_visible()
     assert page.evaluate("window.__connectArcaCalls") == 1
     page.wait_for_timeout(1500)
@@ -289,7 +293,7 @@ def test_desktop_send_reconnects_offline_arca_then_sends(
     expect(dialog).to_be_visible()
     expect(page.get_by_text("Waiting for host", exact=True)).to_be_visible()
     page.wait_for_timeout(1200)
-    dialog.get_by_role("button", name="Reconnect Arca", exact=True).click()
+    dialog.get_by_role("button", name="Reconnect remote host", exact=True).click()
     assert page.evaluate("window.__connectArcaCalls") == 2
     assert posts == []
 

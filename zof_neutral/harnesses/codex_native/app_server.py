@@ -116,6 +116,7 @@ from zof_neutral.inner.codex_executor import (
     codex_router_hooks_settings,
     codex_router_session_id,
     codex_routing_hook_skip_reason,
+    drop_unpaired_codex_model,
     materialize_codex_provider_config,
     read_codex_model_catalog,
     write_codex_hooks_file,
@@ -2041,6 +2042,7 @@ def _probe_codex_home(config_overrides: Sequence[str]) -> Path:
         )
         document.update(picker_config)
         config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
+        drop_unpaired_codex_model(home, source_home, config_overrides)
     return home
 
 
@@ -2266,7 +2268,7 @@ def codex_catalog_fingerprint(launch: NativeCodexLaunch, *, codex_path: str | No
     profile_host = _read_databrickscfg_host(launch.profile) if launch.profile is not None else None
     return fingerprint_of(
         "codex-native",
-        "isolated-picker-v5",
+        "isolated-picker-v6",
         _codex_config_identity(_codex_home_config_source_from_env()),
         (launch.profile, (profile_host or "").rstrip("/")) if launch.profile is not None else None,
         launch.model,
@@ -2889,6 +2891,12 @@ class CodexNativeAppServer:
             self.python_executable,
             mcp_servers=mcp_servers,
             routed_spawns=routed_spawns,
+        )
+        drop_unpaired_codex_model(
+            self.codex_home,
+            config_source,
+            self.config_overrides,
+            config_profile=self.config_profile,
         )
         if self.pinned_model:
             _pin_codex_config_model(self.codex_home, self.pinned_model)

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import * as identity from "@/lib/identity";
@@ -132,7 +133,7 @@ describe("RoomMembersButton", () => {
     await waitFor(() =>
       expect(
         fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`),
-      ).toHaveLength(3),
+      ).toHaveLength(4),
     );
   });
 
@@ -151,6 +152,98 @@ describe("RoomMembersButton", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Codex" }));
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "This room already has Codex.",
+    );
+  });
+});
+
+it("opens an agent's own session for the person who can", async () => {
+  const [claude, codex] = members.agents;
+  vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(
+    Response.json({ ...members, agents: [claude, { ...codex, session_id: "conv_codex" }] }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <RoomMembersButton sessionId={ROOM} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const panel = await openPanel();
+  expect(
+    within(panel)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([["Codex", "/c/conv_codex"]]);
+});
+
+describe("choosing an agent to add", () => {
+  async function openChoices(addable: object[], post = vi.fn()) {
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (_path, init) => {
+      if (init?.method !== "POST") return Response.json({ ...members, addable });
+      post(JSON.parse(String(init.body)));
+      return Response.json(members.agents[1], { status: 201 });
+    });
+    renderButton();
+    const panel = await openPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
+    return panel;
+  }
+
+  it("shows each agent's own logo", async () => {
+    const panel = await openChoices([
+      { harness: "opencode-native", name: "OpenCode" },
+      { harness: "cursor-native", name: "Cursor" },
+      { harness: "pi-native", name: "Pi" },
+    ]);
+    const logos = ["OpenCode", "Cursor", "Pi"].map((name) =>
+      within(panel)
+        .getByRole("button", { name })
+        .querySelector("[data-harness-icon]")
+        ?.getAttribute("data-harness-icon"),
+    );
+    expect(logos).toEqual(["opencode", "cursor", "pi"]);
+  });
+
+  it("disables one the room's computer can't run and says why", async () => {
+    const panel = await openChoices([
+      { harness: "cursor-native", name: "Cursor", blocked: "Not installed on Laptop" },
+      { harness: "codex-native", name: "Codex", blocked: null },
+    ]);
+    expect(
+      within(panel).getByRole("button", { name: /^Cursor\s*Not installed on Laptop$/ }),
+    ).toBeDisabled();
+    expect(within(panel).getByRole("button", { name: "Codex" })).toBeEnabled();
+  });
+
+  it("reads what can be added again each time the panel opens", async () => {
+    let blocked: string | null = "Not installed on Laptop";
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async () =>
+      Response.json({
+        ...members,
+        addable: [{ harness: "cursor-native", name: "Cursor", blocked }],
+      }),
+    );
+    renderButton();
+    await screen.findByTestId("room-members-trigger");
+    blocked = null;
+    const panel = await openPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
+    await waitFor(() =>
+      expect(within(panel).getByRole("button", { name: "Cursor" })).toBeEnabled(),
+    );
+  });
+
+  it("adds the agent under the name typed", async () => {
+    const post = vi.fn();
+    const panel = await openChoices([{ harness: "codex-native", name: "Codex" }], post);
+    fireEvent.change(within(panel).getByRole("textbox", { name: "Agent name (optional)" }), {
+      target: { value: " frontend " },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Codex" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith({ harness: "codex-native", name: "frontend" }),
     );
   });
 });
@@ -187,7 +280,7 @@ describe("sharing work through the remote", () => {
     await waitFor(() =>
       expect(
         fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`),
-      ).toHaveLength(2),
+      ).toHaveLength(3),
     );
   });
 });

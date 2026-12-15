@@ -176,10 +176,10 @@ async def test_list_worktrees_returns_data(
 ) -> None:
     """The endpoint returns ``{"object": "list", "data": [...]}`` from the host."""
     app, _reg, _comm, replies = wt_setup
-    replies["/Users/corey/repo"] = {
+    replies["/Users/you/repo"] = {
         "worktrees": [
             {
-                "path": "/Users/corey/repo",
+                "path": "/Users/you/repo",
                 "branch": "main",
                 "is_main": True,
                 "detached": False,
@@ -187,7 +187,7 @@ async def test_list_worktrees_returns_data(
                 "updated_at": 1_700_000_000,
             },
             {
-                "path": "/Users/corey/repo-worktrees/feature-x",
+                "path": "/Users/you/repo-worktrees/feature-x",
                 "branch": "feature/x",
                 "is_main": False,
                 "detached": False,
@@ -199,7 +199,7 @@ async def test_list_worktrees_returns_data(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get(
             f"/v1/hosts/{_HOST_ID}/worktrees",
-            params={"path": "/Users/corey/repo"},
+            params={"path": "/Users/you/repo"},
         )
     assert resp.status_code == 200, resp.text
     payload = resp.json()
@@ -207,7 +207,7 @@ async def test_list_worktrees_returns_data(
     branches = [w["branch"] for w in payload["data"]]
     assert branches == ["main", "feature/x"]
     assert payload["data"][1]["is_main"] is False
-    assert payload["data"] == replies["/Users/corey/repo"]["worktrees"]
+    assert payload["data"] == replies["/Users/you/repo"]["worktrees"]
     assert [worktree["updated_at"] for worktree in payload["data"]] == [
         1_700_000_000,
         1_700_000_100,
@@ -219,10 +219,10 @@ async def test_list_worktrees_passes_through_legacy_entries_without_metadata(
 ) -> None:
     """An older host response remains valid without optional metadata."""
     app, _reg, _comm, replies = wt_setup
-    replies["/Users/corey/legacy"] = {
+    replies["/Users/you/legacy"] = {
         "worktrees": [
             {
-                "path": "/Users/corey/legacy",
+                "path": "/Users/you/legacy",
                 "branch": "main",
                 "is_main": True,
                 "detached": False,
@@ -232,10 +232,10 @@ async def test_list_worktrees_passes_through_legacy_entries_without_metadata(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get(
             f"/v1/hosts/{_HOST_ID}/worktrees",
-            params={"path": "/Users/corey/legacy"},
+            params={"path": "/Users/you/legacy"},
         )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["data"] == replies["/Users/corey/legacy"]["worktrees"]
+    assert resp.json()["data"] == replies["/Users/you/legacy"]["worktrees"]
 
 
 async def test_list_worktrees_non_git_path_400(
@@ -272,7 +272,7 @@ async def test_list_worktrees_unknown_host_404(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get(
             f"/v1/hosts/{unknown_id}/worktrees",
-            params={"path": "/Users/corey/repo"},
+            params={"path": "/Users/you/repo"},
         )
     # No host record exists for this id → 404, not 409 ("offline").
     assert resp.status_code == 404, resp.text

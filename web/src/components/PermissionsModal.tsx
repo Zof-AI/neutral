@@ -63,6 +63,7 @@ import { getZofNeutralUserSearch, type UserSuggestion } from "@/lib/host";
 import { getSessionSharePath, getShareableSessionLink } from "@/lib/shareLink";
 import { workspaceSharingBlocked } from "@/lib/permissionsApi";
 import { useRebasePath } from "@/lib/routing";
+import { isCurrentServerLocal } from "@/lib/serverOrigin";
 import { automationSharePath } from "@/lib/automationFromSession";
 import type { ScheduledTask } from "@/lib/scheduledTasksApi";
 import type { SavedWorkflow } from "@/hooks/useSavedWorkflows";
@@ -205,6 +206,7 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
     templateMode ? level.value === 0 : level.value !== 0,
   );
   const sharingMode = info === "loading" ? "on" : info.sharing_mode;
+  const accountsEnabled = info !== "loading" && info.accounts_enabled;
   const sharingOff = sharingMode === "off";
   const sharingReadOnly = sharingMode === "read_only" || sharingMode === "restricted_read_only";
   const { session, error: sessionError } = useSession(open && !sharingOff ? sessionId : null);
@@ -783,7 +785,7 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
           <form onSubmit={handleGrant} className="flex items-end gap-2">
             <div className="flex-1">
               <label htmlFor="perm-user" className="text-sm font-medium text-muted-foreground">
-                User ID
+                {accountsEnabled ? "Username" : "User ID"}
               </label>
               <AddUserField value={newUserId} onChange={setNewUserId} disabled={workspaceBlocked} />
             </div>
@@ -853,6 +855,12 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
         )}
 
         {visibleError && <p className="text-sm text-destructive">{visibleError}</p>}
+
+        {sessionId !== null && isCurrentServerLocal() && (
+          <p className="text-sm text-muted-foreground">
+            This server runs on this computer, so links only open here.
+          </p>
+        )}
 
         {/* Keep the default stacking below sm: one row of Copy link + QR +
             Done overflows a phone-width dialog and widens the whole grid. */}

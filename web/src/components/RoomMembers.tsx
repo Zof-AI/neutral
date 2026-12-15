@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BotIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { SpeakerMark } from "@/components/blocks/ReplySpeakerLogo";
+import { ComposerAgentIcon } from "@/components/ComposerAgentIcon";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { overlapWarning } from "@/lib/roomOverlap";
@@ -12,7 +14,6 @@ import {
   addRoomAgent,
   patchRoomSettings,
   removeRoomAgent,
-  roomAgentSpeaker,
   roomMembersKey,
   roomMemberSummary,
   roomTypingText,
@@ -21,10 +22,11 @@ import {
   type RoomAgent,
   type RoomAgentStatus,
 } from "@/lib/roomMembers";
+import { Link } from "@/lib/routing";
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
 import { cn } from "@/lib/utils";
 
-/** An agent's logo, or Zof's mark, sized by ``className``. */
+/** An agent's logo as the agent picker shows it, or Zof's mark, sized by ``className``. */
 export function RoomAgentMark({
   harness,
   zof = false,
@@ -34,11 +36,8 @@ export function RoomAgentMark({
   zof?: boolean;
   className?: string;
 }) {
-  const speaker = zof ? "Zof" : harness ? roomAgentSpeaker(harness) : undefined;
-  if (!speaker) {
-    return <BotIcon aria-hidden className={cn("text-slate-500 dark:text-slate-400", className)} />;
-  }
-  return <SpeakerMark speaker={speaker} className={cn("rounded object-contain", className)} />;
+  if (zof) return <SpeakerMark speaker="Zof" className={cn("rounded object-contain", className)} />;
+  return <ComposerAgentIcon agent={{ name: "", harness: harness ?? null }} className={className} />;
 }
 
 /** A person's initials circle, colored like their messages. */
@@ -100,6 +99,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [name, setName] = useState("");
   if (!members) return null;
 
   const change = async (action: () => Promise<unknown>) => {
@@ -108,6 +108,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
     try {
       await action();
       setChoosing(false);
+      setName("");
       await queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -139,12 +140,18 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
     })),
   ];
   const summary = roomMemberSummary(members);
+  // What can be added leads; the rest still says why it can't.
+  const choices = members.addable.toSorted((a, b) => Number(!!a.blocked) - Number(!!b.blocked));
 
   return (
     <Popover
       onOpenChange={(open) => {
-        if (!open) {
+        if (open) {
+          // An agent installed or signed in since the last read can now be added.
+          void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
+        } else {
           setChoosing(false);
+          setName("");
           setError(null);
         }
       }}
@@ -163,7 +170,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
       <PopoverContent
         align="start"
         data-testid="room-members-panel"
-        className="menu-surface w-80 max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
+        className="menu-surface max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
       >
         <div className={SECTION_CLASS}>People</div>
         {members.people.map((person) => (
@@ -185,6 +192,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
         {members.agents.map((agent) => (
           <AgentRow
             key={agent.key}
+            roomId={sessionId}
             agent={agent}
             disabled={busy}
             onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
@@ -193,19 +201,39 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
         {members.addable.length > 0 &&
           (choosing ? (
             <div className="mt-1 border-t border-border pt-1">
-              {members.addable.map((choice) => (
+              <Input
+                aria-label="Agent name (optional)"
+                placeholder="Name it, e.g. frontend (optional)"
+                value={name}
+                disabled={busy}
+                onChange={(event) => setName(event.target.value)}
+                className="my-1 h-8"
+              />
+              {choices.map((choice) => (
                 <button
                   key={choice.harness}
                   type="button"
-                  disabled={busy}
-                  onClick={() => void change(() => addRoomAgent(sessionId, choice.harness))}
+                  disabled={busy || choice.blocked !== undefined}
+                  onClick={() =>
+                    void change(() => addRoomAgent(sessionId, choice.harness, name.trim()))
+                  }
                   className={cn(
                     ROW_CLASS,
-                    "w-full text-left hover:bg-muted dark:hover:bg-muted/50",
+                    "w-full text-left enabled:hover:bg-muted dark:enabled:hover:bg-muted/50",
                   )}
                 >
-                  <RoomAgentMark harness={choice.harness} className="size-5" />
-                  <span className="min-w-0 flex-1 truncate">{choice.name}</span>
+                  <RoomAgentMark
+                    harness={choice.harness}
+                    className={cn("size-5", choice.blocked && "opacity-50")}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block truncate", choice.blocked && "opacity-50")}>
+                      {choice.name}
+                    </span>
+                    {choice.blocked && (
+                      <span className="block text-sm text-muted-foreground">{choice.blocked}</span>
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
@@ -254,10 +282,12 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
 }
 
 function AgentRow({
+  roomId,
   agent,
   disabled,
   onRemove,
 }: {
+  roomId: string;
   agent: RoomAgent;
   disabled: boolean;
   onRemove: () => void;
@@ -267,7 +297,18 @@ function AgentRow({
       <RoomAgentMark harness={agent.harness} className="size-5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate">{agent.name}</span>
+          {/* Its own session holds its copy of the files, for the one person who can open it. */}
+          {agent.sessionId && agent.sessionId !== roomId ? (
+            <Link
+              to={`/c/${encodeURIComponent(agent.sessionId)}`}
+              title={`Open ${agent.name}'s session`}
+              className="truncate underline-offset-2 hover:underline focus-visible:underline"
+            >
+              {agent.name}
+            </Link>
+          ) : (
+            <span className="truncate">{agent.name}</span>
+          )}
           {agent.isDefault && (
             <span className="shrink-0 rounded border border-border px-1 text-micro text-muted-foreground">
               default

@@ -147,7 +147,8 @@ describe("HarnessFixDialog", () => {
         screen.getByText((_, element) =>
           Boolean(
             element?.tagName === "P" &&
-            element.textContent === "Run zof-neutral setup on Local laptop to finish setting up Cursor.",
+            element.textContent ===
+              "Run zof-neutral setup on Local laptop to finish setting up Cursor.",
           ),
         ),
       ).toBeVisible();
@@ -187,7 +188,9 @@ describe("HarnessFixDialog", () => {
     await user.click(screen.getByRole("button", { name: "Authenticate" }));
 
     expect(
-      screen.getByRole("heading", { name: "Set up Isaac for Codex on Local laptop" }),
+      screen.getByRole("heading", {
+        name: "Set up a Databricks gateway for Codex on Local laptop",
+      }),
     ).toBeVisible();
     expect(
       screen.getByText("Run this in a terminal on Local laptop, then come back."),
@@ -462,7 +465,9 @@ describe("HarnessFixDialog", () => {
         duration: 0,
       }),
     );
-    expect(screen.getByRole("button", { name: "Copy zof-neutral setup" })).toHaveTextContent("Copy");
+    expect(screen.getByRole("button", { name: "Copy zof-neutral setup" })).toHaveTextContent(
+      "Copy",
+    );
   });
 
   it("falls back to the Codex copy command when device login is unsupported", async () => {
@@ -1257,7 +1262,9 @@ describe("HarnessFixDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Install" }));
     expect(
-      await screen.findByRole("heading", { name: "Set up Isaac for Codex on Local laptop" }),
+      await screen.findByRole("heading", {
+        name: "Set up a Databricks gateway for Codex on Local laptop",
+      }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(props.onFixed).toHaveBeenCalled());
@@ -1275,7 +1282,10 @@ describe("HarnessFixDialog", () => {
   ])("offers and preselects Isaac for %s when Databricks is detected", (harness, harnessLabel) => {
     renderDialog({ harness, harnessLabel });
 
-    expect(screen.getByRole("radio", { name: /Isaac/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /Databricks gateway/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     if (harness === "pi-native") {
       expect(screen.queryByRole("radio", { name: /Personal subscription/ })).toBeNull();
     }
@@ -1286,7 +1296,7 @@ describe("HarnessFixDialog", () => {
     [
       "with a Databricks entry",
       [{ family: "databricks", source: "isaac CLI", env_var: null }],
-      "Isaac",
+      "Databricks gateway",
     ],
   ])(
     "settles the default %s without starting a duplicate update",
@@ -1320,7 +1330,7 @@ describe("HarnessFixDialog", () => {
       expect(
         screen.getByText("Checking which credentials are available on Local laptop…"),
       ).toBeVisible();
-      expect(screen.queryByRole("radio", { name: /Isaac/ })).toBeNull();
+      expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).toBeNull();
       await act(async () => resolveDetection?.(json({ credentials })));
 
       expect(
@@ -1430,11 +1440,11 @@ describe("HarnessFixDialog", () => {
     expect(
       screen.getByText("Checking which credentials are available on Local laptop…"),
     ).toBeVisible();
-    expect(screen.queryByRole("radio", { name: /Isaac/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).toBeNull();
     await act(async () => resolveDetection?.(json({ credentials: [] })));
 
     expect(await screen.findByText("Use an API key")).toBeVisible();
-    expect(screen.queryByRole("radio", { name: /Isaac/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).toBeNull();
   });
 
   it("preselects Personal subscription when Databricks is not detected", async () => {
@@ -1446,7 +1456,7 @@ describe("HarnessFixDialog", () => {
       "aria-checked",
       "true",
     );
-    expect(screen.queryByRole("radio", { name: /Isaac/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).not.toBeInTheDocument();
   });
 
   it("does not offer Isaac when detection is unavailable", async () => {
@@ -1466,7 +1476,7 @@ describe("HarnessFixDialog", () => {
       "aria-checked",
       "true",
     );
-    expect(screen.queryByRole("radio", { name: /Isaac/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).not.toBeInTheDocument();
   });
 
   it("does not offer Isaac on an older host without a detected Databricks credential", async () => {
@@ -1481,13 +1491,13 @@ describe("HarnessFixDialog", () => {
       "aria-checked",
       "true",
     );
-    expect(screen.queryByRole("radio", { name: /Isaac/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).not.toBeInTheDocument();
   });
 
   it("does not offer credential forms before installing a harness", () => {
     renderDialog({ mode: "install", harness: "pi-native", harnessLabel: "Pi" });
 
-    expect(screen.getByRole("radio", { name: /Isaac/ })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Databricks gateway/ })).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Use an API key or gateway URL instead" }),
     ).not.toBeInTheDocument();
@@ -1573,7 +1583,7 @@ describe("HarnessFixDialog", () => {
     expect(
       await screen.findByText("Codex was updated but still needs to be set up on Local laptop."),
     ).toBeVisible();
-    expect(screen.getByRole("radio", { name: /Isaac/ })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Databricks gateway/ })).toBeVisible();
     expect(props.onFixed).not.toHaveBeenCalled();
   });
 
@@ -1707,7 +1717,7 @@ describe("HarnessFixDialog", () => {
 
   it("includes reversed native aliases in credential families", async () => {
     renderDialog({ harness: "native-codex", harnessLabel: "Codex" });
-    expect(screen.getByRole("radio", { name: /Isaac/ })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Databricks gateway/ })).toBeVisible();
     expect(screen.getByRole("radio", { name: /Personal subscription/ })).toBeVisible();
   });
 });

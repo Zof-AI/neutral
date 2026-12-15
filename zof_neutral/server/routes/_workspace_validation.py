@@ -93,7 +93,7 @@ class WorkspaceValidationError(Exception):
 
     :param message: Human-readable error suitable for the API
         response body, e.g. ``"workspace '/tmp/x' is outside the
-        agent's required path '/Users/corey/foo'"``.
+        agent's required path '/Users/you/foo'"``.
     """
 
     def __init__(self, message: str) -> None:
@@ -119,7 +119,7 @@ async def _ask_host_stat(
         outbound frame on the host's send queue.
     :param host_conn: Live host connection.
     :param path: Absolute or tilde-prefixed path, e.g.
-        ``"/Users/corey/universe"`` or ``"~/foo"``. The host
+        ``"/Users/you/monorepo"`` or ``"~/foo"``. The host
         expands ``~`` itself — the server never does.
     :returns: Dict with the stat result fields:
         ``status`` (``"ok"`` or ``"failed"``), ``exists`` (bool),
@@ -200,9 +200,9 @@ def _is_subpath_of(canonical_workspace: str, canonical_boundary: str) -> bool:
     canonicalization step, this comparison would be unsafe.
 
     :param canonical_workspace: Realpath returned by host.stat for
-        the workspace, e.g. ``"/Users/corey/universe/src/foo"``.
+        the workspace, e.g. ``"/Users/you/monorepo/src/foo"``.
     :param canonical_boundary: Realpath for the agent's boundary,
-        e.g. ``"/Users/corey/universe"``.
+        e.g. ``"/Users/you/monorepo"``.
     :returns: ``True`` when the workspace is the boundary or
         nested under it.
     """
@@ -245,7 +245,7 @@ async def validate_workspace(
     :param host_id: Target host's stable id, e.g.
         ``"host_a1b2c3d4..."``.
     :param workspace: User-supplied absolute path on the host, e.g.
-        ``"/Users/corey/universe/src/foo"``. Tilde-prefixed and
+        ``"/Users/you/monorepo/src/foo"``. Tilde-prefixed and
         relative paths are rejected upstream by the request schema.
     :param spec_cwd: Value of the bound agent's ``os_env.cwd``
         from its YAML (or ``None`` when the agent has no os_env
@@ -255,7 +255,7 @@ async def validate_workspace(
         ``"corey-laptop"``. ``None`` falls back to ``host_id``.
     :returns: The canonical workspace path that should be stored
         on the session row, e.g.
-        ``"/Users/corey/universe/src/foo"`` (already realpath).
+        ``"/Users/you/monorepo/src/foo"`` (already realpath).
     :raises WorkspaceValidationError: On any validation failure.
         The exception message is suitable for surfacing to the
         API caller verbatim.

@@ -208,7 +208,7 @@ so it can run alongside your normal Zof Neutral installation and other worktrees
 Install the supervisor once from an up-to-date checkout:
 
 ```bash
-cargo install --path dev/zof-neutral-dev --force
+cargo install --path dev/zof_neutral_dev --force
 ```
 
 Then run it from anywhere inside the branch checkout or worktree you want to

@@ -115,7 +115,7 @@ const RECENT_KEY = "zof-neutral:recent-workspaces";
 const PROMPT_HISTORY_KEY = "zof-neutral:prompt-history:conv_new";
 // The seeded working directory (from the host's persisted recent) that the
 // create body must carry through.
-const SEEDED_WORKSPACE = "/Users/corey/universe/src/foo";
+const SEEDED_WORKSPACE = "/Users/you/monorepo/src/foo";
 // Another host's recent, so a create can't pass by keeping host_1's directory.
 const REMOTE_WORKSPACE = "/home/corey/src/foo";
 
@@ -193,7 +193,7 @@ vi.mock("@/hooks/useHostWorktrees", async (importOriginal) => ({
   ...(await importOriginal<typeof HostWorktreesModule>()),
   useHostWorktrees: vi.fn((_hostId: string | null, path: string | null) => ({
     data:
-      path === "/Users/corey/universe/src/foo"
+      path === "/Users/you/monorepo/src/foo"
         ? [
             {
               path,
@@ -210,7 +210,7 @@ vi.mock("@/hooks/useHostWorktrees", async (importOriginal) => ({
   hostWorktreesQueryOptions: (hostId: string, repoPath: string) => ({
     queryKey: ["host-worktrees", hostId, repoPath],
     queryFn: async () =>
-      repoPath === "/Users/corey/universe/src/foo"
+      repoPath === "/Users/you/monorepo/src/foo"
         ? [
             {
               path: repoPath,
@@ -2387,7 +2387,7 @@ describe("NewChatLandingScreen create flow", () => {
     localStorage.setItem(
       RECENT_KEY,
       JSON.stringify({
-        host_1: ["/Users/corey/projects/other", SEEDED_WORKSPACE],
+        host_1: ["/Users/you/projects/other", SEEDED_WORKSPACE],
         host_2: ["/srv/elsewhere"],
       }),
     );
@@ -2408,7 +2408,7 @@ describe("NewChatLandingScreen create flow", () => {
     const stored = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") as Record<string, string[]>;
     // Launched path stays a single front entry — re-launching the same
     // workspace must not insert a duplicate or reorder the rest.
-    expect(stored.host_1).toEqual(["/Users/corey/projects/other", SEEDED_WORKSPACE]);
+    expect(stored.host_1).toEqual(["/Users/you/projects/other", SEEDED_WORKSPACE]);
     // Another host's recents are untouched by the write-back.
     expect(stored.host_2).toEqual(["/srv/elsewhere"]);
   });

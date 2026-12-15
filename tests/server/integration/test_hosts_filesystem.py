@@ -520,18 +520,18 @@ async def test_list_filesystem_returns_paginated_entries(
     from zof_neutral.host.frames import HostListDirEntry
 
     app, _reg, _comm, replies, _drain = fs_setup
-    replies["/Users/corey/projects"] = {
+    replies["/Users/you/projects"] = {
         "entries": [
             HostListDirEntry(
                 name="src",
-                path="/Users/corey/projects/src",
+                path="/Users/you/projects/src",
                 type="directory",
                 bytes=None,
                 modified_at=1779980000,
             ),
             HostListDirEntry(
                 name="README.md",
-                path="/Users/corey/projects/README.md",
+                path="/Users/you/projects/README.md",
                 type="file",
                 bytes=42,
                 modified_at=1779980100,
@@ -540,7 +540,7 @@ async def test_list_filesystem_returns_paginated_entries(
         "has_more": False,
     }
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/corey/projects")
+        resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/you/projects")
     assert resp.status_code == 200, resp.text
     payload = resp.json()
     assert payload["object"] == "list"
@@ -578,7 +578,7 @@ async def test_list_filesystem_root_forwards_tilde(
         "entries": [
             HostListDirEntry(
                 name="projects",
-                path="/Users/corey/projects",
+                path="/Users/you/projects",
                 type="directory",
                 bytes=None,
                 modified_at=1779980200,
@@ -617,7 +617,7 @@ async def test_list_filesystem_tilde_path_forwards_unchanged(
         "entries": [
             HostListDirEntry(
                 name="myapp",
-                path="/Users/corey/projects/myapp",
+                path="/Users/you/projects/myapp",
                 type="directory",
                 bytes=None,
                 modified_at=1779980300,
@@ -694,7 +694,7 @@ async def test_list_filesystem_missing_path_returns_404(
     # No reply registered for this path → fixture returns the
     # default "path does not exist" reply.
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/corey/missing")
+        resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/you/missing")
     assert resp.status_code == 404
     assert "path does not exist" in resp.text
 
@@ -717,12 +717,12 @@ async def test_list_filesystem_host_io_failure_returns_502(
     error.
     """
     app, _reg, _comm, replies, _drain = fs_setup
-    replies["/Users/corey/io_fail"] = {
+    replies["/Users/you/io_fail"] = {
         "status": "failed",
         "error": "scandir failed: I/O error",
     }
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/corey/io_fail")
+        resp = await client.get(f"/v1/hosts/{_HOST_ID}/filesystem/Users/you/io_fail")
     assert resp.status_code == 502
 
 

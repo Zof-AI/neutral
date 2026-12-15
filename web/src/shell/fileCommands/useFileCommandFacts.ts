@@ -12,7 +12,6 @@ import { CODE_EDITORS, editorLink, type CodeEditor } from "@/lib/editorLinks";
 import { isAndroidShell, isIOSShell, supportsFileReveal } from "@/lib/nativeBridge";
 import { useDesktopHostId } from "@/lib/desktopHostId";
 import { isOwnerLevel } from "@/lib/permissionsApi";
-import { isCurrentServerLocal } from "@/lib/serverOrigin";
 import type { Session } from "@/lib/types";
 import { HIDDEN, type CommandAvailability } from "@/store/paletteCommands";
 import { fileManagerName } from "../RevealInFileManager";
@@ -136,7 +135,6 @@ function useFileShareAvailability(conversationId: string | null): CommandAvailab
   const sharingOff = serverInfo !== "loading" && serverInfo.sharing_mode === "off";
   const restrictedReadOnly =
     serverInfo !== "loading" && serverInfo.sharing_mode === "restricted_read_only";
-  const local = isCurrentServerLocal();
   return useMemo(() => {
     if (conversationId === null) return HIDDEN;
     // Until the snapshot loads, whose session it is stays unknown, so Share waits.
@@ -144,13 +142,13 @@ function useFileShareAvailability(conversationId: string | null): CommandAvailab
       owner: singleUser || (!!snapshot && isOwnerLevel(snapshot.permissionLevel)),
       ownerUnknown: !snapshot,
       topLevel: snapshot ? snapshot.parentSessionId == null : undefined,
-      server: { singleUser, sharingOff, local },
+      server: { singleUser, sharingOff },
       workspace: snapshot
         ? { path: snapshot.workspace, filesShared: snapshot.shareWorkspaceFiles === true }
         : null,
       restrictedReadOnly,
     });
-  }, [conversationId, snapshot, singleUser, sharingOff, restrictedReadOnly, local]);
+  }, [conversationId, snapshot, singleUser, sharingOff, restrictedReadOnly]);
 }
 
 /** The facts for `target`; the open facts are the surface's own answer, as only it knows what it shows. */
