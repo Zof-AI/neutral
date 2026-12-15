@@ -3531,6 +3531,18 @@ describe("NewChatLandingScreen cached picker preview", () => {
     },
   );
 
+  it("starts in the host's default folder even when that folder is empty", () => {
+    localStorage.removeItem(RECENT_KEY);
+    useHostFilesystemMock.mockReturnValue({
+      ...SUCCESS_QUERY_STATE,
+      data: { entries: [], truncated: false, directory: "/workspace" },
+    } as unknown as ReturnType<typeof useHostFilesystem>);
+    renderLanding();
+    expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
+      "Working directory: /workspace",
+    );
+  });
+
   it("remembers an explicitly picked recent folder on a fresh visit", () => {
     localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/work/first", "/work/second"] }));
     const { unmount } = renderLanding();

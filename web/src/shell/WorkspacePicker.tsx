@@ -19,7 +19,11 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFileDropTarget } from "@/hooks/useFileDropTarget";
-import { useCreateHostDirectory, useHostFilesystem } from "@/hooks/useHostFilesystem";
+import {
+  type HostDirectoryListing,
+  useCreateHostDirectory,
+  useHostFilesystem,
+} from "@/hooks/useHostFilesystem";
 import { useHostWorktrees, useVerifiedGitWorktrees } from "@/hooks/useHostWorktrees";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { isImeCompositionKeyEvent } from "@/lib/ime";
@@ -242,14 +246,22 @@ export function isNavigablePath(path: string): boolean {
 }
 
 /**
+ * The absolute folder a listing shows: what the host reported, or for an older
+ * host the first entry's parent, which an empty folder doesn't have.
+ */
+export function listedDirectory(listing: HostDirectoryListing | undefined): string | null {
+  const first = listing?.entries[0];
+  return listing?.directory ?? (first ? parentOf(first.path) : null);
+}
+
+/**
  * Resolve a host's absolute home directory, so a typed ``~``-relative
  * workspace can be expanded to the absolute path the server requires —
  * without the user ever opening the tree browser.
  *
- * Lists the host's home (the endpoint's ``""`` form) and derives the
- * absolute home from the first entry's parent (all entries share one
- * parent). Returns ``null`` until it resolves — an offline host, an empty
- * home (no entry to derive from), or a listing still in flight. Shares the
+ * Lists the host's home (the endpoint's ``""`` form). Returns ``null`` until
+ * it resolves: an offline host, an empty home on a host that doesn't report
+ * the folder, or a listing still in flight. Shares the
  * picker's ``["host-filesystem", hostId, ""]`` query key, so opening the
  * browser afterwards costs no extra request.
  *
@@ -258,8 +270,7 @@ export function isNavigablePath(path: string): boolean {
  */
 export function useResolvedHostHome(hostId: string | null): string | null {
   const { data, isPlaceholderData } = useHostFilesystem(hostId, hostId === null ? null : "");
-  const first = data && !isPlaceholderData ? data.entries[0] : undefined;
-  return first ? parentOf(first.path) : null;
+  return isPlaceholderData ? null : listedDirectory(data);
 }
 
 /**
@@ -526,34 +537,25 @@ export function WorkspacePicker({
   // picker opened straight at an absolute initialPath and thus never visits
   // the "" home view. The query fires at mount and disables once home
   // resolves; when the picker IS at the home view it shares the main
-  // listing's query key, so this adds no extra fetch there. An empty home
-  // has no entry to derive from and stays unresolved (the picker still
-  // opens onto it fine, and "~" typing is moot in an empty home).
+  // listing's query key, so this adds no extra fetch there.
   const { data: homeData, isPlaceholderData: homeIsPlaceholder } = useHostFilesystem(
     hostId,
     resolvedHome === null ? "" : null,
   );
 
-  // Derive the home dir's absolute path from the first entry's parent (all
-  // entries share one parent). Skip placeholder data (the prior directory
-  // kept on screen during a load) or we'd derive home from the wrong dir.
+  // Skip placeholder data (the prior directory kept on screen during a load)
+  // or we'd take home from the wrong dir.
   useEffect(() => {
-    if (resolvedHome !== null || homeIsPlaceholder || !homeData || homeData.entries.length === 0) {
-      return;
-    }
-    const parent = parentOf(homeData.entries[0].path);
-    if (parent !== null) {
-      setResolvedHome(parent);
-    }
+    if (resolvedHome !== null || homeIsPlaceholder) return;
+    const home = listedDirectory(homeData);
+    if (home !== null) setResolvedHome(home);
   }, [resolvedHome, homeData, homeIsPlaceholder]);
 
-  // Absolute path of the directory currently shown, derived from the
-  // first entry's parent (entries share one parent). This is how a ""
+  // Absolute path of the directory currently shown. This is how a ""
   // (home) or "~"-relative path — both expanded by the host — gets
   // resolved back to an absolute path. null while loading or for an
   // empty / placeholder listing.
-  const listedAbsolute =
-    !isPlaceholderData && data && data.entries.length > 0 ? parentOf(data.entries[0].path) : null;
+  const listedAbsolute = isPlaceholderData ? null : listedDirectory(data);
 
   // The absolute path the picker currently represents — used for
   // breadcrumbs and the selection callback. An absolute path is taken

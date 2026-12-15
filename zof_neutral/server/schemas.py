@@ -5683,6 +5683,8 @@ class RoomLandEndedEvent(_SSEEventBase):
         ``"Leila landed Codex's work after Zof's check."``.
     :param commit: The commit the room folder now holds; ``None`` when refused.
     :param started_at: When the press began, ISO 8601 UTC, e.g. ``"2026-12-14T10:00:00Z"``.
+    :param checked: ``True`` when Zof's check passed, ``False`` when it landed without Zof;
+        ``None`` when nothing landed.
     """
 
     type: Literal["room.land_ended"]
@@ -5692,6 +5694,7 @@ class RoomLandEndedEvent(_SSEEventBase):
     sentence: str
     commit: str | None = None
     started_at: str
+    checked: bool | None = None
 
 
 class ElicitationRequestParams(BaseModel):
