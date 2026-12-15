@@ -474,7 +474,7 @@ class SessionsNamespace:
             effort, e.g. ``"high"``. ``None`` uses the agent default.
         :param workspace: Optional starting workspace. For an external
             host (the default), an absolute cwd to record on the session,
-            e.g. ``"/Users/corey/projects/myapp"`` — CLI-launched sessions
+            e.g. ``"/Users/you/projects/myapp"`` — CLI-launched sessions
             populate this with ``os.getcwd()``. For ``host_type="managed"``,
             a git repository URL (optionally ``#<branch>``) the server
             clones into the sandbox. ``None`` records no workspace.
@@ -571,7 +571,7 @@ class SessionsNamespace:
         :param reasoning_effort: Optional per-session reasoning
             effort, e.g. ``"high"``. ``None`` uses the agent default.
         :param workspace: Optional absolute starting cwd to record on
-            the session, e.g. ``"/Users/corey/projects/myapp"``.
+            the session, e.g. ``"/Users/you/projects/myapp"``.
         :param host_id: Launch the runner on this host; read timeout is at least
             3660 seconds. Longer or unlimited client timeouts are retained.
         :param host_type: Use ``managed`` to provision a fresh sandbox host.

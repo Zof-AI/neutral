@@ -331,6 +331,18 @@ describe("rankSessionMentions", () => {
 });
 
 describe("detectMentionAt", () => {
+  it("finishes a room tag at its space, though a session's title goes on from it", () => {
+    const titles = ["Codex in Demo shop"];
+    const names = ["Claude Code", "Codex", "Codex 2"];
+    const at = (text: string) => detectMentionAt(text, text.length, titles, names)?.query;
+    expect(at("@Codex")).toBe("Codex");
+    expect(at("@Codex ")).toBeUndefined();
+    expect(at("@Codex in the api")).toBeUndefined();
+    expect(at("@Claude C")).toBe("Claude C");
+    expect(at("@Codex 2")).toBe("Codex 2");
+    expect(at("@Codex 2 ")).toBeUndefined();
+  });
+
   it("continues across a space only while a listed session title still matches", () => {
     const titles = ["Casual greeting", "Explain Zof Neutral Repo"];
     expect(detectMentionAt("hi @casual g", 12, titles)).toEqual({

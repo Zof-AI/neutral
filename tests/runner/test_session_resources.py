@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import pwd
 import subprocess
 import threading
 import uuid
@@ -221,6 +222,7 @@ class _CapturingResourceRegistry:
         sandbox_override: str | None = None,
         parent_os_env: Any | None = None,
         resource_role: str | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Capture a required terminal launch."""
         return await self._launch(
@@ -245,6 +247,7 @@ class _CapturingResourceRegistry:
         sandbox_override: str | None = None,
         parent_os_env: Any | None = None,
         resource_role: str | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Capture an auxiliary terminal launch."""
         return await self._launch(
@@ -271,6 +274,7 @@ class _CapturingResourceRegistry:
         sandbox_override: str | None = None,
         parent_os_env: Any | None = None,
         resource_role: str | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """
         Capture the launch spec and return a terminal resource view.
@@ -1674,6 +1678,51 @@ async def test_create_terminal_publishes_bridge_tmux_target(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["bash", "claude"])
+async def test_bridge_inject_terminal_from_a_request_runs_as_the_session_user(
+    client: httpx.AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+) -> None:
+    """The bridge-inject marker gives the claude-native role but never the runner's user."""
+    from zof_neutral.inner import session_user as session_user_mod
+    from zof_neutral.terminals import registry as terminal_registry_mod
+
+    monkeypatch.setattr("zof_neutral.harnesses.claude_native.bridge._TRUSTED_PARENT", tmp_path)
+    monkeypatch.setattr(
+        "zof_neutral.harnesses.claude_native.bridge._BRIDGE_ROOT", tmp_path / "claude-native"
+    )
+    monkeypatch.setattr(session_user_mod.os, "geteuid", lambda: 0)
+    monkeypatch.setenv(session_user_mod.SESSION_USER_ENV_VAR, "zof-session")
+    monkeypatch.setattr(
+        session_user_mod.pwd,
+        "getpwnam",
+        lambda name: pwd.struct_passwd((name, "x", 4242, 4343, "", "/home/x", "/bin/sh")),
+    )
+    created: list[object] = []
+
+    def fake_create(*_args: object, session_user: object, **_kwargs: object) -> None:
+        created.append(session_user)
+        raise RuntimeError("stop before tmux")
+
+    monkeypatch.setattr(terminal_registry_mod, "create_terminal_instance", fake_create)
+
+    resp = await client.post(
+        "/v1/sessions/conv_abc/resources/terminals",
+        json={
+            "terminal": "claude",
+            "session_key": "main",
+            "spec": {"command": command, "os_env_type": "caller_process"},
+            "bridge_inject_dir": True,
+        },
+    )
+
+    assert resp.status_code == 500
+    assert [getattr(user, "uid", None) for user in created] == [4242]
+
+
+@pytest.mark.asyncio
 async def test_create_terminal_ignores_client_supplied_bridge_path(
     client: httpx.AsyncClient,
     tmp_path: Path,
@@ -1950,6 +1999,7 @@ class _LaunchReturningRegistry(TerminalRegistry):
         cwd_override: str | None = None,
         sandbox_override: str | None = None,
         program_status_app: str | None = None,
+        agent_cli: bool = False,
     ) -> TerminalInstance:
         """Return the fixed instance, ignoring the launch spec.
 

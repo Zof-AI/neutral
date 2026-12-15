@@ -50,6 +50,7 @@ import {
   type TerminalCommandItem,
   assistantMessagePhase,
   replySpeaker,
+  roomReplyAgent,
   roomAgentChanges,
   isCompactionItem,
   isErrorItem,
@@ -406,6 +407,7 @@ function userMessageToBlock(item: MessageItem): UserMessageBlock {
 function assistantMessageToBlock(item: MessageItem): TextDone {
   const phase = assistantMessagePhase(item.phase);
   const speaker = replySpeaker(item);
+  const roomAgent = roomReplyAgent(item);
   const text = item.content
     .filter((b): b is { type: "output_text"; text: string } => b.type === "output_text")
     .map((b) => b.text)
@@ -416,6 +418,7 @@ function assistantMessageToBlock(item: MessageItem): TextDone {
     fullText: text,
     hasCodeBlocks: text.includes("```"),
     ...(speaker && { speaker }),
+    ...(roomAgent && { roomAgent }),
     ...(item.interrupted === true ? { interrupted: true } : {}),
     ...(phase !== undefined ? { phase } : {}),
   };

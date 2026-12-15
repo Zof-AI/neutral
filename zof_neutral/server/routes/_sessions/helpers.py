@@ -6782,7 +6782,7 @@ async def _validate_session_workspace(
         ``"alice@example.com"``, or ``None`` when auth is disabled.
     :param host_id: Stable host id, e.g. ``"host_a1b2c3d4..."``.
     :param workspace: Absolute path supplied by the caller, e.g.
-        ``"/Users/corey/universe/src/foo"``. ``None`` is rejected
+        ``"/Users/you/monorepo/src/foo"``. ``None`` is rejected
         with the "workspace required when host_id is set" message.
     :param agent: The agent the session binds to. Used to load the
         bundle and read ``os_env.cwd`` for boundary computation.
@@ -6793,7 +6793,7 @@ async def _validate_session_workspace(
         carries the host registry and host store.
     :returns: The canonicalized workspace path that should be
         stored on the session row, e.g.
-        ``"/Users/corey/universe/src/foo"`` (realpath; symlinks
+        ``"/Users/you/monorepo/src/foo"`` (realpath; symlinks
         already resolved by the host).
     :raises ZofNeutralError: With ``ErrorCode.INVALID_INPUT`` on
         any validation failure (offline host, missing path,

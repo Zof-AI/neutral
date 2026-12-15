@@ -926,6 +926,9 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # Which pages mean the Chrome profile needs a managed sign-in (JSON, no
         # secrets); a self-hosted fallback when the server sends no setting.
         "ZOF_NEUTRAL_CHROME_BROWSER_PROFILE_SETUP",
+        # Account a root runner starts shells as (an account name, not a
+        # secret). Without it every shell on a root host would be refused.
+        "ZOF_NEUTRAL_SESSION_USER",
     }
     # Windows system / profile constants (SYSTEMROOT is mandatory for Winsock,
     # USERPROFILE for Path.home(), etc.); a no-op on POSIX. See _platform.

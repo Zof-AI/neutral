@@ -1,9 +1,7 @@
 /**
  * Helpers for classifying the server URL that serves standalone web.
  *
- * Sharing a session from a loopback-only server produces links nobody else can
- * open, so the UI disables the Share affordance when the current server origin
- * is local.
+ * A loopback-only server's links open on this computer alone, so Share says so.
  */
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]);

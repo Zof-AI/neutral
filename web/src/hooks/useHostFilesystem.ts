@@ -12,7 +12,7 @@ export interface HostFilesystemEntry {
   name: string;
   /**
    * Absolute path on the host, e.g.
-   * ``"/Users/corey/projects/src"``. The server returns absolute
+   * ``"/Users/you/projects/src"``. The server returns absolute
    * paths so the picker can pass entries straight through to
    * the next ``list_dir`` call without re-resolving.
    */
@@ -47,7 +47,7 @@ interface HostFilesystemResponse {
  *
  * @param hostId Host identifier, e.g. ``"host_a1b2..."``.
  * @param absolutePath Absolute path to list (e.g.
- *   ``"/Users/corey/projects"``), or empty string for home.
+ *   ``"/Users/you/projects"``), or empty string for home.
  * @returns The relative URL to fetch.
  */
 export function buildHostFilesystemUrl(hostId: string, absolutePath: string): string {

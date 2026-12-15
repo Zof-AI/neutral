@@ -84,6 +84,7 @@ from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
 )
+from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD, start_person_turn
 from zof_neutral.runner import model_relay_session, pending_approvals, pr_reports
 from zof_neutral.runner import native as _native
 from zof_neutral.runner import subagent_work as _subagent_work
@@ -8851,6 +8852,12 @@ def create_runner_app(
             message_body = _TurnMessage(body, current_scheduled_run())
             message_body["conversation_id"] = conversation_id
 
+            # Set by the server alone; a steer joins the running turn, so it starts none.
+            _person_turn = (
+                message_body.pop(PERSON_INPUT_FIELD, None) is True
+                and conversation_id not in _active_turns
+                and not resource_registry.session_turn_is_active(conversation_id)
+            )
             if _is_native_harness(conversation_id):
                 resource_registry.note_session_turn_started(conversation_id)
 
@@ -8885,6 +8892,9 @@ def create_runner_app(
                             ),
                         },
                     )
+                _relay_binding = _session_comment_relays.get(conversation_id)
+                if _person_turn and _relay_binding is not None:
+                    start_person_turn(_relay_binding.bridge_dir)
                 _raw_content = message_body.get("content")
                 if isinstance(_raw_content, list):
                     message_body["content"] = await _resolve_forwarded_message_content(
@@ -10129,10 +10139,26 @@ def create_runner_app(
         environment_id: str,
         request: Request,
     ) -> JSONResponse:
+        from zof_neutral.inner.session_user import user_commands_run_as_runner
         from zof_neutral.runner.environment_filesystem import (
             _run_os_env_async,
         )
 
+        if not user_commands_run_as_runner():
+            # This route runs the command as the runner itself, and a root runner
+            # must not run a user's command as root.
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error": {
+                        "code": "shell_unavailable",
+                        "message": (
+                            "Commands can't run on this host from this route. "
+                            "Use a shell tab instead."
+                        ),
+                    }
+                },
+            )
         agent_spec = await _require_os_env(session_id)
         env = resource_registry.resolve_environment(
             session_id,

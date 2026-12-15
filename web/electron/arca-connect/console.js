@@ -160,8 +160,8 @@ window.arcaConnect.onInit(({ serverUrl, command, reason }) => {
   renderCommand(command);
   const reconnect = reason === "preview-reconnect";
   titleEl.textContent = reconnect
-    ? "Reconnect Arca for this preview?"
-    : "Connect your Arca instance?";
+    ? "Reconnect the cloud workspace for this preview?"
+    : "Connect your cloud workspace?";
   introEl.textContent = reconnect ? "To load this preview, allow " : "Allow ";
   confirmBtn.textContent = reconnect ? "Reconnect" : "Connect";
   resizeToContent();
@@ -197,7 +197,7 @@ window.arcaConnect.onStarted(({ login, command }) => {
   confirmBtn.textContent = login ? "Signing in…" : "Connecting…";
   statusEl.dataset.kind = "";
   statusEl.textContent = login
-    ? "Complete sign-in in your browser. If no browser opened, check that Arca Companion is running. Credentials stay on the Arca instance."
+    ? "Complete sign-in in your browser. If no browser opened, check that its companion app is running. Credentials stay on the cloud workspace."
     : "A cold instance can take a few minutes.";
 });
 

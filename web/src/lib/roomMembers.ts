@@ -1,7 +1,6 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
 import { apiErrorFromResponse } from "./sessionsApi";
-import type { ReplySpeaker } from "./conversationItems";
 import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
 import { zofRoutesAt, type RoomTags } from "./roomTags";
 import type { ThirdEyeSituation } from "./zofThirdEye";
@@ -22,11 +21,15 @@ export interface RoomAgent {
   isDefault: boolean;
   addedByName: string | null;
   removable: boolean;
+  /** The agent's own session, sent only to the person who can open it. */
+  sessionId?: string;
 }
 
 export interface RoomAgentChoice {
   harness: string;
   name: string;
+  /** Why the room's computer can't run it, e.g. "Not installed on Laptop". */
+  blocked?: string;
 }
 
 /** What the room's owner or managers chose for the whole room. */
@@ -66,6 +69,7 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     isDefault: agent.default === true,
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
+    ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }
 
@@ -94,8 +98,10 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
     zof: body.zof === true,
     addable: listOf(body.addable, (choice) => {
       if (choice === null || typeof choice !== "object") return null;
-      const { harness, name } = choice as Record<string, unknown>;
-      return nonEmpty(harness) && nonEmpty(name) ? { harness, name } : null;
+      const { harness, name, blocked } = choice as Record<string, unknown>;
+      return nonEmpty(harness) && nonEmpty(name)
+        ? { harness, name, ...(nonEmpty(blocked) && { blocked }) }
+        : null;
     }),
     settings: parseRoomSettings(body.settings),
     canManage: body.can_manage === true,
@@ -117,11 +123,15 @@ export async function fetchRoomMembers(
   return parseRoomMembers(await response.json());
 }
 
-export async function addRoomAgent(sessionId: string, harness: string): Promise<RoomAgent> {
+export async function addRoomAgent(
+  sessionId: string,
+  harness: string,
+  name?: string,
+): Promise<RoomAgent> {
   const response = await authenticatedFetch(`${membersPath(sessionId)}/agents`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ harness }),
+    body: JSON.stringify({ harness, ...(name && { name }) }),
   });
   if (!response.ok) throw await apiErrorFromResponse(response);
   const agent = parseRoomAgent(await response.json());
@@ -210,13 +220,6 @@ export function useRoomWork(sessionId: string | null | undefined, enabled: boole
 /** Agents counted in the header: Zof counts as one when it answers in the room. */
 export function roomAgentCount(members: RoomMembers): number {
   return members.agents.length + (members.zof ? 1 : 0);
-}
-
-/** The reply logo an agent's harness shares with its replies, if any. */
-export function roomAgentSpeaker(harness: string): ReplySpeaker | undefined {
-  if (harness === "claude-native") return "Claude Code";
-  if (harness === "codex-native") return "Codex";
-  return undefined;
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;

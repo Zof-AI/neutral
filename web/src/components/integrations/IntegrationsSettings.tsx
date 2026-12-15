@@ -714,7 +714,9 @@ export function IntegrationsSettings({
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{INTEGRATIONS_TABS_ENTRY.label}</h1>
           <p className="mt-1 text-sm text-muted-foreground max-md:hidden">
-            {INTEGRATIONS_TABS_ENTRY.description}
+            {hasAccounts
+              ? INTEGRATIONS_TABS_ENTRY.description
+              : "Apps and MCP servers your agents can use."}
           </p>
         </div>
         {tabs.length > 1 && (

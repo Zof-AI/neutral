@@ -44,6 +44,7 @@ afterEach(() => {
 
 it("lists the server's shared projects only in the selected owner scope and removes revoked access", async () => {
   localStorage.clear();
+  localStorage.setItem("zof-neutral:sidebar-owner", "mine");
   let shared = true;
   const own = { id: "b".repeat(32), name: "Personal roadmap" };
   const other = {

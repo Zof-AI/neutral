@@ -242,7 +242,7 @@ async def test_create_directory_returns_created_path(
     so the path must round-trip through the endpoint intact.
     """
     app, _reg, _comm, replies, _drain = mkdir_setup
-    target = "/Users/corey/projects/new-app"
+    target = "/Users/you/projects/new-app"
     replies[target] = {"status": "ok", "path": target}
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -273,7 +273,7 @@ async def test_create_directory_already_exists_returns_409(
     rather than seeing a generic failure.
     """
     app, _reg, _comm, replies, _drain = mkdir_setup
-    target = "/Users/corey/projects/dup"
+    target = "/Users/you/projects/dup"
     replies[target] = {"status": "ok", "error": "directory already exists"}
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

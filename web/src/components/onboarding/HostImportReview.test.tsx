@@ -242,13 +242,13 @@ describe("ImportReviewGate", () => {
           <HostPickerProbe />
         </>,
       );
-      expect(await screen.findByText("Connecting to Arca…")).toBeTruthy();
+      expect(await screen.findByText("Connecting to the cloud workspace…")).toBeTruthy();
 
       // A slow cloud workspace start outlasts the picker's grace period.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(ONBOARDING_RUNNER_GRACE_MS + 1_000);
       });
-      expect(screen.getByText("Connecting to Arca…")).toBeTruthy();
+      expect(screen.getByText("Connecting to the cloud workspace…")).toBeTruthy();
 
       serve([host("laptop"), host("arca")], { arca: ["from-arca"] });
       await client.invalidateQueries({ queryKey: ["hosts"] });
@@ -267,7 +267,7 @@ describe("ImportReviewGate", () => {
 
     await waitFor(() => expect(shellTake).toHaveBeenCalledOnce());
     await expectStaysClosed();
-    expect(screen.queryByText("Connecting to Arca…")).toBeNull();
+    expect(screen.queryByText("Connecting to the cloud workspace…")).toBeNull();
     expect(skillRequestsFor("arca")).toHaveLength(0);
     expect(skillRequestsFor("box")).toHaveLength(0);
   });
@@ -276,7 +276,7 @@ describe("ImportReviewGate", () => {
     installShell("remote");
     serve([host("laptop")], {});
     const { client } = renderWithClient(<ImportReviewGate />);
-    expect(await screen.findByText("Connecting to Arca…")).toBeTruthy();
+    expect(await screen.findByText("Connecting to the cloud workspace…")).toBeTruthy();
 
     serve([host("laptop"), host("arca"), host("box")], { arca: ["from-arca"] });
     await client.invalidateQueries({ queryKey: ["hosts"] });
@@ -377,7 +377,7 @@ describe("ImportReviewGate with a requested host", () => {
     serve([host("other")], { target: ["t"], other: ["o"] });
     requestImportReview({ hostId: "target", runner: "remote" });
     const { client } = renderWithClient(<ImportReviewGate />);
-    expect(await screen.findByText("Connecting to Arca…")).toBeTruthy();
+    expect(await screen.findByText("Connecting to the cloud workspace…")).toBeTruthy();
 
     serve([host("other"), host("target")], { target: ["t"], other: ["o"] });
     await client.invalidateQueries({ queryKey: ["hosts"] });

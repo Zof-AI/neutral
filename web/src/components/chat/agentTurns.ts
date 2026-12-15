@@ -98,6 +98,17 @@ export function turnAgentResolver(
   };
 }
 
+/** A room reply's own agent, named as the room names it so two of a kind read apart. */
+function roomTurnAgent(bubble: Extract<Bubble, { kind: "assistant" }>): TurnAgent | null {
+  const { roomAgent, agent } = bubble;
+  const spec = agent !== undefined ? nativeSpecForRecordedAgent(agent) : undefined;
+  if (!roomAgent || !spec) return null;
+  const base = specAgent(spec);
+  return roomAgent.name === base.name
+    ? base
+    : { ...base, key: `room:${roomAgent.key}`, name: roomAgent.name };
+}
+
 /** Bubble index → header for the first turn of each run by one agent. */
 export function agentRunMarks(
   bubbles: readonly Bubble[],
@@ -108,7 +119,7 @@ export function agentRunMarks(
   bubbles.forEach((bubble, index) => {
     if (bubble.kind !== "assistant") return;
     if (bubble.agent !== undefined && OWN_HEADER_AGENTS.has(bubble.agent)) return;
-    const agent = resolve(bubble.agent);
+    const agent = roomTurnAgent(bubble) ?? resolve(bubble.agent);
     if (agent === null || agent.key === previous) return;
     // Room members take turns by design; only a session's agent changing is a switch.
     const switched = previous !== null && !ROOM_AGENT_TURN.test(bubble.responseId);

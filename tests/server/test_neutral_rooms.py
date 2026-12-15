@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from zof_neutral.entities.conversation import MessageData
+from zof_neutral.entities.conversation import ErrorData, MessageData, NewConversationItem
 from zof_neutral.inner.native_attachments import FRAMEWORK_NOTICE_BLOCK_TYPE
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_rooms import (
@@ -16,6 +16,7 @@ from zof_neutral.server.neutral_rooms import (
     RoomAgent,
     RoomService,
     Turn,
+    add_blocked_reason,
     encode_member,
     member_label,
     next_key,
@@ -23,6 +24,7 @@ from zof_neutral.server.neutral_rooms import (
     room_members,
     split_turns,
     take_room_context,
+    turn_error,
     typed_message,
     unseen_context,
 )
@@ -467,6 +469,72 @@ def test_mirrored_reply_keeps_the_agent_byline_and_skips_commentary(store):
         and len(api["response_id"]) == len("room_agent_") + 32
     )
     assert api["content"][0]["text"] == "Retry patch is up for review."
+
+
+def _fail(store, session, **error):
+    data = ErrorData(**{"source": "llm", "code": "model_unavailable", **error})
+    item = NewConversationItem(type="error", response_id="resp_1", data=data)
+    return store.append(session, [item])[0]
+
+
+def test_a_mirrored_reply_names_which_agent_of_its_kind_wrote_it(store):
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Codex 2").id
+    reply = _say(store, member, "assistant", "Done.", agent="codex-native-ui")
+    agent = RoomAgent("codex-2", "codex-native", "theo", member)
+    asyncio.run(RoomService(store, None)._mirror_reply(room, agent, [reply]))
+    (item,) = store.list_items(room, type="message").data
+    assert item.to_api_dict()["room_agent"] == {"key": "codex-2", "name": "Codex 2"}
+
+
+def test_a_failed_turn_tells_the_room_why(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Codex").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "codex"})
+    error = _fail(
+        store,
+        member,
+        title="Model unavailable with ChatGPT login",
+        message="The model is not supported when using Codex with a ChatGPT account.",
+    )
+
+    class _Failing(_TurnRoom):
+        async def _wait_turn(self, session, cursor, sent=None):
+            return [error]
+
+    service = _Failing(store, _snapshots("a" * 40))
+    codex = RoomAgent("codex", "codex-native", "theo", member)
+    asyncio.run(service.agent_turn(None, room, codex, "@Codex hi", "leila"))
+    (item,) = store.list_items(room, type="message").data
+    assert _room_texts(store, room) == [
+        "Codex couldn't finish: Model unavailable with ChatGPT login."
+    ]
+    assert item.to_api_dict()["room_agent"] == {"key": "codex", "name": "Codex", "failed": True}
+
+
+def test_turn_error_reads_the_failure_and_ignores_one_it_recovered_from(store):
+    session = store.create_conversation(title="Codex").id
+    error = _fail(store, session, message="401 from provider\nrequest id abc")
+    notice = _fail(store, session, message="Started a fresh thread", level="info")
+    reply = _say(store, session, "assistant", "Done.", agent="codex-native-ui")
+    assert turn_error([error, notice], {}) == "401 from provider"
+    assert turn_error([error, reply], {}) is None
+    assert turn_error([notice], {}) is None
+    labels = {
+        "zof_neutral.last_task_error_code": "runner_exit",
+        "zof_neutral.last_task_error_message": "Codex isn't signed in.",
+    }
+    assert turn_error([], labels) == "Codex isn't signed in."
+    long = _fail(store, session, message="x" * 900)
+    assert len(turn_error([long], {}) or "") == 300
+
+
+def test_turn_error_keeps_a_credential_out_of_the_room(store):
+    session = store.create_conversation(title="Codex").id
+    secret = "sk-" + "a1B2" * 12
+    error = _fail(store, session, message=f"Incorrect API key provided: {secret}")
+    assert secret not in (turn_error([error], {}) or "")
 
 
 def test_changes_chip_is_posted_under_the_reply(store):
@@ -1767,12 +1835,40 @@ def test_addable_lists_every_registered_native_agent(store):
     room = _codex_room(store)
     agent_store = _registered("cursor-native", "claude-native", "codex-native")
     assert service.members(room, "leila", agent_store=agent_store)["addable"] == [
-        {"harness": "claude-native", "name": "Claude Code"},
-        {"harness": "codex-native", "name": "Codex"},
-        {"harness": "cursor-native", "name": "Cursor"},
+        {"harness": "claude-native", "name": "Claude Code", "blocked": None},
+        {"harness": "codex-native", "name": "Codex", "blocked": None},
+        {"harness": "cursor-native", "name": "Cursor", "blocked": None},
     ]
     # Without the agent list, nothing can be offered.
     assert service.members(room, "leila", agent_store=None)["addable"] == []
+
+
+@pytest.mark.parametrize(
+    ("readiness", "blocked"),
+    [
+        (True, None),
+        ("cli-unresponsive", None),
+        ("binary-missing", "Not installed on Laptop"),
+        (False, "Not set up on Laptop"),
+        ("needs-auth", "Not signed in on Laptop"),
+        ("version-too-low", "Needs an update on Laptop"),
+    ],
+)
+def test_an_agent_the_rooms_computer_cant_run_says_why_to_its_owner(readiness, blocked):
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"cursor-native": readiness}
+    )
+    assert add_blocked_reason("cursor-native", host, "leila") == blocked
+    # Sharing a room doesn't share what its computer has set up.
+    assert add_blocked_reason("cursor-native", host, "theo") is None
+    assert add_blocked_reason("cursor-native", None, "leila") is None
+
+
+def test_pi_is_never_called_signed_out_since_its_own_login_is_unseen():
+    host = SimpleNamespace(
+        user_id="leila", name="Laptop", configured_harnesses={"pi-native": "needs-auth"}
+    )
+    assert add_blocked_reason("pi-native", host, "leila") is None
 
 
 def test_add_any_registered_native_harness(store):

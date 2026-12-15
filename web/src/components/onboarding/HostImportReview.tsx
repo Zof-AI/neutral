@@ -113,7 +113,7 @@ function resolveReviewTarget(
 function connectingMessage(host: Host | null, runner: ImportReviewTarget["runner"]) {
   if (host?.status === "online") return undefined;
   if (host) return `Connecting to ${host.name}…`;
-  if (runner === "remote") return "Connecting to Arca…";
+  if (runner === "remote") return "Connecting to the cloud workspace…";
   if (runner === "local") return "Connecting this Mac…";
   return "Connecting…";
 }
