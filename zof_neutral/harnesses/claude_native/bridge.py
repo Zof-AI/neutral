@@ -9475,7 +9475,7 @@ def _tool_relay_handler_factory(
                     arguments,
                     keep_alive=keep_alive,
                 )
-            own_calls.returned(name, arguments, result)
+            own_calls.returned(name, arguments, result, payload.get(TOOL_CALL_ID_KEY))
             with contextlib.suppress(OSError):
                 self.wfile.write(json.dumps(result).encode("utf-8") + b"\n")
                 self.wfile.flush()
@@ -9549,9 +9549,8 @@ def _tool_relay_handler_factory(
                 self._respond_hook_output(None)
                 return
             from zof_neutral.native.turn_identity import (
-                CARRIED_TURN_IDS_CONTEXT_KEY,
-                TURN_ID_CONTEXT_KEY,
                 ensure_native_turn_id,
+                forget_turn,
                 stamp_runner_turn,
             )
 
@@ -9578,8 +9577,7 @@ def _tool_relay_handler_factory(
                     turn_failed = True
             if turn_failed:
                 # Name no turn, so the server treats this call as untrusted.
-                context.pop(TURN_ID_CONTEXT_KEY, None)
-                context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+                forget_turn(context)
             if bridge_dir is not None:
                 status_model = read_claude_status_model(bridge_dir)
                 if status_model:
@@ -9756,8 +9754,15 @@ def _tool_relay_handler_factory(
                 if not isinstance(call_id, str) or not call_id:
                     return None
                 name = raw_name.removeprefix(_CODEX_OWN_TOOL_PREFIX)
+                data = event.get("data")
                 # Unless this is remembered, the server has to count the call as someone else's.
-                if own_calls.expect(call_id) if called else own_calls.ran(call_id, name):
+                if (
+                    own_calls.expect(call_id)
+                    if called
+                    else own_calls.ran(
+                        call_id, name, data.get("result") if isinstance(data, dict) else None
+                    )
+                ):
                     context[OWN_TOOL_CONTEXT_KEY] = True
                 return call_id
             elif raw_name.startswith(_OPENCODE_OWN_TOOL_PREFIX) and not called:
@@ -9778,8 +9783,8 @@ def _tool_relay_handler_factory(
             named_call = None
             if bridge_dir is not None and isinstance(event, dict) and isinstance(context, dict):
                 from zof_neutral.native.turn_identity import (
-                    CARRIED_TURN_IDS_CONTEXT_KEY,
                     TURN_ID_CONTEXT_KEY,
+                    forget_turn,
                     stamp_runner_turn,
                 )
 
@@ -9789,15 +9794,14 @@ def _tool_relay_handler_factory(
                     if runner_names_turns or TURN_ID_CONTEXT_KEY in context:
                         stamp_runner_turn(context, bridge_dir, runner_named=runner_names_turns)
                     else:
-                        context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+                        forget_turn(context)
                 except Exception:  # Name no turn, so the server treats it as untrusted.
                     _logger.exception(
                         "policy_eval_relay_turn_failed: session=%s",
                         session_id,
                         extra={"session_id": session_id},
                     )
-                    context.pop(TURN_ID_CONTEXT_KEY, None)
-                    context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+                    forget_turn(context)
             kind = event.get("type") if isinstance(event, dict) else None
             self._proxy_parked_request(
                 payload,

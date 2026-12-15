@@ -7,7 +7,7 @@ import os
 import re
 import secrets
 import threading
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,6 +19,25 @@ TURN_ID_CONTEXT_KEY = "turn_id"
 CARRIED_TURN_IDS_PARAM = "_zof_neutral_carried_turn_ids"
 #: Key in ``event.context`` carrying the same list.
 CARRIED_TURN_IDS_CONTEXT_KEY = "carried_turn_ids"
+#: The same param and keys for a turn the runner names itself, for a harness that keeps none
+#: (OpenCode, Pi). A server that doesn't read them sees no turn and treats the call as untrusted.
+RUNNER_TURN_ID_PARAM = "_zof_neutral_runner_turn_id"
+RUNNER_TURN_ID_CONTEXT_KEY = "runner_turn_id"
+RUNNER_CARRIED_TURN_IDS_PARAM = "_zof_neutral_runner_carried_turn_ids"
+RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY = "runner_carried_turn_ids"
+#: Every ``tools/call`` param naming a turn.
+TURN_PARAMS = (
+    TURN_ID_PARAM,
+    CARRIED_TURN_IDS_PARAM,
+    RUNNER_TURN_ID_PARAM,
+    RUNNER_CARRIED_TURN_IDS_PARAM,
+)
+_TURN_CONTEXT_KEYS = (
+    TURN_ID_CONTEXT_KEY,
+    CARRIED_TURN_IDS_CONTEXT_KEY,
+    RUNNER_TURN_ID_CONTEXT_KEY,
+    RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY,
+)
 #: Past this the runner carries ``RUNNER_START_TURN`` instead, and a hook's file names no turn.
 MAX_CARRIED_TURN_IDS = 8
 #: Field on a message the server forwards to the runner: a person wrote it, not an agent,
@@ -195,17 +214,45 @@ def name_runner_turn(
         return turn, tuple(_bounded(earlier))
 
 
+def turn_params(runner_named: bool) -> tuple[str, str]:
+    """The ``tools/call`` params for a turn and its carried turns."""
+    if runner_named:
+        return RUNNER_TURN_ID_PARAM, RUNNER_CARRIED_TURN_IDS_PARAM
+    return TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM
+
+
+def requested_turn(source: Mapping[str, object], *, params: bool) -> tuple[object, object]:
+    """The raw turn id and carried turns a request names, from its params or hook context."""
+    if params:
+        runner_keys, keys = turn_params(True), turn_params(False)
+    else:
+        runner_keys = (RUNNER_TURN_ID_CONTEXT_KEY, RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY)
+        keys = (TURN_ID_CONTEXT_KEY, CARRIED_TURN_IDS_CONTEXT_KEY)
+    turn_key, carried_key = runner_keys if runner_keys[0] in source else keys
+    return source.get(turn_key), source.get(carried_key)
+
+
+def forget_turn(context: dict[str, object]) -> None:
+    """Name no turn on a hook context, so the server treats the event as untrusted."""
+    for key in _TURN_CONTEXT_KEYS:
+        context.pop(key, None)
+
+
 def stamp_runner_turn(
     context: dict[str, object], bridge_dir: Path, *, runner_named: bool = False
 ) -> None:
     """Name the runner's view of the turn on a hook context it forwards, or no turn at all."""
-    context.pop(TURN_ID_CONTEXT_KEY, None)
-    context.pop(CARRIED_TURN_IDS_CONTEXT_KEY, None)
+    forget_turn(context)
     turn, carried = name_runner_turn(bridge_dir, runner_named=runner_named)
+    turn_key, carried_key = (
+        (RUNNER_TURN_ID_CONTEXT_KEY, RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY)
+        if runner_named
+        else (TURN_ID_CONTEXT_KEY, CARRIED_TURN_IDS_CONTEXT_KEY)
+    )
     if turn is not None:
-        context[TURN_ID_CONTEXT_KEY] = turn
+        context[turn_key] = turn
     if carried:
-        context[CARRIED_TURN_IDS_CONTEXT_KEY] = list(carried)
+        context[carried_key] = list(carried)
 
 
 def _rotate(bridge_dir: Path, *, continued: bool) -> None:
