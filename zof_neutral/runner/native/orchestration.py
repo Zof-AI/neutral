@@ -1377,12 +1377,11 @@ def _claude_args_in_shown_mode(
     """Relaunch Claude in the mode the app shows when the stored args name none.
 
     Claude's own settings may have changed since that mode was last seen, so
-    leaving it out could reopen a "Manual" session in one that edits unasked. A
-    mode that skips approval counts only when the stored args carry it: a copy
-    moved to another computer keeps the label but must not inherit the mode.
+    leaving it out could reopen a "Manual" session in one that edits unasked.
+    Bypass counts only when the stored args carry it: a copy moved to another
+    computer keeps the label but must not inherit that mode.
     """
     from zof_neutral.harnesses.claude_native.bridge import claude_launch_permission_mode
-    from zof_neutral.native.permission_modes import APPROVAL_SKIPPING_PERMISSION_MODES
 
     if launch_args is not None and not isinstance(launch_args, list):
         return launch_args
@@ -1391,7 +1390,7 @@ def _claude_args_in_shown_mode(
     )
     if (
         shown is None
-        or shown in APPROVAL_SKIPPING_PERMISSION_MODES
+        or shown == "bypassPermissions"
         or claude_launch_permission_mode(launch_args) is not None
     ):
         return launch_args

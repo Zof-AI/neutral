@@ -6915,12 +6915,10 @@ describe("NewChatLandingScreen", () => {
     openPermissions();
     expect(screen.queryByRole("dialog")).toBeNull();
     const menu = screen.getByTestId("new-chat-landing-permission-menu");
-    expect(
-      within(menu)
-        .getAllByRole("menuitemradio")
-        .map((item) => item.textContent),
-    ).toEqual([
-      "Default",
+    const [first, ...rest] = within(menu).getAllByRole("menuitemradio");
+    expect(first).toHaveAccessibleName("Default");
+    expect(first).toHaveTextContent("Follows your Codex settings, which may not ask first");
+    expect(rest.map((item) => item.textContent)).toEqual([
       "Ask for approval",
       "Approve for me",
       "Full Access",

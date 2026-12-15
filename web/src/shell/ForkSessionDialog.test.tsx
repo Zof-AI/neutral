@@ -1086,6 +1086,20 @@ describe("ForkSessionDialog", () => {
         args: ["-c", 'default_permissions=":danger-full-access"', "-c", 'approval_policy="never"'],
         shown: "Same as original",
       },
+      {
+        name: "Codex in bypass, which no copy inherits",
+        agent: "codex",
+        labels: { "zof_neutral.codex_native.bypass_sandbox": "1" },
+        args: [],
+        shown: "Default",
+      },
+      {
+        name: "a deny mode seen running",
+        agent: "claude",
+        labels: { [MODE_LABEL]: "dontAsk" },
+        args: ["--verbose"],
+        shown: "Don't ask",
+      },
       { name: "Codex on its own settings", agent: "codex", labels: {}, args: [], shown: "Default" },
     ])("shows $shown for $name and sends nothing", async ({ agent, labels, args, shown }) => {
       const harness = `${agent}-native`;
