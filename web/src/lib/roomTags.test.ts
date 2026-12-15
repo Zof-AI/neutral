@@ -4,6 +4,7 @@ import {
   chipSpans,
   leadingZofAddress,
   routedTagSpans,
+  taggedAgentTurns,
   zofRoutesAt,
   ZOF_ADDRESS,
   type RoomTags,
@@ -125,5 +126,45 @@ describe("zofRoutesAt", () => {
     expect(zofRoutesAt("@codex ask @", 11, 12, solo)).toBe(false);
     expect(zofRoutesAt("@Claude fix it. @", 16, 17, room)).toBe(true);
     expect(zofRoutesAt("hi @", 3, 4, { ...solo, native: false })).toBe(false);
+  });
+});
+
+describe("named agents", () => {
+  const named = {
+    key: "menu-finisher",
+    name: "Claude Code · Menu finisher",
+    harness: "claude-native",
+  };
+
+  it("answers to its name as typed and its key, and to its kind-dash-name without a space", () => {
+    const tags: RoomTags = { ...room, agents: [codex, named] };
+    for (const tag of ["@Menu finisher", "@menu-finisher"]) {
+      expect(routed(`${tag}, add a test.`, tags)).toEqual([`agent:${tag}`]);
+    }
+    const tests = { key: "tests", name: "Claude Code · tests", harness: "claude-native" };
+    expect(routed("@Claude-tests, go.", { ...room, agents: [codex, tests] })).toEqual([
+      "agent:@Claude-tests",
+    ]);
+  });
+
+  it("never takes a plain agent's dashed tag", () => {
+    const review = {
+      key: "code-review",
+      name: "Claude Code · Code review",
+      harness: "claude-native",
+    };
+    expect(taggedAgentTurns("@claude-code review this", [codex, claude, review])).toEqual([
+      { key: "claude", text: "@claude-code review this" },
+    ]);
+  });
+
+  it("leaves its kind's own tags to the unnamed agent", () => {
+    const tags: RoomTags = { ...room, agents: [{ ...claude, isDefault: true }, named] };
+    const text = "@Menu finisher, go. @Claude, review.";
+    expect(taggedAgentTurns(text, tags.agents).map((turn) => turn.key)).toEqual([
+      "menu-finisher",
+      "claude",
+    ]);
+    expect(taggedAgentTurns("@Claude, go.", [codex, named])).toEqual([]);
   });
 });

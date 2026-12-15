@@ -130,7 +130,7 @@ To change the web app itself, run its dev server with hot reload: `pnpm install 
 
 In the web app, start a new chat. Pick your host, a folder on it, and an agent such as Claude Code, Codex or Cursor. The agent runs on your machine with its own sign-in. That chat is your room.
 
-A room holds one coding agent today. Tag another agent, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
+A room starts with one coding agent. To put several to work and pass work between them, see [Agents working together](#agents-working-together). Tag an agent that isn't there, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
 
 ### 4. Invite someone to the room
 
@@ -164,6 +164,24 @@ Zof runs a check only after the Zof Control Plane confirms that the workspace's 
 - "Zof couldn't check whether owner/repo is connected right now, so Zof is waiting. Try again in a minute." Zof says this when the Control Plane is busy or unavailable, or doesn't answer in time. It never treats that as "not connected", and never as allowed. When the Control Plane asks Zof to wait, the message says how long.
 
 If a repository is disconnected while a check runs, Zof doesn't show its result.
+
+## Agents working together
+
+Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server and the host from the [Quick start](#quick-start), then start both with `room_collaboration` turned on:
+
+```bash
+# Terminal 1
+ZOF_NEUTRAL_FEATURES=room_collaboration ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
+
+# Terminal 2
+ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://localhost:6767
+```
+
+If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
+
+1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
+2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
+3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 
 ## Connectors on your machine
 

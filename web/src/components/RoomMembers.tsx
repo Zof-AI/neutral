@@ -1,9 +1,7 @@
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { PlusIcon, UsersIcon } from "lucide-react";
-import { SpeakerMark } from "@/components/blocks/ReplySpeakerLogo";
-import { ComposerAgentIcon } from "@/components/ComposerAgentIcon";
+import { ArrowRightLeftIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { RoomLandButton } from "@/components/RoomLandButton";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -11,6 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { RoomAgentMark } from "@/components/RoomAgentMark";
+import { RoomHandoffDialog } from "@/components/RoomHandoffDialog";
+import { isFeatureEnabled } from "@/lib/capabilities";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
@@ -29,19 +31,7 @@ import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/user
 import { cn } from "@/lib/utils";
 import { MobileHeaderButton } from "@/shell/MobileHeaderButton";
 
-/** An agent's logo as the agent picker shows it, or Zof's mark, sized by ``className``. */
-export function RoomAgentMark({
-  harness,
-  zof = false,
-  className,
-}: {
-  harness?: string;
-  zof?: boolean;
-  className?: string;
-}) {
-  if (zof) return <SpeakerMark speaker="Zof" className={cn("rounded object-contain", className)} />;
-  return <ComposerAgentIcon agent={{ name: "", harness: harness ?? null }} className={className} />;
-}
+export { RoomAgentMark };
 
 /** A person's initials circle, colored like their messages. */
 export function RoomPersonAvatar({ id, name }: { id: string; name: string }) {
@@ -110,6 +100,8 @@ export function RoomMembersButton({
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [name, setName] = useState("");
+  const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
+  const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
   // Land keeps following its run while the list is closed, so it stays mounted in its own node.
   const [landHost] = useState(() => document.createElement("div"));
   const landSlot = useCallback((node: HTMLElement | null) => node?.append(landHost), [landHost]);
@@ -204,8 +196,8 @@ export function RoomMembersButton({
         }}
         data-testid="room-members-panel"
         className={cn(
-          "menu-surface max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[12px] p-2 ring-0",
-          compact && "w-96 [&_button:not([role=switch])]:mobile-touch-target",
+          "menu-surface max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[12px] p-2 ring-0",
+          compact && "[&_button:not([role=switch])]:mobile-touch-target",
         )}
       >
         <div className={SECTION_CLASS}>People</div>
@@ -231,6 +223,7 @@ export function RoomMembersButton({
             roomId={sessionId}
             agent={agent}
             disabled={busy}
+            onHandOff={collaboration && agent.canHandOff ? () => setHandingOff(agent) : undefined}
             onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
           />
         ))}
@@ -314,6 +307,18 @@ export function RoomMembersButton({
           </p>
         )}
       </PopoverContent>
+      {handingOff && (
+        <RoomHandoffDialog
+          open
+          onOpenChange={(open) => !open && setHandingOff(null)}
+          sessionId={sessionId}
+          agent={handingOff}
+          addable={members.addable}
+          onStarted={() =>
+            void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) })
+          }
+        />
+      )}
       {compact && createPortal(<RoomLandButton key={sessionId} sessionId={sessionId} />, landHost)}
     </Popover>
   );
@@ -323,11 +328,14 @@ function AgentRow({
   roomId,
   agent,
   disabled,
+  onHandOff,
   onRemove,
 }: {
   roomId: string;
   agent: RoomAgent;
   disabled: boolean;
+  /** Present only when the viewer may hand this agent's work off. */
+  onHandOff?: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -335,17 +343,18 @@ function AgentRow({
       <RoomAgentMark harness={agent.harness} className="size-5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          {/* Its own session holds its copy of the files, for the one person who can open it. */}
+          {/* Names wrap: cut short, two agents of one kind would look the same.
+              Its own session holds its copy of the files, for the one person who can open it. */}
           {agent.sessionId && agent.sessionId !== roomId ? (
             <Link
               to={`/c/${encodeURIComponent(agent.sessionId)}`}
               title={`Open ${agent.name}'s session`}
-              className="truncate underline-offset-2 hover:underline focus-visible:underline"
+              className="flex min-w-0 items-center underline-offset-2 mobile-touch-target hover:underline focus-visible:underline"
             >
-              {agent.name}
+              <span className="min-w-0 break-words">{agent.name}</span>
             </Link>
           ) : (
-            <span className="truncate">{agent.name}</span>
+            <span className="min-w-0 break-words">{agent.name}</span>
           )}
           {agent.isDefault && (
             <span className="shrink-0 rounded border border-border px-1 text-micro text-muted-foreground">
@@ -354,10 +363,24 @@ function AgentRow({
           )}
         </div>
         <div className="truncate text-sm text-muted-foreground">
-          {STATUS_LABEL[agent.status]}
+          {agent.handedOff ? "Handed off" : STATUS_LABEL[agent.status]}
           {agent.addedByName && ` · added by ${agent.addedByName}`}
         </div>
       </div>
+      {onHandOff && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={onHandOff}
+          aria-label={`Hand off ${agent.name}`}
+          className="shrink-0 gap-1 px-1.5 text-sm text-muted-foreground"
+        >
+          <ArrowRightLeftIcon className="size-3.5" aria-hidden />
+          Hand off
+        </Button>
+      )}
       {agent.removable && (
         <Button
           type="button"
