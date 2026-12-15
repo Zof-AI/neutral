@@ -221,6 +221,7 @@ from zof_neutral.server.server_config import (
     PickerCuration,
 )
 from zof_neutral.server.session_instructions import register_session_instructions_provider
+from zof_neutral.server.web_ui_freshness import stale_web_ui_warning, with_stale_notice
 from zof_neutral.server.ws_origin import WebSocketOriginMiddleware
 from zof_neutral.spaces.access import PermissionStoreSpaceAccess, SpaceAccess
 from zof_neutral.spaces.accounts import DeletedAccountSpaces
@@ -6950,6 +6951,9 @@ class _SPAStaticFiles(StaticFiles):
         index_file = Path(self.directory) / "index.html"  # type: ignore[arg-type]
         if index_file.is_file():
             html = _rewrite_web_ui_index(index_file.read_text(encoding="utf-8"), base_path)
+            checkout = Path(__file__).resolve().parents[2]
+            if stale_web_ui_warning(index_file.parent, checkout) is not None:
+                html = with_stale_notice(html)
             self._index_html = html.encode("utf-8")
             self._index_etag = f'"{hashlib.sha256(self._index_html).hexdigest()}"'
 
