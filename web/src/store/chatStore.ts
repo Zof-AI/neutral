@@ -118,7 +118,11 @@ import { createPresenceIdleTracker } from "@/lib/presenceIdle";
 import { randomUUID } from "@/lib/randomUUID";
 import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
-import { describeSendFailure } from "@/lib/sendFailure";
+import {
+  describeSendFailure,
+  SERVER_UNREACHABLE_CODE,
+  SERVER_UNREACHABLE_RETRY,
+} from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
@@ -3764,7 +3768,11 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
           initialDraft: undefined,
           uploadFailure: {
             fileId: failedFile === undefined ? undefined : pendingFileIdOf(failedFile),
-            message: cancelled ? UPLOAD_CANCELLED_MESSAGE : message,
+            message: cancelled
+              ? UPLOAD_CANCELLED_MESSAGE
+              : code === SERVER_UNREACHABLE_CODE
+                ? SERVER_UNREACHABLE_RETRY
+                : message,
             stableId,
             retry: () => {
               if (settled) return;
@@ -3982,7 +3990,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       }
       queryClient?.invalidateQueries({ queryKey: ["conversations"] });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const { message, code } = describeSendFailure(err);
       // Settle the conversation this command targeted, wherever the user is
       // now: its echo must roll back and its status must not stay "streaming"
       // forever. Target `postedSessionId ?? submitConversationId` (mirrors
@@ -4001,7 +4009,6 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       } else {
         // Same as `send`: surface the failure without settling a turn that may
         // still be live, so a failed command can't vanish silently.
-        const { code } = describeSendFailure(err);
         failSet((s) => ({ blocks: [...s.blocks, makeClientErrorBlock(message, code)] }));
       }
     } finally {

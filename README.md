@@ -93,6 +93,7 @@ These steps run Neutral from source on your own machine. They were checked on ma
 - git.
 - Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
+- Only if you use Databricks models: jq (`brew install jq` or `apt install jq`).
 - The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI.
 
 ### 1. Install

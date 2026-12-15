@@ -477,6 +477,7 @@ from zof_neutral.server.subagent_activity import (
     record_claude_subagent_return,
     record_subagent_activity,
 )
+from zof_neutral.server.terminal_addresses import hide_closed_item_addresses
 from zof_neutral.session_event_batch import MAX_SESSION_EVENT_REQUEST_BYTES
 from zof_neutral.session_level_cap import ZOF_TURNS_LABEL
 from zof_neutral.spec.types import (
@@ -16858,6 +16859,10 @@ async def _get_session_snapshot(
         )
         response.labels["zof_neutral.codex_native.side_chat_resume"] = (
             "true" if supported else "false"
+        )
+    if request is not None:
+        response.items = await hide_closed_item_addresses(
+            request.app.state, conv_store, session_id, response.items, headers=request.headers
         )
     response.inference_configured = inference_configured
     response.inference_error = inference_error
