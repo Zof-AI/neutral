@@ -547,21 +547,27 @@ def _noting_typist(
     if permission_store is None or conversation_store is None or user_id is None:
         return gate
     noted: float | None = None
+    is_other = True
 
-    def note() -> None:
+    def note() -> bool:
         from zof_neutral.server.connector_sender import note_others
 
         conv = conversation_store.get_conversation(session_id)
-        if conv is not None:
-            note_others(conversation_store, permission_store, conv, user_id)
+        return conv is not None and note_others(
+            conversation_store, permission_store, conv, user_id
+        )
 
     async def checked() -> str | None:
-        nonlocal noted
+        nonlocal noted, is_other
         refused = await gate() if gate is not None else None
         now = time.monotonic()
-        if refused is None and (noted is None or now - noted >= _ROOM_RECHECK_SECONDS):
+        if (
+            refused is None
+            and is_other
+            and (noted is None or now - noted >= _ROOM_RECHECK_SECONDS)
+        ):
             noted = now
-            await asyncio.to_thread(note)
+            is_other = await asyncio.to_thread(note)
         return refused
 
     return checked

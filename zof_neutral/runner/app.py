@@ -84,7 +84,11 @@ from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
 )
-from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD, note_person_message
+from zof_neutral.native.turn_identity import (
+    PERSON_INPUT_FIELD,
+    TURN_INPUT_FIELD,
+    note_person_message,
+)
 from zof_neutral.runner import model_relay_session, pending_approvals, pr_reports
 from zof_neutral.runner import native as _native
 from zof_neutral.runner import subagent_work as _subagent_work
@@ -232,6 +236,7 @@ from zof_neutral.runner.subagent_work import (
     unregister_subagent_work_for_session,
     wrapper_label_from_labels,
 )
+from zof_neutral.runner.turn_inputs import TurnInputs, activate
 from zof_neutral.runtime import routing_stamp, set_remote_routing_available
 from zof_neutral.runtime.harnesses.process_manager import HarnessProcessManager, NoLiveHarnessError
 from zof_neutral.runtime.prompt import (
@@ -1832,6 +1837,14 @@ def create_runner_app(
     _model_dialog_watchers: set[asyncio.Task[None]] = set()
     _session_message_buffers: dict[str, list[dict[str, Any]]] = {}
     app.state.session_message_buffers = _session_message_buffers
+    _turn_inputs = TurnInputs(
+        lambda session_id: (
+            resource_registry.session_turn_generation(session_id)
+            if _is_native_harness(session_id)
+            else None
+        )
+    )
+    activate(_turn_inputs)
     _claude_prompt_waiters: dict[str, asyncio.Task[None]] = {}
     app.state.claude_prompt_waiters = _claude_prompt_waiters
     # Sessions whose queued Claude message waits for a launcher sign-in.
@@ -4535,6 +4548,7 @@ def create_runner_app(
         # Clear all desync/turn state so a recreated same-id session starts clean.
         _turn_bind_epoch.pop(session_id, None)
         _recovery_turn_ids.pop(session_id, None)
+        _turn_inputs.forget(session_id)
         _recovery_blocked_sessions.discard(session_id)
         _desync_terminalized.pop(session_id, None)
         _desynced_sessions.discard(session_id)
@@ -5066,6 +5080,8 @@ def create_runner_app(
         _active_turns[conv_id] = None
         _compaction_stopped_turns.discard(conv_id)
         turn_inputs = inputs if inputs is not None else [body] if body is not None else []
+        if not turn_inputs:
+            _turn_inputs.note_unnumbered(conv_id)
         _turn_occurrences[conv_id] = _shared_scheduled_run(turn_inputs)
         _turn_bind_epoch[conv_id] = next(_turn_epoch_seq)
         taken = _turn_pending_ids.setdefault(conv_id, _TakenInputIds())
@@ -6477,6 +6493,7 @@ def create_runner_app(
                 # responses are not native turns.
                 turn_id=relay_turn,
                 carried_turn_ids=relay_carried,
+                turn_inputs=_turn_inputs.current(_captured_session_id),
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))
@@ -8292,6 +8309,7 @@ def create_runner_app(
                                             turn_id=None
                                             if is_native_harness(harness_name)
                                             else _response_id,
+                                            turn_inputs=_turn_inputs.current(conv_id),
                                         )
                                         _dispatch_tasks.append(
                                             _asyncio.create_task(
@@ -8863,6 +8881,14 @@ def create_runner_app(
 
             # Set by the server alone; a steer joins the running turn, so it starts none.
             _person_input = message_body.pop(PERSON_INPUT_FIELD, None) is True
+            _turn_input = message_body.pop(TURN_INPUT_FIELD, None)
+            _nothing_runs = (
+                isinstance(_turn_input, str)
+                and conversation_id not in _active_turns
+                and not _session_message_buffers.get(conversation_id)
+                and not resource_registry.session_turn_is_active(conversation_id)
+                and not resource_registry.session_has_background_agents(conversation_id)
+            )
             _was_idle = (
                 _person_input
                 and conversation_id not in _active_turns
@@ -8910,6 +8936,19 @@ def create_runner_app(
                         # Rechecked: another message may have started a turn while this waited.
                         session_idle=_was_idle and conversation_id not in _active_turns,
                     )
+                # Before delivery, so no tool call can run on this message unrecorded.
+                if isinstance(_turn_input, str):
+                    _turn_inputs.note(
+                        conversation_id,
+                        _turn_input,
+                        _delivery_identities(message_body),
+                        idle=_nothing_runs
+                        and conversation_id not in _active_turns
+                        and not _session_message_buffers.get(conversation_id),
+                        person=_person_input,
+                    )
+                else:
+                    _turn_inputs.note_unnumbered(conversation_id)
                 _raw_content = message_body.get("content")
                 if isinstance(_raw_content, list):
                     message_body["content"] = await _resolve_forwarded_message_content(

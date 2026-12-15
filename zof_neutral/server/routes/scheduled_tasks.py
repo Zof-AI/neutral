@@ -54,6 +54,7 @@ from zof_neutral.server.agent_session_scope import (
 )
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.bundles import agent_for_user
+from zof_neutral.server.connector_sender import require_own_turn
 from zof_neutral.server.feature_flags import DeploymentGate, Feature, deployment_gate_enabled
 from zof_neutral.server.managed_hosts import parse_repo_workspace
 from zof_neutral.server.proactive_agent import (
@@ -1720,6 +1721,7 @@ def create_scheduled_tasks_router(
             conversation_store=conversation_store,
             permission_store=permission_store,
         )
+        await require_own_turn(request, conversation_store, permission_store, owner)
         await require_automation_scope(request, body.session_id, body.project_id, rrule=body.rrule)
         _reject_proactive_agent(body.agent_id)
         workflow: Workflow | None = None
@@ -2566,6 +2568,7 @@ def create_scheduled_tasks_router(
             conversation_store=conversation_store,
             permission_store=permission_store,
         )
+        await require_own_turn(request, conversation_store, permission_store, owner)
         owner_id = None if owner == RESERVED_USER_LOCAL else owner
         stored = await asyncio.to_thread(_require_owned, scheduled_task_id, owner_id)
         await require_automation_scope(

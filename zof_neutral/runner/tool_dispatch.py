@@ -1832,8 +1832,12 @@ async def _post_child_message_event(
     *,
     content: list[_JsonObject],
     created_by: str | None,
+    parent_id: str | None,
 ) -> httpx.Response:
     """Post a child message, retrying once without best-effort attribution."""
+    from zof_neutral.runner.turn_inputs import turn_inputs_header
+
+    headers = turn_inputs_header(parent_id)
 
     def _payload(actor: str | None) -> _JsonObject:
         return {
@@ -1853,6 +1857,7 @@ async def _post_child_message_event(
         # ``ask_timeout``. A 30s read budget severed that park → fail-closed
         # /retry → duplicate cards. Wait for the real verdict (one-day read
         # budget, fast connect); a non-parking eval still returns immediately.
+        headers=headers,
         timeout=_ASK_GATE_DELIVERY_TIMEOUT,
     )
     if created_by is None or resp.status_code != 403:
@@ -1865,6 +1870,7 @@ async def _post_child_message_event(
     return await server_client.post(
         f"{_session_url(session_id)}/events",
         json=_payload(None),
+        headers=headers,
         timeout=_ASK_GATE_DELIVERY_TIMEOUT,
     )
 
@@ -1942,6 +1948,7 @@ async def _send_to_in_flight_child(
             child_session_id,
             content=[{"type": "input_text", "text": message}],
             created_by=created_by,
+            parent_id=conversation_id,
         )
     except httpx.HTTPError as exc:
         return (
@@ -3369,6 +3376,7 @@ async def _execute_subagent_tool(
             child_session_id,
             content=message_content,
             created_by=dispatch_created_by,
+            parent_id=conversation_id,
         )
     except httpx.HTTPError as exc:
         teardown_warning = await _teardown_failed_child(
@@ -3555,6 +3563,7 @@ async def _send_to_existing_session(
             target_session_id,
             content=[{"type": "input_text", "text": message}],
             created_by=created_by,
+            parent_id=conversation_id,
         )
     except httpx.HTTPError as exc:
         await _teardown_failed_child(server_client, target_session_id, created_child=False)
@@ -5964,8 +5973,12 @@ async def _execute_scheduled_task_tool(
         and ("project_name" in args or "project_id" in args)
         and not create_without_project
     )
+    from zof_neutral.runner.turn_inputs import turn_inputs_header
+
     mutation_headers = (
-        {ORCHESTRATION_SOURCE_HEADER: conversation_id} if conversation_id is not None else None
+        {ORCHESTRATION_SOURCE_HEADER: conversation_id, **turn_inputs_header(conversation_id)}
+        if conversation_id is not None
+        else None
     )
 
     info: httpx.Response | httpx.HTTPError | None = None
@@ -9736,6 +9749,8 @@ async def _execute_rest_tool(
             content = input_items
             if isinstance(content, str):
                 content = [{"type": "input_text", "text": content}]
+            from zof_neutral.runner.turn_inputs import turn_inputs_header
+
             event_body: _JsonObject = {
                 "type": "message",
                 "data": {
@@ -9746,6 +9761,7 @@ async def _execute_rest_tool(
             event_resp = await server_client.post(
                 f"{_session_url(session_id)}/events",
                 json=event_body,
+                headers=turn_inputs_header(conversation_id),
                 timeout=30.0,
             )
             if event_resp.status_code >= 400:

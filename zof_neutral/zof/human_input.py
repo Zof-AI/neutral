@@ -33,8 +33,6 @@ def person_wrote(
     actor: str | None,
     event: SessionEventInput,
     auth_provider: AuthProvider | None,
-    *,
-    skills: bool = False,
 ) -> bool:
     """Whether a person sent this message, so it may start a turn that drops untrusted ones.
 
@@ -45,7 +43,7 @@ def person_wrote(
     """
     if (
         is_agent_connection(request)
-        or event.type not in (("message", "slash_command") if skills else ("message",))
+        or event.type != "message"
         or event.created_by is not None
         or event.workflow_run_id is not None
         or current_scheduled_run() is not None

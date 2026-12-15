@@ -1985,8 +1985,12 @@ def register_events_routes(
         if isinstance(request, StartupInputContext):
             writer, person = request.writer or created_by, request.person
         else:
+            # A skill someone picked is their message too.
+            sent = body
+            if body.type == _SLASH_COMMAND_TYPE:
+                sent = body.model_copy(update={"type": "message"})
             person = isinstance(request, Request) and person_wrote(
-                request, user_id, body, auth_provider, skills=True
+                request, user_id, sent, auth_provider
             )
         if body.type == "function_call_output" or (
             body.type == _APPROVAL_TYPE and body.data.get("content")

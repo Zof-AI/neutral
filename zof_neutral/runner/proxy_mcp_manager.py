@@ -34,7 +34,11 @@ import httpx
 
 from zof_neutral.debug_logging import debug_event
 from zof_neutral.mcp_selection import mcp_service_path
-from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+from zof_neutral.native.turn_identity import (
+    CARRIED_TURN_IDS_PARAM,
+    TURN_ID_PARAM,
+    TURN_INPUTS_PARAM,
+)
 from zof_neutral.runner import pending_approvals
 from zof_neutral.runner.mcp_execution_registry import (
     MCP_OPERATION_ID_PARAM,
@@ -170,6 +174,7 @@ class ProxyMcpManager:
         zof_workspace_diff: Callable[[], Awaitable[tuple[str, str]]] | None = None,
         turn_id: str | None = None,
         carried_turn_ids: tuple[str, ...] = (),
+        turn_inputs: tuple[str, ...] = (),
     ) -> None:
         """Create a proxy manager bound to one session.
 
@@ -191,6 +196,8 @@ class ProxyMcpManager:
             ``_zof_neutral_turn_id``; ``None`` sends nothing (an unknown turn).
         :param carried_turn_ids: Earlier turns whose untrusted results still apply, sent as
             ``_zof_neutral_carried_turn_ids``, e.g. ``("4f2a...",)``.
+        :param turn_inputs: The server's ids of the inputs this turn is answering, sent as
+            ``_zof_neutral_turn_inputs``; empty (unsure) sends nothing.
         """
         self._session_id = session_id
         self._zof_neutral_client = ap_client
@@ -206,6 +213,8 @@ class ProxyMcpManager:
             self._turn_param[TURN_ID_PARAM] = turn_id
             if carried_turn_ids:
                 self._turn_param[CARRIED_TURN_IDS_PARAM] = list(carried_turn_ids)
+        if turn_inputs:
+            self._turn_param[TURN_INPUTS_PARAM] = list(turn_inputs)
         self._registry_services: set[str] = set()
 
     @property

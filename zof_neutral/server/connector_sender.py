@@ -182,8 +182,8 @@ def note_others(
     permissions: PermissionStore | None,
     conversation: Conversation,
     writer: str | None,
-) -> None:
-    """Record words that reach a running turn from anyone but the session's owner.
+) -> bool:
+    """Record words that reach a running turn, and say whether *writer* isn't the owner.
 
     A sub-agent's result reaches its parent, so the sessions above it are marked too.
     """
@@ -192,13 +192,14 @@ def note_others(
         or writer is None
         or writer == session_owner_id(conversations, permissions, conversation)
     ):
-        return
+        return False
     current: Conversation | None = conversation
     while current is not None:
         conversations.set_labels(current.id, {OTHERS_WROTE_LABEL: "1"})
         _append(conversations, current.id, _Entry(uuid4().hex, True, writer))
         parent = current.parent_conversation_id
         current = conversations.get_conversation(parent) if parent else None
+    return True
 
 
 def record_turn_input(
