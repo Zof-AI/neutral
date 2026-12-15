@@ -1,13 +1,15 @@
-"""Which edits of a running session let its agent do more."""
+"""What lets a running session's agent do more, and keeping its policies when it moves on."""
 
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Mapping
 
 from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
-from zof_neutral.entities import Conversation
+from zof_neutral.entities import Conversation, Policy
 from zof_neutral.native.permission_modes import loosens_permission_mode, strictest_permission_mode
+from zof_neutral.policies.registry import RESTRICT_ONLY_HANDLERS
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.routes._browser_session import session_page
 from zof_neutral.server.routes._sessions.common import (
@@ -121,3 +123,59 @@ def loosening_edit(
     ):
         return "change this session's policies or its labels", page
     return None
+
+
+def _same_rule(one: Policy, other: Policy) -> bool:
+    return (one.type, one.handler, one.factory_params or {}, one.enabled) == (
+        other.type,
+        other.handler,
+        other.factory_params or {},
+        other.enabled,
+    )
+
+
+def _policies_to_carry(source_id: str, target_id: str) -> tuple[list[Policy], list[Policy]]:
+    """*source_id*'s policies that *target_id* lacks, and the ones *target_id* has of its own."""
+    from zof_neutral.runtime import get_policy_store
+
+    policies = get_policy_store()
+    if policies is None:
+        return [], []
+    theirs, own = policies.list_for_session(source_id), policies.list_for_session(target_id)
+    return (
+        [policy for policy in theirs if not any(_same_rule(policy, held) for held in own)],
+        [held for held in own if not any(_same_rule(policy, held) for policy in theirs)],
+    )
+
+
+def carrying_policies_may_loosen(source_id: str, target_id: str) -> bool:
+    """Whether *source_id*'s policies could change what *target_id*'s own ones decide."""
+    missing, own = _policies_to_carry(source_id, target_id)
+    return bool(own) and any(
+        policy.type != "python" or policy.handler not in RESTRICT_ONLY_HANDLERS
+        for policy in missing
+    )
+
+
+def carry_session_policies(source_id: str, target_id: str) -> None:
+    """Give *target_id*, where *source_id*'s work goes on, the policies set on *source_id*."""
+    from zof_neutral.runtime import get_policy_store
+    from zof_neutral.runtime.policies.builder import invalidate_session_policy_specs_cache
+
+    policies = get_policy_store()
+    if policies is None:
+        return
+    names = {policy.name for policy in policies.list_for_session(target_id)}
+    for policy in _policies_to_carry(source_id, target_id)[0]:
+        policy_id = uuid.uuid4().hex
+        name = f"{policy.name[:200]} {policy_id[:8]}" if policy.name in names else policy.name
+        policies.create(
+            policy_id,
+            target_id,
+            name,
+            policy.type,
+            policy.handler,
+            factory_params=policy.factory_params,
+            enabled=policy.enabled,
+        )
+    invalidate_session_policy_specs_cache(target_id)

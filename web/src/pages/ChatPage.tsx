@@ -2536,7 +2536,8 @@ function ComposerStatusLine() {
 
   // The PR link, context ring, and goal indicator live in the workspace bar;
   // this line carries only the plan-mode marker.
-  const showPlanMode = !!conversationId && codexPlanMode;
+  const showPlanMode = !!conversationId && (codexPlanMode || codexPlanReported);
+  const planLabel = codexPlanMode ? "Plan mode" : "Plan mode off";
   if (!showPlanMode) return null;
 
   return (
@@ -2555,7 +2556,7 @@ function ComposerStatusLine() {
             className="inline-flex items-center gap-1 text-sm font-medium text-foreground"
           >
             <FileTextIcon className="ui-icon" />
-            <span>{codexPlanReported ? "Plan mode (reported)" : "Plan mode"}</span>
+            <span>{codexPlanReported ? `${planLabel} (reported)` : planLabel}</span>
           </span>
         )}
       </div>

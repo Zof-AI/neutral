@@ -744,7 +744,9 @@ def register_hooks_routes(
                     "destination": "session",
                 }
             ]
-        await store_answered_claude_mode(session_id, elicitation_id, decision, conversation_store)
+        await store_answered_claude_mode(
+            session_id, elicitation_id, params, result, decision, conversation_store
+        )
         body = {
             "hookSpecificOutput": {
                 "hookEventName": "PermissionRequest",

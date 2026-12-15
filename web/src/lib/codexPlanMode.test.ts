@@ -7,7 +7,8 @@ const REPORTED = "zof_neutral.codex_native.reported_collaboration_mode";
 describe("codexPlanModeFromSession", () => {
   it.each([
     [{ [CHOSEN]: "plan" }, true, false],
-    [{ [CHOSEN]: "plan", [REPORTED]: "default" }, false, false],
+    [{ [CHOSEN]: "plan", [REPORTED]: "default" }, false, true],
+    [{ [REPORTED]: "default" }, false, false],
     [{ [CHOSEN]: "plan", [REPORTED]: "plan" }, true, false],
     [{ [REPORTED]: "plan" }, true, true],
     [{}, false, false],

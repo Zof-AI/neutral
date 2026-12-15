@@ -42,8 +42,9 @@ from zof_neutral.stores.conversation_store import ConversationStore, DailyCostSt
 # See designs/LIVE_POLICIES.md §4.1.
 
 
-# The session's tool-call counter only ever goes up.
+# The session's tool-call counter only ever goes up, and its recent calls only ever grow.
 _TOOL_CALL_COUNT_KEY = "_policy_tool_call_count"
+_RECENT_CALLS_KEY = "_policy_loop_recent_hashes"
 
 
 class PolicyEngine:
@@ -618,22 +619,27 @@ class PolicyEngine:
     def _caught_up(self, ops: list[StateUpdate]) -> list[StateUpdate]:
         """Take in what other calls stored while an ASK waited for its answer.
 
-        The ASK's own writes were worked out before the wait, so its call is counted on top
-        of the calls counted since.
+        The ASK's own writes were worked out before the wait, so its call is added on top
+        of the calls recorded since.
         """
         stored = self._store.get_conversation(self._conversation_id)
         if stored is None:
             return ops
         self._session_state.update(stored.session_state)
         counted = self._session_state.get(_TOOL_CALL_COUNT_KEY)
-        if not isinstance(counted, int):
-            return ops
-        return [
-            replace(op, value=max(op.value, counted + 1))
-            if op.key == _TOOL_CALL_COUNT_KEY and op.action == StateUpdateAction.SET
-            else op
-            for op in ops
-        ]
+        recent = self._session_state.get(_RECENT_CALLS_KEY)
+
+        def on_top(op: StateUpdate) -> StateUpdate:
+            if op.action != StateUpdateAction.SET:
+                return op
+            if op.key == _TOOL_CALL_COUNT_KEY and isinstance(counted, int):
+                return replace(op, value=max(op.value, counted + 1))
+            # The policy trims this list to its window when it next reads it.
+            if op.key == _RECENT_CALLS_KEY and isinstance(recent, list) and op.value:
+                return replace(op, value=[*recent, op.value[-1]])
+            return op
+
+        return [on_top(op) for op in ops]
 
     def _record_root_cost_ask_approved(self, op: StateUpdate) -> None:
         """

@@ -17,10 +17,10 @@ export function codexPlanModeFromLabels(
 
 const REPORTED_MODE_LABEL_KEY = "zof_neutral.codex_native.reported_collaboration_mode";
 
-/** Whether Plan mode on screen is only what Codex's terminal reported, not what was chosen. */
+/** Whether Plan mode being on or off is only what Codex's terminal reported, not the choice. */
 export function codexPlanReportedFromSession(source: CodexPlanModeLabelSource): boolean {
   const reported = source?.labels?.[REPORTED_MODE_LABEL_KEY];
-  return reported === "plan" && !codexPlanModeFromLabels(source?.labels);
+  return !!reported && (reported === "plan") !== codexPlanModeFromLabels(source?.labels);
 }
 
 export function codexPlanModeFromSession(source: CodexPlanModeLabelSource): boolean {

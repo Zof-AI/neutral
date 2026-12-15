@@ -306,6 +306,8 @@ from zof_neutral.server.schemas import (
     ChildSessionSummary,
     CompletedEvent,
     CreatedSessionResponse,
+    ElicitationRequestParams,
+    ElicitationResult,
     ErrorDetail,
     ErrorEvent,
     McpServerStartup,
@@ -3157,8 +3159,8 @@ async def _persist_external_codex_collaboration_mode_change(
     _publish_collaboration_mode(session_id, mode, reported=unverified and chosen != mode)
 
 
-# Prompts a person accepted from the web app, so the mode that answer selects is their choice.
-_browser_answers: WorkspaceScopedCache[tuple[str, str], bool] = WorkspaceScopedCache(
+# What a person accepted from the web app: the card's fingerprint and their answer's content.
+_browser_answers: WorkspaceScopedCache[tuple[str, str], tuple[str, Any]] = WorkspaceScopedCache(
     lambda: cachetools.TTLCache(maxsize=1024, ttl=600)
 )
 
@@ -3169,30 +3171,56 @@ def note_browser_answer(
     session_id: str,
     answer: Mapping[str, Any],
 ) -> None:
-    """Remember an accepted prompt when a signed-in person answered it from the web app."""
+    """Remember which card a signed-in person accepted from the web app, and how."""
     from zof_neutral.server.routes._browser_session import has_sign_in, needs_browser_session
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
 
     elicitation_id = answer.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return
+    _browser_answers.pop((session_id, elicitation_id), None)
     if (
-        isinstance(elicitation_id, str)
-        and answer.get("action") == "accept"
-        and has_sign_in(auth_provider)
-        and not needs_browser_session(request, auth_provider)
+        answer.get("action") != "accept"
+        or not has_sign_in(auth_provider)
+        or needs_browser_session(request, auth_provider)
     ):
-        _browser_answers[(session_id, elicitation_id)] = True
+        return
+    shown = pending_elicitations.lookup(elicitation_id, conversation_id=session_id)
+    if shown is None:
+        return
+    try:
+        card = ElicitationRequestParams.model_validate(shown[1].get("params"))
+    except ValidationError:
+        return
+    _browser_answers[(session_id, elicitation_id)] = (
+        _harness_elicitation_request_fingerprint(card),
+        answer.get("content") or {},
+    )
 
 
 async def store_answered_claude_mode(
     session_id: str,
     elicitation_id: str | None,
+    card: ElicitationRequestParams,
+    answer: ElicitationResult,
     decision: Mapping[str, Any],
     conversation_store: ConversationStore,
 ) -> None:
-    """Confirm the mode a person's answer switches Claude Code to.
+    """Confirm the mode a person's answer to *card* switches Claude Code to.
 
-    The terminal's report of that switch alone can't be told from a program's.
+    The terminal's report of that switch alone can't be told from a program's, and the caller
+    picks the id, so the person must have accepted this same card with this same answer.
     """
-    if elicitation_id is None or not _browser_answers.pop((session_id, elicitation_id), False):
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
+
+    if elicitation_id is None:
+        return
+    accepted = _browser_answers.pop((session_id, elicitation_id), None)
+    if accepted != (_harness_elicitation_request_fingerprint(card), answer.content or {}):
         return
     updates = decision.get("updatedPermissions") or []
     mode = next((u["mode"] for u in updates if u.get("type") == "setMode"), None)

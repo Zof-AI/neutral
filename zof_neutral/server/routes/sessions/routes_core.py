@@ -454,25 +454,6 @@ def _project_levels(
     return project_session_levels(user_id, below)
 
 
-def _copy_session_policies(source_id: str, session_id: str) -> None:
-    """Give *session_id* the policies set on *source_id*, in the same order."""
-    from zof_neutral.runtime import get_policy_store
-
-    policies = get_policy_store()
-    if policies is None:
-        return
-    for policy in policies.list_for_session(source_id):
-        policies.create(
-            uuid.uuid4().hex,
-            session_id,
-            policy.name,
-            policy.type,
-            policy.handler,
-            factory_params=policy.factory_params,
-            enabled=policy.enabled,
-        )
-
-
 def _update_skips_approval(body: UpdateSessionRequest) -> bool:
     """Whether a session edit asks for a mode or launch args that skip approval, or turns
     on Codex's sandbox bypass."""
@@ -7334,8 +7315,12 @@ def register_core_routes(
                     # the source does (no creation default was applied).
                     await _copy_session_grants(source.id, fork.id)
                     if has_sign_in(auth_provider):
+                        from zof_neutral.server.routes._session_loosening import (
+                            carry_session_policies,
+                        )
+
                         # Removing a policy takes a person, so a continuation keeps them.
-                        await asyncio.to_thread(_copy_session_policies, source.id, fork.id)
+                        await asyncio.to_thread(carry_session_policies, source.id, fork.id)
                     # Created with no grants of its own, the fork is the caller's
                     # only through the copy: a source deleted meanwhile had none.
                     try:

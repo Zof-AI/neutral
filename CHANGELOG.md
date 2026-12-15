@@ -66,8 +66,8 @@ Unreleased until it ships to `main`.
 - On those servers, a mode you switch to inside Claude Code's or Codex's own
   terminal shows as "(reported)" and isn't kept when the session restarts. Choose
   it in the web app to keep it.
-- On servers with sign-in, `/clear` and `/rewind` in the web app keep a session's
-  policies.
+- On servers with sign-in, a session keeps its policies through `/clear` and
+  `/rewind`, also when you type `/clear` in the harness's own terminal.
 - A session started from one that has read outside content asks before connector
   writes too.
 - After a tool returns outside content, connector writes keep asking until you

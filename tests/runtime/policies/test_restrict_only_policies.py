@@ -19,6 +19,7 @@ from zof_neutral.runtime.policies.builder import (
     invalidate_default_policy_specs_cache,
     invalidate_session_policy_specs_cache,
 )
+from zof_neutral.runtime.policies.engine import PolicyEngine
 from zof_neutral.spec.types import (
     AgentSpec,
     FunctionPolicySpec,
@@ -171,7 +172,8 @@ def test_it_never_judges_what_already_happened(handler: str) -> None:
     spec = FunctionPolicySpec(
         name="added", on=None, function=FunctionRef(path=handler, arguments=params)
     )
-    evaluate = resolve_function_policy(spec)._callable
+    policy = resolve_function_policy(spec)
+    config = ({},) if policy._arity >= 2 else ()
     for phase in ("tool_result", "response", "llm_response"):
         for name in ("Bash", "Write", "sys_session_send", "mcp__github__push"):
             event = {
@@ -182,7 +184,7 @@ def test_it_never_judges_what_already_happened(handler: str) -> None:
                 "session_state": {"_policy_tool_call_count": 10_000},
                 "context": {"usage": {"total_cost_usd": 999}, "subtree_usage": {}},
             }
-            verdict = evaluate(event)
+            verdict = policy._callable(event, *config)
             assert verdict is None or verdict == {"result": "ALLOW"}
 
 
@@ -202,3 +204,37 @@ def test_an_answer_keeps_what_other_calls_stored_while_it_waited(db_uri: str) ->
     stored = conversations.get_conversation(session.id)
     assert stored is not None
     assert stored.session_state == {"_policy_tool_call_count": 9, "risk": 80}
+
+
+@pytest.mark.asyncio
+async def test_a_loop_is_still_seen_after_a_late_answer(db_uri: str) -> None:
+    conversations = SqlAlchemyConversationStore(db_uri)
+    policies = SqlAlchemyPolicyStore(db_uri)
+    session = conversations.create_conversation()
+    safety = "zof_neutral.policies.builtins.safety"
+    policies.create_default(
+        "a" * 32, "loop", "python", f"{safety}.detect_loop", factory_params={"threshold": 3}
+    )
+    policies.create("b" * 32, session.id, "added", "python", f"{safety}.ask_on_os_tools")
+
+    def engine() -> PolicyEngine:
+        invalidate_default_policy_specs_cache()
+        invalidate_session_policy_specs_cache(session.id)
+        return build_policy_engine(
+            spec=AgentSpec(spec_version=1, name="agent"),
+            conversation_id=session.id,
+            conversation_store=conversations,
+            policy_store=policies,
+        )
+
+    def call(name: str) -> EvaluationContext:
+        content = {"name": name, "arguments": {}}
+        return EvaluationContext(phase=Phase.TOOL_CALL, content=content, tool_name=name)
+
+    waiting = engine()
+    asked = await waiting.evaluate(call("Bash"))
+    assert asked.action is PolicyAction.ASK
+    for _ in range(2):
+        assert (await engine().evaluate(call("fetch"))).action is PolicyAction.ALLOW
+    waiting.apply_state_updates(asked.state_updates, approved=True)
+    assert (await engine().evaluate(call("fetch"))).action is PolicyAction.ASK

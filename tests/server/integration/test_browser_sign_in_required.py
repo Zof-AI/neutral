@@ -489,34 +489,39 @@ async def test_mode_switches_of_one_session_run_one_at_a_time(person, token, mon
     assert most == 1
 
 
-@pytest.mark.parametrize("by", ["person", "token"])
-async def test_a_mode_chosen_on_an_approval_card_is_the_persons(person, token, by):
-    session_id = await _native(person, CLAUDE, ["--permission-mode", "plan"])
-    hook = asyncio.create_task(
+def _permission_hook(token, session_id: str, tool: str, tool_input: dict[str, str]):
+    return asyncio.create_task(
         token.post(
             f"/v1/sessions/{session_id}/hooks/permission-request",
             json={
                 "hook_event_name": "PermissionRequest",
-                "tool_name": "ExitPlanMode",
-                "tool_input": {"plan": "Do it."},
+                "tool_name": tool,
+                "tool_input": tool_input,
                 "permission_mode": "plan",
                 "_zof_neutral_elicitation_id": "elicit_claude_" + "a" * 32,
             },
         )
     )
+
+
+async def _card(session_id: str, tool: str) -> str:
+    """Wait for *tool*'s approval card and return the path that answers it."""
     from zof_neutral.runtime import pending_elicitations
 
     for _ in range(200):
-        shown = pending_elicitations.snapshot_for(session_id)
-        if shown:
-            break
+        for shown in pending_elicitations.snapshot_for(session_id):
+            if shown["params"].get("tool_name") == tool:
+                return f"/v1/sessions/{session_id}/elicitations/{shown['elicitation_id']}/resolve"
         await asyncio.sleep(0.01)
-    elicitation_id = shown[0]["elicitation_id"]
+    raise AssertionError(f"no card for {tool}")
+
+
+@pytest.mark.parametrize("by", ["person", "token"])
+async def test_a_mode_chosen_on_an_approval_card_is_the_persons(person, token, by):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "plan"])
+    hook = _permission_hook(token, session_id, "ExitPlanMode", {"plan": "Do it."})
     client = person if by == "person" else token
-    await client.post(
-        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
-        json={"action": "accept"},
-    )
+    await client.post(await _card(session_id, "ExitPlanMode"), json={"action": "accept"})
     assert (await hook).status_code == 200
     kind = "external_permission_mode_change"
     await _report(token, session_id, kind, permission_mode="default", initial_observation=False)
@@ -529,21 +534,88 @@ async def test_a_mode_chosen_on_an_approval_card_is_the_persons(person, token, b
         assert args == ["--permission-mode", "plan"]
 
 
+@pytest.mark.parametrize("content", [{}, {"allow_all_edits": True}])
+async def test_an_answer_to_one_card_confirms_no_mode_for_another(person, token, content):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "plan"])
+    before = await _state(person, session_id)
+    dropped = _permission_hook(token, session_id, "Bash", {"command": "ls"})
+    answer = await _card(session_id, "Bash")
+    dropped.cancel()
+    await asyncio.gather(dropped, return_exceptions=True)
+    assert (await person.post(answer, json={"action": "accept"})).status_code == 202
+    hook = _permission_hook(token, session_id, "ExitPlanMode", {"plan": "Do it."})
+    await token.post(
+        await _card(session_id, "ExitPlanMode"), json={"action": "accept", "content": content}
+    )
+    assert (await hook).status_code == 200
+    assert await _state(person, session_id) == before
+
+
+async def _policies_of(client, session_id: str) -> set[tuple[str, bool]]:
+    answer = await client.get(f"/v1/sessions/{session_id}/policies")
+    assert answer.status_code == 200, answer.text
+    return {(p["handler"], p["enabled"]) for p in answer.json()["data"]}
+
+
 async def test_a_continued_session_keeps_its_policies(person, app):
     from zof_neutral.runtime import get_policy_store
-    from zof_neutral.server.routes.sessions.routes_core import _copy_session_policies
+    from zof_neutral.server.routes._session_loosening import carry_session_policies
 
     source, target = [(await create_test_session(person))["id"] for _ in range(2)]
     policies = get_policy_store()
     assert policies is not None
     policies.create("a" * 32, source, "limit", "python", LIMIT, factory_params={"limit": 5})
     policies.create("b" * 32, source, "off", "python", LIMIT, enabled=False)
-    _copy_session_policies(source, target)
+    # A weaker one already there under the same name must not stand in for it.
+    policies.create("c" * 32, target, "limit", "python", LIMIT, factory_params={"limit": 500})
+    for _ in range(2):
+        carry_session_policies(source, target)
     copied = policies.list_for_session(target)
-    assert {(p.name, p.handler, p.enabled) for p in copied} == {
-        ("limit", LIMIT, True),
-        ("off", LIMIT, False),
-    }
+    assert sorted(((p.factory_params or {}).get("limit", 0), p.enabled) for p in copied) == [
+        (0, False),
+        (5, True),
+        (500, True),
+    ]
+
+
+async def test_a_terminal_takes_its_sessions_policies_to_the_next_session(
+    person, token, app, monkeypatch
+):
+    from zof_neutral.server.routes import sessions
+
+    moves: list[str] = []
+
+    class Runner:
+        async def post(self, path: str, **_kwargs: Any) -> httpx.Response:
+            moves.append(path)
+            request = httpx.Request("POST", f"http://runner{path}")
+            return httpx.Response(200, json={"id": "terminal_claude_main"}, request=request)
+
+    async def runner_client(*_args: Any, **_kwargs: Any) -> Runner:
+        return Runner()
+
+    monkeypatch.setattr(sessions, "_get_runner_client_for_resource_access", runner_client)
+    rule = {"expression": "null"}
+    source, fresh, guarded = [(await create_test_session(person))["id"] for _ in range(3)]
+    for session_id, name, handler, params in (
+        (source, "limit", LIMIT, {"limit": 5}),
+        (source, "rule", CEL, rule),
+        (guarded, "limit", LIMIT, {"limit": 9}),
+    ):
+        added = await person.post(
+            f"/v1/sessions/{session_id}/policies",
+            json={"name": name, "type": "python", "handler": handler, "factory_params": params},
+        )
+        assert added.status_code == 200, added.text
+    path = f"/v1/sessions/{source}/resources/terminals/terminal_claude_main/transfer"
+    moved = await token.post(path, json={"target_session_id": fresh})
+    assert moved.status_code == 200, moved.text
+    assert await _policies_of(token, fresh) == {(LIMIT, True), (CEL, True)}
+    # A rule that can change what others decide isn't added to a session with its own.
+    moves.clear()
+    _refused(await token.post(path, json={"target_session_id": guarded}), f"/c/{guarded}")
+    assert moves == []
+    assert await _policies_of(token, guarded) == {(LIMIT, True)}
 
 
 async def test_leaving_plan_mode_needs_the_browser(person, token, harness):

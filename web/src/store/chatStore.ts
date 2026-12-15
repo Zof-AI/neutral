@@ -1052,7 +1052,7 @@ export interface ConversationState {
    * web toggle or native Codex TUI events. False for non-Codex sessions.
    */
   codexPlanMode: boolean;
-  /** Plan mode is on only by Codex's own report, which a program could send too. */
+  /** Plan mode is on or off only by Codex's own report, which a program could send too. */
   codexPlanReported: boolean;
   /**
    * Permission mode of a running claude-native session, e.g. ``"auto"``.
@@ -4622,10 +4622,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   setCodexPlanMode: async (enabled) => {
     const { conversationId } = get();
     if (!conversationId) return;
-    const previous = get().codexPlanMode;
+    const { codexPlanMode, codexPlanReported } = get();
     // Pinned for the same reason as `setCostControlMode` — see there.
     const patchSet = setterFor(conversationId);
-    patchSet({ codexPlanMode: enabled });
+    patchSet({ codexPlanMode: enabled, codexPlanReported: false });
     try {
       const session = await updateSession(conversationId, { codexPlanMode: enabled });
       patchSet({
@@ -4633,7 +4633,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
         codexPlanReported: codexPlanReportedFromSession(session),
       });
     } catch (err) {
-      patchSet({ codexPlanMode: previous });
+      patchSet({ codexPlanMode, codexPlanReported });
       throw err;
     }
   },
@@ -10062,7 +10062,7 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       // cannot paint Plan mode onto the newly-opened conversation.
       applyToNamedConversation(event.conversationId, {
         codexPlanMode: event.mode === "plan",
-        codexPlanReported: event.reported === true && event.mode === "plan",
+        codexPlanReported: event.reported === true,
       });
       return;
     case "session_background_tasks":
