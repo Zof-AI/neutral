@@ -750,7 +750,7 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # spawn the wrong auth mode while the operator set the switch on the CLI.
         # Not a secret.
         "ZOF_NEUTRAL_AUTH_ENABLED",
-        # Wrapper CLI name (e.g. ``isaac omni``). Runner-side hints built by
+        # Wrapper CLI name (e.g. ``acme zof-neutral``). Runner-side hints built by
         # cli_invocation() must name the command the user actually runs.
         # Not a secret.
         "ZOF_NEUTRAL_WRAPPER_COMMAND",
@@ -785,7 +785,7 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         "ZOF_NEUTRAL_CLAUDE_SDK_NO_SANDBOX",
         # Native-Claude launcher plugin selector: the entry-point NAME of a
         # launcher registered in the ``zof_neutral.claude_launcher`` group (e.g.
-        # ``isaac``). Read by zof_neutral.claude_launcher.resolve_claude_launch in
+        # ``acme``). Read by zof_neutral.claude_launcher.resolve_claude_launch in
         # the managed-host runner (``_auto_create_claude_terminal``) to wrap the
         # Claude launch through a downstream binary.
         # The daemon→runner env strip would otherwise drop it, leaving the
@@ -926,6 +926,9 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # Which pages mean the Chrome profile needs a managed sign-in (JSON, no
         # secrets); a self-hosted fallback when the server sends no setting.
         "ZOF_NEUTRAL_CHROME_BROWSER_PROFILE_SETUP",
+        # Account a root runner starts shells as (an account name, not a
+        # secret). Without it every shell on a root host would be refused.
+        "ZOF_NEUTRAL_SESSION_USER",
     }
     # Windows system / profile constants (SYSTEMROOT is mandatory for Winsock,
     # USERPROFILE for Path.home(), etc.); a no-op on POSIX. See _platform.

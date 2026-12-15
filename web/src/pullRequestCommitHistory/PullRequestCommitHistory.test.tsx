@@ -37,8 +37,8 @@ const PR_URL = "https://1.host.example.com/acme/app/pull/7";
 const commit = (digit: string, subject: string, over: Partial<PullRequestCommit> = {}) => ({
   sha: digit.repeat(40),
   subject,
-  author_login: "harry-yao",
-  author_name: "Harry Yao",
+  author_login: "harry-fox",
+  author_name: "Harry Fox",
   authored_at: new Date(Date.now() - 4 * 86_400_000).toISOString(),
   committed_at: new Date(Date.now() - 4 * 86_400_000).toISOString(),
   url: `${PR_URL}/commits/${digit.repeat(40)}`,
@@ -48,7 +48,7 @@ const commit = (digit: string, subject: string, over: Partial<PullRequestCommit>
 const COMMITS: PullRequestCommit[] = [
   commit("1", "fix(host): keep workspace filesystem calls off the tunnel loop"),
   commit("2", "fix(runner): forward git's CA paths", {
-    author_login: "jsonmp-k8",
+    author_login: "example-dev",
     ci_state: "FAILURE",
   }),
   commit("3", "docs: list every builtin harness", { ci_state: null }),
@@ -203,7 +203,7 @@ describe("matchesCommitSearch and longRelativeTime", () => {
     const [first] = COMMITS;
     expect(matchesCommitSearch(first!, "tunnel harry")).toBe(true);
     expect(matchesCommitSearch(first!, "1111111")).toBe(true);
-    expect(matchesCommitSearch(first!, "tunnel jsonmp")).toBe(false);
+    expect(matchesCommitSearch(first!, "tunnel example-dev")).toBe(false);
   });
 
   it("reads times as GitHub's long relative ages", () => {
@@ -227,8 +227,8 @@ describe("the commit history", () => {
     expect(screen.getByRole("heading", { level: 2, name: "3 commits" })).toBeVisible();
     expect(cards()).toHaveLength(3);
     const first = card(/tunnel loop/);
-    expect(within(first).getByText("HY")).toBeVisible();
-    expect(first).toHaveTextContent(/harry-yao committed .*ago/);
+    expect(within(first).getByText("HF")).toBeVisible();
+    expect(first).toHaveTextContent(/harry-fox committed .*ago/);
     expect(within(first).getByRole("img", { name: "CI: Checks passed" })).toBeVisible();
     expect(within(first).getByText("1111111")).toBeVisible();
     expect(within(card(/CA paths/)).getByRole("img", { name: "CI: Checks failed" })).toBeVisible();

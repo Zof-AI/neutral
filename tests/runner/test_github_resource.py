@@ -416,16 +416,16 @@ def test_github_info_pr_via_commit_fork_fallback(
     and the PR is then fetched from its own base repo.
     """
     # origin is the fork the branch was pushed to; the PR's base is upstream.
-    _run(["git", "remote", "add", "origin", "git@github.com:daniellok-db/repo.git"], repo)
+    _run(["git", "remote", "add", "origin", "git@github.com:example-user/repo.git"], repo)
     pr = {
         "number": 77,
         "title": "Renamed head",
         "state": "OPEN",
         "url": "https://github.com/acme/repo/pull/77",
         "isDraft": False,
-        "author": {"login": "daniellok-db"},
+        "author": {"login": "example-user"},
         "baseRefName": "main",
-        "headRefName": "daniellok-db/feature",
+        "headRefName": "example-user/feature",
         "statusCheckRollup": [],
     }
     calls: list[tuple[str, ...]] = []
@@ -435,15 +435,15 @@ def test_github_info_pr_via_commit_fork_fallback(
     ) -> tuple[int, str, str]:
         calls.append(tuple(argv))
         if list(argv[:4]) == ["auth", "status", "--json", "hosts"]:
-            me = {"login": "daniellok-db", "active": True, "state": "success"}
+            me = {"login": "example-user", "active": True, "state": "success"}
             return (0, json.dumps({"hosts": {"github.com": [me]}}), "")
         if tuple(argv[:2]) == ("repo", "view"):
             return (0, json.dumps({"nameWithOwner": "acme/repo"}), "")
         # Current-branch lookup misses (gh can't name the renamed fork head).
         if tuple(argv[:2]) == ("pr", "view") and argv[2] == "--json":
-            return (1, "", 'no pull requests found for branch "daniellok-db:feature"')
+            return (1, "", 'no pull requests found for branch "example-user:feature"')
         # The commit lives in the fork, so only the fork's commits/pulls matches.
-        if argv[0] == "api" and "repos/daniellok-db/repo/commits/" in argv[1]:
+        if argv[0] == "api" and "repos/example-user/repo/commits/" in argv[1]:
             row = {"number": 77, "state": "open", "base": {"repo": {"full_name": "acme/repo"}}}
             return (0, json.dumps([row]), "")
         # The full object is fetched from the PR's base repo via explicit -R.
@@ -458,12 +458,12 @@ def test_github_info_pr_via_commit_fork_fallback(
 
     info = github_info(str(repo))
     assert info["pr"]["number"] == 77
-    assert info["pr"]["head_ref"] == "daniellok-db/feature"
+    assert info["pr"]["head_ref"] == "example-user/feature"
     assert info["base_ref"] == "main"
     # With no default set yet, gh's default becomes the PR's base, passed after `--`.
     assert ("repo", "set-default", "--", "acme/repo") in calls
     # Resolved via the FORK's commits/{sha}/pulls, never a base-repo branch list.
-    assert any(c[0] == "api" and "daniellok-db/repo/commits/" in c[1] for c in calls)
+    assert any(c[0] == "api" and "example-user/repo/commits/" in c[1] for c in calls)
 
 
 def test_github_info_no_false_positive_on_default_branch(
@@ -472,7 +472,7 @@ def test_github_info_no_false_positive_on_default_branch(
     """On master, the commit fallback must NOT surface the merged PR that
     introduced the tip: gh pr view finds nothing and the fallback returns a
     closed row, so github_info reports no PR."""
-    _run(["git", "remote", "add", "origin", "git@github.com:daniellok-db/repo.git"], repo)
+    _run(["git", "remote", "add", "origin", "git@github.com:example-user/repo.git"], repo)
     calls: list[tuple[str, ...]] = []
 
     def fake_gh(
@@ -480,12 +480,12 @@ def test_github_info_no_false_positive_on_default_branch(
     ) -> tuple[int, str, str]:
         calls.append(tuple(argv))
         if list(argv[:4]) == ["auth", "status", "--json", "hosts"]:
-            me = {"login": "daniellok-db", "active": True, "state": "success"}
+            me = {"login": "example-user", "active": True, "state": "success"}
             return (0, json.dumps({"hosts": {"github.com": [me]}}), "")
         if tuple(argv[:2]) == ("repo", "view"):
             return (0, json.dumps({"nameWithOwner": "acme/repo"}), "")
         if tuple(argv[:2]) == ("pr", "view"):  # no open PR for master
-            return (1, "", 'no pull requests found for branch "daniellok-db:feature"')
+            return (1, "", 'no pull requests found for branch "example-user:feature"')
         if argv[0] == "api" and "/commits/" in argv[1]:
             # commits/{master-tip}/pulls → the MERGED PR that introduced the tip.
             row = {
@@ -687,10 +687,10 @@ def test_resolve_pr_via_commit_none_without_repo(
 def test_commit_lookup_repo_prefers_tracking_remote(repo: Path) -> None:
     """The single push target is the branch's tracking remote (the fork), not the
     base — and just `origin` when no tracking remote is configured."""
-    _run(["git", "remote", "add", "origin", "git@github.com:daniellok-db/repo.git"], repo)
+    _run(["git", "remote", "add", "origin", "git@github.com:example-user/repo.git"], repo)
     _run(["git", "remote", "add", "upstream", "git@github.com:acme/repo.git"], repo)
     # No branch.feature.remote yet → falls back to origin.
-    assert github_resource._commit_lookup_repo(str(repo)) == "daniellok-db/repo"
+    assert github_resource._commit_lookup_repo(str(repo)) == "example-user/repo"
     # With a tracking remote set, that wins.
     _run(["git", "config", "branch.feature.remote", "upstream"], repo)
     assert github_resource._commit_lookup_repo(str(repo)) == "acme/repo"

@@ -30,7 +30,7 @@ from fastapi import HTTPException
 from starlette.datastructures import Headers
 
 from zof_neutral.entities import Conversation, ConversationItem, NewConversationItem
-from zof_neutral.entities.conversation import MessageData, ResourceEventData
+from zof_neutral.entities.conversation import ErrorData, MessageData, ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
@@ -155,6 +155,7 @@ _CHECK_INTENT = re.compile(
 _RETEST = re.compile(r"\bre-?test", re.I)
 _CONTEXT_MESSAGES = 20
 _CONTEXT_CHARS = 8000
+_TURN_ERROR_CHARS = 300
 _LAUNCH_TIMEOUT_S = 180
 # How long a first member waits for messages already on their way to the room's runner.
 _DISPATCH_DRAIN_S = 10.0
@@ -634,6 +635,33 @@ def _item_text(item: ConversationItem) -> str:
         and block.get("type") in {"text", "input_text", "output_text"}
         and isinstance(block.get("text"), str)
     ).strip()
+
+
+def turn_error(items: list[ConversationItem], labels: Mapping[str, str]) -> str | None:
+    """Why an agent's turn failed, as one line for its room; ``None`` when nothing failed it.
+
+    :param labels: The session's failure labels when this turn set them, else empty.
+    """
+    from zof_neutral.harnesses.diagnostics import sanitize_diagnostic_text
+    from zof_neutral.server.routes._sessions.helpers import _last_task_error_from_labels
+
+    found: str | None = None
+    for item in items:
+        data = item.data
+        if isinstance(data, ErrorData) and data.level != "info":
+            found = data.title or data.message
+        elif isinstance(data, MessageData) and data.role == "assistant" and _item_text(item):
+            # It recovered and went on to answer.
+            found = None
+    if found is None and (stored := _last_task_error_from_labels(labels)) is not None:
+        found = stored.get("title") or stored["message"]
+    if found is None:
+        return None
+    # Everyone in the room reads this; the full text stays in the agent's own session.
+    line = next(iter(sanitize_diagnostic_text(found).strip().splitlines()), "").strip()
+    if len(line) > _TURN_ERROR_CHARS:
+        line = line[: _TURN_ERROR_CHARS - 1].rstrip() + "…"
+    return line or None
 
 
 def _speaker(item: ConversationItem, names: dict[str, str]) -> str:
@@ -1931,15 +1959,12 @@ class RoomService:
                 )
                 return f"{agent.name} is still working"
             if own_session:
-                await self._mirror_reply(room, agent, items)
+                failure = await self._failure_labels(session, failed_before)
+                await self._mirror_reply(room, agent, items, turn_error(items, failure))
             snap = await self._post_changes(room, agent, before)
             if snap is not None:
                 self.after_turn(room, agent, snap)
-            failed_after = await asyncio.to_thread(
-                self.store.get_labels, session, (_LAST_TASK_ERROR_AT_LABEL_KEY,)
-            )
-            failed_at = failed_after.get(_LAST_TASK_ERROR_AT_LABEL_KEY)
-            if failed_at and failed_at != failed_before.get(_LAST_TASK_ERROR_AT_LABEL_KEY):
+            if await self._failure_labels(session, failed_before):
                 return f"{agent.name}'s turn failed"
             return None
         finally:
@@ -2125,6 +2150,7 @@ class RoomService:
 
         deadline = time.monotonic() + _TURN_TIMEOUT_S
         settled = 0
+        failed = False
         while time.monotonic() < deadline:
             await asyncio.sleep(_TURN_POLL_S)
             conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
@@ -2154,15 +2180,34 @@ class RoomService:
                 settled = 0
                 continue
             if status == "failed":
-                return items
+                # The status can land before the error that explains it.
+                if failed:
+                    return items
+                failed = True
+                continue
             settled += 1
             # Two quiet polls after a reply; a turn that ends without text waits longer.
             if (replied and settled >= 2) or settled >= 10:
                 return items
         return None
 
+    async def _failure_labels(self, session: str, before: Mapping[str, str]) -> dict[str, str]:
+        """The session's failure labels when its last turn set them, else none."""
+        from zof_neutral.server.routes._sessions.common import _LAST_TASK_ERROR_AT_LABEL_KEY
+
+        conv = await asyncio.to_thread(self.store.get_conversation, session)
+        labels = conv.labels if conv is not None else {}
+        failed_at = labels.get(_LAST_TASK_ERROR_AT_LABEL_KEY)
+        if not failed_at or failed_at == before.get(_LAST_TASK_ERROR_AT_LABEL_KEY):
+            return {}
+        return labels
+
     async def _mirror_reply(
-        self, room: str, agent: RoomAgent, items: list[ConversationItem]
+        self,
+        room: str,
+        agent: RoomAgent,
+        items: list[ConversationItem],
+        error: str | None = None,
     ) -> None:
         from zof_neutral.server.routes._sessions.helpers import _build_new_item
 
@@ -2175,13 +2220,22 @@ class RoomService:
             and item.data.phase != "commentary"
             and _item_text(item)
         ]
-        text = _item_text(replies[-1]) if replies else f"{agent.name} finished without a reply."
+        parts = [_item_text(replies[-1])] if replies else []
+        if error is not None:
+            end = "" if error.endswith((".", "!", "?", "…")) else "."
+            parts.append(f"{agent.name} couldn't finish: {error}{end}")
+        text = "\n\n".join(parts) or f"{agent.name} finished without a reply."
         response = ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
         output = SessionEventInput(
             type="message",
             data={
                 "role": "assistant",
                 "agent": agent.agent_name,
+                "room_agent": {
+                    "key": agent.key,
+                    "name": agent.name,
+                    "failed": error is not None,
+                },
                 "content": [{"type": "output_text", "text": text}],
             },
         )

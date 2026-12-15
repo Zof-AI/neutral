@@ -139,6 +139,7 @@ class ConnectorCatalog:
                     "tools": tools,
                     "connector_source": connector.source,
                     "shared_account": connector.shared_account,
+                    "template_id": connector.template_id,
                     "allow_http": plain_http_allowed(self._boundary, connector.url),
                 }
             )

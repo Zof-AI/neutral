@@ -196,10 +196,14 @@ def test_operator_oauth_service_still_needs_its_endpoints() -> None:
     ],
 )
 def test_sign_in_maps_to_registry_auth(store: ConnectorStore, sign_in: SignIn, auth: str) -> None:
-    add(store, connector("notes", sign_in=sign_in, source=ConnectorSource.TEMPLATE))
+    entry = connector(
+        "notes", sign_in=sign_in, source=ConnectorSource.TEMPLATE, template_id="notes-app"
+    )
+    add(store, entry)
     service = ConnectorCatalog(store, None).service("notes")
     assert service is not None and service.auth == auth
     assert service.connector_source is ConnectorSource.TEMPLATE
+    assert service.template_id == "notes-app"
 
 
 def github_template(url: str = "https://code.example.com/mcp") -> dict[str, ConnectorTemplate]:

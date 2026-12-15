@@ -37,10 +37,10 @@
               "inheritUser": true,
               "skillsPaths": [
                 {
-                  "absolute": "/Users/bryanli/.gemini/antigravity-cli/skills"
+                  "absolute": "/Users/example/.gemini/antigravity-cli/skills"
                 },
                 {
-                  "absolute": "/Users/bryanli/.gemini/skills"
+                  "absolute": "/Users/example/.gemini/skills"
                 }
               ]
             }

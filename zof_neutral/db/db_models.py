@@ -1915,7 +1915,7 @@ class SqlHost(ZofNeutralBase):
         characters.
     :param user_id: User ID from the Databricks auth Bearer token
         presented during the host's WebSocket handshake, e.g.
-        ``"corey.zumar@databricks.com"``.
+        ``"jane.doe@example.com"``.
     :param status: ``"online"`` when the host has an active WebSocket
         connection, ``"offline"`` when disconnected.
     :param created_at: Unix epoch seconds when the host was first

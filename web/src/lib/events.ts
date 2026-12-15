@@ -1,6 +1,7 @@
 import type {
   AssistantMessagePhase,
   ReplySpeaker,
+  RoomReplyAgent,
   RoomAgentChanges,
   TerminalCommandSubmission,
 } from "./conversationItems";
@@ -346,6 +347,9 @@ export interface NativeToolCall {
 export interface MessageDone {
   type: "message_done";
   speaker?: ReplySpeaker;
+  /** Recorded agent name of a room agent's reply, which no streamed response announces. */
+  agent?: string;
+  roomAgent?: RoomReplyAgent;
   content: Record<string, unknown>[];
   itemId: string;
   responseId: string;
@@ -776,7 +780,7 @@ export interface SessionSandboxStatusEvent {
   stage: SandboxLaunchStage;
   /** Failure detail when `stage === "failed"`; `null` otherwise. */
   error: string | null;
-  /** Sandbox provider being launched, e.g. `"arclet"`, when the server reports it. */
+  /** Sandbox provider being launched, e.g. `"kubernetes"`, when the server reports it. */
   provider?: string;
   /** What the user needs to do when `stage === "action_required"`; `null` otherwise. */
   details?: string | null;

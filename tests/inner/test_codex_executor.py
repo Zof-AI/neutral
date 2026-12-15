@@ -4946,6 +4946,43 @@ def test_app_server_negotiates_direct_tools_from_server_version(
     _run(_t())
 
 
+def test_app_server_start_drops_the_model_of_an_overridden_custom_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "config.toml").write_text(
+        'model_provider = "azure"\nmodel = "azure-only"\n'
+        '[model_providers.azure]\nname = "Azure"\nenv_key = "AZURE_KEY"\n'
+    )
+    monkeypatch.setenv("CODEX_HOME", str(source))
+    spawned_configs: list[str] = []
+
+    async def _t() -> None:
+        async def _fake_create_subprocess_exec(*_args, **kwargs):
+            config_path = Path(kwargs["env"]["CODEX_HOME"]) / "config.toml"
+            spawned_configs.append(config_path.read_text())
+            return _FakeProcess()
+
+        session = _CodexAppServerSession(
+            codex_path="/bin/echo",
+            cwd=str(tmp_path),
+            env={},
+            tool_executor=None,
+            codex_config_overrides=['model_provider="openai"'],
+        )
+        session._request = AsyncMock(return_value={"result": {}})
+        with patch(
+            "zof_neutral.inner.codex_executor._create_subprocess_exec",
+            new=_fake_create_subprocess_exec,
+        ):
+            await session.start()
+            await session.close()
+
+    _run(_t())
+    assert "azure-only" not in spawned_configs[-1]
+
+
 def test_app_server_start_uses_real_home_for_private_inherited_codex_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

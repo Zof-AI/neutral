@@ -37,6 +37,7 @@ from zof_neutral.entities import (
     FunctionCallOutputData,
     NativeToolData,
     ResourceEventData,
+    RoomReplyAgent,
     RoutingDecisionData,
     SlashCommandData,
     TerminalCommandData,
@@ -4202,6 +4203,8 @@ class SessionMessageItem(_SessionItemCommon):
         assistant message.
     :param phase: Assistant-only harness label, e.g. ``"commentary"``;
         omitted when unset.
+    :param room_agent: The room agent that wrote a reply mirrored into its
+        room; omitted elsewhere.
     :param startup_options: Request options kept while a startup input
         awaits delivery; omitted when unset.
     """
@@ -4217,6 +4220,7 @@ class SessionMessageItem(_SessionItemCommon):
     interrupted: bool = False
     stream_message_id: str | None = None
     phase: str | None = None
+    room_agent: RoomReplyAgent | None = None
     startup_options: StartupInputOptions | None = None
 
 

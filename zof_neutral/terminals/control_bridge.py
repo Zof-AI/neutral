@@ -57,6 +57,7 @@ from typing import Final
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from zof_neutral.inner.session_user import tmux_client_argv
 from zof_neutral.inner.terminal_clipboard import MAX_CLIPBOARD_BYTES
 from zof_neutral.terminals.query_replies import tmux_answered_queries
 from zof_neutral.terminals.ws_common import (
@@ -289,9 +290,7 @@ async def _read_tmux_buffer(
     """
     try:
         proc = await asyncio.create_subprocess_exec(
-            tmux,
-            "-S",
-            socket_path,
+            *tmux_client_argv(tmux, socket_path),
             "save-buffer",
             "-b",
             buffer_name,
@@ -427,9 +426,7 @@ async def _run_tmux_capture(socket_path: str, tmux_target: str) -> bytes | None:
         capture_args += ["-S", "-"]
     try:
         proc = await asyncio.create_subprocess_exec(
-            tmux,
-            "-S",
-            socket_path,
+            *tmux_client_argv(tmux, socket_path),
             *capture_args,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -563,9 +560,7 @@ async def _capture_pane_metadata(
     """
     try:
         proc = await asyncio.create_subprocess_exec(
-            tmux,
-            "-S",
-            socket_path,
+            *tmux_client_argv(tmux, socket_path),
             "display-message",
             "-p",
             "-t",
@@ -686,7 +681,7 @@ async def bridge_tmux_control_to_websocket(
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.send_bytes(seed)
 
-    argv = [tmux, "-S", socket_path, "-f", "/dev/null", "-C", "attach"]
+    argv = [*tmux_client_argv(tmux, socket_path), "-f", "/dev/null", "-C", "attach"]
     if read_only:
         # Not ``-r``: tmux >= 3.7 rejects ``send-keys`` whose implicit target
         # client is read-only, so a viewer would block the harness from typing

@@ -75,7 +75,7 @@ class Host:
         ``~/.zof-neutral/config.yaml``, e.g. ``"host_a1b2c3d4..."``.
     :param name: Human-readable name, e.g. ``"corey-laptop"``.
     :param user_id: User ID from the Databricks auth Bearer token,
-        e.g. ``"corey.zumar@databricks.com"``.
+        e.g. ``"jane.doe@example.com"``.
     :param status: ``"online"`` or ``"offline"``.
     :param created_at: Unix epoch seconds of first registration.
     :param updated_at: Unix epoch seconds the row was last touched —
@@ -366,7 +366,7 @@ class HostStore:
         :param name: Human-readable name from ``config.yaml``, e.g.
             ``"corey-laptop"``.
         :param user_id: Authenticated user ID from the Bearer token,
-            e.g. ``"corey.zumar@databricks.com"``.
+            e.g. ``"jane.doe@example.com"``.
         :param allow_host_id_reown: When ``True`` and a row already
             exists for *host_id* under a different ``(user_id, name)``,
             re-own that row in place (preserving the ``host_id`` and its
@@ -635,7 +635,7 @@ class HostStore:
             e.g. ``"host_a1b2c3d4..."``.
         :param name: New host name to record, e.g. ``"corey-laptop"``.
         :param user_id: New user_id to record, e.g. ``"local"`` or
-            ``"corey.zumar@databricks.com"``.
+            ``"jane.doe@example.com"``.
         :param configured_harnesses_json: JSON-encoded readiness map from
             the connecting host's hello, e.g.
             ``'{"claude-sdk": true}'``, or ``None`` when unreported.
@@ -905,7 +905,7 @@ class HostStore:
         ``updated_at`` descending (most recently active first).
 
         :param user_id: User ID to filter by, e.g.
-            ``"corey.zumar@databricks.com"``.
+            ``"jane.doe@example.com"``.
         :returns: List of :class:`Host` entities.
         """
         with self._session("list_hosts") as session:

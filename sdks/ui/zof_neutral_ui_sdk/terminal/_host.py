@@ -404,7 +404,7 @@ class Overlay:
         the host's content-pane line-splitter understands; the
         joined-string form has been reported to render literal
         markup tags as visible text under certain content-pane
-        widths and terminal combinations (kasey_uhlenhuth bug
+        widths and terminal combinations (user-reported bug
         report 2026-04-28). Either way, the Group form is the
         idiom every shipped overlay builder uses — match it so
         new builders don't have to rediscover the rule by

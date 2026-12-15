@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import pwd
 import shutil
 import stat
 import subprocess
@@ -1566,6 +1567,37 @@ async def test_shell_timeout_returns_structured_result(
     assert body["exit_code"] is None
     assert body["timed_out"] is True
     assert body["cwd"] is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("session_user", [None, "zof-session"], ids=["unset", "set"])
+async def test_shell_is_refused_on_a_root_runner(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    session_user: str | None,
+) -> None:
+    """A root runner runs no user command as root, so POST /shell is refused."""
+    from zof_neutral.inner import session_user as session_user_mod
+
+    marker = tmp_path / "ran"
+    monkeypatch.setattr(session_user_mod.os, "geteuid", lambda: 0)
+    if session_user is None:
+        monkeypatch.delenv(session_user_mod.SESSION_USER_ENV_VAR, raising=False)
+    else:
+        monkeypatch.setenv(session_user_mod.SESSION_USER_ENV_VAR, session_user)
+        monkeypatch.setattr(
+            session_user_mod.pwd,
+            "getpwnam",
+            lambda name: pwd.struct_passwd((name, "x", 4242, 4343, "", "/home/x", "/bin/sh")),
+        )
+    resp = await client.post(
+        f"/v1/sessions/conv_test/resources/environments/{DEFAULT_ENVIRONMENT_ID}/shell",
+        json={"command": f"touch {marker}"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "shell_unavailable"
+    assert not marker.exists()
 
 
 @pytest.mark.asyncio

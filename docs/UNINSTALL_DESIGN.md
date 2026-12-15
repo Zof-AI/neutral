@@ -1,7 +1,6 @@
 # Zof Neutral Uninstaller Design
 
 Status: Implemented in PR #2550
-Owner: Pat Sukprasert (@PattaraS)
 Related discussion: brainstormed and debated via Debby (claude + gpt partners)
 
 Implementation note: PR #2550 ships the OSS CLI/script implementation as one

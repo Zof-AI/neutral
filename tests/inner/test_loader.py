@@ -582,7 +582,7 @@ tools:
     type: mcp
     command: python3.10
     args:
-      - /home/matei/mcp/servers/google_mcp/google_mcp_deploy.pex
+      - /home/user/mcp/servers/google_mcp/google_mcp_deploy.pex
     tools:
       - google_docs_search
 """
@@ -595,7 +595,7 @@ tools:
                 self.assertEqual(a.tools["google"].command, "python3.10")
                 self.assertEqual(
                     a.tools["google"].args,
-                    ["/home/matei/mcp/servers/google_mcp/google_mcp_deploy.pex"],
+                    ["/home/user/mcp/servers/google_mcp/google_mcp_deploy.pex"],
                 )
                 self.assertEqual(a.tools["google"].tools, ["google_docs_search"])
             finally:
@@ -610,7 +610,7 @@ class TestInstructionsField(unittest.TestCase):
     (path relative to the bundle dir, falling through to inline
     text if not a file). Zof Neutral-flavored YAMLs silently
     dropped the field — the loader didn't read it, the translator
-    didn't see it. Bug from kasey_uhlenhuth's report. These tests
+    didn't see it. Bug from a user report. These tests
     pin the cross-format parity.
     """
 

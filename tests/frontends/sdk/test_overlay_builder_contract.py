@@ -2,7 +2,7 @@
 Regression tests for the overlay-builder multi-line content
 contract documented on :class:`Overlay.builder`.
 
-Bug from kasey_uhlenhuth's report:
+Bug from a user report:
 
     Overlay builder must return Rich
     ``Group(*(Text.from_markup(line) for line in lines))``,
@@ -30,7 +30,7 @@ What breaks if these fail:
   markup parsing applied, dropping their style spans).
 - The Overlay docstring's recommended example is removed or
   rewritten in a way that doesn't preserve the idiom shape —
-  re-introducing the kasey discoverability gap.
+  re-introducing the reported discoverability gap.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def _strip_ansi(text: str) -> str:
     target the visible characters only.
 
     Lets us check whether literal ``[bold]``-style markup tags
-    leaked through to the output (the kasey symptom) without
+    leaked through to the output (the reported symptom) without
     coupling to the exact ANSI byte sequences Rich emits.
 
     :param text: ANSI-decorated string from
@@ -104,7 +104,7 @@ def test_recommended_group_pattern_renders_each_line_styled() -> None:
         markup parsing applied (would drop the style spans).
       - A future refactor of ``Group`` rendering decides to
         join children with ``\\n`` before parsing, re-introducing
-        the kasey footgun.
+        the reported footgun.
     """
     lines = [
         "[bold]Title[/bold]: example",
@@ -154,7 +154,7 @@ def test_overlay_builder_contract_documented() -> None:
     """
     The :class:`Overlay` class docstring documents the
     recommended multi-line pattern. Pins the doc fix from
-    kasey's bug report — a future docstring rewrite that drops
+    the bug report — a future docstring rewrite that drops
     the example re-introduces the discoverability gap.
 
     Asserts the actual idiom shape is present, not just that
@@ -176,7 +176,7 @@ def test_overlay_builder_contract_documented() -> None:
     assert pattern.search(doc) is not None, (
         f"Overlay docstring lost its Group(*(...from_markup...)) "
         f"example. Multi-line builder authors will fall back to the "
-        f"joined-Text antipattern kasey reported. Docstring excerpt:"
+        f"joined-Text antipattern a user reported. Docstring excerpt:"
         f"\n{doc[:1000]}"
     )
 

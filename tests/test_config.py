@@ -182,37 +182,37 @@ def test_effective_config_workspace_without_project_config(
 
 def test_github_account_preference_round_trip(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
-    key = "/Users/daniel.lok/zof-neutral"
+    key = "/Users/jane.doe/zof-neutral"
     assert github_account_preference(key, cfg) is None
-    set_github_account_preference(key, "daniellok-db", cfg)
-    assert github_account_preference(key, cfg) == "daniellok-db"
+    set_github_account_preference(key, "example-user", cfg)
+    assert github_account_preference(key, cfg) == "example-user"
     # The key is a filesystem path, matched verbatim — NOT case-folded.
     assert github_account_preference(key.upper(), cfg) is None
 
 
 def test_set_github_account_preference_preserves_other_workspaces(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
-    set_github_account_preference("/Users/daniel.lok/zof-neutral", "daniellok-db", cfg)
-    set_github_account_preference("/Users/daniel.lok/mlflow", "daniel-lok_data", cfg)
+    set_github_account_preference("/Users/jane.doe/zof-neutral", "example-user", cfg)
+    set_github_account_preference("/Users/jane.doe/mlflow", "other-user_data", cfg)
     # A second workspace's pref doesn't clobber the first.
-    assert github_account_preference("/Users/daniel.lok/zof-neutral", cfg) == "daniellok-db"
-    assert github_account_preference("/Users/daniel.lok/mlflow", cfg) == "daniel-lok_data"
+    assert github_account_preference("/Users/jane.doe/zof-neutral", cfg) == "example-user"
+    assert github_account_preference("/Users/jane.doe/mlflow", cfg) == "other-user_data"
 
 
 def test_set_github_account_preference_clear(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
-    key = "/Users/daniel.lok/zof-neutral"
-    set_github_account_preference(key, "daniellok-db", cfg)
+    key = "/Users/jane.doe/zof-neutral"
+    set_github_account_preference(key, "example-user", cfg)
     set_github_account_preference(key, "", cfg)  # empty clears the entry
     assert github_account_preference(key, cfg) is None
 
 
 def test_save_global_config_preserves_unrelated_keys(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
-    set_github_account_preference("/Users/daniel.lok/zof-neutral", "daniellok-db", cfg)
+    set_github_account_preference("/Users/jane.doe/zof-neutral", "example-user", cfg)
     save_global_config({"default_agent": "/x/agent.yaml"}, path=cfg)
     # The general writer merges rather than truncating: both keys survive.
-    assert github_account_preference("/Users/daniel.lok/zof-neutral", cfg) == "daniellok-db"
+    assert github_account_preference("/Users/jane.doe/zof-neutral", cfg) == "example-user"
     assert load_global_config(cfg).get("default_agent") == "/x/agent.yaml"
 
 
@@ -220,10 +220,10 @@ def test_save_global_config_respects_config_home(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
-    set_github_account_preference("/Users/daniel.lok/zof-neutral", "daniellok-db")
+    set_github_account_preference("/Users/jane.doe/zof-neutral", "example-user")
     # Written to (and read back from) ZOF_NEUTRAL_CONFIG_HOME/config.yaml.
     assert (tmp_path / "config.yaml").exists()
-    assert github_account_preference("/Users/daniel.lok/zof-neutral") == "daniellok-db"
+    assert github_account_preference("/Users/jane.doe/zof-neutral") == "example-user"
 
 
 def test_load_local_config_returns_empty_when_cwd_deleted(

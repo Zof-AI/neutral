@@ -37,7 +37,13 @@ import {
   isSessionScopedDecision,
   routingExtras,
 } from "./routingDecision";
-import type { AssistantMessagePhase, ReplySpeaker, RoomAgentChanges } from "./conversationItems";
+import {
+  ROOM_AGENT_TURN,
+  type AssistantMessagePhase,
+  type ReplySpeaker,
+  type RoomAgentChanges,
+  type RoomReplyAgent,
+} from "./conversationItems";
 import { isSystemUserContent } from "./systemMessage";
 import { readTaskActivity, repeatsTaskMarker } from "./taskActivity";
 import type { AgyPermission, CodexPersistMode, FileEditRequest, RememberScope } from "./types";
@@ -237,6 +243,8 @@ export type Bubble =
       items: RenderItem[];
       /** Agent the turn's items record (agent name, or a live reply's speaker); unset when none does. */
       agent?: string;
+      /** The room agent whose reply this is, in a room with several. */
+      roomAgent?: RoomReplyAgent;
       /**
        * Wall-clock seconds the turn spent working, when derivable —
        * labels the completed turn's "Worked for Xs" process fold.
@@ -1161,7 +1169,7 @@ function walkBubbles(
     // A question/plan card is the user's own answer point, so it takes a
     // bubble of its own even under the turn's response id.
     const groupOpenedOnUserInput = isUserInputElicitationBlock(b);
-    const directReply = b.type === "text_done" && b.speaker === "Zof";
+    const directReply = isDirectReplyBlock(b);
     while (i < blocks.length) {
       const cur = blocks[i]!;
       // Break on boundaries that start a new top-level bubble. Include
@@ -1180,8 +1188,7 @@ function walkBubbles(
         cur.type === "room_agent_changes"
       )
         break;
-      if (i > groupStart && (directReply || (cur.type === "text_done" && cur.speaker === "Zof")))
-        break;
+      if (i > groupStart && (directReply || isDirectReplyBlock(cur))) break;
       if (isNonRenderingBlock(cur)) {
         i += 1;
         continue;
@@ -1292,6 +1299,7 @@ function walkBubbles(
         undefined,
       );
     const agent = turnAgentOf(workBlocks);
+    const roomAgent = b.type === "text_done" ? b.roomAgent : undefined;
     bubbles.push({
       kind: "assistant",
       responseId: groupResponseId,
@@ -1311,6 +1319,7 @@ function walkBubbles(
         workBlocks,
       ),
       ...(agent !== undefined ? { agent } : {}),
+      ...(roomAgent !== undefined ? { roomAgent } : {}),
       ...(workedForS !== undefined ? { workedForS } : {}),
       ...(lastActivityAtS !== undefined ? { lastActivityAtS } : {}),
       ...(groupCreatedAtS !== undefined ? { createdAtS: groupCreatedAtS } : {}),
@@ -1323,6 +1332,14 @@ function walkBubbles(
   }
 
   return { bubbles, lastBubbleStart, lastBubbleCount };
+}
+
+/** A whole reply posted into the room, by Zof or one of its agents, outside any streamed turn. */
+export function isDirectReplyBlock(block: AnyBlock): boolean {
+  return (
+    block.type === "text_done" &&
+    (block.speaker === "Zof" || ROOM_AGENT_TURN.test(block.ctx.responseId))
+  );
 }
 
 /** The agent a turn's reply text records, else any of its items; a live reply only names its speaker. */

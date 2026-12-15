@@ -73,7 +73,7 @@ import {
   type ConversationItem,
   type MessageItem,
 } from "@/lib/conversationItems";
-import { buildBubbles } from "@/lib/renderItems";
+import { buildBubbles, isDirectReplyBlock } from "@/lib/renderItems";
 import { emitBrowserActionRequest } from "@/lib/browserActionBus";
 import {
   acknowledgeLocalElicitationResolution,
@@ -5993,8 +5993,7 @@ async function bindStream(
   // requests route by host, resolve the session's host_id FIRST (one fast
   // metadata GET that populates the map via sessionFromWire) so the stream and
   // snapshot key correctly. Best-effort: a failed resolve falls through to the
-  // client-keyed open (no worse than pre-fix). Re-apply after every resync, see
-  // agentbricks/mas/.claude/skills/sync-zof-neutral/SKILL.md.
+  // client-keyed open (no worse than pre-fix).
   if (isHostRoutingEnabled() && getSessionHost(id) === null) {
     try {
       // Prefer the registered resolver: it walks a hostless sub-agent child up
@@ -8732,7 +8731,7 @@ export async function pumpStreamEvents(
       if (controller.signal.aborted) return "aborted";
       if (isConversationDisposed(id)) return "switched";
 
-      if (block.type === "text_done" && block.speaker === "Zof") {
+      if (isDirectReplyBlock(block)) {
         // The room reply does not finish or supersede a native agent's live preview.
         flush(block);
         continue;

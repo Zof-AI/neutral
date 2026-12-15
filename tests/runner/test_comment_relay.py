@@ -195,6 +195,7 @@ class _StubResourceRegistry:
         sandbox_override: str | None = None,
         parent_os_env: object | None = None,
         resource_role: str | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Return a required terminal resource view for a fake instance."""
         return await self._launch(
@@ -218,6 +219,7 @@ class _StubResourceRegistry:
         sandbox_override: str | None = None,
         parent_os_env: object | None = None,
         resource_role: str | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """Return an auxiliary terminal resource view for a fake instance."""
         return await self._launch(
@@ -242,6 +244,7 @@ class _StubResourceRegistry:
         sandbox_override: str | None = None,
         parent_os_env: object | None = None,
         resource_role: str | None = None,
+        user_command: bool = False,
     ) -> SessionResourceView:
         """
         Return a terminal resource view for a fake instance.

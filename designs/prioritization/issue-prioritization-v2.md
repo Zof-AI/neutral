@@ -243,7 +243,7 @@ score = score × readiness_factor     # if enabled: ready 1.1 · normal 1.0 · n
 score = score × age_factor           # if enabled: 0-5d 1.0 · 5-21d 1.2 · 21d+ 0.8
 ```
 
-Every weight/module is named. Serena's review is right: readiness and age should not be baked into
+Every weight/module is named. Review feedback was right: readiness and age should not be baked into
 the core formula. The priority label is the band the score lands in (`≥100 P0 · ≥60 P1 · ≥25 P2 ·
 else P3`).
 

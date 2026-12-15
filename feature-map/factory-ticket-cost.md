@@ -39,4 +39,4 @@ links; it is not lifetime linked-session spend. Reads check head, exact ticket
 group and head again, without listing groups or scanning source sessions. An
 Editor refresh is a separate explicit calculation. Missing groups are zero only
 in a complete undamaged generation. Older servers lacking the additive route
-leave cost unavailable. Serena's Summary tables are a separate surface.
+leave cost unavailable. The Summary tables are a separate surface.
