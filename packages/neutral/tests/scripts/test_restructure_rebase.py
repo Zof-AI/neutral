@@ -176,7 +176,7 @@ def test_rebase_script_follows_modules_that_moved_inside_the_package(tmp_path: P
 
     _run(repo, "bash", _SCRIPT, "feature")
 
-    assert (package / "cli/auth.py").read_text().endswith("from .server import app\n")
+    assert (package / "cli/auth.py").read_text().endswith("from zof_neutral.server import app\n")
     assert (package / "runner/runtime/new_mod.py").read_text() == (
         "from zof_neutral.server import app\n"
     )

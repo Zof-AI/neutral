@@ -455,8 +455,8 @@ def place(rel: str) -> str:
     return f"{PKG}/{new.replace('.', '/')}{tail}{Path(rel).suffix}"
 
 
-def carry(files: list[str], added: set[str]) -> int:
-    """Point the *files* a branch changed at the moved modules. *added* ones are new on it."""
+def carry(files: list[str]) -> int:
+    """Point the *files* a branch changed at the moved modules."""
     stages = load_stages()
     moves = table_map()
     if not moves:
@@ -476,7 +476,8 @@ def carry(files: list[str], added: set[str]) -> int:
         text = new_text = path.read_text(errors="surrogateescape")
         if path.suffix in {".py", ".pyi"}:
             now, is_package = module_of(rel)
-            before = back.map(now) if now is not None and rel in added else now
+            # The branch wrote its relative imports from where the file used to be.
+            before = back.map(now) if now is not None else None
             new_text = rewriter.imports(new_text, before, is_package)
         new_text = rewriter.text(new_text, rel)
         if new_text != text:
@@ -493,7 +494,6 @@ def main() -> int:
         "--place", metavar="FILE", help="print where a file added on a branch goes"
     )
     parser.add_argument("--carry", nargs="*", metavar="FILE", help="update files a branch changed")
-    parser.add_argument("--added", nargs="*", default=[], metavar="FILE", help="with --carry")
     parser.add_argument("--reset", action="store_true", help="empty the moved-modules table")
     args = parser.parse_args()
     if args.reset:
@@ -508,7 +508,7 @@ def main() -> int:
         print(place(args.place))
         return 0
     if args.carry is not None:
-        return carry(args.carry, set(args.added))
+        return carry(args.carry)
     if args.stage is None:
         parser.error("name a stage file or pass --residue")
     return run(args.stage)

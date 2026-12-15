@@ -50,7 +50,6 @@ fi
 group=(python3 "$here/group.py")
 table=packages/neutral/src/zof_neutral/_moved_modules.py
 moved=0
-placed=()
 while IFS= read -r old; do
   [ -n "$old" ] && [ -e "$old" ] || continue
   case "$old" in apps/* | packages/*) continue ;; esac
@@ -61,7 +60,6 @@ while IFS= read -r old; do
   elif [ "$new" != "$old" ] && [ ! -e "$new" ]; then
     mkdir -p "$(dirname "$new")"
     git mv "$old" "$new"
-    placed+=("$new")
     moved=$((moved + 1))
   fi
 done <<<"$added"
@@ -72,7 +70,7 @@ if [ -f "$table" ]; then
   changed=()
   while IFS= read -r file; do [ -f "$file" ] && changed+=("$file"); done < <(git diff --name-only "$move")
   if [ "${#changed[@]}" -gt 0 ]; then
-    "${group[@]}" --carry "${changed[@]}" --added ${placed[@]+"${placed[@]}"} || true
+    "${group[@]}" --carry "${changed[@]}" || true
   fi
 fi
 
