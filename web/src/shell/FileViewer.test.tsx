@@ -1373,7 +1373,10 @@ describe("FileViewer URL sync — comment param", () => {
       } as unknown as ReturnType<typeof useFileContent>);
     const selected = () =>
       screen.queryByTestId("comments-panel")?.getAttribute("data-selected-text") ?? null;
-    beforeEach(() => void vi.mocked(toast.error).mockClear());
+    beforeEach(() => {
+      vi.mocked(toast.error).mockClear();
+      useCommentsMock.mockReturnValue(makeCommentsQuery([]));
+    });
     afterEach(() => {
       withContent("");
       refetch.mockReset();
