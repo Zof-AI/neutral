@@ -311,10 +311,20 @@ import {
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
 import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
-import { composerMentionTargets, roomTagsOf, useRoomMembers } from "@/lib/roomMembers";
+import {
+  composerMentionTargets,
+  roomTagsOf,
+  useRoomMembers,
+  type RoomAgent,
+} from "@/lib/roomMembers";
 import { RoomRecipientLine } from "@/components/composer/RoomRecipientMenu";
 import { requestAddRoomAgent } from "@/lib/roomAddAgent";
-import { addressMessage, pickRoomRecipient, useRoomRecipient } from "@/lib/roomRecipient";
+import {
+  addressMessage,
+  forgetRoomRecipient,
+  pickRoomRecipient,
+  useRoomRecipient,
+} from "@/lib/roomRecipient";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
 import { FilePathAwareMessageResponse } from "@/components/blocks/ChatMarkdown";
 import { ComposerMicButton } from "@/components/ComposerMicButton";
@@ -3550,14 +3560,14 @@ function ComposerImpl(
   // Sharing keeps this composer and the launcher from drifting. ``setText`` also flags the
   // draft dirty so attach/drill participate in draft persistence.
   const composerRoomMembers = useRoomMembers(conversationId);
-  const recipient = useRoomRecipient(conversationId, composerRoomMembers);
+  const { recipient, lost: lostRecipient } = useRoomRecipient(conversationId, composerRoomMembers);
   const recipientChoice = useMemo(
     () =>
       conversationId && recipient && composerRoomMembers
         ? {
             agents: composerRoomMembers.agents,
             recipient,
-            onPick: (agentKey: string) => pickRoomRecipient(conversationId, agentKey),
+            onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
             onAdd:
               composerRoomMembers.addable.length > 0
                 ? () => requestAddRoomAgent(conversationId)
@@ -4741,6 +4751,8 @@ function ComposerImpl(
     } else {
       onSend(outgoing.text, sendFiles);
     }
+    // They sent past the notice, so from now on this is simply who messages go to.
+    if (lostRecipient && conversationId) forgetRoomRecipient(conversationId);
     if (draft.quotes.length === 0 && goalMessage) refreshGoalAfterActivity();
     dirtyRef.current = true;
     clearComposerAfterSend(resetNativeInputSession);
@@ -5176,7 +5188,7 @@ function ComposerImpl(
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
         <RoomTypingIndicator sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
-        <RoomRecipientLine recipient={recipient} />
+        <RoomRecipientLine recipient={recipient} lost={lostRecipient} />
         {/* Design tool requests still on their way to this session. */}
         <DesignOutboxStrip conversationId={conversationId} widthClassName="mx-3 w-auto" />
         {/* Queued messages — peeks above the workspace bar like the

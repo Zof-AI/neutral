@@ -49,7 +49,7 @@ import type { RoomAgent } from "@/lib/roomMembers";
 export interface RoomRecipientChoice {
   agents: readonly RoomAgent[];
   recipient: RoomAgent;
-  onPick: (agentKey: string) => void;
+  onPick: (agent: RoomAgent) => void;
   /** Left out where the person can't add an agent. */
   onAdd?: () => void;
 }

@@ -8,12 +8,25 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { roomAgentState, type RoomAgent } from "@/lib/roomMembers";
+import type { RoomRecipient } from "@/lib/roomRecipient";
 
 /**
  * "To Claude Code · Menu finisher" above the message box on small screens, where the menu's
  * button is only a logo. The room's own agent needs no line: it is who messages go to anyway.
+ * On every screen it says when the picked agent is gone, so messages never change hands silently.
  */
-export function RoomRecipientLine({ recipient }: { recipient: RoomAgent | null }) {
+export function RoomRecipientLine({ recipient, lost }: RoomRecipient) {
+  if (lost) {
+    return (
+      <div
+        role="status"
+        data-testid="room-recipient-lost"
+        className="mx-3 px-1 pb-1 text-xs break-words text-foreground"
+      >
+        {lost}
+      </div>
+    );
+  }
   if (!recipient || recipient.isDefault) return null;
   return (
     <div
@@ -34,14 +47,20 @@ export function RoomRecipientMenu({
 }: {
   agents: readonly RoomAgent[];
   recipient: RoomAgent;
-  onPick: (agentKey: string) => void;
+  onPick: (agent: RoomAgent) => void;
   /** Left out where the person can't add an agent. */
   onAdd?: () => void;
 }) {
   return (
     <>
       <PickerSectionHeader>Send to</PickerSectionHeader>
-      <DropdownMenuRadioGroup value={recipient.key} onValueChange={onPick}>
+      <DropdownMenuRadioGroup
+        value={recipient.key}
+        onValueChange={(key) => {
+          const picked = agents.find((agent) => agent.key === key);
+          if (picked) onPick(picked);
+        }}
+      >
         {agents.map((agent) => (
           <DropdownMenuRadioItem
             key={agent.key}

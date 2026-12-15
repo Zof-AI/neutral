@@ -2,7 +2,12 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as identity from "./identity";
 import type { RoomAgent, RoomMembers } from "./roomMembers";
-import { addressMessage, pickRoomRecipient, useRoomRecipient } from "./roomRecipient";
+import {
+  addressMessage,
+  forgetRoomRecipient,
+  pickRoomRecipient,
+  useRoomRecipient,
+} from "./roomRecipient";
 import type { RoomTags } from "./roomTags";
 
 const agent = (key: string, name: string, extra: Partial<RoomAgent> = {}): RoomAgent => ({
@@ -81,36 +86,65 @@ describe("useRoomRecipient", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  const recipient = (id: string, members: RoomMembers | null) =>
-    renderHook(() => useRoomRecipient(id, members)).result.current?.key;
+  const read = (id: string, members: RoomMembers | null) =>
+    renderHook(() => useRoomRecipient(id, members)).result.current;
+  const recipient = (id: string, members: RoomMembers | null) => read(id, members).recipient?.key;
 
   it("is nobody until the room has agents to choose between", () => {
     expect(recipient("r1", null)).toBeUndefined();
     expect(recipient("r1", room(main))).toBeUndefined();
-    expect(recipient("r1", room(main, finisher))).toBe("codex");
+    expect(read("r1", room(main, finisher))).toEqual({ recipient: main, lost: null });
   });
 
   it("keeps the choice for that room and person only", () => {
     const members = room(main, finisher);
     const { result } = renderHook(() => useRoomRecipient("r1", members));
-    act(() => pickRoomRecipient("r1", "menu-finisher"));
-    expect(result.current?.key).toBe("menu-finisher");
+    act(() => pickRoomRecipient("r1", finisher));
+    expect(result.current).toEqual({ recipient: finisher, lost: null });
+    // A new page reads the same choice.
     expect(recipient("r1", members)).toBe("menu-finisher");
     expect(recipient("r2", members)).toBe("codex");
     vi.spyOn(identity, "getCurrentUserId").mockReturnValue("u2");
     expect(recipient("r1", members)).toBe("codex");
   });
 
-  it("goes back to the room's own agent once the chosen one left or handed off", () => {
-    pickRoomRecipient("r1", "menu-finisher");
-    expect(recipient("r1", room(main, agent("other", "Goose")))).toBe("codex");
-    expect(recipient("r1", room(main, { ...finisher, handedOff: true }))).toBe("codex");
+  it("keeps an offline agent: a message starts it", () => {
+    pickRoomRecipient("r1", finisher);
+    const offline = { ...finisher, status: "offline" as const };
+    expect(read("r1", room(main, offline))).toEqual({ recipient: offline, lost: null });
+  });
+
+  it.each([
+    [
+      "left",
+      [agent("other", "Goose")],
+      "Claude Code · Menu finisher is no longer in this room. Your messages go to Codex now.",
+    ],
+    [
+      "was the only other agent",
+      [],
+      "Claude Code · Menu finisher is no longer in this room. Your messages go to Codex now.",
+    ],
+    [
+      "handed off",
+      [{ ...finisher, handedOff: true }],
+      "Claude Code · Menu finisher handed off its work. Your messages go to Codex now.",
+    ],
+  ])("says so when the picked agent %s", (_why, others, sentence) => {
+    pickRoomRecipient("r1", finisher);
+    const now = read("r1", room(main, ...others));
+    expect(now.lost).toBe(sentence);
+    expect(now.recipient?.key).toBe(others.length > 0 ? "codex" : undefined);
+    // Still loading isn't the same as gone.
+    expect(read("r1", null).lost).toBeNull();
+    forgetRoomRecipient("r1");
+    expect(read("r1", room(main, ...others)).lost).toBeNull();
   });
 
   it("survives unreadable storage", () => {
     localStorage.setItem("zof-neutral:room-recipients", "{not json");
     expect(recipient("r1", room(main, finisher))).toBe("codex");
-    act(() => pickRoomRecipient("r1", "menu-finisher"));
+    act(() => pickRoomRecipient("r1", finisher));
     expect(recipient("r1", room(main, finisher))).toBe("menu-finisher");
   });
 });

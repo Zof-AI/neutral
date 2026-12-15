@@ -1258,6 +1258,22 @@ describe("Composer send shortcut", () => {
       expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher and then?", undefined);
     });
 
+    it("says when the picked agent is gone, until the next message", async () => {
+      const onSend = vi.fn();
+      const view = render(<Composer {...composerProps({ onSend })} />);
+      await pick(/Menu finisher/);
+      view.unmount();
+      const room = roomMembersMock.current!;
+      roomMembersMock.current = { ...room, agents: room.agents.slice(0, 1) };
+      render(<Composer {...composerProps({ onSend })} />);
+      const gone =
+        "Claude Code · Menu finisher is no longer in this room. Your messages go to Codex now.";
+      expect(screen.getByTestId("room-recipient-lost")).toHaveTextContent(gone);
+      send("carry on");
+      expect(onSend).toHaveBeenLastCalledWith("carry on", undefined);
+      expect(screen.queryByTestId("room-recipient-lost")).toBeNull();
+    });
+
     it("says who a message goes to while the room's own agent works", async () => {
       render(<Composer {...composerProps({ isWorking: true, status: "streaming" })} />);
       await pick(/Menu finisher/);

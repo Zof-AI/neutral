@@ -48,12 +48,14 @@ afterEach(cleanup);
 
 describe("RoomRecipientLine", () => {
   it("names a picked agent, and stays away for the room's own", () => {
-    const view = render(<RoomRecipientLine recipient={finisher} />);
+    const view = render(<RoomRecipientLine recipient={finisher} lost={null} />);
     expect(view.container).toHaveTextContent("To Claude Code · Menu finisher");
-    view.rerender(<RoomRecipientLine recipient={main} />);
+    view.rerender(<RoomRecipientLine recipient={main} lost={null} />);
     expect(view.container).toBeEmptyDOMElement();
-    view.rerender(<RoomRecipientLine recipient={null} />);
+    view.rerender(<RoomRecipientLine recipient={null} lost={null} />);
     expect(view.container).toBeEmptyDOMElement();
+    view.rerender(<RoomRecipientLine recipient={main} lost="Menu finisher is gone." />);
+    expect(screen.getByRole("status")).toHaveTextContent("Menu finisher is gone.");
   });
 });
 
@@ -72,7 +74,7 @@ describe("RoomRecipientMenu", () => {
   it("picks an agent, but never one that handed off", () => {
     const { onPick } = open();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Codex/ }));
-    expect(onPick).toHaveBeenCalledExactlyOnceWith("codex");
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(main);
     const old = screen.getByRole("menuitemradio", { name: /Old/ });
     expect(old).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(old);

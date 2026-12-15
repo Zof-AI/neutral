@@ -9,39 +9,56 @@ const STORAGE_KEY = "zof-neutral:room-recipients";
 // Oldest choices drop out, so rooms nobody opens again don't pile up in storage.
 const MAX_ROOMS = 100;
 
+/** The picked agent's key, and its name so the page can still name it once it is gone. */
+type Choice = [key: string, name: string];
+
 const listeners = new Set<() => void>();
 // This tab's choices while storage refuses to save them, so picking still works.
-let unsaved: Record<string, string> = {};
+let unsaved: Record<string, Choice | null> = {};
 
 // Two people can share a browser, so each has their own choice.
 const choiceKey = (room: string) => `${getCurrentUserId() ?? ""}|${room}`;
 
-function saved(): Record<string, string> {
+const isChoice = (value: unknown): value is Choice =>
+  Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === "string");
+
+function saved(): Record<string, Choice> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return {};
+    if (value === null || typeof value !== "object") return {};
     return Object.fromEntries(
-      Object.entries(value).filter(
-        (entry): entry is [string, string] => typeof entry[1] === "string",
-      ),
+      Object.entries(value).filter((entry): entry is [string, Choice] => isChoice(entry[1])),
     );
   } catch {
     return {};
   }
 }
 
-/** Send this room's untagged messages to *agentKey* until the person picks another. */
-export function pickRoomRecipient(room: string, agentKey: string): void {
+function store(room: string, choice: Choice | null): void {
   const key = choiceKey(room);
   const { [key]: _previous, ...others } = saved();
-  const next = Object.fromEntries([...Object.entries(others), [key, agentKey]].slice(-MAX_ROOMS));
+  const entries = Object.entries(others);
+  if (choice) entries.push([key, choice]);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(entries.slice(-MAX_ROOMS))),
+    );
     unsaved = {};
   } catch {
-    unsaved = { ...unsaved, [key]: agentKey };
+    unsaved = { ...unsaved, [key]: choice };
   }
   listeners.forEach((listener) => listener());
+}
+
+/** Send this room's untagged messages to *agent* until the person picks another. */
+export function pickRoomRecipient(room: string, agent: Pick<RoomAgent, "key" | "name">): void {
+  store(room, [agent.key, agent.name]);
+}
+
+/** Drop a choice that no longer works, once the person has sent past the notice about it. */
+export function forgetRoomRecipient(room: string): void {
+  store(room, null);
 }
 
 function subscribe(listener: () => void): () => void {
@@ -56,28 +73,45 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+export interface RoomRecipient {
+  /** Who the next untagged message goes to; null where there is nobody to choose between. */
+  recipient: RoomAgent | null;
+  /** Why it isn't the agent the person picked, in a sentence; null while it is. */
+  lost: string | null;
+}
+
 /**
- * Who the next untagged message goes to: the person's choice while that agent takes messages,
- * else the room's own agent. Null where there is nobody to choose between.
+ * The person's choice for this room while that agent takes messages, else the room's own agent.
+ * An offline agent keeps the choice: a message starts it, and the room says when it can't.
  */
 export function useRoomRecipient(
   room: string | null | undefined,
   members: RoomMembers | null,
-): RoomAgent | null {
-  const chosen = useSyncExternalStore(subscribe, () => {
-    if (!room) return undefined;
+): RoomRecipient {
+  // A string, so an unchanged choice is the same snapshot on every read.
+  const snapshot = useSyncExternalStore(subscribe, () => {
+    if (!room) return "";
     const key = choiceKey(room);
-    return unsaved[key] ?? saved()[key];
+    const choice = key in unsaved ? unsaved[key] : saved()[key];
+    return choice ? JSON.stringify(choice) : "";
   });
   return useMemo(() => {
-    const agents = members?.agents ?? [];
-    if (agents.length < 2) return null;
-    return (
-      agents.find((agent) => agent.key === chosen && !agent.handedOff) ??
-      agents.find((agent) => agent.isDefault) ??
-      null
-    );
-  }, [members, chosen]);
+    // Nothing is known to be lost until the room's members have loaded.
+    if (!members) return { recipient: null, lost: null };
+    const main = members.agents.find((agent) => agent.isDefault) ?? null;
+    const choice = snapshot ? (JSON.parse(snapshot) as Choice) : null;
+    const picked = choice && members.agents.find((agent) => agent.key === choice[0]);
+    const several = members.agents.length > 1;
+    if (!choice || (picked && !picked.handedOff)) {
+      return { recipient: several ? (picked ?? main) : null, lost: null };
+    }
+    const why = picked ? "handed off its work" : "is no longer in this room";
+    const now = main ? main.name : "the room's own agent";
+    return {
+      recipient: several ? main : null,
+      lost: `${choice[1]} ${why}. Your messages go to ${now} now.`,
+    };
+  }, [members, snapshot]);
 }
 
 /**
