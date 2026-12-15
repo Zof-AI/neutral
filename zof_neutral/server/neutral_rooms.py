@@ -663,13 +663,14 @@ def typed_message(content: object) -> tuple[str, list[dict[str, Any]]] | None:
     """The text a person typed and the uploaded files sent with it.
 
     ``None`` unless *content* is at most one text block and any number of uploaded
-    files, the shapes the composer sends; files alone read as ``""``.
+    files, the shapes the composer sends; files alone read as ``""``. A file is only its
+    type and ID: anything else on the block is the sender's word, not what was uploaded.
     """
     if not isinstance(content, list) or not all(isinstance(block, dict) for block in content):
         return None
     texts = [block for block in content if block.get("type") == "input_text"]
     files = [
-        block
+        {"type": block["type"], "file_id": block["file_id"]}
         for block in content
         if block.get("type") in _FILE_BLOCKS and isinstance(block.get("file_id"), str)
     ]
@@ -2226,6 +2227,8 @@ class RoomService:
                     if (left := await self._left_room(room, agent)) is not None:
                         # Another server may have removed it without seeing what was saved here.
                         await self._withdraw(app, session)
+                        # Its own computer's worker may have taken the turn since the last look.
+                        await self._stop(app, agent)
                         await self.post_zof(room, f"{left}, so this didn't run.")
                         return left
                     if await startup.deliver_pending(app, session):
@@ -2368,8 +2371,6 @@ class RoomService:
         that shares the room's bytes, as a fork's copy does. The copy's ID comes from
         the pair, so sending the turn again reuses it.
         """
-        if session == room or not files:
-            return list(files)
         if self.file_store is None:
             return []
         shared = []
@@ -2377,8 +2378,13 @@ class RoomService:
             source = self.file_store.get(block["file_id"], session_id=room)
             if source is None:
                 continue
-            file_id = hashlib.sha256(f"{session}:{source.id}".encode()).hexdigest()[:32]
-            if self.file_store.get(file_id, session_id=session) is None:
+            own = session == room
+            file_id = (
+                source.id
+                if own
+                else hashlib.sha256(f"{session}:{source.id}".encode()).hexdigest()[:32]
+            )
+            if not own and self.file_store.get(file_id, session_id=session) is None:
                 self.file_store.create(
                     filename=source.filename,
                     bytes=source.bytes,
@@ -2388,7 +2394,8 @@ class RoomService:
                     blob_key=source.blob_key or source.id,
                     source_metadata=source.source_metadata,
                 )
-            shared.append({**block, "file_id": file_id})
+            # Never the block as it was sent: the card names the stored file only.
+            shared.append({"type": block["type"], "file_id": file_id, "filename": source.filename})
         return shared
 
     async def _wake(self, app: Any, session: str) -> bool | str:

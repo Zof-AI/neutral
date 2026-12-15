@@ -1024,6 +1024,31 @@ def test_a_member_turn_gets_the_message_files_in_its_own_session(store, monkeypa
     assert sent == [(member, [{**shot, "file_id": copy[0]}, _text("@Codex, why?")])] * 2
 
 
+def test_a_file_reaches_an_agent_only_as_the_server_stored_it(store):
+    """Whatever else a sender put on the block isn't on the card, so it never travels."""
+    room = store.create_conversation(title="Payment retries").id
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    service.file_store = cast("FileStore", _Files(room))
+    extra = {
+        "type": "input_file",
+        "file_id": "shot",
+        "filename": "other.txt",
+        "image_url": "data:text/plain;base64,b3RoZXI=",
+        "file_data": "data:text/plain;base64,b3RoZXI=",
+        "note": "other",
+    }
+    assert typed_message([extra]) == ("", [{"type": "input_file", "file_id": "shot"}])
+    # A request already on record is cleaned when it runs too.
+    (block,) = service._share_files(room, "codex-session", [extra])
+    assert {**block, "file_id": ""} == {
+        "type": "input_file",
+        "file_id": "",
+        "filename": "failure.png",
+    }
+    (same,) = service._share_files(room, room, [extra])
+    assert same == {"type": "input_file", "file_id": "shot", "filename": "failure.png"}
+
+
 async def _true():
     return True
 
@@ -3785,7 +3810,8 @@ def test_an_agent_that_handed_off_never_takes_the_turn_it_was_about_to_get(store
 
     assert asyncio.run(run()) == "Claude Code handed its work on"
     late = at == "delivering"
-    assert stopped == ([member] if late else [])
+    # Once its turn was saved, a delivery already under way may need stopping.
+    assert stopped == ([] if at == "planned" else [member])
     assert late or startup.delivered == []
     assert startup.waiting == []
     what = "its turn was stopped" if late else "this didn't run"
