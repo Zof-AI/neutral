@@ -1005,6 +1005,11 @@ class SessionResourceRegistry:
         with self._lock:
             return session_id in self._active_session_turns
 
+    def session_turn_generation(self, session_id: str) -> int:
+        """Number of the turn in flight; 0, which no turn has, while none is."""
+        with self._lock:
+            return self._active_turn_generation_locked(session_id) or 0
+
     def session_has_background_agents(self, session_id: str) -> bool:
         """Whether a settled Claude turn still has a background agent working.
 

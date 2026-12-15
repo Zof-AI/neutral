@@ -102,7 +102,7 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
     native_coding_agent_for_wrapper_label,
 )
-from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
+from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD, TURN_INPUT_FIELD
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
     ElicitationRequest,
@@ -528,6 +528,7 @@ from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
 
 if TYPE_CHECKING:
     from zof_neutral.entities.workflow import Workflow
+    from zof_neutral.server.connector_sender import TurnInput
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
     from zof_neutral.tools.connectors.policy import PolicyDecision
 
@@ -8082,6 +8083,7 @@ async def _forward_native_terminal_message(
     factory_capped_input: bool = False,
     ask_zof_available: bool = False,
     person_input: bool = False,
+    turn_input_id: str | None = None,
 ) -> str | None:
     """
     Forward one Zof Neutral web-chat message to the native terminal harness.
@@ -8126,6 +8128,9 @@ async def _forward_native_terminal_message(
         event["ask_zof_available"] = True
     if person_input:
         event[PERSON_INPUT_FIELD] = True
+    event.pop(TURN_INPUT_FIELD, None)
+    if turn_input_id is not None:
+        event[TURN_INPUT_FIELD] = turn_input_id
     from zof_neutral.server.neutral_rooms import take_room_context
 
     if (room_context := take_room_context(session_id, event.get("stable_id"))) is not None:
@@ -8738,6 +8743,7 @@ async def _forward_event_to_runner(
     zof_human_actor: str | None = None,
     startup_input_id: str | None = None,
     person_input: bool = False,
+    turn_input: TurnInput | None = None,
 ) -> str:
     """
     Persist a user event and forward it to the runner.
@@ -9241,6 +9247,14 @@ async def _forward_event_to_runner(
     runner_body.pop(PERSON_INPUT_FIELD, None)
     if person_input:
         runner_body[PERSON_INPUT_FIELD] = True
+    from zof_neutral.server.connector_sender import record_turn_input
+
+    runner_body.pop(TURN_INPUT_FIELD, None)
+    turn_input_id = await asyncio.to_thread(
+        record_turn_input, conversation_store, conv, turn_input
+    )
+    if turn_input_id is not None:
+        runner_body[TURN_INPUT_FIELD] = turn_input_id
     zof_runner = conv.runner_id
     zof_item = persisted_items[0]
     if (
@@ -9745,6 +9759,7 @@ async def _dispatch_session_event_to_runner_impl(
     agent_revision: str | None = None,
     startup_input: StartupInputContext | None = None,
     person_input: bool = False,
+    turn_input: TurnInput | None = None,
 ) -> _SessionEventDispatchResult:
     """
     Forward an item-event to the runner with harness-aware dispatch.
@@ -10129,6 +10144,11 @@ async def _dispatch_session_event_to_runner_impl(
                     global _zof_grants_observed
                     _zof_grants_observed = True
                     reserved_pending = pending_id
+            from zof_neutral.server.connector_sender import record_turn_input
+
+            turn_input_id = await asyncio.to_thread(
+                record_turn_input, conversation_store, conv, turn_input
+            )
             accepted_attempt = await _forward_native_terminal_message(
                 runner_client,
                 session_id,
@@ -10146,6 +10166,7 @@ async def _dispatch_session_event_to_runner_impl(
                 native_shell_authorized=native_shell_authorized,
                 ask_zof_available=reserved_pending is not None,
                 person_input=person_input,
+                turn_input_id=turn_input_id,
                 factory_capped_input=(
                     startup_input is not None
                     and startup_input.factory_level_cap is not None
@@ -10255,6 +10276,7 @@ async def _dispatch_session_event_to_runner_impl(
         created_by=created_by,
         zof_human_actor=zof_human_actor,
         person_input=person_input,
+        turn_input=turn_input,
         host_store=host_store,
         agent_revision=agent_revision,
         startup_input_id=startup_input.input_id if startup_input is not None else None,
@@ -15341,15 +15363,20 @@ async def _handle_mcp_tools_call(
         unavailable, or the underlying MCP call fails.
     """
 
-    from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+    from zof_neutral.native.turn_identity import (
+        CARRIED_TURN_IDS_PARAM,
+        TURN_ID_PARAM,
+        TURN_INPUTS_PARAM,
+    )
 
+    raw_turn_inputs = params.get(TURN_INPUTS_PARAM)
     raw_turn_id = params.get(TURN_ID_PARAM)
     raw_carried_turn_ids = params.get(CARRIED_TURN_IDS_PARAM)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
     params = {
         key: value
         for key, value in params.items()
-        if key not in (TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM)
+        if key not in (TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM, TURN_INPUTS_PARAM)
     }
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
@@ -15443,9 +15470,20 @@ async def _handle_mcp_tools_call(
     async def _connector_action() -> tuple[PolicyAction, str]:
         if connector_policy is None:
             return PolicyAction.ALLOW, ""
+        from zof_neutral.server.connector_sender import connector_sender_refusal
         from zof_neutral.server.routes._sessions.common import untrusted_in_turn
         from zof_neutral.tools.connectors.policy import to_policy_action
 
+        refusal = await connector_sender_refusal(
+            request,
+            conversation_store,
+            conv,
+            registry_config.name if registry_config is not None else None,
+            credential_user,
+            raw_turn_inputs,
+        )
+        if refusal is not None:
+            return PolicyAction.DENY, refusal
         try:
             labels = await asyncio.to_thread(
                 conversation_store.get_labels, session_id, (_UNTRUSTED_TURN_LABEL,)

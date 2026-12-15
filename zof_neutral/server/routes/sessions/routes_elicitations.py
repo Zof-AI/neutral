@@ -28,6 +28,7 @@ from zof_neutral.server.auth import (
     LEVEL_EDIT,
     AuthProvider,
 )
+from zof_neutral.server.connector_sender import note_others
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import ROOM_AGENT_STOPPED, default_agent
 from zof_neutral.server.room_direct_writes import (
@@ -162,6 +163,11 @@ def register_elicitations_routes(
             # The room's own turn was stopped when members joined; an answer must not resume it.
             raise ZofNeutralError(
                 room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
+            )
+        if body.content:
+            # An answer's words reach the agent's turn; a plain approval adds none.
+            await asyncio.to_thread(
+                note_others, conversation_store, permission_store, conv, user_id
             )
         _resolve_data = {"elicitation_id": elicitation_id, **body.model_dump(exclude_none=True)}
         await _resolve_elicitation(session_id, _resolve_data, runner_router, conversation_store)

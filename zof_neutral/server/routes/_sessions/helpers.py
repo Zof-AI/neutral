@@ -390,6 +390,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
 
     from zof_neutral.inner.native_attachments import FilesystemAttachmentPolicy
+    from zof_neutral.server.connector_sender import TurnInput
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
     from zof_neutral.session_recovery import SessionRecovery
 
@@ -9123,6 +9124,7 @@ async def _dispatch_skill_slash_command_to_runner(
     created_by: str | None,
     legacy_skill_names: Mapping[str, str] | None = None,
     startup_input: StartupInputContext | None = None,
+    turn_input: TurnInput | None = None,
 ) -> str:
     """
     Persist a skill slash command and forward hidden skill context.
@@ -9253,6 +9255,15 @@ async def _dispatch_skill_slash_command_to_runner(
     # time and never forwarded verbatim.
     if conv.harness_override is not None and conv.harness_override != "auto":
         runner_body["harness_override"] = conv.harness_override
+
+    from zof_neutral.native.turn_identity import TURN_INPUT_FIELD
+    from zof_neutral.server.connector_sender import record_turn_input
+
+    turn_input_id = await asyncio.to_thread(
+        record_turn_input, conversation_store, conv, turn_input
+    )
+    if turn_input_id is not None:
+        runner_body[TURN_INPUT_FIELD] = turn_input_id
 
     try:
         await runner_client.post(

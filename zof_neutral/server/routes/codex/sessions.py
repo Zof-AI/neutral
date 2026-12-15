@@ -21,6 +21,7 @@ from zof_neutral.host.frames import (
 from zof_neutral.runner.routing import RunnerRouter
 from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, AuthProvider
+from zof_neutral.server.connector_sender import note_others
 from zof_neutral.server.host_registry import RunnerExitReports
 from zof_neutral.server.room_direct_writes import refuse_closed_settings
 from zof_neutral.server.routes._auth_helpers import get_user_id as _get_user_id
@@ -615,6 +616,7 @@ def register_codex_session_routes(
         await refuse_closed_settings(
             request.app.state, request.headers, conversation_store, session_id
         )
+        await asyncio.to_thread(note_others, conversation_store, permission_store, conv, user_id)
         objective = body.objective.strip()
         if not objective:
             raise ZofNeutralError(
@@ -694,6 +696,7 @@ def register_codex_session_routes(
         await refuse_closed_settings(
             request.app.state, request.headers, conversation_store, session_id
         )
+        await asyncio.to_thread(note_others, conversation_store, permission_store, conv, user_id)
         runner_payload = _require_codex_goal_runner_payload(
             session_id,
             action="update status",

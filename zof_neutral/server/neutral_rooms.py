@@ -61,6 +61,7 @@ from zof_neutral.server.neutral_room_folder import (
 )
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.session_level_cap import OTHERS_WROTE_LABEL
 from zof_neutral.stores.conversation_store import (
     PENDING_INPUT_RESPONSE_ID,
     STARTUP_LABEL,
@@ -1615,6 +1616,8 @@ class RoomService:
         body: SessionEventInput,
         actor: str,
         turns: list[Turn],
+        *,
+        person: bool = False,
     ) -> dict[str, Any]:
         from zof_neutral.server.routes._sessions.helpers import (
             _build_new_item,
@@ -1675,7 +1678,7 @@ class RoomService:
         typed = typed_message(body.data.get("content"))
         files = typed[1] if typed else []
         task = asyncio.create_task(
-            self._run(app, room, turns, actor, stored.id, default, members, files),
+            self._run(app, room, turns, actor, stored.id, default, members, files, person=person),
             name=f"neutral-room-{room}",
         )
         self._tasks.add(task)
@@ -1850,7 +1853,9 @@ class RoomService:
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
         await self._label_new_session(
-            str(session.id), session.id, {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key}
+            str(session.id),
+            session.id,
+            {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key, OTHERS_WROTE_LABEL: "0"},
         )
         return str(session.id)
 
@@ -1866,11 +1871,13 @@ class RoomService:
         default: RoomAgent | None,
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
+        *,
+        person: bool = False,
     ) -> None:
         try:
             async with self._turn_locks.setdefault(room, asyncio.Lock()):
                 await self._run_turns(
-                    app, room, turns, actor, source, default, members, files or []
+                    app, room, turns, actor, source, default, members, files or [], person=person
                 )
         finally:
             await self._settle_room(room)
@@ -1899,6 +1906,8 @@ class RoomService:
         default: RoomAgent | None,
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
+        *,
+        person: bool = False,
     ) -> None:
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -1916,7 +1925,7 @@ class RoomService:
                     return
                 if turn.kind == "agent" and turn.target in agents:
                     stopped = await self.agent_turn(
-                        app, room, agents[turn.target], turn.text, actor, files
+                        app, room, agents[turn.target], turn.text, actor, files, person=person
                     )
                     if stopped is not None:
                         # Later steps build on this one, so they don't run on top of it.
@@ -2001,6 +2010,8 @@ class RoomService:
         text: str,
         actor: str,
         files: list[dict[str, Any]] | None = None,
+        *,
+        person: bool = False,
     ) -> str | None:
         """Run *agent*'s turn; ``None`` when it finished, else why it didn't, for a sentence.
 
@@ -2047,7 +2058,13 @@ class RoomService:
             # runs as the person who added it, and the main lane as the room's owner.
             sender = agent.added_by if own_session else actor
             sent = await startup.enqueue(
-                session, event, user_id=sender, headers=Headers({}), first=False
+                session,
+                event,
+                user_id=sender,
+                headers=Headers({}),
+                first=False,
+                writer=actor,
+                person=person,
             )
             # A member made a moment ago has no runner yet; its input waits for one.
             deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
@@ -2919,6 +2936,7 @@ class RoomService:
         started_by: str,
         *,
         stop_background: bool = False,
+        person: bool = False,
     ) -> RoomAgent:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
@@ -2932,6 +2950,7 @@ class RoomService:
             brief,
             started_by,
             stop_background=stop_background,
+            person=person,
         )
 
     # -- idle agents --------------------------------------------------------

@@ -1974,6 +1974,26 @@ def register_events_routes(
                 pass
             else:
                 created_by = body_created_by
+        from zof_neutral.server.connector_sender import (
+            TurnInput,
+            note_others,
+            parent_turn_inputs,
+        )
+
+        # A room's agent runs as the person who added it, so its saved input names who wrote it.
+        writer = created_by
+        if isinstance(request, StartupInputContext):
+            writer, person = request.writer or created_by, request.person
+        else:
+            person = isinstance(request, Request) and person_wrote(
+                request, user_id, body, auth_provider, skills=True
+            )
+        if body.type == "function_call_output" or (
+            body.type == _APPROVAL_TYPE and body.data.get("content")
+        ):
+            await asyncio.to_thread(
+                note_others, conversation_store, permission_store, conv, writer
+            )
         # Validate event type at the route boundary. Anything not in
         # ``_ALLOWED_EVENT_TYPES`` is a client mistake — failing here
         # is far better than silently persisting an item the agent
@@ -2288,6 +2308,8 @@ def register_events_routes(
                 first=False,
                 zof_human_input=zof_human_actor is not None,
                 factory_level_cap=forwarding_cap,
+                writer=writer,
+                person=person,
             )
             await startup.deliver_pending(request.app, session_id, current)
             return {
@@ -2492,7 +2514,7 @@ def register_events_routes(
                 await refuse_older_computer(request.app, conv, user_id)
             # With rooms off, what Zof is asked here is about this chat alone.
             room = conv if rooms.collaboration else as_ordinary_chat(conv)
-            return await rooms.accept(request, room, body, user_id, room_turns)
+            return await rooms.accept(request, room, body, user_id, room_turns, person=person)
         if (
             rooms is not None
             and body.type == "message"
@@ -4660,6 +4682,12 @@ def register_events_routes(
                     agent_id=conv.agent_id,
                     sub_agent_name=conv.sub_agent_name,
                 )
+        turn_input = TurnInput(
+            permission_store,
+            writer,
+            person,
+            await parent_turn_inputs(request, conversation_store, conv),
+        )
         if body.type == _SLASH_COMMAND_TYPE:
             if _agent is None:
                 raise ZofNeutralError(
@@ -4679,6 +4707,7 @@ def register_events_routes(
                 created_by=created_by,
                 legacy_skill_names=_legacy_skill_names,
                 startup_input=request if isinstance(request, StartupInputContext) else None,
+                turn_input=turn_input,
             )
             if pending_background_title is not None:
                 pending_background_title.schedule(expected_seed_title=conv.title)
@@ -4729,6 +4758,7 @@ def register_events_routes(
             # one; absent, the dispatch forwards as before.
             host_registry=getattr(request.app.state, "host_registry", None),
             startup_input=request if isinstance(request, StartupInputContext) else None,
+            turn_input=turn_input,
         )
         if pending_background_title is not None:
             pending_background_title.schedule(expected_seed_title=conv.title)

@@ -212,6 +212,9 @@ class StartupInputContext:
     #: Set when a native continuation had closed the session's queue at the claim.
     deferred: bool = False
     zof_human_input: bool = False
+    #: Who wrote the input when that isn't ``user_id``, and whether they sent it themselves.
+    writer: str | None = None
+    person: bool = False
 
     async def is_disconnected(self) -> bool:
         return False
@@ -539,6 +542,8 @@ class ManagedStartupInputs:
         zof_human_input: bool = False,
         factory_level_cap: int | None = None,
         delivery_claim: DeliveryClaim | None = None,
+        writer: str | None = None,
+        person: bool = False,
     ) -> ConversationItem:
         """Save *event* as the session's next input, to be delivered in order.
 
@@ -588,6 +593,8 @@ class ManagedStartupInputs:
                     zof_browser_identity=browser_stamp,
                     automatic=automatic,
                     factory_level_cap=factory_level_cap,
+                    writer=writer,
+                    person=person,
                 )
             }
         )
@@ -1332,6 +1339,8 @@ class ManagedStartupInputs:
                 item.created_by,
                 item.id,
                 factory_level_cap=options.factory_level_cap if options else None,
+                writer=options.writer if options else None,
+                person=options.person if options else False,
             )
             event = SessionEventInput(
                 type=item.type,

@@ -33,16 +33,19 @@ def person_wrote(
     actor: str | None,
     event: SessionEventInput,
     auth_provider: AuthProvider | None,
+    *,
+    skills: bool = False,
 ) -> bool:
     """Whether a person sent this message, so it may start a turn that drops untrusted ones.
 
+    With *skills*, a skill they picked counts too.
     Only a browser session counts, since a host and its agent hold the owner's bearer token.
     Modes without one (no sign-in, a proxy header, a custom provider) can't tell a person from
     a program, so there no message does.
     """
     if (
         is_agent_connection(request)
-        or event.type != "message"
+        or event.type not in (("message", "slash_command") if skills else ("message",))
         or event.created_by is not None
         or event.workflow_run_id is not None
         or current_scheduled_run() is not None

@@ -366,6 +366,11 @@ class StartupInputOptions(BaseModel):
     )
     #: Server-only cap retained with a forwarded input, never copied from client options.
     factory_level_cap: SkipJsonSchema[int | None] = None
+    #: Server-only: who wrote the input, and whether they sent it from their own browser.
+    writer: SkipJsonSchema[str | None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    person: SkipJsonSchema[bool] = Field(default=False, exclude_if=lambda value: not value)
 
 
 # Longest message phase or origin label kept, e.g. Codex ``"partial_answer"``.

@@ -187,7 +187,13 @@ def create_terminal_attach_router(
             if refused is not None:
                 await _end_closed_attach(websocket, refused)
                 return
-            typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
+            typing_gate = _noting_typist(
+                _room_typing_gate(websocket, session_id, conversation_store),
+                session_id,
+                user_id,
+                conversation_store,
+                permission_store,
+            )
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
         set_current_user_id(user_id)
@@ -525,6 +531,40 @@ def _room_typing_gate(
         return _room_typing_refusal(websocket.app.state, conv)
 
     return refusal
+
+
+def _noting_typist(
+    gate: Callable[[], Awaitable[str | None]] | None,
+    session_id: str,
+    user_id: str | None,
+    conversation_store: ConversationStore | None,
+    permission_store: PermissionStore | None,
+) -> Callable[[], Awaitable[str | None]] | None:
+    """*gate*, also recording that someone other than the owner types, as an administrator can.
+
+    Keystrokes name nobody, so every second with typing counts as input from *user_id*.
+    """
+    if permission_store is None or conversation_store is None or user_id is None:
+        return gate
+    noted: float | None = None
+
+    def note() -> None:
+        from zof_neutral.server.connector_sender import note_others
+
+        conv = conversation_store.get_conversation(session_id)
+        if conv is not None:
+            note_others(conversation_store, permission_store, conv, user_id)
+
+    async def checked() -> str | None:
+        nonlocal noted
+        refused = await gate() if gate is not None else None
+        now = time.monotonic()
+        if refused is None and (noted is None or now - noted >= _ROOM_RECHECK_SECONDS):
+            noted = now
+            await asyncio.to_thread(note)
+        return refused
+
+    return checked
 
 
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:

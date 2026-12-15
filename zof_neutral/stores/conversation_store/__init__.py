@@ -345,6 +345,8 @@ _FORK_ONLY_DROPPED_LABEL_KEYS = IMPORT_PROVENANCE_LABEL_KEYS | {
     # and neither does the closure of the source's queue during a continuation.
     "zof_neutral.factory_forwarded_caps",
     "zof_neutral.factory_inputs_closed",
+    # A copy has had no input yet; that others wrote in its source does carry over.
+    "zof_neutral.turn_inputs",
     CREATED_BY_SESSION_LABEL_KEY,
     SCHEDULED_TASK_RUN_LABEL_KEY,
     SCHEDULED_TASK_INITIAL_RUN_LABEL_KEY,

@@ -16,6 +16,8 @@ from typing import Literal, TypeAlias
 
 RUNNER_ID_ENV_VAR = "ZOF_NEUTRAL_RUNNER_ID"
 ORCHESTRATION_SOURCE_HEADER = "X-Zof-Neutral-Orchestration-Source"
+#: The server's ids of the inputs the sending agent's turn is answering, comma-separated.
+TURN_INPUTS_HEADER = "X-Zof-Neutral-Turn-Inputs"
 RUNNER_PARENT_PID_ENV_VAR = "ZOF_NEUTRAL_RUNNER_PARENT_PID"
 # Host-launched runners delegate machine-global stale-process cleanup to the
 # host daemon. CLI-local runners leave this unset and retain standalone cleanup.

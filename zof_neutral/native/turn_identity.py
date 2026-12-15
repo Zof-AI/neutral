@@ -24,6 +24,11 @@ MAX_CARRIED_TURN_IDS = 8
 #: Field on a message the server forwards to the runner: a person wrote it, not an agent,
 #: workflow or runner. The server always sets or removes it, so no caller can supply it.
 PERSON_INPUT_FIELD = "person_input"
+#: Field beside it: the server's id for this input in its own record of who sent what.
+TURN_INPUT_FIELD = "turn_input"
+#: ``tools/call`` param listing the inputs a turn is answering, by those ids; left out when
+#: the runner can't be sure. The server looks up who sent them, so none names a person.
+TURN_INPUTS_PARAM = "_zof_neutral_turn_inputs"
 #: Stands for turns the runner can't list: those named before this process, or too many to
 #: carry. While it is named or carried, any turn the server flagged as untrusted counts.
 RUNNER_START_TURN = "runner_start"

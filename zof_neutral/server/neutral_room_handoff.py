@@ -110,6 +110,7 @@ async def start_handoff(
     started_by: str,
     *,
     stop_background: bool = False,
+    person: bool = False,
 ) -> RoomAgent:
     """Checkpoint *source_key*'s work, start *target* on its branch, and send it *brief*.
 
@@ -210,7 +211,14 @@ async def start_handoff(
         )
     task = asyncio.create_task(
         rooms._run(
-            app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]
+            app,
+            room,
+            [Turn("agent", created.key, brief)],
+            started_by,
+            notice.id,
+            None,
+            [created],
+            person=person,
         ),
         name=f"neutral-room-handoff-{room}",
     )

@@ -295,7 +295,17 @@ def register_room_routes(
             brief = str(draft["brief"])
         target = HandoffTarget(body.harness, body.name, body.model, body.host_id)
         agent = await rooms.start_handoff(
-            request, conv, key, target, brief, user_id, stop_background=body.stop_background
+            request,
+            conv,
+            key,
+            target,
+            brief,
+            user_id,
+            stop_background=body.stop_background,
+            person=not is_agent_connection(request)
+            and isinstance(auth, UnifiedAuthProvider)
+            and auth_mode(auth) in ("accounts", "oidc")
+            and auth.has_browser_session(request, user_id),
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)
