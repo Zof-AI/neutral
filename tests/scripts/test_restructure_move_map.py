@@ -114,6 +114,8 @@ def repo(tmp_path: Path) -> Path:
 
 
 def test_every_tracked_file_maps_once() -> None:
+    if (_REPO_ROOT / "packages" / "neutral").is_dir():
+        pytest.skip("the checkout already uses the new layout")
     result = _run(_REPO_ROOT, "check", "--tree", "HEAD", rules=None)
     assert result.returncode == 0, result.stdout + result.stderr
     assert " 0 unmapped, 0 collisions" in result.stdout
@@ -453,6 +455,20 @@ def test_refs_rewrite_maps_root_paths(repo: Path) -> None:
         "web:\n    cd apps/desktop && pnpm --filter ./apps/web build\n"
         "    pytest packages/neutral/tests/ packages/neutral/src/zof_neutral/x\n"
     )
+
+
+def test_refs_rewrite_skips_excluded_files(repo: Path) -> None:
+    (repo / "tests" / "data.py").write_text('PATHS = ["web/src/a.ts"]\n')
+    (repo / "tests" / "real.py").write_text('ROOT = "web/src/"\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "data")
+    refs = '[[rewrite]]\nfiles = ["tests/*.py"]\nexclude = ["tests/data.py"]\n'
+    assert _run(repo, "apply").returncode == 0
+    result = _run(repo, "refs", "--apply", refs=refs)
+    assert result.returncode == 0, result.stdout + result.stderr
+    tests = repo / "packages" / "neutral" / "tests"
+    assert (tests / "data.py").read_text() == 'PATHS = ["web/src/a.ts"]\n'
+    assert (tests / "real.py").read_text() == 'ROOT = "apps/web/src/"\n'
 
 
 def test_check_links(repo: Path) -> None:
