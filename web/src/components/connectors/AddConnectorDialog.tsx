@@ -9,14 +9,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { createFromTemplate, createFromUrl, type ConnectorTemplate } from "@/lib/connectorsApi";
+import { createFromTemplate, type ConnectorTemplate } from "@/lib/connectorsApi";
 import { CONNECTORS_ENTRY } from "@/pages/settings/search/catalog/mcp";
 import { settingsControlProps } from "@/pages/settings/search/settingsControl";
 import {
   SettingsDataRegion,
+  SettingsOverlayOwner,
   settingsOverlayProps,
 } from "@/pages/settings/search/settingsOwnership";
+import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { errorText } from "./ConnectorCard";
 
 export const VERIFIED_LABELS: Record<ConnectorTemplate["verified"], string> = {
@@ -59,7 +60,7 @@ function ReadyMade({
   if (!templates.length) {
     return (
       <p className="text-sm text-muted-foreground">
-        This server has no ready-made connectors. Add one by URL below.
+        This server has no ready-made connectors. Add an MCP server above.
       </p>
     );
   }
@@ -102,68 +103,8 @@ function ReadyMade({
   );
 }
 
-function ByUrl({ onAdded }: { onAdded: () => Promise<void> }) {
-  const [title, setTitle] = useState("");
-  const [url, setUrl] = useState("");
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  return (
-    <form
-      className="space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError(null);
-        createFromUrl({ title, url, key: key || undefined })
-          .then(async () => {
-            setKey("");
-            await onAdded();
-          })
-          // The key is cleared on failure too: it is write-only and never kept in the page.
-          .catch((err: unknown) => {
-            setKey("");
-            setError(err);
-          })
-          .finally(() => setBusy(false));
-      }}
-    >
-      <Input
-        {...settingsControlProps(CONNECTORS_ENTRY, "title")}
-        placeholder="Name"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
-      <Input
-        {...settingsControlProps(CONNECTORS_ENTRY, "url")}
-        inputMode="url"
-        placeholder="https://mcp.example.com/mcp"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-      />
-      <Input
-        {...settingsControlProps(CONNECTORS_ENTRY, "key")}
-        type="password"
-        autoComplete="off"
-        placeholder="Key (optional)"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-      />
-      <p className="text-xs text-muted-foreground">
-        We check that the server answers as MCP before adding it. A key is saved as your own account
-        and never shown again.
-      </p>
-      <ErrorLine error={error} />
-      <Button
-        type="submit"
-        size="sm"
-        {...settingsControlProps(CONNECTORS_ENTRY, "check")}
-        disabled={busy || !title.trim() || !url.trim()}
-      >
-        {busy ? "Checking…" : "Check and add"}
-      </Button>
-    </form>
-  );
+function assignLocation(url: string) {
+  window.location.assign(url);
 }
 
 export function AddConnectorDialog({
@@ -171,38 +112,69 @@ export function AddConnectorDialog({
   templates,
   onOpenChange,
   onAdded,
+  navigate = assignLocation,
 }: {
   open: boolean;
   templates: ConnectorTemplate[];
   onOpenChange: (open: boolean) => void;
   onAdded: () => Promise<void>;
+  /** Sends the browser to a provider's sign-in page. */
+  navigate?: (url: string) => void;
 }) {
+  // The server form replaces this list on screen; closing it ends the whole add.
+  const [server, setServer] = useState(false);
+  const close = (next: boolean) => {
+    if (next) return;
+    setServer(false);
+    onOpenChange(false);
+  };
   const added = async () => {
     await onAdded();
     onOpenChange(false);
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        {...settingsOverlayProps(CONNECTORS_ENTRY, "add")}
-        className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
-      >
-        <DialogHeader>
-          <DialogTitle>Add connector</DialogTitle>
-          <DialogDescription>
-            Tools start at safe rules: writes are blocked until you allow them. Change any rule
-            after adding.
-          </DialogDescription>
-        </DialogHeader>
-        <section className="space-y-2">
-          <h4 className="text-sm font-medium">Ready-made</h4>
-          <ReadyMade templates={templates} onAdded={added} />
-        </section>
-        <section className="space-y-2">
-          <h4 className="text-sm font-medium">Add by URL</h4>
-          <ByUrl onAdded={added} />
-        </section>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open && !server} onOpenChange={close}>
+        <DialogContent
+          {...settingsOverlayProps(CONNECTORS_ENTRY, "add")}
+          className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+        >
+          <DialogHeader>
+            <DialogTitle>Add connector</DialogTitle>
+            <DialogDescription>
+              Tools start at safe rules: writes are blocked until you allow them. Change any rule
+              after adding.
+            </DialogDescription>
+          </DialogHeader>
+          <section className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="text-sm font-medium">Your own server</h4>
+              <p className="text-xs text-muted-foreground">Any MCP server you can reach by URL.</p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              {...settingsControlProps(CONNECTORS_ENTRY, "byUrl")}
+              onClick={() => setServer(true)}
+            >
+              <PlusIcon />
+              Add MCP server
+            </Button>
+          </section>
+          <section className="space-y-2">
+            <h4 className="text-sm font-medium">Ready-made</h4>
+            <ReadyMade templates={templates} onAdded={added} />
+          </section>
+        </DialogContent>
+      </Dialog>
+      <SettingsOverlayOwner entry={CONNECTORS_ENTRY} opener="add">
+        <AddMcpServerDialog
+          open={open && server}
+          onOpenChange={close}
+          onAdded={onAdded}
+          navigate={navigate}
+        />
+      </SettingsOverlayOwner>
+    </>
   );
 }

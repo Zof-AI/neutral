@@ -126,11 +126,11 @@ describe("Settings > Connectors", () => {
     );
   });
 
-  it("probe refusal shows the reason text", async () => {
+  it("a failed test shows the reason text", async () => {
     serve({
       "GET /v1/connectors": json({ data: [] }),
       "GET /v1/connectors/templates": json({ data: [notesTemplate] }),
-      "POST /v1/connectors": json(
+      "POST /v1/connectors/check": json(
         {
           reason: "not_mcp",
           message: "The URL did not answer as an MCP server. Check the address.",
@@ -140,14 +140,15 @@ describe("Settings > Connectors", () => {
     });
     render(<ConnectorsSettings isAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Add connector" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Docs" } });
     fireEvent.change(screen.getByLabelText("Server URL"), {
       target: { value: "https://mcp.example.com/mcp" },
     });
-    const key = screen.getByLabelText("Key (optional)");
+    const key = screen.getByLabelText("Token (optional)");
     expect(key).toHaveAttribute("type", "password");
     fireEvent.change(key, { target: { value: "example-key-value" } });
-    fireEvent.click(screen.getByRole("button", { name: "Check and add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The URL did not answer as an MCP server. Check the address.",
     );

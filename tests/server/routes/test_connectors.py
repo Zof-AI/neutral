@@ -1047,3 +1047,129 @@ async def test_manual_refresh_racing_another_refresh_does_not_write_twice(
     assert "archive" not in await tools_of(client, "notes", ADMIN)
     kinds = [e["kind"] for e in store.events("notes", 50)]
     assert kinds.count("connector.tools_refreshed") == 1
+
+
+async def check(client: httpx.AsyncClient, user: str = ADMIN, **body: Any) -> httpx.Response:
+    payload = {"url": "https://notes.example.com/mcp", **body}
+    return await client.post("/v1/connectors/check", json=payload, headers=as_user(user))
+
+
+def assert_nothing_stored(registry: McpRegistry) -> None:
+    store = registry.catalog.store
+    assert store is not None and registry.store is not None
+    assert store.list_readable() == ([], [])
+    assert registry.store.list_all() == []
+
+
+async def test_check_reports_what_add_would_find_and_saves_nothing(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    edit = Tool(
+        name="edit",
+        title="Edit a note",
+        inputSchema={"type": "object"},
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False),
+    )
+    prober.result = ProbeResult(
+        transport="streamable_http",
+        sign_in=SignIn.NONE,
+        oauth_metadata_url=None,
+        tools=[_tool("search", read_only=True), _tool("drop"), edit],
+        refusal=None,
+        reason=None,
+        server_name="Notes server",
+    )
+    response = await check(client, url="  https://Notes.Example.COM/mcp  ")
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "url": "https://notes.example.com/mcp",
+        "transport": "streamable_http",
+        "sign_in": "none",
+        "server_name": "Notes server",
+        "tool_count": 3,
+        "tools": [
+            {"name": "drop", "title": None, "risk": "destructive", "default_rule": "block"},
+            {"name": "edit", "title": "Edit a note", "risk": "write", "default_rule": "block"},
+            {"name": "search", "title": None, "risk": "read", "default_rule": "ask"},
+        ],
+    }
+    assert prober.calls == [("https://notes.example.com/mcp", registry.egress, None)]
+    assert_nothing_stored(registry)
+
+
+async def test_check_with_a_key_never_stores_or_echoes_it(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    prober.result = ProbeResult(
+        transport="streamable_http",
+        sign_in=SignIn.BEARER,
+        oauth_metadata_url=None,
+        tools=None,
+        refusal=None,
+        reason=None,
+    )
+    assert_refusal(await check(client), 400, "key_required")
+    prober.result = listed(_tool("search", read_only=True), sign_in=SignIn.BEARER)
+    response = await check(client, url="https://notes.example.com/mcp?token=abc", key=KEY)
+    assert response.status_code == 200, response.text
+    assert KEY not in response.text and "abc" not in response.text
+    assert response.json()["sign_in"] == "bearer"
+    assert prober.calls[-1][2] == KEY
+    assert_nothing_stored(registry)
+
+
+async def test_check_of_an_oauth_server_lists_no_tools_yet(
+    client: httpx.AsyncClient, prober: FakeProber
+) -> None:
+    prober.result = ProbeResult(
+        transport="streamable_http",
+        sign_in=SignIn.OAUTH,
+        oauth_metadata_url="https://auth.example.com/.well-known/oauth-protected-resource",
+        tools=None,
+        refusal=None,
+        reason=None,
+    )
+    response = await check(client)
+    assert response.status_code == 200, response.text
+    assert response.json()["sign_in"] == "oauth"
+    assert response.json()["tools"] == [] and response.json()["tool_count"] == 0
+
+
+async def test_check_refuses_an_invalid_url_before_any_probe(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    assert_refusal(await check(client, url="http://notes.example.com/mcp"), 400, "invalid_url")
+    assert_refusal(await check(client, title="Notes"), 400, "invalid_request")
+    assert prober.calls == []
+    assert_nothing_stored(registry)
+
+
+async def test_check_refused_by_egress_returns_400(registry: McpRegistry) -> None:
+    app = FastAPI()
+    app.include_router(create_connectors_router(registry, _Auth(), _Permissions()), prefix="/v1")
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        response = await check(c, url="https://10.0.0.5/mcp")
+    assert_refusal(response, 400, "egress_refused")
+    assert_nothing_stored(registry)
+
+
+async def test_check_unreachable_is_503_with_retry_after(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    prober.result = refused("unreachable", refusal=f"{UPSTREAM_SECRET}")
+    response = await check(client)
+    assert_refusal(response, 503, "unreachable")
+    assert int(response.headers["Retry-After"]) > 0
+    assert UPSTREAM_SECRET not in response.text
+    assert_nothing_stored(registry)
+
+
+async def test_check_is_for_admins_only(
+    client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
+) -> None:
+    assert_refusal(await check(client, user=MEMBER), 403, "admin_required")
+    unsigned = await client.post("/v1/connectors/check", json={"url": "https://x.example.com"})
+    assert_refusal(unsigned, 401, "unauthenticated")
+    assert prober.calls == []
+    assert_nothing_stored(registry)

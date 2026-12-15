@@ -40,21 +40,27 @@ export const CONNECTORS_ENTRY = settingsEntry({
     retry: "Retry loading connectors",
     title: "Name",
     url: "Server URL",
-    key: "Key (optional)",
-    check: "Check and add",
+    key: "Token (optional)",
+    byUrl: "Add MCP server",
+    test: "Test",
+    save: "Add",
+    next: "Connect",
   },
-  // Admins add connectors; the URL form lives in the add dialog.
+  // Admins add connectors; the MCP server form replaces the add dialog's list on screen.
   presence: {
     add: { states: ["admin"] },
     retry: { states: ["load failed"] },
-    title: { overlay: "add" },
-    url: { overlay: "add" },
-    key: { overlay: "add" },
-    check: { overlay: "add" },
+    title: { overlay: "add", states: ["server form"] },
+    url: { overlay: "add", states: ["server form"] },
+    key: { overlay: "add", states: ["server form"] },
+    byUrl: { overlay: "add", states: ["choosing"] },
+    test: { overlay: "add", states: ["server form"] },
+    save: { overlay: "add", states: ["server form"] },
+    next: { overlay: "add", states: ["added"] },
   },
-  nameAlternatives: { check: { busy: "Checking…" } },
+  nameAlternatives: { test: { busy: "Testing…" }, save: { busy: "Adding…" } },
   // Kept by its opener: the add button shows only to admins.
-  overlays: { add: { dialogActions: ["Close"], captured: true } },
+  overlays: { add: { dialogActions: ["Close", "Cancel", "Done"], captured: true } },
   // Each connector card's own actions, by name; connector data is never searchable.
   regions: {
     // The add dialog's ready-made entries, each added by a button named for it.

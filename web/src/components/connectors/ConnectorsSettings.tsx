@@ -145,7 +145,7 @@ export function ConnectorsSettings({
       {entries !== null && !entries.length && (
         <p className="text-sm text-muted-foreground">
           {isAdmin
-            ? "No connectors yet. Add a ready-made one or add one by URL."
+            ? "No connectors yet. Add a ready-made one or your own MCP server."
             : "No connectors yet. Ask a workspace admin to add one."}
         </p>
       )}
@@ -177,6 +177,7 @@ export function ConnectorsSettings({
           templates={templates}
           onOpenChange={setAdding}
           onAdded={load}
+          navigate={navigate}
         />
       )}
     </div>

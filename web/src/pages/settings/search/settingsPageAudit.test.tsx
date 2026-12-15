@@ -946,6 +946,19 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         url: "/v1/connectors",
         body: { data: [connector("wiki", "Wiki", "oauth"), connector("logs", "Logs", "bearer")] },
       },
+      {
+        method: "POST",
+        url: "/v1/connectors/check",
+        body: {
+          url: "https://docs.example.com/mcp",
+          transport: "streamable_http",
+          sign_in: "oauth",
+          server_name: "Docs server",
+          tools: [],
+          tool_count: 0,
+        },
+      },
+      { method: "POST", url: "/v1/connectors", body: connector("docs", "Docs", "oauth") },
     ],
     ready: ["Wiki", "Logs", { label: "Workspace rule for wiki_search" }],
     actions: [
@@ -953,7 +966,43 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
         name: "add connector dialog",
         origin: "connectors:add",
         open: () => userEvent.click(screen.getByRole("button", { name: "Add connector" })),
+        witness: { label: "Add MCP server" },
+        states: { connectors: ["choosing"] },
+      },
+      {
+        name: "MCP server dialog",
+        origin: "connectors:add",
+        open: async () => {
+          await userEvent.click(screen.getByRole("button", { name: "Add connector" }));
+          await userEvent.click(await screen.findByRole("button", { name: "Add MCP server" }));
+        },
         witness: { label: "Server URL" },
+        states: { connectors: ["server form"] },
+        steps: [
+          {
+            name: "tested",
+            run: async () => {
+              const dialog = within(screen.getByRole("dialog"));
+              await userEvent.type(dialog.getByLabelText("Name"), "Docs");
+              await userEvent.type(
+                dialog.getByLabelText("Server URL"),
+                "https://docs.example.com/mcp",
+              );
+              await userEvent.click(dialog.getByRole("button", { name: "Test" }));
+            },
+            witness: "Docs server",
+            states: { connectors: ["server form"] },
+          },
+          {
+            name: "added",
+            run: () =>
+              userEvent.click(
+                within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }),
+              ),
+            witness: "Docs was added. Sign in to list its tools.",
+            states: { connectors: ["added"] },
+          },
+        ],
       },
     ],
     inlineActions: [

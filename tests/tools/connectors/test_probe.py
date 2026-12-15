@@ -98,6 +98,7 @@ async def test_custom_url_probe_streamable_then_sse() -> None:
         assert result.sign_in is SignIn.NONE
         assert result.tools is not None
         assert sorted(t.name for t in result.tools) == ["search", "write_note"]
+        assert result.server_name == "probe-test"
 
 
 async def test_probe_401_with_resource_metadata_selects_oauth() -> None:
