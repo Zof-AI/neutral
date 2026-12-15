@@ -249,8 +249,15 @@ def _name_key(name: str) -> str:
 
 
 def _reserved_name(name: str) -> bool:
-    if name in _RESERVED_NAMES or name.startswith(_RESERVED_NAME_PREFIXES):
-        return True
+    return (
+        name in _RESERVED_NAMES
+        or name.startswith(_RESERVED_NAME_PREFIXES)
+        or _plain_agent_tag(name)
+    )
+
+
+def _plain_agent_tag(name: str) -> bool:
+    """Whether plain agents of some kind answer to *name*, e.g. ``"claude-code"`` or ``"pi-2"``."""
     for native in NATIVE_CODING_AGENTS:
         kinds = {native.key, native.terminal_name, native.display_name.split()[0].lower()}
         kinds |= {room_agent_title(native.harness).split()[0].lower()}
@@ -503,7 +510,10 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
         names = {agent.name, agent.key}
         if agent.label:
             # A named agent answers only to its own name, never to its kind's tags.
-            names |= {agent.label, f"{agent.kind_name.split()[0]}-{agent.label}"}
+            names.add(agent.label)
+            # Not with a space: "Claude-Code review" would take "@claude-code review this".
+            if " " not in agent.label:
+                names.add(f"{agent.kind_name.split()[0]}-{agent.label}")
         elif not agent.key.rpartition("-")[2].isdigit():
             native = native_coding_agent_for_harness(agent.harness)
             if native is not None:
@@ -1397,6 +1407,9 @@ class RoomService:
         if name is not None and (
             agent.key in taken
             or (slug and _reserved_name(slug))
+            # "Claude-2 x" would take "@claude-2 x", and "2" would answer to "@Claude-2".
+            or _plain_agent_tag(name.split()[0].lower())
+            or _plain_agent_tag(f"{agent.kind_name.split()[0]}-{name}".lower())
             or _tags_clash(room)
             or _takes_tagged_text(name, agent.key, room)
         ):

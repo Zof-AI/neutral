@@ -1962,7 +1962,19 @@ def test_friendly_name_is_kept_and_its_key_is_a_slug(store, typed, label, key):
 
 
 @pytest.mark.parametrize(
-    "name", ["Claude help", "Claude Code 2", "claude code tests", "Goose notes", "goose-2"]
+    "name",
+    [
+        "Claude help",
+        "Claude Code 2",
+        "claude code tests",
+        "Goose notes",
+        "goose-2",
+        # Would take "@claude-2 x" from the second plain Claude Code.
+        "Claude-2 x",
+        # Their own "@Claude-2" and "@Claude-Code" tags would be a plain agent's.
+        "2",
+        "Code",
+    ],
 )
 def test_name_cannot_take_a_kinds_tags_before_that_kind_joins(store, name):
     from zof_neutral.errors import ZofNeutralError
@@ -1987,6 +1999,29 @@ def test_plain_agent_added_after_named_ones_keeps_its_kinds_tags(store):
         ("agent", "claude"),
         ("agent", "agent"),
     ]
+
+
+@pytest.mark.parametrize("plain_first", [True, False])
+@pytest.mark.parametrize(
+    ("name", "key", "text", "reached"),
+    [
+        ("Code review", "code-review", "@claude-code review this", "claude"),
+        ("2 fast", "2-fast", "@claude-2 fast fix", "claude-2"),
+    ],
+)
+def test_spaced_name_never_takes_a_plain_agents_dashed_tag(
+    store, plain_first, name, key, text, reached
+):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    order = [None, None, name] if plain_first else [name, None, None]
+    for each in order:
+        _add_named(service, store, room, "claude-native", name=each)
+    members = room_members(store.get_conversation(room.id).labels)
+    codex = RoomAgent("codex", "codex-native", "leila", "room", default=True)
+    assert plan_turns(text, codex, members) == [Turn("agent", reached, text)]
+    for tag in (f"@{name}", f"@{key}", f"@Claude Code · {name}"):
+        assert plan_turns(f"{tag}, go.", codex, members) == [Turn("agent", key, f"{tag}, go.")]
 
 
 def test_friendly_name_is_a_tag():
