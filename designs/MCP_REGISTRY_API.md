@@ -98,7 +98,7 @@ Generic OAuth uses the shared connection routes:
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /v1/connections/mcp-{id}/connect?return_to=/settings/mcp` | Redirect to configured authorization server with signed state and PKCE. Include a deployment base path in `return_to` if present. |
+| `GET /v1/connections/mcp-{id}/connect?return_to=/settings/integrations` | Redirect to configured authorization server with signed state and PKCE. Include a deployment base path in `return_to` if present. |
 | `GET /v1/connections/mcp-{id}/callback?code=...&state=...` | Validate the current user and pending flow, exchange the code, save encrypted tokens and redirect with `mcp-{id}=connected` or `error`. |
 | `GET /v1/connections/mcp-{id}/status` | `{"enabled": true, "connected": true, "connected_at": 1780000000}`; timestamp is null when disconnected. |
 | `POST /v1/connections/mcp-{id}/disconnect` | Shared router compatibility endpoint, returns `{"disconnected": bool}`. |

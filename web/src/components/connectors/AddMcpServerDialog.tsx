@@ -6,6 +6,8 @@ import {
   type AddFlowSummary,
 } from "@/components/add-flow/AddFlowDialog";
 import { Input } from "@/components/ui/input";
+import { withBasePath } from "@/lib/basePath";
+import { integrationsPath } from "@/lib/integrationsPaths";
 import {
   checkConnector,
   connectorErrorText,
@@ -88,7 +90,13 @@ function McpServerForm({
       message: `${created.title} was added. Sign in to list its tools.`,
       action: {
         label: "Connect",
-        run: async () => navigate(await startConnectorSignIn(created.id, window.location.pathname)),
+        run: async () =>
+          navigate(
+            await startConnectorSignIn(
+              created.id,
+              withBasePath(integrationsPath("mcp", created.id)),
+            ),
+          ),
       },
     };
   }

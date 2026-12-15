@@ -45,7 +45,7 @@ describe("MCP service selection", () => {
     expect(registryRequest).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("link", { name: "Manage MCP accounts" })).toHaveAttribute(
       "href",
-      "/settings/integrations",
+      "/settings/integrations?tab=apps",
     );
   });
 

@@ -1,5 +1,6 @@
 import { ChatPullRequestReferenceScope } from "@/shell/pullRequestReferences/ChatPullRequestReferenceScope";
 import { clearLocalReviewContexts, usePendingLocalReviewContexts } from "@/lib/localReviewContext";
+import { serviceSettingsPath } from "@/lib/integrationsPaths";
 import { buildOutgoingMessage, carriesMessageContext } from "@/lib/outgoingComposerMessage";
 import { useWarmSwitchConversationId } from "@/lib/warmSessionSwitch";
 import { ApprovalAnswerableContext } from "@/components/blocks/ApprovalCard";
@@ -4223,7 +4224,7 @@ function ComposerImpl(
             // A token or workspace URL has to be typed, which the panel has no room for.
             row.signIn =
               service.auth === "bearer" || service.auth === "databricks"
-                ? { kind: "settings", href: "/settings/mcp" }
+                ? { kind: "settings", href: serviceSettingsPath(service) }
                 : { kind: "inline" };
           }
         } else {

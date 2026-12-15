@@ -92,6 +92,11 @@ it("offers Connect after adding a server that signs in with OAuth", async () => 
   await vi.waitFor(() =>
     expect(navigate).toHaveBeenCalledWith("https://auth.example.com/authorize"),
   );
+  // The sign-in comes back to this server's details on the MCP servers tab.
+  expect(server.calls).toContainEqual({
+    key: "POST /v1/connectors/tracker/connect",
+    body: { return_to: "/settings/integrations?tab=mcp&item=tracker" },
+  });
 });
 
 it("explains a failed test in plain words and never echoes the token", async () => {

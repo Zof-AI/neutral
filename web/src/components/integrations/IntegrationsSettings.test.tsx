@@ -143,6 +143,16 @@ describe("Settings > Integrations tabs", () => {
     expect(screen.queryByText("Connectors are off on this server.")).toBeNull();
   });
 
+  it("tells a member who opens the page directly to ask an admin, without server settings", () => {
+    serve({});
+    renderPage("/settings/integrations", { mcpOn: false, isAdmin: false });
+    expect(
+      screen.getByText("Connectors are off on this server. Ask your admin to turn them on."),
+    ).toBeVisible();
+    expect(document.body.textContent).not.toContain("ZOF_NEUTRAL_");
+    expect(screen.queryByRole("link", { name: "How to turn on connectors" })).toBeNull();
+  });
+
   it("never fetches connectors while they are off", () => {
     const server = serve({});
     renderPage("/settings/integrations", { mcpOn: false });
@@ -237,7 +247,7 @@ describe("Settings > Integrations > Apps", () => {
     });
     expect(server.calls).toContainEqual({
       key: "POST /v1/connectors/slack/connect",
-      body: { return_to: "/settings/integrations" },
+      body: { return_to: "/settings/integrations?tab=apps&item=slack" },
     });
   });
 
@@ -321,10 +331,30 @@ describe("Settings > Integrations > Apps", () => {
     expect(screen.queryByRole("button", { name: "Refresh tools" })).toBeNull();
   });
 
-  it("explains a failed sign-in callback", async () => {
+  it("explains a failed sign-in callback once, then clears its markers from the URL", async () => {
     serve({});
-    renderPage("/settings/integrations?connector=x&connector_oauth=error&reason=sign_in_expired");
+    renderPage(
+      "/settings/integrations?tab=apps&item=x&connector=x&connector_oauth=error&reason=sign_in_expired&mcp-y=error",
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in expired. Connect again.");
+    await waitFor(() => expect(where()).toBe("/settings/integrations?tab=apps&item=x"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Sign-in expired. Connect again.");
+  });
+
+  it("labels the key and OAuth app fields", async () => {
+    serve({
+      "GET /v1/connectors": json({
+        data: [
+          app("tracker", "Work tracker", "notes"),
+          { ...tracker, id: "logs", title: "Logs", sign_in: "bearer" },
+        ],
+      }),
+    });
+    renderPage("/settings/integrations?tab=apps&item=tracker");
+    await userEvent.click(await screen.findByRole("button", { name: "Set OAuth app" }));
+    expect(screen.getByText("Client ID", { selector: "label" })).toBeVisible();
+    expect(screen.getByText("Client secret", { selector: "label" })).toBeVisible();
+    expect(screen.getByLabelText("Client ID for Work tracker")).toBeVisible();
   });
 
   it("offers Retry when apps fail to load, and recovers", async () => {
@@ -380,5 +410,37 @@ describe("Settings > Integrations > MCP servers", () => {
       await screen.findByText("No MCP servers yet. Ask a workspace admin to add one."),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add MCP server" })).toBeNull();
+  });
+});
+
+describe("Settings > Integrations > key form", () => {
+  it("labels the key field", async () => {
+    serve({
+      "GET /v1/connectors": json({
+        data: [{ ...tracker, id: "logs", title: "Logs", sign_in: "bearer" }],
+      }),
+    });
+    renderPage("/settings/integrations?tab=mcp&item=logs");
+    await userEvent.click(await screen.findByRole("button", { name: "Add my key" }));
+    expect(screen.getByText("Key", { selector: "label" })).toBeVisible();
+    expect(screen.getByLabelText("Key for Logs")).toHaveAttribute("type", "password");
+  });
+});
+
+describe("Settings > Integrations > links from elsewhere", () => {
+  it("leaves the outcome in a sign-in pop-up's URL for its opener to read", async () => {
+    serve({});
+    const url =
+      "/settings/integrations?tab=apps&popup=1&connector=x&connector_oauth=error&reason=sign_in_expired";
+    renderPage(url);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in expired. Connect again.");
+    expect(where()).toBe(url);
+  });
+
+  it("opens an item on the tab that lists it when the link names the other tab", async () => {
+    serve({ "GET /v1/connectors": json({ data: [app("tracker", "Work tracker", "notes")] }) });
+    renderPage("/settings/integrations?tab=mcp&item=tracker");
+    expect(await screen.findByRole("heading", { name: "Work tracker" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Apps" })).toHaveAttribute("aria-selected", "true");
   });
 });

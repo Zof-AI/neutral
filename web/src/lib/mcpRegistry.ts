@@ -1,5 +1,6 @@
 import { authenticatedFetch } from "./identity";
 import { withBasePath } from "./basePath";
+import { integrationsPath, POPUP_PARAM } from "./integrationsPaths";
 import { databricksConnectUrl } from "./databricksIntegration";
 import { isWorkspaceOAuthConnector, startConnectorSignIn } from "./connectorsApi";
 
@@ -30,7 +31,9 @@ export function authorizeRegistryService(
   if (service.auth === "databricks" && !workspace?.trim()) {
     return Promise.reject(new Error("Enter your Databricks workspace URL."));
   }
-  const returnTo = withBasePath("/settings/integrations");
+  // The Apps tab leaves the outcome in the URL for this window to read.
+  const returnTo = withBasePath(`${integrationsPath("apps")}&${POPUP_PARAM}=1`);
+  const [returnPath] = returnTo.split("?");
   const workspaceConnector = isWorkspaceOAuthConnector(service);
   const url = workspaceConnector
     ? null
@@ -67,7 +70,7 @@ export function authorizeRegistryService(
       }
       try {
         const location = new URL(popup.location.href);
-        if (location.origin !== window.location.origin || location.pathname !== returnTo) return;
+        if (location.origin !== window.location.origin || location.pathname !== returnPath) return;
         const status = location.searchParams.get(marker);
         const otherConnector =
           workspaceConnector && location.searchParams.get("connector") !== service.id;

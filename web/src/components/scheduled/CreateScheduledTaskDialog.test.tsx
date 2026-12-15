@@ -3897,7 +3897,10 @@ describe("CreateScheduledTaskDialog session mode", () => {
                 scope: "ES",
                 instructions: "Triage it.",
               },
-              { placement: "same_host", sessionLink: "https://zof-neutral.example.com/c/CONVERSATION_ID" },
+              {
+                placement: "same_host",
+                sessionLink: "https://zof-neutral.example.com/c/CONVERSATION_ID",
+              },
             ),
           }),
         }),
@@ -8705,7 +8708,7 @@ describe("CreateScheduledTaskDialog MCP services", () => {
     renderTrigger("slack", [github, { ...slack, auth: "bearer", connected: false }]);
     const add = await screen.findByTestId("task-trigger-mcp-add");
     expect(add).toHaveTextContent("Add Slack MCP");
-    expect(add).toHaveAttribute("href", "/settings/integrations");
+    expect(add).toHaveAttribute("href", "/settings/integrations?tab=mcp&item=slack");
     fireEvent.click(add);
     expect(authorizeRegistryService).not.toHaveBeenCalled();
   });

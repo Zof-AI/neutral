@@ -117,7 +117,10 @@ it("signs in to a workspace connector through its own connect route", async () =
   vi.mocked(startConnectorSignIn).mockResolvedValue("https://auth.example.com/authorize?x=1");
   const result = authorizeRegistryService(connector, new AbortController().signal);
   await vi.advanceTimersByTimeAsync(0);
-  expect(startConnectorSignIn).toHaveBeenCalledWith("notes", "/settings/integrations");
+  expect(startConnectorSignIn).toHaveBeenCalledWith(
+    "notes",
+    "/settings/integrations?tab=apps&popup=1",
+  );
   expect(popup.location.href).toBe("https://auth.example.com/authorize?x=1");
   expect(popup.location.href).not.toContain("/v1/connections/oauth/connect");
   popup.location.href = `${window.location.origin}/settings/integrations?connector=notes&connector_oauth=connected`;

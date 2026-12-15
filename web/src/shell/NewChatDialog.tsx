@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { useNavigate, useReplaceSearchParams, useSearchParams } from "@/lib/routing";
+import { integrationsPath } from "@/lib/integrationsPaths";
 import { MAIN_CANVAS_ID } from "@/canvas/canvasLayout";
 import { CANVAS_QUERY_PARAM, canvasLocation } from "@/canvas/canvasNavigation";
 import { projectHomePath } from "@/projectHome/projectHomeNavigation";
@@ -2467,7 +2468,8 @@ function NewChatLandingContent({
   const presentation = useComposerPresentation();
   const floating = presentation.kind === "floating" ? presentation : null;
   const openAppPage = (page: ComposerAppPage) =>
-    floating ? floating.openAppPage(page) : navigate(page);
+    // The desktop shell accepts only the bare path, so the tab is named in the web app alone.
+    floating ? floating.openAppPage(page) : navigate(integrationsPath("accounts"));
   const [savedSubmitWithModEnter] = useState(() => readSubmitWithModEnter());
   // A panel prompt is often drafted across lines, so only ⌘↵ sends there.
   const submitWithModEnter = floating !== null || savedSubmitWithModEnter;

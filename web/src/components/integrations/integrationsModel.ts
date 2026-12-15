@@ -6,9 +6,10 @@ import type {
   UnreadableConnector,
 } from "@/lib/connectorsApi";
 import { isUnreadable } from "@/lib/connectorsApi";
+import type { IntegrationsTabId } from "@/lib/integrationsPaths";
 import type { RegistryService } from "@/lib/mcpRegistry";
 
-export type IntegrationsTab = "apps" | "mcp" | "accounts";
+export type IntegrationsTab = IntegrationsTabId;
 export const INTEGRATIONS_TABS: readonly IntegrationsTab[] = ["apps", "mcp", "accounts"];
 export const TAB_LABELS: Record<IntegrationsTab, string> = {
   apps: "Apps",

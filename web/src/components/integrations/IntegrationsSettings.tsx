@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMcpRegistryCatalog } from "@/hooks/useMcpRegistry";
+import { withBasePath } from "@/lib/basePath";
+import { integrationsPath, POPUP_PARAM } from "@/lib/integrationsPaths";
 import {
   ConnectorsApiError,
   connectorErrorText,
@@ -24,7 +26,7 @@ import {
   type ConnectorTemplate,
 } from "@/lib/connectorsApi";
 import { accountSignInUrl } from "@/lib/mcpRegistry";
-import { useLocation, useSearchParams } from "@/lib/routing";
+import { useLocation, useNavigate, useSearchParams } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 import {
   CONNECTORS_ENTRY,
@@ -79,6 +81,17 @@ function callbackNotice(params: URLSearchParams): { ok: boolean; text: string } 
   return failed ? { ok: false, text: "Account connection failed. Try connecting again." } : null;
 }
 
+/** This page's query without a sign-in callback's markers, or null when it has none. */
+function withoutCallback(params: URLSearchParams): URLSearchParams | null {
+  const markers = [...params.keys()].filter(
+    (key) => key === "connector_oauth" || key.startsWith("mcp-"),
+  );
+  if (!markers.length) return null;
+  const next = new URLSearchParams(params);
+  for (const key of [...markers, "connector", "reason"]) next.delete(key);
+  return next;
+}
+
 // Sandbox account callbacks land here with their own marker; they belong on the Accounts tab.
 const ACCOUNT_MARKERS = ["github", "databricks"];
 
@@ -110,7 +123,22 @@ function assignLocation(url: string) {
 const CONNECTORS_LOCAL_DOCS = "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine";
 
 /** Connectors need the credential store's key; say how to get one instead of hiding the page. */
-function ConnectorsOffNotice() {
+function ConnectorsOffNotice({ isAdmin }: { isAdmin: boolean }) {
+  if (!isAdmin) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Connectors are off on this server. Ask your admin to turn them on.
+      </p>
+    );
+  }
+  return (
+    <SettingsItem entry={CONNECTORS_OFF_ENTRY}>
+      <AdminOffNotice />
+    </SettingsItem>
+  );
+}
+
+function AdminOffNotice() {
   return (
     <div className="space-y-2 text-sm text-muted-foreground">
       <p className="text-foreground">Connectors are off on this server.</p>
@@ -313,10 +341,19 @@ export function IntegrationsSettings({
         ? "accounts"
         : "apps";
   const asked = parseTab(params.get("tab")) ?? tabOfHash(location.hash);
-  const tab = asked && tabs.includes(asked) ? asked : fallback;
-  const selectedKey = tab === "accounts" ? null : params.get("item");
-
   const data = useIntegrationsData(mcpOn, isAdmin);
+  const askedTab = asked && tabs.includes(asked) ? asked : fallback;
+  const askedItem = params.get("item");
+  const holds = (items: readonly IntegrationItem[]) => items.some((i) => i.key === askedItem);
+  // A link from elsewhere knows the item but not which of the two lists it is in.
+  const tab: IntegrationsTab =
+    askedTab === "mcp" && !holds(data.lists.servers) && holds(data.lists.apps)
+      ? "apps"
+      : askedTab === "apps" && !holds(data.lists.apps) && holds(data.lists.servers)
+        ? "mcp"
+        : askedTab;
+  const selectedKey = tab === "accounts" ? null : askedItem;
+
   const [query, setQuery] = useState<Record<IntegrationsTab, string>>({
     apps: "",
     mcp: "",
@@ -327,7 +364,7 @@ export function IntegrationsSettings({
   const [connectError, setConnectError] = useState<string | null>(null);
   // A card's Connect on a key-based app opens its details with the key form ready.
   const [keyFor, setKeyFor] = useState<string | null>(null);
-  const notice = useMemo(() => callbackNotice(params), [params]);
+  const [notice, setNotice] = useState(() => callbackNotice(params));
   const headingRef = useRef<HTMLHeadingElement>(null);
   const lastOpened = useRef<string | null>(null);
 
@@ -340,10 +377,21 @@ export function IntegrationsSettings({
     [params, setParams],
   );
 
+  const goTo = useNavigate();
+  useEffect(() => {
+    // A pop-up's opener polls this URL for the outcome, so it must stay there.
+    if (params.has(POPUP_PARAM)) return;
+    const next = withoutCallback(params);
+    if (!next) return;
+    setNotice(callbackNotice(params));
+    goTo({ search: next.toString(), hash: location.hash }, { replace: true });
+  }, [params, goTo, location.hash]);
+
   const selectTab = (value: string) => {
     const next = parseTab(value);
     if (!next) return;
     setConnectError(null);
+    setNotice(null);
     update((p) => {
       p.set("tab", next);
       p.delete("item");
@@ -389,7 +437,7 @@ export function IntegrationsSettings({
       if (!id) return;
       const signIn = connector?.sign_in ?? item.service?.auth;
       if (signIn === "oauth" && !connector?.shared_account) {
-        const back = window.location.pathname;
+        const back = withBasePath(integrationsPath(tab, id));
         navigate(
           connector
             ? await startConnectorSignIn(connector.id, back)
@@ -400,7 +448,7 @@ export function IntegrationsSettings({
       setKeyFor(signIn === "api_key" || signIn === "bearer" ? id : null);
       open(id);
     },
-    [data, navigate, open],
+    [data, navigate, open, tab],
   );
 
   const connectFromCard = (item: IntegrationItem) => {
@@ -451,11 +499,7 @@ export function IntegrationsSettings({
     </>
   );
 
-  const off = (
-    <SettingsItem entry={CONNECTORS_OFF_ENTRY}>
-      <ConnectorsOffNotice />
-    </SettingsItem>
-  );
+  const off = <ConnectorsOffNotice isAdmin={isAdmin} />;
 
   const appsTab = () => {
     const shown = filterItems(data.lists.apps, query.apps);

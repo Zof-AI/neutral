@@ -237,7 +237,7 @@ import {
 import { conversationDisplayLabel } from "@/shell/sidebarNav";
 import { absoluteTime } from "@/lib/relativeTime";
 import { useLocation, useNavigate } from "@/lib/routing";
-import { LEGACY_MCP_SECTION, useSettingsRoute } from "@/shell/settingsNav";
+import { LEGACY_INTEGRATIONS_SECTIONS, useSettingsRoute } from "@/shell/settingsNav";
 import { ImportSessionsPanel } from "@/shell/ImportSessionsPanel";
 import { isThemeMode, normalizeThemeMode, type ThemeMode } from "@/components/theme/themeMode";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
@@ -544,11 +544,11 @@ export function SettingsPage() {
   );
 }
 
-/** The old MCP page moved into Integrations; its links keep their query and hash. */
+/** The old MCP and connectors pages moved into Integrations; their links keep their query and hash. */
 function useLegacySettingsRedirect() {
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
-  const legacy = new RegExp(`/settings/${LEGACY_MCP_SECTION}(?=/|$)`);
+  const legacy = new RegExp(`/settings/(?:${LEGACY_INTEGRATIONS_SECTIONS.join("|")})(?=/|$)`);
   const target = legacy.test(pathname) ? pathname.replace(legacy, "/settings/integrations") : null;
   useEffect(() => {
     if (target) navigate({ pathname: target, search, hash }, { replace: true });

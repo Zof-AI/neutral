@@ -76,8 +76,8 @@ const SECTION_IDS: readonly SettingsSectionId[] = [
   "updates",
 ];
 
-/** The old MCP page's section segment, which now opens Integrations. */
-export const LEGACY_MCP_SECTION = "mcp";
+/** Old section segments that now open Integrations. */
+export const LEGACY_INTEGRATIONS_SECTIONS: readonly string[] = ["mcp", "connectors"];
 
 /** Where a section lives; the sidebar link and its ⌘K command both go here. */
 export function settingsSectionPath(id: SettingsSectionId): string {
@@ -215,13 +215,12 @@ export function useSettingsRoute(): {
     !(singleUser && (next === "members" || next === "sharing")) &&
     !(next === "admin" && !adminGeneralSettingsAvailable(info)) &&
     !(next === "custom-agents" && !customAgentsSettingsEnabled(info));
-  // The old MCP page is now the Integrations page; SettingsPage rewrites the URL.
-  const section =
-    next === LEGACY_MCP_SECTION
-      ? "integrations"
-      : isValidSection
-        ? (next as SettingsSectionId)
-        : defaultSection;
+  // The old MCP and connectors pages are now the Integrations page; SettingsPage rewrites the URL.
+  const section = LEGACY_INTEGRATIONS_SECTIONS.includes(next ?? "")
+    ? "integrations"
+    : isValidSection
+      ? (next as SettingsSectionId)
+      : defaultSection;
   const harness = section === "harnesses" ? segments[idx + 2] : undefined;
   if (section === "custom-agents" && segments[idx + 2]) {
     try {

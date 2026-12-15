@@ -19,6 +19,7 @@ import {
   type ToolRisk,
   type ToolRule,
 } from "@/lib/connectorsApi";
+import { integrationsPath } from "@/lib/integrationsPaths";
 import { disconnectAccount, saveAccountKey, testAccount } from "@/lib/mcpRegistry";
 import { INTEGRATION_DETAIL_ENTRY } from "@/pages/settings/search/catalog/integrations";
 import { settingsControlProps } from "@/pages/settings/search/settingsControl";
@@ -43,8 +44,6 @@ const STATUS_WORDS: Record<IntegrationItem["status"], string> = {
 };
 
 const RULE_WORDS: Record<ToolRule, string> = { allow: "Allow", ask: "Ask", block: "Block" };
-
-const ACCOUNTS_PATH = "/settings/integrations?tab=accounts";
 
 function when(seconds: number): string {
   return new Date(seconds * 1000).toLocaleString();
@@ -96,6 +95,7 @@ function AccountActions({
   onConnect: (item: IntegrationItem) => Promise<void>;
   onChanged: () => Promise<void>;
 }) {
+  const keyId = useId();
   const [editing, setEditing] = useState(startWithKey);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -233,7 +233,7 @@ function AccountActions({
           <a
             className="underline"
             {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "manageAccount")}
-            href={withBasePath(ACCOUNTS_PATH)}
+            href={withBasePath(integrationsPath("accounts"))}
           >
             Manage in Accounts
           </a>
@@ -247,7 +247,7 @@ function AccountActions({
       )}
       {editing && usesKey && (
         <form
-          className="flex flex-col gap-2 sm:flex-row"
+          className="grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
@@ -258,7 +258,11 @@ function AccountActions({
             });
           }}
         >
+          <label htmlFor={keyId} className="text-xs font-medium">
+            Key
+          </label>
           <Input
+            id={keyId}
             {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "key", { runtime: item.title })}
             type="password"
             autoComplete="off"
@@ -270,6 +274,7 @@ function AccountActions({
           <Button
             size="sm"
             type="submit"
+            className="justify-self-start"
             {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "saveKey")}
             disabled={busy || !key.trim()}
           >
@@ -291,6 +296,7 @@ function AdminActions({
   connector: ConnectorView;
   onChanged: () => Promise<void>;
 }) {
+  const formId = useId();
   const [refreshing, setRefreshing] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [clientId, setClientId] = useState("");
@@ -360,22 +366,29 @@ function AdminActions({
               .finally(() => setSaving(false));
           }}
         >
+          <label htmlFor={`${formId}-client`} className="text-xs font-medium">
+            Client ID
+          </label>
           <Input
+            id={`${formId}-client`}
             {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "clientId", {
               runtime: connector.title,
             })}
             autoComplete="off"
-            placeholder="Client ID"
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
           />
+          <label htmlFor={`${formId}-secret`} className="text-xs font-medium">
+            Client secret
+          </label>
           <Input
+            id={`${formId}-secret`}
             {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "clientSecret", {
               runtime: connector.title,
             })}
             type="password"
             autoComplete="off"
-            placeholder="Client secret (optional)"
+            placeholder="Optional"
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
           />

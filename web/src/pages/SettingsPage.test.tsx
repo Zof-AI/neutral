@@ -491,18 +491,22 @@ describe("Zof Neutral Advisor", () => {
 });
 
 describe("Integrations settings", () => {
-  it("sends the old MCP page to Integrations, keeping its query and hash", async () => {
-    mocks.enabledConnections = ["mcp"];
-    renderPage("/settings/mcp?connector_oauth=connected#connectors");
-    await waitFor(() =>
-      expect(screen.getByTestId("location")).toHaveTextContent("/settings/integrations"),
-    );
-    expect(screen.getByTestId("location-search")).toHaveTextContent("?connector_oauth=connected");
-    expect(screen.getByTestId("location-hash")).toHaveTextContent("#connectors");
-    expect(screen.getByRole("heading", { name: "Integrations" })).toBeInTheDocument();
-  });
+  it.each(["mcp", "connectors"])(
+    "sends /settings/%s to Integrations, keeping its query and hash",
+    async (old) => {
+      mocks.enabledConnections = ["mcp"];
+      renderPage(`/settings/${old}?tab=mcp#connectors`);
+      await waitFor(() =>
+        expect(screen.getByTestId("location")).toHaveTextContent("/settings/integrations"),
+      );
+      expect(screen.getByTestId("location-search")).toHaveTextContent("?tab=mcp");
+      expect(screen.getByTestId("location-hash")).toHaveTextContent("#connectors");
+      expect(screen.getByRole("heading", { name: "Integrations" })).toBeInTheDocument();
+    },
+  );
 
   it("explains a deep link when connectors are not configured", () => {
+    mocks.me = { id: "admin", is_admin: true };
     renderPage("/settings/integrations");
     expect(screen.getByText("Connectors are off on this server.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "How to turn on connectors" })).toHaveAttribute(

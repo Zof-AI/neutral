@@ -44,23 +44,30 @@ def test_managed_mcp_account_controls(page: Page, live_server: str) -> None:
             }
         )
 
-    callback_url = f"{live_server}/settings/mcp?mcp-tracker=connected"
+    details_url = f"{live_server}/settings/integrations?tab=mcp&item=tracker"
 
     def connect(route: Route) -> None:
-        assert parse_qs(urlsplit(route.request.url).query)["return_to"] == ["/settings/mcp"]
-        route.fulfill(status=302, headers={"Location": callback_url})
+        assert parse_qs(urlsplit(route.request.url).query)["return_to"] == [
+            "/settings/integrations?tab=mcp&item=tracker"
+        ]
+        route.fulfill(status=302, headers={"Location": f"{details_url}&mcp-tracker=connected"})
 
     page.route("**/v1/info", info)
     page.route("**/v1/mcp-registry/services*", catalog)
     page.route("**/v1/connections/mcp-tracker/connect?*", connect)
     page.goto(f"{live_server}/settings/general")
-    expect(page.get_by_test_id("settings-nav-integrations")).to_have_count(0)
-    page.get_by_test_id("settings-nav-mcp").click()
-    expect(page).to_have_url(f"{live_server}/settings/mcp")
-    expect(page.get_by_role("heading", name="Managed MCP services")).to_be_visible()
-    page.get_by_role("button", name="Connect", exact=True).click()
-    expect(page).to_have_url(callback_url)
-    expect(page.get_by_role("heading", name="Managed MCP services")).to_be_visible()
+    expect(page.get_by_test_id("settings-nav-mcp")).to_have_count(0)
+    page.get_by_test_id("settings-nav-integrations").click()
+    expect(page).to_have_url(f"{live_server}/settings/integrations")
+    page.get_by_role("tab", name="MCP servers").click()
+    page.get_by_role("button", name="Demo work tracker").click()
+    expect(page).to_have_url(details_url)
+    page.get_by_role("complementary", name="Details").get_by_role(
+        "button", name="Connect", exact=True
+    ).click()
+    # The sign-in lands back on the same details, and its marker leaves the URL.
+    expect(page).to_have_url(details_url)
+    expect(page.get_by_role("heading", name="Demo work tracker")).to_be_visible()
     if directory := os.environ.get("E2E_SCREENSHOT_DIR"):
         page.screenshot(path=Path(directory) / "mcp-settings.png", animations="disabled")
 
@@ -182,7 +189,7 @@ async def _drive_launch(
                 connected = True
                 await route.fulfill(
                     status=302,
-                    headers={"Location": base_url + "/settings/mcp?databricks=connected"},
+                    headers={"Location": base_url + "/settings/integrations?tab=apps&popup=1&databricks=connected"},
                 )
 
             if databricks:

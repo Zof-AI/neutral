@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useMcpRegistryCatalog, useRegistrySignIn } from "@/hooks/useMcpRegistry";
 import { withBasePath } from "@/lib/basePath";
+import { integrationsPath } from "@/lib/integrationsPaths";
 import type { RegistryService } from "@/lib/mcpRegistry";
 import { cn } from "@/lib/utils";
 
@@ -188,7 +189,7 @@ export function McpRegistryPicker({
       </ul>
       <a
         className="shrink-0 border-t border-border px-3 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline"
-        href={withBasePath("/settings/integrations")}
+        href={withBasePath(integrationsPath("apps"))}
         target="_blank"
         rel="noopener noreferrer"
       >
