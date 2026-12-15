@@ -1,7 +1,7 @@
 """End-to-end regression test: ``zof-neutral cursor`` must merge ``.cursor/hooks.json``.
 
 Guards the regression where launching the cursor-native harness in a workspace
-that already carries a project-scoped ``.cursor/hooks.json`` (e.g. Universe's
+that already carries a project-scoped ``.cursor/hooks.json`` (e.g. a
 ``preToolUse`` policy hook) fully replaced that file with Zof Neutral's
 session-specific ``stop`` usage hook, destroying the user's existing hooks.
 The destructive write happens during the runner-side terminal launch
@@ -72,9 +72,9 @@ _TERMINAL_READY_TIMEOUT = 120.0
 # this matches both id shapes servers mint (``conv_<hex>`` and bare hex/uuid).
 _SESSION_URL_ID_RE = re.compile(r"/c/([A-Za-z0-9_-]{8,})")
 
-# The pre-existing project hook a workspace like Universe ships. Shape matches
+# The pre-existing project hook a workspace might ship. Shape matches
 # Cursor's hooks.json schema: {"version": 1, "hooks": {"<event>": [{"command": …}]}}.
-_PRE_EXISTING_PRE_TOOL_USE = [{"command": "./scripts/universe-pre-tool-guard.sh"}]
+_PRE_EXISTING_PRE_TOOL_USE = [{"command": "./scripts/pre-tool-guard.sh"}]
 
 
 def _wait_for_session_id(handle: PtyHandle, *, timeout: float) -> str:

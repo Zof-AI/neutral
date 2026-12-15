@@ -273,17 +273,17 @@ interface ElectronDesktopApi extends NativeShellApi, CodeHostDesktopApi {
     serverUrl: string,
     hostId: string,
   ) => Promise<TrustedRemoteHostsResult>;
-  /** Connect the user's Arca instance to the window's server as a host. */
+  /** Connect the user's cloud workspace to the window's server as a host. */
   connectArcaHost?: () => Promise<ArcaConnectResult>;
   /** Connect a machine the user reaches over SSH; absent on Windows and older shells. */
   connectSshHost?: (destination: string) => Promise<ArcaConnectResult>;
   /** A workspace API call on a session host's local socket; absent on Windows and older shells. */
   workspaceSocketRequest?: (request: WorkspaceSocketRequest) => Promise<WorkspaceSocketResponse>;
-  /** Extend this machine's running Arca instance with an approved mode. */
+  /** Extend this machine's running cloud workspace with an approved mode. */
   extendArca?: (mode: ArcaExtendMode) => Promise<ArcaExtendResult>;
   /** Renew this machine's dbcert. */
   refreshDbcert?: (options?: DbcertRefreshOptions) => Promise<DbcertRefreshResult>;
-  /** Check local credentials before an Arclet launch without starting sign-in. */
+  /** Check local credentials before a cloud sandbox launch without starting sign-in. */
   checkDbcert?: () => Promise<DbcertStatusResult>;
 
   /** The local `zof-neutral` CLI status (installed, resolved path, version, source). */
@@ -581,9 +581,9 @@ export interface DbcertRefreshOptions {
 }
 export type DbcertStatusResult = { ok: true; valid: boolean } | { ok: false; error: string };
 
-/** Result of connecting the Arca instance as a host, from the desktop shell. */
+/** Result of connecting the cloud workspace as a host, from the desktop shell. */
 export interface ArcaConnectResult extends HostActionResult {
-  /** Actual daemon identity captured on Arca for this selected server target. */
+  /** Actual daemon identity captured on the cloud workspace for this selected server target. */
   identity?: { serverUrl: string; hostId: string };
   /**
    * The box's host daemon was already connected to this server (the command
@@ -639,16 +639,16 @@ export function workspaceSocketBridge():
  */
 export interface DesktopFeatures extends CodeHostDesktopFeatures {
   /**
-   * Managed features (e.g. the Arca host option) are enabled.
+   * Managed features (e.g. the cloud workspace host option) are enabled.
    * Already scoped by the shell: true only when the flag is set AND the
    * window's server is a managed server.
    */
   databricksInternalFeatures?: boolean;
-  /** This window may offer one-click Arca extension. */
+  /** This window may offer one-click cloud workspace extension. */
   canExtendArca?: boolean;
   /** This window may renew the laptop's dbcert. */
   canRefreshDbcert?: boolean;
-  /** Shell can restore Arca preview identity after a desktop restart. */
+  /** Shell can restore cloud workspace preview identity after a desktop restart. */
   arcaPreviewRecovery?: boolean;
   /** This shell can import the current site's cookies from local Google Chrome. */
   chromeCookieImport?: boolean;
@@ -1705,7 +1705,7 @@ export async function getHostIdentity(): Promise<HostIdentity | null> {
   }
 }
 
-/** Where desktop onboarding connected a runner: this machine, or a remote host like Arca. */
+/** Where desktop onboarding connected a runner: this machine, or a remote host like a cloud workspace. */
 export type OnboardingRunner = "local" | "remote";
 
 /** Features that each take the onboarding runner once per page load. */
@@ -1799,13 +1799,13 @@ export function trustedRemoteHostsBridge(): {
   };
 }
 
-/** Whether this desktop shell can connect the user's Arca instance as a host. */
+/** Whether this desktop shell can connect the user's cloud workspace as a host. */
 export function supportsArcaConnect(): boolean {
   return typeof electronApi()?.connectArcaHost === "function";
 }
 
 /**
- * Connect the user's Arca instance to the window's server as a host, via the
+ * Connect the user's cloud workspace to the window's server as a host, via the
  * desktop shell. The shell asks for native consent first and resolves once the
  * remote host daemon starts or fails. A no-op `{ ok: false }` outside the shell.
  */
@@ -1845,7 +1845,7 @@ export async function connectSshHost(destination: string): Promise<ArcaConnectRe
   }
 }
 
-/** Present only in desktop shells that can extend a running Arca instance. */
+/** Present only in desktop shells that can extend a running cloud workspace. */
 export function hasArcaExtendBridge(): boolean {
   return typeof electronApi()?.extendArca === "function";
 }

@@ -2,7 +2,7 @@
 
 When a deployment moves from the ``accounts`` provider to ``oidc``, the
 identity *key* changes: accounts keys a user by their chosen username
-(``"alice"``, ``getpass.getuser()`` → ``"dhruv.gupta"``), while OIDC
+(``"alice"``, ``getpass.getuser()`` → ``"jane.doe"``), while OIDC
 keys them by the IdP-returned email (``"alice@example.com"``). Every
 row that references a user id — permission grants, conversation
 ownership-by-grant, comments, policies, invite/magic tokens, host

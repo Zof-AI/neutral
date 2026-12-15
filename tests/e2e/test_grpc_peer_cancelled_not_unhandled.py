@@ -1,8 +1,8 @@
 """E2E regression: a peer-cancelled gRPC call must not book an unhandled session error.
 
-Journey (Databricks agentbricks embedding): a session's client requests
-workspace-tree data from a server route backed by a MAS gRPC call
-(``ListTreeNodeChildren`` over a barnacle channel). The backing service
+Journey (a host application embedding the server): a session's client requests
+workspace-tree data from a server route backed by a gRPC call
+(``ListTreeNodeChildren``). The backing service
 cancels the in-flight RPC (an upstream teardown/restart burst) and the raw
 ``grpc._channel._InactiveRpcError`` with ``StatusCode.CANCELLED`` escapes the
 route into the server's generic catch-all, which books it as::
@@ -14,7 +14,7 @@ at ERROR level (category UNKNOWN, impact BLOCKING, HTTP 500).
 
 The reproduction stands in for that deployment: a real in-process gRPC server
 peer-cancels every call, and an ``extra_routers`` router (the embedding
-extension point agentbricks uses to mount its MAS routers) performs the
+extension point a host application uses to mount its routers) performs the
 blocking call inside a request handler, matching the deployed stack tail
 (``with_call`` → ``_end_unary_response_blocking`` → ``_InactiveRpcError``).
 
@@ -128,7 +128,7 @@ def _make_embedding_router(target: str) -> tuple[APIRouter, grpc.Channel]:
     """
     Build a deployment-style router backed by a blocking gRPC listing call.
 
-    Mirrors how the agentbricks embedding mounts MAS routes through
+    Mirrors how a host application mounts its routes through
     ``create_app(extra_routers=...)``: the handler performs a synchronous
     ``with_call`` (the exact frame in the ticket's stack tail) and lets any
     ``RpcError`` escape into the server's exception handling, as the deployed

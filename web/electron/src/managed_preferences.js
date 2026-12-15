@@ -7,7 +7,7 @@ const SERVER_URLS_KEY = "serverUrls";
 const SERVER_NAME_PARAM = "zofNeutralServerName";
 
 /**
- * Managed Preferences key gating managed features (e.g. the Arca
+ * Managed Preferences key gating managed features (e.g. the cloud workspace
  * host option). Boolean; anything but an explicit true reads as disabled.
  */
 const DATABRICKS_INTERNAL_FEATURES_KEY = "databricksInternalFeaturesEnabled";

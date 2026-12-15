@@ -420,12 +420,12 @@ describe("WorkspacePicker path bar", () => {
 
     const { rerender } = render(<WorkspacePicker hostId="host_1" />);
     const input = screen.getByTestId("workspace-picker-path-input") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "/Users/serena.ruan/Doc" } });
+    fireEvent.change(input, { target: { value: "/Users/jane.doe/Doc" } });
 
     // Home listing arrives — resolvedHome derives, currentAbsolute flips.
     listing = {
       data: {
-        entries: [dir("x", "/Users/serena.ruan/x")],
+        entries: [dir("x", "/Users/jane.doe/x")],
         truncated: false,
       },
       isLoading: false,
@@ -433,7 +433,7 @@ describe("WorkspacePicker path bar", () => {
     };
     rerender(<WorkspacePicker hostId="host_1" />);
 
-    expect(input.value).toBe("/Users/serena.ruan/Doc");
+    expect(input.value).toBe("/Users/jane.doe/Doc");
   });
 
   it("mirrors the path into the bar when navigating into a folder", () => {
@@ -442,7 +442,7 @@ describe("WorkspacePicker path bar", () => {
     useHostFilesystemMock.mockReturnValue(
       result({
         data: {
-          entries: [dir("projects", "/Users/serena.ruan/projects")],
+          entries: [dir("projects", "/Users/jane.doe/projects")],
           truncated: false,
         },
         isLoading: false,
@@ -453,7 +453,7 @@ describe("WorkspacePicker path bar", () => {
     render(<WorkspacePicker hostId="host_1" />);
     const input = screen.getByTestId("workspace-picker-path-input") as HTMLInputElement;
     fireEvent.click(screen.getByTestId("workspace-picker-entry-projects"));
-    expect(input.value).toBe("/Users/serena.ruan/projects");
+    expect(input.value).toBe("/Users/jane.doe/projects");
   });
 
   it("does not treat a Windows home listing as the POSIX root", () => {

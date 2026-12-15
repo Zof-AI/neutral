@@ -2825,7 +2825,7 @@ describe("Composer slash-command submit routing", () => {
     expect(textarea().value).toBe("/deslop fix the bug");
     expect(screen.getByText("Send this command again once Arca is back online.")).toBeTruthy();
 
-    // Arca is back: the same command now runs.
+    // The cloud workspace is back: the same command now runs.
     rerender(<Composer {...composerProps(handlers)} />);
     fireEvent.keyDown(textarea(), { key: "Enter" });
     expect(onSendSlashCommand).toHaveBeenCalledExactlyOnceWith("deslop", "fix the bug");

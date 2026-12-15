@@ -420,7 +420,7 @@ function databricksInternalFeaturesEnabled() {
 }
 
 /**
- * The Arca connect console: a modal owned by the shell that asks consent by
+ * The cloud workspace connect console: a modal owned by the shell that asks consent by
  * showing the exact command, then streams its live output. A repeat connect
  * while one is in flight re-focuses the console and shares its outcome.
  */
@@ -641,7 +641,7 @@ function cachedArcaBinary() {
 }
 
 /**
- * Feature flag for Arca auto-connect, off by default: `ZOF_NEUTRAL_ARCA_AUTO_CONNECT=1`
+ * Feature flag for the cloud workspace auto-connect, off by default: `ZOF_NEUTRAL_ARCA_AUTO_CONNECT=1`
  * forces it on, otherwise settings.json `arca_auto_connect: true` enables it.
  * Owner: desktop. Review by 0.16.0: make it default-on and delete this flag,
  * or remove the feature.
@@ -654,7 +654,7 @@ function arcaAutoConnectFeatureEnabled() {
   );
 }
 
-/** Launch-time Arca auto-connect, behind the feature flag above. */
+/** Launch-time cloud workspace auto-connect, behind the feature flag above. */
 const arcaAutoConnect = createArcaAutoConnect({
   // Auto-connect needs arca itself: the managed flag alone keeps the manual
   // item (which explains what's missing) but shouldn't fail on every launch.
@@ -687,9 +687,9 @@ const onboardingArcaOptIn = { pending: 0, baseline: undefined, succeeded: false 
 const onboardingArcaSetups = new Map();
 
 /**
- * Onboarding's Arca connect, run through the auto-connect state machine so
+ * Onboarding's cloud workspace connect, run through the auto-connect state machine so
  * the window's own launch-time connect joins it instead of racing a second
- * `arca ssh`. Picking Arca opts into auto-connect; overlapping attempts share
+ * `arca ssh`. Picking the cloud workspace opts into auto-connect; overlapping attempts share
  * the opt-in, and the last to finish keeps it only if any of them succeeded.
  * Browser sign-in is canceled when the last setup window closes; a started
  * noninteractive connection may finish in the background.
@@ -1784,8 +1784,8 @@ function setWindowServerUrl(win, serverUrl) {
 }
 
 /**
- * The URL a window's Arca host connects to: the one the user picked, even after
- * sign-in moved to another host, so one server keeps one Arca host.
+ * The URL a window's cloud workspace host connects to: the one the user picked, even after
+ * sign-in moved to another host, so one server keeps one cloud workspace host.
  *
  * @param {Electron.BrowserWindow | null} win
  * @returns {string | null}
@@ -2420,7 +2420,7 @@ const ONBOARDING_RUNNER_TTL_MS = 10 * 60 * 1000;
 
 /**
  * CLI command for desktop host enrollment on `serverUrl`. Managed
- * windows use `isaac omni` behind the same effective gate as Arca (managed
+ * windows use `isaac omni` behind the same effective gate as the cloud workspace (managed
  * features flag + managed HTTPS server); every other window keeps the configured
  * or auto-detected Zof Neutral CLI. Returns null when the selected launcher is
  * unavailable.
@@ -4842,7 +4842,7 @@ function previewRecoveryTargetForEvent(event, url) {
   return { win, target };
 }
 
-/** A mismatched remembered host additionally requires renderer identification as Arca. */
+/** A mismatched remembered host additionally requires renderer identification as the cloud workspace. */
 function arcaPreviewRecoveryContextForEvent(
   event,
   url,
@@ -6435,7 +6435,7 @@ function registerIpc() {
     }
     const serverUrl = senderServerUrl(event);
     if (!serverUrl) return { ok: false, error: "this window is not connected to a server" };
-    // Where Run on Arca is offered, it replaces this path. Re-checked here: the
+    // Where the cloud workspace option is offered, it replaces this path. Re-checked here: the
     // server's own page decides what it shows.
     if (databricksInternalFeaturesEnabled() && isDatabricksManagedServerUrl(serverUrl)) {
       return { ok: false, error: "Connecting over SSH is off here. Use Run on Arca instead." };
@@ -6470,7 +6470,7 @@ function registerIpc() {
     return result;
   });
 
-  // SPA → connect the user's Arca instance to the window's server as a host,
+  // SPA → connect the user's cloud workspace to the window's server as a host,
   // by running `isaac omni host --background` on the instance over `arca ssh`.
   // Gated three ways: pinned-origin sender, the managed features flag re-checked
   // HERE (the renderer is not trusted to have checked it), and user consent in
@@ -6486,7 +6486,7 @@ function registerIpc() {
     }
     const serverUrl = senderServerUrl(event);
     if (!serverUrl) return { ok: false, error: "this window is not connected to a server" };
-    // Same scope as get-desktop-features, re-checked here: an Arca instance may
+    // Same scope as get-desktop-features, re-checked here: a cloud workspace may
     // only be enrolled against a managed server.
     if (!isDatabricksManagedServerUrl(serverUrl)) {
       return { ok: false, error: "Arca hosts can only connect to Databricks-managed servers." };

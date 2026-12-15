@@ -10,7 +10,7 @@ function arcaTarget(raw) {
   return normalizedServerTarget(raw);
 }
 
-/** Read only the bounded, machine-readable status from the Arca connect run. */
+/** Read only the bounded, machine-readable status from the cloud workspace connect run. */
 function readArcaIdentity(output, serverUrl, onUnavailable = () => {}) {
   const unavailable = (reason) => {
     onUnavailable(reason);

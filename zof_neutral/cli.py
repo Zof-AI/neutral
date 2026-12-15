@@ -2328,7 +2328,7 @@ WRAPPER_BYPASS_ENV = "ZOF_NEUTRAL_WRAPPER_BYPASS"
 def _wrapper_guard_error(env: Mapping[str, str], prog: str) -> str | None:
     """Return the block message when a naked ``zof-neutral`` call is refused, else ``None``.
 
-    A deployment that wraps the CLI (e.g. ``isaac omni``) sets
+    A deployment that wraps the CLI (e.g. ``acme zof-neutral``) sets
     ``ZOF_NEUTRAL_REQUIRE_WRAPPER`` so direct calls are refused; the wrapper sets
     ``ZOF_NEUTRAL_WRAPPER_BYPASS`` around its own invocation to pass through, and
     ``ZOF_NEUTRAL_WRAPPER_COMMAND`` names the command to suggest instead.
@@ -2394,7 +2394,7 @@ def main() -> None:
 
     set_client_component("cli")
 
-    # Operators can force all use through a wrapper (e.g. `isaac omni`) by
+    # Operators can force all use through a wrapper (e.g. `acme zof-neutral`) by
     # setting ZOF_NEUTRAL_REQUIRE_WRAPPER; the wrapper sets ZOF_NEUTRAL_WRAPPER_BYPASS
     # to pass through. Refuse naked calls before any work happens.
     _enforce_wrapper_guard()

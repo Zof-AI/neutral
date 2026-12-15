@@ -128,7 +128,7 @@ it(
     const preload = path.join(scratch, "observe-network.cjs");
     const modulePath = path.resolve(__dirname, "../src/browserViewRegistry.js");
     // Main-only fault injection isolates the response guard from preflight.
-    // No renderer gains an exception or a way to manufacture an Arca identity.
+    // No renderer gains an exception or a way to manufacture a cloud workspace identity.
     fs.writeFileSync(
       preload,
       `

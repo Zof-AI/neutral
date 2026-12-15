@@ -16,7 +16,7 @@ const MATCH_DISPLAY_LIMIT = 100;
  * the empty input, and a leading ``"~/"`` all map there.
  *
  * @param input Whatever the user has typed, e.g.
- *   ``"/home/serena.ruan/agent"`` or ``"~/proj"`` or ``""``.
+ *   ``"/home/jane.doe/agent"`` or ``"~/proj"`` or ``""``.
  * @returns ``{ dir, partial }`` — ``dir`` is the directory to list
  *   (``""`` for home), ``partial`` the basename prefix to match.
  */

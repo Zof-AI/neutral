@@ -678,8 +678,6 @@ the endpoint config via `databricks serving-endpoints update`.
 
 ## Provenance
 
-This guide was authored by [Debu Sinha](https://github.com/debu-sinha)
-(Lead Applied AI/ML Engineer, Databricks Solutions Architecture).
 The MLflow Tracing integration section depends on the OTel
 observability series shipped in PRs #1050,
 #1068,
@@ -712,5 +710,4 @@ Verified end-to-end against a test Databricks workspace
 The Apps deployment section links to `deploy/databricks/README.md`
 which is the canonical, already-merged recipe.
 
-Maintenance and updates: open an issue with the `databricks` label, or
-ping @debu-sinha on the zof-neutral Slack channel.
+Maintenance and updates: open an issue with the `databricks` label.

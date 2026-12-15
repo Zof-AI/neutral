@@ -3,7 +3,6 @@
 - Issue: #863
 - Builds on: PR #869 (community implementation of "collections")
 - Status: Draft
-- Author: Serena Ruan
 
 ## 1. Summary
 

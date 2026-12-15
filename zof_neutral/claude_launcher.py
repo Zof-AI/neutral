@@ -7,8 +7,8 @@ The native Claude terminal is normally spawned as ``claude <args>`` -- the
 runner). Downstream integrations need to launch that *same* Claude Code process
 through a wrapper binary so the wrapper's process-level setup -- auth, telemetry,
 cost controls, enforcement hooks, plugin management -- is always applied. A typical
-wrapper is ``isaac``, which wraps Claude and Codex with that
-tooling; running ``isaac claude`` instead of bare ``claude`` keeps it in force.
+wrapper is ``acme``, which wraps Claude and Codex with that
+tooling; running ``acme claude`` instead of bare ``claude`` keeps it in force.
 
 Rather than hardcode the binary at each site, both paths route the
 ``(command, args)`` pair through :func:`resolve_claude_launch`. By default this
@@ -21,20 +21,20 @@ interface and registers it as a setuptools entry point in the
 
     # the plugin package's pyproject.toml
     [project.entry-points."zof_neutral.claude_launcher"]
-    isaac = "isaac_zof_neutral_launcher:IsaacClaudeLauncher"
+    acme = "acme_zof_neutral_launcher:AcmeClaudeLauncher"
 
-    # isaac_zof_neutral_launcher.py
+    # acme_zof_neutral_launcher.py
     from zof_neutral.claude_launcher import ClaudeLauncher
 
-    class IsaacClaudeLauncher(ClaudeLauncher):
+    class AcmeClaudeLauncher(ClaudeLauncher):
         def launch(self, command, args):
-            return "isaac", ["claude", "--", *args]
+            return "acme", ["claude", "--", *args]
 
 Any caller attaches a plugin by ``pip install``-ing such a package into the
 environment the runner runs in -- no Zof Neutral code change, no in-tree import
 path. At launch time, the ``ZOF_NEUTRAL_CLAUDE_LAUNCHER`` environment variable
 selects *which* registered launcher to use, by entry-point name (e.g.
-``ZOF_NEUTRAL_CLAUDE_LAUNCHER=isaac``). Unset -> default launch. The selected
+``ZOF_NEUTRAL_CLAUDE_LAUNCHER=acme``). Unset -> default launch. The selected
 launcher receives the fully-augmented argv (MCP config, hook settings and skill
 flags injected by :func:`augment_claude_args`), so a launcher that merely wraps
 the command preserves the Zof Neutral bridge unchanged.
@@ -123,7 +123,7 @@ def _load_launcher(name: str) -> ClaudeLauncher | None:
     Resolve and instantiate the launcher registered under *name* via entry points.
 
     :param name: Entry-point name from :data:`CLAUDE_LAUNCHER_ENV_VAR`, e.g.
-        ``"isaac"``.
+        ``"acme"``.
     :returns: A :class:`ClaudeLauncher` instance, or ``None`` when no matching
         entry point is registered, it fails to load/instantiate, or it does not
         implement :class:`ClaudeLauncher`.

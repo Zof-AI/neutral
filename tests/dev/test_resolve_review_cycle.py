@@ -89,7 +89,7 @@ class Github:
         self.permissions = {}
 
     @staticmethod
-    def comment(id, body, login="zof-neutral-ci[bot]"):
+    def comment(id, body, login="github-actions[bot]"):
         return {
             "id": id,
             "body": body,
@@ -214,9 +214,9 @@ def test_ocr_requires_a_successful_trusted_current_head_receipt(mutation):
             "unrelated[bot]",
             "<!-- polly-review-bot -->\n<!-- polly-reviewed-sha: " + "a" * 40 + " -->",
         ),
-        ("zof-neutral-ci[bot]", "<!-- polly-skipped-sha: " + "a" * 40 + " -->"),
+        ("github-actions[bot]", "<!-- polly-skipped-sha: " + "a" * 40 + " -->"),
         (
-            "zof-neutral-ci[bot]",
+            "github-actions[bot]",
             "<!-- polly-review-bot -->\n<!-- polly-reviewed-sha: " + "b" * 40 + " -->",
         ),
     ],

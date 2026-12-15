@@ -5,7 +5,7 @@
  * the exact commands, then shows progress, ssh's prompts (password, passphrase,
  * new host key). Nothing is installed on the remote machine.
  *
- * Same trust model as the Arca connect console (arca_connect_window.js): the
+ * Same trust model as the cloud workspace connect console (arca_connect_window.js): the
  * server page can open it but can neither draw over it nor reach its IPC
  * channels, and messages are honored only from this window's own webContents.
  *

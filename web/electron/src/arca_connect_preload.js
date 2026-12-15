@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Preload for the SHELL-OWNED Arca connect console (arca-connect/index.html).
+ * Preload for the SHELL-OWNED cloud workspace connect console (arca-connect/index.html).
  * Deliberately narrow: the page can confirm/cancel its own flow and receive
  * init/output/done events — nothing else. It must NOT reuse the main shell
  * preload: this page needs none of those bridges, and consent surfaces should

@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * Arca auto-connect: when a window loads an eligible server, connect the user's
- * Arca instance to it as a host by running the same idempotent
- * `arca ssh … isaac omni host --background` command as the manual "Run on Arca"
+ * Cloud workspace auto-connect: when a window loads an eligible server, connect the user's
+ * cloud workspace to it as a host by running the same idempotent
+ * `arca ssh … isaac omni host --background` command as the manual host option
  * item, without the consent console. Runs at most once per server target
  * (including the workspace selector) per app launch. Only the main process
  * starts runs; a retry is allowed only after a failure. Whether the feature is
@@ -139,7 +139,7 @@ function createArcaAutoConnect({
   }
 
   /**
-   * Launch-time entry point: connect Arca for `serverUrl` unless it isn't
+   * Launch-time entry point: connect the cloud workspace for `serverUrl` unless it isn't
    * eligible or already ran for this target this launch. A
    * second window or a reload shares the in-flight run.
    *
