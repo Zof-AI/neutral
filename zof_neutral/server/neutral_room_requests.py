@@ -212,7 +212,9 @@ class RoomRequests:
         if not shown:
             raise ZofNeutralError(REQUEST_NOT_NAMED, code=ErrorCode.CONFLICT)
         # Worked out again from what would run, never read back from the record.
-        if not hmac.compare_digest(shown.encode(), _digest(conv.id, asked).encode()):
+        if not hmac.compare_digest(
+            shown.encode("utf-8", "surrogatepass"), _digest(conv.id, asked).encode()
+        ):
             raise ZofNeutralError(REQUEST_CHANGED, code=ErrorCode.CONFLICT)
         wanted = "approved" if decision == "approve" else "declined"
         decided = await self._event(conv.id, _decision_id(ident), DECISION_EVENT)

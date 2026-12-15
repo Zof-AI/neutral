@@ -201,7 +201,7 @@ async def test_an_answer_must_name_the_request_it_was_shown(collaboration, room,
         json={"decision": decision},
     )
     assert unnamed.status_code == 409 and "which request" in unnamed.text
-    for shown in (other["request_digest"], "0" * 64, "\u00e9"):
+    for shown in (other["request_digest"], "0" * 64, "\u00e9", "\ud800"):
         refused = await room.decide(LEILA, first["id"], decision, shown=shown)
         assert refused.status_code == 409 and "This request changed." in refused.text
     assert room.runs == []
