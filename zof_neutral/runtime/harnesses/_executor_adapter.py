@@ -1035,6 +1035,7 @@ class ExecutorAdapter(HarnessApp):
         *,
         requested_schema: dict[str, Any] | None = None,
         ask_user_question: dict[str, Any] | None = None,
+        one_time_choices: Sequence[str] | None = None,
         phase: str = "tool_call",
     ) -> ElicitationRequestParams:
         """Build the approval-card params for a tool-permission elicitation.
@@ -1054,6 +1055,8 @@ class ExecutorAdapter(HarnessApp):
         extras: dict[str, Any] = (
             {"ask_user_question": ask_user_question} if ask_user_question else {}
         )
+        if one_time_choices is not None:
+            extras["one_time_choices"] = list(one_time_choices)
         if label == "Claude" and not (
             tool_name == "ExitPlanMode" and plan_asks_for_more(tool_input)
         ):
@@ -1079,6 +1082,7 @@ class ExecutorAdapter(HarnessApp):
         tool_name: str,
         tool_input: dict[str, Any],
         options: Sequence[str],
+        one_time: Sequence[str],
     ) -> str | None:
         """Stable bridge for a multiple-choice tool-permission elicitation.
 
@@ -1087,6 +1091,7 @@ class ExecutorAdapter(HarnessApp):
         so the user can grant the scope the agent already supports instead of
         re-approving the same action every time.
 
+        :param one_time: The options that allow nothing beyond this call.
         :returns: The chosen label, or ``None`` when declined, cancelled, or the
             reply carried no readable answer.
         """
@@ -1111,6 +1116,7 @@ class ExecutorAdapter(HarnessApp):
                 "properties": {"answer": {"type": "string", "enum": list(options)}},
                 "required": ["answer"],
             },
+            one_time_choices=one_time,
         )
         result = await ctx.elicit(elicitation_id, params)
         if result.action != "accept":

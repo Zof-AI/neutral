@@ -20,7 +20,10 @@ function grantsMoreThanThisRequest(
   content?: Record<string, unknown>,
   meta?: Record<string, unknown>,
 ): boolean {
-  return STANDING_GRANTS.some((key) => Boolean(content?.[key])) || Boolean(meta?.persist);
+  // An agent's own choice can be a lasting one; only the server knows which are.
+  return (
+    [...STANDING_GRANTS, "answer"].some((key) => Boolean(content?.[key])) || Boolean(meta?.persist)
+  );
 }
 
 /**

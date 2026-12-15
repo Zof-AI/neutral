@@ -17,6 +17,7 @@ describe("approvalSendFailureReason", () => {
     [{ allow_all_edits: true }, undefined],
     [{ allow_directories: true }, undefined],
     [{ remember: true }, undefined],
+    [{ answer: "Always allow" }, undefined],
     [undefined, { persist: "session" }],
   ])("reads a 403 on a wider grant as the owner's alone (%j, %j)", (content, meta) => {
     const refused = new ApiError("forbidden", 403, null);

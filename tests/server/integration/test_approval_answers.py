@@ -484,6 +484,43 @@ async def test_only_the_owner_can_allow_more_than_the_request(person, guest, rou
     assert decision == {"behavior": "allow"}
 
 
+@pytest.mark.parametrize(
+    ("one_time", "picked", "allowed"),
+    [
+        ({"one_time_choices": ["Allow", "Reject"]}, "Allow", True),
+        ({"one_time_choices": ["Allow", "Reject"]}, "Reject", True),
+        ({"one_time_choices": ["Allow", "Reject"]}, "Always allow", False),
+        # An older host doesn't say which choices last.
+        ({}, "Allow", False),
+    ],
+)
+async def test_a_guest_picks_only_choices_that_cover_one_call(
+    person, guest, one_time, picked, allowed
+):
+    session_id = await _claude_session(person)
+    shared = await person.put(
+        f"/v1/sessions/{session_id}/permissions", json={"user_id": "guest", "level": 2}
+    )
+    assert shared.status_code == 200, shared.text
+    elicitation_id = "elicit_" + "5" * 32
+    choices = {"type": "string", "enum": ["Allow", "Always allow", "Reject"]}
+    await _stream_prompt(
+        session_id,
+        elicitation_id,
+        "Agent wants to use **shell**",
+        phase="tool_call",
+        policy_name="devin_sdk_permission",
+        requestedSchema={"type": "object", "properties": {"answer": choices}},
+        **one_time,
+    )
+    extra = {"content": {"answer": picked}}
+    answer = await _give(guest, session_id, elicitation_id, "resolve", extra)
+    assert (answer.status_code == 403 and "Only the owner" in answer.text) != allowed, answer.text
+    if not allowed:
+        answer = await _give(person, session_id, elicitation_id, "resolve", extra)
+        assert answer.status_code != 403, answer.text
+
+
 @pytest.mark.parametrize("route", ["resolve", "events"])
 async def test_the_owner_can_still_allow_every_edit(person, route):
     session_id = await _claude_session(person)
@@ -771,7 +808,9 @@ async def _until_shown(
     return card
 
 
-async def _stream_prompt(session_id: str, elicitation_id: str, message: str) -> None:
+async def _stream_prompt(
+    session_id: str, elicitation_id: str, message: str, **params: Any
+) -> None:
     import json
 
     from zof_neutral.runtime import get_conversation_store
@@ -780,7 +819,7 @@ async def _stream_prompt(session_id: str, elicitation_id: str, message: str) -> 
     event = {
         "type": "response.elicitation_request",
         "elicitation_id": elicitation_id,
-        "params": {"mode": "form", "message": message},
+        "params": {"mode": "form", "message": message, **params},
     }
     body = f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode()
     async with httpx.AsyncClient(
