@@ -241,6 +241,18 @@ const ev = {
 }
 await hooks["tool.execute.after"](ev)
 out.result = ev.result
+const text = { type: "text", text: '{"a": 1}' }
+const file = { type: "file", uri: "data:image/png;base64,AAAA", mime: "image/png" }
+for (const result of [
+  { content: [text], output: { a: 1 } },
+  { content: [text], output: text.text },
+  { content: "plain" },
+  { content: [text, file], output: { a: 1 } },
+  { content: [text], output: { a: 1, b: "more" } },
+  { content: [text], output: { a: 1 }, metadata: { b: "more" } },
+  { output: { a: 1 } },
+])
+  await hooks["tool.execute.after"]({ tool: "notes_read", input: {}, status: "completed", result })
 out.calls = calls
 console.log(JSON.stringify(out))
 """
@@ -298,13 +310,25 @@ def test_policy_plugin_denies_prompt_and_withholds_tool_result(
         "target": "notes_read",
         "data": {"result": "from the server", "is_error": True},
         "request_data": {"name": "notes_read", "arguments": {"q": "y"}},
+        "context": {"result_is_text": True},
     }
     assert out["calls"][2]["body"]["event"] == {
         "type": "PHASE_TOOL_RESULT",
         "target": "shell",
         "data": {"result": "secret"},
         "request_data": {"name": "shell", "arguments": {"q": "x"}},
+        # Its structured output says something its text doesn't.
+        "context": {"result_is_text": False},
     }
+    assert [call["body"]["event"]["context"]["result_is_text"] for call in out["calls"][3:]] == [
+        True,
+        True,
+        True,
+        False,
+        False,
+        False,
+        False,
+    ]
 
 
 @pytest.mark.parametrize(

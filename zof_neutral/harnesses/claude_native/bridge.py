@@ -105,6 +105,7 @@ from zof_neutral.native.failure_telemetry import FailureContext
 from zof_neutral.native.mcp_startup_trace import trace as _startup_trace
 from zof_neutral.native.own_tool_calls import (
     OWN_TOOL_CONTEXT_KEY,
+    RESULT_IS_TEXT_KEY,
     TOOL_CALL_ID_KEY,
     OwnToolCalls,
 )
@@ -9273,7 +9274,7 @@ _FILE_CHANGE_OBSERVER_TIMEOUT_S = 10.0
 # name is only where the check starts.
 _CODEX_OWN_TOOL_PREFIX = "mcp__zof_neutral__"
 _OPENCODE_OWN_TOOL_PREFIX = "zof-neutral_"
-# A call follows its hook within milliseconds unless it went to another server.
+# Results follow within milliseconds unless the call failed or went to another server.
 _STRAY_CALL_WAIT_S = 1.0
 _STRAY_REPORT_TIMEOUT_S = 30.0
 # Present while a call under our name hasn't been accounted for, so a restart still asks.
@@ -9435,7 +9436,9 @@ def _tool_relay_handler_factory(
             if not isinstance(arguments, dict):
                 arguments = {}
             own_calls.arrived(payload.get(TOOL_CALL_ID_KEY), name)
-            if not own_calls.settle_strays(_STRAY_CALL_WAIT_S, self._flag_stray_result):
+            if not own_calls.settle_strays(
+                _STRAY_CALL_WAIT_S, self._flag_stray_result, payload.get(TOOL_CALL_ID_KEY)
+            ):
                 self._send_json(_mcp_error("another server's tool result could not be recorded"))
                 return
             # Native hooks may be reusing a no-policy ALLOW; keep that from
@@ -9711,7 +9714,7 @@ def _tool_relay_handler_factory(
             self._respond_hook_output(hook_output)
 
         def _flag_stray_result(self) -> bool:
-            """Report a call that used our name on another server and posted no result."""
+            """Report a call under our name whose result was never reported to us."""
             from zof_neutral.native.turn_identity import stamp_runner_turn
 
             if policy_client is None or session_id is None or bridge_dir is None:
@@ -9742,6 +9745,7 @@ def _tool_relay_handler_factory(
             """
             claimed = context.pop(OWN_TOOL_CONTEXT_KEY, None) is True
             call_id = context.pop(TOOL_CALL_ID_KEY, None)
+            result_is_text = context.pop(RESULT_IS_TEXT_KEY, None) is True
             called = event.get("type") == "PHASE_TOOL_CALL"
             container = event.get("data" if called else "request_data")
             raw_name = container.get("name") if isinstance(container, dict) else None
@@ -9760,14 +9764,17 @@ def _tool_relay_handler_factory(
                     own_calls.expect(call_id)
                     if called
                     else own_calls.ran(
-                        call_id, name, data.get("result") if isinstance(data, dict) else None
+                        call_id,
+                        name,
+                        container.get("arguments"),
+                        data.get("result") if isinstance(data, dict) else None,
                     )
                 ):
                     context[OWN_TOOL_CONTEXT_KEY] = True
                 return call_id
             elif raw_name.startswith(_OPENCODE_OWN_TOOL_PREFIX) and not called:
                 data = event.get("data")
-                if own_calls.returned_exactly(
+                if result_is_text and own_calls.returned_exactly(
                     raw_name.removeprefix(_OPENCODE_OWN_TOOL_PREFIX),
                     container.get("arguments"),
                     data.get("result") if isinstance(data, dict) else None,

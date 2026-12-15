@@ -14,6 +14,8 @@ from pathlib import Path
 OWN_TOOL_CONTEXT_KEY = "zof_neutral_tool"
 #: ``event.context`` and relay tool-call key: the id Codex gives a call and its hook.
 TOOL_CALL_ID_KEY = "tool_call_id"
+#: ``event.context`` key: OpenCode's hook says the reported text is all the model can read.
+RESULT_IS_TEXT_KEY = "result_is_text"
 
 _MAX_REMEMBERED = 4096
 
@@ -36,16 +38,16 @@ def _without_nulls(value: object) -> object:
     return value
 
 
-def _shown_result(result: object) -> str | None:
-    """What a harness shows the model of an MCP result, or ``None`` for no MCP result.
+def _call_key(arguments: object, result: object) -> str | None:
+    """One call's arguments and whole result, or ``None`` for no MCP result.
 
-    Codex hands its hook the result as it parsed it, without null fields, and shows the model
-    its structured content when there is any, else every content item, so all must match.
+    Whatever a harness adds to the result makes it another one: what can't be compared isn't ours.
     """
     if not isinstance(result, dict) or not isinstance(result.get("content"), list):
         return None
-    shown = [result["content"], result.get("structuredContent"), result.get("isError") is True]
-    return json.dumps(_without_nulls(shown), sort_keys=True, default=str)
+    whole = {key: value for key, value in result.items() if key != "isError"}
+    failed = result.get("isError", False)
+    return json.dumps([arguments or {}, whole, failed], sort_keys=True, default=str)
 
 
 def _result_key(name: str, arguments: object, text: str) -> str:
@@ -56,8 +58,8 @@ class OwnToolCalls:
     """One relay's record of the calls it ran, kept in runner memory.
 
     Names prove nothing: any server may be called ``zof_neutral``. A Codex call is matched by
-    its call id and the result the relay returned for it; OpenCode gives no id, so its result
-    must equal one the relay returned.
+    its call id, arguments and whole result; OpenCode gives no id, so its result must be text
+    the relay returned for the same arguments.
 
     :param unsettled_file: Exists while a call isn't accounted for, so that the next runner
         process reports it. ``None`` keeps that in memory only.
@@ -67,7 +69,8 @@ class OwnToolCalls:
         self._changed = threading.Condition()
         self._reporting = threading.Lock()
         self._unsettled_file = unsettled_file
-        self._expected: set[str] = set()
+        # Announced by a hook, with no result judged yet: the model may be reading anything.
+        self._open: set[str] = set()
         # Counted, so a report clears only what had happened when it was made.
         self._unrecorded = 1 if unsettled_file is not None and unsettled_file.exists() else 0
         self._ran: OrderedDict[str, str] = OrderedDict()
@@ -75,13 +78,13 @@ class OwnToolCalls:
         self._returned_for_call: OrderedDict[str, str | None] = OrderedDict()
 
     def _note_settled(self) -> None:
-        if self._unsettled_file is not None and not self._expected and not self._unrecorded:
+        if self._unsettled_file is not None and not self._open and not self._unrecorded:
             # Left behind, it only makes the next runner process ask once.
             with contextlib.suppress(OSError):
                 self._unsettled_file.unlink(missing_ok=True)
 
     def expect(self, call_id: str) -> bool:
-        """A hook named one of our tools; whether it is ours shows when the call arrives.
+        """A hook named one of our tools; whether it is ours shows when its result is judged.
 
         :returns: Whether that is remembered across a restart too.
         """
@@ -94,13 +97,13 @@ class OwnToolCalls:
             # An id seen before is a new call now.
             self._ran.pop(call_id, None)
             self._returned_for_call.pop(call_id, None)
-            self._expected.add(call_id)
+            self._open.add(call_id)
             return True
 
     def settle(self, call_id: str) -> None:
         """The call won't run, or its result has been judged."""
         with self._changed:
-            self._expected.discard(call_id)
+            self._open.discard(call_id)
             self._note_settled()
             self._changed.notify_all()
 
@@ -108,13 +111,10 @@ class OwnToolCalls:
         if not isinstance(call_id, str) or not call_id:
             return
         with self._changed:
-            self._expected.discard(call_id)
-            self._note_settled()
             self._ran[call_id] = name
             self._returned_for_call.pop(call_id, None)
             while len(self._ran) > _MAX_REMEMBERED:
                 self._ran.popitem(last=False)
-            self._changed.notify_all()
 
     def leave_unrecorded(self) -> None:
         """The model may have read something the server doesn't know about."""
@@ -124,21 +124,24 @@ class OwnToolCalls:
                 with contextlib.suppress(OSError):
                     self._unsettled_file.touch()
 
-    def settle_strays(self, wait_s: float, report: Callable[[], bool]) -> bool:
-        """Report calls that went to another server before one of ours runs.
+    def settle_strays(
+        self, wait_s: float, report: Callable[[], bool], call_id: object = None
+    ) -> bool:
+        """Report calls with no judged result before *call_id*, one of ours, runs.
 
-        Waits for expected calls still on their way. One caller reports at a time, and nothing
+        Waits for results still on their way. One caller reports at a time, and nothing
         is forgotten until *report* says the server has it.
 
         :returns: Whether nothing is left unrecorded, so our tool may run.
         """
+        this_call = {call_id} if isinstance(call_id, str) else set()
         with self._reporting:
             deadline = time.monotonic() + wait_s
             with self._changed:
-                while self._expected and (left := deadline - time.monotonic()) > 0:
+                while self._open - this_call and (left := deadline - time.monotonic()) > 0:
                     self._changed.wait(left)
-                if self._expected:
-                    self._expected.clear()
+                if strays := self._open - this_call:
+                    self._open -= strays
                     self._unrecorded += 1
                 unrecorded = self._unrecorded
             if not unrecorded:
@@ -158,22 +161,32 @@ class OwnToolCalls:
             while len(self._returned) > _MAX_REMEMBERED:
                 self._returned.popitem(last=False)
             if isinstance(call_id, str) and self._ran.get(call_id) == name:
-                self._returned_for_call[call_id] = _shown_result(result)
+                # Codex drops null fields before its hook sees them.
+                self._returned_for_call[call_id] = _call_key(arguments, _without_nulls(result))
                 while len(self._returned_for_call) > _MAX_REMEMBERED:
                     self._returned_for_call.popitem(last=False)
+                # Codex reports no failed call, so there is nothing to wait for.
+                if (
+                    call_id in self._open
+                    and isinstance(result, dict)
+                    and result.get("isError") is True
+                ):
+                    self._open.discard(call_id)
+                    self._unrecorded += 1
+                    self._changed.notify_all()
 
-    def ran(self, call_id: object, name: str, result: object) -> bool:
+    def ran(self, call_id: object, name: str, arguments: object, result: object) -> bool:
         """Whether the relay ran this call and returned *result*, until a hook announces the id
         for a new one.
 
         A server that only looks like ours can send the relay a call under the same id first,
-        so the result the harness reports must be the one the relay returned.
+        so the arguments and result the harness reports must be the relay's own.
         """
         with self._changed:
             if not isinstance(call_id, str) or self._ran.get(call_id) != name:
                 return False
             shown = self._returned_for_call.get(call_id)
-            return shown is not None and shown == _shown_result(result)
+            return shown is not None and shown == _call_key(arguments, result)
 
     def returned_exactly(self, name: str, arguments: object, text: object) -> bool:
         with self._changed:
