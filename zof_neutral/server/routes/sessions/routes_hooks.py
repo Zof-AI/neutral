@@ -108,6 +108,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
 from zof_neutral.server.schemas import (
     ElicitationRequestParams,
 )
+from zof_neutral.server.shown_requests import plan_asks_for_more
 from zof_neutral.spec.types import (
     Phase,
     PolicyAction,
@@ -128,6 +129,14 @@ _NATIVE_POLICY_VENDORS: dict[str, str] = {"antigravity": "agy"}
 _policy_engine_build_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = (
     weakref.WeakValueDictionary()
 )
+
+
+def _require_vendor_prompt_id(elicitation_id: str, *vendors: str) -> None:
+    """Keep each hook to its own vendor's ids, so it can't answer for another prompt."""
+    if not any(elicitation_id.startswith(f"elicit_{vendor}_") for vendor in vendors):
+        raise ZofNeutralError(
+            "This elicitation id doesn't belong to this hook.", code=ErrorCode.INVALID_INPUT
+        )
 
 
 def _policy_engine_build_lock(session_id: str) -> asyncio.Lock:
@@ -439,6 +448,7 @@ def register_hooks_routes(
         elicitation_id = _client_supplied_hook_elicitation_id(payload, session_id)
         hook_vendor = "claude"
         if elicitation_id:
+            _require_vendor_prompt_id(elicitation_id, "claude", "kimi", "devin")
             for vendor in ("kimi", "devin"):
                 if elicitation_id.startswith(f"elicit_{vendor}_"):
                     hook_vendor = vendor
@@ -461,7 +471,6 @@ def register_hooks_routes(
             preview_str = json.dumps(tool_input or {}, ensure_ascii=False)
         except (TypeError, ValueError):
             preview_str = repr(tool_input)
-        preview_str = preview_str[:1024]
 
         # ``extra="allow"`` on ElicitationRequestParams permits
         # extra keyword arguments to ride alongside the MCP
@@ -473,6 +482,9 @@ def register_hooks_routes(
         # permission card with the gated tool name and distinguish
         # simultaneous prompts from different tools.
         extras: dict[str, Any] = {"tool_name": tool_name}
+        leaves_sandbox = not isinstance(tool_input, dict) or bool(
+            tool_input.get("dangerouslyDisableSandbox")
+        )
         permission_directories = (
             _claude_native_permission_directories(payload.get("permission_suggestions"))
             if is_claude
@@ -562,13 +574,19 @@ def register_hooks_routes(
         )
         params = ElicitationRequestParams(
             mode="form",
-            message=f"{asking_name} wants to call **{tool_name}**",
+            message=f"{asking_name} wants to call **{tool_name}**"
+            + (" outside its sandbox" if is_claude and tool_input and leaves_sandbox else ""),
             requestedSchema=None,
             url=None,
             phase="pre_tool_use",
             policy_name=f"{asking_vendor}_native_permission",
             content_preview=f"{tool_name}({preview_str})",
             **extras,
+        )
+        own_computer = (
+            is_claude
+            and not leaves_sandbox
+            and not (tool_name == "ExitPlanMode" and plan_asks_for_more(tool_input))
         )
         result = await _publish_and_wait_for_harness_elicitation(
             request,
@@ -578,6 +596,9 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             # Client-minted stable id so a retry re-parks the same elicitation.
             elicitation_id=elicitation_id,
+            own_computer_tool=tool_name if own_computer else None,
+            source=f"hook:{hook_vendor}",
+            asked_by=user_id,
             # Tool identity lets a mirrored tool result for this gated
             # tool resolve the prompt promptly when the user answers in
             # Claude's TUI instead of the web UI (terminal-resolved
@@ -1458,6 +1479,10 @@ def register_hooks_routes(
                 codex_request.method,
                 codex_request.request_id,
             ),
+            source="hook:codex",
+            effect={"method": codex_request.method, "params": codex_request.codex_params},
+            asked_by=user_id,
+            card_hides_details=codex_request.card_hides_details,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1542,6 +1567,7 @@ def register_hooks_routes(
                 " 'elicitation_id' string.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        _require_vendor_prompt_id(elicitation_id, "agy")
         raw_params = payload.get("params")
         if not isinstance(raw_params, dict):
             raise ZofNeutralError(
@@ -1564,6 +1590,8 @@ def register_hooks_routes(
             timeout_s=_sf._ANTIGRAVITY_NATIVE_ELICITATION_HOOK_TIMEOUT_S,
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
+            source="hook:antigravity",
+            asked_by=user_id,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1640,6 +1668,7 @@ def register_hooks_routes(
                 "Cursor permission hook body must include 'elicitation_id'.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        _require_vendor_prompt_id(elicitation_id, "cursor")
         message = payload.get("message")
         if not isinstance(message, str) or not message:
             message = "Cursor wants approval to run a tool"
@@ -1681,6 +1710,8 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
             tool_name=f"Cursor({operation_type})",
+            source="hook:cursor",
+            asked_by=user_id,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1757,6 +1788,11 @@ def register_hooks_routes(
                 "Native permission hook body must include 'elicitation_id'.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        # OpenCode's questions keep OpenCode's own form ids, which no other prompt uses.
+        if elicitation_id.startswith("elicit_"):
+            _require_vendor_prompt_id(
+                elicitation_id, "devin_question", "goose", "hermes", "kiro", "qwen"
+            )
         agent = payload.get("agent")
         if not isinstance(agent, str) or not agent:
             agent = "Agent"
@@ -1815,6 +1851,8 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
             tool_name=f"{agent}({operation_type})",
+            source="hook:native",
+            asked_by=user_id,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1898,6 +1936,9 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
             tool_name="Pi(extension_ui)",
+            source="hook:pi",
+            effect=raw_request,
+            asked_by=user_id,
         )
         return Response(
             content=json.dumps(to_ui_response(raw_request, result)),

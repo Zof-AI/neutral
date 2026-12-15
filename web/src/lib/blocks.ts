@@ -732,6 +732,12 @@ export interface ElicitationBlock {
    * codex-native command approvals so the card can show command,
    * working directory, and reason without exposing transport ids.
    */
+  /** Names exactly this request; an answer must carry it. */
+  requestDigest?: string;
+  /** The card shows only part of the request, so it can't be approved until opened in full. */
+  requestShortened?: boolean;
+  /** Approves a shortened request from a card that draws all of it, such as a whole diff or plan. */
+  wholeFormDigest?: string;
   /** Working directory the gated tool runs in, when the producer sent one (Claude prompts). */
   cwd?: string | null;
   codexCommand?: {

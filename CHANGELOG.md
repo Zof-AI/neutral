@@ -37,13 +37,23 @@ Unreleased until it ships to `main`.
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with
   room collaboration on).
-- Creating an invite or resetting a member's password needs a browser sign-in.
-  A script that does either with a token now gets a 403: "sign in to the web app
-  with your password to do this". Use **Settings → Members** instead.
-  `zof-neutral login` works as before.
+- With accounts sign-in, creating an invite or resetting a member's password
+  needs a browser sign-in. A script that does either with a token now gets a 403:
+  "sign in to the web app with your password to do this". Use **Settings →
+  Members** instead. `zof-neutral login` works as before.
 - After a tool returns outside content, connector writes keep asking until you
-  send new messages from the web app. On a server without sign-in they keep
-  asking for the rest of that session.
+  send new messages from the web app. Without sign-in, or behind a proxy header
+  or custom sign-in, they keep asking for the rest of that session.
+- With sign-in, approving a connector write or anything a server policy asks
+  about needs the web app. The command-line chat, the terminal pop-up and Slack
+  show the link, and can still decline. Claude Code's ordinary prompts about
+  commands and files can still be approved from the command line.
+- An answer to an approval now names the exact request it was given for. If the
+  request changed in the meantime, the answer is refused with "This request
+  changed. Reload to see the current request." Reload web tabs that were open
+  during the update. A script that answers approvals must send the card's
+  `params.request_digest` back as `request_digest`. A long request shows only
+  its start, and can be approved once its full text is opened.
 - One switch for rooms. `room_collaboration` on the server now decides for
   every agent's computer, so hosts need no setting. If a computer is too old,
   Neutral says to update it before an agent is added. Turning rooms off leaves each

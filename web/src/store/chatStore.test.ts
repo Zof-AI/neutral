@@ -4796,6 +4796,37 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
 });
 
 describe("chatStore — submitApproval", () => {
+  it("says the request changed when the card was replaced before the answer arrived", async () => {
+    bindConversationForTest("conv_abc");
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      blocks: [{ ...elicitationBlock("elic_xyz"), requestDigest: "shown" }],
+    });
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+        action: "accept",
+        request_digest: "shown",
+      });
+      // The stream put the replacing request on the card while the answer was on its way.
+      useChatStore.setState({
+        blocks: [{ ...elicitationBlock("elic_xyz"), requestDigest: "replaced" }],
+      });
+      return new Response(JSON.stringify({ error: { code: "conflict", message: "Reload" } }), {
+        status: 409,
+      });
+    });
+
+    await useChatStore
+      .getState()
+      .submitApproval("elic_xyz", "accept", undefined, undefined, undefined, "shown");
+
+    expect(useChatStore.getState().blocks[0]).toMatchObject({
+      requestDigest: "replaced",
+      status: "pending",
+      sendFailure: { reason: "changed", action: "accept" },
+    });
+  });
+
   it("keeps Kiro pending, deduplicates clicks and ignores a late failed POST after receipt", async () => {
     bindConversationForTest("conv_kiro");
     useChatStore.setState({

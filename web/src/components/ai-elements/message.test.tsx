@@ -11,7 +11,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskUserQuestionForm } from "@/components/blocks/AskUserQuestionForm";
-import { useApproveHotkey } from "@/hooks/useApproveHotkey";
+import { useApprovalPromptOnScreen, useApproveHotkey } from "@/hooks/useApproveHotkey";
 import type { AnyBlock } from "@/lib/blocks";
 import { CODE_BLOCK_WORD_WRAP_STORAGE_KEY, readCodeBlockWordWrap } from "@/lib/codeWrapPreferences";
 import { FALLBACK_SERVER_INFO } from "@/lib/capabilities";
@@ -659,7 +659,10 @@ describe("MessageResponse table fullscreen", () => {
       submitApproval: submit,
     });
     try {
-      renderHook(() => useApproveHotkey());
+      renderHook(() => {
+        useApproveHotkey();
+        useApprovalPromptOnScreen("elic_1", true, { approvable: true });
+      });
       render(<MessageResponse>{tableMarkdown}</MessageResponse>);
       // Opening fullscreen leaves focus on the page, outside the overlay.
       fireEvent.click(await screen.findByRole("button", { name: "View fullscreen" }));

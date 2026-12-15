@@ -919,6 +919,7 @@ function pendingApproval(mac: boolean) {
   });
   function Approvals() {
     useApproveHotkey(mac);
+    useApprovalPromptOnScreen("review-e1", true, { approvable: true });
     return null;
   }
   const hotkey = render(<Approvals />);
@@ -6477,7 +6478,7 @@ describe("pull request list", () => {
         linkThree();
         const page = renderOverviewBesideApproval(mac);
         function VisiblePrompt() {
-          useApprovalPromptOnScreen("review-e1", true);
+          useApprovalPromptOnScreen("review-e1", true, { approvable: true });
           return null;
         }
         const prompt = render(<VisiblePrompt />);
