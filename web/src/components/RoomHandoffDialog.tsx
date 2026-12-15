@@ -68,11 +68,10 @@ export function RoomHandoffDialog({
     queryKey: ["room-handoff", sessionId, agent.key, withDiff],
     queryFn: ({ signal }) => fetchHandoffBrief(sessionId, agent.key, withDiff, signal),
     enabled: open,
-    staleTime: 0,
+    // Never stale: a refetch on focus or reconnect would overwrite the person's edits.
+    staleTime: Infinity,
     gcTime: 0,
     retry: false,
-    // A refetch would overwrite the person's edits.
-    refetchOnWindowFocus: false,
   });
   const draftBrief = draft.data?.brief;
   useEffect(() => {
@@ -204,6 +203,17 @@ export function RoomHandoffDialog({
         {shownError && (
           <p role="alert" className="text-sm text-destructive">
             {shownError}
+            {draft.isError && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                disabled={draft.isFetching}
+                onClick={() => void draft.refetch()}
+              >
+                Try again
+              </Button>
+            )}
           </p>
         )}
 

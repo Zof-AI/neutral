@@ -1,5 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as identity from "@/lib/identity";
 import type { RoomAgent } from "@/lib/roomMembers";
@@ -63,6 +68,8 @@ const start = () => screen.getByRole("button", { name: "Start" });
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
 });
 
@@ -112,6 +119,38 @@ describe("RoomHandoffDialog", () => {
     expect(await brief()).toHaveValue("Goal");
     expect(box).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Reset brief" })).toBeNull();
+  });
+
+  it("keeps the edits when the connection drops and returns, or the window is refocused", async () => {
+    let drafts = 0;
+    serve(undefined, () => Response.json({ brief: `Goal ${++drafts}`, chars: 6, tokens: 2 }));
+    renderDialog();
+    fireEvent.change(await brief(), { target: { value: "My edits" } });
+    await act(async () => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      await new Promise((done) => {
+        setTimeout(done, 20);
+      });
+    });
+    expect(await brief()).toHaveValue("My edits");
+    expect(drafts).toBe(1);
+  });
+
+  it("offers Try again when the draft fails, e.g. while the computer wakes up", async () => {
+    let drafts = 0;
+    serve(undefined, () =>
+      ++drafts === 1
+        ? refusal("The room's computer is waking up. Try again in a moment.", 503)
+        : Response.json({ brief: "Goal", chars: 4, tokens: 1 }),
+    );
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(async () => expect(await brief()).toHaveValue("Goal"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(start()).toBeEnabled();
   });
 
   it("says the agent stops taking work, as the server closes its session", async () => {

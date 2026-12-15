@@ -153,7 +153,7 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
         <PopoverContent
           align="start"
           data-testid="room-members-panel"
-          className="menu-surface w-80 max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
+          className="menu-surface w-96 max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
         >
           <div className={SECTION_CLASS}>People</div>
           {members.people.map((person) => (

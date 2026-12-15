@@ -24,7 +24,7 @@ export interface RoomAgent {
   removable: boolean;
   /** The viewer added this agent and it has work to pass on, so they may hand it off. */
   canHandOff: boolean;
-  /** It handed its work to another agent and now only answers questions. */
+  /** It handed its work to another agent and takes no more turns. */
   handedOff: boolean;
 }
 
