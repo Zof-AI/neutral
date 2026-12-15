@@ -283,12 +283,13 @@ export function useMentionBrowser(params: MentionBrowserParams): MentionBrowser 
   const roomQuery = mention?.query.toLowerCase() ?? "";
   const roomRows =
     level === null && mention
-      ? roomMentions.filter(
-          (member) =>
-            (!member.routesAt || member.routesAt(text, mention.start, mention.end)) &&
-            member.name.toLowerCase().includes(roomQuery),
-        )
-        .toSorted((a, b) => mentionRank(a.name, roomQuery) - mentionRank(b.name, roomQuery))
+      ? roomMentions
+          .filter(
+            (member) =>
+              (!member.routesAt || member.routesAt(text, mention.start, mention.end)) &&
+              member.name.toLowerCase().includes(roomQuery),
+          )
+          .toSorted((a, b) => mentionRank(a.name, roomQuery) - mentionRank(b.name, roomQuery))
       : NO_ROOM_ROWS;
   // Rows: room members, the category row (if shown), then sessions, then files.
   const categoryIndex = roomRows.length;

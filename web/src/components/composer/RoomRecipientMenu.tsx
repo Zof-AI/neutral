@@ -71,9 +71,7 @@ export function RoomUnknownName({
       data-testid="room-unknown-name"
       className="mx-3 flex flex-wrap items-center gap-2 px-1 pb-2 text-sm text-foreground"
     >
-      <span className="min-w-0 break-words">
-        No one here is called @{name}. Nothing was sent.
-      </span>
+      <span className="min-w-0 break-words">No one here is called @{name}. Nothing was sent.</span>
       {closest && (
         <Button size="sm" onClick={onUseClosest} className={CHOICE_CLASS}>
           Send to @{closest}

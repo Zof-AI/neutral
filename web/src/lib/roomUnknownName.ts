@@ -22,7 +22,11 @@ export function unknownOpeningName(text: string, members: RoomMembers): UnknownN
   if (DECORATED_CODE.test(text.slice(match[0].length))) return null;
   const typed = match[1]!.toLowerCase();
   const people = members.people.flatMap(({ name, id }) => [name, id]);
-  const known = people.flatMap((person) => [person, person.split("@")[0]!, person.split(/\s+/)[0]!]);
+  const known = people.flatMap((person) => [
+    person,
+    person.split("@")[0]!,
+    person.split(/\s+/)[0]!,
+  ]);
   if (known.some((person) => person.toLowerCase() === typed)) return null;
   const agents = members.agents.filter((agent) => !agent.handedOff).map((agent) => agent.name);
   return { name: match[1]!, closest: closestName(typed, [...agents, "Zof", ...people]) };
@@ -32,13 +36,15 @@ function closestName(typed: string, names: string[]): string | null {
   let best: { name: string; score: number } | null = null;
   for (const name of names) {
     // An agent called "Claude Code · Menu finisher" is close to "@Menu" too.
-    for (const word of [name, ...name.split(/[\s·]+/)].map((part) => part.toLowerCase())) {
+    const words = [name, ...name.split(/[\s·]+/)].map((part) => part.toLowerCase());
+    for (const [index, word] of words.entries()) {
       if (!word) continue;
       const starts = word.startsWith(typed) || typed.startsWith(word);
       const distance = starts ? 0 : editDistance(word, typed);
       // Two slips at most, and never most of a short word.
       if (!starts && (distance > 2 || distance * 2 >= typed.length)) continue;
-      const score = distance * 100 + Math.abs(word.length - typed.length);
+      // A name's opening word counts more than a later one: "@Codx" is Codex, not Claude Code.
+      const score = distance * 100 + (index > 1 ? 20 : 0) + Math.abs(word.length - typed.length);
       if (!best || score < best.score) best = { name, score };
     }
   }
@@ -60,5 +66,8 @@ function editDistance(a: string, b: string): number {
 
 /** The text with the name it opens with replaced by *name*, as a tag. */
 export function renameOpening(text: string, name: string): string {
-  return text.replace(/^(\s*)@[\p{L}\p{N}_-]+[,:;.!?]?/u, (_all, space: string) => `${space}@${name},`);
+  return text.replace(
+    /^(\s*)@[\p{L}\p{N}_-]+[,:;.!?]?/u,
+    (_all, space: string) => `${space}@${name},`,
+  );
 }

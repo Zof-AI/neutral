@@ -3571,7 +3571,8 @@ function ComposerImpl(
     pending: recipientPending,
   } = useRoomRecipient(conversationId, roomMembersState);
   const [heldMessage, setHeldMessage] = useState<
-    (UnknownName & { text: string; conversationId: string | null | undefined; queue: boolean }) | null
+    | (UnknownName & { text: string; conversationId: string | null | undefined; queue: boolean })
+    | null
   >(null);
   // Any change to the text, or another room, drops the question.
   const held =
@@ -3579,7 +3580,10 @@ function ComposerImpl(
       ? heldMessage
       : null;
   const typedCommand =
-    recipient !== null && matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null;
+    recipient !== null &&
+    (matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null ||
+      // Built-in commands run in any case, e.g. "/Goal".
+      Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
   const recipientChoice = useMemo(
     () =>
       conversationId && recipient && composerRoomMembers
@@ -4794,8 +4798,9 @@ function ComposerImpl(
     } else {
       onSend(outgoing.text, sendFiles);
     }
-    // They sent past the notice, so from now on this is simply who messages go to.
-    if (lostRecipient && conversationId) forgetRoomRecipient(conversationId);
+    // They sent past the notice, so from now on this is simply who messages go to. Not when
+    // the members couldn't be read: the picked agent may well still be there.
+    if (lostRecipient && composerRoomMembers && conversationId) forgetRoomRecipient(conversationId);
     if (draft.quotes.length === 0 && goalMessage) refreshGoalAfterActivity();
     dirtyRef.current = true;
     clearComposerAfterSend(resetNativeInputSession);

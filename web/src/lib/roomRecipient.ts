@@ -146,9 +146,7 @@ export function addressMessage(
   if (asTyped) return inFront(recipient, draft, plainText);
   if (draft.quotes.length === 0) {
     const typed = openingRoomTag(plainText, tags.agents) || routedTagSpans(plainText, tags).length;
-    return typed || recipient.isDefault
-      ? unchanged
-      : inFront(recipient, draft, plainText);
+    return typed || recipient.isDefault ? unchanged : inFront(recipient, draft, plainText);
   }
   // A reply is sent with its quote first, so a tag typed below the quote moves above it.
   const typed = [...draft.quotes.map((quote) => quote.before), draft.text];

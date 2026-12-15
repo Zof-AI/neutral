@@ -1292,6 +1292,11 @@ describe("Composer send shortcut", () => {
         "@Claude Code · Menu finisher, /tmp is full, clean it up",
         undefined,
       );
+      send("constructor is missing a field");
+      expect(onSend).toHaveBeenLastCalledWith(
+        "@Claude Code · Menu finisher, constructor is missing a field",
+        undefined,
+      );
       // A command this session knows stays with the room's own agent, and the page says so.
       fireEvent.change(textarea(), { target: { value: "/deslop the menu" } });
       expect(screen.getByTestId("room-recipient-notice")).toHaveTextContent(
@@ -1348,6 +1353,28 @@ describe("Composer send shortcut", () => {
           expect(onSend).toHaveBeenLastCalledWith(text, undefined);
         }
       });
+    });
+
+    it("keeps the choice through a message sent while the members couldn't be read", async () => {
+      const onSend = vi.fn();
+      const view = render(<Composer {...composerProps({ onSend })} />);
+      await pick(/Menu finisher/);
+      const room = roomMembersMock.current;
+      roomMembersMock.current = null;
+      roomMembersMock.state = "failed";
+      view.rerender(<Composer {...composerProps({ onSend })} />);
+      expect(screen.getByTestId("room-recipient-notice")).toHaveTextContent(
+        "Couldn't load who is in this room.",
+      );
+      send("during the error");
+      expect(onSend).toHaveBeenLastCalledWith("during the error", undefined);
+
+      roomMembersMock.current = room;
+      roomMembersMock.state = undefined;
+      view.rerender(<Composer {...composerProps({ onSend })} />);
+      expect(trigger()).toHaveTextContent("Claude Code · Menu finisher");
+      send("after it");
+      expect(onSend).toHaveBeenLastCalledWith("@Claude Code · Menu finisher, after it", undefined);
     });
 
     it("holds a message until it knows whether the picked agent is still there", async () => {
