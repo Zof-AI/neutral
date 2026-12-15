@@ -164,13 +164,12 @@ export function ApprovePage() {
           },
         );
         if (!res.ok && submission.current === submitted) {
-          setState({
-            kind: "error",
-            message:
-              res.status === 409
-                ? "This request changed. Reload to see the current request."
-                : `Resolve failed: ${res.status}`,
-          });
+          const body = (await res.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          if (submission.current !== submitted) return;
+          const message = body?.error?.message ?? `Resolve failed: ${res.status}`;
+          setState({ kind: "error", message });
         }
       } catch (err) {
         if (submission.current === submitted) {

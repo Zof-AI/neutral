@@ -56,7 +56,7 @@ import type {
   UserMessageBlock,
 } from "@/lib/blocks";
 import { userInputElicitationKey } from "@/lib/askUserQuestion";
-import { type ApprovalSendFailure, approvalSendFailureReason } from "@/lib/approvalSendFailure";
+import { type ApprovalSendFailure, describeSendFailure } from "@/lib/approvalSendFailure";
 import { clearAskUserQuestionDraft } from "@/lib/askUserQuestionDrafts";
 import {
   itemIdsShownBy,
@@ -4287,7 +4287,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       // reopen an unrelated chat's card while leaving this one wrongly
       // answered.
       const sendFailure: ApprovalSendFailure = {
-        reason: approvalSendFailureReason(error),
+        ...describeSendFailure(error),
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { meta }),

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { approvalSendFailureReason } from "./approvalSendFailure";
+import { approvalSendFailureReason, describeSendFailure } from "./approvalSendFailure";
 import { ApiError } from "./sessionsApi";
 
 afterEach(() => {
@@ -14,7 +14,15 @@ describe("approvalSendFailureReason", () => {
 
   it("reads other HTTP errors as a plain failure", () => {
     expect(approvalSendFailureReason(new ApiError("boom", 500, null))).toBe("failed");
-    expect(approvalSendFailureReason(new ApiError("gone", 404, null))).toBe("failed");
+  });
+
+  it("keeps the server's sentence when the request isn't the one waiting any more", () => {
+    for (const status of [404, 409]) {
+      expect(describeSendFailure(new ApiError("This request changed.", status, null))).toEqual({
+        reason: "changed",
+        detail: "This request changed.",
+      });
+    }
   });
 
   it("reads a network error as offline", () => {
