@@ -832,6 +832,17 @@ export function orderedTranscriptItemIds(loadedItemIds: string[], blocks: AnyBlo
   return [...ids];
 }
 
+/** The files a turn changed, by the id of the chat item that lists them. */
+export function turnChangesIn(
+  blocks: readonly AnyBlock[],
+  itemId: string,
+): RoomAgentChanges | null {
+  const block = blocks.find(
+    (candidate) => candidate.type === "room_agent_changes" && candidate.ctx.itemId === itemId,
+  );
+  return block?.type === "room_agent_changes" ? block.changes : null;
+}
+
 /** Whether a block is a pending card that parks the agent's turn until it is answered. */
 export function isPendingBlockingElicitation(block: AnyBlock): boolean {
   return block.type === "elicitation" && block.status === "pending" && block.isBlocking !== false;

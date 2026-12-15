@@ -112,7 +112,9 @@ def _app(store, created, hosts=None, *, stop_fails=False):
     return SimpleNamespace(
         stops=stops,
         state=SimpleNamespace(
-            startup_inputs=SimpleNamespace(dispatch=dispatch),
+            # No startup queue, as on a server without managed sandboxes.
+            startup_inputs=None,
+            post_session_event=dispatch,
             agent_store=_registered("claude-native", "codex-native"),
             host_store=SimpleNamespace(
                 get_host=by_id.get,
@@ -702,28 +704,29 @@ def test_terminals_close_before_the_stop_and_before_the_successor_starts(store):
     service.terminals.delete = delete
     created: list = []
     app = _app(store, created)
-    dispatch = app.state.startup_inputs.dispatch
+    dispatch = app.state.post_session_event
 
     async def stop(context, session, event):
         order.append("stop")
         assert created == []
         return await dispatch(context, session, event)
 
-    app.state.startup_inputs.dispatch = stop
+    app.state.post_session_event = stop
     _start(service, store, conv, created=created, app=app)
     assert order == ["close", "stop"] and len(created) == 1
 
 
 CLOSE_FAILED = "Couldn't close Claude Code's terminals, so nothing was handed off. Try again."
+STOP_FAILED = "Couldn't stop Claude Code, so nothing was handed off. Try again."
 
 
-def _refused_and_restored(service, store, conv, member, app=None):
+def _refused_and_restored(service, store, conv, member, app=None, message=CLOSE_FAILED):
     from zof_neutral.server.room_direct_writes import handed_off_here
 
     created: list = []
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, conv, created=created, app=app or _app(store, created))
-    assert (refused.value.code, refused.value.message) == ("conflict", CLOSE_FAILED)
+    assert (refused.value.code, refused.value.message) == ("conflict", message)
     assert created == [] and service.runs == []
     assert HANDED_OFF_LABEL not in store.get_conversation(member.session_id).labels
     assert handed_off_here(member.session_id) is None
@@ -733,7 +736,27 @@ def _refused_and_restored(service, store, conv, member, app=None):
 def test_a_failed_stop_refuses_the_handoff(store):
     conv, member, _, _ = _room(store)
     service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
-    _refused_and_restored(service, store, conv, member, _app(store, [], stop_fails=True))
+    _refused_and_restored(
+        service, store, conv, member, _app(store, [], stop_fails=True), message=STOP_FAILED
+    )
+
+
+def test_a_server_that_cannot_stop_agents_refuses_the_handoff(store):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    app = _app(store, [])
+    del app.state.post_session_event
+    _refused_and_restored(service, store, conv, member, app, message=STOP_FAILED)
+
+
+async def test_a_server_without_managed_sandboxes_can_stop_agents(app, db_uri):
+    # The real wiring: a self-hosted server has no startup queue but must still stop agents.
+    from zof_neutral.server.neutral_room_handoff import _stop_source
+
+    assert app.state.startup_inputs is None
+    session = SqlAlchemyConversationStore(db_uri).create_conversation(title="Agent")
+    agent = RoomAgent("claude", "claude-native", "theo", session.id)
+    assert await _stop_source(app, agent) is True
 
 
 def test_a_handed_off_agent_is_never_woken(store):

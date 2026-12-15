@@ -4,7 +4,7 @@ import type { FileDiffMetadata } from "@pierre/diffs";
 
 /** A review file whose diff couldn't be drawn: closed codes and counts only. */
 export interface DiffRenderFailureReport {
-  view: "working_copy" | "pull_request" | "pull_request_commit" | "pull_request_stack";
+  view: "working_copy" | "pull_request" | "pull_request_commit" | "pull_request_stack" | "turn";
   /** Lowercase letters and digits, `none` or `other`. */
   extension: string;
   /** `missing_row`: a row had no line on either side. */
