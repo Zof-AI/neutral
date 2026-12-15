@@ -223,9 +223,8 @@ export function SharingPage() {
                 className="mb-4 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-ui"
               >
                 Anyone who can reach this server without your sign-in proxy can act as any person.
-                To stop that, set{" "}
-                <code className="break-all">ZOF_NEUTRAL_AUTH_HEADER_SECRET</code> on the server and
-                have the proxy send it. A later release will require it.
+                To stop that, set <code className="break-all">ZOF_NEUTRAL_AUTH_HEADER_SECRET</code>{" "}
+                on the server and have the proxy send it. A later release will require it.
               </p>
             )}
             {!editable && (
