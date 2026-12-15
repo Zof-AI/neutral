@@ -15,7 +15,7 @@ import time
 import types
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, TextIO
+from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
 from zof_neutral.harnesses.claude_native.bridge import (
     _CLAUDE_POLICY_HOOK_TIMEOUT_S,
@@ -1156,16 +1156,7 @@ def _main_evaluate_policy(argv: list[str]) -> int:
         are expressed via the JSON output, not exit codes.
     """
     _skip_httpx_cli_import()
-    from zof_neutral.native.native_policy_hook import (
-        evaluation_response_to_hook_output,
-        fail_ask_hook_output,
-        hook_payload_to_evaluation_request,
-        policy_hook_deadline,
-        policy_hook_reauth,
-        post_evaluate_with_retry,
-        read_relay_policy_config,
-        relay_policy_evaluate_url,
-    )
+    from zof_neutral.native.native_policy_hook import fail_ask_hook_output
 
     hook_started_at = time.time()
     args = _parse_evaluate_policy_args(argv)
@@ -1180,6 +1171,32 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     if not isinstance(payload, dict):
         print("zof-neutral evaluate-policy hook: expected JSON object", file=sys.stderr)
         return 0
+    try:
+        return _evaluate_policy(args, payload, hook_started_at)
+    except Exception as exc:  # noqa: BLE001 - a crashed hook would let the tool run unchecked
+        print(f"zof-neutral evaluate-policy hook: failed: {exc!r}", file=sys.stderr)
+        raw_event = payload.get("hook_event_name")
+        out = fail_ask_hook_output(raw_event if isinstance(raw_event, str) else "")
+        if out is not None:
+            sys.stdout.write(json.dumps(out))
+        return 0
+
+
+def _evaluate_policy(
+    args: argparse.Namespace, payload: dict[str, Any], hook_started_at: float
+) -> int:
+    """Evaluate one parsed hook payload; see :func:`_main_evaluate_policy`."""
+    from zof_neutral.native.native_policy_hook import (
+        evaluation_response_to_hook_output,
+        fail_ask_hook_output,
+        hook_payload_to_evaluation_request,
+        policy_hook_deadline,
+        policy_hook_reauth,
+        post_evaluate_with_retry,
+        read_relay_policy_config,
+        relay_policy_evaluate_url,
+    )
+
     bridge_dir = Path(args.bridge_dir)
     from zof_neutral.native import policy_allow_cache
 
