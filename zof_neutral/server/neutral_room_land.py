@@ -135,7 +135,9 @@ class RoomLand:
         # Kept on the service so one Land runs per room across requests.
         self._running = rooms._landing
 
-    async def preview(self, app: Any, conv: Conversation) -> LocalWork | Literal["running", "checked"]:
+    async def preview(
+        self, app: Any, conv: Conversation
+    ) -> LocalWork | Literal["running", "checked"]:
         """What a person must confirm before an unchecked Land.
 
         No OK is needed when a Land is ``"running"``, which a press joins, or when the work
@@ -654,9 +656,7 @@ def _refusal(answer: dict[str, Any] | None, commit: str) -> str | None:
     if answer.get("error"):
         return f"Land didn't run: {answer['error']}"
     if answer.get("landed") != commit:
-        return (
-            "Land didn't finish: the room folder isn't on the combined work. Check the room folder."
-        )
+        return "Land didn't finish: the room folder isn't on the combined work. Check it."
     return None
 
 

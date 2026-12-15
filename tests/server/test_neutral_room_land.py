@@ -8,9 +8,9 @@ from tests.server.test_neutral_rooms import _bind, _CheckRoom, _room_texts
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
-    LAND_ENDED_EVENT,
     LAND_CHANGED,
     LAND_CONFIRM,
+    LAND_ENDED_EVENT,
     LAND_NOTHING,
     LAND_OFFLINE,
     LAND_SERVICE_DOWN,
@@ -19,6 +19,7 @@ from zof_neutral.server.neutral_room_land import (
     LAND_ZOF_JOINED,
     LANDED_EVENT,
     LandRequest,
+    LocalWork,
     RoomLand,
 )
 from zof_neutral.server.neutral_rooms import (
@@ -241,7 +242,10 @@ def test_land_stale_combined_commit_refused(store):
             "Land didn't run because the room's computer needs an update to Land.",
         ),
         (
-            {"error": "The room folder moved since Land started. Run Land again.", "refused": True},
+            {
+                "error": "The room folder moved since Land started. Run Land again.",
+                "refused": True,
+            },
             "Land didn't run: The room folder moved since Land started. Run Land again.",
         ),
         (
@@ -730,6 +734,12 @@ def _preview(service, store, room):
     return asyncio.run(RoomLand(service).preview(None, store.get_conversation(room)))
 
 
+def _work(service, store, room):
+    work = _preview(service, store, room)
+    assert isinstance(work, LocalWork)
+    return work
+
+
 def _land_confirmed(service, store, room, confirm):
     async def run():
         run = await RoomLand(service).start(None, store.get_conversation(room), ACTOR, confirm)
@@ -741,7 +751,7 @@ def _land_confirmed(service, store, room, confirm):
 def test_the_preview_says_what_lands_and_writes_nothing(store, no_zof):
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
-    work = _preview(service, store, room)
+    work = _work(service, store, room)
     assert work.agents == (
         {
             "key": "claude",
@@ -756,13 +766,13 @@ def test_the_preview_says_what_lands_and_writes_nothing(store, no_zof):
     assert _land_calls(service) == [] and _room_texts(store, room) == []
     # Snapshotting the same files again makes a new commit, which is still the same work.
     service.runner = _local_runner(room, [{**LOCAL, "commit": "d" * 40}])
-    assert _preview(service, store, room).confirm == work.confirm
+    assert _work(service, store, room).confirm == work.confirm
 
 
 def test_a_confirmed_land_without_zof_is_recorded_as_not_checked(store, no_zof):
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
-    confirm = _preview(service, store, room).confirm
+    confirm = _work(service, store, room).confirm
     assert _land_confirmed(service, store, room, confirm) is True
     assert _land_calls(service) == [{"folder": FOLDER, "commit": COMBINED, "expected_head": HEAD}]
     sentence = (
@@ -783,7 +793,7 @@ def test_a_confirmed_land_without_zof_is_recorded_as_not_checked(store, no_zof):
 def test_work_that_changed_since_the_ok_never_lands(store, no_zof, changed):
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [LOCAL, {**LOCAL, **changed}]), [])
-    confirm = _preview(service, store, room).confirm
+    confirm = _work(service, store, room).confirm
     assert _land_confirmed(service, store, room, confirm) is False
     assert _land_calls(service) == []
     (end,) = _ended(store, room)
@@ -880,7 +890,7 @@ def test_zof_connected_while_combining_stops_the_unchecked_land(store, monkeypat
 
     _bind(monkeypatch, answer=binding.NotConnected("example/payments-demo"))
     service = _LandRoom(store, runner, [])
-    confirm = _preview(service, store, room).confirm
+    confirm = _work(service, store, room).confirm
     service.runner = connecting
     assert _land_confirmed(service, store, room, confirm) is False
     assert _land_calls(service) == []
@@ -907,7 +917,7 @@ def test_where_zof_runs_only_a_room_it_isnt_connected_to_lands_unchecked(
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [{**LOCAL, "github": github}]), [])
     if lands:
-        assert _preview(service, store, room).confirm
+        assert _work(service, store, room).confirm
     else:
         with pytest.raises(ZofNeutralError) as refused:
             _preview(service, store, room)
@@ -917,7 +927,7 @@ def test_where_zof_runs_only_a_room_it_isnt_connected_to_lands_unchecked(
 def test_two_confirmed_presses_land_once(store, no_zof):
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
-    confirm = _preview(service, store, room).confirm
+    confirm = _work(service, store, room).confirm
 
     async def twice():
         land, conv = RoomLand(service), store.get_conversation(room)
@@ -946,7 +956,7 @@ def test_land_waits_for_the_rooms_sleeping_computer(store, no_zof, monkeypatch):
         return {"folder": FOLDER}
 
     monkeypatch.setattr(service, "_folder_answer", folder)
-    assert _preview(service, store, room).confirm
+    assert _work(service, store, room).confirm
     monkeypatch.setattr("zof_neutral.server.neutral_room_land._WAKE_WAIT_S", -1)
     naps.append(True)
     with pytest.raises(RetryLater):

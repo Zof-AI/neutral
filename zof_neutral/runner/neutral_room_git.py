@@ -954,9 +954,7 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
     }
     work: dict[str, str] = {}
     for key, commit in commits.items():
-        found = await asyncio.to_thread(
-            _git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top
-        )
+        found = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
         if found.code != 0:
             raise RoomGitError("An agent's change is not in the room folder's repository.")
         merged = await asyncio.to_thread(

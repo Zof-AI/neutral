@@ -1150,7 +1150,9 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
 
     async def start(self, app, conv, actor, confirmed=None):
         oks.append(confirmed)
-        return LandRun("a" * 32, "2026-12-15T10:00:00Z", asyncio.get_running_loop().create_future())
+        return LandRun(
+            "a" * 32, "2026-12-15T10:00:00Z", asyncio.get_running_loop().create_future()
+        )
 
     monkeypatch.setattr(RoomLand, "preview", preview)
     monkeypatch.setattr(RoomLand, "start", start)
