@@ -10591,6 +10591,34 @@ async def test_sys_session_share_maps_error_statuses(
 
 
 @pytest.mark.asyncio
+async def test_sys_session_share_says_where_a_person_can_share() -> None:
+    """A server that leaves sharing to a person names the page, so the agent can pass it on."""
+    from zof_neutral.runner.tool_dispatch import execute_tool
+
+    sentence = "Only a person can share this session. Do it here: http://server/c/conv_x"
+
+    async def _server_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"error": {"code": "forbidden", "message": sentence}})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(_server_handler), base_url="http://server"
+    ) as server_client:
+        output = await execute_tool(
+            tool_name="sys_session_share",
+            arguments=json.dumps({"user_id": "alice@example.com", "session_id": "conv_x"}),
+            server_client=server_client,
+            conversation_id="conv_caller",
+            agent_spec=AgentSpec(spec_version=1, agent_session_sharing=SharePolicy.NON_PUBLIC),
+        )
+
+    assert json.loads(output) == {
+        "error": "access_denied",
+        "session_id": "conv_x",
+        "message": sentence,
+    }
+
+
+@pytest.mark.asyncio
 async def test_sys_session_share_rejects_bad_level_without_calling_server() -> None:
     """
     An unknown ``level`` is rejected client-side before any PUT — so a

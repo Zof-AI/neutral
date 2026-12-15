@@ -6491,6 +6491,10 @@ def create_runner_app(
         # ponytail: one lock per relay; split by path only if recovery contention matters.
         _native_file_changes_lock = asyncio.Lock()
 
+        # OpenCode and Pi have no hook that marks their turns, so this process names them.
+        _relay_harness = _session_harness_name(session_id, spec=_unwrap_resolved_spec(spec_entry))
+        _runner_names_turns = _relay_harness in ("opencode-native", "pi-native")
+
         async def _relay_tool_executor(
             name: str,
             arguments: _JsonObject,
@@ -6499,7 +6503,9 @@ def create_runner_app(
                 return {"error": "Zof requires a current authenticated chat message."}
             from zof_neutral.native.turn_identity import name_runner_turn
 
-            relay_turn, relay_carried = await asyncio.to_thread(name_runner_turn, bridge_dir)
+            relay_turn, relay_carried = await asyncio.to_thread(
+                name_runner_turn, bridge_dir, runner_named=_runner_names_turns
+            )
 
             result_str = await ProxyMcpManager(
                 _captured_session_id,
@@ -6514,6 +6520,7 @@ def create_runner_app(
                 # responses are not native turns.
                 turn_id=relay_turn,
                 carried_turn_ids=relay_carried,
+                runner_named_turn=_runner_names_turns,
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))
@@ -6633,6 +6640,8 @@ def create_runner_app(
                         policy_client=server_client,
                         session_id=session_id,
                         file_change_observer=_observe_native_file_changes,
+                        runner_names_turns=_runner_names_turns,
+                        source_named_by_harness=_relay_harness == "pi-native",
                     )
         except (OSError, RuntimeError):
             _logger.warning(

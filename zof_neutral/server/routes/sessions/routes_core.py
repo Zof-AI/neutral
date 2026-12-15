@@ -166,6 +166,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import (
+    require_person,
+    require_person_to_move_into,
+    require_person_to_share_into,
+    session_page,
+)
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
     require_json_or_multipart_content_type,
@@ -4660,6 +4666,13 @@ def register_core_routes(
         await _require_access(
             user_id, session_id, required_level, permission_store, conversation_store
         )
+        if body.share_workspace_files:
+            require_person(
+                request,
+                auth_provider,
+                "share this session's workspace files",
+                session_page(session_id),
+            )
         if set_launch_args:
             await _validate_factory_role_edit(
                 session_id,
@@ -5410,6 +5423,14 @@ def register_core_routes(
                     )
                     if owned is None:
                         raise ZofNeutralError("Project not found", code=ErrorCode.NOT_FOUND)
+                    moving = members or [conv]
+                    if any(item is None or item.project_id != owned.id for item in moving):
+                        await require_person_to_share_into(
+                            request,
+                            auth_provider,
+                            owned,
+                            "move this session into a shared project",
+                        )
         if set_nest:
             from zof_neutral.server.session_orchestration import require_owned_session
 
@@ -5431,6 +5452,22 @@ def register_core_routes(
                     conversation_store,
                     permission_store,
                 )
+            if body.nest_source_id is not None:
+                # It joins the other session's project, and so that project's people.
+                joined = await asyncio.to_thread(
+                    conversation_store.get_conversation, body.nest_source_id
+                )
+                project_id = joined.project_id if joined is not None else None
+                if project_id is not None and (conv is None or conv.project_id != project_id):
+                    await require_person_to_move_into(
+                        request,
+                        auth_provider,
+                        project_store,
+                        project_id,
+                        user_id,
+                        "move this session into a shared project",
+                        session_page(session_id),
+                    )
             await asyncio.to_thread(
                 conversation_store.set_session_nest,
                 session_id,
@@ -6052,8 +6089,14 @@ def register_core_routes(
 
         approval_required = role_requires_approval(source.labels)
         role_target_spec = None
+        chosen_role_mode: str | None = None
         if approval_required:
-            require_role_launch_flags(body.terminal_launch_args)
+            # The copy dialog sends the mode it shows; role_permission_args refuses unsafe ones.
+            match body.terminal_launch_args:
+                case ["--permission-mode", str() as chosen_role_mode]:
+                    pass
+                case launch_args:
+                    require_role_launch_flags(launch_args)
             require_role_labels(source.labels)
             if body.codex_bypass_sandbox:
                 raise ZofNeutralError(
@@ -6358,7 +6401,9 @@ def register_core_routes(
                 agent_store=agent_store,
                 agent_cache=agent_cache,
             )
-            if switching_agent:
+            if chosen_role_mode is not None:
+                override_launch_args = role_permission_args(harness, chosen_role_mode)
+            elif switching_agent:
                 assert role_target_spec is not None
                 override_launch_args = role_permission_args(
                     harness, role_target_spec.executor.config.get("permission_mode")

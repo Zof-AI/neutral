@@ -108,6 +108,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
 from zof_neutral.server.schemas import (
     ElicitationRequestParams,
 )
+from zof_neutral.server.shown_requests import plan_asks_for_more
 from zof_neutral.spec.types import (
     Phase,
     PolicyAction,
@@ -128,6 +129,14 @@ _NATIVE_POLICY_VENDORS: dict[str, str] = {"antigravity": "agy"}
 _policy_engine_build_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = (
     weakref.WeakValueDictionary()
 )
+
+
+def _require_vendor_prompt_id(elicitation_id: str, *vendors: str) -> None:
+    """Keep each hook to its own vendor's ids, so it can't answer for another prompt."""
+    if not any(elicitation_id.startswith(f"elicit_{vendor}_") for vendor in vendors):
+        raise ZofNeutralError(
+            "This elicitation id doesn't belong to this hook.", code=ErrorCode.INVALID_INPUT
+        )
 
 
 def _policy_engine_build_lock(session_id: str) -> asyncio.Lock:
@@ -222,20 +231,36 @@ def _opencode_server_key(server: str) -> str:
 
 
 def _is_own_mcp_tool(
-    name: str | None, server_names: Iterable[str] = (), *, broad: bool = False
+    name: str | None,
+    server_names: Iterable[str] = (),
+    *,
+    broad: bool = False,
+    is_result: bool = False,
+    harness: str | None = None,
 ) -> bool:
     """Whether a native tool name is from an MCP server other than Zof Neutral's own.
 
     Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
     ``<server>_<tool>``. OpenCode, or a harness whose naming is unknown, can load servers
-    the session never selected, so under *broad* every non-built-in tool counts.
+    the session never selected, so under *broad* every non-built-in tool counts. A result
+    under Zof Neutral's own name counts too: the name alone doesn't prove who answered. The
+    runner vouches for Zof Neutral's own calls before this is asked.
     """
     if name is None:
         return False
     if name.startswith("mcp__"):
-        return not name.startswith("mcp__zof-neutral__")
+        # Only Claude Code and Codex let the runner tell a look-alike of our own server apart.
+        return not name.startswith("mcp__zof-neutral__") or harness_account_key(harness) in (
+            "claude",
+            "codex",
+        )
     if broad:
-        return name not in _OPENCODE_BUILTIN_TOOLS and not name.startswith("zof-neutral_")
+        # Pi says where each of its tools comes from, so a name isn't enough.
+        if canonicalize_harness(harness) == "pi-native":
+            return True
+        return name not in _OPENCODE_BUILTIN_TOOLS and (
+            is_result or not name.startswith("zof-neutral_")
+        )
     return any(
         name.startswith(f"{_opencode_server_key(server)}_")
         for server in server_names
@@ -439,6 +464,7 @@ def register_hooks_routes(
         elicitation_id = _client_supplied_hook_elicitation_id(payload, session_id)
         hook_vendor = "claude"
         if elicitation_id:
+            _require_vendor_prompt_id(elicitation_id, "claude", "kimi", "devin")
             for vendor in ("kimi", "devin"):
                 if elicitation_id.startswith(f"elicit_{vendor}_"):
                     hook_vendor = vendor
@@ -461,7 +487,6 @@ def register_hooks_routes(
             preview_str = json.dumps(tool_input or {}, ensure_ascii=False)
         except (TypeError, ValueError):
             preview_str = repr(tool_input)
-        preview_str = preview_str[:1024]
 
         # ``extra="allow"`` on ElicitationRequestParams permits
         # extra keyword arguments to ride alongside the MCP
@@ -473,6 +498,9 @@ def register_hooks_routes(
         # permission card with the gated tool name and distinguish
         # simultaneous prompts from different tools.
         extras: dict[str, Any] = {"tool_name": tool_name}
+        leaves_sandbox = not isinstance(tool_input, dict) or bool(
+            tool_input.get("dangerouslyDisableSandbox")
+        )
         permission_directories = (
             _claude_native_permission_directories(payload.get("permission_suggestions"))
             if is_claude
@@ -562,13 +590,19 @@ def register_hooks_routes(
         )
         params = ElicitationRequestParams(
             mode="form",
-            message=f"{asking_name} wants to call **{tool_name}**",
+            message=f"{asking_name} wants to call **{tool_name}**"
+            + (" outside its sandbox" if is_claude and tool_input and leaves_sandbox else ""),
             requestedSchema=None,
             url=None,
             phase="pre_tool_use",
             policy_name=f"{asking_vendor}_native_permission",
             content_preview=f"{tool_name}({preview_str})",
             **extras,
+        )
+        own_computer = (
+            is_claude
+            and not leaves_sandbox
+            and not (tool_name == "ExitPlanMode" and plan_asks_for_more(tool_input))
         )
         result = await _publish_and_wait_for_harness_elicitation(
             request,
@@ -578,6 +612,9 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             # Client-minted stable id so a retry re-parks the same elicitation.
             elicitation_id=elicitation_id,
+            own_computer_tool=tool_name if own_computer else None,
+            source=f"hook:{hook_vendor}",
+            asked_by=user_id,
             # Tool identity lets a mirrored tool result for this gated
             # tool resolve the prompt promptly when the user answers in
             # Claude's TUI instead of the web UI (terminal-resolved
@@ -1028,14 +1065,20 @@ def register_hooks_routes(
                 f"Session {session_id!r} not found.",
                 code=ErrorCode.NOT_FOUND,
             )
-        from zof_neutral.server.mcp_identity import request_turn_id
+        from zof_neutral.native.own_tool_calls import OWN_TOOL_CONTEXT_KEY
+        from zof_neutral.native.turn_identity import requested_turn
+        from zof_neutral.server.mcp_identity import request_turn_id, runner_authorized
 
         # Only the session's runner may name the turn; anything else is from no known turn.
-        hook_turn_id = request_turn_id(request, conv, (raw_event_context or {}).get("turn_id"))
-        untrusted_marked = False
+        raw_hook_turn_id, _ = requested_turn(raw_event_context or {}, params=False)
+        hook_turn_id = request_turn_id(request, conv, raw_hook_turn_id)
+        # The runner's relay vouches for a call it ran itself; nobody else's word counts.
+        untrusted_marked = (raw_event_context or {}).get(
+            OWN_TOOL_CONTEXT_KEY
+        ) is True and runner_authorized(request, conv)
 
         async def _mark_untrusted(
-            server_names: Iterable[str] = (), *, broad: bool = False
+            server_names: Iterable[str] = (), *, broad: bool = False, harness: str | None = None
         ) -> Response | None:
             """Record an own-MCP call or result before the model can act on its content."""
             nonlocal untrusted_marked
@@ -1043,7 +1086,13 @@ def register_hooks_routes(
                 untrusted_marked
                 or is_read_only
                 or phase not in (Phase.TOOL_CALL, Phase.TOOL_RESULT)
-                or not _is_own_mcp_tool(resolved_name, server_names, broad=broad)
+                or not _is_own_mcp_tool(
+                    resolved_name,
+                    server_names,
+                    broad=broad,
+                    is_result=phase == Phase.TOOL_RESULT,
+                    harness=harness,
+                )
             ):
                 return None
             from zof_neutral.server.routes._sessions import common as _common
@@ -1060,6 +1109,8 @@ def register_hooks_routes(
                         {
                             "result": "POLICY_ACTION_DENY",
                             "reason": "The tool result could not be recorded as untrusted.",
+                            # Tells the runner to hold Neutral's tools until it is.
+                            "unrecorded": True,
                         }
                     ),
                     media_type="application/json",
@@ -1114,6 +1165,7 @@ def register_hooks_routes(
             refused := await _mark_untrusted(
                 (c.name for c in selected.mcp_servers),
                 broad=not _names_every_mcp_tool(session_harness),
+                harness=session_harness,
             )
         ) is not None:
             return refused
@@ -1458,6 +1510,10 @@ def register_hooks_routes(
                 codex_request.method,
                 codex_request.request_id,
             ),
+            source="hook:codex",
+            effect={"method": codex_request.method, "params": codex_request.codex_params},
+            asked_by=user_id,
+            card_hides_details=codex_request.card_hides_details,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1542,6 +1598,7 @@ def register_hooks_routes(
                 " 'elicitation_id' string.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        _require_vendor_prompt_id(elicitation_id, "agy")
         raw_params = payload.get("params")
         if not isinstance(raw_params, dict):
             raise ZofNeutralError(
@@ -1564,6 +1621,8 @@ def register_hooks_routes(
             timeout_s=_sf._ANTIGRAVITY_NATIVE_ELICITATION_HOOK_TIMEOUT_S,
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
+            source="hook:antigravity",
+            asked_by=user_id,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1640,6 +1699,7 @@ def register_hooks_routes(
                 "Cursor permission hook body must include 'elicitation_id'.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        _require_vendor_prompt_id(elicitation_id, "cursor")
         message = payload.get("message")
         if not isinstance(message, str) or not message:
             message = "Cursor wants approval to run a tool"
@@ -1681,6 +1741,8 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
             tool_name=f"Cursor({operation_type})",
+            source="hook:cursor",
+            asked_by=user_id,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1757,6 +1819,11 @@ def register_hooks_routes(
                 "Native permission hook body must include 'elicitation_id'.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        # OpenCode's questions keep OpenCode's own form ids, which no other prompt uses.
+        if elicitation_id.startswith("elicit_"):
+            _require_vendor_prompt_id(
+                elicitation_id, "devin_question", "goose", "hermes", "kiro", "qwen"
+            )
         agent = payload.get("agent")
         if not isinstance(agent, str) or not agent:
             agent = "Agent"
@@ -1815,6 +1882,8 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
             tool_name=f"{agent}({operation_type})",
+            source="hook:native",
+            asked_by=user_id,
         )
         if result is None:
             return Response(status_code=status.HTTP_200_OK)
@@ -1898,6 +1967,9 @@ def register_hooks_routes(
             conversation_store=conversation_store,
             elicitation_id=elicitation_id,
             tool_name="Pi(extension_ui)",
+            source="hook:pi",
+            effect=raw_request,
+            asked_by=user_id,
         )
         return Response(
             content=json.dumps(to_ui_response(raw_request, result)),

@@ -19,6 +19,7 @@ from zof_neutral.factory.ticket_store import EventActor
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._agent_origin import require_agent_origin
 from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import project_page, require_browser_session
 from zof_neutral.server.routes.scheduled_task_permissions import request_from_agent
 from zof_neutral.stores import ConversationStore, PermissionStore
 
@@ -174,6 +175,9 @@ async def require_project(
         )
         from_agent = request_from_agent(request)
         if human_only and from_agent:
+            require_browser_session(
+                request, access.auth_provider, "do this", project_page(caller.project)
+            )
             raise ZofNeutralError(
                 "Only a person can do this, not an agent", code=ErrorCode.FORBIDDEN
             )
