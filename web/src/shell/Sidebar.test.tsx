@@ -6965,6 +6965,7 @@ describe("sidebar_grouping_ui release flag", () => {
   });
 
   it("files no shared runs on My sessions when it doesn't load shared sessions", () => {
+    localStorage.setItem("zof-neutral:sidebar-owner", "mine");
     projectsMock.push("Alpha");
     mockScopedConversations(SHARED_RUNS);
     const view = renderGroupingSidebar({ ...sidebarConfig, inboxIncludesShared: false });
