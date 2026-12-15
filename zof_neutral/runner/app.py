@@ -1670,8 +1670,6 @@ def create_runner_app(
     ] = {}
     _recovery_turn_ids: dict[str, set[str]] = {}
     _recovery_blocked_sessions: set[str] = set()
-    # How often each session was interrupted, so a start can tell it happened meanwhile.
-    _interrupts: dict[str, int] = {}
     _session_init_envelopes: dict[str, tuple[float, RunnerSessionInitEnvelope]] = {}
     # session_id → canonical reasoning effort, seeded from the session-init
     # snapshot and updated by ``effort_change``. In-process harnesses learn the
@@ -3451,7 +3449,6 @@ def create_runner_app(
         session_id = cast(str, session_id)
         agent_id = cast(str, agent_id)
         initial_turn_epoch = _turn_bind_epoch.get(session_id)
-        initial_interrupts = _interrupts.get(session_id, 0)
         initial_native_activity = resource_registry.session_activity_epoch(session_id)
         initially_active = session_id in _active_turns or resource_registry.session_turn_is_active(
             session_id
@@ -4102,11 +4099,12 @@ def create_runner_app(
         # would be a second turn-start, which the harness answers with a 204
         # injection that surfaces as "turn failed (status 204)".
         if (
-            not _suppress_recovery
-            and _interrupts.get(session_id, 0) != initial_interrupts
+            init_context.envelope is not None
+            and init_context.envelope.confirm_recovery_turn
+            and not _suppress_recovery
             and await _may_start_turn(session_id) is not True
         ):
-            # Its room closed since the server sent this, and interrupted it before it had a turn.
+            # An agent joined its room, or its parent's, while this session was starting.
             _suppress_recovery, recovery_id = True, None
         forward_in_flight = _ingest_next_seq.get(session_id, 0) != _ingest_now_serving.get(
             session_id, 0
@@ -4548,7 +4546,6 @@ def create_runner_app(
         _turn_bind_epoch.pop(session_id, None)
         _recovery_turn_ids.pop(session_id, None)
         _recovery_blocked_sessions.discard(session_id)
-        _interrupts.pop(session_id, None)
         _desync_terminalized.pop(session_id, None)
         _desynced_sessions.discard(session_id)
         _required_terminal_exit_errors.pop(session_id, None)
@@ -9147,7 +9144,6 @@ def create_runner_app(
                 await _cancel_session_compaction(conversation_id)
                 # Stop fences even recovery initialization that has not arrived yet.
                 _recovery_blocked_sessions.add(conversation_id)
-                _interrupts[conversation_id] = _interrupts.get(conversation_id, 0) + 1
                 _cancel_claude_prompt_waiter(conversation_id)
                 _harness = _session_harness_name(conversation_id)
                 resource_registry.note_terminal_control_request(conversation_id, "interrupt")

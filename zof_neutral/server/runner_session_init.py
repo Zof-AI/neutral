@@ -100,12 +100,16 @@ class RunnerSessionInitializer:
         agent_store: AgentStore | None = None,
         agent_cache: AgentCache | None = None,
         may_start_turns: Callable[[str], bool | None] | None = None,
+        confirm_recovery_turns: Callable[[], bool] | None = None,
     ) -> None:
         """
         :param may_start_turns: Blocking; whether this session's agent may start or resume a turn
             as its runner comes back; anything but ``True`` stops it. ``None`` lets every session.
+        :param confirm_recovery_turns: Whether the runner asks that again just before such a turn,
+            as the answer can change while it starts.
         """
         self._may_start_turns = may_start_turns
+        self._confirm_recovery_turns = confirm_recovery_turns
         self._registry = registry
         self._server_version = server_version
         build_info = _read_build_info()
@@ -286,6 +290,9 @@ class RunnerSessionInitializer:
                 recovery_id=recovery_id,
                 recovery_prompt=recovery_prompt,
                 require_recovery_admission=trigger == "host_recovery",
+                confirm_recovery_turn=(
+                    self._confirm_recovery_turns is not None and self._confirm_recovery_turns()
+                ),
             )
 
             async def post_session_init() -> httpx.Response:

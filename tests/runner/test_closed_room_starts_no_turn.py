@@ -86,37 +86,24 @@ async def test_a_message_found_after_a_reconnect(
             _session_histories_ref.pop(SESSION_ID, None)
 
 
-@each_answer
+@pytest.mark.parametrize("answer", [*ANSWERS, "rooms off"])
 @pytest.mark.parametrize("resume", [False, True], ids=["unanswered message", "interrupted turn"])
 async def test_an_agent_joining_while_the_session_starts(
     answer: str, resume: bool, _no_wake_backoff: list[float]
 ) -> None:
-    """The join interrupts a session that has no turn yet, and would start one a moment later."""
-    body, status, starts = ANSWERS[answer]
-    reading, joined = asyncio.Event(), asyncio.Event()
-
-    class _Joining(_HistoryServerClient):
-        async def get(self, url: str, **kwargs: Any) -> Any:
-            if url.rstrip("/").endswith("/items"):
-                reading.set()
-                await joined.wait()
-            return await super().get(url, **kwargs)
-
-    server = _answering(_Joining())
+    """Asked again at the last moment, and a sub-agent's session hears of the join no other way."""
+    body, status, starts = ANSWERS.get(answer, ({}, 503, True))
+    server = _answering(_HistoryServerClient())
     server.labels = (body, status)
     app, _, harness = _build_sdk_app(server)
     payload = _session_init_payload(suppress_recovery_turn=False)
+    if answer != "rooms off":
+        payload["session_init"]["confirm_recovery_turn"] = True
     if resume:
         payload["session_init"].update(resume_interrupted_turn=True, recovery_id="r1")
     async with _runner_client(app) as client:
-        starting = asyncio.create_task(client.post("/v1/sessions", json=payload))
-        await asyncio.wait_for(reading.wait(), timeout=budget(5.0))
-        interrupted = await client.post(
-            f"/v1/sessions/{SESSION_ID}/events", json={"type": "interrupt"}
-        )
-        assert interrupted.status_code < 400, interrupted.text
-        joined.set()
-        assert (await starting).status_code == 201
+        started = await client.post("/v1/sessions", json=payload)
+        assert started.status_code == 201, started.text
         for task in list(app.state.active_turns.values()):
             await asyncio.wait_for(asyncio.shield(task), timeout=budget(5.0))
         assert len(harness.posted_bodies) == (1 if starts else 0)
