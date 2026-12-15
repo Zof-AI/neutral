@@ -36,8 +36,9 @@ def person_wrote(
 ) -> bool:
     """Whether a person sent this message, so it may start a turn that drops untrusted ones.
 
-    With accounts or OIDC only a browser session counts: a host and its agent hold the owner's
-    bearer token. Other modes have no browser credential to check.
+    Only a browser session counts, since a host and its agent hold the owner's bearer token.
+    Modes without one (no sign-in, a proxy header, a custom provider) can't tell a person from
+    a program, so there no message does.
     """
     if (
         is_agent_connection(request)
@@ -50,12 +51,12 @@ def person_wrote(
         or any(event.data.get(key) is not None for key in ("origin", "subagent_return_id"))
     ):
         return False
-    if isinstance(auth_provider, UnifiedAuthProvider) and auth_mode(auth_provider) in (
-        "accounts",
-        "oidc",
-    ):
-        return actor is not None and auth_provider.has_browser_session(request, actor)
-    return True
+    return (
+        isinstance(auth_provider, UnifiedAuthProvider)
+        and auth_mode(auth_provider) in ("accounts", "oidc")
+        and actor is not None
+        and auth_provider.has_browser_session(request, actor)
+    )
 
 
 async def browser_chat_actor(

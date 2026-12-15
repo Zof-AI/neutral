@@ -84,7 +84,7 @@ from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
 )
-from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD, start_person_turn
+from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD, note_person_message
 from zof_neutral.runner import model_relay_session, pending_approvals, pr_reports
 from zof_neutral.runner import native as _native
 from zof_neutral.runner import subagent_work as _subagent_work
@@ -1033,6 +1033,15 @@ def _taken_input_identities(body: Mapping[str, Any]) -> set[str]:
         value = body.get(field)
         if isinstance(value, str) and value:
             identities.add(f"{kind}:{value}")
+    return identities
+
+
+def _delivery_identities(body: Mapping[str, Any]) -> set[str]:
+    """Every id a repeated delivery of this message would carry again."""
+    identities = _taken_input_identities(body)
+    pending_id = body.get("pending_id")
+    if isinstance(pending_id, str) and pending_id:
+        identities.add(f"pending:{pending_id}")
     return identities
 
 
@@ -8853,8 +8862,9 @@ def create_runner_app(
             message_body["conversation_id"] = conversation_id
 
             # Set by the server alone; a steer joins the running turn, so it starts none.
-            _person_turn = (
-                message_body.pop(PERSON_INPUT_FIELD, None) is True
+            _person_input = message_body.pop(PERSON_INPUT_FIELD, None) is True
+            _was_idle = (
+                _person_input
                 and conversation_id not in _active_turns
                 and not resource_registry.session_turn_is_active(conversation_id)
             )
@@ -8893,8 +8903,13 @@ def create_runner_app(
                         },
                     )
                 _relay_binding = _session_comment_relays.get(conversation_id)
-                if _person_turn and _relay_binding is not None:
-                    start_person_turn(_relay_binding.bridge_dir)
+                if _person_input and _relay_binding is not None:
+                    note_person_message(
+                        _relay_binding.bridge_dir,
+                        _delivery_identities(message_body),
+                        # Rechecked: another message may have started a turn while this waited.
+                        session_idle=_was_idle and conversation_id not in _active_turns,
+                    )
                 _raw_content = message_body.get("content")
                 if isinstance(_raw_content, list):
                     message_body["content"] = await _resolve_forwarded_message_content(

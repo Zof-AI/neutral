@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import uuid
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,9 +23,9 @@ from zof_neutral.native.turn_identity import (
     ensure_native_turn_id,
     name_runner_turn,
     note_native_hook_event,
+    note_person_message,
     read_native_turn,
     read_native_turn_id,
-    start_person_turn,
     valid_turn_id,
     write_native_turn_id,
 )
@@ -34,6 +35,10 @@ from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
 @pytest.mark.parametrize("raw", [None, "", 7, "a b", "x" * 129, "turn/1", ["t"]])
 def test_malformed_turn_ids_are_unknown(raw: object) -> None:
     assert valid_turn_id(raw) is None
+
+
+def _person_message(bridge_dir: Path) -> None:
+    note_person_message(bridge_dir, {uuid.uuid4().hex}, session_idle=True)
 
 
 def test_well_formed_turn_ids_pass() -> None:
@@ -490,14 +495,14 @@ def test_runner_turn_is_unknown_when_the_file_is_deleted_or_damaged(tmp_path: Pa
 def test_runner_turn_keeps_a_carry_the_agent_cleared(tmp_path: Path) -> None:
     first = ensure_native_turn_id(tmp_path)
     name_runner_turn(tmp_path)
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     _end_turn(tmp_path)
     (tmp_path / "native_turn_carry").unlink()
     second, carried = name_runner_turn(tmp_path)
     assert second != first
     assert carried == (RUNNER_START_TURN, first)
     # The harness's own hooks can't let the old turn go; a person's next message does.
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     _end_turn(tmp_path)
     third, carried = name_runner_turn(tmp_path)
     assert third not in (first, second)
@@ -512,7 +517,7 @@ def test_runner_turn_covers_every_turn_past_the_carry_limit(tmp_path: Path) -> N
         assert len(carried) <= MAX_CARRIED_TURN_IDS
     # Standing in for every earlier turn, the marker is carried for one more like any other.
     assert RUNNER_START_TURN in carried
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     assert RUNNER_START_TURN in name_runner_turn(tmp_path)[1]
 
 
@@ -521,7 +526,7 @@ def _flagged_then_forged(bridge_dir: Path) -> None:
     for turn in ("early_1", "early_2"):
         write_native_turn_id(bridge_dir, turn)
         name_runner_turn(bridge_dir)
-        start_person_turn(bridge_dir)
+        _person_message(bridge_dir)
     for turn in ("turn_flagged", "turn_clean"):
         write_native_turn_id(bridge_dir, turn)
         name_runner_turn(bridge_dir)
@@ -565,12 +570,30 @@ async def test_no_relay_post_drops_a_named_turn(
         relay.close()
 
 
+@pytest.mark.parametrize(
+    ("identities", "idle"),
+    [
+        ([{"pending:1"}, {"pending:1"}, {"pending:1", "stable:1"}], [True, True, True]),
+        # A steer delivered again after the turn ended.
+        ([{"pending:1"}, {"pending:1"}, {"pending:1"}], [False, True, True]),
+        ([set(), set(), set()], [True, True, True]),
+    ],
+)
+def test_a_repeated_message_never_drops_a_named_turn(
+    tmp_path: Path, identities: list[set[str]], idle: list[bool]
+) -> None:
+    _flagged_then_forged(tmp_path)
+    for message, session_idle in zip(identities, idle, strict=True):
+        note_person_message(tmp_path, message, session_idle=session_idle)
+        assert "turn_flagged" in name_runner_turn(tmp_path)[1]
+
+
 def test_a_persons_turns_drop_a_named_turn_after_one_more(tmp_path: Path) -> None:
     _flagged_then_forged(tmp_path)
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     write_native_turn_id(tmp_path, "turn_next")
     assert "turn_flagged" in name_runner_turn(tmp_path)[1]
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     write_native_turn_id(tmp_path, "turn_after")
     assert name_runner_turn(tmp_path) == ("turn_after", ("turn_next",))
 
@@ -689,7 +712,7 @@ async def test_harness_outliving_its_runner_carries_the_restart(
         for _ in range(2):
             await post(read)
             note_native_hook_event(bridge_dir, "Stop")
-            start_person_turn(bridge_dir)
+            _person_message(bridge_dir)
             await post(prompt)
         await post(read)
     finally:
@@ -713,10 +736,10 @@ async def test_harness_outliving_its_runner_carries_the_restart(
 def test_runner_start_is_carried_for_one_turn_after_it(tmp_path: Path) -> None:
     ensure_native_turn_id(tmp_path)
     assert name_runner_turn(tmp_path)[1] == (RUNNER_START_TURN,)
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     _end_turn(tmp_path)
     assert RUNNER_START_TURN in name_runner_turn(tmp_path)[1]
-    start_person_turn(tmp_path)
+    _person_message(tmp_path)
     _end_turn(tmp_path)
     assert RUNNER_START_TURN not in name_runner_turn(tmp_path)[1]
 

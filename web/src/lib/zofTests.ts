@@ -71,7 +71,14 @@ export interface ZofConnected {
 export type ZofNotConnectedState =
   "not_configured" | "not_connected" | "revoked" | "expired" | "couldnt_check";
 
-export type ZofStatus = ZofConnected | { state: ZofNotConnectedState; connected: false };
+export type ZofStatus =
+  | ZofConnected
+  | {
+      state: ZofNotConnectedState;
+      connected: false;
+      /** Couldn't check only: seconds until Retry can ask the Control Plane again. */
+      retryIn?: number;
+    };
 
 const NOT_CONNECTED_STATES = new Set<string>([
   "not_configured",
@@ -109,6 +116,12 @@ export async function fetchZofStatus(signal?: AbortSignal): Promise<ZofStatus> {
       };
     }
     if (state === undefined) return { state: legacyState(record.reason), connected: false };
+    if (state === "couldnt_check") {
+      const retryIn = record.retry_in;
+      return typeof retryIn === "number" && Number.isFinite(retryIn) && retryIn > 0
+        ? { state, connected: false, retryIn }
+        : COULDNT_CHECK;
+    }
     if (typeof state === "string" && NOT_CONNECTED_STATES.has(state)) {
       return { state: state as ZofNotConnectedState, connected: false };
     }
