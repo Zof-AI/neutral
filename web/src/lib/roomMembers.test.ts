@@ -47,6 +47,11 @@ describe("parseRoomMembers", () => {
           isDefault: false,
           addedByName: "Leila Arden",
           removable: true,
+          activity: null,
+          startedAt: null,
+          waiting: 0,
+          stoppable: false,
+          handedOff: false,
         },
       ],
       zof: true,
@@ -54,6 +59,7 @@ describe("parseRoomMembers", () => {
       // Sharing stays off, and settings locked, unless the server says otherwise.
       settings: { push: false, base: null },
       canManage: false,
+      canStopAll: false,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
   });

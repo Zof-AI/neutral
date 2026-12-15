@@ -118,7 +118,7 @@ import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import { describeSendFailure } from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { invalidateRoomChanges } from "@/lib/roomChanges";
-import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
+import { applyRoomAgentActivity, applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
 import { isRetryableRequestError, queryRetryDelay } from "@/lib/queryRetry";
 import { conversationRegistry, type ConversationEntry } from "./conversationRegistry";
@@ -10037,6 +10037,14 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
         applyRoomAgentStatus(queryClient, event.conversationId, event.agentKey, event.status);
         invalidateRoomChanges(queryClient, event.conversationId);
       }
+      return;
+    case "room_agent_activity":
+      if (event.conversationId === sourceConversationId && queryClient)
+        applyRoomAgentActivity(queryClient, event.conversationId, event.agentKey, {
+          activity: event.activity,
+          startedAt: event.startedAt,
+          waiting: event.waiting,
+        });
       return;
     case "room_land_ended": {
       const room = event.conversationId ?? sourceConversationId;

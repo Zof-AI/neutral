@@ -309,6 +309,26 @@ export function parseRoomLandEnd(
   };
 }
 
+/** What a room's agent is doing, shared by the member list and its live event. */
+export interface RoomAgentActivity {
+  /** What its running turn is doing, e.g. "editing web/pay.ts"; null when unknown or idle. */
+  activity: string | null;
+  /** When its turn began, Unix seconds; null when no turn runs. */
+  startedAt: number | null;
+  /** Messages waiting for it. */
+  waiting: number;
+}
+
+export function parseRoomAgentActivity(raw: Record<string, unknown>): RoomAgentActivity {
+  const whole = (value: unknown) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+  return {
+    activity: typeof raw.activity === "string" && raw.activity ? raw.activity : null,
+    startedAt: whole(raw.started_at),
+    waiting: whole(raw.waiting) ?? 0,
+  };
+}
+
 /** A stored `neutral.room.land_ended` item, from the live stream or fetched room items. */
 export function roomLandEndedItem(
   item: Record<string, unknown>,
