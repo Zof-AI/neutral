@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
     LEVEL_MANAGE,
@@ -24,9 +25,14 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import LAND_PERSON_ONLY, RoomLand
+from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
-from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
+from zof_neutral.server.routes._auth_helpers import (
+    get_user_id,
+    require_access,
+    require_workspace_files,
+)
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
@@ -135,6 +141,10 @@ def register_room_routes(
             raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
         return conv, user_id
 
+    def require_rooms() -> None:
+        if not rooms.collaboration:
+            raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
+
     async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
         # An agent's request never starts a hand-off, even with its person's sign-in.
         if is_agent_connection(request):
@@ -147,13 +157,16 @@ def register_room_routes(
     @router.get("/sessions/{session_id}/members")
     async def room_members(request: Request, session_id: str) -> dict[str, Any]:
         conv, user_id = await room_for(request, session_id, LEVEL_READ)
-        return await asyncio.to_thread(
+        on = rooms.collaboration
+        members = await asyncio.to_thread(
             rooms.members,
-            conv,
+            conv if on else as_ordinary_chat(conv),
             user_id,
             agent_store=getattr(request.app.state, "agent_store", None),
             host_store=getattr(request.app.state, "host_store", None),
         )
+        # No agent can join while rooms are off, and there is no agents' work to share.
+        return members if on else {**members, "addable": [], "can_manage": False}
 
     @router.post("/sessions/{session_id}/agents", status_code=201)
     async def add_room_agent(
@@ -162,6 +175,7 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to add an agent.", code=ErrorCode.FORBIDDEN)
+        require_rooms()
         agent = await rooms.add(
             conv,
             user_id,
@@ -179,6 +193,7 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
+        require_rooms()
         await rooms.remove(request.app, conv, user_id, key)
         return Response(status_code=204)
 
@@ -193,6 +208,7 @@ def register_room_routes(
         request: Request, session_id: str, body: RoomSettingsPatch
     ) -> dict[str, Any]:
         conv, _ = await room_for(request, session_id, LEVEL_MANAGE)
+        require_rooms()
         settings = await rooms.update_settings(
             conv,
             push=body.push,
@@ -204,7 +220,12 @@ def register_room_routes(
     @router.get("/sessions/{session_id}/agents/work")
     async def room_agents_work(request: Request, session_id: str) -> dict[str, Any]:
         """What each agent is changing, and the last conflicts found between them."""
-        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        try:
+            await asyncio.to_thread(require_workspace_files, user_id, conv, permissions, store)
+        except ZofNeutralError:
+            # The room itself is theirs to read, so they get no files rather than an error.
+            return {"paths": {}, "conflicts": None}
         conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
 

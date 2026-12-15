@@ -73,6 +73,11 @@ Unreleased until it ships to `main`.
 - After a tool returns outside content, connector writes keep asking until you
   send new messages from the web app. On a server without sign-in they keep
   asking for the rest of that session.
+- One switch for rooms. `room_collaboration` on the server now decides for
+  every agent's computer, so hosts need no setting. If a computer is too old,
+  Neutral says to update it before an agent is added. Turning rooms off leaves each
+  room an ordinary chat with its own agent. The other agents keep their chats,
+  copies and branches. While rooms are off, nobody can add an agent.
 
 ### Fixed
 
