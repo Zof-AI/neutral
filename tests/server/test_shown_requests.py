@@ -159,6 +159,7 @@ def test_only_a_client_that_draws_the_whole_plan_may_approve_it_from_the_card() 
     sealed = seal_request(
         "conv_a",
         {
+            "type": "response.elicitation_request",
             "elicitation_id": "elicit_x",
             "params": {"content_preview": "p" * 2000, "exit_plan_mode": {"plan": "p" * 2000}},
         },
