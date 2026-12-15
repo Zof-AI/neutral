@@ -23,6 +23,7 @@
  */
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Zip } from "@/components/zip/Zip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { setup as setupRequest } from "@/lib/accountsApi";
@@ -76,6 +77,8 @@ export function SetupPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1 text-center">
+          <Zip scene="welcome" size={104} pointAngle={90} className="mx-auto" />
+          <p className="text-ui font-medium">Meet Neutral.</p>
           <h1 className="text-2xl font-semibold tracking-tight">Create the admin account</h1>
           <p className="text-ui text-muted-foreground">
             First run — pick the username and password for this server's admin. You can invite
