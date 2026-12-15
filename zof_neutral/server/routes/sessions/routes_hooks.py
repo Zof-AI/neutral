@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import re
@@ -81,6 +82,7 @@ from zof_neutral.server.routes._sessions.common import (
     _runner_relay_tasks,
     get_server_runner_router,
     set_server_runner_router,
+    shown_arguments,
 )
 from zof_neutral.server.routes._sessions.helpers import (
     _allow_all_edits_eligible,
@@ -461,7 +463,9 @@ def register_hooks_routes(
             preview_str = json.dumps(tool_input or {}, ensure_ascii=False)
         except (TypeError, ValueError):
             preview_str = repr(tool_input)
-        preview_str = preview_str[:1024]
+        # Covers all of the input, so prompts that differ only past the preview stay apart.
+        input_digest = hashlib.sha256(preview_str.encode("utf-8", "replace")).hexdigest()
+        preview_str = shown_arguments(preview_str)
 
         # ``extra="allow"`` on ElicitationRequestParams permits
         # extra keyword arguments to ride alongside the MCP
@@ -472,7 +476,10 @@ def register_hooks_routes(
         # ``tool_name`` rides along so the UI can render the
         # permission card with the gated tool name and distinguish
         # simultaneous prompts from different tools.
-        extras: dict[str, Any] = {"tool_name": tool_name}
+        extras: dict[str, Any] = {"tool_name": tool_name, "input_digest": input_digest}
+        leaves_sandbox = not isinstance(tool_input, dict) or bool(
+            tool_input.get("dangerouslyDisableSandbox")
+        )
         permission_directories = (
             _claude_native_permission_directories(payload.get("permission_suggestions"))
             if is_claude
@@ -562,7 +569,8 @@ def register_hooks_routes(
         )
         params = ElicitationRequestParams(
             mode="form",
-            message=f"{asking_name} wants to call **{tool_name}**",
+            message=f"{asking_name} wants to call **{tool_name}**"
+            + (" outside its sandbox" if is_claude and tool_input and leaves_sandbox else ""),
             requestedSchema=None,
             url=None,
             phase="pre_tool_use",
@@ -570,11 +578,7 @@ def register_hooks_routes(
             content_preview=f"{tool_name}({preview_str})",
             **extras,
         )
-        own_computer = (
-            is_claude
-            and isinstance(tool_input, dict)
-            and not tool_input.get("dangerouslyDisableSandbox")
-        )
+        own_computer = is_claude and not leaves_sandbox
         result = await _publish_and_wait_for_harness_elicitation(
             request,
             session_id=session_id,

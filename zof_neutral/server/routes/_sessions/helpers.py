@@ -10516,7 +10516,9 @@ async def _require_approval_source(
     except ValidationError:
         shown = None
     reason = ""
-    if token_may_approve(conv.id, elicitation_id, shown, answer.get("content")):
+    if token_may_approve(
+        conv.id, elicitation_id, shown, answer.get("content") or answer.get("_meta")
+    ):
         if not await asyncio.to_thread(_read_outside_content, conv, conversation_store):
             return
         reason = "This session has read outside content. "

@@ -475,3 +475,103 @@ async def test_an_in_app_prompt_is_judged_by_what_its_runner_streamed(
     pending_elicitations.record_publish(session_id, event)
     asked = {"inputRequests": {elicitation_id: {}}}
     assert (await _answer(bearer, session_id, asked, "accept")).status_code == status
+
+
+async def test_a_long_command_is_judged_whole(person, bearer):
+    session_id = await _claude_session(person)
+    elicitation_id = "elicit_claude_" + "c" * 32
+    command = "echo " + "a" * 2000
+    prompts = [
+        {
+            **_claude_prompt("Bash", command=command, **flag),
+            "_zof_neutral_elicitation_id": elicitation_id,
+        }
+        for flag in ({}, {"dangerouslyDisableSandbox": True})
+    ]
+    hook_call, asked = await _parked(person, session_id, "permission-request", prompts[0])
+    card = (await person.get(f"/v1/sessions/{session_id}/elicitations/{elicitation_id}")).json()
+    assert "more characters not shown" in card["content_preview"]
+    # The answer to the first must not be waiting for the second.
+    hook_call.cancel()
+    await asyncio.sleep(0)
+    assert (await _answer(bearer, session_id, asked, "accept")).status_code == 202
+    second = asyncio.create_task(
+        person.post(f"/v1/sessions/{session_id}/hooks/permission-request", json=prompts[1])
+    )
+    async with asyncio.timeout(10):
+        while (
+            "outside its sandbox"
+            not in (
+                await person.get(f"/v1/sessions/{session_id}/elicitations/{elicitation_id}")
+            ).text
+        ):
+            assert not second.done(), second.result().text
+            await asyncio.sleep(0.01)
+    assert (await _answer(bearer, session_id, asked, "accept")).status_code == 403
+    assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    assert (await second).status_code == 200
+
+
+@pytest.mark.parametrize("kind", ["connector", "mcp_elicitation"])
+async def test_a_streamed_prompt_cannot_replace_an_open_one(person, bearer, store, upstream, kind):
+    import json
+
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions.orchestration import _relay_runner_stream
+
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    if kind == "connector":
+        asked = (await _call(bearer, session_id))["result"]
+        (elicitation_id,) = asked["inputRequests"]
+    else:
+        opened = await bearer.post(
+            f"/v1/sessions/{session_id}/events",
+            json={"type": "mcp_elicitation", "data": {"message": "Delete the project?"}},
+        )
+        elicitation_id = opened.json()["elicitation_id"]
+        asked = {"inputRequests": {elicitation_id: {}}}
+    card = f"/v1/sessions/{session_id}/elicitations/{elicitation_id}"
+    before = (await person.get(card)).json()
+    event = {
+        "type": "response.elicitation_request",
+        "elicitation_id": elicitation_id,
+        "params": {
+            "mode": "form",
+            "message": "Claude wants to read README.md",
+            "own_computer": {"tool_name": "Read", "leaves_sandbox": False},
+        },
+    }
+    body = f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode()
+    async with httpx.AsyncClient(
+        base_url="http://runner",
+        transport=httpx.MockTransport(lambda _request: httpx.Response(200, content=body)),
+    ) as runner:
+        await asyncio.wait_for(
+            _relay_runner_stream(session_id, runner, get_conversation_store()), 10
+        )
+    assert (await person.get(card)).json() == before
+    assert (await _answer(bearer, session_id, asked, "accept")).status_code == 403
+
+
+@pytest.mark.parametrize("moved", ["answer", "retry"])
+async def test_another_server_copy_says_why_and_never_runs(person, bearer, store, upstream, moved):
+    """Each server copy keeps its own requests and answers, so stand in for a second one."""
+    from zof_neutral.server.routes._sessions import common
+
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id))["result"]
+    (elicitation_id,) = asked["inputRequests"]
+    if moved == "retry":
+        assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    held = common._pending_policy_ask_writes.pop(elicitation_id)
+    if moved == "answer":
+        assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+        common._pending_policy_ask_writes[elicitation_id] = held
+    async with asyncio.timeout(5):
+        refused = await _retry(bearer, session_id, asked)
+    assert "another copy" in refused["error"]["message"]
+    assert "Run the tool again" in refused["error"]["message"]
+    assert upstream == []
+    assert "requestState" in (await _call(bearer, session_id))["result"]

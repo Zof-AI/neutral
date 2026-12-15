@@ -1048,7 +1048,8 @@ class ExecutorAdapter(HarnessApp):
             preview = json.dumps(tool_input, ensure_ascii=False)
         except (TypeError, ValueError):
             preview = repr(tool_input)
-        preview = preview[:300]
+        if (hidden := len(preview) - 300) > 0:
+            preview = f"{preview[:300]} … {hidden} more characters not shown"
 
         label = self._harness_label
         # Extra field, stamped only when present so other cards serialize unchanged.
@@ -1063,7 +1064,8 @@ class ExecutorAdapter(HarnessApp):
             }
         return ElicitationRequestParams(
             mode="form",
-            message=f"{label} wants to use **{tool_name}**",
+            message=f"{label} wants to use **{tool_name}**"
+            + (" outside its sandbox" if tool_input.get("dangerouslyDisableSandbox") else ""),
             requestedSchema=requested_schema,
             url=None,
             phase=phase,

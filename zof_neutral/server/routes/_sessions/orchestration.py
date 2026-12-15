@@ -287,6 +287,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     note_prompt_kind,
     session_stream,
     set_server_runner_router,
+    shown_arguments,
 )
 
 # Lower-layer helpers (SSE builders, publishers, persistence, runner-forward
@@ -554,13 +555,25 @@ def _harness_elicitation_request_fingerprint(params: ElicitationRequestParams) -
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-_SHOWN_ARGUMENTS_MAX_CHARS = 1024
+_UNKNOWN_APPROVAL = (
+    "Elicitation not found or already resolved. The server may have restarted, or another copy "
+    "of it holds the request. Run the tool again to ask again."
+)
 
 
-def _shown_arguments(text: str) -> str:
-    """Shorten what an approval card shows, saying how much it leaves out."""
-    hidden = len(text) - _SHOWN_ARGUMENTS_MAX_CHARS
-    return text if hidden <= 0 else f"{text[:-hidden]} … {hidden} more characters not shown"
+def _streamed_prompt_is_new(session_id: str, event: Mapping[str, Any]) -> bool:
+    """Whether a streamed prompt may be shown: it can't replace one that is still open."""
+    elicitation_id = event.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return False
+    shown = pending_elicitations.lookup(elicitation_id, conversation_id=session_id)
+    if shown is not None:
+        # A stream that reconnects repeats its own prompt unchanged.
+        return shown[1].get("params") == event.get("params")
+    return (
+        elicitation_id not in _pending_policy_ask_writes
+        and elicitation_id not in _harness_elicitation_owners
+    )
 
 
 def _note_streamed_prompt(
@@ -3317,7 +3330,7 @@ async def _hold_native_ask_gate_impl(
         requestedSchema={},
         phase=phase.value,
         policy_name=result.deciding_policy or "unknown",
-        content_preview=_shown_arguments(json.dumps(data)),
+        content_preview=shown_arguments(json.dumps(data)),
     )
     # Per-policy ``ask_timeout`` override wins over the spec-level default.
     timeout_s = float(resolve_ask_timeout(engine, result))
@@ -11980,6 +11993,13 @@ async def _relay_runner_stream_once(
                                 },
                             }
                     if evt_type == "response.elicitation_request":
+                        if not _streamed_prompt_is_new(session_id, event):
+                            _logger.warning(
+                                "Dropped a streamed prompt that reuses an open id: session=%s",
+                                session_id,
+                                extra={"session_id": session_id},
+                            )
+                            continue
                         _params = event.get("params")
                         _prompt = isinstance(_params, dict) and _params.get("own_computer")
                         if isinstance(_prompt, dict):
@@ -12297,7 +12317,7 @@ async def _register_policy_elicitation(
         requested_schema={},
         phase=Phase.TOOL_CALL.value,
         policy_names=result.deciding_policies or ["unknown"],
-        content_preview=_shown_arguments(arguments_preview),
+        content_preview=shown_arguments(arguments_preview),
     )
     # Approval state lives on the runner (in-memory
     # _pending_approvals dict of elicitation_id → Future).
@@ -15525,7 +15545,7 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(rpc_id, -32000, "Invalid elicitation id")
         pending = _pending_policy_ask_writes.get(elicitation_id_from_state)
         if pending is None:
-            return _mcp_error_response(rpc_id, -32000, "Elicitation not found or already resolved")
+            return _mcp_error_response(rpc_id, -32000, _UNKNOWN_APPROVAL)
         identity = (session_id, namespaced_name, (actor or {}).get("run_as"), credential_user)
         if not pending.from_mcp or pending.mcp_call_identity != identity:
             return _mcp_error_response(rpc_id, -32000, "Approval does not match this call")
@@ -15538,7 +15558,12 @@ async def _handle_mcp_tools_call(
         if approval.get("action") != "accept":
             return _mcp_error_response(rpc_id, -32000, "Tool call denied by user")
         if pending.answer is None:
-            return _mcp_error_response(rpc_id, -32000, "Nobody has approved this tool call yet")
+            return _mcp_error_response(
+                rpc_id,
+                -32000,
+                "Nobody has approved this tool call here. If someone did, another copy of the "
+                "server took the answer. Run the tool again to ask again.",
+            )
         if not pending.answer.allows_run():
             _pending_policy_ask_writes.pop(elicitation_id_from_state, None)
             return _mcp_error_response(
