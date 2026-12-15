@@ -900,17 +900,16 @@ async def _line_counts(top: Path, before: str, after: str) -> dict[str, int]:
 
 
 async def _names_github(top: Path) -> bool:
-    """Whether any remote of *top* is a GitHub repository, so Zof could check it."""
+    """Whether any remote of *top* is, or may be, a GitHub repository Zof could check."""
     from zof_neutral.host.workspace_git.context import sanitize_remote_url
 
-    found = await asyncio.to_thread(
-        _git_sync, ["config", "--null", "--get-regexp", r"^remote\..*\.url$"], top
-    )
-    if found.code not in (0, 1):
-        raise RoomGitError("Git couldn't read the room folder's remotes.")
-    for entry in found.stdout.split("\x00"):
-        identity = sanitize_remote_url(entry.partition("\n")[2])
-        if identity is not None and identity.host == "github.com":
+    for remote in (await _git(["remote"], top)).splitlines():
+        # Reads no network: it prints the address after the user's own URL shorthands.
+        url = (await _git(["ls-remote", "--get-url", "--", remote], top)).strip()
+        identity = sanitize_remote_url(url)
+        host = identity.host if identity is not None else ""
+        # A name with no dot is an SSH alias, which only the user's SSH settings can resolve.
+        if host and (host == "github.com" or host.endswith(".github.com") or "." not in host):
             return True
     return False
 
@@ -923,10 +922,10 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
 
     :param commits: Each agent's snapshot commit, by agent key.
     """
-    if (
-        len(commits) > MAX_TRIAL_AGENTS
-        or not all(_room_name(key, _AGENT_KEY) for key in commits)
-        or not all(_SHA.fullmatch(commit) for commit in commits.values())
+    if len(commits) > MAX_TRIAL_AGENTS:
+        raise RoomGitError(f"Land can combine at most {MAX_TRIAL_AGENTS} agents' work.")
+    if not all(_room_name(key, _AGENT_KEY) for key in commits) or not all(
+        _SHA.fullmatch(commit) for commit in commits.values()
     ):
         raise RoomGitError("Invalid agent name or revision.")
     top = await asyncio.to_thread(_land_folder, workspace, folder)

@@ -98,6 +98,8 @@ class LandRequest:
     land_id: str = field(default_factory=lambda: uuid4().hex)
     # Set once this run's end event is written, so no path can end it twice.
     ended: bool = field(default=False, compare=False)
+    # Set once the folder moved, so a stop right after never says the work didn't land.
+    landed: tuple[str, str, bool] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -224,11 +226,10 @@ class RoomLand:
         """
         from zof_neutral.server import zof_repository_binding as binding
         from zof_neutral.server import zof_verification
-        from zof_neutral.zof.copilot_client import load_settings
 
         rooms = self.rooms
         if rooms.start_posted_check is None or not zof_verification.verification_configured():
-            if zof_verification.verification_started() or load_settings() is not None:
+            if zof_verification.zof_started():
                 raise ZofNeutralError(LAND_ZOF_BROKEN, code=ErrorCode.CONFLICT)
             return False
         answer = await rooms.room_binding(room)
@@ -242,6 +243,8 @@ class RoomLand:
         if isinstance(answer, binding.Allowed):
             return True
         if answer is None or isinstance(answer, binding.NotBound | binding.NotConnected):
+            if not binding.lookup_configured():
+                raise ZofNeutralError(LAND_ZOF_BROKEN, code=ErrorCode.CONFLICT)
             return False
         raise ZofNeutralError(LAND_UNCHECKABLE, code=ErrorCode.CONFLICT)
 
@@ -307,6 +310,11 @@ class RoomLand:
         refusal = _local_conflicts(answer, names)
         if refusal is not None:
             raise ZofNeutralError(refusal, code=ErrorCode.CONFLICT)
+        if not answer.get("branch"):
+            raise ZofNeutralError(
+                "The room folder isn't on a branch. Check out its branch first.",
+                code=ErrorCode.CONFLICT,
+            )
         if answer.get("agents") == {}:
             raise ZofNeutralError(LAND_NOTHING, code=ErrorCode.CONFLICT)
         status = {
@@ -370,7 +378,11 @@ class RoomLand:
             return await work
         except asyncio.CancelledError:
             try:
-                await self._refuse(room, _STOPPED, land)
+                if land.landed is not None:
+                    sentence, commit, checked = land.landed
+                    await self._end(room, land, "landed", sentence, commit, checked=checked)
+                else:
+                    await self._refuse(room, _STOPPED, land)
             except BaseException:
                 _logger.warning("land stop notice failed room=%s", room, exc_info=True)
             raise
@@ -460,7 +472,9 @@ class RoomLand:
             return False
         assert answer is not None
         # The folder moved: from here the end is "landed", whatever the bookkeeping does.
+        land.landed = (_said(names, "Someone", checked=checked), commit, checked)
         sentence = await self._landed_sentence(names, actor, checked=checked)
+        land.landed = (sentence, commit, checked)
         try:
             await self.rooms.post_zof(room, sentence)
         except Exception:
@@ -541,14 +555,7 @@ class RoomLand:
             except Exception:
                 _logger.warning("land name lookup failed", exc_info=True)
                 name = _readable(actor)
-        agents = " and ".join(names) or "the agents"
-        owned = f"{agents}'" if agents.endswith("s") else f"{agents}'s"
-        if not checked:
-            return (
-                f"Landed, not checked by Zof. {name} landed {owned} work. "
-                "Only conflicts were checked."
-            )
-        return f"{name} landed {owned} work after Zof's check."
+        return _said(names, name, checked=checked)
 
     async def _record_landing(
         self, room: str, commit: str, actor: str | None, branch: str, *, checked: bool
@@ -591,6 +598,15 @@ class RoomLand:
             except Exception:
                 _logger.warning("land label not written room=%s", room, exc_info=True)
         return False
+
+
+def _said(names: tuple[str, ...], name: str, *, checked: bool) -> str:
+    """What the room hears once *names*' work landed; unchecked work always says so first."""
+    agents = " and ".join(names) or "the agents"
+    owned = f"{agents}'" if agents.endswith("s") else f"{agents}'s"
+    if checked:
+        return f"{name} landed {owned} work after Zof's check."
+    return f"Landed, not checked by Zof. {name} landed {owned} work. Only conflicts were checked."
 
 
 def _now_iso() -> str:

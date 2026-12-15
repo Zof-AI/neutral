@@ -37,10 +37,18 @@ COMBINED = "c" * 40
 ACTOR = "leila@example.test"
 
 
+ZOF_SETTINGS = (
+    "ZOF_VERIFICATION_URL",
+    "ZOF_VERIFICATION_TOKEN",
+    "ZOF_CONTROL_PLANE_URL",
+    "ZOF_COPILOT_URL",
+)
+
+
 @pytest.fixture
 def no_zof(monkeypatch):
     """A local install with nothing of Zof's set up."""
-    for name in ("ZOF_VERIFICATION_URL", "ZOF_VERIFICATION_TOKEN", "ZOF_COPILOT_URL"):
+    for name in ZOF_SETTINGS:
         monkeypatch.delenv(name, raising=False)
 
 
@@ -822,6 +830,7 @@ CONFLICT = {
         ({**LOCAL, "checked": False, "reason": "git"}, "Git 2.38 or newer is needed."),
         ({**LOCAL, "tree": None}, LAND_OFFLINE),
         ({**LOCAL, "agents": {}, "commit": None}, LAND_NOTHING),
+        ({**LOCAL, "branch": ""}, "isn't on a branch"),
         ({"error": "no", "missing_step": True}, "update Neutral on the room's computer."),
         (
             {"error": "The room folder has changes.", "refused": True},
@@ -855,7 +864,7 @@ def test_an_outage_never_allows_an_unchecked_land(store, monkeypatch):
     assert service.calls == []
 
 
-@pytest.mark.parametrize("setting", ["ZOF_VERIFICATION_URL", "ZOF_VERIFICATION_TOKEN"])
+@pytest.mark.parametrize("setting", ZOF_SETTINGS)
 def test_a_broken_zof_setup_never_allows_an_unchecked_land(store, no_zof, monkeypatch, setting):
     monkeypatch.setenv(setting, "not-usable-alone")
     room = _room(store)
@@ -864,6 +873,53 @@ def test_a_broken_zof_setup_never_allows_an_unchecked_land(store, no_zof, monkey
         _land_confirmed(service, store, room, "0" * 64)
     assert str(refused.value) == LAND_ZOF_BROKEN
     assert service.calls == []
+
+
+@pytest.mark.parametrize("dev_repo", [None, "not a repository"])
+def test_a_lookup_that_was_never_set_up_never_reads_as_not_connected(
+    store, no_zof, monkeypatch, dev_repo
+):
+    from zof_neutral.server import zof_repository_binding as binding
+
+    # Verification works, but the Control Plane's address was dropped from the server.
+    monkeypatch.setenv("ZOF_VERIFICATION_URL", "https://verify.example.test")
+    monkeypatch.setenv("ZOF_VERIFICATION_TOKEN", "made-up")
+    monkeypatch.delenv("ZOF_DEV_ONLY_VERIFICATION_REPO", raising=False)
+    if dev_repo:
+        monkeypatch.setenv("ZOF_DEV_ONLY_VERIFICATION_REPO", dev_repo)
+    monkeypatch.setattr(binding, "session_repository", lambda labels: "example/payments-demo")
+    room = _room(store)
+    service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
+    with pytest.raises(ZofNeutralError) as refused:
+        _preview(service, store, room)
+    assert str(refused.value) == LAND_ZOF_BROKEN
+    assert service.calls == []
+
+
+def test_a_stop_right_after_the_folder_moved_still_says_it_landed(store, no_zof, monkeypatch):
+    room = _room(store)
+    service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
+    confirm = _work(service, store, room).confirm
+
+    async def run():
+        moved = asyncio.Event()
+
+        async def stuck(*args, **kwargs):
+            moved.set()
+            await asyncio.sleep(60)
+
+        monkeypatch.setattr(service, "post_zof", stuck)
+        run = await RoomLand(service).start(None, store.get_conversation(room), ACTOR, confirm)
+        await moved.wait()
+        for task in list(service._tasks):
+            task.cancel()
+        await asyncio.gather(*service._tasks, return_exceptions=True)
+        return run
+
+    asyncio.run(run())
+    (end,) = _ended(store, room)
+    assert (end["outcome"], end["checked"], end["commit"]) == ("landed", False, COMBINED)
+    assert end["sentence"].startswith("Landed, not checked by Zof.")
 
 
 def test_a_connected_room_needs_no_ok_and_refuses_one(store, monkeypatch):
@@ -889,6 +945,7 @@ def test_zof_connected_while_combining_stops_the_unchecked_land(store, monkeypat
         return runner(session, step, payload)
 
     _bind(monkeypatch, answer=binding.NotConnected("example/payments-demo"))
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://control.example.test")
     service = _LandRoom(store, runner, [])
     confirm = _work(service, store, room).confirm
     service.runner = connecting
@@ -914,6 +971,7 @@ def test_where_zof_runs_only_a_room_it_isnt_connected_to_lands_unchecked(
 
     answers = {"NotConnected": binding.NotConnected(repo or ""), "NotBound": binding.NotBound()}
     _bind(monkeypatch, repo=repo, answer=answers.get(answer))
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://control.example.test")
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [{**LOCAL, "github": github}]), [])
     if lands:

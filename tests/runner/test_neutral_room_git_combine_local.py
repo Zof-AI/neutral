@@ -114,10 +114,15 @@ def test_a_folder_with_its_own_changes_is_refused(room):
     [
         ("https://github.com/example/payments-demo.git", True),
         ("git@github.com:example/payments-demo.git", True),
+        ("ssh://git@ssh.github.com/example/payments-demo.git", True),
+        # An SSH alias may be GitHub, and nothing here can tell.
+        ("git@github-work:example/payments-demo.git", True),
+        ("short:example/payments-demo.git", True),
         ("https://git.example.com/example/payments-demo.git", False),
     ],
 )
 def test_it_says_whether_the_folder_is_on_github(room, url, github):
+    _git(room[1], "config", "url.https://github.com/.insteadOf", "short:")
     _git(room[1], "remote", "add", "upstream", url)
     assert _combine(room)["github"] is github
 
