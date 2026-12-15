@@ -403,7 +403,7 @@ from zof_neutral.util.session_lifecycle import (
     is_session_closed,
     title_without_closed_marker,
 )
-from zof_neutral.zof.human_input import browser_chat_actor
+from zof_neutral.zof.human_input import browser_chat_actor, person_wrote
 
 # custom-lint: disable-next=workspace-scoped-cache -- lock; collision only serializes
 _retry_recovery_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = (
@@ -4696,6 +4696,8 @@ def register_events_routes(
             has_mcp_servers=_has_mcp_servers,
             created_by=created_by,
             zof_human_actor=zof_human_actor,
+            person_input=isinstance(request, Request)
+            and person_wrote(request, user_id, body, auth_provider),
             native_shell_authorized=native_shell_authorized,
             runner_router=runner_router,
             native_terminal_ready=native_terminal_ready,

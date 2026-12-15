@@ -173,11 +173,15 @@ Several coding agents can work in one room, each in its own copy of the folder. 
 # Terminal 1
 ZOF_NEUTRAL_FEATURES=room_collaboration ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 
-# Terminal 3
+# Terminal 2
 ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://localhost:6767
 ```
 
-The room's folder must be a git repository. To pass work on, open the member list at the top of the room and choose **Hand off** next to an agent you added. Pick the next agent, check the brief, then press **Start**. The next agent continues on the same branch and files, and the first one takes no more work.
+If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
+
+1. Open the member list at the top of the room and choose **Add agent**. Tag the agent in a message, like `@claude`, to give it work.
+2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
+3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 
 ## Connectors on your machine
 

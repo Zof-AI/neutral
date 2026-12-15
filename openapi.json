@@ -6123,6 +6123,17 @@
             "title": "Role",
             "type": "string"
           },
+          "room_agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomReplyAgent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The room agent that wrote a reply mirrored into its room. Only meaningful under a server-issued room turn id."
+          },
           "startup_options": {
             "anyOf": [
               {
@@ -8671,6 +8682,33 @@
           "conversation_id"
         ],
         "title": "RoomMembersChangedEvent",
+        "type": "object"
+      },
+      "RoomReplyAgent": {
+        "description": "The room agent whose reply a room stores, told apart from others of its kind.",
+        "properties": {
+          "failed": {
+            "default": false,
+            "description": "Its turn ended in an error, which the message explains.",
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "Stable per room, e.g. `\"codex-2\"`.",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name the room shows, e.g. `\"Codex 2\"`.",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "RoomReplyAgent",
         "type": "object"
       },
       "RoomSettingsPatch": {
@@ -13175,6 +13213,17 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "room_agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomReplyAgent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The room agent that wrote a reply mirrored into its room; omitted elsewhere."
           },
           "startup_options": {
             "anyOf": [

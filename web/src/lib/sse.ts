@@ -12,6 +12,8 @@ import { parseNativePermissionDelivery } from "./nativePermissionDelivery";
 import {
   assistantMessagePhase,
   replySpeaker,
+  ROOM_AGENT_TURN,
+  roomReplyAgent,
   roomAgentChanges,
   terminalCommandSubmission,
   workspaceAnswerReference,
@@ -1350,9 +1352,13 @@ function parseOutputItem(data: Record<string, unknown>): StreamEvent | null {
     const content = rec.content;
     const phase = assistantMessagePhase(rec.phase);
     const speaker = replySpeaker(rec);
+    const roomAgent = roomReplyAgent(rec);
+    const roomReply = rec.role === "assistant" && ROOM_AGENT_TURN.test(responseId);
     return {
       type: "message_done",
       ...(speaker && { speaker }),
+      ...(roomReply && typeof rec.model === "string" && { agent: rec.model }),
+      ...(roomAgent && { roomAgent }),
       content: Array.isArray(content) ? (content as Record<string, unknown>[]) : [],
       itemId,
       responseId,

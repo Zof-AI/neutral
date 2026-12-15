@@ -17,6 +17,13 @@ Hosted setups run the [model relay](deploy/relay/README.md) outside the agent
 sandbox, so agents never hold a real model key: they get a relay URL and a
 short-lived session token the relay checks before adding the real credential.
 
+A host that runs as root runs shell tabs as an unprivileged account when
+`ZOF_NEUTRAL_SESSION_USER` names one (see the
+[host image notes](deploy/docker/README.md#shells-as-an-unprivileged-user)), so
+an editor's shell can't read the runner's homes, keys or bridge files. A root
+host with the setting unset starts no shell at all, so set it on any host that
+runs as root (`root` allows root shells on purpose).
+
 Until agents run under a separate OS user from the runner, an agent can still
 reach the relay's control socket, so it can register its own sessions and spend
 the relay-wide budget (never past it). Until then, run each user's agents on

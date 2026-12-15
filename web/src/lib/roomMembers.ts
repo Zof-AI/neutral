@@ -26,6 +26,8 @@ export interface RoomAgent {
   canHandOff: boolean;
   /** It handed its work to another agent and takes no more turns. */
   handedOff: boolean;
+  /** The agent's own session, sent only to the person who can open it. */
+  sessionId?: string;
 }
 
 export interface RoomAgentChoice {
@@ -73,6 +75,7 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     // The server shows the session only to the agent's adder, the one person who may hand off.
     canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
     handedOff: agent.idle === true,
+    ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }
 

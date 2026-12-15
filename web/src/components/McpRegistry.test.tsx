@@ -23,6 +23,21 @@ beforeEach(() => {
 });
 
 describe("MCP service selection", () => {
+  it("shows a ready-made app's logo, and a letter for any other server", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({
+      data: [{ ...service, id: "chat", title: "Team chat", template_id: "slack" }, service],
+    });
+    const { container } = render(
+      <McpRegistryPicker attached={[]} onToggle={vi.fn()} busy={false} />,
+    );
+    await screen.findByRole("switch", { name: "Team chat" });
+    const logos = [...container.querySelectorAll("[data-integration-logo]")];
+    expect(logos.map((logo) => logo.getAttribute("data-integration-logo"))).toEqual([
+      "slack",
+      "letter",
+    ]);
+  });
+
   it("shows selected services and toggles membership without disconnecting the account", async () => {
     vi.mocked(registryRequest).mockResolvedValue({
       data: [

@@ -384,6 +384,19 @@ def message_label(label: object) -> str | None:
     return None
 
 
+class RoomReplyAgent(BaseModel):
+    """The room agent whose reply a room stores, told apart from others of its kind.
+
+    :param key: Stable per room, e.g. ``"codex-2"``.
+    :param name: The name the room shows, e.g. ``"Codex 2"``.
+    :param failed: Its turn ended in an error, which the message explains.
+    """
+
+    key: str
+    name: str
+    failed: bool = Field(default=False, exclude_if=lambda value: value is False)
+
+
 class MessageData(BaseModel):
     """
     Data for a message item (user or assistant).
@@ -417,6 +430,8 @@ class MessageData(BaseModel):
         ``"commentary"`` (progress), ``"partial_answer"`` or ``"final_answer"``.
         Stored as given so clients can act on values added later; ``None``
         when unset, not a string, or longer than 64 characters.
+    :param room_agent: The room agent that wrote a reply mirrored into its room.
+        Only meaningful under a server-issued room turn id.
     """
 
     role: Literal["user", "assistant"]
@@ -430,6 +445,7 @@ class MessageData(BaseModel):
     interrupted: bool = Field(default=False, exclude_if=lambda value: value is False)
     stream_message_id: str | None = None
     phase: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    room_agent: RoomReplyAgent | None = Field(default=None, exclude_if=lambda value: value is None)
     startup_options: StartupInputOptions | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

@@ -24,6 +24,7 @@ from zof_neutral.native.turn_identity import (
     note_native_hook_event,
     read_native_turn,
     read_native_turn_id,
+    start_person_turn,
     valid_turn_id,
     write_native_turn_id,
 )
@@ -489,26 +490,89 @@ def test_runner_turn_is_unknown_when_the_file_is_deleted_or_damaged(tmp_path: Pa
 def test_runner_turn_keeps_a_carry_the_agent_cleared(tmp_path: Path) -> None:
     first = ensure_native_turn_id(tmp_path)
     name_runner_turn(tmp_path)
+    start_person_turn(tmp_path)
     _end_turn(tmp_path)
     (tmp_path / "native_turn_carry").unlink()
     second, carried = name_runner_turn(tmp_path)
     assert second != first
     assert carried == (RUNNER_START_TURN, first)
-    # A real turn end still lets the old turn go after one turn.
+    # The harness's own hooks can't let the old turn go; a person's next message does.
+    start_person_turn(tmp_path)
     _end_turn(tmp_path)
     third, carried = name_runner_turn(tmp_path)
     assert third not in (first, second)
     assert carried == (second,)
 
 
-def test_runner_turn_names_no_turn_past_the_carry_limit(tmp_path: Path) -> None:
-    for i in range(MAX_CARRIED_TURN_IDS + 1):
+def test_runner_turn_covers_every_turn_past_the_carry_limit(tmp_path: Path) -> None:
+    for i in range(MAX_CARRIED_TURN_IDS + 2):
         write_native_turn_id(tmp_path, f"turn_{i}")
-        name_runner_turn(tmp_path)
-    write_native_turn_id(tmp_path, "turn_last")
-    assert name_runner_turn(tmp_path) == (None, ())
-    write_native_turn_id(tmp_path, "turn_0")
-    assert name_runner_turn(tmp_path) == (None, ())
+        turn, carried = name_runner_turn(tmp_path)
+        assert turn == f"turn_{i}"
+        assert len(carried) <= MAX_CARRIED_TURN_IDS
+    # Standing in for every earlier turn, the marker is carried for one more like any other.
+    assert RUNNER_START_TURN in carried
+    start_person_turn(tmp_path)
+    assert RUNNER_START_TURN in name_runner_turn(tmp_path)[1]
+
+
+def _flagged_then_forged(bridge_dir: Path) -> None:
+    """Past the runner's start, name a turn the agent read in, then the one it swaps back to."""
+    for turn in ("early_1", "early_2"):
+        write_native_turn_id(bridge_dir, turn)
+        name_runner_turn(bridge_dir)
+        start_person_turn(bridge_dir)
+    for turn in ("turn_flagged", "turn_clean"):
+        write_native_turn_id(bridge_dir, turn)
+        name_runner_turn(bridge_dir)
+    assert name_runner_turn(bridge_dir)[1] == ("early_2", "turn_flagged")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("harness", ["codex-native", "claude-native", "opencode", "pi-native"])
+async def test_no_relay_post_drops_a_named_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    import asyncio
+
+    from tests.harnesses.claude_native.test_claude_native_bridge import (
+        _hook_relay,
+        _ScriptedPolicyClient,
+    )
+
+    client = _ScriptedPolicyClient({"result": "POLICY_ACTION_ALLOW"})
+    relay, bridge_dir = _hook_relay(tmp_path, monkeypatch, client)
+    prompt = {
+        "event": {
+            "type": "PHASE_REQUEST",
+            "target": "",
+            "data": {"text": "next"},
+            "context": {"harness": harness, "turn_id": "turn_clean", "person_input": True},
+        }
+    }
+    hook: dict[str, object] = {"hook_event_name": "UserPromptSubmit", "prompt": "next"}
+    try:
+        _flagged_then_forged(bridge_dir)
+        for _ in range(4):
+            # The agent can read the relay token, so it can post any prompt or turn end.
+            await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", prompt)
+            (bridge_dir / "native_turn_ended").write_text("")
+            await asyncio.to_thread(_relay_post, bridge_dir, "/hook/claude/evaluate-policy", hook)
+            (bridge_dir / "native_turn_carry").unlink(missing_ok=True)
+            write_native_turn_id(bridge_dir, "turn_clean")
+            assert {"turn_flagged", RUNNER_START_TURN} & set(name_runner_turn(bridge_dir)[1])
+    finally:
+        relay.close()
+
+
+def test_a_persons_turns_drop_a_named_turn_after_one_more(tmp_path: Path) -> None:
+    _flagged_then_forged(tmp_path)
+    start_person_turn(tmp_path)
+    write_native_turn_id(tmp_path, "turn_next")
+    assert "turn_flagged" in name_runner_turn(tmp_path)[1]
+    start_person_turn(tmp_path)
+    write_native_turn_id(tmp_path, "turn_after")
+    assert name_runner_turn(tmp_path) == ("turn_after", ("turn_next",))
 
 
 def _relay_post(bridge_dir: Path, path: str, payload: dict[str, object]) -> str:
@@ -570,45 +634,6 @@ async def test_relay_policy_evaluate_names_the_runner_turn(
 
 
 @pytest.mark.asyncio
-async def test_relay_codex_prompt_carries_the_named_turns_for_one_turn(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import asyncio
-
-    from tests.harnesses.claude_native.test_claude_native_bridge import (
-        _hook_relay,
-        _ScriptedPolicyClient,
-    )
-
-    client = _ScriptedPolicyClient({"result": "POLICY_ACTION_ALLOW"})
-    relay, bridge_dir = _hook_relay(tmp_path, monkeypatch, client)
-    try:
-        write_native_turn_id(bridge_dir, "turn_1")
-        name_runner_turn(bridge_dir)
-        # The agent's shell swapped in an id, and a connector read was marked on it.
-        write_native_turn_id(bridge_dir, "turn_forged")
-        name_runner_turn(bridge_dir)
-        prompt: dict[str, object] = {
-            "event": {
-                "type": "PHASE_REQUEST",
-                "target": "",
-                "data": {"text": "next"},
-                "context": {"harness": "codex-native"},
-            }
-        }
-        # A steer mid-turn passes the relay like a new prompt: nothing named is dropped yet.
-        await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", prompt)
-        write_native_turn_id(bridge_dir, "turn_1")
-        assert name_runner_turn(bridge_dir) == ("turn_1", (RUNNER_START_TURN, "turn_forged"))
-        write_native_turn_id(bridge_dir, "turn_2")
-        await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", prompt)
-    finally:
-        relay.close()
-    turn, carried = name_runner_turn(bridge_dir)
-    assert turn == "turn_2" and "turn_forged" not in carried
-
-
-@pytest.mark.asyncio
 async def test_relay_claude_hook_names_the_runner_turn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -664,6 +689,7 @@ async def test_harness_outliving_its_runner_carries_the_restart(
         for _ in range(2):
             await post(read)
             note_native_hook_event(bridge_dir, "Stop")
+            start_person_turn(bridge_dir)
             await post(prompt)
         await post(read)
     finally:
@@ -687,8 +713,10 @@ async def test_harness_outliving_its_runner_carries_the_restart(
 def test_runner_start_is_carried_for_one_turn_after_it(tmp_path: Path) -> None:
     ensure_native_turn_id(tmp_path)
     assert name_runner_turn(tmp_path)[1] == (RUNNER_START_TURN,)
+    start_person_turn(tmp_path)
     _end_turn(tmp_path)
     assert RUNNER_START_TURN in name_runner_turn(tmp_path)[1]
+    start_person_turn(tmp_path)
     _end_turn(tmp_path)
     assert RUNNER_START_TURN not in name_runner_turn(tmp_path)[1]
 
