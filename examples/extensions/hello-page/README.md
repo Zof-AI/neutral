@@ -18,14 +18,14 @@ server so entry-point discovery runs again:
 
 ```bash
 uv pip install -e examples/extensions/hello-page
-uv run zof-neutral extensions doctor zof_neutral.hello-page
+uv run zof-neutral extensions doctor zof-neutral.hello-page
 ```
 
 For a faster local UI loop, point the explicit development override at the
 Python package root and restart the server after rebuilding:
 
 ```bash
-export ZOF_NEUTRAL_EXTENSION_DEV_BUNDLES="{\"zof_neutral.hello-page\":\"$PWD/examples/extensions/hello-page/src/zof_neutral_hello_extension\"}"
+export ZOF_NEUTRAL_EXTENSION_DEV_BUNDLES="{\"zof-neutral.hello-page\":\"$PWD/examples/extensions/hello-page/src/zof_neutral_hello_extension\"}"
 ```
 
 This override trusts local files and logs a warning at server startup. Never set

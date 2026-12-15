@@ -233,7 +233,7 @@ def supervise(output: Path) -> None:
                 [
                     sys.executable,
                     "-m",
-                    "zof-neutral",
+                    "zof_neutral",
                     "server",
                     "--host",
                     "127.0.0.1",
