@@ -4787,6 +4787,7 @@ def register_core_routes(
         approval_mode_requested = "approval_mode" in body.model_fields_set
         requested_codex_approval_mode: str | None = None
         requested_opencode_mode: str | None = None
+        conv_for_approval_mode: Conversation | None = None
         if approval_mode_requested:
             if body.approval_mode is None:
                 raise ZofNeutralError(
@@ -5762,6 +5763,16 @@ def register_core_routes(
             )
         if requested_opencode_mode is not None:
             _publish_codex_approval_mode(session_id, requested_opencode_mode)
+            from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+            assert conv_for_approval_mode is not None
+            # A room's own agent runs in a session of its own, which the room's composer speaks for.
+            if main_lane := conv_for_approval_mode.labels.get(MAIN_LABEL):
+                await asyncio.to_thread(
+                    conversation_store.set_labels,
+                    main_lane,
+                    {OPENCODE_NATIVE_MODE_LABEL_KEY: requested_opencode_mode},
+                )
         # Archiving means "get this out of my way", which contradicts a pin
         # ("keep it at the top"), so drop the archiver's own pin — otherwise the
         # session lingers as a pinned row if later unarchived. Runs after the

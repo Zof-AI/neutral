@@ -26,6 +26,7 @@ from zof_neutral.host.frames import (
     encode_host_frame,
 )
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_harness
+from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.server.agent_session_scope import agent_scope_enabled, require_session_scope
 from zof_neutral.server.auth import LEVEL_OWNER, AuthProvider
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
@@ -496,6 +497,7 @@ def create_imports_router(
             )
             labels = {
                 **native_agent.presentation_labels,
+                **opencode_mode_labels(native_agent.harness, None),
                 IMPORT_SOURCE_LABEL_KEY: source,
                 IMPORT_EXTERNAL_SESSION_ID_LABEL_KEY: external_session_id,
                 **browser_agent_tools_creation_labels(request_headers or {}),

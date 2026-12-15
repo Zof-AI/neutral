@@ -96,9 +96,13 @@ call follows the new mode. With sign-in, that switch needs the web app.
   `.env` file, as in OpenCode.
 - A copied or resumed chat keeps its mode, and so does an automation's copy of a
   chat. Only a person can pick a looser one for a copy.
+- An imported chat asks, like a new one.
 - Chats from before this setting, and automations, don't ask, and the composer
-  says so. Workers that another agent's spec declares don't ask either, unless
-  the spec sets `permission_mode: default`.
+  says so. If you switch such a chat to **Asks before edits**, your own config's
+  rules apply from its next start.
+- Workers that another agent's spec declares don't ask either, unless the spec
+  sets `permission_mode: default`. A worker of an OpenCode chat that asks always
+  asks.
 
 ## What is mirrored
 

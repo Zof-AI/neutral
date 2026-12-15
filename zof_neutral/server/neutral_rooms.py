@@ -37,6 +37,10 @@ from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
     native_coding_agent_for_harness,
 )
+from zof_neutral.native.permission_modes import (
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
+)
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, COLLABORATION_STEPS
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
@@ -1720,6 +1724,12 @@ class RoomService:
             request, conv, replace(default, model=conv.model_override)
         )
         await self._label_new_session(session, conv.id, {MAIN_LABEL: session})
+        if default.harness == OPENCODE_NATIVE_HARNESS:
+            # The room's composer shows the room's mode, so its agent runs in that one.
+            asks = conv.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default"
+            await self._label_new_session(
+                session, session, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default" if asks else "skip"}
+            )
         # Its first turn gets the room's last messages.
         await asyncio.to_thread(
             self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + MAIN_SEEN_KEY

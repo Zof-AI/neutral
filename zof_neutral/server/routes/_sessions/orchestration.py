@@ -14652,7 +14652,13 @@ async def _create_session_from_existing_agent(
     initial_labels.update(inherited_mcp_labels)
     # Nobody watches an automation, so its sessions ask only when the automation says so.
     if launched_by_scheduled_task_id is None and created_by_scheduled_task_id is None:
-        initial_labels.update(opencode_mode_labels(selected_harness, validated_launch_args))
+        initial_labels.update(
+            opencode_mode_labels(
+                selected_harness,
+                validated_launch_args,
+                *(s.labels for s in (_parent_for_routing, created_by) if s is not None),
+            )
+        )
     if created_worktree_path is not None:
         from zof_neutral.server.routes._host_worktree import (
             WORKTREE_ROOT_LABEL_KEY,
@@ -15199,7 +15205,11 @@ def _create_session_from_bundle(
         if terminal_launch_args is not None:
             metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
 
-    if mode_labels := opencode_mode_labels(_spec_harness(spec), metadata.terminal_launch_args):
+    if mode_labels := opencode_mode_labels(
+        _spec_harness(spec),
+        metadata.terminal_launch_args,
+        parent.labels if parent is not None else None,
+    ):
         metadata = metadata.model_copy(update={"labels": {**metadata.labels, **mode_labels}})
 
     if agent_store is not None and metadata.parent_session_id is None:

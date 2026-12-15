@@ -1,11 +1,14 @@
 """Native permission modes accepted by automations and their launch arguments."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 # The mode a new OpenCode session runs in. The server acts on it for every tool call, so a
 # session without it (started before modes existed, or by an automation) never asks.
 OPENCODE_NATIVE_MODE_LABEL_KEY = "zof_neutral.opencode_native.permission_mode"
 OPENCODE_NATIVE_HARNESS = "opencode-native"
+# How OpenCode spells Neutral's own tools. Another tool server can be named to match, so this
+# only decides whether a call asks first, never whether its result is trusted.
+OPENCODE_OWN_TOOL_PREFIX = "zof-neutral_"
 
 # Keep these mappings aligned with the web permission constants in
 # claudePermissionMode.ts and nativeHarnessModes.ts.
@@ -136,18 +139,25 @@ PERMISSION_MODE_CONCEPTS: dict[str, dict[str, str]] = {
 }
 
 
-def opencode_mode_labels(harness: str | None, launch_args: Sequence[str] | None) -> dict[str, str]:
+def opencode_mode_labels(
+    harness: str | None,
+    launch_args: Sequence[str] | None,
+    *started_by: Mapping[str, str] | None,
+) -> dict[str, str]:
     """The label that puts a new session in the mode its launch args select.
 
     :param harness: The session's canonical harness; any but OpenCode gets no label.
     :param launch_args: Its launch args, e.g. ``["--auto"]`` to run without asking.
+    :param started_by: Labels of the sessions that start it. An OpenCode chat that asks can't
+        start one that doesn't.
     :returns: ``{OPENCODE_NATIVE_MODE_LABEL_KEY: "default" | "skip"}``, or ``{}``.
     """
     if harness != OPENCODE_NATIVE_HARNESS:
         return {}
-    return {
-        OPENCODE_NATIVE_MODE_LABEL_KEY: "skip" if "--auto" in (launch_args or ()) else "default"
-    }
+    asks = "--auto" not in (launch_args or ()) or any(
+        (labels or {}).get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default" for labels in started_by
+    )
+    return {OPENCODE_NATIVE_MODE_LABEL_KEY: "default" if asks else "skip"}
 
 
 # A child spawned to do work inherits these. A planning or read-only parent's

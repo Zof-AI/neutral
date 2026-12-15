@@ -9,6 +9,7 @@ import pytest
 
 from tests.server.helpers import create_test_agent
 from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY as MODE
+from zof_neutral.server.neutral_rooms import RoomService
 from zof_neutral.server.scheduled.source_session import run_copy_dropped_label_keys
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
@@ -192,3 +193,47 @@ async def test_an_automations_copy_never_asks_less_than_its_chat() -> None:
     labels = {**_WRAPPER, MODE: "default"}
     for agent_changed in (False, True):
         assert MODE not in run_copy_dropped_label_keys(labels, agent_changed=agent_changed)
+
+
+class _Room(RoomService):
+    """A room whose own agent's session is made without a host."""
+
+    def owner(self, room: str) -> str | None:
+        return "user@example.com"
+
+    async def _create_session(self, *_args: Any, **_kwargs: Any) -> str:
+        return self.store.create_conversation(labels={**_WRAPPER, MODE: "default"}).id
+
+
+async def test_a_rooms_own_agent_runs_in_the_mode_the_room_shows(
+    client: httpx.AsyncClient, db_uri: str
+) -> None:
+    store = SqlAlchemyConversationStore(db_uri)
+    session = await _create(client, await _agent(client), terminal_launch_args=["--auto"])
+    room = store.get_conversation(session["id"])
+    assert room is not None
+    lane = (await _Room(store, None)._create_main_lane(None, room)).session_id
+    assert lane is not None
+
+    def mode() -> str:
+        lane_session = store.get_conversation(lane)
+        assert lane_session is not None
+        return lane_session.labels[MODE]
+
+    assert mode() == "skip"
+    url = f"/v1/sessions/{session['id']}"
+    switched = await client.patch(url, json={"approval_mode": "default"})
+    assert switched.status_code == 200, switched.text
+    assert mode() == "default"
+
+
+async def test_an_asking_chat_cannot_start_one_that_does_not_ask(
+    client: httpx.AsyncClient,
+) -> None:
+    agent_id = await _agent(client)
+    for args, mode in (([], "default"), (["--auto"], "skip")):
+        parent = await _create(client, agent_id, terminal_launch_args=args)
+        child = await _create(
+            client, agent_id, parent_session_id=parent["id"], terminal_launch_args=["--auto"]
+        )
+        assert child["labels"][MODE] == mode

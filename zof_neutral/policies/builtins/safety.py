@@ -21,6 +21,7 @@ from zof_neutral.native.permission_modes import (
     AGENT_DEFAULT_PERMISSION_MODE_HINT,
     APPROVAL_SKIPPING_PERMISSION_MODES,
     OPENCODE_NATIVE_HARNESS,
+    OPENCODE_OWN_TOOL_PREFIX,
 )
 from zof_neutral.policies.schema import (
     PolicyCallable,
@@ -385,11 +386,9 @@ _OPENCODE_ACTIONS_WITHOUT_ASKING = frozenset(
     }
 )
 # Neutral's own tools have their own rules, except the ones that write files or run commands.
-# OpenCode names a server's tool ``<server>_<tool>`` and keeps the server's hyphen.
-_OPENCODE_RELAY_PREFIX = "zof-neutral_"
 _OPENCODE_RELAY_CHANGES = frozenset(
     {
-        f"{_OPENCODE_RELAY_PREFIX}{tool}"
+        f"{OPENCODE_OWN_TOOL_PREFIX}{tool}"
         for tool in (
             "sys_os_write",
             "sys_os_edit",
@@ -432,7 +431,7 @@ def ask_before_opencode_changes(event: PolicyEvent) -> PolicyResponse:
     )
     if not asked_by_config and (
         tool in _OPENCODE_ACTIONS_WITHOUT_ASKING
-        or (tool.startswith(_OPENCODE_RELAY_PREFIX) and tool not in _OPENCODE_RELAY_CHANGES)
+        or (tool.startswith(OPENCODE_OWN_TOOL_PREFIX) and tool not in _OPENCODE_RELAY_CHANGES)
     ):
         return _ALLOW
     wants = {"edit": "edit a file", "shell": "run a command", "read": "read a file"}
