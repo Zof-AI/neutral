@@ -3086,8 +3086,8 @@ function NewChatLandingContent({
   // offers connecting the user's cloud workspace as a host.
   const [arcaEnabled, setArcaEnabled] = useState(false);
   const [arcaPreviewRecovery, setArcaPreviewRecovery] = useState(false);
-  const [connectingArca, setConnectingArca] = useState(false);
-  const [arcaError, setArcaError] = useState<string | null>(null);
+  const [connectingWorkspace, setConnectingWorkspace] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   // Mirrors pendingConnectRef for the cloud workspace row: connect after the menu closes.
   const pendingArcaConnectRef = useRef(false);
   // Sandbox repository inputs — composed into the managed create's
@@ -5620,7 +5620,8 @@ function NewChatLandingContent({
       return "Skills will be available after this session starts.";
     }
     if (!skillsHostId) {
-      if (arcletSkills)
+      // Other sandboxes returned above, so a sandbox here can preview the workspace's skills.
+      if (sandboxSelected)
         return "Connect your cloud workspace to discover skills before the sandbox starts.";
       return "Choose a host to discover skills.";
     }
@@ -6094,17 +6095,17 @@ function NewChatLandingContent({
     (!arcaPreviewRecovery || !arcaHostOnline);
   const hostLabel = connectingThisMachine
     ? "Connecting…"
-    : connectingArca
+    : connectingWorkspace
       ? "Connecting to the cloud workspace…"
       : sandboxSelected
         ? selectedSandboxLabel
         : (selectedHostDisplayName ?? "No host selected");
   const hostTooltipRows =
-    connectingThisMachine || connectingArca
+    connectingThisMachine || connectingWorkspace
       ? [
           {
             label: "Host",
-            value: connectingArca ? "Cloud workspace" : localMachineLabel(navigator.userAgent),
+            value: connectingWorkspace ? "Cloud workspace" : localMachineLabel(navigator.userAgent),
           },
           { label: "Status", value: "Connecting…" },
         ]
@@ -6123,7 +6124,9 @@ function NewChatLandingContent({
             ]
           : [{ label: "Host", value: "None" }];
   const hostChipStatus =
-    sandboxSelected || connectingThisMachine || connectingArca ? undefined : selectedHost?.status;
+    sandboxSelected || connectingThisMachine || connectingWorkspace
+      ? undefined
+      : selectedHost?.status;
   const hostChipLabel = hostChipStatus
     ? `Host: ${hostLabel}, ${hostChipStatus === "online" ? "Online" : "Offline"}`
     : `Host: ${hostLabel}`;
@@ -6313,9 +6316,9 @@ function NewChatLandingContent({
   // resolves once the remote daemon starts. The daemon registers a moment
   // later, so poll the host list briefly for the host that came online.
   async function connectArca() {
-    if (connectingArca) return;
-    setConnectingArca(true);
-    setArcaError(null);
+    if (connectingWorkspace) return;
+    setConnectingWorkspace(true);
+    setWorkspaceError(null);
     const onlineBefore = new Set(
       allHosts.filter((h) => h.status === "online").map((h) => h.host_id),
     );
@@ -6327,7 +6330,7 @@ function NewChatLandingContent({
         // this strip is only for gate failures with no other surface (e.g.
         // the feature being unavailable to this window).
         if (!res.canceled && !res.shownInConsole) {
-          setArcaError(res.error ?? "Couldn't connect to the cloud workspace.");
+          setWorkspaceError(res.error ?? "Couldn't connect to the cloud workspace.");
         }
         return;
       }
@@ -6367,11 +6370,11 @@ function NewChatLandingContent({
       /* oxlint-enable no-await-in-loop */
       // The daemon started but its registration hasn't landed — soft-fail so
       // the user knows to look at the host list rather than re-running.
-      setArcaError(
+      setWorkspaceError(
         "The cloud workspace started, but the host hasn't appeared yet — it should show up in the host list shortly.",
       );
     } finally {
-      setConnectingArca(false);
+      setConnectingWorkspace(false);
     }
   }
 
@@ -7263,7 +7266,7 @@ function NewChatLandingContent({
           host={host}
           cloud={isCloudHostEntry(host)}
           displayName={displayNameForHost(host, thisMachineLabelHostId, navigator.userAgent)}
-          subtitle={host.host_id === arcaHostId ? "Cloud workspace" : undefined}
+          subtitle={host.host_id === arcaHostId ? "Arca instance" : undefined}
           action={
             reconnect ? (
               <span
@@ -8204,14 +8207,14 @@ function NewChatLandingContent({
                               onSelect={() => {
                                 pendingArcaConnectRef.current = true;
                               }}
-                              disabled={connectingArca}
+                              disabled={connectingWorkspace}
                               data-testid="new-chat-landing-run-on-arca"
                             >
                               <span className="flex size-4 shrink-0 items-center justify-center">
                                 <MonitorCloudIcon className="size-3.5 text-muted-foreground" />
                               </span>
                               <span>
-                                {connectingArca
+                                {connectingWorkspace
                                   ? "Connecting to the cloud workspace…"
                                   : "Run on a cloud workspace"}
                               </span>
@@ -8782,17 +8785,17 @@ function NewChatLandingContent({
             </p>
           )}
 
-          {arcaError && (
+          {workspaceError && (
             <p
               className="flex flex-wrap items-center gap-x-1.5 text-sm text-destructive"
               data-testid="new-chat-landing-arca-error"
             >
-              <span>{arcaError}</span>
+              <span>{workspaceError}</span>
               <button
                 type="button"
                 className="underline underline-offset-2 hover:no-underline disabled:opacity-60"
                 onClick={() => void connectArca()}
-                disabled={connectingArca}
+                disabled={connectingWorkspace}
                 data-testid="new-chat-landing-arca-error-retry"
               >
                 Try again

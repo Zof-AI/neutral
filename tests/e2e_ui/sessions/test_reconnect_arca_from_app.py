@@ -235,12 +235,10 @@ def test_desktop_arca_reconnect_failure_offers_retry(
     expect(dialog).not_to_be_visible()
     page.wait_for_timeout(1200)
 
-    page.evaluate(
-        "window.__finishArcaReconnect({ ok: false, error: 'Cloud workspace did not start.' })"
-    )
+    page.evaluate("window.__finishArcaReconnect({ ok: false, error: 'Arca did not start.' })")
     expect(dialog).to_be_visible()
     expect(dialog.get_by_test_id("reconnect-session-arca-error")).to_have_text(
-        "Cloud workspace did not start."
+        "Arca did not start."
     )
     page.wait_for_timeout(1200)
 
@@ -290,9 +288,7 @@ def test_desktop_send_reconnects_offline_arca_then_sends(
     assert posts == []
 
     # A failed reconnect keeps the message waiting; the dialog's retry brings Arca back.
-    page.evaluate(
-        "window.__finishArcaReconnect({ ok: false, error: 'Cloud workspace did not start.' })"
-    )
+    page.evaluate("window.__finishArcaReconnect({ ok: false, error: 'Arca did not start.' })")
     dialog = page.get_by_test_id("reconnect-session-dialog")
     expect(dialog).to_be_visible()
     expect(page.get_by_text("Waiting for host", exact=True)).to_be_visible()

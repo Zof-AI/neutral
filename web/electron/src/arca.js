@@ -888,7 +888,7 @@ async function runDbcertRefresh(deps = {}) {
 }
 
 async function runDbcertArcaSync(deps = {}) {
-  return runDbcertCommand(["sync-arca"], "Cloud workspace sync", {
+  return runDbcertCommand(["sync-arca"], "Arca sync", {
     ...deps,
     timeoutMs: deps.timeoutMs ?? DBCERT_ARCA_SYNC_TIMEOUT_MS,
   });
@@ -932,8 +932,7 @@ async function readDbcertStatus(dbcertPath, deps) {
   if (run.spawnError || run.code === null || run.timedOut) {
     return {
       ok: false,
-      error:
-        "Couldn't check your laptop's dbcert. Try again, or check dbcert in its companion app.",
+      error: "Couldn't check your laptop's cloud sign-in. Try again.",
     };
   }
   if (run.code !== 0 && run.code !== 1) {

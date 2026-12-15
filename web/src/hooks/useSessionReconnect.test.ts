@@ -444,25 +444,22 @@ describe("useSessionReconnect", () => {
       result: { ok: false, error: "Remote host connect failed" },
       expectedError: "Remote host connect failed",
     },
-  ])(
-    "opens the reconnect dialog after a cloud workspace non-success: $result",
-    async (testCase) => {
-      writeArcaHostId("arca-host");
-      vi.mocked(connectArcaHost).mockResolvedValue(testCase.result);
-      const { result } = renderHook(() =>
-        useSessionReconnect({ ...localSession, hostId: "arca-host" }),
-      );
-      await act(async () => {
-        await result.current.reconnect();
-      });
+  ])("opens the reconnect dialog after an Arca non-success: $result", async (testCase) => {
+    writeArcaHostId("arca-host");
+    vi.mocked(connectArcaHost).mockResolvedValue(testCase.result);
+    const { result } = renderHook(() =>
+      useSessionReconnect({ ...localSession, hostId: "arca-host" }),
+    );
+    await act(async () => {
+      await result.current.reconnect();
+    });
 
-      expect(connectArcaHost).toHaveBeenCalledOnce();
-      expect(result.current.dialogOpen).toBe(true);
-      expect(result.current.remoteHostReconnect?.reconnecting).toBe(false);
-      expect(result.current.remoteHostReconnect?.error).toBe(testCase.expectedError);
-      expect(toast.dismiss).toHaveBeenCalledWith("progress");
-    },
-  );
+    expect(connectArcaHost).toHaveBeenCalledOnce();
+    expect(result.current.dialogOpen).toBe(true);
+    expect(result.current.remoteHostReconnect?.reconnecting).toBe(false);
+    expect(result.current.remoteHostReconnect?.error).toBe(testCase.expectedError);
+    expect(toast.dismiss).toHaveBeenCalledWith("progress");
+  });
 
   it("lets the dialog retry a failed Arca reconnect", async () => {
     writeArcaHostId("arca-host");

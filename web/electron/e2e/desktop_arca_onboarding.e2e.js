@@ -55,7 +55,7 @@ async function fixtureArca({ stateDir, serverUrl, hostId, secret }) {
   assert.ok(args.includes(`'${serverUrl}'`));
   assert.ok(args.includes("--background"));
   const ready = () => {
-    process.stdout.write("Cloud workspace host registered.\n__ZOF_NEUTRAL_ARCA_IDENTITY_START__\n");
+    process.stdout.write("Arca host registered.\n__ZOF_NEUTRAL_ARCA_IDENTITY_START__\n");
     process.stdout.write(
       JSON.stringify({
         daemons: [

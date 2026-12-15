@@ -3799,7 +3799,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     await openHostMenu();
 
     const row = await screen.findByTestId("new-chat-landing-host-arca-1");
-    expect(row.textContent).toContain("Cloud workspace");
+    expect(row.textContent).toContain("Arca instance");
     // As in the browser picker: a My machines row with a status dot, not a
     // Cloud row with the cloud icon.
     expect(
@@ -6770,12 +6770,7 @@ describe("NewChatLandingScreen", () => {
   it.each([
     ["the browser", undefined, null, false],
     ["a desktop app without SSH connect", { kind: "electron" }, null, false],
-    [
-      "a window that offers Run on a cloud workspace",
-      sshDesktop,
-      { databricksInternalFeatures: true },
-      false,
-    ],
+    ["a window that offers Run on Arca", sshDesktop, { databricksInternalFeatures: true }, false],
     ["a desktop app with SSH connect", sshDesktop, null, true],
   ])("offers SSH connect in %s only when it can", async (_name, desktop, features, shown) => {
     (window as { zofNeutralDesktop?: unknown }).zofNeutralDesktop = desktop;

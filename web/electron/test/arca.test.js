@@ -209,7 +209,7 @@ describe("dbcert refresh", () => {
 
   for (const [action, runCommand] of [
     ["sign-in", runDbcertRefresh],
-    ["Cloud workspace sync", runDbcertArcaSync],
+    ["Arca sync", runDbcertArcaSync],
   ]) {
     it(`ends an abandoned ${action}`, async () => {
       const child = fakeConnectChild();

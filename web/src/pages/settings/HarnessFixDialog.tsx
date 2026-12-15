@@ -1410,7 +1410,9 @@ function dialogTitle(
     return `Sign in to ${harnessLabel} on ${hostName}`;
   }
   if (phase === "personal") return `Sign in to ${harnessLabel} on ${hostName}`;
-  if (phase === "isaac") return `Set up a Databricks gateway for ${harnessLabel} on ${hostName}`;
+  if (phase !== "choose" && phase !== "credentials" && AUTH_PHASES.has(phase)) {
+    return `Set up a Databricks gateway for ${harnessLabel} on ${hostName}`;
+  }
   if (phase === "setup") return `Set up ${harnessLabel} on ${hostName}`;
   if (phase === "tmux") return `Set up tmux on ${hostName}`;
   if (phase === "error") {

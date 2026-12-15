@@ -6544,8 +6544,7 @@ function registerIpc() {
     if (!arca.ARCA_EXTEND_MODES.includes(mode)) {
       return { ok: false, error: "Unsupported arca extend mode." };
     }
-    if (arcaExtendInFlight)
-      return { ok: false, error: "Cloud workspace extension is already in progress." };
+    if (arcaExtendInFlight) return { ok: false, error: "Arca extension is already in progress." };
     arcaExtendInFlight = true;
     try {
       return await arca.runArcaExtend(mode);
