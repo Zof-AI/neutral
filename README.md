@@ -68,7 +68,7 @@ Neutral lets you:
   [Boxlite](https://github.com/boxlite-ai/boxlite),
   [microsandbox](https://github.com/superradcompany/microsandbox), or
   [Databricks](https://www.databricks.com) sandboxes, launched from the
-  CLI or provisioned by the server per session (*managed hosts*). Or run the
+  CLI or provisioned by the server per session (_managed hosts_). Or run the
   server on your own machine, or anywhere with one `docker compose up`.
 
 - **🛡️ Govern your agents.** Create
@@ -182,6 +182,9 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
 2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
+4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as above). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
 ## Connectors on your machine
 
@@ -692,11 +695,11 @@ zof-neutral setup
 Add a credential, set a default, or remove one, grouped by agent. Neutral
 works with three kinds of credentials:
 
-| | Kind | What it is |
-|---|---|---|
-| 🔑 | **API key** | A first-party vendor key for Anthropic, OpenAI, and similar providers |
-| 🎟️ | **Subscription** | A Claude Pro/Max or ChatGPT plan, via the official `claude` / `codex` CLIs |
-| 🌐 | **Gateway** | Any OpenAI- or Anthropic-compatible `base_url` and key (OpenRouter, LiteLLM, Ollama, vLLM, Azure) |
+|     | Kind             | What it is                                                                                        |
+| --- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| 🔑  | **API key**      | A first-party vendor key for Anthropic, OpenAI, and similar providers                             |
+| 🎟️  | **Subscription** | A Claude Pro/Max or ChatGPT plan, via the official `claude` / `codex` CLIs                        |
+| 🌐  | **Gateway**      | Any OpenAI- or Anthropic-compatible `base_url` and key (OpenRouter, LiteLLM, Ollama, vLLM, Azure) |
 
 Defaults are per agent, so a Claude default and a Codex default coexist. You
 can also switch models in the middle of a session with the `/model` command.
@@ -707,11 +710,11 @@ can also switch models in the middle of a session with the `/model` command.
 When you add a **Gateway** credential, `zof-neutral setup` asks for a base URL
 and a key. The base URL depends on which agent you point it at:
 
-| Provider | For | Base URL | Key |
-|---|---|---|---|
-| **OpenRouter** | Claude Code | `https://openrouter.ai/api` | your OpenRouter key (`sk-or-…`) |
-| **OpenRouter** | Codex / OpenAI agents | `https://openrouter.ai/api/v1` | your OpenRouter key (`sk-or-…`) |
-| **Ollama** (local) | Codex / OpenAI agents | `http://localhost:11434/v1` | any value (Ollama ignores it) |
+| Provider           | For                   | Base URL                       | Key                             |
+| ------------------ | --------------------- | ------------------------------ | ------------------------------- |
+| **OpenRouter**     | Claude Code           | `https://openrouter.ai/api`    | your OpenRouter key (`sk-or-…`) |
+| **OpenRouter**     | Codex / OpenAI agents | `https://openrouter.ai/api/v1` | your OpenRouter key (`sk-or-…`) |
+| **Ollama** (local) | Codex / OpenAI agents | `http://localhost:11434/v1`    | any value (Ollama ignores it)   |
 
 For Claude Code, point at OpenRouter's Anthropic-compatible endpoint
 (`…/api`, **not** `…/api/v1`). For Codex and the OpenAI-agents harness, use
@@ -731,7 +734,7 @@ a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
-server can also provision a cloud sandbox per session (*managed hosts*), so no
+server can also provision a cloud sandbox per session (_managed hosts_), so no
 laptop has to stay online. The guide also covers database options, sandbox
 setup and [branding/white-labeling](deploy/README.md#branding-white-labeling).
 
@@ -838,8 +841,8 @@ to ask you first.
 
 - **In the web UI**: open a session's info panel to browse the available
   policies and toggle them on or off.
-- **In chat**: ask. *"Add a policy that asks me before running shell
-  commands."* The agent sets it up for you.
+- **In chat**: ask. _"Add a policy that asks me before running shell
+  commands."_ The agent sets it up for you.
 
 Want defaults that apply to everyone, or to a specific agent? Define them in
 your server config or an agent's YAML:
@@ -848,18 +851,18 @@ your server config or an agent's YAML:
 policies:
   approve_shell:
     type: function
-    handler: zof_neutral.policies.builtins.safety.ask_on_os_tools   # ask before shell / file writes
+    handler: zof_neutral.policies.builtins.safety.ask_on_os_tools # ask before shell / file writes
   cap_calls:
     type: function
     handler: zof_neutral.policies.builtins.safety.max_tool_calls_per_session
     factory_params:
-      limit: 50                    # cap how many tools one session can call
+      limit: 50 # cap how many tools one session can call
   budget:
     type: function
     handler: zof_neutral.policies.builtins.cost.cost_budget
     factory_params:
-      max_cost_usd: 5.00           # hard spend cap...
-      ask_thresholds_usd: [3.00]   # ...with a soft warning on the way
+      max_cost_usd: 5.00 # hard spend cap...
+      ask_thresholds_usd: [3.00] # ...with a soft warning on the way
 ```
 
 Policies stack across three levels, **server-wide** (admin), **per-agent**
@@ -883,13 +886,14 @@ name: my_agent
 prompt: You are a helpful data analyst.
 
 executor:
-  harness: claude-sdk          # or: claude-native, codex, codex-native, cursor,
-                               # cursor-native, opencode-native, goose,
-                               # goose-native, kiro-native, antigravity,
-                               # antigravity-native, copilot, devin-native,
-                               # qwen, qwen-native, kimi, kimi-native, hermes,
-                               # hermes-native, pi, pi-native, grok, jcode,
-                               # openai-agents, open-responses, acp:<slug>
+  harness:
+    claude-sdk # or: claude-native, codex, codex-native, cursor,
+    # cursor-native, opencode-native, goose,
+    # goose-native, kiro-native, antigravity,
+    # antigravity-native, copilot, devin-native,
+    # qwen, qwen-native, kimi, kimi-native, hermes,
+    # hermes-native, pi, pi-native, grok, jcode,
+    # openai-agents, open-responses, acp:<slug>
 
 tools:
   # A local Python function (schema auto-generated from the signature)
