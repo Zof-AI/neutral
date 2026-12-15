@@ -74,8 +74,8 @@ const RoutedPullRequestPlaceView = lazy(() => import("./RoutedPullRequestPlaceVi
 const TurnDiffReview = lazy(() =>
   import("@/shell/TurnDiffReview").then((module) => ({ default: module.TurnDiffReview })),
 );
-const RoomChangesReview = lazy(() =>
-  import("@/shell/RoomChangesReview").then((module) => ({ default: module.RoomChangesReview })),
+const RoomWorkView = lazy(() =>
+  import("@/shell/RoomWorkView").then((module) => ({ default: module.RoomWorkView })),
 );
 const ChangesReview = lazy(() =>
   import("@/shell/ChangesReview").then((module) => ({ default: module.ChangesReview })),
@@ -374,7 +374,7 @@ function FilesPlaceView({
   );
 }
 
-/** The Changes tab: one turn's changes, a room's by author, or every changed file of the session. */
+/** The Changes tab: one turn's changes, a room's work, or every changed file of the session. */
 function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace }) {
   const { place, conversationId, active } = props;
   const room = useRoomHasAgentCopies(conversationId);
@@ -384,7 +384,7 @@ function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
       <Suspense fallback={null}>
-        <RoomChangesReview room={conversationId} revealPath={place.path} active={active} />
+        <RoomWorkView room={conversationId} revealPath={place.path} active={active} />
       </Suspense>
     </div>
   );

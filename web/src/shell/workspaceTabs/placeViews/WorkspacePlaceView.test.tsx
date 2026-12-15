@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useContext, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyBlock } from "@/lib/blocks";
-import type { RoomChangesReview } from "@/shell/RoomChangesReview";
+import type { RoomWorkView } from "@/shell/RoomWorkView";
 import type { TurnDiffReview } from "@/shell/TurnDiffReview";
 import { useChatStore } from "@/store/chatStore";
 
@@ -114,8 +114,8 @@ vi.mock("@/shell/TurnDiffReview", () => ({
 }));
 const roomCopies = vi.hoisted(() => vi.fn(() => false));
 vi.mock("@/hooks/useRoomHasAgentCopies", () => ({ useRoomHasAgentCopies: roomCopies }));
-vi.mock("@/shell/RoomChangesReview", () => ({
-  RoomChangesReview: ({ room, revealPath }: ComponentProps<typeof RoomChangesReview>) => (
+vi.mock("@/shell/RoomWorkView", () => ({
+  RoomWorkView: ({ room, revealPath }: ComponentProps<typeof RoomWorkView>) => (
     <div data-testid="room-changes">
       {room} at {revealPath}
     </div>

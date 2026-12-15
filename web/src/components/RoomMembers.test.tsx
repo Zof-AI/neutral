@@ -9,6 +9,8 @@ import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent, initChatStore } from "@/store/chatStore";
 import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
 
+vi.mock("@/shell/RoomWorkView", () => ({ RoomWorkView: () => null }));
+
 const ROOM = "conv_room";
 const collaborationOn = { features: { room_collaboration: true } } as unknown as ServerInfo;
 
@@ -191,6 +193,14 @@ describe("on phones and tablets", () => {
     await waitFor(() => expect(screen.queryByTestId("room-members-panel")).toBeNull());
     panel = await openPanel();
     expect(within(panel).getByText("Zof is checking the combined work…")).toBeInTheDocument();
+  });
+
+  it("opens the room's changes and activity over the screen", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(managed));
+    renderButton({ compact: true });
+    const panel = await openPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Changes and activity" }));
+    expect(await screen.findByRole("dialog", { name: "Changes and activity" })).toBeInTheDocument();
   });
 
   it("leaves Land in the header when there is room for it", async () => {

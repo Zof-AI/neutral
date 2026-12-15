@@ -1,14 +1,16 @@
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { BotIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { BotIcon, FileDiffIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { SpeakerMark } from "@/components/blocks/ReplySpeakerLogo";
 import { RoomLandButton } from "@/components/RoomLandButton";
+import { RoomWorkDialog } from "@/components/RoomWorkDialog";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
 import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
@@ -110,6 +112,8 @@ export function RoomMembersButton({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [showingWork, setShowingWork] = useState(false);
+  const hasCopies = useRoomHasAgentCopies(compact ? sessionId : null);
   // Land keeps following its run while the list is closed, so it stays mounted in its own node.
   const [landHost] = useState(() => document.createElement("div"));
   const landSlot = useCallback((node: HTMLElement | null) => node?.append(landHost), [landHost]);
@@ -281,12 +285,27 @@ export function RoomMembersButton({
           </div>
         )}
         {compact && <div ref={landSlot} className="empty:hidden" />}
+        {compact && hasCopies && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowingWork(true)}
+            className="w-full justify-start gap-2 px-1.5 text-ui"
+          >
+            <FileDiffIcon className="size-3.5" aria-hidden />
+            Changes and activity
+          </Button>
+        )}
         {error && (
           <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
             {error}
           </p>
         )}
       </PopoverContent>
+      {compact && (
+        <RoomWorkDialog room={sessionId} open={showingWork} onOpenChange={setShowingWork} />
+      )}
       {compact && createPortal(<RoomLandButton key={sessionId} sessionId={sessionId} />, landHost)}
     </Popover>
   );

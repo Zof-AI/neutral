@@ -3,6 +3,7 @@
 
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
+import { invalidateRoomActivity } from "./roomActivity";
 import { apiErrorFromResponse } from "./sessionsApi";
 
 export type RoomFileChangeKind = "added" | "modified" | "deleted";
@@ -139,6 +140,7 @@ export function useRoomChanges(
 /** Reads the room's work again where it shows: a turn ended, work landed, or an agent left. */
 export function invalidateRoomChanges(client: QueryClient, room: string): void {
   void client.invalidateQueries({ queryKey: roomChangesKey(room) });
+  invalidateRoomActivity(client, room);
 }
 
 export type RoomFileText =
