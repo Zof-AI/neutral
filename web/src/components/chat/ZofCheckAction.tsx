@@ -28,8 +28,11 @@ import {
   zofCheckViewer,
 } from "@/lib/zofVerification";
 import { ReadAloudButton } from "@/components/ReadAloudButton";
+import { Zip } from "@/components/zip/Zip";
 import { zofCheckSpeech } from "@/lib/readAloud";
 import { CheckingRow, checkLabel, EvidenceTable, ZofResultCard } from "./ZofResultCard";
+
+import { useWatchChecks } from "./watchedZofChecks";
 
 export { checkLabel };
 
@@ -138,6 +141,7 @@ export function useZofTranscriptBlocks(
     queries: sources.map((source) => checkOptions(sessionId!, source, viewer)),
     combine: (results) => results.map(currentReceipt),
   });
+  useWatchChecks(checks);
   return useMemo(() => {
     if (
       !blocks.some(
@@ -261,6 +265,7 @@ function PostedCheck({
   const [startError, setStartError] = useState<string | null>(null);
   const check = useQuery(checkOptions(sessionId, itemId, viewer));
   const receipt = currentReceipt(check);
+  useWatchChecks(useMemo(() => [receipt], [receipt]));
   const start = async () => {
     setStarting(true);
     setStartError(null);
@@ -309,7 +314,14 @@ function PostedCheck({
 
 function CheckReceipt({ check }: { check: ZofCheck }) {
   // ZofCheck carries no start time, so the live row shows no elapsed time rather than a guess.
-  if (check.status === "running") return <CheckingRow check={check} />;
+  if (check.status === "running") {
+    return (
+      <span className="inline-flex items-center gap-2">
+        <Zip scene="checking" size={48} />
+        <CheckingRow check={check} />
+      </span>
+    );
+  }
   return (
     <details className="max-w-full text-left">
       <summary className="cursor-pointer select-none py-1">{checkLabel(check)}</summary>

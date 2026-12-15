@@ -64,7 +64,7 @@ export const ZIP_SCENE_SPECS: Record<ZipScene, ZipSceneSpec> = {
     idleEverySeconds: [12, 28],
     cue: "wake",
   },
-  welcome: { enter: [only("wave"), only("wave", "wink")], hold: ["point"], cue: "hello" },
+  welcome: { enter: [only("wave"), only("wave", "wink")], hold: ["point"] },
   checking: { hold: ["scan"] },
   passed: {
     enter: [only("celebrate"), only("celebrate", "wink")],

@@ -29,6 +29,21 @@ it("falls asleep when nobody is there and wakes when someone returns", () => {
   expect(scene()).toBe("back");
 });
 
+it("wakes once: dictating afterwards doesn't wake him again", () => {
+  render(<NewChatMascot />);
+  act(() => vi.advanceTimersByTime(FALLS_ASLEEP_MS));
+  fireEvent.keyDown(window, { key: "a" });
+  expect(scene()).toBe("back");
+  act(() => vi.advanceTimersByTime(2000));
+  expect(scene()).toBe("new-chat");
+  let stop = () => {};
+  act(() => {
+    stop = markDictating();
+  });
+  act(() => stop());
+  expect(scene()).toBe("new-chat");
+});
+
 it("listens while dictation is on", () => {
   render(<NewChatMascot />);
   let stop = () => {};

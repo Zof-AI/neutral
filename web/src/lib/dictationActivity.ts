@@ -19,6 +19,23 @@ export function markDictating(): () => void {
   return () => change(-1);
 }
 
+const SYSTEM_DICTATION_LIMIT_MS = 60_000;
+
+/** The system's own dictation never says when it ends, so the next key, click or minute does. */
+export function markSystemDictating(): void {
+  const stop = markDictating();
+  const done = new AbortController();
+  const end = () => {
+    if (done.signal.aborted) return;
+    done.abort();
+    clearTimeout(timer);
+    stop();
+  };
+  const timer = setTimeout(end, SYSTEM_DICTATION_LIMIT_MS);
+  window.addEventListener("keydown", end, { signal: done.signal });
+  window.addEventListener("pointerdown", end, { signal: done.signal });
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {

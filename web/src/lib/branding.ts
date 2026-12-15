@@ -22,6 +22,15 @@ export function useAppName(): string {
   return useBranding().app_name ?? DEFAULT_APP_NAME;
 }
 
+// A server branded with one of our own names still shows our character, not a logo file.
+const OUR_NAMES = new Set(["Zof", "Neutral", DEFAULT_APP_NAME]);
+
+/** Whether the operator put their own brand on this server. */
+export function useHasOwnBrand(): boolean {
+  const { app_name, logos } = useBranding();
+  return (logos.main !== null || app_name !== null) && !OUR_NAMES.has(app_name ?? "");
+}
+
 /** Operator hero heading; an explicit `""` is kept (hides it), default only when unset. */
 export function useHeading(): string {
   return useBranding().heading ?? DEFAULT_HEADING;
