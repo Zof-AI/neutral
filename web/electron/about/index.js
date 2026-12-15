@@ -47,7 +47,9 @@ function renderDesktopUpdate(status) {
   desktopCheck.textContent = "Check for updates";
   desktopUpdateNow.hidden = true;
   desktopUpdateNow.disabled = false;
-  desktopUpdateNow.textContent = "Update now";
+  desktopUpdateNow.textContent = currentDesktopStatus.manualDownload
+    ? "Open downloads page"
+    : "Update now";
   desktopRestart.hidden = true;
   desktopRestart.disabled = false;
   desktopRestart.textContent = "Restart to update";
@@ -62,6 +64,13 @@ function renderDesktopUpdate(status) {
   }
   if (state === "none") {
     desktopCheck.hidden = false;
+    if (currentDesktopStatus.preview) {
+      showResult(desktopResult, {
+        state: "up-to-date",
+        message: "This is a preview. Newer previews appear on Neutral's GitHub releases page.",
+      });
+      return;
+    }
     showResult(desktopResult, {
       state: "up-to-date",
       message: "Zof Neutral Desktop is up to date.",
@@ -71,6 +80,15 @@ function renderDesktopUpdate(status) {
   if (state === "available") {
     desktopUpdateNow.hidden = false;
     const version = currentDesktopStatus.info?.version;
+    if (currentDesktopStatus.manualDownload) {
+      showResult(desktopResult, {
+        state: "available",
+        message:
+          `${version ? `Version ${version}` : "A new version"} is available. ` +
+          "This copy can't update itself: download the new one and replace it. Your settings stay.",
+      });
+      return;
+    }
     showResult(desktopResult, {
       state: "available",
       message: version
@@ -158,6 +176,14 @@ desktopCheck.addEventListener("click", async () => {
 });
 
 desktopUpdateNow.addEventListener("click", async () => {
+  if (currentDesktopStatus.manualDownload) {
+    try {
+      await api.downloadDesktopUpdate();
+    } catch {
+      showResult(desktopResult, { state: "error", message: "Unable to open the downloads page." });
+    }
+    return;
+  }
   desktopUpdateNow.disabled = true;
   desktopUpdateNow.textContent = "Starting…";
   try {

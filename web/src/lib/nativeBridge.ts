@@ -760,6 +760,8 @@ export interface UpdateConfig {
 export type UpdateStatus = {
   /** Installed Electron app version; absent on older desktop shells. */
   currentVersion?: string;
+  /** This copy can't update itself; downloading opens the page with the new version. */
+  manualDownload?: boolean;
 } & (
   | {
       state: "idle" | "checking" | "none";

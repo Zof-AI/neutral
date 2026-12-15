@@ -88,7 +88,7 @@ class FakeWindow extends EventEmitter {
   }
 }
 
-function makeOverlay({ platform = process.platform } = {}) {
+function makeOverlay({ platform = process.platform, status = {} } = {}) {
   const onHandlers = new Map();
   const handleHandlers = new Map();
   const windows = [];
@@ -107,7 +107,7 @@ function makeOverlay({ platform = process.platform } = {}) {
   const calls = [];
   const updater = {
     getConfig: () => ({}),
-    getStatus: () => ({}),
+    getStatus: () => status,
     setConfig: () => ({}),
     checkForUpdates: async () => {},
     downloadUpdate: async () => {
@@ -282,6 +282,17 @@ describe("update overlay", () => {
       channel: "zof-neutral:update-overlay-height",
       payload: 0,
     });
+  });
+
+  it("only opens the downloads page when this copy can't update itself", async () => {
+    const { calls, controller, handleHandlers } = makeOverlay({
+      status: { state: "available", manualDownload: true },
+    });
+    const overlay = controller.ensureOverlay(new FakeWindow());
+
+    await handleHandlers.get("zof-neutral:overlay-update-download")({ sender: overlay.webContents });
+
+    assert.deepEqual(calls, ["download"], "About stays closed: there is no progress to show");
   });
 
   it("does not open About or download for an invalid prompt", async () => {
