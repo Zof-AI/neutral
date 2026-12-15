@@ -12,6 +12,8 @@ export interface RegistryService {
   connected: boolean;
   tools: string[];
   connect_provider: string;
+  /** The ready-made app this came from, for its logo; older servers leave it out. */
+  template_id?: string | null;
 }
 
 export async function registryRequest<T>(path = "", init?: RequestInit): Promise<T> {

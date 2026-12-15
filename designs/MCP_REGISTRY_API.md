@@ -84,13 +84,15 @@ Example catalog entry:
   "auth": "oauth",
   "connected": true,
   "tools": ["read_ticket"],
-  "connect_provider": "mcp-tracker"
+  "connect_provider": "mcp-tracker",
+  "template_id": null
 }
 ```
 
 `auth` is `none`, `bearer`, `oauth`, `github` or `databricks`. `connected` means a
 connection record exists (or auth is unnecessary), not that all tool calls will
 succeed. The test endpoint lists tools; it does not prove invocation permissions.
+`template_id` names the packaged template a workspace connector came from, else null.
 No URLs, access tokens or refresh tokens are returned. Bearer tokens must be
 nonempty, at most 16,000 characters and contain no whitespace.
 

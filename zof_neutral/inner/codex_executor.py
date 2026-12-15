@@ -1371,6 +1371,91 @@ def _populate_codex_home_config(
                     set_codex_model_catalog_path(dest_path, catalog_path)
 
 
+# Settings that only fit the configured provider's model.
+_CODEX_MODEL_KEYS = (
+    "model",
+    "review_model",
+    "model_context_window",
+    "model_auto_compact_token_limit",
+)
+
+
+def _codex_config_tables(
+    document: Mapping[str, object], config_profile: str | None = None
+) -> list[Mapping[str, object]]:
+    """The tables Codex reads a model from: the top level and the selected inline profile."""
+    profiles = document.get("profiles")
+    names = {config_profile, document.get("profile")}
+    selected = (
+        [table for name, table in profiles.items() if name in names]
+        if isinstance(profiles, Mapping)
+        else []
+    )
+    return [document, *(table for table in selected if isinstance(table, Mapping))]
+
+
+def drop_unpaired_codex_model(
+    codex_home: Path,
+    source_home: Path,
+    config_overrides: Iterable[str],
+    *,
+    config_profile: str | None = None,
+) -> None:
+    """Remove a custom provider's model from the copied config when the launch overrides it.
+
+    Codex then runs the launched provider's own default instead of asking it for a model only
+    the configured provider serves. Only values still equal to *source_home*'s are removed, so
+    a model the user picked in the session survives a relaunch.
+    """
+    import tomlkit
+
+    from zof_neutral.onboarding.codex_auth_readiness import (
+        effective_codex_model_provider,
+        load_codex_config,
+    )
+
+    launched = None
+    names_model = False
+    for override in config_overrides:
+        key, _, value = override.partition("=")
+        if key.strip() == "model":
+            names_model = True
+        elif key.strip() == "model_provider":
+            launched = value.strip().strip("\"'")
+    config_path = codex_home / "config.toml"
+    if not launched or not config_path.is_file() or config_path.is_symlink():
+        return
+    try:
+        document = tomlkit.parse(config_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, tomlkit.exceptions.TOMLKitError):
+        return  # Codex reports a malformed config itself.
+    configured = effective_codex_model_provider(document.unwrap())
+    # With no provider of its own, the config's model is the user's choice for any route.
+    if configured in (None, "openai", launched):
+        return
+    source_names = ["config.toml"]
+    if config_profile is not None:
+        source_names.append(f"{config_profile}.config.toml")
+    source_tables = [
+        table
+        for name in source_names
+        if (source := load_codex_config(source_home / name)) is not None
+        for table in _codex_config_tables(source, config_profile)
+    ]
+    changed = False
+    for table in _codex_config_tables(document, config_profile):
+        if not isinstance(table, MutableMapping):
+            continue
+        for key in _CODEX_MODEL_KEYS:
+            if key not in table or (key == "model" and names_model):
+                continue
+            if any(key in source and source[key] == table[key] for source in source_tables):
+                del table[key]
+                changed = True
+    if changed:
+        config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
+
+
 def materialize_codex_provider_config(
     codex_home: Path,
     config_overrides: Iterable[str],
@@ -3421,6 +3506,9 @@ class _CodexAppServerSession:
                 if (self._signer is not None or brokered_gateway) and self._os_env_spec is not None
                 else None
             ),
+        )
+        drop_unpaired_codex_model(
+            self._codex_home_dir, config_source, self._codex_config_overrides
         )
         if self._signer is not None or brokered_gateway:
             # The signer replaces gateway attribution from its own launch metadata.

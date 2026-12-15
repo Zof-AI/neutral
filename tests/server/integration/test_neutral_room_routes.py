@@ -1399,3 +1399,64 @@ async def test_an_input_saved_before_the_handoff_is_never_delivered(
             with pytest.raises(ZofNeutralError, match=HANDED_OFF):
                 await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
     assert _messages(native_inputs) == []
+
+
+async def test_changes_are_for_the_rooms_readers(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo, stranger = "leila@example.test", "theo@example.test", "sam@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        _, others, _ = await _shared_advisory_room(client, db_uri, "claude-native", [stranger])
+        accounts_app.app.state.permission_store.grant(theo, base.split("/")[-1], LEVEL_READ)
+        # Nobody has had a turn, so there is nothing to list and nobody is blamed.
+        listed = await client.get(f"{base}/changes", headers=cookies[theo])
+        assert listed.status_code == 200, listed.text
+        body = listed.json()
+        assert (body["authors"], body["files"], body["unavailable"]) == ([], [], [])
+        file = f"{base}/changes/file?path=pay.py&author=codex"
+        assert (await client.get(file, headers=cookies[theo])).status_code == 404
+        for url in (f"{base}/changes", file):
+            refused = await client.get(url, headers=others[stranger])
+            assert refused.status_code in {403, 404}, refused.text
+
+
+async def test_changes_are_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        listed = await client.get(f"{base}/changes", headers=cookies[leila])
+        assert listed.status_code == 409, listed.text
+
+
+async def test_undo_needs_a_person_who_may(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/undo"
+        body = {"commit": "a" * 40, "paths": ["pay.py"]}
+        by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER}, json=body)
+        assert by_agent.status_code == 403, by_agent.text
+        by_other = await client.post(url, headers=cookies[theo], json=body)
+        assert by_other.status_code == 403, by_other.text
+        nothing_yet = await client.post(url, headers=cookies[leila], json=body)
+        assert nothing_yet.status_code == 409, nothing_yet.text
+        for bad in ({**body, "paths": []}, {**body, "commit": "HEAD"}):
+            refused = await client.post(url, headers=cookies[leila], json=bad)
+            assert refused.status_code in {400, 422}, refused.text
+
+
+async def test_stop_needs_a_person_who_may(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        one, every = f"{base}/agents/codex/stop", f"{base}/agents/stop"
+        for url in (one, every):
+            by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER})
+            assert by_agent.status_code == 403, by_agent.text
+        assert (await client.post(one, headers=cookies[theo])).status_code == 403
+        assert (await client.post(every, headers=cookies[leila])).status_code == 403
+        idle = await client.post(one, headers=cookies[leila])
+        assert idle.status_code == 409, idle.text

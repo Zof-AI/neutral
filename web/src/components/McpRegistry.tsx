@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PlugIcon } from "lucide-react";
+import { IntegrationLogo } from "@/components/integrations/IntegrationLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -84,7 +84,11 @@ export function McpRegistryPicker({
             <li key={service.id} className="px-3 py-1.5">
               <label className="flex items-center gap-3" title={service.description}>
                 <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <PlugIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <IntegrationLogo
+                    templateId={service.template_id}
+                    title={service.title}
+                    size="sm"
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-sm text-foreground">{service.title}</span>
                     <span

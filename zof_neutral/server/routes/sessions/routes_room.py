@@ -3,26 +3,37 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.runner.neutral_room_git import MAX_PATHS
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
+from zof_neutral.server.neutral_room_changes import (
+    RoomChanges,
+    RoomChangesReader,
+    RoomFileChange,
+)
+from zof_neutral.server.neutral_room_feed import RoomFeed, room_feed
 from zof_neutral.server.neutral_room_handoff import (
     PERSON_ONLY,
     HandoffTarget,
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
+from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
+
+STOP_REFUSALS = ("Only a person can stop an agent.", "Sign in to stop an agent.")
 
 
 class AddRoomAgent(BaseModel):
@@ -64,6 +75,23 @@ class StartHandoff(BaseModel):
     with_diff: bool = False
 
 
+class AgentsStopped(BaseModel):
+    """The agents told to stop, by key, and those that couldn't be reached."""
+
+    stopped: list[str]
+    failed: list[str] = []
+
+
+class UndoAgentWork(BaseModel):
+    """The files to put back, and the work (from ``/changes``) the person was shown."""
+
+    model_config = ConfigDict(extra="forbid")
+    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    paths: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(
+        min_length=1, max_length=MAX_PATHS
+    )
+
+
 class RoomSettingsPatch(BaseModel):
     """A change to the room's settings; a field left out keeps its value."""
 
@@ -83,6 +111,7 @@ def register_room_routes(
 ) -> None:
     router.add_event_handler("shutdown", rooms.shutdown)
     land = RoomLand(rooms)
+    changes = RoomChangesReader(rooms)
 
     async def room_for(request: Request, session_id: str, level: int) -> tuple[Any, str | None]:
         room = parse_uuid(session_id)
@@ -96,13 +125,18 @@ def register_room_routes(
             raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
         return conv, user_id
 
-    async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
-        # An agent's request never starts a hand-off, even with its person's sign-in.
+    async def person_in_room(
+        request: Request,
+        session_id: str,
+        person_only: str = PERSON_ONLY,
+        signed_out: str = "Sign in to hand off an agent's work.",
+    ) -> tuple[Any, str]:
+        # An agent's request never does this, even with its person's sign-in.
         if is_agent_connection(request):
-            raise ZofNeutralError(PERSON_ONLY, code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError(person_only, code=ErrorCode.FORBIDDEN)
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
-            raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError(signed_out, code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -168,6 +202,33 @@ def register_room_routes(
         conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
 
+    @router.get("/sessions/{session_id}/changes")
+    async def room_changes(request: Request, session_id: str) -> RoomChanges:
+        """The room's work that hasn't landed, by file, with the agents that changed each."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        return await changes.changes(conv, user_id)
+
+    @router.get("/sessions/{session_id}/changes/file")
+    async def room_changed_file(
+        request: Request,
+        session_id: str,
+        path: Annotated[str, Query(min_length=1, max_length=4096)],
+        author: Annotated[str, Query(min_length=1, max_length=80)],
+    ) -> RoomFileChange:
+        """One agent's version of a file beside the version its work started from."""
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        return await changes.file(conv, path, author)
+
+    @router.get("/sessions/{session_id}/activity")
+    async def room_activity(
+        request: Request,
+        session_id: str,
+        after: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+    ) -> RoomFeed:
+        """Who changed, landed or handed off what, newest first; *after* reads older entries."""
+        conv, _ = await room_for(request, session_id, LEVEL_READ)
+        return await asyncio.to_thread(room_feed, rooms, conv, after)
+
     @router.post("/sessions/{session_id}/land", status_code=202)
     async def land_room(request: Request, session_id: str) -> LandStarted:
         """Check the agents' combined work with Zof, then land it in the room's folder."""
@@ -185,6 +246,36 @@ def register_room_routes(
         conv, user_id = await person_in_room(request, session_id)
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
+
+    @router.post("/sessions/{session_id}/agents/stop")
+    async def stop_room_agents(request: Request, session_id: str) -> AgentsStopped:
+        """Stop every working agent; the room's owner only."""
+        conv, user_id = await person_in_room(request, session_id, *STOP_REFUSALS)
+        stopped, failed = await stop_all_agents(rooms, request.app, conv, user_id)
+        return AgentsStopped(stopped=stopped, failed=failed)
+
+    @router.post("/sessions/{session_id}/agents/{key}/stop")
+    async def stop_room_agent(request: Request, session_id: str, key: str) -> AgentsStopped:
+        """Stop this agent's turn; it stays in the room with its work so far."""
+        conv, user_id = await person_in_room(request, session_id, *STOP_REFUSALS)
+        await stop_agent(rooms, request.app, conv, key, user_id)
+        return AgentsStopped(stopped=[key])
+
+    @router.post("/sessions/{session_id}/agents/{key}/undo")
+    async def undo_room_agent_work(
+        request: Request, session_id: str, key: str, body: UndoAgentWork
+    ) -> RoomUndo:
+        """Put files in this agent's copy back; its adder or the room's owner only."""
+        conv, user_id = await person_in_room(
+            request,
+            session_id,
+            "Only a person can undo an agent's work.",
+            "Sign in to undo an agent's work.",
+        )
+        paths = list(dict.fromkeys(body.paths))
+        result = await undo_agent_work(rooms, request.app, conv, key, user_id, body.commit, paths)
+        changes.forget(conv.id)
+        return result
 
     @router.post("/sessions/{session_id}/agents/{key}/handoff", status_code=201)
     async def start_room_agent_handoff(

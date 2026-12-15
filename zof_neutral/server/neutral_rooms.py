@@ -40,6 +40,7 @@ from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, COLLABORATION
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.neutral_room_activity import fold_paths
 from zof_neutral.server.neutral_room_folder import (
     FOLDER_LABEL,
     NOT_CONNECTED,
@@ -54,6 +55,7 @@ from zof_neutral.server.neutral_room_folder import (
     stored_folder,
     worktree_sentence,
 )
+from zof_neutral.server.neutral_room_lanes import RoomLanes
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import (
@@ -129,6 +131,12 @@ CONFLICTS_RESOURCE = "room_conflicts"
 CONFLICTS_STREAM = "room.conflicts"
 # With sharing off, each change in the last local combined check (``None`` when unknown).
 LOCAL_CONFLICTS_EVENT = "neutral.room.local_conflicts"
+# An agent's work handed to another agent, for the room's activity.
+HANDOFF_EVENT = "neutral.room.handed_off"
+HANDOFF_RESOURCE = "room_handoff"
+# An agent's files put back by a person.
+UNDONE_EVENT = "neutral.room.undone"
+UNDONE_RESOURCE = "room_undo"
 MAX_CONFLICT_PAIRS = 20
 MAX_CONFLICT_PATHS = 10
 # Where each agent's turns are shared on the remote. Changing how a turn is shared
@@ -853,6 +861,9 @@ class RoomService:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._idle: dict[str, asyncio.TimerHandle] = {}
         self._working: dict[tuple[str, str], int] = {}
+        self.lanes = RoomLanes()
+        # Held while an agent's files are put back, so its next turn starts after.
+        self._copy_locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._check_locks: dict[str, asyncio.Lock] = {}
         # The Land running in each room; a second press joins it instead of running twice.
         self._landing: dict[str, Any] = {}
@@ -932,6 +943,8 @@ class RoomService:
         self, room: str, agent: RoomAgent, viewer: str | None, owner: str | None
     ) -> dict[str, Any]:
         names = _display_names(self.permissions, [agent.added_by] if agent.added_by else [])
+        lane = self.lanes.running(agent.session_id)
+        may_manage = viewer is not None and viewer in {agent.added_by, owner}
         return {
             "key": agent.key,
             "name": agent.name,
@@ -944,9 +957,13 @@ class RoomService:
             "added_by_name": names.get(agent.added_by or "", agent.added_by),
             # Only the person whose session it is can open it.
             "session_id": agent.session_id if viewer == agent.added_by else None,
-            "removable": (not agent.default)
-            and viewer is not None
-            and viewer in {agent.added_by, owner},
+            "removable": not agent.default and may_manage,
+            # Only the tool's kind and a path in the repository, never a command or its output.
+            "activity": lane.activity if lane else None,
+            "started_at": lane.started_at if lane else None,
+            "waiting": self.lanes.waiting(room, agent.key),
+            "paths": fold_paths(self._paths.get(room, {}).get(agent.key, [])),
+            "stoppable": self.collaboration and may_manage,
         }
 
     def members(
@@ -968,6 +985,7 @@ class RoomService:
             ],
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
+            "can_stop_all": self.collaboration and viewer is not None and viewer == owner,
             "folder": stored_folder(conv.labels),
         }
 
@@ -1747,12 +1765,14 @@ class RoomService:
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
     ) -> None:
+        self.lanes.wait(room, turns)
         try:
             async with self._turn_locks.setdefault(room, asyncio.Lock()):
                 await self._run_turns(
                     app, room, turns, actor, source, default, members, files or []
                 )
         finally:
+            self.lanes.done(room, turns)
             await self._settle_room(room)
 
     async def _settle_room(self, room: str) -> None:
@@ -1784,6 +1804,7 @@ class RoomService:
 
         agents = {agent.key: agent for agent in ([default] if default else []) + members}
         for index, turn in enumerate(turns):
+            self.lanes.next(room, turns, turn)
             try:
                 if not await asyncio.to_thread(self._still_allowed, actor, room):
                     return
@@ -1908,8 +1929,13 @@ class RoomService:
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
         _publish_agent_status(room, agent, "working")
         try:
+            # Marked working first, so an undo that hasn't started yet refuses instead.
+            async with self.copy_lock(room, agent.key):
+                pass
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
+            own = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
+            self.lanes.start(room, agent, own.workspace if own else None)
             cursor = await asyncio.to_thread(self._latest_item, session)
             failed_before = await asyncio.to_thread(
                 self.store.get_labels, session, (_LAST_TASK_ERROR_AT_LABEL_KEY,)
@@ -1953,16 +1979,26 @@ class RoomService:
                     "Its reply will stay in its own session.",
                 )
                 return f"{agent.name} is still working"
-            if own_session:
+            lane = self.lanes.running(session)
+            stopped_by = lane.stopped_by if lane else None
+            # A Stop can arrive as the reply does, or not reach the agent: never drop a reply.
+            if own_session and stopped_by is None:
                 failure = await self._failure_labels(session, failed_before)
                 await self._mirror_reply(room, agent, items, turn_error(items, failure))
+            elif own_session and _replied(items):
+                await self._mirror_reply(room, agent, items, None)
+            if stopped_by is not None:
+                await self.post_zof(room, await self._stopped_notice(agent, stopped_by))
             snap = await self._post_changes(room, agent, before)
             if snap is not None:
                 self.after_turn(room, agent, snap)
+            if stopped_by is not None:
+                return f"{agent.name} was stopped"
             if await self._failure_labels(session, failed_before):
                 return f"{agent.name}'s turn failed"
             return None
         finally:
+            self.lanes.end(session)
             left = self._working.get((room, agent.key), 1) - 1
             if left:
                 self._working[(room, agent.key)] = left
@@ -1971,6 +2007,13 @@ class RoomService:
                 _publish_agent_status(room, agent, "idle")
             if own_session:
                 self._schedule_idle_stop(app, agent)
+
+    async def _stopped_notice(self, agent: RoomAgent, by: str) -> str:
+        names = await asyncio.to_thread(_display_names, self.permissions, [by])
+        return f"{names.get(by, 'Someone')} stopped {agent.name}. Its work so far is kept."
+
+    def copy_lock(self, room: str, key: str) -> asyncio.Lock:
+        return self._copy_locks.setdefault((room, key), asyncio.Lock())
 
     def _last_landed(self, room: str) -> tuple[str, str] | None:
         """The newest Land in *room* as ``(branch, commit)``; no label means nothing landed."""
@@ -2155,6 +2198,7 @@ class RoomService:
             items = await asyncio.to_thread(
                 lambda: self.store.list_items(session, after=cursor, order="asc", limit=500).data
             )
+            self.lanes.note(session, items)
             pending = any(
                 item.response_id == PENDING_INPUT_RESPONSE_ID or item.status == "in_progress"
                 for item in items
@@ -2794,7 +2838,43 @@ class RoomService:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
 
-        return await start_handoff(self, request, conv, source, target, brief, started_by)
+        handed = next((a for a in room_members(conv.labels) if a.key == source), None)
+        created = await start_handoff(self, request, conv, source, target, brief, started_by)
+        try:
+            await self.record(
+                conv.id,
+                HANDOFF_EVENT,
+                HANDOFF_RESOURCE,
+                {
+                    "from_key": source,
+                    "from_name": handed.name if handed else source,
+                    "to_key": created.key,
+                    "to_name": created.name,
+                    "by": started_by,
+                },
+            )
+        except Exception:
+            # The hand-off is done and the room says so; only the activity entry is missing.
+            _logger.exception("room hand-off event failed room=%s", conv.id)
+        return created
+
+    async def record(
+        self, room: str, event: str, resource_type: str, resource: dict[str, Any]
+    ) -> ConversationItem:
+        """Keep something that happened in *room* as an event, and tell open rooms."""
+        item = NewConversationItem(
+            response_id=DIRECT_RESPONSE_PREFIX + uuid4().hex,
+            type="resource_event",
+            data=ResourceEventData(
+                event_type=event,
+                resource_type=resource_type,
+                resource_id=room,
+                resource=resource,
+            ),
+        )
+        (stored,) = await asyncio.to_thread(self.store.append, room, [item])
+        _publish_item(room, stored)
+        return stored
 
     # -- idle agents --------------------------------------------------------
 
@@ -2839,6 +2919,13 @@ class RoomService:
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
+
+
+def _replied(items: list[ConversationItem]) -> bool:
+    return any(
+        isinstance(item.data, MessageData) and item.data.role == "assistant" and _item_text(item)
+        for item in items
+    )
 
 
 def _step_name(turn: Turn, agents: dict[str, RoomAgent]) -> str:

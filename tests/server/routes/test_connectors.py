@@ -807,6 +807,9 @@ async def test_registry_catalog_includes_connector_rules_for_the_caller(
     assert services["tracker"]["tool_rules"] == {
         "x": {"rule": "allow", "reason": "Workspace rule: allow"}
     }
+    # Only a connector made from a packaged template names one.
+    assert services["notes"]["template_id"] is None
+    assert services["tracker"]["template_id"] is None
 
 
 QUERY_SECRET = "vendor-query-secret-48ab"

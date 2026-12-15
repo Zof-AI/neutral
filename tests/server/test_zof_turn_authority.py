@@ -15,7 +15,7 @@ from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.server.zof_turn import finish_zof_turn, register_zof_turn, require_zof_turn_actor
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
-from zof_neutral.zof.human_input import browser_chat_actor
+from zof_neutral.zof.human_input import browser_chat_actor, person_wrote
 
 
 @pytest.fixture
@@ -78,6 +78,18 @@ async def test_browser_issuance_and_queue_require_current_room_authority(
             assert await author({"cookie": f"ap_session={cookie}"}) == account.id
             assert await author({"cookie": f"ap_session={host.json()['token']}"}) is None
             assert await author({"authorization": f"Bearer {cookie}"}) is None
+            # A host and its agent hold the owner's token, so only a browser is a person.
+            host_cookie = f"ap_session={host.json()['token']}"
+            for headers, person in (
+                ({"cookie": f"ap_session={cookie}"}, True),
+                ({"cookie": host_cookie}, False),
+                ({"authorization": f"Bearer {host.json()['token']}"}, False),
+                (
+                    {"cookie": f"ap_session={cookie}", RUNNER_TUNNEL_TOKEN_HEADER: token},
+                    False,
+                ),
+            ):
+                assert person_wrote(request(headers), account.id, event, provider) is person
             data = MessageData.model_validate(content)
             row = NewConversationItem(
                 type="message", response_id="turn", created_by=account.id, data=data
