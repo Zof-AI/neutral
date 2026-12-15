@@ -1,18 +1,52 @@
-# Scratch branch only: compares the test results of two trees. Read-only, no secrets, publishes nothing.
+# Scratch branch only: compares two trees, or a tree with its replay into the new layout. Read-only, no secrets, publishes nothing.
 name: Desktop release
 run-name: "Layout checks: ${{ inputs.note }}"
 on:
   workflow_dispatch:
     inputs:
-      before: { description: "commit to compare with", required: true }
-      after: { description: "commit to check", default: "" }
+      before: { description: "commit to compare with, and to replay on", required: true }
+      after: { description: "commit to check; empty to replay", default: "" }
+      source: { description: "commit with the replay rules", default: "" }
+      suite: { description: "run the unit suite (yes/no)", default: "yes" }
       tests: { description: "only these test ids, three times each", default: "" }
       note: { description: "what this run is for", default: "" }
 permissions:
   contents: read
-env: { BEFORE: "${{ inputs.before }}", AFTER: "${{ inputs.after }}", TESTS: "${{ inputs.tests }}", ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
+env: { BEFORE: "${{ inputs.before }}", AFTER: "${{ inputs.after }}", SOURCE: "${{ inputs.source }}", TESTS: "${{ inputs.tests }}", ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
 jobs:
+  build:
+    if: inputs.after == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with: { version: 10 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - run: bash ci/fetch.sh before
+      - run: bash ci/setup.sh work
+      - run: bash ci/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: tree, path: "tree.tar\ntree.sha", retention-days: 7 }
+  quick:
+    needs: build
+    if: "!cancelled() && needs.build.result != 'failure'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v7
+        if: inputs.after == ''
+        with: { name: tree, path: tree }
+      - run: bash ci/fetch.sh before before && bash ci/fetch.sh after after
+      - run: bash ci/setup.sh before after && cp after/scripts/restructure/import_all.py /tmp/
+      - run: PATH0="$PATH" bash ci/quick.sh
   suite:
+    needs: build
+    if: "!cancelled() && needs.build.result != 'failure' && inputs.suite == 'yes'"
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     strategy: { fail-fast: false, matrix: { side: [before, after], shard: "${{ fromJSON(inputs.tests != '' && '[1]' || '[1,2,3,4,5,6]') }}" } }
@@ -21,15 +55,18 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: { node-version: 22 }
+      - uses: actions/download-artifact@v7
+        if: inputs.after == ''
+        with: { name: tree, path: tree }
       - run: bash ci/fetch.sh ${{ matrix.side }}
-      - run: bash ci/setup.sh
+      - run: bash ci/setup.sh work
       - run: bash ci/suite.sh ${{ matrix.shard }} 6; cp /tmp/junit.xml /tmp/log .
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: "suite-${{ matrix.side }}-${{ matrix.shard }}", path: "junit.xml\nlog", retention-days: 7 }
   compare:
     needs: suite
-    if: always()
+    if: "!cancelled() && needs.suite.result != 'skipped'"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
