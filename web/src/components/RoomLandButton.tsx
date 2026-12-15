@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { CheckIcon, GitMergeIcon, Loader2Icon } from "lucide-react";
+import { RoomLandConfirmDialog } from "@/components/RoomLandConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { useZofMentionInvite } from "@/hooks/useZofThirdEyeVariant";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
-import { landRoom, type RoomLandRun, useRoomMembers } from "@/lib/roomMembers";
+import {
+  landRoom,
+  previewRoomLand,
+  type RoomLandPreview,
+  type RoomLandRun,
+  useRoomMembers,
+} from "@/lib/roomMembers";
 import { ApiError } from "@/lib/sessionsApi";
 import { cn } from "@/lib/utils";
 import { useRoomLandEnd } from "@/store/roomLandStore";
@@ -12,17 +19,21 @@ import { useRoomLandEnd } from "@/store/roomLandStore";
 type LandState =
   | { kind: "idle" }
   | { kind: "starting" }
+  /** Zof isn't connected, so this work lands only after the person's OK. */
+  | { kind: "confirm"; preview: RoomLandPreview }
   /** Waiting for this run's end event, matched on its id and start. */
-  | { kind: "running"; run: RoomLandRun }
+  | { kind: "running"; run: RoomLandRun; doing: string }
   /** Past the wait: the button works again, but a late end still resolves this run. */
   | { kind: "stale"; run: RoomLandRun }
   /** Something to say that isn't a failure, e.g. a run this page can't follow. */
   | { kind: "notice"; sentence: string }
-  | { kind: "landed"; sentence: string }
+  | { kind: "landed"; sentence: string; checked: boolean }
   | { kind: "failed"; sentence: string };
 
 // A run that never sends its end (e.g. the server restarted) mustn't lock the button.
 const LAND_TIMEOUT_MS = 25 * 60 * 1000;
+const ZOF_CHECKS = "Zof is checking the combined work…";
+const LANDING = "Landing the agents' work…";
 const STILL_CHECKING = "Still checking? Reload to see the result.";
 const UNNAMED_RUN = "Land started, but this page can't follow it. Reload to see the result.";
 
@@ -33,7 +44,8 @@ function startError(err: unknown): string {
 
 /**
  * Land beside the room's members, for its owner and managers: Zof checks the agents'
- * combined work, then it lands in the room's folder. Without Zof it opens Zof's invite.
+ * combined work, then it lands in the room's folder. Without Zof, only conflicts are checked
+ * and the person confirms what lands first.
  */
 export function RoomLandButton({ sessionId }: { sessionId: string }) {
   const enabled = isFeatureEnabled(useServerInfo(), "room_collaboration");
@@ -49,7 +61,9 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   const running = state.kind === "running" || state.kind === "stale" ? state.run : null;
   const end = useRoomLandEnd(sessionId, running);
   const shown: LandState = end
-    ? { kind: end.outcome === "landed" ? "landed" : "failed", sentence: end.sentence }
+    ? end.outcome === "landed"
+      ? { kind: "landed", sentence: end.sentence, checked: end.checked === true }
+      : { kind: "failed", sentence: end.sentence }
     : state;
 
   const waiting = shown.kind === "running" ? shown.run : null;
@@ -67,19 +81,24 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   if (!members.agents.some((agent) => !agent.isDefault)) return null;
 
   const busy = shown.kind === "starting" || shown.kind === "running";
-  const land = async () => {
-    if (!members.zof) {
-      openInvite(situation ?? "server");
-      return;
-    }
+  const start = async (doing: string, confirm?: string) => {
+    const run = await landRoom(sessionId, confirm);
+    setState(run ? { kind: "running", run, doing } : { kind: "notice", sentence: UNNAMED_RUN });
+  };
+  const attempt = async (step: () => Promise<void>) => {
     setState({ kind: "starting" });
     try {
-      const run = await landRoom(sessionId);
-      setState(run ? { kind: "running", run } : { kind: "notice", sentence: UNNAMED_RUN });
+      await step();
     } catch (err) {
       setState({ kind: "failed", sentence: startError(err) });
     }
   };
+  const land = () =>
+    attempt(async () => {
+      const found = await previewRoomLand(sessionId);
+      if (typeof found === "object") setState({ kind: "confirm", preview: found });
+      else await start(found === "running" ? LANDING : ZOF_CHECKS);
+    });
 
   return (
     <div className="flex min-w-0 shrink items-center gap-1.5" data-testid="room-land">
@@ -108,16 +127,28 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
           shown.kind === "failed" ? "text-destructive" : "text-muted-foreground",
         )}
       >
-        {shown.kind === "running" && "Zof is checking the combined work…"}
+        {shown.kind === "starting" && "Checking what can land…"}
+        {shown.kind === "running" && shown.doing}
         {shown.kind === "landed" && (
           <>
-            <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
+            {shown.checked && (
+              <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
+            )}
             <span className="text-foreground">{shown.sentence}</span>
           </>
         )}
         {shown.kind === "stale" && STILL_CHECKING}
         {(shown.kind === "failed" || shown.kind === "notice") && shown.sentence}
       </span>
+      <RoomLandConfirmDialog
+        preview={shown.kind === "confirm" ? shown.preview : null}
+        onLand={(preview) => void attempt(() => start(LANDING, preview.confirm))}
+        onCancel={() => setState({ kind: "idle" })}
+        onConnectZof={() => {
+          setState({ kind: "idle" });
+          openInvite(situation ?? "server");
+        }}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import type { ServerInfo } from "@/lib/capabilities";
@@ -77,11 +77,13 @@ function landEndedItem(overrides: Record<string, unknown> = {}) {
 function mockServer(
   members: Record<string, unknown> = baseMembers,
   land: () => Response | Promise<Response> = accepted(),
+  preview: () => Response | Promise<Response> = () => Response.json({ confirm: null }),
 ) {
   return vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
     if (typeof path === "string" && /^\/v1\/sessions\/[^/]+\/members$/.test(path))
       return Response.json(members);
     if (path === LAND_PATH) return land();
+    if (path === `${LAND_PATH}/preview`) return preview();
     return new Response(null, { status: 404 });
   });
 }
@@ -295,14 +297,111 @@ describe("RoomLandButton", () => {
     expect(landCalls(fetch)).toHaveLength(2);
   });
 
-  it("opens the Zof invite instead of landing when Zof isn't in the room", async () => {
-    const fetch = mockServer({ ...baseMembers, zof: false });
-    const invite = vi.spyOn(thirdEye, "showThirdEyeMenuInvite").mockImplementation(() => {});
+  it("shows progress the moment Land is pressed", async () => {
+    mockServer(baseMembers, accepted(), () => new Promise<Response>(() => {}));
     renderButton();
     fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    await waitFor(() => expect(invite).toHaveBeenCalled());
-    expect(invite.mock.calls[0]?.[0]).toBe(ROOM);
-    expect(landCalls(fetch)).toHaveLength(0);
+    expect(status()).toHaveTextContent("Checking what can land…");
+    expect(screen.getByRole("button", { name: "Land" })).toBeDisabled();
+  });
+
+  describe("without Zof", () => {
+    const work = {
+      confirm: "ok-1",
+      running: false,
+      agents: [
+        { key: "claude", name: "Claude Code", working: true, files: 1, added: 2, removed: 0 },
+        { key: "codex", name: "Codex", working: false, files: 2, added: 5, removed: 3 },
+      ],
+      files: 3,
+      added: 7,
+      removed: 3,
+    };
+    const open = async (land = accepted()) => {
+      const fetch = mockServer({ ...baseMembers, zof: false }, land, () => Response.json(work));
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      return { fetch, dialog: within(await screen.findByRole("dialog")) };
+    };
+
+    it("says what lands and that Zof didn't check it, before anything lands", async () => {
+      const { fetch, dialog } = await open();
+      expect(
+        dialog.getByText("Not checked by Zof. Only conflicts were checked."),
+      ).toBeInTheDocument();
+      const rows = dialog.getAllByRole("listitem").map((row) => row.textContent);
+      expect(rows).toEqual([
+        "Claude Code · still working1 file +2 −0",
+        "Codex2 files +5 −3",
+        "Total3 files +7 −3",
+      ]);
+      expect(landCalls(fetch)).toHaveLength(0);
+      fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(landCalls(fetch)).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
+    });
+
+    it("lands exactly the confirmed work and never shows Zof's check mark", async () => {
+      const { fetch, dialog } = await open();
+      fireEvent.click(dialog.getByRole("button", { name: "Land" }));
+      await waitFor(() => expect(landCalls(fetch)).toHaveLength(1));
+      expect(landCalls(fetch)[0]?.[1]?.body).toBe(JSON.stringify({ confirm: "ok-1" }));
+      expect(await screen.findByText("Landing the agents' work…")).toBeInTheDocument();
+      expect(status()).not.toHaveTextContent("Zof is checking");
+      const sentence = "Landed, not checked by Zof. Leila Arden landed Codex's work.";
+      landEnded({ sentence, checked: false });
+      await waitFor(() => expect(status()).toHaveTextContent(sentence));
+      expect(status().querySelector("svg")).toBeNull();
+    });
+
+    it("shows why when the work changed before it landed", async () => {
+      const sentence = "The work changed since you looked, so nothing landed. Press Land again.";
+      const { dialog } = await open(() =>
+        Response.json({ error: { code: "conflict", message: sentence } }, { status: 409 }),
+      );
+      fireEvent.click(dialog.getByRole("button", { name: "Land" }));
+      await waitFor(() => expect(status()).toHaveTextContent(sentence));
+    });
+
+    it("offers Zof's invite for a full check", async () => {
+      const invite = vi.spyOn(thirdEye, "showThirdEyeMenuInvite").mockImplementation(() => {});
+      const { fetch, dialog } = await open();
+      fireEvent.click(dialog.getByRole("button", { name: "Connect Zof for a full check" }));
+      await waitFor(() => expect(invite).toHaveBeenCalled());
+      expect(invite.mock.calls[0]?.[0]).toBe(ROOM);
+      expect(landCalls(fetch)).toHaveLength(0);
+    });
+
+    it("shows the conflict instead of asking for an OK", async () => {
+      const sentence = "Nothing landed. Codex and Claude Code both changed app.py lines 3–5.";
+      mockServer({ ...baseMembers, zof: false }, accepted(), () =>
+        Response.json({ error: { code: "conflict", message: sentence } }, { status: 409 }),
+      );
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      await waitFor(() => expect(status()).toHaveTextContent(sentence));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("joins a Land that is already running without asking", async () => {
+    const fetch = mockServer({ ...baseMembers, zof: false }, accepted(), () =>
+      Response.json({ confirm: null, running: true }),
+    );
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    expect(await screen.findByText("Landing the agents' work…")).toBeInTheDocument();
+    expect(landCalls(fetch)).toHaveLength(1);
+  });
+
+  it("shows Zof's check mark only for work Zof checked", async () => {
+    mockServer();
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    landEnded({ checked: true });
+    await waitFor(() => expect(status().querySelector("svg")).not.toBeNull());
   });
 
   it("keeps a live region present, busy while Zof checks", async () => {

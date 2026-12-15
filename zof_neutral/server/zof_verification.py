@@ -102,6 +102,20 @@ def verification_configured() -> bool:
     return _service_settings() is not None
 
 
+# Any one of these means someone set Zof up here, even if it doesn't work now.
+_ZOF_SETTINGS = (
+    "ZOF_VERIFICATION_URL",
+    "ZOF_VERIFICATION_TOKEN",
+    "ZOF_CONTROL_PLANE_URL",
+    "ZOF_COPILOT_URL",
+)
+
+
+def zof_started() -> bool:
+    """Whether any Zof setting is present, so a broken setup isn't read as "no Zof"."""
+    return any(os.environ.get(name, "").strip() for name in _ZOF_SETTINGS)
+
+
 def _service_settings() -> tuple[str, str] | None:
     origin = os.environ.get("ZOF_VERIFICATION_URL", "").rstrip("/")
     token = os.environ.get("ZOF_VERIFICATION_TOKEN", "")
