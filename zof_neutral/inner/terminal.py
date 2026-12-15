@@ -3341,12 +3341,14 @@ def _remove_owned_dir(path: Path) -> None:
         shutil.rmtree(path, ignore_errors=True)
         return
     with contextlib.suppress(OSError, SessionUserError, subprocess.TimeoutExpired):
-        subprocess.run(
+        # Not subprocess.run: root without CAP_KILL can't kill a process its owner stopped,
+        # and run() would then wait for it forever.
+        subprocess.Popen(
             [*privilege_drop_argv(*owner, keep_env=False), "rm", "-rf", "--", str(path)],
-            check=False,
-            capture_output=True,
-            timeout=_REAP_KILL_TIMEOUT_S,
-        )
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).wait(timeout=_REAP_KILL_TIMEOUT_S)
     # The owner can't unlink it from the runner's dir.
     with contextlib.suppress(OSError):
         path.rmdir()

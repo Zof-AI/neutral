@@ -6,6 +6,7 @@ import asyncio
 import os
 import pwd
 import stat
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -435,6 +436,26 @@ def test_closed_terminal_leaves_no_dir(
     terminal_mod._remove_private_dir(private_dir)
     assert not private_dir.exists()
     assert owned_by_session_user == [(_USER.uid, _USER.gid)]
+
+
+def test_stopped_cleanup_does_not_hold_the_runner(
+    owned_by_session_user: list[tuple[int, int]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The session user can stop its own ``rm``, which root may not be allowed to kill."""
+    monkeypatch.setattr(terminal_mod, "_REAP_KILL_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(
+        terminal_mod, "privilege_drop_argv", lambda *_a, **_kw: ["sh", "-c", "sleep 5"]
+    )
+
+    def kill(*_args: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(terminal_mod.subprocess.Popen, "kill", kill)
+    started = time.monotonic()
+    terminal_mod._remove_owned_dir(tmp_path)
+    assert time.monotonic() - started < 3
 
 
 def test_undeletable_socket_dir_keeps_its_owner(
