@@ -31,6 +31,8 @@ Unreleased until it ships to `main`.
   person. They see the exact text and approve or decline it; an approval runs it
   once on their account. Still behind the room collaboration flag. Turning
   rooms off expires every request still waiting.
+- A copy of a room with agents leaves out requests nobody approved, and Zof's
+  answers don't see them either.
 
 ### Changed
 
