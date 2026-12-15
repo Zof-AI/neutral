@@ -5,6 +5,7 @@ import { RoomAgentMark, RoomPersonAvatar, RoomTypingIndicator } from "@/componen
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
 import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
+import { getCurrentAuthorId } from "@/lib/identity";
 import {
   type RoomAgent,
   roomMembersKey,
@@ -62,6 +63,7 @@ function Lanes({ room }: { room: string }) {
     }
   };
   const shown = open ? members.agents : busy;
+  const self = getCurrentAuthorId();
   const here = new Map(viewers.map((viewer) => [viewer.userId, viewer.idle]));
   return (
     <section
@@ -106,7 +108,13 @@ function Lanes({ room }: { room: string }) {
                 <RoomPersonAvatar id={person.id} name={person.name} />
                 <span className="min-w-0 flex-1 truncate">{person.name}</span>
                 <span className="shrink-0 text-muted-foreground">
-                  {!here.has(person.id) ? "Not here" : here.get(person.id) ? "Away" : "Here"}
+                  {person.id === self
+                    ? "You"
+                    : !here.has(person.id)
+                      ? "Not here"
+                      : here.get(person.id)
+                        ? "Away"
+                        : "Here"}
                 </span>
               </li>
             ))}
