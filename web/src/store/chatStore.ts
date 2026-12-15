@@ -56,7 +56,7 @@ import type {
   UserMessageBlock,
 } from "@/lib/blocks";
 import { userInputElicitationKey } from "@/lib/askUserQuestion";
-import { type ApprovalSendFailure, approvalSendFailureReason } from "@/lib/approvalSendFailure";
+import { type ApprovalSendFailure, describeApprovalFailure } from "@/lib/approvalSendFailure";
 import { clearAskUserQuestionDraft } from "@/lib/askUserQuestionDrafts";
 import {
   itemIdsShownBy,
@@ -1561,6 +1561,8 @@ export interface ChatActions {
     // the active conversation; a side-chat approval card passes its child id so
     // the verdict resolves the CHILD's elicitation, not the main conversation's.
     conversationId?: string,
+    // The request the card showed; the server refuses an answer to any other.
+    requestDigest?: string,
   ) => Promise<void>;
   /**
    * Set the effort of *sessionId*, or of the active session when omitted.
@@ -4198,7 +4200,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     }
   },
 
-  submitApproval: async (elicitationId, action, content, meta, conversationId) => {
+  submitApproval: async (elicitationId, action, content, meta, conversationId, requestDigest) => {
     // Operate on the passed conversation (a side-chat child) or the active one.
     // A side-chat pane renders the same approval card but its elicitation lives
     // in the CHILD's entry, so reading/writing the active conversation's blocks
@@ -4272,6 +4274,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { _meta: meta }),
+        ...(requestDigest === undefined ? {} : { request_digest: requestDigest }),
       });
       acknowledgeLocalElicitationResolution(elicitationId, holdToken);
       clearAskUserQuestionDraft(elicitationId);
@@ -4287,11 +4290,18 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       // reopen an unrelated chat's card while leaving this one wrongly
       // answered.
       const sendFailure: ApprovalSendFailure = {
-        reason: approvalSendFailureReason(error),
+        ...describeApprovalFailure(error),
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { meta }),
       };
+      // The card already shows the request that replaced the answered one, so say why it's back.
+      const answeredAnotherRequest = (b: AnyBlock): b is ElicitationBlock =>
+        sendFailure.reason === "changed" &&
+        b.type === "elicitation" &&
+        b.elicitationId === elicitationId &&
+        b.status === "pending" &&
+        b.requestDigest !== originalBlock?.requestDigest;
       write((s) => ({
         blocks: s.blocks.map((b) =>
           b.type === "elicitation" &&
@@ -4304,9 +4314,15 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
                 sendFailure,
                 ...(b.nativeDelivery ? { nativeDelivery: originalBlock?.nativeDelivery } : {}),
               }
-            : b,
+            : answeredAnotherRequest(b)
+              ? { ...b, sendFailure: changedRequestFailure(sendFailure) }
+              : b,
         ),
       }));
+      // Put the request that is waiting now on the card, so it can be answered without a reload.
+      if (sendFailure.reason === "changed") {
+        void recheckAnsweredElicitation(sessionId, elicitationId);
+      }
     } finally {
       elicitationVerdictsInFlight.delete(elicitationId);
       elicitationRechecksAfterVerdict.delete(elicitationId);
@@ -6890,10 +6906,9 @@ function reconcileElicitationBlocks(
       currentDelivery !== undefined &&
       !b.nativeDelivery &&
       preGapCards.get(b.elicitationId) === b &&
-      currentDelivery.codexCommand?.requestFingerprint &&
-      currentDelivery.codexCommand.requestFingerprint !== b.codexCommand?.requestFingerprint
+      namesAnotherRequest(currentDelivery, b)
     ) {
-      // A reused id now carries a different Codex command request.
+      // A reused id now carries a different request.
       changed = true;
       return { ...currentDelivery, ctx: b.ctx };
     }
@@ -8518,6 +8533,20 @@ async function recheckAnsweredElicitation(
   if (current) revivePendingElicitationBlock(setterFor(conversationId), elicitationId, current);
 }
 
+/** The server asks for a reload, but this card has already been brought up to date. */
+function changedRequestFailure(failure: ApprovalSendFailure): ApprovalSendFailure {
+  return { reason: "changed", action: failure.action };
+}
+
+/** Whether two requests under one id differ, so the card must show the incoming one. */
+function namesAnotherRequest(incoming: ElicitationBlock, shown: ElicitationBlock): boolean {
+  const incomingCodex = incoming.codexCommand?.requestFingerprint;
+  return (
+    (incoming.requestDigest !== undefined && incoming.requestDigest !== shown.requestDigest) ||
+    (Boolean(incomingCodex) && incomingCodex !== shown.codexCommand?.requestFingerprint)
+  );
+}
+
 /**
  * Flip a responded ApprovalCard back to answerable, in place, when the
  * server re-publishes `response.elicitation_request` for its id; see
@@ -8540,17 +8569,16 @@ function revivePendingElicitationBlock(
       const updated = { ...incoming, ctx: target.ctx };
       return { blocks: [...s.blocks.slice(0, idx), updated, ...s.blocks.slice(idx + 1)] };
     }
-    // A reused id carrying a different Codex command request replaces the card,
-    // including a pending card or one with an in-flight verdict for the old request.
-    const changedCodexRequest =
-      incoming.codexCommand?.requestFingerprint &&
-      incoming.codexCommand.requestFingerprint !== target.codexCommand?.requestFingerprint;
-    if (changedCodexRequest) {
+    // A reused id carrying a different request replaces the card, including a
+    // pending card or one with an in-flight verdict for the old request.
+    if (namesAnotherRequest(incoming, target)) {
+      const refused = target.sendFailure?.reason === "changed" ? target.sendFailure : null;
       const updated: ElicitationBlock = {
         ...incoming,
         ctx: target.ctx,
         status: "pending",
         response: null,
+        ...(refused ? { sendFailure: changedRequestFailure(refused) } : {}),
       };
       return { blocks: [...s.blocks.slice(0, idx), updated, ...s.blocks.slice(idx + 1)] };
     }

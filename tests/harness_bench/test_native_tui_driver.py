@@ -300,7 +300,7 @@ def test_policy_ask_observes_and_resolves_elicitation() -> None:
     assert '"result": "ASK"' in client.attached_policies[0]["factory_params"]["expression"]
     assert client.posted_events[-1] == {
         "type": "approval",
-        "data": {"elicitation_id": "elicit_test", "action": "accept"},
+        "data": {"elicitation_id": "elicit_test", "action": "accept", "request_digest": None},
     }
     assert client.deleted_policies == ["spol_test"]
 

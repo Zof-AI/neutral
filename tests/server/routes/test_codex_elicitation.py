@@ -5,6 +5,8 @@ These are pure-function tests — no HTTP or runtime needed.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from zof_neutral.errors import ZofNeutralError
@@ -185,10 +187,9 @@ class TestJsonPreview:
         result = _json_preview({"key": "value"})
         assert '"key"' in result
 
-    def test_truncated(self) -> None:
+    def test_a_long_payload_is_kept_whole(self) -> None:
         big = {"k": "x" * 2000}
-        result = _json_preview(big)
-        assert len(result) <= 1024
+        assert json.loads(_json_preview(big)) == big
 
 
 # ── Codex command approval persistence ──────────────────────────────

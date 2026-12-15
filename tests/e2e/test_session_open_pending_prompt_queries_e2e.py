@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.live_server import isolated_local_server
 from tests._helpers.native_session import create_native_session
 from tests._helpers.otlp import OtlpTraceCollector
@@ -84,7 +85,7 @@ def _cancel_pending_prompts(base_url: str, session_id: str) -> None:
         for prompt in snapshot.get("pending_elicitations") or []:
             client.post(
                 f"/v1/sessions/{session_id}/elicitations/{prompt['elicitation_id']}/resolve",
-                json={"action": "cancel"},
+                json=shown_answer(client, session_id, prompt["elicitation_id"], "cancel"),
             )
 
 
@@ -174,7 +175,7 @@ def test_open_cost_with_a_pending_sub_agent_prompt_does_not_grow_with_the_tree(
                 ] == [parked[0]["elicitation_id"]]
             resolve = client.post(
                 f"/v1/sessions/{waiting}/elicitations/{parked[0]['elicitation_id']}/resolve",
-                json={"action": "accept"},
+                json=shown_answer(client, waiting, parked[0]["elicitation_id"], "accept"),
             )
             assert resolve.status_code == 202, resolve.text
 

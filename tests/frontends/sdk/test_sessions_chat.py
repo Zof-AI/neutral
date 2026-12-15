@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from zof_neutral_client._errors import ZofNeutralError
 from zof_neutral_client._query import QueryResult, QueryStream
 from zof_neutral_client._sessions import Session, SessionsNamespace
 from zof_neutral_client._sessions_chat import (
@@ -96,6 +97,7 @@ class _ResolveElicitationCall:
     session_id: str
     elicitation_id: str
     result: dict[str, Any]
+    request_digest: str | None = None
 
 
 @dataclass
@@ -173,15 +175,23 @@ class _FakeNamespace(SessionsNamespace):
         session_id: str,
         elicitation_id: str,
         result: dict[str, Any],
+        *,
+        request_digest: str | None = None,
     ) -> dict[str, Any]:
         self.resolve_elicitation_calls.append(
             _ResolveElicitationCall(
                 session_id=session_id,
                 elicitation_id=elicitation_id,
                 result=result,
+                request_digest=request_digest,
             )
         )
         return {"queued": False}
+
+    async def get_elicitation(  # type: ignore[override]
+        self, session_id: str, elicitation_id: str
+    ) -> dict[str, Any]:
+        return {"full_request": "tool call THE END", "request_digest": "full"}
 
     async def interrupt(self, session_id: str) -> None:  # type: ignore[override]
         self.interrupt_calls.append(session_id)
@@ -647,7 +657,8 @@ async def test_send_fires_stream_hooks_for_sessions_events() -> None:
 
 
 @pytest.mark.asyncio
-async def test_send_routes_elicitation_hook_to_resolve_endpoint() -> None:
+@pytest.mark.parametrize("shortened", [False, True])
+async def test_send_routes_elicitation_hook_to_resolve_endpoint(shortened: bool) -> None:
     """
     Elicitation hooks must resolve the sessions-native approval request.
 
@@ -659,7 +670,7 @@ async def test_send_routes_elicitation_hook_to_resolve_endpoint() -> None:
     calls: list[tuple[str, str, str]] = []
 
     async def on_elicitation_request(ctx: Any) -> bool:
-        calls.append((ctx.elicitation_id, ctx.message, ctx.response_id))
+        calls.append((ctx.elicitation_id, ctx.content_preview, ctx.response_id))
         return True
 
     request = ElicitationRequestEvent(
@@ -672,6 +683,8 @@ async def test_send_routes_elicitation_hook_to_resolve_endpoint() -> None:
             policy_name="approval",
             content_preview="tool call",
             target_session_id="conv_child",
+            request_digest="shown",
+            **({"request_shortened": True} if shortened else {}),
         ),
     )
     ns = _FakeNamespace(
@@ -688,14 +701,51 @@ async def test_send_routes_elicitation_hook_to_resolve_endpoint() -> None:
 
     [event async for event in chat.send("hi")]
 
-    assert calls == [("elicit_1", "Approve this?", "resp_1")]
+    preview = "tool call THE END" if shortened else "tool call"
+    assert calls == [("elicit_1", preview, "resp_1")]
     assert ns.resolve_elicitation_calls == [
         _ResolveElicitationCall(
             session_id="conv_child",
             elicitation_id="elicit_1",
             result={"action": "accept"},
+            request_digest="full" if shortened else "shown",
         )
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 404, 409])
+@pytest.mark.parametrize("refuses", ["get_elicitation", "resolve_elicitation"])
+async def test_an_answer_the_server_refuses_does_not_end_the_stream(
+    monkeypatch: pytest.MonkeyPatch, status: int, refuses: str
+) -> None:
+    """Someone answered first, or only a browser may: the turn itself is still running."""
+    session = _make_session()
+    request = ElicitationRequestEvent(
+        type="response.elicitation_request",
+        elicitation_id="elicit_1",
+        params=ElicitationRequestParams(
+            message="Approve this?", request_digest="shown", request_shortened=True
+        ),
+    )
+    ns = _FakeNamespace(
+        stream_scripts=[_StreamScript(events=[_created_event(), request, _completed_event()])],
+        session_obj=session,
+    )
+
+    async def refuse(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise ZofNeutralError("no", status_code=status)
+
+    monkeypatch.setattr(ns, refuses, refuse)
+    chat = SessionsChat(
+        namespace=ns,
+        files_uploader=None,
+        files_getter=None,
+        session=session,
+        hooks=StreamHooks(on_elicitation_request=lambda _ctx: True),
+    )
+    events = [event async for event in chat.send("hi")]
+    assert events[-1].type == "response.completed"
 
 
 @pytest.mark.asyncio
