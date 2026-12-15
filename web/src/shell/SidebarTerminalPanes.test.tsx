@@ -63,8 +63,9 @@ vi.mock("./useFloatingPanes", async (importOriginal) => ({
 vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => ({}) }));
 vi.mock("@/lib/capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof CapabilitiesModule>()),
-  // Every release feature but spaces, whose tabs this suite doesn't cover.
-  isFeatureEnabled: (_info: unknown, key: string) => key !== "spaces",
+  // Every release feature but spaces, whose tabs this suite doesn't cover, and chrome_browser, which
+  // keeps the classic sidebar and so has no panes view.
+  isFeatureEnabled: (_info: unknown, key: string) => key !== "spaces" && key !== "chrome_browser",
 }));
 // Each pane's terminal, reporting what the sidebar asks of it.
 vi.mock("./TerminalPaneSurface", () => ({
