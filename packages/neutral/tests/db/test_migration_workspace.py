@@ -1,6 +1,6 @@
 """Tests for the ``zof_neutral_conversation_metadata.workspace`` column and its check constraint.
 
-Per ``designs/SESSION_WORKSPACE_SELECTION.md``: column is nullable so
+Per ``docs/design/SESSION_WORKSPACE_SELECTION.md``: column is nullable so
 existing rows pre-dating the feature stay valid; CLI sessions can populate
 it without setting ``host_id``; but a ``host_id`` row without a
 ``workspace`` is forbidden by the check constraint. Without the check,

@@ -6,8 +6,8 @@ conversation store persisted for the first turn. Deriving the guard
 independently from the raw prompt diverges from the persisted seed for
 multi-block first-turn content: a native session that attaches a file sends
 the user's typed text plus a standalone ``"[Attached: <path>]"``
-``input_text`` block (see ``zof_neutral/inner/*_native_executor.py`` /
-``zof_neutral/inner/native_attachments.py``), and
+``input_text`` block (see ``packages/neutral/src/zof_neutral/inner/*_native_executor.py`` /
+``packages/neutral/src/zof_neutral/inner/native_attachments.py``), and
 ``synthesize_conversation_title`` drops a line that is *exactly* an
 attachment marker, so:
 
@@ -28,7 +28,7 @@ real ``prepare_background_session_title`` + real seed path
 (``_seed_missing_title_from_user_message``), scheduling with the persisted
 title exactly as the /events route does. Only the title generator is
 stubbed, standing in for the runner/LLM call -- the established seam in
-``tests/server/test_background_session_titles.py``.
+``packages/neutral/tests/server/test_background_session_titles.py``.
 """
 
 from __future__ import annotations

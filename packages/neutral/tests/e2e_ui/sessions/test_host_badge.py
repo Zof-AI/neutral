@@ -1,6 +1,6 @@
 """E2E: the composer's host badge shows which host a session is bound to.
 
-The badge (``web/src/components/HostBadge.tsx``) renders in the composer's
+The badge (``apps/web/src/components/HostBadge.tsx``) renders in the composer's
 status-line tray for a host-bound session: the friendly host name (or a
 sandbox-provider label) plus a green/red status dot driven by the live host
 ``host_online`` signal. It renders nothing when the session isn't host-bound.

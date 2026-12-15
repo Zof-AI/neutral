@@ -1,4 +1,4 @@
-"""Tests for ``zof_neutral/onboarding/cursor_auth.py`` — the Cursor API-key store.
+"""Tests for ``packages/neutral/src/zof_neutral/onboarding/cursor_auth.py`` — the Cursor API-key store.
 
 Cursor's ``CURSOR_API_KEY`` lives in a dedicated top-level ``cursor:`` config
 block (not the shared global ``auth:``) and the zof-neutral secret store, resolved

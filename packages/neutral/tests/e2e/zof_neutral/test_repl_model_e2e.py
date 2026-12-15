@@ -63,7 +63,7 @@ def test_repl_model_command_show_set_reset(
         [{"text": "ok"}],
         key=_MODEL,
     )
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,
         yaml_path=yaml_path,
@@ -83,7 +83,7 @@ def test_repl_model_command_show_set_reset(
         # No-arg /model renders the active-credential readout:
         #   "Active:  <model | (no model pinned …)>  ·  <provider>  ·  <source>"
         # (this replaced the legacy "model: (agent default)" line; see
-        # _build_model_readout_lines in zof_neutral/repl/_repl.py). With no
+        # _build_model_readout_lines in packages/neutral/src/zof_neutral/repl/_repl.py). With no
         # in-session override yet, the model slot reads "no model pinned" —
         # ``--model`` sets the routing model, not the /model session override
         # the readout tracks (``session.model_override``).

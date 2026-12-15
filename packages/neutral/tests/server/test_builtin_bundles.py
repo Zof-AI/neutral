@@ -1,4 +1,4 @@
-"""Tests for the built-in agent bundle builders in ``zof_neutral/server/app.py``.
+"""Tests for the built-in agent bundle builders in ``packages/neutral/src/zof_neutral/server/app.py``.
 
 The server seeds Web-UI-launchable agents (claude-native, codex-native, and
 the shipped ``debby`` / ``polly`` examples) by materializing each spec into a
@@ -125,7 +125,7 @@ def test_bundle_builder_is_reproducible(
 # client must still launch the parent (dropping only the unsupported worker)
 # rather than failing every dispatch of the agent. These tests exercise the
 # REAL shipped definitions (not synthetic minimal specs — see
-# tests/spec/test_load.py for those) so a regression in either the prune logic
+# packages/neutral/tests/spec/test_load.py for those) so a regression in either the prune logic
 # OR the polly/debby structure (e.g. a parent that becomes un-prunable) is
 # caught here. See zof_neutral.spec.load(..., prune_invalid_sub_agents=True).
 

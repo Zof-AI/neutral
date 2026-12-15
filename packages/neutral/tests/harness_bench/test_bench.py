@@ -1106,7 +1106,7 @@ def test_antigravity_native_profile_probes_agy() -> None:
     """The Antigravity native harness gates on `agy`, its real binary name.
 
     Antigravity installs no `antigravity` binary; the launcher runs `agy`
-    (see zof_neutral/antigravity_native_launch.py), so the bench must probe that.
+    (see packages/neutral/src/zof_neutral/antigravity_native_launch.py), so the bench must probe that.
     """
     profile = resolve_profile("antigravity-native")
     assert profile.cli_binary == "agy"

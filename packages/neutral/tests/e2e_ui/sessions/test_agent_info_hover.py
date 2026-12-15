@@ -6,7 +6,7 @@ delay bridges the small gap between them so the panel doesn't flicker shut when
 the mouse crosses it. Click still toggles the panel, and a touch/pen tap falls
 through to the native click-to-open (hover is gated to a real mouse pointer).
 
-These behaviors live in ``web/src/components/AgentInfo.tsx``
+These behaviors live in ``apps/web/src/components/AgentInfo.tsx``
 (``AgentInfoButton``): ``onPointerEnter``/``onPointerLeave`` gated on
 ``pointerType === "mouse"``, a ``HOVER_CLOSE_DELAY_MS`` (150ms) close timer, and
 Radix's native click/tap toggle. The component/unit suite drives these with fake

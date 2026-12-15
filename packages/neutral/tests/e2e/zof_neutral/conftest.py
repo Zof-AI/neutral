@@ -157,7 +157,7 @@ def mock_credentials_env(
     )
     env["ZOF_NEUTRAL_CONFIG_HOME"] = str(config_home)
     repo = str(_ZOF_NEUTRAL_REPO)
-    zof_neutral_path = str(_ZOF_NEUTRAL_REPO / "zof_neutral")
+    zof_neutral_path = str(_ZOF_NEUTRAL_REPO / "packages" / "neutral" / "src" / "zof_neutral")
     existing_pp = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(p for p in (repo, zof_neutral_path, existing_pp) if p)
     return env
@@ -173,7 +173,7 @@ def mock_llm_server_url(
     """
     Start a mock LLM server for the test session.
 
-    Spawns ``tests/server/integration/mock_llm_server.py`` as a
+    Spawns ``packages/neutral/tests/server/integration/mock_llm_server.py`` as a
     subprocess and waits for its ``/stats`` endpoint to respond.
     The fixture yields the base URL (e.g.
     ``http://127.0.0.1:<port>``) and kills the process on teardown.
@@ -187,7 +187,7 @@ def mock_llm_server_url(
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(_ZOF_NEUTRAL_REPO / "tests" / "server" / "integration" / "mock_llm_server.py"),
+            str(_ZOF_NEUTRAL_REPO / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"),
             "0",
         ],
         env={**os.environ, "PYTHONPATH": str(_ZOF_NEUTRAL_REPO)},

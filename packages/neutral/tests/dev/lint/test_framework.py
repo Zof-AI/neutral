@@ -1,8 +1,8 @@
-"""Tests for the shared custom-lint suppression helper (``dev/lint/_framework.py``)."""
+"""Tests for the shared custom-lint suppression helper (``scripts/dev/lint/_framework.py``)."""
 
 from __future__ import annotations
 
-from dev.lint._framework import disabled_rules_by_line
+from scripts.dev.lint._framework import disabled_rules_by_line
 
 
 def test_disable_targets_its_own_line() -> None:

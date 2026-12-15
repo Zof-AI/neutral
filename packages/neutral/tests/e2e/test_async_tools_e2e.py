@@ -15,12 +15,12 @@ Verifies the full pipeline against a live ``zof-neutral server``
   literal marker.
 
 Excluded from default ``pytest`` runs via
-``--ignore=tests/e2e``. Invoke with::
+``--ignore=packages/neutral/tests/e2e``. Invoke with::
 
-    pytest tests/e2e/test_async_tools_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_async_tools_e2e.py -v
 
 **TUI verification** (mandatory per CLAUDE.md before merge):
-``zof-neutral run tests/_fixtures/agents/async-tools-test/``
+``zof-neutral run packages/neutral/tests/_fixtures/agents/async-tools-test/``
 then ask "dispatch delayed_echo with label='alpha' via
 sys_call_async". The auto-delivered result must render as a dim
 ``... [System: task ...]`` line.
@@ -47,7 +47,7 @@ from tests.e2e.conftest import (
 # Fixture agent whose @tool functions ship as Python source under tools/python/
 # (auto-discovered, like the archer fixture), so the server loads them by file
 # path from the uploaded bundle on any version — no dependency on the repo's
-# tests/ tree being importable by the server.
+# packages/neutral/tests/ tree being importable by the server.
 _ASYNC_TOOLS_DIR = Path(__file__).resolve().parents[1] / "resources" / "agents" / "async-tools"
 
 

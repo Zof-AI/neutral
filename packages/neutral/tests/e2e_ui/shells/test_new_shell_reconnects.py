@@ -4,7 +4,7 @@ When the web app believes a session's runner is offline but its host is up
 (``runner_asleep`` liveness), the "+" ("Open new") menu must keep the "Shell"
 item enabled — a wakeable session reconnects on create rather than dead-ending
 on a disabled button or a "no runner available" 502. This pins the frontend
-half of that behavior (``NewTabMenu`` in ``web/src/shell/WorkspacePanel.tsx``):
+half of that behavior (``NewTabMenu`` in ``apps/web/src/shell/WorkspacePanel.tsx``):
 picking Shell while the UI reads runner-offline still opens a working shell.
 
 Scope / honesty about the harness: the runner really is alive server-side here
@@ -13,11 +13,11 @@ Scope / honesty about the harness: the runner really is alive server-side here
 ``_sessions/orchestration.py``) fast-paths on the live runner — the server-side
 relaunch itself is NOT exercised (that needs host/managed-sandbox infrastructure
 this harness doesn't stand up; it's covered by the backend unit test
-``tests/server/routes/test_ensure_runner_connected.py``). What this proves is
+``packages/neutral/tests/server/routes/test_ensure_runner_connected.py``). What this proves is
 the user-visible guard: perceived runner-offline liveness does not block shell
 creation from the UI. The complementary "genuinely offline / can't reconnect
 from the web" branch (Shell disabled + "Offline") is a pure frontend gate
-covered by vitest (``web/src/shell/WorkspacePanel.test.tsx``).
+covered by vitest (``apps/web/src/shell/WorkspacePanel.test.tsx``).
 
 Mirrors the liveness patching in ``files/test_offline_runner_host_served.py``
 and ``sessions/test_host_badge.py``.

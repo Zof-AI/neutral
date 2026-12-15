@@ -20,7 +20,7 @@ generic ACP agent whose ``acp:`` entry carries ``model:``, launch it exactly as
 materializer), open the session in the web UI, and send a message. The agent is
 a hermetic catalog-style fake speaking the Agent Client Protocol over stdio
 (the Cline shape — same fake-agent pattern as
-``tests/inner/test_acp_executor.py``):
+``packages/neutral/tests/inner/test_acp_executor.py``):
 
 * ``test_configured_model_reaches_catalog_style_acp_agent`` asserts the reply
   names the configured model. It fails while the driver never issues
@@ -69,7 +69,7 @@ _MODEL_MARKER = "ACP_MODEL_IN_USE="
 
 # A minimal catalog-style ACP agent (the Cline shape), JSON-RPC 2.0 over
 # newline-delimited stdio, mirroring the hermetic fake in
-# ``tests/inner/test_acp_executor.py``:
+# ``packages/neutral/tests/inner/test_acp_executor.py``:
 #
 # * ``session/new`` returns a ``models`` catalog (``availableModels`` +
 #   ``currentModelId``). No ``config_option_update`` is ever sent, and a

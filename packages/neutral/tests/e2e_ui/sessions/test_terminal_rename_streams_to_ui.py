@@ -21,7 +21,7 @@ the SSE never published, ``parseEvent`` dropping ``session.title``, or
 the store not overlaying it) makes the live assertion time out.
 
 Selector: the sidebar renders each session as ``<a href="/c/{id}">``
-whose text is the title (``web/src/shell/Sidebar.tsx``). The default
+whose text is the title (``apps/web/src/shell/Sidebar.tsx``). The default
 pytest-playwright viewport (1280×720) is desktop, so the sidebar shows
 without a toggle.
 """

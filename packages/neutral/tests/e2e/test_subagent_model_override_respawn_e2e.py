@@ -26,7 +26,7 @@ where the process manager reports the model-switch teardown.
 
 Run::
 
-    pytest tests/e2e/test_subagent_model_override_respawn_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_subagent_model_override_respawn_e2e.py -v
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ from tests.e2e.test_subagent_model_inheritance_e2e import (
 _PINNED_MODEL = "gpt-5-4-mini"
 
 # The process manager's model-switch teardown line
-# (zof_neutral/runtime/harnesses/process_manager.py, reason
+# (packages/neutral/src/zof_neutral/runtime/harnesses/process_manager.py, reason
 # ``harness_respawn_model_switch``). Matched per child conversation id.
 _RESPAWN_LINE = "model changed {prior!r} -> {requested!r}; respawning"
 

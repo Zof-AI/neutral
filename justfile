@@ -25,15 +25,15 @@ _ensure-hooks: _ensure-uv
 # --- iOS Ruby dependencies ---
 
 _check-ios:
-    cd web/ios && bundle check
+    cd apps/mobile/ios && bundle check
 
 _ensure-ios:
-    cd web/ios && (bundle check || bundle install)
+    cd apps/mobile/ios && (bundle check || bundle install)
 
 # --- zof-neutral-dev Rust dev tool ---
 
 _install-zof-neutral-dev:
-    cargo install --path dev/zof-neutral-dev --locked --force
+    cargo install --path scripts/zof_neutral_dev --locked --force
 
 _check-zof-neutral-dev:
     command -v zof-neutral-dev >/dev/null 2>&1
@@ -43,16 +43,16 @@ _check-zof-neutral-dev:
 _ensure-zof-neutral-dev:
     #!/usr/bin/env bash
     set -euo pipefail
-    untracked() { git ls-files --others --exclude-standard -- dev/zof-neutral-dev; }
+    untracked() { git ls-files --others --exclude-standard -- scripts/zof_neutral_dev; }
     reported_id() { zof-neutral-dev --source-id 2>/dev/null | sed -n "s/^zof-neutral-dev-source-id //p"; }
     if [ ! -e .git ]; then
         # Not a git checkout (e.g. a source archive): nothing to compare, so keep an installed binary.
         if command -v zof-neutral-dev >/dev/null 2>&1; then exit 0; fi
         source_id=unknown
-    elif ! source_id=$({ git rev-parse HEAD:dev/zof-neutral-dev \
-        && git diff --no-ext-diff --no-textconv --no-color --binary HEAD -- dev/zof-neutral-dev \
+    elif ! source_id=$({ git rev-parse HEAD:scripts/zof_neutral_dev \
+        && git diff --no-ext-diff --no-textconv --no-color --binary HEAD -- scripts/zof_neutral_dev \
         && untracked && untracked | git hash-object --stdin-paths; } | git hash-object --stdin); then
-        echo "warning: could not fingerprint dev/zof-neutral-dev, so zof-neutral-dev is rebuilt on every run" >&2
+        echo "warning: could not fingerprint scripts/zof_neutral_dev, so zof-neutral-dev is rebuilt on every run" >&2
         # One-off ID: never matches an installed binary, yet still lets the check below verify this build.
         source_id="unfingerprinted-$$-$(date +%s)"
     fi
@@ -118,20 +118,20 @@ crdb-reset:
 
 [group('mobile')]
 run-ios: _ensure-ios
-    cd web/ios && bundle exec fastlane simulator device:"{{ DEVICE }}"
+    cd apps/mobile/ios && bundle exec fastlane simulator device:"{{ DEVICE }}"
 
 [group('mobile')]
 run-android:
-    cd web/android && ./gradlew installDebug runDebug
+    cd apps/mobile/android && ./gradlew installDebug runDebug
 
 [group('mobile')]
 android-reverse:
-    cd web/android && ./gradlew reverseProxy
+    cd apps/mobile/android && ./gradlew reverseProxy
 
 # --- Web ---
 
 _ensure-web:
-    cd web && test -d node_modules || pnpm install
+    cd apps/web && test -d node_modules || pnpm install
 
 [group('web')]
 storybook: _ensure-web
@@ -143,14 +143,14 @@ storybook-build: _ensure-web
 
 [group('web')]
 generate-theme-palettes: _ensure-web
-    cd web && node --experimental-strip-types scripts/generate-theme-palettes.mjs
+    cd apps/web && node --experimental-strip-types scripts/generate-theme-palettes.mjs
 
 # --- Electron desktop app ---
 
 _ensure-electron:
     #!/usr/bin/env bash
     set -euo pipefail
-    cd web/electron
+    cd apps/desktop
     test -d node_modules || pnpm install
     # A macOS package is built for both CPUs and each needs its own native
     # Keychain binding, but a plain install fetches only this machine's.
@@ -158,16 +158,16 @@ _ensure-electron:
         const fromKeyring = require("node:module").createRequire(require.resolve("@napi-rs/keyring"));
         for (const cpu of ["x64", "arm64"]) fromKeyring.resolve(`@napi-rs/keyring-darwin-${cpu}`);
     ' 2>/dev/null; then
-        (cd ../.. && pnpm install --filter ./web --filter ./web/electron --cpu x64 --cpu arm64)
+        (cd ../.. && pnpm install --filter ./apps/web --filter ./apps/desktop --cpu x64 --cpu arm64)
     fi
 
 [group('electron')]
 electron-dev: _ensure-web _ensure-electron
-    pnpm --filter ./web/electron run dev
+    pnpm --filter ./apps/desktop run dev
 
 [group('electron')]
 electron-build: _ensure-web _ensure-electron
-    pnpm --filter ./web/electron run build
+    pnpm --filter ./apps/desktop run build
 
 # Build (if needed) and launch the development package (reads dev-domain prefs).
 # Flags: --rebuild (force a fresh build even if one exists),
@@ -207,12 +207,12 @@ electron-run *flags:
         arm64) archdir="mac-arm64" ;;
         *) archdir="mac" ;;  # electron-builder names the x64 output "mac"
     esac
-    find_app() { ls -d "web/electron/dist-dev/$archdir/Zof Neutral Dev.app" 2>/dev/null | head -1 || true; }
+    find_app() { ls -d "apps/desktop/dist-dev/$archdir/Zof Neutral Dev.app" 2>/dev/null | head -1 || true; }
     app="$(find_app)"
     if [ "$rebuild" = 1 ] || [ -z "$app" ]; then
         echo "Building the packaged app (this takes a few minutes)…"
         just _ensure-web _ensure-electron
-        pnpm --filter ./web/electron run build
+        pnpm --filter ./apps/desktop run build
         app="$(find_app)"
     fi
     [ -n "$app" ] || { echo "No $archdir build found after building."; exit 1; }

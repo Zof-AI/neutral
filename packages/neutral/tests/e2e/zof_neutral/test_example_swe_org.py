@@ -1,5 +1,5 @@
 """Structural test for the SWE-org engineering-director example
-(``tests/resources/examples/swe_org.yaml``).
+(``packages/neutral/tests/resources/examples/swe_org.yaml``).
 
 A single-file multi-agent demo in the spirit of ``coding_supervisor.yaml``: a
 director root delegates to a team of role sub-agents that run on *different*
@@ -24,8 +24,8 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
-# tests/e2e/zof_neutral/test_example_swe_org.py -> repo root is 3 parents up.
-_SWE_ORG_YAML = REPO_ROOT / "tests" / "resources" / "examples" / "swe_org.yaml"
+# packages/neutral/tests/e2e/zof_neutral/test_example_swe_org.py -> repo root is 3 parents up.
+_SWE_ORG_YAML = REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "swe_org.yaml"
 
 
 @pytest.fixture(scope="module")

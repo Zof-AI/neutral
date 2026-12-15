@@ -13,7 +13,7 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 
-SCRIPT = REPO_ROOT / "dev/agent-skills/otto-pr-review-loop/review_cycle.py"
+SCRIPT = REPO_ROOT / "scripts/dev/agent-skills/otto-pr-review-loop/review_cycle.py"
 spec = importlib.util.spec_from_file_location("resolve_review_cycle", SCRIPT)
 cycle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cycle)

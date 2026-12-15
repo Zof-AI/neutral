@@ -34,7 +34,7 @@ Endpoints:
 
 Usage::
 
-    python tests/server/integration/mock_llm_server.py 9999
+    python packages/neutral/tests/server/integration/mock_llm_server.py 9999
 
 Configuration via ``POST /mock/configure``:
 
@@ -102,7 +102,7 @@ def _record_evidence(kind: str, body=None, accepted_at_ns=None, *, directory=Non
         directory = directory if directory is not None else _evidence_directory()
         if directory is None:
             return
-        from dev.repro_env.execution import Journal
+        from scripts.dev.repro_env.execution import Journal
 
         with _evidence_journals_lock:
             if directory not in _evidence_journals:

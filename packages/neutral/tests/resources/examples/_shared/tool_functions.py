@@ -170,7 +170,7 @@ def sleep_tool(seconds: float) -> dict[str, float]:
     redundant once ``sys_call_async`` shipped — the framework
     handles cancellable async dispatch uniformly for any plain
     callable, so we don't need a separate tool-shape contract for
-    it. See ``designs/SERVER_HARNESS_CONTRACT.md`` §"Async work +
+    it. See ``docs/design/SERVER_HARNESS_CONTRACT.md`` §"Async work +
     inbox" for the rationale.
 
     :param seconds: Sleep duration in seconds, e.g. ``3.5``. Must

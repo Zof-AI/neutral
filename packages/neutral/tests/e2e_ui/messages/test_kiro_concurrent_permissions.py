@@ -433,7 +433,7 @@ def kiro_shim_session(
                 "set ZOF_NEUTRAL_E2E_KIRO_LEGACY_SERVER_CHECKOUT to an older server checkout"
             )
         server_root = Path(checkout).resolve()
-        assert (server_root / "zof_neutral/server/app.py").is_file()
+        assert (server_root / "packages/neutral/src/zof_neutral/server/app.py").is_file()
         source = source["source"]
 
     from zof_neutral.harnesses.kiro_native.bridge import bridge_dir_for_session_id
@@ -459,7 +459,7 @@ def kiro_shim_session(
     binding_token = secrets.token_urlsafe(32)
     runner_id = token_bound_runner_id(binding_token)
 
-    from dev.repro_env.runtime import isolated_env
+    from scripts.dev.repro_env.runtime import isolated_env
 
     shared_env = {
         **isolated_env(dict(os.environ), server_tmp),
@@ -476,7 +476,7 @@ def kiro_shim_session(
         **shared_env,
         "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": binding_token,
         "PYTHONPATH": str(server_root),
-        "ZOF_NEUTRAL_WEB_UI_DIST": str(_REPO_ROOT / "zof_neutral/server/static/web-ui"),
+        "ZOF_NEUTRAL_WEB_UI_DIST": str(_REPO_ROOT / "packages/neutral/src/zof_neutral/server/static/web-ui"),
     }
     runner_env = {
         **shared_env,

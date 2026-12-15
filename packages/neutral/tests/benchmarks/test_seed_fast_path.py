@@ -98,7 +98,7 @@ def _membership_counts(engine):
 
 def test_seed_fast_path_row_counts_and_read_path(tmp_path: Path) -> None:
     """The fast path writes every table the store path would, listable as "local"."""
-    from dev.benchmarks.zof_neutral import seed as seed_mod
+    from scripts.dev.benchmarks.zof_neutral import seed as seed_mod
 
     db_uri = f"sqlite:///{tmp_path / 'fast.db'}"
 
@@ -197,7 +197,7 @@ def test_seed_fast_path_corpus_matches_store_path(tmp_path: Path) -> None:
     project ids ARE deterministic (derived from the index), so project rows and
     per-project membership counts are compared directly.
     """
-    from dev.benchmarks.zof_neutral import seed as seed_mod
+    from scripts.dev.benchmarks.zof_neutral import seed as seed_mod
 
     cfg = {
         "sessions": 50,
@@ -256,7 +256,7 @@ def test_seed_slow_path_non_sqlite() -> None:
         )
     assert make_url(uri).get_backend_name() != "sqlite"
 
-    from dev.benchmarks.zof_neutral import seed as seed_mod
+    from scripts.dev.benchmarks.zof_neutral import seed as seed_mod
 
     # --reseed so the count assertion holds against a DB that may already have a corpus.
     created = seed_mod.seed(uri, sessions=20, items_per_session=5, reseed=True)

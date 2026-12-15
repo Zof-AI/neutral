@@ -5,7 +5,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.runtime.prompt import build_instructions
 from zof_neutral.spec import load
 
-_RESOLVE_AGENT = REPO_ROOT / "dev" / "resolve-agent"
+_RESOLVE_AGENT = REPO_ROOT / "scripts" / "dev" / "resolve-agent"
 
 
 def _resolve_procedures() -> str:

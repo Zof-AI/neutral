@@ -51,7 +51,7 @@ _TURN1_INPUT_TOKENS = 2_000
 def _build_claude_sdk_bundle(name: str, mock_llm_server_url: str) -> bytes:
     """Build a one-file claude-sdk agent bundle wired at the mock LLM.
 
-    Mirrors ``tests/e2e/conftest.register_inline_agent``'s claude-sdk shape:
+    Mirrors ``packages/neutral/tests/e2e/conftest.register_inline_agent``'s claude-sdk shape:
     ``executor.auth`` (type api_key + base_url) routes the claude CLI's
     ``ANTHROPIC_BASE_URL`` at the mock server, which serves the Anthropic
     ``/v1/messages`` SSE format. ``context_window`` is declared so the SPA's

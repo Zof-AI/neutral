@@ -61,7 +61,7 @@ steps belong to the same workflow and leave a known state for the next step.
 
 Keep server persistence, permissions, real uploads, dispatch, and native harness
 lifecycle in E2E. A mocked status event proves browser rendering, not server
-persistence: `tests/e2e_ui/chat/test_working_indicator_background_tasks.py` keeps
+persistence: `packages/neutral/tests/e2e_ui/chat/test_working_indicator_background_tasks.py` keeps
 reload/reconnect coverage. Likewise, composer attachment checks complement the
-real upload/ingestion tests in `tests/e2e/test_files_upload_e2e.py` and
-`tests/e2e/test_image_upload_e2e.py`.
+real upload/ingestion tests in `packages/neutral/tests/e2e/test_files_upload_e2e.py` and
+`packages/neutral/tests/e2e/test_image_upload_e2e.py`.

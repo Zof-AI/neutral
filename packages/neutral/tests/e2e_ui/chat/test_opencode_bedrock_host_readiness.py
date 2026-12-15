@@ -77,8 +77,8 @@ def bedrock_opencode_host(
         "PYTHONPATH": os.pathsep.join(
             [
                 str(_REPO_ROOT),
-                str(_REPO_ROOT / "sdks" / "python-client"),
-                str(_REPO_ROOT / "sdks" / "ui"),
+                str(_REPO_ROOT / "packages" / "sdk-python"),
+                str(_REPO_ROOT / "packages" / "sdk-ui"),
             ]
         ),
         "TMPDIR": os.environ.get("TMPDIR", "/tmp"),

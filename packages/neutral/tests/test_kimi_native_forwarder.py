@@ -3,7 +3,7 @@
 Covers the pure parsing/discovery helpers against kimi's real ``wire.jsonl``
 event schema (turn.prompt + content.part + usage.record + llm.request,
 including the sanitized real-session fixtures under
-``tests/fixtures/kimi_wire``), the byte-offset state round-trip, strict
+``packages/neutral/tests/fixtures/kimi_wire``), the byte-offset state round-trip, strict
 launch-epoch session discovery, the usage/model mirroring sync, and the
 forward loop's lifecycle edges (``turn.ended`` records, pane death,
 quiescence with in-flight tool suppression, transient-vs-poison POST

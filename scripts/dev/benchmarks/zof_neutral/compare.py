@@ -2,7 +2,7 @@
 """Compare two benchmark JSON reports for performance regressions.
 
 Usage:
-    uv run --no-sync dev/benchmarks/zof_neutral/compare.py \\
+    uv run --no-sync scripts/dev/benchmarks/zof_neutral/compare.py \\
         --baseline nightly.json --candidate pr.json [--threshold 0.20] \\
         [--threshold-p95 0.40] \\
         [--output-markdown report.md] [--backend sqlite]

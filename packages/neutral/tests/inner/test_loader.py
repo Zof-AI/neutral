@@ -40,7 +40,7 @@ def _run(coro):
 # carries its own minimal runner instance instead of depending
 # on ``tests.resources.examples._shared.tool_functions`` (which is now plain-
 # callable only after step (c) — see
-# designs/SERVER_HARNESS_CONTRACT.md).
+# docs/design/SERVER_HARNESS_CONTRACT.md).
 
 
 class _TestSleepRunner:

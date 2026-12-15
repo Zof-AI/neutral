@@ -6,7 +6,7 @@ Set ``ZOF_NEUTRAL_TEST_CODEX_STANDARD_MODEL`` to change the low..xhigh model,
 ``ZOF_NEUTRAL_TEST_CODEX_EXTENDED_MODEL`` for max/ultra, and
 ``ZOF_NEUTRAL_TEST_CODEX_SWITCH_MODEL`` for a different default effort.
 All replies stay on the local mock server, including with these overrides.
-Run with ``uv run --no-sync pytest tests/e2e/test_codex_native_supported_efforts_e2e.py -v -s``.
+Run with ``uv run --no-sync pytest packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py -v -s``.
 """
 
 from __future__ import annotations

@@ -8,7 +8,7 @@ resolve the caller and scope the report to their sessions.
 
 Usage::
 
-    pytest tests/e2e/test_usage_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_usage_e2e.py -v
 """
 
 from __future__ import annotations

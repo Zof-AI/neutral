@@ -68,7 +68,7 @@ e2b template build --name zof-neutral-host --dockerfile e2b.Dockerfile
 ```
 
 `zof-neutral-host` is the default template name the launcher looks for
-([`DEFAULT_E2B_TEMPLATE`](../../zof_neutral/onboarding/sandboxes/e2b.py)), so
+([`DEFAULT_E2B_TEMPLATE`](../../packages/neutral/src/zof_neutral/onboarding/sandboxes/e2b.py)), so
 a deployment that uses that name needs no further config. Use a different
 name (or pin a `:sha-<short>` host image) and point the launcher at it
 with `sandbox.e2b.template` / `ZOF_NEUTRAL_E2B_TEMPLATE`.

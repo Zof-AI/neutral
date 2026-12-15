@@ -722,7 +722,7 @@ async def test_auto_create_pi_terminal_unmanaged_refuses_slash_bearing_managed_m
 ) -> None:
     """A managed slash-bearing pick never reaches the own-login pi argv.
 
-    ``zof_neutral/moonshotai/kimi-k2.5`` is unresolvable without the managed
+    ``packages/neutral/src/zof_neutral/moonshotai/kimi-k2.5`` is unresolvable without the managed
     provider, and stripping the prefix would leave ``moonshotai/kimi-k2.5``,
     which Pi's ``--model`` parser mis-routes (leading segment read as a
     provider). The launch must omit ``--model`` so Pi keeps its own default.
@@ -5895,7 +5895,7 @@ async def test_create_session_auto_create_guard_skips_rotation_targets(
     # Seed a live claude:main terminal under the original session so the
     # guard's registry probe finds the terminal that would be transferred.
     # Poking ``_by_conversation`` directly is the established registry-test
-    # idiom (see tests/terminals/test_registry.py) — a real TerminalInstance
+    # idiom (see packages/neutral/tests/terminals/test_registry.py) — a real TerminalInstance
     # without launching tmux.
     terminal_registry = TerminalRegistry()
     if scenario.terminal_under is not None:

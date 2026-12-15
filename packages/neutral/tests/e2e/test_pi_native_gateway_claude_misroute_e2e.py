@@ -24,9 +24,9 @@ Claude id on ``/chat/completions``. This test asserts that routing warning is
 surfaced, so it **fails on the buggy build** (only the raw 404 appears, no
 warning) and **passes once the fix lands**.
 
-Modelled on ``tests/e2e/test_repl_approval_e2e.py`` (a proven pexpect + fake
+Modelled on ``packages/neutral/tests/e2e/test_repl_approval_e2e.py`` (a proven pexpect + fake
 ``HOME`` CLI e2e). The resolution-boundary defects are additionally pinned in
-``tests/harnesses/pi_native/test_pi_native_gateway_claude_routing.py``.
+``packages/neutral/tests/harnesses/pi_native/test_pi_native_gateway_claude_routing.py``.
 """
 
 from __future__ import annotations
@@ -195,8 +195,8 @@ def test_pi_native_openai_only_gateway_claude_model_fails_loud(
             str(p)
             for p in (
                 _REPO_ROOT,
-                _REPO_ROOT / "sdks" / "python-client",
-                _REPO_ROOT / "sdks" / "ui",
+                _REPO_ROOT / "packages" / "sdk-python",
+                _REPO_ROOT / "packages" / "sdk-ui",
             )
         ),
         # A real TERM so the runner-owned Pi tmux pane attaches under the pty.

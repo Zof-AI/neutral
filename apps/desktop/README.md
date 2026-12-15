@@ -385,7 +385,7 @@ production app's main process accepts no debugger (see
 [What a packaged app refuses to run](#what-a-packaged-app-refuses-to-run)).
 
 The native enhancements live on the web side in
-[`../src/lib/nativeBridge.ts`](../src/lib/nativeBridge.ts). It detects the
+[`../src/lib/nativeBridge.ts`](../web/src/lib/nativeBridge.ts). It detects the
 Electron shell at runtime (the preload exposes `window.zofNeutralDesktop`
 with `kind: "electron"`) and routes notifications/badge through the IPC
 bridge; in a plain browser it falls back to the Web Notifications path. So the
@@ -1292,7 +1292,7 @@ Status is read live (host connected = a live daemon process **and** an online
 host tunnel; the shell never caches it). The host surface goes through the JS
 bridge — `window.zofNeutralDesktop` → `getHostStatus` / `getHostIdentity` /
 `onHostStatusChanged` (read + live) and `controlHost` (start/stop/restart),
-typed in [`../src/lib/nativeBridge.ts`](../src/lib/nativeBridge.ts) and gated to
+typed in [`../src/lib/nativeBridge.ts`](../web/src/lib/nativeBridge.ts) and gated to
 the window's **pinned origin** like the badge/notification bridge.
 
 ### Lifecycle

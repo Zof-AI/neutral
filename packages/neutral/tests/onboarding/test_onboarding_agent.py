@@ -14,9 +14,9 @@ def onboarding_agent_dir() -> Path:
     """
     Return the path to the built-in onboarding agent directory.
 
-    :returns: Absolute path to ``zof_neutral/onboarding/agent/``.
+    :returns: Absolute path to ``packages/neutral/src/zof_neutral/onboarding/agent/``.
     """
-    return REPO_ROOT / "zof_neutral" / "onboarding" / "agent"
+    return REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "onboarding" / "agent"
 
 
 def test_onboarding_agent_parses_successfully(

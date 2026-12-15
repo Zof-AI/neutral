@@ -15,7 +15,7 @@ codes: 403 for insufficient permissions and 404 for revoked access
 
 Usage::
 
-    pytest tests/e2e/test_journey_collaboration.py -v
+    pytest packages/neutral/tests/e2e/test_journey_collaboration.py -v
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 ---
 name: antigravity-sdk-e2e-dev
-description: Spin up a live local Zof Neutral server and exercise the Antigravity (Gemini) SDK harness end-to-end — build antigravity agents, run real turns, smoke-test, and bug-bash. Load when developing, testing, or debugging the antigravity harness (zof_neutral/inner/antigravity_executor.py, antigravity_harness.py, zof_neutral/onboarding/antigravity_auth.py) or its auth / model / tool-bridge behavior.
+description: Spin up a live local Zof Neutral server and exercise the Antigravity (Gemini) SDK harness end-to-end — build antigravity agents, run real turns, smoke-test, and bug-bash. Load when developing, testing, or debugging the antigravity harness (packages/neutral/src/zof_neutral/inner/antigravity_executor.py, antigravity_harness.py, packages/neutral/src/zof_neutral/onboarding/antigravity_auth.py) or its auth / model / tool-bridge behavior.
 ---
 
 # Antigravity SDK harness: end-to-end dev & testing
@@ -65,7 +65,7 @@ mkdir -p /tmp/agy-dev
 cat > /tmp/agy-dev/config.yaml <<'YAML'
 spec_version: 1
 name: agy-dev
-description: Antigravity SDK dev/test agent.
+description: Antigravity SDK scripts/dev/test agent.
 executor:
   type: zof-neutral
   config:
@@ -113,7 +113,7 @@ streaming, harness.
    `--server` sends your turn to that remote deploy — which may be **stale** and
    reject the antigravity harness with `executor.config.harness: must be one of
    […], got 'antigravity'`. **Always pass `--server http://127.0.0.1:<port>`**
-   for local testing. (That allowlist is `zof_neutral/spec/_zof_neutral_compat.py`; if
+   for local testing. (That allowlist is `packages/neutral/src/zof_neutral/spec/_zof_neutral_compat.py`; if
    a *local* server rejects `antigravity`, it's running stale code — restart it
    from your checkout.)
 2. **A spec with `spec_version` must be a directory + `config.yaml`**, never a
@@ -139,24 +139,24 @@ streaming, harness.
 
 ## Code & tests
 
-- **Executor (SDK driver):** `zof_neutral/inner/antigravity_executor.py`
-- **Wrap (HARNESS_ANTIGRAVITY_* env → executor):** `zof_neutral/inner/antigravity_harness.py`
-- **Auth / key resolution:** `zof_neutral/onboarding/antigravity_auth.py`
-- **Spawn env:** `_build_antigravity_spawn_env` in `zof_neutral/runtime/workflow.py`
+- **Executor (SDK driver):** `packages/neutral/src/zof_neutral/inner/antigravity_executor.py`
+- **Wrap (HARNESS_ANTIGRAVITY_* env → executor):** `packages/neutral/src/zof_neutral/inner/antigravity_harness.py`
+- **Auth / key resolution:** `packages/neutral/src/zof_neutral/onboarding/antigravity_auth.py`
+- **Spawn env:** `_build_antigravity_spawn_env` in `packages/neutral/src/zof_neutral/runtime/workflow.py`
 
 ```bash
 # Unit tests (use --frozen; the cwsandbox extra is unsatisfiable on public PyPI here)
 uv run --frozen --group test python -m pytest \
-  tests/inner/test_antigravity_executor.py \
-  tests/inner/test_antigravity_harness.py \
-  tests/runtime/test_antigravity_spawn_env.py \
-  tests/onboarding/test_antigravity_auth.py -q
+  packages/neutral/tests/inner/test_antigravity_executor.py \
+  packages/neutral/tests/inner/test_antigravity_harness.py \
+  packages/neutral/tests/runtime/test_antigravity_spawn_env.py \
+  packages/neutral/tests/onboarding/test_antigravity_auth.py -q
 # (or, if uv re-resolve is blocked on your host: .venv/bin/python -m pytest <same paths> -q)
 ```
 
 There is no gated per-harness antigravity e2e test yet (it is deliberately
 excluded from the live no-AGENT harness matrix in
-`tests/e2e/zof_neutral/test_run_harness_without_agent_e2e.py`, because that matrix
+`packages/neutral/tests/e2e/zof_neutral/test_run_harness_without_agent_e2e.py`, because that matrix
 authenticates through the Databricks gateway and antigravity is Gemini-native).
 This skill IS the live coverage.
 

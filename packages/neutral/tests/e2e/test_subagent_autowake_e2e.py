@@ -18,10 +18,10 @@ always calls the mock server. The inline researcher sub-agent spec carries
 sub-agents never reach the real LLM API even under CI's
 ``--llm-api-key`` / ``--profile`` mode.
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke
 with::
 
-    pytest tests/e2e/test_subagent_autowake_e2e.py -v --timeout=60
+    pytest packages/neutral/tests/e2e/test_subagent_autowake_e2e.py -v --timeout=60
 """
 
 from __future__ import annotations

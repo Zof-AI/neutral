@@ -32,7 +32,7 @@ When the bug is present the assert fails because the runner ignores
 
 Usage::
 
-    pytest tests/e2e/test_mcp_elicitation_user_answer.py -v
+    pytest packages/neutral/tests/e2e/test_mcp_elicitation_user_answer.py -v
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ _REPO_ROOT = REPO_ROOT
 
 # The elicitation fixture server.
 _ELICITATION_MCP_SERVER = (
-    _REPO_ROOT / "tests" / "tools" / "fixtures" / "elicitation_enum_mcp_server.py"
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures" / "elicitation_enum_mcp_server.py"
 )
 
 # Enum values in the fixture schema — must match the server.

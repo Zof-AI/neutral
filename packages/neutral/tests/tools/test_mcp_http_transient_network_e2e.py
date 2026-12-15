@@ -8,7 +8,7 @@ retrying like the LLM retry path does for ``ConnectionError`` /
 ``httpx.NetworkError``.
 
 The chain is real end to end: a FastMCP streamable-HTTP subprocess
-(``tests/tools/fixtures/echo_http_mcp_server.py``) is reached through
+(``packages/neutral/tests/tools/fixtures/echo_http_mcp_server.py``) is reached through
 an in-process TCP proxy that can inject a controllable outage
 ("blip"): it severs every live connection mid-stream and refuses new
 ones for a short window, then recovers. The test drives a real

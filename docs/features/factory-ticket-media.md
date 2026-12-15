@@ -73,11 +73,11 @@ fingerprint omit this optional section and keep the ordinary panel available.
 Preconditions: a Factory project with Editor access, and supported images or short
 videos under 50 MB. Reuse the existing project's ticket when verifying edits.
 
-- `web/src/projectHome/FactoryTicketBoard.test.tsx`: Existing inline creation,
+- `apps/web/src/projectHome/FactoryTicketBoard.test.tsx`: Existing inline creation,
   draft, permissions and navigation scenarios, plus the three-editor media matrix.
-- `web/src/projectHome/factoryTicketMediaFormat.test.ts`: Type/size validation and
+- `apps/web/src/projectHome/factoryTicketMediaFormat.test.ts`: Type/size validation and
   Markdown references, including code literals and project boundaries.
-- `tests/server/routes/test_factory_file_routes.py`: Existing upload validation
+- `packages/neutral/tests/server/routes/test_factory_file_routes.py`: Existing upload validation
   and attachment scenarios cover bounded video, permission checks and safe download headers.
 - Real server: attach an image and a short video in the inline panel, save it,
   edit the description and comment with media; reload and verify both previews.
@@ -107,18 +107,18 @@ and at least two end stages so one can be reclassified without removing the last
    the same final returns. Reloading gets fresh settings; it does not exercise
    recovery from stale cached settings.
 4. For deterministic stale-settings recovery, run this existing component journey
-   from `web/`: `pnpm exec vitest run src/projectHome/FactoryTicketBoard.test.tsx -t ticket-reopen`.
+   from `apps/web/`: `pnpm exec vitest run src/projectHome/FactoryTicketBoard.test.tsx -t ticket-reopen`.
    It retains old cached settings, serves a newer result fingerprint, then chooses
    **Try again** in Final update and verifies the result returns with drafts intact.
    This journey is the evidence for that timing-sensitive recovery branch.
 
-The pinned-result journey in `web/src/projectHome/FactoryTicketBoard.test.tsx`
+The pinned-result journey in `apps/web/src/projectHome/FactoryTicketBoard.test.tsx`
 covers direct-link opening, these lifecycle/settings states, author-session
 navigation, late responses, questions and drafts. Its scenario
 "names ticket %s and preserves navigation through expansion" covers ordinary card
 navigation. The completed-card route to Final update is covered by manual step 1;
 search results, related tickets and Files links lead to the same panel.
-`test_pinned_result_read_grid` in `tests/factory/test_ticket_journeys.py` covers the bounded read, current completion
+`test_pinned_result_read_grid` in `packages/neutral/tests/factory/test_ticket_journeys.py` covers the bounded read, current completion
 interval, encrypted history and query budget.
 
 ## Gotchas

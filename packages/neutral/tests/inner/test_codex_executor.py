@@ -6531,7 +6531,7 @@ def test_declared_passthrough_reads_sandbox_env_passthrough():
 def test_find_codex_cli_delegates_to_shared_resolver(monkeypatch):
     """``_find_codex_cli`` resolves codex via the shared resolver with the
     ZOF_NEUTRAL_CODEX_PATH override. (The resolver's own PATH/override/fallback
-    behavior is covered in tests/inner/test_proc_and_platform.py.)"""
+    behavior is covered in packages/neutral/tests/inner/test_proc_and_platform.py.)"""
     from zof_neutral.inner import codex_executor as ce
 
     captured = {}

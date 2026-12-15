@@ -27,7 +27,7 @@ correct fix must judge record identity by process start time / command line
 
 Usage::
 
-    python -m pytest tests/e2e/test_host_recycled_pid_record_e2e.py -v --timeout=180
+    python -m pytest packages/neutral/tests/e2e/test_host_recycled_pid_record_e2e.py -v --timeout=180
 """
 
 from __future__ import annotations
@@ -101,8 +101,8 @@ def _cli_env(state_dir: Path, home_dir: Path) -> dict[str, str]:
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             env.get("PYTHONPATH", ""),
         ]
     )

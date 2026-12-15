@@ -1,4 +1,4 @@
-"""Tests for the feature-agent driver (``dev/feature.py``)."""
+"""Tests for the feature-agent driver (``scripts/dev/feature.py``)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import dev.feature as feature
-import dev.resolve as resolve
+import scripts.dev.feature as feature
+import scripts.dev.resolve as resolve
 import zof_neutral.host.git_worktree as git_worktree
-from dev.feature import build_payload, ticket_key
+from scripts.dev.feature import build_payload, ticket_key
 
 
 @pytest.mark.parametrize(
@@ -94,7 +94,7 @@ def test_main_runs_the_agent_in_a_feat_worktree(
     launch: dict[str, object], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(
-        sys, "argv", ["dev/feature.py", URL, "--skip-push", "--server", "http://s"]
+        sys, "argv", ["scripts/dev/feature.py", URL, "--skip-push", "--server", "http://s"]
     )
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
     monkeypatch.setenv("LINEAR_API_KEY", "lin-key")
@@ -117,7 +117,7 @@ def test_main_runs_the_agent_in_a_feat_worktree(
     assert env["DATABRICKS_LINEAR_API_KEY"] == "lin-key"
     assert env["ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH"] == "DATABRICKS_LINEAR_API_KEY"
     assert cwd == str(tmp_path)
-    assert cmd[:3] == ["zof-neutral", "run", str(feature._REPO_ROOT / "dev/feature-agent")]
+    assert cmd[:3] == ["zof-neutral", "run", str(feature._REPO_ROOT / "scripts/dev/feature-agent")]
     assert json.loads(cmd[cmd.index("-p") + 1]) == {"feature_url": URL, "skip_push": True}
     assert cmd[cmd.index("--server") + 1] == "http://s"
 
@@ -130,7 +130,7 @@ def _closed_stdin(prompt: str) -> str:
 def test_main_stops_before_creating_a_worktree_when_declined(
     launch: dict[str, object], monkeypatch: pytest.MonkeyPatch, answer
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["dev/feature.py", URL])
+    monkeypatch.setattr(sys, "argv", ["scripts/dev/feature.py", URL])
     monkeypatch.setattr("builtins.input", answer)
 
     with pytest.raises(SystemExit) as exit_info:
@@ -146,7 +146,7 @@ def test_main_prints_the_cleanup_hint_when_zof_neutral_cannot_start(
     def missing(*args: object, **kwargs: object) -> None:
         raise FileNotFoundError("zof-neutral")
 
-    monkeypatch.setattr(sys, "argv", ["dev/feature.py", URL, "--yes"])
+    monkeypatch.setattr(sys, "argv", ["scripts/dev/feature.py", URL, "--yes"])
     monkeypatch.setattr(feature.subprocess, "run", missing)
 
     with pytest.raises(SystemExit) as exit_info:

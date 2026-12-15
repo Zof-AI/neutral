@@ -7,7 +7,7 @@ import {
   type ExtensionSessionSummary,
   SESSIONS_LIST_ALL_MAX_RESTARTS,
   STALE_CURSOR_ERROR_CODE,
-} from "../../../sdks/web-extension/src/sessions";
+} from "../../../../packages/web-extension/src/sessions";
 
 function session(id: string): ExtensionSessionSummary {
   return {

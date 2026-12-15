@@ -1,7 +1,7 @@
 """Runner-side journal tools: registration, retries, older servers, questions, workflows.
 
 The tools' behavior against real routes is covered end to end in
-``tests/server/integration/test_session_journal_routes.py``.
+``packages/neutral/tests/server/integration/test_session_journal_routes.py``.
 """
 
 from __future__ import annotations

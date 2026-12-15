@@ -2,7 +2,7 @@
 
 import pytest
 
-from dev.repro_env.pytest_evidence import Evidence
+from scripts.dev.repro_env.pytest_evidence import Evidence
 from tests._helpers.repro_evidence import events
 
 
@@ -212,7 +212,7 @@ def test_pytest_trace_and_evidence_can_share_a_context(tmp_path, browser, new_co
 
 
 def test_raw_trace_never_enters_bundle_when_redaction_fails(tmp_path, browser, monkeypatch):
-    from dev.repro_env import pytest_evidence
+    from scripts.dev.repro_env import pytest_evidence
 
     collector = Evidence(tmp_path / "saved")
     seen = []
@@ -250,7 +250,7 @@ def test_pytest_playwright_teardown_retains_trace(tmp_path, tracing, fails):
     import sys
     import zipfile
 
-    from dev.repro_env.execution import run
+    from scripts.dev.repro_env.execution import run
 
     (tmp_path / "execution-context.json").write_text("{}")
     source = tmp_path / "test_browser.py"
@@ -307,7 +307,7 @@ def test_pytest_playwright_teardown_retains_trace(tmp_path, tracing, fails):
 
 
 def test_discarded_trace_storage_failure_preserves_caller_stop(tmp_path, browser, monkeypatch):
-    from dev.repro_env import pytest_evidence
+    from scripts.dev.repro_env import pytest_evidence
 
     collector = Evidence(tmp_path / "saved")
     try:

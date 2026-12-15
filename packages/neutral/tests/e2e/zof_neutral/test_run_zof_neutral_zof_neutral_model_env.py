@@ -1,9 +1,9 @@
 """E2E coverage for the ``ZOF_NEUTRAL_MODEL`` env-var fallback on ``zof-neutral run``.
 
-The fallback fires in ``zof_neutral/chat.py:_apply_overrides_to_raw`` when the
+The fallback fires in ``packages/neutral/src/zof_neutral/chat.py:_apply_overrides_to_raw`` when the
 spec has no ``executor.model`` / ``executor.harness`` and no ``--model`` /
 ``--harness`` flag is passed. Helper-level coverage lives in
-``tests/cli/test_chat.py``; this file spawns a real subprocess so a regression
+``packages/neutral/tests/cli/test_chat.py``; this file spawns a real subprocess so a regression
 between the helper and the FM API surfaces too.
 """
 

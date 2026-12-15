@@ -5,7 +5,7 @@ Drives the JSON create path with a `git` block through the full app and
 a fake host that auto-replies to the worktree control frames. Verifies
 that the request's branch_name + base_branch reach the host's
 ``host.create_worktree`` frame, and that the created worktree path and
-branch are persisted on the session. See designs/SESSION_GIT_WORKTREE.md.
+branch are persisted on the session. See docs/design/SESSION_GIT_WORKTREE.md.
 """
 
 from __future__ import annotations

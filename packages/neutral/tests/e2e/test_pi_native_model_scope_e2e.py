@@ -1,6 +1,6 @@
 """Exercise managed model selection in the real Pi TUI without inference.
 
-Run with ``pytest tests/e2e/test_pi_native_model_scope_e2e.py -v``. Pi reads
+Run with ``pytest packages/neutral/tests/e2e/test_pi_native_model_scope_e2e.py -v``. Pi reads
 only temporary configuration, uses synthetic keys, and runs in offline mode.
 """
 

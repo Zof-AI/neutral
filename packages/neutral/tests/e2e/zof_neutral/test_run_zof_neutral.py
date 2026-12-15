@@ -40,7 +40,7 @@ def _run_zof_neutral_run_zof_neutral(
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Execute ``zof-neutral run <hello_world.yaml> ... -p <prompt>``."""
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
     argv: list[str] = [
         str(zof_neutral_python),
         "-m",

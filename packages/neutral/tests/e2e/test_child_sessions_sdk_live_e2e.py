@@ -11,7 +11,7 @@ No LLM required — creates real child / grandchild sub-agent sessions via
   in this subtree?" rollup an SDK driver gates "your turn" on (issue #444)
 
 The keyless, CI-runnable mirror of the mocked unit tests in
-``tests/frontends/sdk/test_sessions_namespace.py`` and the real-LLM archer e2e
+``packages/neutral/tests/frontends/sdk/test_sessions_namespace.py`` and the real-LLM archer e2e
 in ``test_repl_subagent_panel_events_e2e.py`` (skipped without
 ``--llm-api-key``): it pins the real endpoint/SDK contract that feeds the CLI
 ``↓`` sub-agent selector + ``state: N agents running`` badge in the default

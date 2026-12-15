@@ -10,10 +10,10 @@ spawns the real server, so it is NOT a standalone PEP 723 script. Invoke with
 ``--no-sync`` so ``uv`` uses the existing environment instead of rebuilding the
 project (which triggers a web-UI build that fails in a worktree)::
 
-    uv run --no-sync dev/benchmarks/zof_neutral/run.py
-    uv run --no-sync dev/benchmarks/zof_neutral/run.py --journeys list_sessions,get_session
-    uv run --no-sync dev/benchmarks/zof_neutral/run.py --requests 500 --concurrency 25 --runs 3
-    uv run --no-sync dev/benchmarks/zof_neutral/run.py --output bench.json --max-p50-ms 25
+    uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py
+    uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py --journeys list_sessions,get_session
+    uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py --requests 500 --concurrency 25 --runs 3
+    uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py --output bench.json --max-p50-ms 25
 
 The JSON is the contract consumed by the workspace Databricks ETL notebook —
 see ``README.md``.
@@ -41,23 +41,25 @@ sys.path.insert(
         )
     ),
 )
+# The harness imports ``tests``, which lives beside the package.
+sys.path.insert(1, str(Path(sys.path[0]) / "packages" / "neutral"))
 
-from dev.benchmarks.zof_neutral.environment import BenchEnvironment
-from dev.benchmarks.zof_neutral.journeys import (
+from scripts.dev.benchmarks.zof_neutral.environment import BenchEnvironment
+from scripts.dev.benchmarks.zof_neutral.journeys import (
     ALL_JOURNEYS,
     Journey,
     resolve_journeys,
     run_latency,
     run_throughput,
 )
-from dev.benchmarks.zof_neutral.measure import (
+from scripts.dev.benchmarks.zof_neutral.measure import (
     RunResult,
     aggregate,
     check_thresholds,
     console,
     print_results,
 )
-from dev.benchmarks.zof_neutral.schema import build_report
+from scripts.dev.benchmarks.zof_neutral.schema import build_report
 
 # Harness label stamped in the report: HTTP/DB journeys drive no agent turn;
 # runner journeys drive turns through the in-process openai-agents SDK harness.

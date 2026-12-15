@@ -8,7 +8,7 @@ This tests the child's next tool gate, not interruption between gate events.
 Run without credentials::
 
     uv run --no-sync pytest -o addopts='' \
-        tests/e2e/test_codex_subagent_session_budget_e2e.py -v
+        packages/neutral/tests/e2e/test_codex_subagent_session_budget_e2e.py -v
 """
 
 from __future__ import annotations

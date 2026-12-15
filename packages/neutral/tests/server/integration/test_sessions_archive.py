@@ -5,7 +5,7 @@ Covers:
 - ``GET /v1/sessions`` with ``include_archived`` filtering
 - ``GET /v1/sessions/{id}/agent/contents`` returning a valid gzip tarball
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM) so the tests hit the real route-to-store
 pipeline without subprocesses.
 """

@@ -13,13 +13,13 @@ Opt-in and run manually before merging opencode-native changes (needs
 
     npm install -g @opencode/cli@2.0.32
     ZOF_NEUTRAL_E2E_OPENCODE_NATIVE=1 ZOF_NEUTRAL_E2E_OPENCODE_MODEL=opencode/big-pickle \
-    uv run pytest tests/e2e/test_host_opencode_native_e2e.py -v
+    uv run pytest packages/neutral/tests/e2e/test_host_opencode_native_e2e.py -v
 
 With gateway credentials instead::
 
     ZOF_NEUTRAL_E2E_OPENCODE_NATIVE=1 \
     HOME=/tmp/zof-neutral-isolated DATABRICKS_CONFIG_FILE=$REAL_HOME/.databrickscfg \
-    uv run pytest tests/e2e/test_host_opencode_native_e2e.py \
+    uv run pytest packages/neutral/tests/e2e/test_host_opencode_native_e2e.py \
         --profile ai-devtools-prod \
         --llm-api-key "$(databricks auth token -p ai-devtools-prod \
             | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')" \

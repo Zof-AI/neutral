@@ -45,15 +45,15 @@ prompt forbids answering from his own knowledge; he must `sys_session_send`
 the question to his `deep_thought` sub-agent. The sub-agent runs AFTER the
 dispatch turn ends, then the inbox auto-wakes Arthur in a continuation turn
 that relays the reply into the SPA (the same async dispatch contract
-documented in tests/e2e/test_named_sub_agent_persistence.py).
+documented in packages/neutral/tests/e2e/test_named_sub_agent_persistence.py).
 
 Beyond the relay itself, this journey covers the SPA's multi-agent surfaces,
 none of which any other UI test touches:
 
 - the `sys_session_send` tool call rendering in the transcript
-  (web/src/components/blocks/ToolCard.tsx);
+  (apps/web/src/components/blocks/ToolCard.tsx);
 - the right-rail Agents tab and SubagentsPanel child row + status dot
-  (web/src/shell/SubagentsPanel.tsx);
+  (apps/web/src/shell/SubagentsPanel.tsx);
 - navigation into the child's own `/c/<child-id>` session and back;
 - round 2: a follow-up relayed to the SAME child (named continuation —
   one child row after two rounds, the D6 ambient-hint behavior that was
@@ -121,7 +121,7 @@ def _expect_dispatch_tool_call_rendered(page: Page) -> None:
     "Called N tools" for unrecognized sys_* names). Expand groups when
     present. The trigger shows toolTitle.ts's "Start child session:" title,
     built from the named spawn schema's `agent`/`title` args
-    (zof_neutral/tools/builtins/spawn.py).
+    (packages/neutral/src/zof_neutral/tools/builtins/spawn.py).
 
     :param page: The Playwright page, on the parent session.
     """

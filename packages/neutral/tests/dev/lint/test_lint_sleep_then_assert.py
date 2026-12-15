@@ -1,4 +1,4 @@
-"""Tests for ``dev/lint/lint_sleep_then_assert.py``."""
+"""Tests for ``scripts/dev/lint/lint_sleep_then_assert.py``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-import dev.lint.lint_sleep_then_assert as lint
+import scripts.dev.lint.lint_sleep_then_assert as lint
 
 _SOURCE = """\
 import asyncio, time
@@ -73,12 +73,12 @@ def test_flags_fixed_sleeps_that_an_instant_presence_assert_relies_on() -> None:
 
 
 def test_baseline_rejects_new_cases_and_asks_to_lower_fixed_ones() -> None:
-    found = {"tests/new_case.py": [3], "tests/kept.py": [5, 9], "tests/fixed.py": [2]}
-    baseline = {"tests/kept.py": 2, "tests/fixed.py": 3}
+    found = {"packages/neutral/tests/new_case.py": [3], "packages/neutral/tests/kept.py": [5, 9], "packages/neutral/tests/fixed.py": [2]}
+    baseline = {"packages/neutral/tests/kept.py": 2, "packages/neutral/tests/fixed.py": 3}
     violations = lint.compare_with_baseline(found, baseline)
     assert [message.split(":", 1)[0] for message in violations] == [
-        "tests/new_case.py",
-        "tests/fixed.py",
+        "packages/neutral/tests/new_case.py",
+        "packages/neutral/tests/fixed.py",
     ]
     assert "0 grandfathered" in violations[0]
     assert "lower its count" in violations[1]

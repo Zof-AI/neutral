@@ -12,7 +12,7 @@ different direction while keeping the original intact:
 
 Usage::
 
-    pytest tests/e2e/test_journey_fork_explore.py -v
+    pytest packages/neutral/tests/e2e/test_journey_fork_explore.py -v
 """
 
 from __future__ import annotations

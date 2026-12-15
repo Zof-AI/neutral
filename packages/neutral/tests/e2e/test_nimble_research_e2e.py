@@ -7,12 +7,12 @@ fetch result — against a local Agent API stub (pointed at via
 server/runner subprocesses inherit it — no live Nimble key needed).
 
 Like the repo's other spec-level builtin e2e tests (see
-``tests/e2e/test_file_tools.py``), this **requires a real LLM** and skips under
+``packages/neutral/tests/e2e/test_file_tools.py``), this **requires a real LLM** and skips under
 the mock LLM.
 
 Usage::
 
-    pytest tests/e2e/test_nimble_research_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_nimble_research_e2e.py -v
 """
 
 from __future__ import annotations

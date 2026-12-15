@@ -1,4 +1,4 @@
-"""Unit tests for ``zof_neutral/model_catalog.py``.
+"""Unit tests for ``packages/neutral/src/zof_neutral/model_catalog.py``.
 
 The catalog backs ``sys_list_models`` and the dispatch gate's
 canonical→local model-id normalization: provider resolution must mirror

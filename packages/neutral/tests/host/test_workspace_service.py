@@ -5,7 +5,7 @@ read through :class:`WorkspaceReader`. Each parity test runs the real Connect
 client on both routes (the host's service directly, and the server forwarding
 over an in-memory host tunnel) and both browser-capable protocols, so neither
 a route nor a protocol can change an answer. The reader's own input matrix
-lives in ``tests/test_workspace_fs.py``.
+lives in ``packages/neutral/tests/test_workspace_fs.py``.
 """
 
 from __future__ import annotations
@@ -1055,7 +1055,7 @@ async def test_capabilities_list_the_served_methods(tmp_path: Path, client_for: 
 
     # SearchText is listed exactly where ripgrep is installed, optional features included.
     # Only the server's route serves pull requests, and it lists only what the caller may
-    # call; tests/host/test_workspace_api_pull_requests.py covers both.
+    # call; packages/neutral/tests/host/test_workspace_api_pull_requests.py covers both.
     pull_requests = {name for name, method in WORKSPACE_METHODS.items() if method.pull_request}
     # The pull request methods' own feature comes and goes with them.
     pull_requests.add(WRITE_ACCOUNT_FEATURE)

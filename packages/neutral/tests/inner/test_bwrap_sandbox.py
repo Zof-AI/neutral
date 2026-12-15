@@ -254,7 +254,7 @@ def _repo_root() -> Path:
 
     :returns: The directory containing the ``zof-neutral`` package.
     """
-    # tests/inner/test_bwrap_sandbox.py → tests/inner/ → tests/ → repo root
+    # packages/neutral/tests/inner/test_bwrap_sandbox.py → packages/neutral/tests/inner/ → packages/neutral/tests/ → repo root
     return REPO_ROOT
 
 
@@ -1846,7 +1846,7 @@ def test_dotfile_masking_skips_target_that_vanished_after_scan(
 
 # NOTE: walker-decision tests (escape symlink defense, recursion,
 # allow_hidden basename matching, the three overflow modes) moved to
-# ``tests/inner/test_cwd_scan.py``. That suite asserts the
+# ``packages/neutral/tests/inner/test_cwd_scan.py``. That suite asserts the
 # :class:`MaskedEntry` tuples directly so the same logic is
 # verified once for both `linux_bwrap` and `darwin_seatbelt`. The
 # top-level dotfile / dotdir test above stays here to assert the

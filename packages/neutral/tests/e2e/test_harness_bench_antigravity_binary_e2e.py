@@ -4,7 +4,7 @@ Runs the real user command — ``python -m tests.harness_bench --harness
 antigravity-native --dimension basic_turn --live`` — as a subprocess with a
 controlled ``PATH`` and asserts the bench's CLI availability gate probes the
 binary zof-neutral actually installs and launches (``agy``, see
-``zof_neutral/antigravity_native_launch.py``), not a nonexistent ``antigravity``
+``packages/neutral/src/zof_neutral/antigravity_native_launch.py``), not a nonexistent ``antigravity``
 binary derived by name-mangling the harness slug.
 
 Without the mapping, a machine with Antigravity correctly installed
@@ -17,7 +17,7 @@ are fast and need no credentials, gateway, or real Antigravity install.
 
 Usage::
 
-    python -m pytest tests/e2e/test_harness_bench_antigravity_binary_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_harness_bench_antigravity_binary_e2e.py -v
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ from tests._helpers.repo_paths import REPO_ROOT
 _REPO_ROOT = REPO_ROOT
 
 # The binary zof-neutral installs and drives for the Antigravity native harness
-# (see agy_binary_path() in zof_neutral/antigravity_native_launch.py and the
-# "agy" aliases in zof_neutral/harness_plugins.py).
+# (see agy_binary_path() in packages/neutral/src/zof_neutral/antigravity_native_launch.py and the
+# "agy" aliases in packages/neutral/src/zof_neutral/harness_plugins.py).
 _LAUNCHED_BINARY = "agy"
 
 _BENCH_CMD = [

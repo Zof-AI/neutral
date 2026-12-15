@@ -2,7 +2,7 @@
 
 A harness pinned to a gateway such as ``https://gw/ai-gateway/anthropic`` calls
 ``/ai-gateway/anthropic/v1/messages``; the prefix is stripped before the
-request reaches ``tests/server/integration/mock_llm_server.py``.
+request reaches ``packages/neutral/tests/server/integration/mock_llm_server.py``.
 
 Usage::
 

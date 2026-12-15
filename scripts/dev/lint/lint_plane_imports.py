@@ -126,6 +126,9 @@ def check() -> list[str]:
             for p in Path(__file__).resolve().parents
             if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
         )
+        / "packages"
+        / "neutral"
+        / "src"
     )
     errors = [
         f"{path}:{line}: {RULE_NAME}: {source} must not import {target}; use zof_neutral.planes"

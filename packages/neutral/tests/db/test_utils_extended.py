@@ -1,4 +1,4 @@
-"""Extended tests for database utilities (zof_neutral/db/utils.py).
+"""Extended tests for database utilities (packages/neutral/src/zof_neutral/db/utils.py).
 
 Covers public utilities NOT already tested in test_utils.py:
 - normalize_database_url

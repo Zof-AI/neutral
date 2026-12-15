@@ -5,7 +5,7 @@ not require a live runner connection.  The MCP endpoint proxies
 JSON-RPC requests to the runner's MCP servers; these tests exercise
 the validation layer and error handling on the AP server side.
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 which wires a real ``RunnerRouter`` with an empty tunnel registry,
 so the endpoint is reachable and runner-dependent methods return the
 "no runner bound" application error.

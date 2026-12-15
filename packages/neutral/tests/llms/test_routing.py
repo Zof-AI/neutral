@@ -74,7 +74,7 @@ def test_parse_with_provider_prefix(
     [
         "gpt-5.4",
         # Non-gpt bare ids also default to "openai" — parse_model_string is
-        # the generic-client routing primitive (zof_neutral/llms/client.py); its
+        # the generic-client routing primitive (packages/neutral/src/zof_neutral/llms/client.py); its
         # bare→openai default preserves the OpenAI-compatible adapter path
         # for specs that pin a plain model id against a custom base_url
         # (LiteLLM / OpenRouter / local-gateway style).  Provider inference
@@ -142,5 +142,5 @@ def test_infer_harness_from_model(model: str, expected_harness: str) -> None:
     assert infer_harness_from_model(model) == expected_harness, (
         f"Model {model!r}: expected harness {expected_harness!r}, "
         f"got {infer_harness_from_model(model)!r}. "
-        "Check _HARNESS_FOR_MODEL_PREFIX in zof_neutral/llms/routing.py."
+        "Check _HARNESS_FOR_MODEL_PREFIX in packages/neutral/src/zof_neutral/llms/routing.py."
     )

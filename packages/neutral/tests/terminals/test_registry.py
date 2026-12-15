@@ -3,7 +3,7 @@ Unit tests for :class:`zof_neutral.terminals.TerminalRegistry`.
 
 Covers the registry's lifecycle invariants directly, without going
 through the ``sys_terminal_*`` tools. The tools are tested separately
-in ``tests/tools/builtins/test_sys_terminal.py``; these tests pin
+in ``packages/neutral/tests/tools/builtins/test_sys_terminal.py``; these tests pin
 down the registry's contract so a future tool refactor can't
 silently regress the lifecycle.
 

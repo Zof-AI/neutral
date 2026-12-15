@@ -6,7 +6,7 @@ regardless of spec declaration.
 
 Usage::
 
-    pytest tests/e2e/test_journey_skill_loading.py -v
+    pytest packages/neutral/tests/e2e/test_journey_skill_loading.py -v
 """
 
 from __future__ import annotations

@@ -45,7 +45,7 @@ from tests.e2e_ui.sessions._sidebar_helpers import choose_session_filter
 
 # Read access is the minimum a grantee can hold, and leaving must work from it
 # — the route gates on read, not manage. Mirrors LEVEL_READ in
-# zof_neutral/server/auth.py.
+# packages/neutral/src/zof_neutral/server/auth.py.
 _LEVEL_READ = 1
 
 _FILTER = '[data-testid="session-filter"]'

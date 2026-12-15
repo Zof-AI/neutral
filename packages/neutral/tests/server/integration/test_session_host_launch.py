@@ -136,7 +136,7 @@ def app(runtime_init: None, db_uri: str, tmp_path) -> FastAPI:
     """FastAPI app wired WITH ``host_store`` so the inline host-launch
     branch of ``POST /v1/sessions`` is active.
 
-    Overrides the ``app`` fixture from ``tests/server/conftest.py``
+    Overrides the ``app`` fixture from ``packages/neutral/tests/server/conftest.py``
     (which passes ``host_store=None`` and therefore skips the launch
     branch). The shared ``client`` fixture depends on this ``app`` and
     so resolves to this override for tests in this module.

@@ -1,8 +1,8 @@
 """Static guards on how a routed model reaches a live TUI.
 
 Every check here is a source-level invariant, not a behavior: the behavior is
-covered in ``tests/harnesses/claude_native/test_claude_native_bridge.py`` (the injector) and
-``tests/server/test_turn_routing.py`` (the hook path).
+covered in ``packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py`` (the injector) and
+``packages/neutral/tests/server/test_turn_routing.py`` (the hook path).
 
 A routed switch is typed as ``/model <id>``. Claude Code answers it with "Set
 model to X **and saved as your default for new sessions**" and rewrites the
@@ -21,7 +21,7 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 
-_ZOF_NEUTRAL = REPO_ROOT / "zof_neutral"
+_ZOF_NEUTRAL = REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral"
 
 #: Functions on the claude model-switch path. A fixed sleep in any of them is
 #: the row-100 defect: the "Switch model?" dialog took 1.861 s to render on a
@@ -36,7 +36,7 @@ _SWITCH_PATH_FUNCTIONS = (
 
 def _tree(relative: str) -> ast.Module:
     """
-    Parse one module under ``zof_neutral/``.
+    Parse one module under ``packages/neutral/src/zof_neutral/``.
 
     :param relative: Path relative to the package root, e.g. ``"runner/app.py"``.
     :returns: The parsed module.

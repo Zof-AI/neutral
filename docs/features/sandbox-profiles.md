@@ -33,7 +33,7 @@ Preconditions: read [Verify Zof Neutral](skills/verify-zof-neutral/SKILL.md). En
 `manages_profiles = True`. The example uses a customer-owned local catalog.
 Build this checkout with `pnpm --filter web run build` first.
 
-`tests/e2e_ui/onboarding/test_sandbox_profiles.py::test_provider_owned_profiles`
+`packages/neutral/tests/e2e_ui/onboarding/test_sandbox_profiles.py::test_provider_owned_profiles`
 is an own-environment test. It installs the actual example package in a temporary
 directory and runs an isolated authenticated server with SQLite. It covers
 per-user desktop/mobile choices, clone, denied/omitted selection, revocation,
@@ -41,7 +41,7 @@ provider outage and absent Settings. It needs no cluster or runner.
 
 ```sh
 ZOF_NEUTRAL_SANDBOX_PROFILE_EVIDENCE_DIR=/tmp/sandbox-profile-proof \
-  .venv/bin/python -m pytest tests/e2e_ui/onboarding/test_sandbox_profiles.py \
+  .venv/bin/python -m pytest packages/neutral/tests/e2e_ui/onboarding/test_sandbox_profiles.py \
   --ui-skip-build --video=on --screenshot=on --reruns 0 \
   --output=/tmp/sandbox-profile-proof/playwright
 ```
@@ -49,12 +49,12 @@ ZOF_NEUTRAL_SANDBOX_PROFILE_EVIDENCE_DIR=/tmp/sandbox-profile-proof \
 Allowed browser create/fork POSTs return an intercepted provisioning error;
 this proves request contents and preserved drafts, not infrastructure allocation.
 Direct API denials use the real server. Backend lifecycle coverage uses a
-recording launcher in `tests/server/integration/test_sandbox_profile_launch.py`.
+recording launcher in `packages/neutral/tests/server/integration/test_sandbox_profile_launch.py`.
 
-`tests/e2e_ui/onboarding/test_sandbox_profiles.py::test_default_launch_without_profile_feature`
+`packages/neutral/tests/e2e_ui/onboarding/test_sandbox_profiles.py::test_default_launch_without_profile_feature`
 checks no profile queries, no picker and unchanged launch payloads with the flag
 off or older-server feature metadata. Enabled-provider opt-out is covered by
-`web/src/shell/NewChatDialog.test.tsx::uses only selections advertised by the server and provider`,
+`apps/web/src/shell/NewChatDialog.test.tsx::uses only selections advertised by the server and provider`,
 including the unchanged launch payload and absent picker after discovery.
 
 Component checks cover the new-session dialog/home composer, attachments, clone
@@ -67,7 +67,7 @@ pnpm --dir web exec vitest run src/components/SandboxProfilePicker.test.tsx \
   src/shell/ForkSessionDialog.test.tsx
 ```
 
-For actual allocation, follow the [example guide](../examples/sandbox-profile-provider/README.md#using-the-same-plugin-with-real-kubernetes)
+For actual allocation, follow the [example guide](../../examples/sandbox-profile-provider/README.md#using-the-same-plugin-with-real-kubernetes)
 against a dedicated namespace. Inspect image/resources, repeat wake/replacement,
 revoke access, and terminate test sandboxes. Record cluster and directory
 integration evidence separately; the browser test does not exercise them.
@@ -111,7 +111,7 @@ integration evidence separately; the browser test does not exercise them.
   live runner it still wakes the sandbox after the source is deleted; a
   profile revoked since it was accepted refuses the command with a 403 and
   leaves no continuation
-  (`tests/server/integration/test_sandbox_profile_launch.py::test_offline_clear_continuation_keeps_the_accepted_profile`).
+  (`packages/neutral/tests/server/integration/test_sandbox_profile_launch.py::test_offline_clear_continuation_keeps_the_accepted_profile`).
 - Missing sandboxes use the bound session's reference for replacement. Host
   recovery reads saved profiles from the host's sessions in pages of 500 and rejects
   histories over 10,000 sessions; a controller lookup that returns the assignment
@@ -125,13 +125,13 @@ integration evidence separately; the browser test does not exercise them.
 - Rollout is opt-in. Drain profiled workloads before disabling the flag or rolling
   back to a server without profile authorization; retain surviving session labels and controller sandbox assignments. No schema
   changes or new indexes are involved.
-  Before first opt-in, complete the [legacy-label audit](../docs/extending/provider_profiles.md#rollout-rollback-and-verification)
+  Before first opt-in, complete the [legacy-label audit](../extending/provider_profiles.md#rollout-rollback-and-verification)
   after upgrading every writer. Enable the flag before configuring a provider that requires profiles.
 - Existing unprofiled sessions retain wake, relaunch, missing-sandbox replacement
   and runner rotation after opt-in. The provider must retain its unselected
   lifecycle path; scoped lookup returns `None` only for an authorized legacy
   resource. Fresh sandbox creation still requires an explicit selection or a
   configured provider default, and saved profiles never fall back to defaults. The rollout regression lives in
-  `tests/server/integration/test_sandbox_profile_launch.py::test_unprofiled_session_survives_provider_opt_in`.
+  `packages/neutral/tests/server/integration/test_sandbox_profile_launch.py::test_unprofiled_session_survives_provider_opt_in`.
 
-Controller recovery is covered in `tests/server/integration/test_sandbox_profile_controller.py`: last-session deletion, restart, historical revision, revocation and missing-sandbox replacement. The [controller walkthrough](../examples/sandbox-profile-provider/README.md#controller-recovery-demo) is runnable without a cluster.
+Controller recovery is covered in `packages/neutral/tests/server/integration/test_sandbox_profile_controller.py`: last-session deletion, restart, historical revision, revocation and missing-sandbox replacement. The [controller walkthrough](../../examples/sandbox-profile-provider/README.md#controller-recovery-demo) is runnable without a cluster.

@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(
-  new URL("../../web/package.json", import.meta.url),
+  new URL("../../../apps/web/package.json", import.meta.url),
 );
 const ts = require("typescript");
 const UNKNOWN = "\u0000";

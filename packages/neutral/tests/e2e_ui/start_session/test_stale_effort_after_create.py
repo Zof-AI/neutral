@@ -74,8 +74,8 @@ def local_host(live_server: str, tmp_path: Path) -> Iterator[subprocess.Popen[st
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             env.get("PYTHONPATH", ""),
         ]
     )

@@ -54,7 +54,7 @@ Unlike repro-agent (which takes the bug), resolve-agent takes a pointer to a rep
 run that already happened — exactly one of:
 
 - **`session`** — the repro-agent session link/id (local: right after
-  `dev/repro.py`).
+  `scripts/dev/repro.py`).
 - **`ci_link`** — a CI run URL (when repro-agent ran in throwaway CI and its
   worktree is gone).
 
@@ -70,18 +70,18 @@ recovered even when several repro worktrees exist.
 ## Usage
 
 ```bash
-# From a local repro session (the one dev/repro.py just produced):
-zof-neutral run dev/resolve-agent \
+# From a local repro session (the one scripts/dev/repro.py just produced):
+zof-neutral run scripts/dev/resolve-agent \
   -p '{"session":"http://localhost:6767/c/dc59e331-..."}'
 
 # From a CI run that executed repro-agent:
-zof-neutral run dev/resolve-agent \
+zof-neutral run scripts/dev/resolve-agent \
   -p '{"ci_link":"https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184"}'
 ```
 
 ### Driver script (isolated worktree)
 
-`dev/resolve.py` wraps the above: it takes the repro pointer (a `session` link/id
+`scripts/dev/resolve.py` wraps the above: it takes the repro pointer (a `session` link/id
 or `--ci-link`), creates a fresh **isolated worktree off latest `main`** (branch
 `fix/<slug>`, where the slug is derived from the pointer you passed), confirms
 with you before launch, then runs the agent from there. It does **not** try to
@@ -89,11 +89,11 @@ locate the repro worktree itself — the agent recovers the reproduction (and th
 test) from the session, so there's no fragile "which repro worktree?" guess.
 
 ```bash
-python dev/resolve.py http://localhost:6767/c/dc59e331-...   # local session link
-python dev/resolve.py dc59e331-...                           # bare session id
-python dev/resolve.py --ci-link https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184
-python dev/resolve.py <session> --yes                        # skip the pre-launch confirm
-python dev/resolve.py <session> --skip-push                  # author mode: commit locally, no push/PR
+python scripts/dev/resolve.py http://localhost:6767/c/dc59e331-...   # local session link
+python scripts/dev/resolve.py dc59e331-...                           # bare session id
+python scripts/dev/resolve.py --ci-link https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184
+python scripts/dev/resolve.py <session> --yes                        # skip the pre-launch confirm
+python scripts/dev/resolve.py <session> --skip-push                  # author mode: commit locally, no push/PR
 ```
 
 `--skip-push` applies to the author path only: the agent commits the fix in its
@@ -125,7 +125,7 @@ including when the target checkout predates the checker.
 
 Because direct publication may **push and open a PR**, and review mode may comment
 on an existing PR,
-`dev/resolve.py` asks you to confirm before it launches the agent (skip with
+`scripts/dev/resolve.py` asks you to confirm before it launches the agent (skip with
 `--yes`). The agent itself runs unattended once launched — a direct-mode push is
 not gated mid-run, so it works with nobody at a terminal; the ready-for-review PR
 is the review gate after the fact.
@@ -167,9 +167,9 @@ to the publisher. No new test-selection gate is introduced.
    **re-runs new tests with ambient vars set** to prove the fixtures are hermetic,
    not flaky-green on a clean machine. When the repro handoff carries
    before-fix recordings, **re-records the same drivers on the fixed tree**
-   (building the SPA up front, then pytest-playwright `--video` for web/terminal
+   (building the SPA up front, then pytest-playwright `--video` for apps/web/terminal
    facets, the VHS tape for CLI facets), burns timed action/outcome captions below
-   each new after clip with `dev/caption_recording.py`, inspects the render, and
+   each new after clip with `scripts/dev/caption_recording.py`, inspects the render, and
    carries the before clips and their captions through unchanged — so the captioned
    before/after pair lands in the PR's Demo section and, for Linear bugs with a
    key available, on the ticket.
@@ -232,7 +232,7 @@ essential constraints, and completion contract. Detailed procedures live in
 | Complete output contract | `resolve-handoff` |
 
 Skills named `otto-*` are shared with other Otto agents. They live in
-[`dev/agent-skills/`](../agent-skills/) and are linked into `skills/`.
+[`scripts/dev/agent-skills/`](../agent-skills/) and are linked into `skills/`.
 
 The CLI transports these files with the agent bundle. They need not exist in
 the target checkout. Claude loads them through its native Skill tool; other
@@ -285,7 +285,7 @@ Run the bundled helper against a ready PR in a repository with both review
 workflows installed (read-only):
 
 ```bash
-python3 dev/agent-skills/otto-pr-review-loop/review_cycle.py snapshot --repository Zof-AI/zof-neutral --pr-number <pr>
+python3 scripts/dev/agent-skills/otto-pr-review-loop/review_cycle.py snapshot --repository Zof-AI/zof-neutral --pr-number <pr>
 ```
 
 A new head must show both reviews incomplete until that head has Polly's reviewed

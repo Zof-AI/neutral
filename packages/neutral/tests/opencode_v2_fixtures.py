@@ -1,6 +1,6 @@
 """Loaders for the committed OpenCode v2 wire fixtures.
 
-Fixtures live in ``tests/fixtures/opencode_v2/``. They were captured from a
+Fixtures live in ``packages/neutral/tests/fixtures/opencode_v2/``. They were captured from a
 real ``opencode serve`` 2.0.18 and back the ``opencode-native`` unit tests.
 """
 

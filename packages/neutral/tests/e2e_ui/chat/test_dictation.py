@@ -15,9 +15,9 @@ transport stay real; only the speech recognition service is replaced.
 A failure here means one of:
 
 - ``/v1/info`` stopped advertising ``dictation_available`` (capability
-  plumbing in ``zof_neutral/server/app.py`` or ``web/src/lib/capabilities.ts``).
-- The WebSocket route broke (``zof_neutral/server/routes/dictation.py``).
-- The capture pipeline broke (``web/src/lib/dictation.ts`` worklet/socket).
+  plumbing in ``packages/neutral/src/zof_neutral/server/app.py`` or ``apps/web/src/lib/capabilities.ts``).
+- The WebSocket route broke (``packages/neutral/src/zof_neutral/server/routes/dictation.py``).
+- The capture pipeline broke (``apps/web/src/lib/dictation.ts`` worklet/socket).
 - The composer stopped applying interim/final updates, or stopped inserting
   them at the caret (``ComposerMicButton.tsx`` / ``useDictationInsert.ts`` /
   ``ChatPage.tsx``).
@@ -164,7 +164,7 @@ def test_hotkey_toggles_dictation(
     The chord is matched on the physical ``KeyV`` code, so this exercises
     the same window keydown path a real keyboard drives — not the mic
     button's onClick. Mirrors the Ctrl+Alt chord coverage in
-    ``tests/e2e_ui/hotkeys/test_sidebar_hotkeys.py``.
+    ``packages/neutral/tests/e2e_ui/hotkeys/test_sidebar_hotkeys.py``.
     """
     base_url, session_id = seeded_session
     context, page = _open_server_dictation_page(
@@ -266,7 +266,7 @@ def test_transcript_lands_at_the_caret(
         # (The related empty-interim-clear regression can't be reached here —
         # the fake engine always finalizes a non-empty tail, so the mic takes
         # the onTranscript branch instead of onInterim(""). That path is
-        # covered in web/src/hooks/useDictationInsert.test.tsx.)
+        # covered in apps/web/src/hooks/useDictationInsert.test.tsx.)
         composer.click()
         page.keyboard.press("Control+Home")
         mic.click()

@@ -146,8 +146,8 @@ def spawn_host(base_url: str, host_tmp: Path) -> HostRig:
             p
             for p in [
                 str(_REPO_ROOT),
-                str(_REPO_ROOT / "sdks" / "python-client"),
-                str(_REPO_ROOT / "sdks" / "ui"),
+                str(_REPO_ROOT / "packages" / "sdk-python"),
+                str(_REPO_ROOT / "packages" / "sdk-ui"),
                 os.environ.get("PYTHONPATH", ""),
             ]
             if p

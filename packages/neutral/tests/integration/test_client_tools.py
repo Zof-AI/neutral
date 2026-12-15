@@ -9,7 +9,7 @@ dispatch's context on the harness under test.
 Turn 1 is driven over ``GET /v1/sessions/{id}/stream``: on the harness
 path, ``action_required`` function_calls are published to the live
 stream only and never persisted as conversation items (see
-``tests/e2e/test_openai_coder_client_tools.py``), so snapshot polling
+``packages/neutral/tests/e2e/test_openai_coder_client_tools.py``), so snapshot polling
 would hang waiting for an item that never appears.
 """
 

@@ -8171,7 +8171,7 @@ def test_find_system_claude_delegates_to_shared_resolver(monkeypatch) -> None:
     """``_find_system_claude`` resolves claude via the shared resolver with the
     ZOF_NEUTRAL_CLAUDE_PATH override, so an nvm/npm-installed claude off the host
     daemon's frozen PATH is still found. (The resolver's PATH/override/fallback
-    behavior is covered in tests/inner/test_proc_and_platform.py.)"""
+    behavior is covered in packages/neutral/tests/inner/test_proc_and_platform.py.)"""
     from zof_neutral.inner import claude_sdk_executor as cse
 
     captured = {}

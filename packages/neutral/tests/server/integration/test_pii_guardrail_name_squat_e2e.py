@@ -14,7 +14,7 @@ can ``POST /v1/sessions/{child}/policies`` a *benign* policy whose ``name``
 collides with the inherited guardrail (here ``max_tool_calls_per_session``
 reusing the name ``pii_guard``). The engine's root->child inheritance
 deduplicates by name with "child wins" semantics
-(``zof_neutral/runtime/policies/builder.py``: ``root_policy_specs = [p for p in
+(``packages/neutral/src/zof_neutral/runtime/policies/builder.py``: ``root_policy_specs = [p for p in
 root_policy_specs if p.name not in child_names]``), so the child's benign
 policy *drops* the inherited guardrail. The create endpoint should reject the
 name collision; because it does not, PII now flows through the child

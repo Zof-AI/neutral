@@ -1,10 +1,10 @@
-"""Generate the protobuf bindings for every API schema under ``zof_neutral/api/``.
+"""Generate the protobuf bindings for every API schema under ``packages/neutral/src/zof_neutral/api/``.
 
-Each API ships a protobuf schema (e.g. ``zof_neutral/api/routing/v1/routing.proto``)
+Each API ships a protobuf schema (e.g. ``packages/neutral/src/zof_neutral/api/routing/v1/routing.proto``)
 and the runtime imports its generated modules: ``*_pb2`` for messages, plus
 ``*_connect`` (Connect RPC server and client stubs) for schemas that declare a
 service. Schemas that declare a service also get TypeScript bindings
-(``*_pb.js`` and ``*_pb.d.ts``, from ``protoc-gen-es``) under ``web/src/gen/``,
+(``*_pb.js`` and ``*_pb.d.ts``, from ``protoc-gen-es``) under ``apps/web/src/gen/``,
 which the web client imports. Generated code is checked in (so a plain
 ``pip install`` / editor / type checker sees it without a build step), and this
 script is the one blessed way to regenerate it — run it whenever a ``.proto``
@@ -38,16 +38,18 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Repo root (this file lives in ``scripts/``). ``--proto_path`` is rooted here so
-# generated package paths match the imports the runtime uses (and each proto's
-# ``package`` line), e.g. ``zof_neutral/api/routing/v1/routing_pb2``.
+# Repo root (this file lives in ``scripts/``).
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_API_ROOT = Path("zof_neutral/api")
+# Import root of the server package. ``--proto_path`` is rooted here so generated
+# package paths match the imports the runtime uses (and each proto's ``package``
+# line), e.g. ``zof_neutral.api.routing.v1.routing_pb2``.
+_PROTO_ROOT = Path("packages") / "neutral" / "src"
+_API_ROOT = _PROTO_ROOT / "zof_neutral" / "api"
 # The plugin sits next to the interpreter in the venv that has the dev dependencies.
 _CONNECT_PLUGIN = Path(sys.executable).parent / "protoc-gen-connectrpc"
 # The TypeScript generator is a web devDependency.
-_ES_PLUGIN = _REPO_ROOT / "web/node_modules/.bin/protoc-gen-es"
-_TS_OUT = Path("web/src/gen")
+_ES_PLUGIN = _REPO_ROOT / "apps/web/node_modules/.bin/protoc-gen-es"
+_TS_OUT = Path("apps/web/src/gen")
 
 
 def _protos() -> list[Path]:
@@ -72,26 +74,28 @@ def _run_protoc(out_dir: Path) -> None:
             "protoc-gen-es not found. Install the web dependencies first:\n"
             "  pnpm install --frozen-lockfile --filter web"
         )
-    protoc = [sys.executable, "-m", "grpc_tools.protoc", f"--proto_path={_REPO_ROOT}"]
+    proto_root = _REPO_ROOT / _PROTO_ROOT
+    protoc = [sys.executable, "-m", "grpc_tools.protoc", f"--proto_path={proto_root}"]
     (out_dir / _TS_OUT).mkdir(parents=True)
+    (out_dir / _PROTO_ROOT).mkdir(parents=True)
     cmd = [
         *protoc,
-        f"--python_out={out_dir}",
-        f"--pyi_out={out_dir}",
+        f"--python_out={out_dir / _PROTO_ROOT}",
+        f"--pyi_out={out_dir / _PROTO_ROOT}",
         f"--plugin=protoc-gen-connectrpc={_CONNECT_PLUGIN}",
-        f"--connectrpc_out={out_dir}",
+        f"--connectrpc_out={out_dir / _PROTO_ROOT}",
         # Stubs use the google protobuf messages that ``--python_out`` emits.
         "--connectrpc_opt=protobuf=google",
-        *(str(p) for p in _protos()),
+        *(str(p.relative_to(_PROTO_ROOT)) for p in _protos()),
     ]
-    subprocess.run(cmd, check=True, cwd=_REPO_ROOT)
+    subprocess.run(cmd, check=True, cwd=proto_root)
     ts_cmd = [
         *protoc,
         f"--plugin=protoc-gen-es={_ES_PLUGIN}",
         f"--es_out={out_dir / _TS_OUT}",
-        *(str(p) for p in _services()),
+        *(str(p.relative_to(_PROTO_ROOT)) for p in _services()),
     ]
-    subprocess.run(ts_cmd, check=True, cwd=_REPO_ROOT)
+    subprocess.run(ts_cmd, check=True, cwd=proto_root)
 
 
 def _generated(root: Path) -> list[Path]:

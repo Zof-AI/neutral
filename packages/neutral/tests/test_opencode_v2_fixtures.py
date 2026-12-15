@@ -1,4 +1,4 @@
-"""Fixture-integrity tests for tests/fixtures/opencode_v2/.
+"""Fixture-integrity tests for packages/neutral/tests/fixtures/opencode_v2/.
 
 The fixtures are committed, not generated in CI: they were captured from a
 real ``opencode serve`` 2.0.18 and must be recaptured when the OpenCode wire
@@ -42,7 +42,7 @@ def test_fixture_files_exist() -> None:
     assert not missing, (
         f"Missing OpenCode v2 wire fixtures: {missing}. Recapture them from a "
         "real `opencode serve` 2.0.x (GET /openapi.json, the /api/event stream of one "
-        "turn, and GET /api/session/{id}/message) into tests/fixtures/opencode_v2/."
+        "turn, and GET /api/session/{id}/message) into packages/neutral/tests/fixtures/opencode_v2/."
     )
 
 

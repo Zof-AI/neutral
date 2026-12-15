@@ -17,9 +17,9 @@ from tests._helpers.repo_paths import REPO_ROOT
 _REPO_ROOT = REPO_ROOT
 _NONCE = "dialog-focus-e2e"
 _BUILD_ASSETS = """
-const { buildDesignModeScript } = require('./web/electron/src/designModeScript');
-const { NATIVE_DIALOG_PAGE } = require('./web/electron/e2e/desktopDesignPromptHarness');
-const { buildRadixFormFixture } = require('./web/electron/e2e/fixtures/designModalFixture');
+const { buildDesignModeScript } = require('./apps/desktop/src/designModeScript');
+const { NATIVE_DIALOG_PAGE } = require('./apps/desktop/e2e/desktopDesignPromptHarness');
+const { buildRadixFormFixture } = require('./apps/desktop/e2e/fixtures/designModalFixture');
 buildRadixFormFixture().then(radix => {
   process.stdout.write(JSON.stringify({
     picker: buildDesignModeScript('dialog-focus-e2e'),

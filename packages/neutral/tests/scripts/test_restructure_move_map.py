@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 _SCRIPT = _REPO_ROOT / "scripts" / "restructure" / "move_map.py"
 _REBASE = _REPO_ROOT / "scripts" / "restructure" / "rebase_onto_new_layout.sh"
 
@@ -351,9 +353,9 @@ def test_root_codemod_code_only(repo: Path) -> None:
         '"""Docs: from dev.lint import custom."""\n'
     )
     prose = repo / "docs.md"
-    prose.write_text("Set up a dev. environment with `python -m dev.repro`.\n")
+    prose.write_text("Set up a dev. environment with `python -m scripts.dev.repro`.\n")
     shell = repo / "run.sh"
-    shell.write_text("python -m dev.repro --help\n")
+    shell.write_text("python -m scripts.dev.repro --help\n")
     result = _run(repo, "codemod", "--from-root", "dev", "--to-root", "scripts.dev")
     assert result.returncode == 0, result.stderr
     assert code.read_text() == (
@@ -365,7 +367,7 @@ def test_root_codemod_code_only(repo: Path) -> None:
         'TEXT = "dev.notamodule"\n'
         '"""Docs: from dev.lint import custom."""\n'
     )
-    assert prose.read_text() == "Set up a dev. environment with `python -m dev.repro`.\n"
+    assert prose.read_text() == "Set up a dev. environment with `python -m scripts.dev.repro`.\n"
     assert shell.read_text() == "python -m scripts.dev.repro --help\n"
 
 

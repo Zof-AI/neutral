@@ -10,7 +10,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ImageContent, TextContent, Tool
 
-# Real one-pixel images also used in tests/_image_fixtures.py. Keep this script
+# Real one-pixel images also used in packages/neutral/tests/_image_fixtures.py. Keep this script
 # self-contained: the MCP stdio launcher deliberately filters PYTHONPATH.
 TINY_PNG_BASE64 = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQAB"

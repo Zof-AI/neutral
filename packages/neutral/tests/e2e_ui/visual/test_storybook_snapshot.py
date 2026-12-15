@@ -24,7 +24,7 @@ from playwright.sync_api import Page, Route, expect
 from tests._helpers.repo_paths import REPO_ROOT
 
 _REPO_ROOT = REPO_ROOT
-_STORYBOOK_ROOT = _REPO_ROOT / "web" / "storybook-static"
+_STORYBOOK_ROOT = _REPO_ROOT / "apps" / "web" / "storybook-static"
 _STORY_INDEX = _STORYBOOK_ROOT / "index.json"
 _STORYBOOK_SNAPSHOT_ROOT = (
     Path(__file__).with_name("snapshots")

@@ -1,6 +1,6 @@
 // The snapshot script the web tab and the desktop share (electron/src/browserActionScript.mjs).
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildBrowserActionScript } from "../../electron/src/browserActionScript.mjs";
+import { buildBrowserActionScript } from "../../../desktop/src/browserActionScript.mjs";
 
 beforeAll(() => {
   // jsdom lays nothing out: every element gets a box, as rendered ones have, except a

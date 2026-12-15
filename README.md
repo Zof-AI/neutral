@@ -403,7 +403,7 @@ To open it in the Zof Neutral desktop app instead, use `--open-in-desktop` or se
 not installed, too old to accept the request, or does not respond within five
 seconds. URLs with base paths or query/fragment selectors stay in the browser
 to preserve their destination. There is no packaged desktop app yet; build one
-from [web/electron](web/electron/README.md).
+from [web/electron](apps/desktop/README.md).
 
 ### Automations
 

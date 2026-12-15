@@ -6,7 +6,7 @@ Only the model endpoint is scripted. A deleted session's files are no longer
 reachable through the API, so the tests read the server's file store and
 artifact directory directly.
 
-Run: uv run --no-sync pytest tests/e2e/test_session_delete_files_e2e.py -v
+Run: uv run --no-sync pytest packages/neutral/tests/e2e/test_session_delete_files_e2e.py -v
 """
 
 from __future__ import annotations

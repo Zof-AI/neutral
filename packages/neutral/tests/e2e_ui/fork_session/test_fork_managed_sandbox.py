@@ -27,7 +27,7 @@ reports none connected, and the session snapshot is AUGMENTED (fetched for
 real, then given a workspace + the sandbox repository label) so the source
 looks like a sandbox session. Everything else — the transcript, the dialog,
 the fork itself, the navigation — is real. Same approach the New Chat sandbox
-coverage takes in ``tests/e2e_ui/start_session/test_start_session.py``, which
+coverage takes in ``packages/neutral/tests/e2e_ui/start_session/test_start_session.py``, which
 also cannot provision a real sandbox in CI.
 """
 

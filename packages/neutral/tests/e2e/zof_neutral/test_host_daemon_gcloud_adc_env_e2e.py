@@ -12,13 +12,13 @@ Application Default Credentials selectors. A user who runs
 
 -- and then starts Zof Neutral in the background finds every one of them missing
 from the detached daemon, and therefore missing from every runner the daemon
-spawns. ``_build_host_daemon_env`` (zof_neutral/cli.py) filters ``os.environ``
+spawns. ``_build_host_daemon_env`` (packages/neutral/src/zof_neutral/cli.py) filters ``os.environ``
 through ``_RUNNER_ENV_ALLOWLIST`` + ``_LOCAL_DAEMON_ENV_ALLOWLIST`` + their
 prefix sets, none of which named the ADC selectors or the gcloud config
 selectors before the fix (the fix adds exact names only -- deliberately not a
 ``CLOUDSDK_`` prefix, which would also pass gcloud's secret-bearing
 ``CLOUDSDK_AUTH_*`` tokens);
-``_build_runner_env`` (zof_neutral/host/connect.py) then re-applies the runner
+``_build_runner_env`` (packages/neutral/src/zof_neutral/host/connect.py) then re-applies the runner
 allowlist. So the antigravity-native pane the runner launches inherits a
 stripped environment, ``agy`` sees no ADC selector, and every dispatched pane
 stops at the interactive "Select login method" menu instead of starting -- even

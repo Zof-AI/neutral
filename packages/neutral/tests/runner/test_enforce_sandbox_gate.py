@@ -699,7 +699,7 @@ async def test_create_session_seeds_model_override_into_spawn_env() -> None:
     :func:`test_create_session_seeds_model_override_from_envelope`). That the
     first turn then reuses the seeded subprocess without a respawn is proven
     against a real ``HarnessProcessManager`` by
-    ``tests/runtime/harnesses/test_process_manager.py::
+    ``packages/neutral/tests/runtime/harnesses/test_process_manager.py::
     test_get_client_seeds_model_and_reuses_without_respawn``.
     """
     from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec

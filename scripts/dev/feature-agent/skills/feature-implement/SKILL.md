@@ -8,7 +8,7 @@ description: Implement the design with focused tests mapped to each covered CUJ.
 1. **Implement the design.** Keep the change focused on the requirements. Follow
    the repository's conventions in `CLAUDE.md`, including framework-owned
    instructions, database query names, deprecation notes, and comment style.
-2. **Test it.** Read `tests/README.md` and `tests/_helpers/README.md`, then the
+2. **Test it.** Read `packages/neutral/tests/README.md` and `packages/neutral/tests/_helpers/README.md`, then the
    nearest existing scenario. Reuse or extend existing coverage before adding
    setup. Put input matrices at the lowest reliable layer; add E2E only for a
    distinct process, transport, or browser boundary.

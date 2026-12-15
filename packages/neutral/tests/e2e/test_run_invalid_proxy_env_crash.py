@@ -19,7 +19,7 @@ it must simply never crash with the ``InvalidURL`` traceback.
 
 Usage::
 
-    python -m pytest tests/e2e/test_run_invalid_proxy_env_crash.py -v
+    python -m pytest packages/neutral/tests/e2e/test_run_invalid_proxy_env_crash.py -v
 """
 
 from __future__ import annotations
@@ -143,8 +143,8 @@ def _launch_env(home: Path) -> dict[str, str]:
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             env.get("PYTHONPATH", ""),
         ]
     )

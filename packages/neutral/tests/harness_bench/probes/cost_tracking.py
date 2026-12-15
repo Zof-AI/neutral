@@ -1,7 +1,7 @@
 """Cost-tracking probe — does a completed turn report usage / cost?
 
 Cost tracking is the keystone for cost *policies*: a ``cost_budget`` guardrail
-(``zof_neutral/policies/builtins/cost.py``) is a no-op without usage to measure, so
+(``packages/neutral/src/zof_neutral/policies/builtins/cost.py``) is a no-op without usage to measure, so
 this probe answers "can the operator see what a turn spent?".
 
 It reads the cumulative usage the server records on the session: ``total_cost_usd``

@@ -106,7 +106,7 @@ platform :ios do
   desc "Run the ZofNeutralTests unit tests"
   lane :tests do
     run_tests(
-      scheme: "Zof Neutral",
+      scheme: "ZofNeutral",
       configuration: "Debug",
       destination: "platform=iOS Simulator,name=iPhone 17 Pro Max,OS=26.5",
       skip_detect_devices: true,
@@ -131,7 +131,7 @@ platform :ios do
     # Build the .app for simulator
     xcodebuild(
       project: "ZofNeutral.xcodeproj",
-      scheme: "Zof Neutral",
+      scheme: "ZofNeutral",
       configuration: "Debug",
       destination: "platform=iOS Simulator,#{destination}",
       derivedDataPath: build_dir,
@@ -152,9 +152,9 @@ platform :ios do
 
   desc "Generate App Store screenshots with fastlane snapshot"
   lane :screenshots do
-    repo_root = File.expand_path("../../..", __dir__)
-    web_dir = File.join(repo_root, "web")
-    static_index = File.join(repo_root, "zof_neutral/server/static/web-ui/index.html")
+    repo_root = File.expand_path("../../../..", __dir__)
+    web_dir = File.join(repo_root, "apps/web")
+    static_index = File.join(repo_root, "packages/neutral/src/zof_neutral/server/static/web-ui/index.html")
     unless File.executable?(File.join(web_dir, "node_modules/.bin/tsc"))
       zof_neutral_run_command(
         "Installing web UI dependencies",
@@ -296,7 +296,7 @@ platform :ios do
     xcargs = ["-allowProvisioningUpdates"]
     xcargs << "CURRENT_PROJECT_VERSION=#{options[:build_number]}" if options[:build_number]
     build_app(
-      scheme: "Zof Neutral",
+      scheme: "ZofNeutral",
       configuration: "Release",
       export_method: "app-store",
       xcargs: xcargs.join(" "),

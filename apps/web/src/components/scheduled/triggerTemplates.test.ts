@@ -1634,7 +1634,7 @@ describe("trigger header", () => {
       save("jira", true, "Read the notes under\n\nInstructions for the task session:\nfirst."),
     );
     await expect(`${JSON.stringify(prompts, null, 2)}\n`).toMatchFileSnapshot(
-      "../../../../tests/server/scheduled/fixtures/workflow_trigger_prompts.json",
+      "../../../../../packages/neutral/tests/server/scheduled/fixtures/workflow_trigger_prompts.json",
     );
   });
 

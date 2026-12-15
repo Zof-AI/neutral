@@ -1,4 +1,4 @@
-"""Tests for the Codex goal routes (``zof_neutral/server/routes/codex/sessions.py``).
+"""Tests for the Codex goal routes (``packages/neutral/src/zof_neutral/server/routes/codex/sessions.py``).
 
 Goal state lives in the Codex app-server, so every route is a thin forward
 to the session's runner with careful handling of the ways that forward can

@@ -7,7 +7,7 @@ mock LLM responses so no real API key is needed.
 
 Usage::
 
-    pytest tests/e2e/test_default_executor_auto_collect.py -v
+    pytest packages/neutral/tests/e2e/test_default_executor_auto_collect.py -v
 """
 
 from __future__ import annotations

@@ -7,9 +7,9 @@ import sys
 import httpx
 import pytest
 
-from dev.repro_env.execution import Journal, inventory, run
-from dev.repro_env.pytest_evidence import Evidence
-from tests._helpers.repo_paths import REPO_ROOT
+from scripts.dev.repro_env.execution import Journal, inventory, run
+from scripts.dev.repro_env.pytest_evidence import Evidence
+from tests._helpers.repo_paths import REPO_ROOT, TESTS_PARENT
 from tests._helpers.repro_evidence import events
 
 
@@ -203,7 +203,7 @@ def test_unrelated():
 
 
 def test_execute_records_readiness_failure_before_command(tmp_path, monkeypatch):
-    from dev.repro_env.__main__ import execute
+    from scripts.dev.repro_env.__main__ import execute
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -219,7 +219,7 @@ def test_execute_records_readiness_failure_before_command(tmp_path, monkeypatch)
 def test_execute_without_context_uses_existing_command_path(tmp_path, monkeypatch):
     from contextlib import nullcontext
 
-    from dev.repro_env import __main__ as cli
+    from scripts.dev.repro_env import __main__ as cli
 
     monkeypatch.setattr(cli, "command_environment", lambda output: nullcontext(dict(os.environ)))
     assert cli.execute(tmp_path, [sys.executable, "-c", "pass"]) == 0
@@ -229,7 +229,7 @@ def test_execute_without_context_uses_existing_command_path(tmp_path, monkeypatc
 def test_trace_text_redaction_and_uncompressed_scan(tmp_path, monkeypatch):
     import zipfile
 
-    from dev.repro_env.execution import sanitize_trace
+    from scripts.dev.repro_env.execution import sanitize_trace
 
     monkeypatch.setenv("TEST_API_KEY", "test-private-credential")
     path = tmp_path / "trace.zip"
@@ -265,7 +265,7 @@ def test_interrupted_command_remains_incomplete(tmp_path, monkeypatch):
 
 
 def test_lowercase_secrets_are_snapshotted_once(tmp_path, monkeypatch):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.setenv("my_api_key", "private-lowercase-key")
     journal = Journal(tmp_path)
@@ -278,7 +278,7 @@ def test_lowercase_secrets_are_snapshotted_once(tmp_path, monkeypatch):
 
 
 def test_truncated_event_really_fits_byte_limit(tmp_path):
-    from dev.repro_env.execution import MAX_EVENT
+    from scripts.dev.repro_env.execution import MAX_EVENT
 
     journal = Journal(tmp_path)
     journal.emit("escaped", payload='"\\\n\u2603' * MAX_EVENT)
@@ -289,7 +289,7 @@ def test_truncated_event_really_fits_byte_limit(tmp_path):
 def test_unreadable_metadata_does_not_prevent_execution(tmp_path, monkeypatch):
     import subprocess
 
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     subprocess.run(["git", "init", "-q"], check=True)
@@ -317,7 +317,7 @@ def test_unreadable_metadata_does_not_prevent_execution(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["inventory", "write_json"])
 def test_finalization_failure_preserves_exit_status(tmp_path, monkeypatch, capsys, failure):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -421,7 +421,7 @@ def test_non_session_urls_do_not_trigger_snapshots(tmp_path):
 
 @pytest.mark.skipif(not hasattr(os, "WNOWAIT"), reason="requires waitid with WNOWAIT")
 def test_cleanup_signals_only_while_child_identity_is_reserved(tmp_path, monkeypatch):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -445,7 +445,7 @@ def test_repeated_signals_defer_journal_io(tmp_path, monkeypatch):
     import signal
     import time
 
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -496,7 +496,7 @@ def test_live_descendant_output_is_not_hashed(tmp_path, monkeypatch):
     import signal
     import time
 
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(execution, "OUTPUT_JOIN_TIMEOUT", 0.05)
@@ -592,7 +592,7 @@ def test_mock_recording_runs_off_event_loop_and_outside_state_lock(tmp_path, mon
 
 
 def test_unsanitizable_trace_is_explicitly_unavailable(tmp_path):
-    from dev.repro_env.execution import sanitize_trace
+    from scripts.dev.repro_env.execution import sanitize_trace
 
     collector = Evidence(tmp_path)
     path = tmp_path / "trace.zip"
@@ -612,7 +612,7 @@ def test_unsanitizable_trace_is_explicitly_unavailable(tmp_path):
 def test_startup_signal_is_recorded_and_delivered_once(tmp_path, monkeypatch):
     import signal
 
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -645,7 +645,7 @@ def test_startup_signal_is_recorded_and_delivered_once(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("supports_waitid", [True, False])
 def test_exception_after_spawn_terminates_and_reaps_child(tmp_path, monkeypatch, supports_waitid):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -678,7 +678,7 @@ def test_exception_after_spawn_terminates_and_reaps_child(tmp_path, monkeypatch,
 
 
 def test_safe_url_preserves_ipv6_and_removes_credentials():
-    from dev.repro_env.execution import safe_url
+    from scripts.dev.repro_env.execution import safe_url
 
     assert (
         safe_url("http://user:password@[::1]:8080/v1/sessions/s?token=hidden#part")
@@ -740,7 +740,7 @@ def test_concurrent_mock_requests_share_one_journal(tmp_path, monkeypatch):
     import time
     from concurrent.futures import ThreadPoolExecutor
 
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
     from tests.server.integration import mock_llm_server as mock
 
     monkeypatch.setenv("ZOF_NEUTRAL_REPRO_ATTEMPT_DIR", str(tmp_path))
@@ -788,7 +788,7 @@ def test_attempt_metadata_uses_the_same_redaction_as_events(tmp_path, monkeypatc
 
 @pytest.mark.parametrize("error", [ChildProcessError, OSError])
 def test_group_wait_failure_preserves_command_result(tmp_path, monkeypatch, error):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -816,7 +816,7 @@ def test_group_wait_failure_preserves_command_result(tmp_path, monkeypatch, erro
 def test_trace_redaction_preserves_plaintext_line_boundaries(tmp_path, ending):
     import zipfile
 
-    from dev.repro_env.execution import sanitize_trace
+    from scripts.dev.repro_env.execution import sanitize_trace
 
     path = tmp_path / "trace.zip"
     with zipfile.ZipFile(path, "w") as archive:
@@ -881,6 +881,8 @@ def test_runtime_mock_module_records_without_pythonpath(tmp_path):
     env = {**os.environ, "ZOF_NEUTRAL_REPRO_EVIDENCE_ROOT": str(tmp_path)}
     for key in ("PYTHONPATH", "ZOF_NEUTRAL_REPRO_ATTEMPT_DIR"):
         env.pop(key, None)
+    # `scripts` imports from the checkout root, `tests` from the directory that holds it.
+    env["PYTHONPATH"] = str(TESTS_PARENT)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -942,7 +944,7 @@ def test_output_redacts_across_read_boundaries(tmp_path, monkeypatch, stream, pa
 
 
 def test_oversized_output_line_is_omitted_without_losing_following_lines(tmp_path, monkeypatch):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(execution, "MAX_OUTPUT_LINE", 32)
@@ -957,7 +959,7 @@ def test_oversized_output_line_is_omitted_without_losing_following_lines(tmp_pat
 def test_failed_output_storage_does_not_claim_truncation(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(execution, "MAX_OUTPUT", 10)
@@ -978,7 +980,7 @@ def test_failed_output_storage_does_not_claim_truncation(tmp_path, monkeypatch):
 def test_pretty_json_trace_redacts_nested_credentials(tmp_path):
     import zipfile
 
-    from dev.repro_env.execution import sanitize_trace
+    from scripts.dev.repro_env.execution import sanitize_trace
 
     path = tmp_path / "trace.zip"
     with zipfile.ZipFile(path, "w") as archive:
@@ -993,7 +995,7 @@ def test_pretty_json_trace_redacts_nested_credentials(tmp_path):
 
 
 def test_text_redaction_keeps_counts_but_removes_url_and_header_credentials():
-    from dev.repro_env.execution import clean
+    from scripts.dev.repro_env.execution import clean
 
     assert clean("max_tokens=4096\r\n", ()) == "max_tokens=4096\r\n"
     assert clean("http://user:pass@localhost/p?a=1&token=inline-value", ()) == "http://localhost/p"
@@ -1129,7 +1131,7 @@ def test_disabled_mock_evidence_does_not_schedule_worker(tmp_path, monkeypatch):
 
 
 def test_output_byte_limit_preserves_valid_utf8(tmp_path, monkeypatch):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(execution, "MAX_OUTPUT", 7)
@@ -1147,7 +1149,7 @@ def test_trace_cleanup_attempts_both_paths_and_preserves_original_error(tmp_path
     import zipfile
     from pathlib import Path
 
-    from dev.repro_env.execution import sanitize_trace
+    from scripts.dev.repro_env.execution import sanitize_trace
 
     path = tmp_path / "trace.zip"
     path.write_bytes(b"invalid zip")
@@ -1165,7 +1167,7 @@ def test_trace_cleanup_attempts_both_paths_and_preserves_original_error(tmp_path
 
 @pytest.mark.parametrize("url", ["http://[broken", "http://host:99999/path"])
 def test_malformed_url_does_not_prevent_command_or_output_collection(tmp_path, monkeypatch, url):
-    from dev.repro_env.execution import safe_url
+    from scripts.dev.repro_env.execution import safe_url
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "execution-context.json").write_text("{}")
@@ -1437,7 +1439,7 @@ def test_diagnostics_are_sanitized_before_bounding(tmp_path, monkeypatch):
     ],
 )
 def test_diagnostic_credentials_do_not_reach_journal_or_aggregation(tmp_path, assignment):
-    from dev.repro_env.execution import collector_errors
+    from scripts.dev.repro_env.execution import collector_errors
 
     journal = Journal(tmp_path)
     # The credential was generated at runtime, not supplied in the environment.
@@ -1457,7 +1459,7 @@ def test_diagnostic_credentials_do_not_reach_journal_or_aggregation(tmp_path, as
 
 
 def test_diagnostics_bound_safe_text_and_omit_oversized_input(tmp_path, monkeypatch):
-    from dev.repro_env.execution import MAX_DIAGNOSTIC_INPUT
+    from scripts.dev.repro_env.execution import MAX_DIAGNOSTIC_INPUT
 
     journal = Journal(tmp_path)
     assert len(journal.failure("trace_stop", RuntimeError("benign " * 600))["detail"]) == 2048
@@ -1478,7 +1480,7 @@ def test_hyphenated_diagnostic_does_not_stall_collection(tmp_path):
 
     script = """
 from pathlib import Path
-from dev.repro_env.execution import Journal
+from scripts.dev.repro_env.execution import Journal
 import sys
 journal = Journal(Path(sys.argv[1]))
 error = journal.failure('trace_stop', RuntimeError('failure ' + 'a-' * 8000 + '!'))
@@ -1498,7 +1500,7 @@ assert len(error['detail']) == 2048
     ["collection_error", "collection_incomplete", "truncated", "malformed", "interrupted", "none"],
 )
 def test_subprocess_capture_completeness_is_separate_from_inventory(tmp_path, monkeypatch, kind):
-    from dev.repro_env import execution
+    from scripts.dev.repro_env import execution
 
     # Isolate metadata from this test's temporary directory; test the real subprocess journal.
     monkeypatch.setattr(execution, "launch_observations", lambda root: {})
@@ -1506,7 +1508,7 @@ def test_subprocess_capture_completeness_is_separate_from_inventory(tmp_path, mo
     script = """
 import os, sys
 from pathlib import Path
-from dev.repro_env.execution import Journal
+from scripts.dev.repro_env.execution import Journal
 path = Path(os.environ["ZOF_NEUTRAL_REPRO_ATTEMPT_DIR"])
 journal = Journal(path)
 kind = sys.argv[1]
@@ -1578,7 +1580,7 @@ def test_failure_details_survive_unserializable_context(tmp_path):
 
 
 def test_child_journal_error_cap_counts_omitted_records(tmp_path):
-    from dev.repro_env.execution import collector_errors
+    from scripts.dev.repro_env.execution import collector_errors
 
     wrapper, child = Journal(tmp_path), Journal(tmp_path)
     for i in range(202):
@@ -1594,7 +1596,7 @@ def test_child_journal_error_cap_counts_omitted_records(tmp_path):
 
 
 def test_unreadable_journal_does_not_claim_collector_interruption(tmp_path):
-    from dev.repro_env.execution import collector_errors
+    from scripts.dev.repro_env.execution import collector_errors
 
     wrapper, child = Journal(tmp_path), Journal(tmp_path)
     child.emit("collector_start")

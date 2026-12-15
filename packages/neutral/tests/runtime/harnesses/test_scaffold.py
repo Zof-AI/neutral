@@ -53,7 +53,7 @@ from zof_neutral.server.schemas import (
 _TEST_HARNESS_NAME = "scaffold_fixture"
 _TEST_HARNESS_MODULE = "tests.runtime.harnesses._test_scaffold_harnesses"
 
-# Unit tests for cap_tool_output itself live in tests/runtime/test_tool_output.py
+# Unit tests for cap_tool_output itself live in packages/neutral/tests/runtime/test_tool_output.py
 # (mirroring its source module). The integration test below proves the cap is
 # wired into the scaffold's dispatch_tool emit path.
 _TRUNCATION_MARKER = "[output truncated by zof-neutral:"
@@ -398,7 +398,7 @@ async def manager(
 #
 # Each fixture below sets the ``HARNESS_TEST_FIXTURE`` env var
 # the runner subprocess reads in
-# ``tests/runtime/harnesses/_test_scaffold_harnesses.py:create_app``
+# ``packages/neutral/tests/runtime/harnesses/_test_scaffold_harnesses.py:create_app``
 # to pick which HarnessApp subclass to instantiate. Tests opt in
 # by depending on the fixture they need (e.g.
 # ``async def test_x(use_echo, manager): ...``) — declarative,
@@ -1114,7 +1114,7 @@ async def test_scaffold_response_completed_preserves_cache_tokens(
 # downward event variant (message / interrupt / tool_result /
 # approval) dispatches into the same in-flight machinery
 # (TurnContext / Future registries). Endpoint shape matches
-# ``designs/session_rearchitecture.md`` §3 "Endpoints" /
+# ``docs/design/session_rearchitecture.md`` §3 "Endpoints" /
 # "Event types and direction".
 
 
@@ -1940,7 +1940,7 @@ async def test_session_events_unknown_type_returns_422(
     variants at request-validation time (Pydantic). Without this,
     a typo in the runner's outgoing event body would silently
     no-op rather than failing loud per
-    ``designs/DESIGN_PRINCIPLES.md``.
+    ``docs/design/DESIGN_PRINCIPLES.md``.
     """
     conv_id = "conv_session_422"
     client = await manager.get_client(conv_id, _TEST_HARNESS_NAME)
@@ -2044,7 +2044,7 @@ async def test_on_shutdown_hook_called_during_lifespan_teardown(
 # ── Idle-watchdog surfaces forwarder connectivity cause ──
 #
 # The pure-module unit test for ``_native_forwarder_health`` (record / recency
-# / clear) lives in ``tests/test_native_forwarder_health.py``. This file keeps
+# / clear) lives in ``packages/neutral/tests/test_native_forwarder_health.py``. This file keeps
 # only the watchdog-integration test, which needs the harness scaffold.
 
 

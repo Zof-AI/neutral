@@ -1586,7 +1586,7 @@ same session receive the same events. The stream terminates with
 
 ### Stream Events
 
-**Single source of truth: [`openapi.json`](../../openapi.json)** at
+**Single source of truth: [`openapi.json`](../../../../../openapi.json)** at
 the repo root. Every SSE event the server emits to clients is
 modeled as a typed Pydantic class in
 `zof_neutral/server/schemas.py`; the discriminated union

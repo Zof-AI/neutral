@@ -322,7 +322,7 @@ async def test_send_marks_comments_addressed_and_formats_message(
 
     The send endpoint only touches the comment store (mark addressed +
     format message); it does not invoke the LLM, so this runs in CI without
-    an API key — unlike the e2e coverage in ``tests/e2e/test_comments_e2e.py``.
+    an API key — unlike the e2e coverage in ``packages/neutral/tests/e2e/test_comments_e2e.py``.
 
     Current behavior asserted here:
     1. ``formatted_message`` contains each comment body and the file path.

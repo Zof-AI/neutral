@@ -917,7 +917,7 @@ def test_autonomous_turn_renders_without_local_send() -> None:
     )
 
     # Replay events through the same branching logic as
-    # ``_render_session_event`` in ``zof_neutral/repl/_repl.py``.
+    # ``_render_session_event`` in ``packages/neutral/src/zof_neutral/repl/_repl.py``.
     for event in events:
         if isinstance(event, _StatusEv):
             if event.status == "running":

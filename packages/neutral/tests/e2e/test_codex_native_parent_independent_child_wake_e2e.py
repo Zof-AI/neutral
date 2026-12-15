@@ -12,7 +12,7 @@ model Responses API is scripted.
 Run without credentials::
 
     uv run --no-sync pytest -o addopts='' \
-        tests/e2e/test_codex_native_parent_independent_child_wake_e2e.py -v
+        packages/neutral/tests/e2e/test_codex_native_parent_independent_child_wake_e2e.py -v
 """
 
 from __future__ import annotations

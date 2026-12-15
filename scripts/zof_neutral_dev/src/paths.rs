@@ -14,7 +14,7 @@ pub(crate) fn lock_test_env() -> std::sync::MutexGuard<'static, ()> {
 /// Walk up from `start` looking for the checkout root.
 ///
 /// The root is the first ancestor holding a `.jj/` or `.git/` marker — the VCS
-/// root. We then require `web/` and `zof_neutral/` to be present so we fail early
+/// root. We then require `apps/web/` and `packages/neutral/src/zof_neutral/` to be present so we fail early
 /// on an unrelated repo rather than mid-spawn.
 pub fn find_repo_root(start: &Path, external_profile: bool) -> Result<PathBuf> {
     let start = start
@@ -25,10 +25,12 @@ pub fn find_repo_root(start: &Path, external_profile: bool) -> Result<PathBuf> {
     while let Some(dir) = cur {
         if dir.join(".jj").is_dir() || dir.join(".git").exists() {
             let root = dir.to_path_buf();
-            if !external_profile && (!root.join("zof-neutral").is_dir() || !root.join("web").is_dir())
+            if !external_profile
+                && (!root.join("packages/neutral/src/zof_neutral").is_dir()
+                    || !root.join("apps/web").is_dir())
             {
                 bail!(
-                    "found a VCS root at {} but it lacks zof_neutral/ and web/ — \
+                    "found a VCS root at {} but it lacks packages/neutral/src/zof_neutral/ and apps/web/ — \
                      run zof-neutral-dev from inside a Zof Neutral checkout",
                     root.display()
                 );

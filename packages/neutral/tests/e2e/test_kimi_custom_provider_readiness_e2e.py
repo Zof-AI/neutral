@@ -125,8 +125,8 @@ def _kimi_host_daemon(
     # live_server fixture's PYTHONPATH.
     pythonpath = [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
     ]
     if env.get("PYTHONPATH"):
         pythonpath.append(env["PYTHONPATH"])
@@ -217,6 +217,6 @@ def test_kimi_custom_provider_reports_configured(
             "Kimi harness reported unconfigured despite an installed kimi CLI "
             "and a config.toml whose configured default provider (OpenRouter, "
             f'type="openai") carries a valid API key: {wrongly_unconfigured!r}. '
-            "The readiness check (zof_neutral/onboarding/kimi_auth.py) rejects "
+            "The readiness check (packages/neutral/src/zof_neutral/onboarding/kimi_auth.py) rejects "
             "custom OpenAI-compatible providers that Kimi Code itself supports."
         )

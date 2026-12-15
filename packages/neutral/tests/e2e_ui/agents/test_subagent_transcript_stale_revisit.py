@@ -17,7 +17,7 @@ page refresh makes the transcript appear.
 
 The trigger is the child's live SSE tail silently delivering nothing. That is
 a real state of the reported deployment (sharded Databricks Apps): per
-``bindStream``'s own comment in ``web/src/store/chatStore.ts``, a session
+``bindStream``'s own comment in ``apps/web/src/store/chatStore.ts``, a session
 stream that opens unkeyed routes to the wrong replica and "silently delivers
 nothing", and the host-resolve mitigation is explicitly best-effort (a failed
 resolve falls through to the unkeyed open). A single-replica local server

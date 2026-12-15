@@ -512,7 +512,7 @@ async def test_subagent_gate_follows_the_session_setting(
         assert len(_routing_decisions(conv_store, session_id)) == 1
         # A pinned session is offered its own family only, so no verdict it can
         # receive is ever a cross-harness redirect. `candidate_models` is pinned
-        # per harness in tests/server/test_subagent_routing.py; this is the
+        # per harness in packages/neutral/tests/server/test_subagent_routing.py; this is the
         # route-level half — that the endpoint really passes cross_harness=False.
         assert set(routing_client.offered[0]) == {"claude-native"}
     else:

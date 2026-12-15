@@ -35,7 +35,7 @@ other subscription CLIs do.
 
 Run::
 
-    pytest tests/e2e/test_cursor_native_list_models_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_cursor_native_list_models_e2e.py -v
 """
 
 from __future__ import annotations

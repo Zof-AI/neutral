@@ -105,7 +105,7 @@ def test_yaml_policies_blocks_canada_input(
     reset_mock_llm(mock_llm_server_url)
 
     yaml_path = (
-        zof_neutral_repo_root / "tests" / "resources" / "examples" / "agent_with_policies.yaml"
+        zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "agent_with_policies.yaml"
     )
 
     # The policy executor model is set in the YAML. Rather than

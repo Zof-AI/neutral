@@ -6,7 +6,7 @@ sessions it lists, in render order, so pinned rows take the first slots;
 **desktop-only**: a browser tab reserves ``Cmd/Ctrl+digit`` for native
 tab-switching, so the hook is inert outside the Electron shell (gated on ``isNativeShell()`` ->
 ``window.zofNeutralDesktop.kind === "electron"`` — see
-``web/src/lib/nativeBridge.ts``).
+``apps/web/src/lib/nativeBridge.ts``).
 
 The e2e_ui harness runs the SPA in a plain Chromium browser, not Electron,
 so by default ``isNativeShell()`` is false and this behavior can't fire. To

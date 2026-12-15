@@ -311,7 +311,7 @@ flowchart TB
 The package is deliberately shaped like a community harness plugin — a folder of
 vendor code plus a `create_app()`, the same layout as
 [`zof-neutral-rovo`](https://github.com/Zof-AI/zof-neutral#readme) and the
-[Harness Plugin Interface](../designs/harness-plugin-interface.md). Moving Devin to
+[Harness Plugin Interface](design/harness-plugin-interface.md). Moving Devin to
 its own repo is a **move, not a rewrite**: relocate the folder, add an
 `zof_neutral.community.harness` entry point, and delete the builtin catalog row (a
 plugin may not override a builtin harness name). The one dependency it keeps is the

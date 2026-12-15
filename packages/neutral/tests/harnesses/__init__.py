@@ -1,1 +1,1 @@
-"""Tests of harness adapters; runtime scaffolding lives in tests/runtime/harnesses."""
+"""Tests of harness adapters; runtime scaffolding lives in packages/neutral/tests/runtime/harnesses."""

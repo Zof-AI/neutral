@@ -16,7 +16,7 @@ attention" badge. Tests here pin its core invariants directly:
 
 The wire-up between :func:`zof_neutral.runtime.session_stream.publish`
 and the index lives in
-:file:`tests/runtime/test_session_stream.py`; this file tests the
+:file:`packages/neutral/tests/runtime/test_session_stream.py`; this file tests the
 module in isolation.
 """
 

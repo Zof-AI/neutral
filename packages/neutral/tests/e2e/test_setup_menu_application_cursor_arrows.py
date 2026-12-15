@@ -18,7 +18,7 @@ once ``select()`` accepts application-cursor-key arrows.
 
 Usage::
 
-    python -m pytest tests/e2e/test_setup_menu_application_cursor_arrows.py -v --timeout=180
+    python -m pytest packages/neutral/tests/e2e/test_setup_menu_application_cursor_arrows.py -v --timeout=180
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ def test_setup_menu_arrows_move_selection_in_application_cursor_mode(
             "application-cursor-keys/DECCKM mode, e.g. fish 4.x under "
             "Ghostty, sends for the Down arrow) did not move the "
             "`zof-neutral setup` menu selection; select() in "
-            "zof_neutral/onboarding/interactive.py parses only the CSI form "
+            "packages/neutral/src/zof_neutral/onboarding/interactive.py parses only the CSI form "
             "(ESC [ B) and silently drops SS3 arrows"
         )
 

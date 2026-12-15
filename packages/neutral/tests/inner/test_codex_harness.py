@@ -1,7 +1,7 @@
 """
 Tests for the ``harness: codex`` wrap shape.
 
-Mirror of ``tests/inner/test_claude_sdk_harness.py`` — verifies
+Mirror of ``packages/neutral/tests/inner/test_claude_sdk_harness.py`` — verifies
 the wrap module has the same shape (registry entry, FastAPI app
 routes, env-var-driven lazy executor construction). Does NOT
 exercise the real Codex CLI; the inner ``CodexExecutor.__init__``
@@ -337,7 +337,7 @@ def test_executor_factory_cwd_falls_back_to_runner_workspace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Locks the harness half of the contract asserted by
-    ``tests/runtime/test_spawn_env_cwd.py::test_builder_omits_cwd_when_none``:
+    ``packages/neutral/tests/runtime/test_spawn_env_cwd.py::test_builder_omits_cwd_when_none``:
     when the builder omits ``HARNESS_CODEX_CWD``, the harness falls back
     to ``ZOF_NEUTRAL_RUNNER_WORKSPACE``. Mirrors the claude-sdk / kimi / pi /
     hermes harnesses.

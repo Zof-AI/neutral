@@ -178,7 +178,7 @@ with the already-built `PolicyEngine`.
 Verified by:
 - `examples/agent_with_tools.yaml` (xfail removed, passes
   end-to-end through `--zof-neutral` with the claude-sdk harness).
-- `tests/e2e/zof_neutral/test_run_zof_neutral_policy_enforcement.py::test_policy_denies_tool_call_by_name`
+- `packages/neutral/tests/e2e/zof_neutral/test_run_zof_neutral_policy_enforcement.py::test_policy_denies_tool_call_by_name`
   (real `zof-neutral run --zof-neutral -p "what is 6 + 6?"` subprocess
   with a `type: function` policy narrowed to `calculate` via `action: deny`
   policy; asserts the LLM acknowledged the denial AND "12"

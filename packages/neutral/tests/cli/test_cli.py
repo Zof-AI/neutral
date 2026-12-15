@@ -165,7 +165,7 @@ def test_python_module_entrypoint_uses_unified_click_cli() -> None:
     ``python -m zof_neutral`` must dispatch through the same click CLI
     as the installed ``zof-neutral`` console script.
 
-    This catches ``zof_neutral/__main__.py`` pointing at the legacy
+    This catches ``packages/neutral/src/zof_neutral/__main__.py`` pointing at the legacy
     argparse CLI, which bypasses the Zof Neutral REPL path. In that broken
     state ``python -m zof_neutral run ...`` opens the old ``>``
     prompt and loses AP-only input features such as slash-command
@@ -228,8 +228,8 @@ def test_wrapper_guard_bypass_reaches_cli_end_to_end() -> None:
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        (["run", "tests/resources/examples/hello_world.yaml"], False),
-        (["attach", "tests/resources/examples/hello_world.yaml"], False),
+        (["run", "packages/neutral/tests/resources/examples/hello_world.yaml"], False),
+        (["attach", "packages/neutral/tests/resources/examples/hello_world.yaml"], False),
         (["--help"], False),
         (["--profiling", "--help"], False),
         (["what does this repo do?"], True),
@@ -527,7 +527,7 @@ def test_claude_command_resume_binds_session_and_passes_unknown_args(
 
     The wrapper's defensive strip (``_strip_resume_from_claude_args``)
     runs INSIDE ``run_claude_native`` and is tested separately at
-    ``tests/harnesses/claude_native/test_claude_native.py::test_strip_resume_from_claude_args_*``.
+    ``packages/neutral/tests/harnesses/claude_native/test_claude_native.py::test_strip_resume_from_claude_args_*``.
     This test mocks ``run_claude_native`` so it covers the Click
     parsing seam: ``--resume`` is consumed by Click, the post-``--``
     tokens land in ``claude_args`` raw, and the wrapper takes it from
@@ -5029,7 +5029,7 @@ def test_run_with_agent_unsupported_harness_fails_before_dispatch(
 
     result = CliRunner().invoke(
         cli,
-        ["run", "tests/resources/examples/hello_world.yaml", "--harness", "unknown"],
+        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--harness", "unknown"],
     )
 
     assert result.exit_code != 0
@@ -5051,7 +5051,7 @@ def test_run_with_agent_accepts_openai_agents_sdk_alias(
 
     result = CliRunner().invoke(
         cli,
-        ["run", "tests/resources/examples/hello_world.yaml", "--harness", "openai-agents-sdk"],
+        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--harness", "openai-agents-sdk"],
     )
 
     assert result.exit_code == 0, result.output
@@ -5063,7 +5063,7 @@ def test_run_with_agent_accepts_openai_agents_sdk_alias(
 @pytest.mark.parametrize("flag", ["--zof-neutral", "--no-sessions-api"])
 def test_removed_runner_flow_flags_are_rejected(flag: str) -> None:
     """Removed runner-flow escape hatches are no longer accepted by click."""
-    result = CliRunner().invoke(cli, ["run", "tests/resources/examples/hello_world.yaml", flag])
+    result = CliRunner().invoke(cli, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", flag])
 
     assert result.exit_code != 0
     # click 8.2 reworded this from "No such option: --x" to "No such option
@@ -5101,12 +5101,12 @@ def test_run_with_agent_still_dispatches_existing_path(monkeypatch: pytest.Monke
 
     result = CliRunner().invoke(
         cli,
-        ["run", "tests/resources/examples/hello_world.yaml", "--harness", "codex", "--model", "m"],
+        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--harness", "codex", "--model", "m"],
     )
 
     assert result.exit_code == 0, result.output
     run_chat.assert_called_once_with(
-        target="tests/resources/examples/hello_world.yaml",
+        target="packages/neutral/tests/resources/examples/hello_world.yaml",
         client_tools=None,
         server_url=None,
         harness="codex",
@@ -5123,7 +5123,7 @@ def test_run_with_agent_still_dispatches_existing_path(monkeypatch: pytest.Monke
         resume_parts=[
             "cli",
             "run",
-            "tests/resources/examples/hello_world.yaml",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
             "--harness",
             "codex",
             "--model",
@@ -5144,7 +5144,7 @@ def test_run_resume_picker_forwards_to_run_chat(monkeypatch: pytest.MonkeyPatch)
         cli,
         [
             "run",
-            "tests/resources/examples/hello_world.yaml",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
             "--resume",
             "--continue",
             "--no-session",
@@ -5154,7 +5154,7 @@ def test_run_resume_picker_forwards_to_run_chat(monkeypatch: pytest.MonkeyPatch)
 
     assert result.exit_code == 0, result.output
     run_chat.assert_called_once_with(
-        target="tests/resources/examples/hello_world.yaml",
+        target="packages/neutral/tests/resources/examples/hello_world.yaml",
         client_tools=None,
         server_url=None,
         harness=None,
@@ -5171,7 +5171,7 @@ def test_run_resume_picker_forwards_to_run_chat(monkeypatch: pytest.MonkeyPatch)
         resume_parts=[
             "cli",
             "run",
-            "tests/resources/examples/hello_world.yaml",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
             "--log",
         ],
         # Interactive ``run`` (no -p) defaults the browser-open ON.
@@ -5282,13 +5282,13 @@ def test_resume_flags_with_prompt_dispatch_to_session_path(
 
     result = CliRunner().invoke(
         cli,
-        ["run", "tests/resources/examples/hello_world.yaml", "-p", "hi", "--resume"],
+        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "-p", "hi", "--resume"],
     )
 
     assert result.exit_code == 0, result.output
     run_prompt.assert_not_called()
     run_chat.assert_called_once_with(
-        target="tests/resources/examples/hello_world.yaml",
+        target="packages/neutral/tests/resources/examples/hello_world.yaml",
         client_tools=None,
         server_url=None,
         harness=None,
@@ -5320,7 +5320,7 @@ def test_run_with_agent_prompt_dispatches_headlessly(monkeypatch: pytest.MonkeyP
         cli,
         [
             "run",
-            "tests/resources/examples/hello_world.yaml",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
             "--harness",
             "codex",
             "--model",
@@ -5333,7 +5333,7 @@ def test_run_with_agent_prompt_dispatches_headlessly(monkeypatch: pytest.MonkeyP
     assert result.exit_code == 0, result.output
     run_prompt.assert_not_called()
     run_chat.assert_called_once_with(
-        target="tests/resources/examples/hello_world.yaml",
+        target="packages/neutral/tests/resources/examples/hello_world.yaml",
         client_tools=None,
         server_url=None,
         harness="codex",
@@ -5421,7 +5421,7 @@ def test_run_server_agent_forwards_agent_name(monkeypatch: pytest.MonkeyPatch) -
         ["run", "--agent", "scribe"],
         [
             "run",
-            "tests/resources/examples/hello_world.yaml",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
             "--server",
             "http://localhost:8000",
             "--agent",
@@ -5536,12 +5536,12 @@ def test_run_local_server_alias_beats_configured_remote(
     monkeypatch.setattr("zof_neutral.chat.run_chat", run_chat)
 
     result = CliRunner().invoke(
-        cli, ["run", "tests/resources/examples/hello_world.yaml", "--server", alias]
+        cli, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--server", alias]
     )
 
     assert result.exit_code == 0, result.output
     kwargs = run_chat.call_args.kwargs
-    assert kwargs["target"] == "tests/resources/examples/hello_world.yaml"
+    assert kwargs["target"] == "packages/neutral/tests/resources/examples/hello_world.yaml"
     assert kwargs["server_url"] is None
 
 
@@ -5558,7 +5558,7 @@ def test_run_localhost_server_is_still_remote(monkeypatch: pytest.MonkeyPatch) -
 
     result = CliRunner().invoke(
         cli,
-        ["run", "tests/resources/examples/hello_world.yaml", "--server", "localhost:8000"],
+        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--server", "localhost:8000"],
     )
 
     assert result.exit_code == 0, result.output
@@ -5582,7 +5582,7 @@ def test_run_local_server_alias_without_agent_is_not_a_direct_server(
         "zof_neutral.cli._load_effective_config",
         lambda *_a, **_kw: {
             "server": "https://configured.example.com",
-            "default_agent": "tests/resources/examples/hello_world.yaml",
+            "default_agent": "packages/neutral/tests/resources/examples/hello_world.yaml",
         },
     )
     run_chat = Mock()
@@ -5593,7 +5593,7 @@ def test_run_local_server_alias_without_agent_is_not_a_direct_server(
     assert result.exit_code == 0, result.output
     kwargs = run_chat.call_args.kwargs
     # The bug put the bogus normalized URL in the AGENT slot.
-    assert kwargs["target"] == "tests/resources/examples/hello_world.yaml"
+    assert kwargs["target"] == "packages/neutral/tests/resources/examples/hello_world.yaml"
     assert kwargs["server_url"] is None
 
 

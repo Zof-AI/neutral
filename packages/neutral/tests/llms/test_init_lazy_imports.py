@@ -1,11 +1,11 @@
 """Regression test for the zof_neutral.llms <-> zof_neutral.util.reasoning_effort cycle.
 
-The eager top-level imports in ``zof_neutral/llms/__init__.py`` created
+The eager top-level imports in ``packages/neutral/src/zof_neutral/llms/__init__.py`` created
 a circular load when any caller imported ``zof_neutral.llms.errors``
 during the load of ``zof_neutral.util.reasoning_effort`` (which happens on
 every server-routes import via ``server/routes/sessions.py``).
 
-The fix in ``zof_neutral/llms/__init__.py`` switches to a
+The fix in ``packages/neutral/src/zof_neutral/llms/__init__.py`` switches to a
 ``__getattr__`` shim so ``Client`` and ``get_model_context_window``
 are resolved lazily on first access. This test guards against
 re-introducing the cycle by re-importing the affected modules

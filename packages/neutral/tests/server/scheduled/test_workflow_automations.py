@@ -1,7 +1,7 @@
 """Which automations run a saved workflow, read from the prompt their runs send.
 
 ``fixtures/workflow_trigger_prompts.json`` holds, for every source in both modes, the
-layout of a prompt the trigger form in web/src/components/scheduled/triggerTemplates.ts
+layout of a prompt the trigger form in apps/web/src/components/scheduled/triggerTemplates.ts
 saves when its instructions run a saved workflow: the opening, then the instructions
 between their headings, which is what the server reads. A web test keeps the file in
 step with the form.

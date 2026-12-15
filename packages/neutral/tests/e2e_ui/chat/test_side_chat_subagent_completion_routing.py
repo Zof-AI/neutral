@@ -358,7 +358,7 @@ def test_fork_completion_reports_to_main_chat_not_side_chat(
                     **env,
                     "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": None,
                     "ZOF_NEUTRAL_WEB_UI_DIST": os.environ.get("ZOF_NEUTRAL_WEB_UI_DIST")
-                    or str(_REPO / "zof_neutral/server/static/web-ui"),
+                    or str(_REPO / "packages/neutral/src/zof_neutral/server/static/web-ui"),
                 },
                 binding_token=secrets.token_urlsafe(32),
                 poll_interval=0.2,

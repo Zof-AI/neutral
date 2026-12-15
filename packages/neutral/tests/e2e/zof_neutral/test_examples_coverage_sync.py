@@ -1,18 +1,18 @@
 """Drift guard: every agent — dir-shaped ``examples/<name>/`` or
-``tests/resources/examples/<name>/`` (containing ``config.yaml``),
+``packages/neutral/tests/resources/examples/<name>/`` (containing ``config.yaml``),
 single-YAML ``examples/<name>.yaml`` or
-``tests/resources/examples/<name>.yaml``, or test-only
-``tests/resources/agents/<name>/`` — must have a dedicated
-``test_example_<name>.py`` file under ``tests/e2e/zof_neutral/``.
+``packages/neutral/tests/resources/examples/<name>.yaml``, or test-only
+``packages/neutral/tests/resources/agents/<name>/`` — must have a dedicated
+``test_example_<name>.py`` file under ``packages/neutral/tests/e2e/zof_neutral/``.
 
 The set of agent roots scanned here is kept in lock-step with the
 resolution order in
-``tests/e2e/zof_neutral/_example_helpers.py::example_yaml_path`` — the
+``packages/neutral/tests/e2e/zof_neutral/_example_helpers.py::example_yaml_path`` — the
 helper the per-example tests use to find their YAML. If the guard
 scans fewer roots than the helper resolves, a ``test_example_*.py``
 that points at a real agent in the un-scanned root looks "orphaned"
 to the guard even though it runs fine. (That exact skew —
-``tests/resources/examples/`` being resolvable by the helper but
+``packages/neutral/tests/resources/examples/`` being resolvable by the helper but
 invisible to the guard — is what this file historically tripped on.)
 
 When a new agent lands in any of those roots, the author should
@@ -62,7 +62,7 @@ def _scan_agent_root(root: Path, *, require_config_yaml: bool) -> set[str]:
         only if it contains ``config.yaml`` (AGENTSPEC bundles —
         excludes non-agent dirs like ``examples/databricks_apps/``).
         When ``False``, any directory counts (test-only fixtures
-        under ``tests/resources/agents/`` may be single-file
+        under ``packages/neutral/tests/resources/agents/`` may be single-file
         bundles).
     :returns: Set of agent names found under *root*.
     """
@@ -90,32 +90,32 @@ _ALT_COVERED: frozenset[str] = frozenset(
     {
         # Covered by test_yaml_hello_world.py (via agent_with_tools
         # fixture) and many dedicated hello_world-named e2e tests
-        # under tests/e2e/zof_neutral/test_run_zof_neutral_* etc.
+        # under packages/neutral/tests/e2e/zof_neutral/test_run_zof_neutral_* etc.
         "hello_world",
         # Covered by test_yaml_hello_world.py's tool-dispatch test.
         "agent_with_tools",
         # Covered by test_yaml_policies.py.
         "agent_with_policies",
-        # Covered by tests/e2e/test_coder_subagent.py +
-        # tests/e2e/test_chat_e2e.py.
+        # Covered by packages/neutral/tests/e2e/test_coder_subagent.py +
+        # packages/neutral/tests/e2e/test_chat_e2e.py.
         "coder",
-        # Covered by tests/e2e/zof_neutral/test_run_zof_neutral_coding_supervisor.py
+        # Covered by packages/neutral/tests/e2e/zof_neutral/test_run_zof_neutral_coding_supervisor.py
         # (seven test functions).
         "coding_supervisor",
-        # Covered by tests/e2e/test_openai_coder_*.py.
+        # Covered by packages/neutral/tests/e2e/test_openai_coder_*.py.
         "openai-coder",
-        # Covered by tests/e2e/zof_neutral/test_deep_research_example.py.
+        # Covered by packages/neutral/tests/e2e/zof_neutral/test_deep_research_example.py.
         # The agent name ``deep-research`` has a hyphen (not a valid
         # Python test-module name), so it can't use the
         # ``test_example_<name>.py`` convention — same as ``openai-coder``.
         "deep-research",
-        # Covered by tests/e2e/zof_neutral/test_repl_overview_terminal_visibility.py.
+        # Covered by packages/neutral/tests/e2e/zof_neutral/test_repl_overview_terminal_visibility.py.
         "terminal_workers",
-        # Covered by tests/e2e/test_subagent_tool_limit_e2e.py. Hyphenated
+        # Covered by packages/neutral/tests/e2e/test_subagent_tool_limit_e2e.py. Hyphenated
         # name, so it can't use the ``test_example_<name>.py`` convention.
         "subagent-tool-limit",
         # Pre-existing coverage gaps — ``chat_model`` is exercised
-        # by ``web/``'s integration flow (``web/README.md`` leads
+        # by ``apps/web/``'s integration flow (``apps/web/README.md`` leads
         # the dev-server README with it) and ``coding_supervisor_openai``
         # is the OpenAI-model sibling of ``coding_supervisor`` that
         # reuses the same sub-agent coverage. Both are allowlisted
@@ -123,11 +123,11 @@ _ALT_COVERED: frozenset[str] = frozenset(
         # behavior they exercise is unique.
         "chat_model",
         "coding_supervisor_openai",
-        # Test-only fixtures under tests/resources/agents/ that
+        # Test-only fixtures under packages/neutral/tests/resources/agents/ that
         # don't have test_example_<name>.py files — these are
         # loaded ad-hoc by specific test files (e.g.
         # claude-coder, coding-supervisor, terminal_supervisor are
-        # loaded by tests/e2e/conftest.py fixtures; ask-demo,
+        # loaded by packages/neutral/tests/e2e/conftest.py fixtures; ask-demo,
         # compaction-test, terminal_test are referenced by
         # name from existing e2e tests).
         "ask-demo",
@@ -136,10 +136,10 @@ _ALT_COVERED: frozenset[str] = frozenset(
         "compaction-test",
         # Test-only fixtures added with ZOF_NEUTRAL_TERMINAL_BRIDGE (commits
         # 3d9dd0a / 1f9a3a8). Loaded by:
-        # - sys-terminal-test → tests/e2e/test_sys_terminal_e2e.py
+        # - sys-terminal-test → packages/neutral/tests/e2e/test_sys_terminal_e2e.py
         #   via the sys_terminal_test_agent fixture in
-        #   tests/e2e/conftest.py.
-        # - supervisor-terminal-test → tests/e2e/test_repl_terminal_overview_e2e.py
+        #   packages/neutral/tests/e2e/conftest.py.
+        # - supervisor-terminal-test → packages/neutral/tests/e2e/test_repl_terminal_overview_e2e.py
         #   for the parametrized parent+sub-agent terminal sidebar
         #   test.
         "supervisor-terminal-test",
@@ -151,8 +151,8 @@ _ALT_COVERED: frozenset[str] = frozenset(
         "decorator-tools",
         "async-tools",
         "tool-call-policy",
-        # Skills-filter test fixtures under tests/resources/agents/.
-        # Loaded by tests/e2e/test_codex_skills_filter_e2e.py,
+        # Skills-filter test fixtures under packages/neutral/tests/resources/agents/.
+        # Loaded by packages/neutral/tests/e2e/test_codex_skills_filter_e2e.py,
         # test_pi_skills_filter_e2e.py, and
         # test_claude_coder_skills.py.
         "codex_skills_all",
@@ -172,32 +172,32 @@ _ALT_COVERED: frozenset[str] = frozenset(
         "timer-test",
         # ralph_loop is a loop-mode demo; no dedicated e2e yet.
         "ralph_loop",
-        # ── tests/resources/examples/ agents covered by name elsewhere ──
+        # ── packages/neutral/tests/resources/examples/ agents covered by name elsewhere ──
         # agent_with_client_tools: client-tool knobs are asserted in
-        # tests/spec/test_tool_runtime.py (loads the YAML directly).
+        # packages/neutral/tests/spec/test_tool_runtime.py (loads the YAML directly).
         "agent_with_client_tools",
         # risk_score_agent: the built-in session-risk-score policy is
-        # exercised in tests/runtime/policies/test_example_zof_neutral_yamls.py.
+        # exercised in packages/neutral/tests/runtime/policies/test_example_zof_neutral_yamls.py.
         "risk_score_agent",
         # info_flow_agent: the built-in gdrive information-flow policy
         # (Bell-LaPadula + Biba) is exercised in
-        # tests/runtime/policies/test_example_zof_neutral_yamls.py.
+        # packages/neutral/tests/runtime/policies/test_example_zof_neutral_yamls.py.
         "info_flow_agent",
         # qwen_perm_test: qwen-harness permission fixture exercised by
-        # tests/inner/test_qwen_agent_integration.py against a mocked ACP
+        # packages/neutral/tests/inner/test_qwen_agent_integration.py against a mocked ACP
         # subprocess. The live qwen round-trip lives in
-        # tests/e2e/zof_neutral/test_per_harness_qwen.py (skipped without a
+        # packages/neutral/tests/e2e/zof_neutral/test_per_harness_qwen.py (skipped without a
         # qwen CLI), not a test_example_<name>.py file.
         "qwen_perm_test",
         # kimi_hello: single-YAML launcher for the SDK kimi harness. The
-        # harness is covered by tests/inner/test_kimi_harness.py (executor
+        # harness is covered by packages/neutral/tests/inner/test_kimi_harness.py (executor
         # unit tests with a stubbed kimi subprocess) and the native picker
-        # flows in tests/e2e_ui/start_session/test_start_session.py. A live
+        # flows in packages/neutral/tests/e2e_ui/start_session/test_start_session.py. A live
         # round-trip needs the kimi CLI + Moonshot auth (not available in
         # CI), so there is no test_example_<name>.py file — same shape as
         # qwen_perm_test above.
         "kimi_hello",
-        # ── tests/resources/agents/ fixtures covered by name elsewhere ──
+        # ── packages/neutral/tests/resources/agents/ fixtures covered by name elsewhere ──
         # workspace-file-writer: loaded by the changed-files e2e tests
         # (test_filesystem_changed_files_e2e.py /
         # test_non_git_changed_files_e2e.py).
@@ -208,13 +208,13 @@ _ALT_COVERED: frozenset[str] = frozenset(
         "sdk-chat-builtin",
         "sandbox-deps-os-env",
         # spawn-bounds-dispatch: parent+worker bundle loaded by
-        # tests/e2e/test_spawn_bounds_subagent_dispatch_e2e.py. Hyphenated
+        # packages/neutral/tests/e2e/test_spawn_bounds_subagent_dispatch_e2e.py. Hyphenated
         # name, so it can't use the ``test_example_<name>.py`` convention.
         "spawn-bounds-dispatch",
     }
 )
 
-# ``archer`` is retained under tests/resources/examples only as a
+# ``archer`` is retained under packages/neutral/tests/resources/examples only as a
 # shared uploaded-agent fixture for legacy e2e tests. It is no longer
 # a shipped/example agent and its dedicated Archer suite was deleted,
 # so it should not participate in the per-example coverage drift guard.
@@ -232,28 +232,28 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
         or a test file points at a removed agent.
     """
     repo_root = REPO_ROOT
-    e2e_dir = repo_root / "tests" / "e2e" / "zof_neutral"
+    e2e_dir = repo_root / "packages" / "neutral" / "tests" / "e2e" / "zof_neutral"
 
     # Agent roots. These MUST stay in lock-step with the resolution
     # order in ``_example_helpers.example_yaml_path`` (see the module
     # docstring): the helper resolves ``examples/``,
-    # ``tests/resources/examples/`` (single-YAML + dir-shaped), and
-    # ``tests/resources/agents/`` — so the guard must scan all three,
+    # ``packages/neutral/tests/resources/examples/`` (single-YAML + dir-shaped), and
+    # ``packages/neutral/tests/resources/agents/`` — so the guard must scan all three,
     # or a real per-example test in an un-scanned root reads as an
-    # orphan. Both ``examples/`` and ``tests/resources/examples/``
+    # orphan. Both ``examples/`` and ``packages/neutral/tests/resources/examples/``
     # carry shipped/demo agents, so each contributes dir-shaped
     # AGENTSPEC bundles (``config.yaml`` required, to exclude non-agent
     # dirs) and single-YAML demos (content-filtered to real specs).
     on_disk: set[str] = set()
     on_disk |= _scan_agent_root(repo_root / "examples", require_config_yaml=True)
     on_disk |= (
-        _scan_agent_root(repo_root / "tests" / "resources" / "examples", require_config_yaml=True)
+        _scan_agent_root(repo_root / "packages" / "neutral" / "tests" / "resources" / "examples", require_config_yaml=True)
         - _FIXTURE_ONLY_EXAMPLES
     )
-    # Test-only fixture agents under ``tests/resources/agents/`` —
+    # Test-only fixture agents under ``packages/neutral/tests/resources/agents/`` —
     # any directory counts (single-file bundles are valid here).
     on_disk |= _scan_agent_root(
-        repo_root / "tests" / "resources" / "agents", require_config_yaml=False
+        repo_root / "packages" / "neutral" / "tests" / "resources" / "agents", require_config_yaml=False
     )
 
     # Pick up existing tests by file-name convention.
@@ -267,7 +267,7 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
     missing = on_disk - named_covered - _ALT_COVERED
     assert missing == set(), (
         f"Agents without a dedicated test file: {sorted(missing)}. "
-        f"Create tests/e2e/zof_neutral/test_example_<name>.py for "
+        f"Create packages/neutral/tests/e2e/zof_neutral/test_example_<name>.py for "
         f"each, or add the name to _ALT_COVERED above if coverage "
         f"lives in a differently-named test file."
     )
@@ -278,7 +278,7 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
     # agent is pending restoration.
     _ORPHAN_ALLOWED: frozenset[str] = frozenset(
         {
-            # test_example_zof_neutral.py exists but tests/resources/agents/zof-neutral
+            # test_example_zof_neutral.py exists but packages/neutral/tests/resources/agents/zof-neutral
             # was never committed. The test itself also fails
             # (FileNotFoundError). Allowlisted until the resource is
             # created or the test is deleted.
@@ -289,6 +289,6 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
     assert stale == set(), (
         f"Orphaned test_example_<name>.py files for agents that "
         f"no longer exist in examples/ or "
-        f"tests/resources/agents/: {sorted(stale)}. Delete the "
+        f"packages/neutral/tests/resources/agents/: {sorted(stale)}. Delete the "
         f"test file or restore the agent."
     )

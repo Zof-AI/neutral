@@ -5,7 +5,7 @@ These cover the parent-side runtime: secret resolution from
 model (nothing injected into the sandbox), and the opt-in synthetic
 placeholder minting for ``inject_env`` entries. The end-to-end swap /
 injection through a real sandbox + proxy is covered in
-``tests/inner/sandbox/test_egress_e2e.py``.
+``packages/neutral/tests/inner/sandbox/test_egress_e2e.py``.
 """
 
 from __future__ import annotations

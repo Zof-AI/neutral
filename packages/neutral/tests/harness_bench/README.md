@@ -2,10 +2,10 @@
 
 A pluggable conformance suite that probes harness behavior and reconciles the
 observed verdicts with the capability model to surface drift. Design and
-rationale: [`docs/harness-bench-design.md`](../../docs/harness-bench-design.md).
+rationale: [`docs/harness-bench-design.md`](../../../../docs/harness-bench-design.md).
 
 For user-workflow acceptance, use the feature map's
-[harness checklist](../../feature-map/harness-acceptance.md). It maps these
+[harness checklist](../../../../docs/features/harness-acceptance.md). It maps these
 probes to SDK/native journeys, identifies narrower coverage and missing checks,
 and separates available coverage from results for a particular harness/run.
 
@@ -73,7 +73,7 @@ observations. A complete run can still fail because of drift. Reports describe
 the selected harnesses, models, transports and dimensions, not the whole suite.
 
 This is a behavioral conformance suite, not the release latency benchmark in
-`dev/benchmarks/zof_neutral/`. Its offline tests are deterministic, but live turns
+`scripts/dev/benchmarks/zof_neutral/`. Its offline tests are deterministic, but live turns
 still depend on model behavior, vendor login, CLI versions and timing. Pin those
 inputs and repeat a chosen slice before using it as a regression gate. A local
 mock provider validates the execution plumbing, not live model reliability.
@@ -177,7 +177,7 @@ transport; it does not claim the harness lacks the capability.
 
 The bench is a headless client of the server API. It verifies the contract the
 web application consumes, not browser rendering; UI presentation belongs in
-`tests/e2e_ui/`.
+`packages/neutral/tests/e2e_ui/`.
 
 ## Layout
 

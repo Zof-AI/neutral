@@ -20,7 +20,7 @@ SKILL_DIR = FRAMEWORK_SKILLS_DIR / "space"
 SKILL = SKILL_DIR / "SKILL.md"
 SDK_REFERENCE = SKILL_DIR / "references" / "sdk.md"
 EXAMPLE_PAGE = SKILL_DIR / "references" / "example-page.html"
-SDK_TYPES = REPO_ROOT / "web" / "src" / "spaces" / "sdk" / "zofNeutralSdkTypes.ts"
+SDK_TYPES = REPO_ROOT / "apps" / "web" / "src" / "spaces" / "sdk" / "zofNeutralSdkTypes.ts"
 SPACE_PROTOCOL = SDK_TYPES.with_name("spaceProtocol.ts")
 
 
@@ -230,10 +230,10 @@ def test_the_example_page_has_one_status_source_while_following_a_request(tmp_pa
     assert observed["snapshot after a rejected request"]["status"] == "Could not request it: boom"
 
 
-# -- Design kit parity with web/src/spaces/sdk/spaceDesignKit.ts --------------------------------
+# -- Design kit parity with apps/web/src/spaces/sdk/spaceDesignKit.ts --------------------------------
 
 DESIGN_REFERENCE = SKILL_DIR / "references" / "design.md"
-DESIGN_KIT = REPO_ROOT / "web" / "src" / "spaces" / "sdk" / "spaceDesignKit.ts"
+DESIGN_KIT = REPO_ROOT / "apps" / "web" / "src" / "spaces" / "sdk" / "spaceDesignKit.ts"
 _KIT_STYLESHEET = re.compile(r"export const SPACE_DESIGN_KIT_CSS = `(.*?)`;", re.DOTALL)
 _KIT_CLASS = re.compile(r"\.(zof-neutral-[a-z][a-z0-9_-]*)")
 _DOCUMENTED_CLASS = re.compile(r"(?<![\w-])(zof-neutral-[a-z][a-z0-9_-]*)")
@@ -290,7 +290,7 @@ def test_the_tool_schemas_stay_small_and_point_to_the_skill() -> None:
         assert "Load the space skill" in schemas[name]["function"]["description"], name
 
 
-# -- SDK reference parity with web/src/spaces/sdk/zofNeutralSdkTypes.ts ---------------------------
+# -- SDK reference parity with apps/web/src/spaces/sdk/zofNeutralSdkTypes.ts ---------------------------
 
 _DECLARATION = re.compile(r"^(export )?(interface|type|const) (\w+)", re.MULTILINE)
 # A string literal or a comment, whichever starts first; string contents are never comments.

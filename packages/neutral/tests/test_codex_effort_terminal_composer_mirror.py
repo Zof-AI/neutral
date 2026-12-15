@@ -27,7 +27,7 @@ published, and the composer gear keeps the stale value.
 
 The server -> SPA half is correct on main
 (``_persist_external_reasoning_effort_change`` persists ``conv.reasoning_effort``
-and publishes ``session.reasoning_effort``; ``web/src/lib/sse.ts`` +
+and publishes ``session.reasoning_effort``; ``apps/web/src/lib/sse.ts`` +
 ``chatStore.ts`` update the composer). The break is purely the forwarder never
 OBSERVING the terminal effort change and mirroring it.
 
@@ -38,7 +38,7 @@ through a ``turn/started`` after a ``/model`` effort change lands in
 (``external_reasoning_effort_change``) is made -- exactly what the composer
 depends on. It FAILS on ``main`` (no such POST) and is the fail->pass target for
 the fix. The live SPA journey is captured as the nightly
-``tests/e2e_ui/chat/test_codex_effort_terminal_composer_mirror.py`` guard;
+``packages/neutral/tests/e2e_ui/chat/test_codex_effort_terminal_composer_mirror.py`` guard;
 codex-native turns cannot complete in the repro sandbox, so this
 forwarder-dispatch test is the executable reproduction (the surface exists but
 the harness cannot reach the failing state live).
@@ -62,7 +62,7 @@ class _RecordingClient:
     """
     Async ``httpx`` client stub that records POSTs and returns HTTP 200.
 
-    Mirrors the stub used by ``tests/harnesses/codex_native/forwarder/``: only
+    Mirrors the stub used by ``packages/neutral/tests/harnesses/codex_native/forwarder/``: only
     ``post`` is exercised (by ``_post_session_event``), and every call is
     recorded so the test can assert exactly what the forwarder mirrored to the
     Zof Neutral server.

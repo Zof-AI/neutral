@@ -1,6 +1,6 @@
-"""Tests for the resolve-agent driver's pure helpers (``dev/resolve.py``).
+"""Tests for the resolve-agent driver's pure helpers (``scripts/dev/resolve.py``).
 
-These cover the input-normalization and branch-slug logic that ``dev/resolve.py``
+These cover the input-normalization and branch-slug logic that ``scripts/dev/resolve.py``
 uses before it launches the agent — the parts worth pinning because a wrong parse
 silently feeds the agent the wrong reproduction. The subprocess / git plumbing
 (``main``) is exercised manually, not here.
@@ -17,9 +17,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import dev.resolve as resolve
+import scripts.dev.resolve as resolve
 import zof_neutral.host.git_worktree as git_worktree
-from dev.resolve import (
+from scripts.dev.resolve import (
     _unique_branch,
     branch_slug,
     build_payload,
@@ -244,7 +244,7 @@ def test_ticket_only_launch_forwards_the_linear_key_to_the_runner(
         sys,
         "argv",
         [
-            "dev/resolve.py",
+            "scripts/dev/resolve.py",
             "--bug-url",
             "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-7",
             "--server",

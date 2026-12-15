@@ -1,4 +1,4 @@
-"""Unit tests for CLI OIDC token storage (zof_neutral/cli_auth.py).
+"""Unit tests for CLI OIDC token storage (packages/neutral/src/zof_neutral/cli_auth.py).
 
 Tests the store/load/clear lifecycle for session tokens persisted
 by ``zof-neutral login``.

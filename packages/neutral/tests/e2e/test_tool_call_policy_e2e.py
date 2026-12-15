@@ -38,14 +38,14 @@ from tests.e2e.conftest import (
 
 # Fixture agent: the calculate tool ships as Python source under tools/python/
 # (auto-discovered) and the tool_call DENY policy lives in its config.yaml, so
-# both resolve from the uploaded bundle on any server version (no tests/ dep).
+# both resolve from the uploaded bundle on any server version (no packages/neutral/tests/ dep).
 _TOOL_CALL_POLICY_DIR = (
     Path(__file__).resolve().parents[1] / "resources" / "agents" / "tool-call-policy"
 )
 
 # Unique reason string — chosen so its presence proves OUR policy fired, not an
 # incidental denial from another path. Must match the `reason:` in
-# tests/resources/agents/tool-call-policy/config.yaml.
+# packages/neutral/tests/resources/agents/tool-call-policy/config.yaml.
 _DENY_REASON = "TOOL_BAN_TEST_SENTINEL_XYZQ"
 
 

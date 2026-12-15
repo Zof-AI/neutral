@@ -36,7 +36,7 @@ bundle upload ``zof-neutral run`` performs, and the JSON ``agent_id`` +
 against a real spawned server, then assert on the persisted session the same
 way the reporter inspected the conversation row::
 
-    .venv/bin/python -m pytest tests/e2e/test_top_level_codex_bundle_spec_settings_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_top_level_codex_bundle_spec_settings_e2e.py -v
 
 While the bug is live, ``test_top_level_custom_bundle_derives_codex_full_bypass``
 fails (launch args stay NULL); the other two pin the already-working behavior
@@ -314,7 +314,7 @@ def test_named_codex_worker_keeps_effort_and_bypass_parity(
     parent.raise_for_status()
 
     # The exact create body shape the runner's sys_session_send dispatch posts
-    # (zof_neutral/runner/tool_dispatch.py): parent agent_id + sub_agent_name,
+    # (packages/neutral/src/zof_neutral/runner/tool_dispatch.py): parent agent_id + sub_agent_name,
     # no reasoning_effort / terminal_launch_args from the caller.
     child_create = _client.post(
         f"{base_url}/v1/sessions",

@@ -14,7 +14,7 @@ The actual key-press dispatch lives inside the prompt-
 toolkit ``Application`` constructed in
 :meth:`TerminalHost._show_overlay`; that path needs a real
 terminal to exercise, so it's covered by the integration
-tests in ``tests/e2e/test_repl_terminal_overview_e2e.py``
+tests in ``packages/neutral/tests/e2e/test_repl_terminal_overview_e2e.py``
 (via the supervisor agent's ``o`` / ``r`` keybindings on
 the live overlay).
 """

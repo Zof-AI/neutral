@@ -2,13 +2,13 @@
 
 Exercises the fork endpoint through the real route → store → DBOS
 workflow pipeline with a mocked LLM (``ControllableMockClient``).
-Unit tests in ``tests/server/routes/test_sessions_fork.py`` stub
+Unit tests in ``packages/neutral/tests/server/routes/test_sessions_fork.py`` stub
 the stores; these tests verify that the joints between route, store,
 and workflow actually hold together.
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real SQLAlchemy stores + mock LLM) and helpers from
-``tests/server/integration/test_sessions_endpoints.py``.
+``packages/neutral/tests/server/integration/test_sessions_endpoints.py``.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ async def _add_comment(
     :param client: The test HTTP client.
     :param session_id: Session to comment on.
     :param path: Workspace-relative file path the comment anchors to,
-        e.g. ``"designs/feature.md"``.
+        e.g. ``"docs/design/feature.md"``.
     :param body: Comment text.
     :returns: The created comment dict (includes ``id``, ``created_by``).
     """
@@ -506,8 +506,8 @@ async def test_fork_does_not_copy_comments(
     agent = await create_test_agent(client)
     session = await _create_session(client, agent["id"], title="Has comments")
 
-    await _add_comment(client, session["id"], path="designs/a.md", body="note one")
-    await _add_comment(client, session["id"], path="designs/a.md", body="note two")
+    await _add_comment(client, session["id"], path="docs/design/a.md", body="note one")
+    await _add_comment(client, session["id"], path="docs/design/a.md", body="note two")
     assert len(await _list_comments(client, session["id"])) == 2
 
     resp = await _fork_session(client, session["id"])

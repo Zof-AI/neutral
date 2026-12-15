@@ -6,7 +6,7 @@ unavailable-runner path after its real lookup; it never supplies a fake client,
 conversation, liveness stamp, or response. Public API calls bind the live runner
 before the send resumes, reproducing both initial binding and replacement races.
 
-Run with: uv run --no-sync pytest tests/e2e/test_native_runner_binding_races_e2e.py -v
+Run with: uv run --no-sync pytest packages/neutral/tests/e2e/test_native_runner_binding_races_e2e.py -v
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev.repro_env.runtime import write_model_config
+from scripts.dev.repro_env.runtime import write_model_config
 from tests._helpers.live_server import terminate_process
 from tests._helpers.native_session import create_native_session
 from tests._helpers.repo_paths import REPO_ROOT
@@ -32,7 +32,7 @@ from tests.e2e.conftest import configure_mock_llm, get_mock_requests, set_fallba
 
 _REPO_ROOT = REPO_ROOT
 _SERVER_BOOTSTRAP = "from tests.e2e._runner_binding_race_server import main; main()"
-_MODELS = json.loads((_REPO_ROOT / "tests/server/integration/repro_models.json").read_text())
+_MODELS = json.loads((_REPO_ROOT / "packages/neutral/tests/server/integration/repro_models.json").read_text())
 
 pytestmark = [
     pytest.mark.timeout(300),

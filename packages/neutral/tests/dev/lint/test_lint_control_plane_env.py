@@ -1,8 +1,8 @@
-"""Tests for ``dev/lint/lint_control_plane_env.py``."""
+"""Tests for ``scripts/dev/lint/lint_control_plane_env.py``."""
 
 from __future__ import annotations
 
-import dev.lint.lint_control_plane_env as lint
+import scripts.dev.lint.lint_control_plane_env as lint
 
 _SOURCE = '''\
 """Mentions ``ZOF_CONTROL_PLANE_TOKEN`` in prose, which is fine."""
@@ -31,6 +31,6 @@ def test_the_repository_is_clean() -> None:
 
 
 def test_is_registered() -> None:
-    from dev.lint.custom_lint import RULES
+    from scripts.dev.lint.custom_lint import RULES
 
     assert lint.RULE_NAME in {rule.name for rule in RULES}

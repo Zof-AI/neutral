@@ -190,7 +190,7 @@ def test_build_sh_opts_the_backend_out_of_rebuilding_the_spa() -> None:
     source = _BUILD_SH.read_text()
     assert "export ZOF_NEUTRAL_SKIP_WEB_UI=true" in source
     assert source.index("export ZOF_NEUTRAL_SKIP_WEB_UI=true") < source.index(
-        "uv build --wheel --out-dir dist/ sdks/python-client/"
+        "uv build --wheel --out-dir dist/ packages/sdk-python/"
     )
 
 
@@ -215,9 +215,9 @@ def test_build_sh_archives_the_spa_and_opts_out_when_run_for_real(tmp_path: Path
         "#!/usr/bin/env bash\n"
         'printf "pnpm|%s\\n" "$*" >> "$COMMAND_LOG"\n'
         'if [[ "$*" == *"run build"* ]]; then\n'
-        "  mkdir -p zof_neutral/server/static/web-ui/assets\n"
-        '  echo "<html></html>" > zof_neutral/server/static/web-ui/index.html\n'
-        '  echo "chunk" > zof_neutral/server/static/web-ui/assets/index-abc.js\n'
+        "  mkdir -p packages/neutral/src/zof_neutral/server/static/web-ui/assets\n"
+        '  echo "<html></html>" > packages/neutral/src/zof_neutral/server/static/web-ui/index.html\n'
+        '  echo "chunk" > packages/neutral/src/zof_neutral/server/static/web-ui/assets/index-abc.js\n'
         "fi\n",
     )
     _write_executable(
@@ -247,7 +247,7 @@ def test_build_sh_archives_the_spa_and_opts_out_when_run_for_real(tmp_path: Path
     with tarfile.open(archive, "r:gz") as tar:
         names = {name.lstrip("./") for name in tar.getnames()}
         assert {"assets/index-abc.js", "index.html"} <= names
-    assert not (repo / "zof_neutral" / "server" / "static" / "web-ui").exists()
+    assert not (repo / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui").exists()
 
     # And every wheel build saw the opt-out, so setup.py cannot rebuild it back in.
     uv_calls = [line for line in command_log.read_text().splitlines() if line.startswith("uv|")]
@@ -281,8 +281,8 @@ def test_build_sh_leaves_the_spa_in_the_wheel_without_externalize(tmp_path: Path
         fake_bin / "pnpm",
         "#!/usr/bin/env bash\n"
         'if [[ "$*" == *"run build"* ]]; then\n'
-        "  mkdir -p zof_neutral/server/static/web-ui\n"
-        '  echo "<html></html>" > zof_neutral/server/static/web-ui/index.html\n'
+        "  mkdir -p packages/neutral/src/zof_neutral/server/static/web-ui\n"
+        '  echo "<html></html>" > packages/neutral/src/zof_neutral/server/static/web-ui/index.html\n'
         "fi\n",
     )
     _write_executable(
@@ -301,7 +301,7 @@ def test_build_sh_leaves_the_spa_in_the_wheel_without_externalize(tmp_path: Path
 
     subprocess.run(["bash", str(script)], cwd=repo, env=env, check=True)
 
-    assert (repo / "zof_neutral" / "server" / "static" / "web-ui" / "index.html").is_file()
+    assert (repo / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui" / "index.html").is_file()
     uv_calls = [line for line in command_log.read_text().splitlines() if line.startswith("uv|")]
     assert uv_calls == ["uv|<unset>"] * 3, uv_calls
 

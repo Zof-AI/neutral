@@ -35,12 +35,12 @@ from tests.e2e_ui.collaboration._multi_user_server import (
 from tests.e2e_ui.sessions._sidebar_helpers import choose_session_filter, open_session_filters
 
 # Edit access (2): enough to share a session with a non-owner. Mirrors
-# LEVEL_EDIT in zof_neutral/server/auth.py.
+# LEVEL_EDIT in packages/neutral/src/zof_neutral/server/auth.py.
 _LEVEL_EDIT = 2
 
 _FILTER = '[data-testid="session-filter"]'
 
-# Where the sidebar persists the pick (see web/src/lib/sessionFilterPreferences.ts).
+# Where the sidebar persists the pick (see apps/web/src/lib/sessionFilterPreferences.ts).
 _STORAGE_KEY = "zof-neutral:session-filter"
 
 

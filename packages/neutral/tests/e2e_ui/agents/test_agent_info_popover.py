@@ -50,7 +50,7 @@ _REPO_ROOT = REPO_ROOT
 # pointer already sits on the panel, so the panel can't close during it. Mirrors
 # ``_ANIM_SETTLE_MS`` in ``sessions/test_agent_info_hover.py``.
 _PANEL_SETTLE_MS = 250
-_ECHO_MCP_SERVER = _REPO_ROOT / "tests" / "tools" / "fixtures" / "echo_stdio_mcp_server.py"
+_ECHO_MCP_SERVER = _REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures" / "echo_stdio_mcp_server.py"
 
 
 @pytest.fixture(scope="module")
@@ -209,7 +209,7 @@ def _open_popover(page: Page) -> None:
     Once open, park the pointer on the panel and let the open animation settle.
     The trigger schedules a ``HOVER_CLOSE_DELAY_MS`` (150ms) close the moment
     the pointer leaves it (see ``AgentInfoButton`` in
-    ``web/src/components/AgentInfo.tsx``). A follow-up ``.click()`` on an
+    ``apps/web/src/components/AgentInfo.tsx``). A follow-up ``.click()`` on an
     in-panel control (e.g. "Manage MCP servers") first waits for that control to
     be *stable*, but the panel is still mid ``duration-150`` zoom/slide, so the
     stability retries can outlast the 150ms close timer — the panel then

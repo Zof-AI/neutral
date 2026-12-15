@@ -73,7 +73,7 @@ def test_is_url_path() -> None:
 
 def test_is_url_relative() -> None:
     """Relative paths are not URLs."""
-    assert _is_url("tests/resources/examples/archer") is False
+    assert _is_url("packages/neutral/tests/resources/examples/archer") is False
 
 
 def test_is_url_absolute() -> None:
@@ -316,7 +316,7 @@ def test_raise_server_failed_truncates_log_to_tail(tmp_path: Path) -> None:
     tail_lines = [
         "ERROR: spec parse failed at line 3",
         "Traceback (most recent call last):",
-        "  File zof_neutral/server/app.py, line 42, in create_app",
+        "  File packages/neutral/src/zof_neutral/server/app.py, line 42, in create_app",
         "RuntimeError: missing required field 'agent'",
     ]
     log.write_text("\n".join(head_lines + tail_lines) + "\n")
@@ -962,13 +962,13 @@ def test_run_prompt_local_dispatches_headless_helper(
     monkeypatch.setattr(chat_module, "_run_local_headless_prompt", _fake_headless)
 
     chat_module.run_prompt(
-        "tests/resources/examples/hello_world.yaml",
+        "packages/neutral/tests/resources/examples/hello_world.yaml",
         None,
         prompt="hello",
         ephemeral=True,
     )
 
-    assert captured["agent_path"] == "tests/resources/examples/hello_world.yaml"
+    assert captured["agent_path"] == "packages/neutral/tests/resources/examples/hello_world.yaml"
     assert captured["tool_handler"] is None
     overrides = captured["overrides"]
     assert isinstance(overrides, chat_module.ChatOverrides)
@@ -2439,7 +2439,7 @@ async def test_query_sessions_once_without_online_runner_is_a_cli_error() -> Non
 # ── ZOF_NEUTRAL_MODEL env-var fallback ───────────────────
 #
 # These tests pin explicit-environment and discovered-default precedence on
-# the ``zof_neutral/cli.py`` → ``run_chat`` path.
+# the ``packages/neutral/src/zof_neutral/cli.py`` → ``run_chat`` path.
 
 
 def test_default_cli_model_resolves_catalog_when_env_unset(

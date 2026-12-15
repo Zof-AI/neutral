@@ -335,7 +335,7 @@ def test_ticket_batch_turn_keeps_every_short_snapshot(count: int, escaped: bool)
         assert all(f"changed-value-{number:02}" in text for number in range(count))
 
 
-# The chat's ticket cards (web/src/lib/ticketUpdateMessage.ts) recognize routed turns by this
+# The chat's ticket cards (apps/web/src/lib/ticketUpdateMessage.ts) recognize routed turns by this
 # exact text, so a wording change here must change the parser with it.
 _CARD_TICKET = Ticket(
     project_id="a" * 32,

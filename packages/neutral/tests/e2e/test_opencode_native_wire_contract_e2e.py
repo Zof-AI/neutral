@@ -17,7 +17,7 @@ Environment requirements (why this is opt-in, not pure-CI)
 * Run it with::
 
     ZOF_NEUTRAL_E2E_OPENCODE_NATIVE=1 .venv/bin/pytest \
-        tests/e2e/test_opencode_native_wire_contract_e2e.py -v
+        packages/neutral/tests/e2e/test_opencode_native_wire_contract_e2e.py -v
 """
 
 from __future__ import annotations

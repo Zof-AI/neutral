@@ -6,8 +6,8 @@ import os
 
 import pytest
 
-# --llm-api-key is declared at the top-level tests/conftest.py so it's
-# shared across tests/e2e/ and tests/frontends/. This conftest only
+# --llm-api-key is declared at the top-level packages/neutral/tests/conftest.py so it's
+# shared across packages/neutral/tests/e2e/ and packages/neutral/tests/frontends/. This conftest only
 # installs the resulting key into OPENAI_API_KEY when present.
 
 

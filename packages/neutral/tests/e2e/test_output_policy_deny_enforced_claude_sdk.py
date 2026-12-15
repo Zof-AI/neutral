@@ -34,7 +34,7 @@ What breaks if this fails:
 
 Usage::
 
-    pytest tests/e2e/test_output_policy_deny_enforced_claude_sdk.py -v
+    pytest packages/neutral/tests/e2e/test_output_policy_deny_enforced_claude_sdk.py -v
 """
 
 from __future__ import annotations

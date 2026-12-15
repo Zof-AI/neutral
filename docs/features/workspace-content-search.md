@@ -84,20 +84,20 @@ Restart the test server with `ZOF_NEUTRAL_FEATURES=-workspace_content_search` an
 reload: the tab, picker entry and shortcut should be unavailable.
 
 - Browser navigation through the tab, picker and search shortcut:
-  `tests/browser_ui/files/test_file_line_navigation.py::test_content_search_opens_line_and_preserves_results`.
+  `packages/neutral/tests/browser_ui/files/test_file_line_navigation.py::test_content_search_opens_line_and_preserves_results`.
   This uses a mocked API and proves line navigation and preserved search state.
 - Whole word patterns through real ripgrep:
-  `tests/runner/test_environment_filesystem.py::test_content_search_whole_word_patterns`
-  and `web/src/lib/contentSearch.test.ts` share `web/src/lib/__fixtures__/contentSearchWholeWord.json`.
+  `packages/neutral/tests/runner/test_environment_filesystem.py::test_content_search_whole_word_patterns`
+  and `apps/web/src/lib/contentSearch.test.ts` share `apps/web/src/lib/__fixtures__/contentSearchWholeWord.json`.
 - Runner search and limits:
-  `tests/runner/test_environment_filesystem.py::test_content_search_live_workspace`,
-  `tests/runner/test_environment_filesystem.py::test_content_search_limits_errors_and_hidden_files`,
-  `tests/runner/test_environment_filesystem.py::test_content_search_process_boundaries`.
+  `packages/neutral/tests/runner/test_environment_filesystem.py::test_content_search_live_workspace`,
+  `packages/neutral/tests/runner/test_environment_filesystem.py::test_content_search_limits_errors_and_hidden_files`,
+  `packages/neutral/tests/runner/test_environment_filesystem.py::test_content_search_process_boundaries`.
 - Server access and feature gating:
-  `tests/server/routes/test_shell_permission_gate.py`.
+  `packages/neutral/tests/server/routes/test_shell_permission_gate.py`.
 - Component states, options and tab/picker gating:
-  `web/src/shell/ContentSearchPanel.test.tsx` and
-  `web/src/shell/WorkspacePanel.test.tsx`.
+  `apps/web/src/shell/ContentSearchPanel.test.tsx` and
+  `apps/web/src/shell/WorkspacePanel.test.tsx`.
 
 ## Gotchas
 

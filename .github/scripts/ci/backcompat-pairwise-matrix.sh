@@ -34,7 +34,7 @@ _valid_version() {
 }
 
 # Minimum release the backcompat matrix tests against. v0.2.0 is the first
-# release with the mock-LLM e2e infrastructure (tests/e2e/conftest.py has 0
+# release with the mock-LLM e2e infrastructure (packages/neutral/tests/e2e/conftest.py has 0
 # mock-LLM refs at v0.1.x, 31 at v0.2.0) AND the runner-side harness mock
 # routing — empirically, main's mock-based e2e suite 401s ("Incorrect API key
 # provided: mock-key") against v0.1.0/v0.1.1 server+runner builds, so those

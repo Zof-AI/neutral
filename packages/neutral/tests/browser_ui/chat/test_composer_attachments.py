@@ -1,7 +1,7 @@
 """Browser contracts for attachment chips, rejection, recovery, and file drops.
 
 These checks exercise real file inputs and DataTransfer events. Upload failure
-is mocked; upload storage and model ingestion remain in tests/e2e.
+is mocked; upload storage and model ingestion remain in packages/neutral/tests/e2e.
 """
 
 from __future__ import annotations

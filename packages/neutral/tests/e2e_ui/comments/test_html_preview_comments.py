@@ -202,7 +202,7 @@ def test_html_comment_external_runtime_connects_under_strict_csp(
     """The emitted external bridge connects when inherited CSP blocks inline JS."""
     del built_spa
     assets = list(
-        (_REPO_ROOT / "zof_neutral/server/static/web-ui/assets").glob(
+        (_REPO_ROOT / "packages/neutral/src/zof_neutral/server/static/web-ui/assets").glob(
             "htmlCommentBridgeRuntime-*.js"
         )
     )

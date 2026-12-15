@@ -22,7 +22,7 @@ the input buffer.
 - The input-area buffer's history search loses the submitted
   prompts, so a substring match has nothing to surface.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 REPL pexpect suite — "Ctrl+R reverse-search".
 """
 
@@ -129,7 +129,7 @@ def test_repl_ctrl_r_reverse_search(
         ],
         key=_MODEL,
     )
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

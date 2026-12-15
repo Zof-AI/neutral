@@ -18,7 +18,7 @@ time, exactly like the reported transient interruption.
 
 Usage::
 
-    python -m pytest tests/e2e/test_repl_elicitation_resolve_transport_fault.py -v --timeout=300
+    python -m pytest packages/neutral/tests/e2e/test_repl_elicitation_resolve_transport_fault.py -v --timeout=300
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 pexpect = pytest.importorskip("pexpect")
 
 _REPO_ROOT = REPO_ROOT
-_ASK_DEMO_YAML = _REPO_ROOT / "tests" / "resources" / "agents" / "ask-demo" / "ask-demo.yaml"
+_ASK_DEMO_YAML = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "ask-demo" / "ask-demo.yaml"
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 _REPLY_MARKER = "ELICIT_RETRY_OK_MARKER"
@@ -278,8 +278,8 @@ def _build_repl_env(tmp_home: Path) -> dict[str, str]:
     from tests.e2e.zof_neutral._pexpect_harness import ensure_repl_test_theme_env
 
     sdk_paths = [
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
     ]
     existing_pp = os.environ.get("PYTHONPATH", "")
     merged_pp = (

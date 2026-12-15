@@ -24,8 +24,8 @@ replaces the three-terminal local dev flow (`zof-neutral server`, `zof-neutral h
   collide;
 - **supervises** the backend server, the host daemon, and the Vite frontend,
   restarting any that crash (with backoff);
-- **reloads the backend** (server → host) when you edit `zof_neutral/**/*.py`;
-  gitignored files under `zof_neutral/` (e.g. the build-time `_build_info.py`) are
+- **reloads the backend** (server → host) when you edit `packages/neutral/src/zof_neutral/**/*.py`;
+  gitignored files under `packages/neutral/src/zof_neutral/` (e.g. the build-time `_build_info.py`) are
   skipped so generated churn doesn't reload; the frontend self-reloads through
   Vite HMR;
 - **prefills ten example conversations** after the OSS server first becomes
@@ -40,13 +40,13 @@ Requires the repo's usual dev prerequisites (`uv` for Python, `pnpm` for the
 web UI) plus a Rust toolchain.
 
 ```bash
-cd dev/zof-neutral-dev
+cd scripts/zof_neutral_dev
 cargo run            # launches the TUI for the surrounding checkout
 ```
 
 Run it from anywhere inside the checkout — it walks up to the repo root
-(the `.jj`/`.git` marker) and requires `zof_neutral/` and
-`web/` to be present. Build a release binary with `cargo build --release`
+(the `.jj`/`.git` marker) and requires `packages/neutral/src/zof_neutral/` and
+`apps/web/` to be present. Build a release binary with `cargo build --release`
 (lands at `target/release/zof-neutral-dev`).
 
 ## What it starts
@@ -55,10 +55,10 @@ Run it from anywhere inside the checkout — it walks up to the repo root
 |---|---|---|
 | server | `uv run zof-neutral --log-to-stderr server --host 127.0.0.1 --port <p> --database-uri … --artifact-location …` | Waited on via `GET /health`. |
 | host   | `uv run zof-neutral --log-to-stderr host --server http://127.0.0.1:<p>` | Started once the server is healthy. |
-| vite   | `pnpm run dev --host <host> --port <p> --strictPort` (cwd `web/`) | `ZOF_NEUTRAL_URL` points its proxy at the pod's server. |
+| vite   | `pnpm run dev --host <host> --port <p> --strictPort` (cwd `apps/web/`) | `ZOF_NEUTRAL_URL` points its proxy at the pod's server. |
 
 Before Vite starts (and on a manual Vite restart), zof-neutral-dev runs `pnpm install`
-in `web/` when needed — `node_modules/` is missing, or `package.json` /
+in `apps/web/` when needed — `node_modules/` is missing, or `package.json` /
 `pnpm-lock.yaml` is newer than it — so a fresh checkout or a new dependency
 doesn't make Vite fail its dependency scan. Output streams into the `vite` pane.
 
@@ -83,7 +83,7 @@ keeps your providers — after which the two are independent: server-config edit
 inside a pod (via the UI or `zof-neutral config`) don't touch your real config.
 
 The OSS pod also imports the curated JSONL transcripts under
-`dev/zof_neutral_dev/fixtures/conversations/` through `zof-neutral session import` once the
+`scripts/zof_neutral_dev/fixtures/conversations/` through `zof-neutral session import` once the
 server is healthy. Versioned per-fixture markers in the pod make normal starts
 and backend reloads idempotent. The imported rows remain ordinary conversations:
 you can edit, archive, or delete them without zof-neutral-dev recreating them on the next

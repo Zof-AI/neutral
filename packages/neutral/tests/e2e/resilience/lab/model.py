@@ -1,4 +1,4 @@
-"""Client for the lab's mock model server (``tests/server/integration/mock_llm_server.py``)."""
+"""Client for the lab's mock model server (``packages/neutral/tests/server/integration/mock_llm_server.py``)."""
 
 from __future__ import annotations
 

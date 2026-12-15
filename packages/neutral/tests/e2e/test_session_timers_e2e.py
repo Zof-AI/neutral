@@ -8,9 +8,9 @@ the tool's result says so. A mock model calls
 the real tools; the server, runner, scheduler and tunnel are real processes,
 restarted mid-flight, and the server keeps its default 15 s poll.
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke with::
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke with::
 
-    pytest tests/e2e/test_session_timers_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_session_timers_e2e.py -v
 """
 
 from __future__ import annotations

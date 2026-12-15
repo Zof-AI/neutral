@@ -111,7 +111,7 @@ def managed_replicas(
                     str(ports[role]),
                     "--strictPort",
                 ]
-                cwd = _REPO_ROOT / "web"
+                cwd = _REPO_ROOT / "apps" / "web"
                 process_env = {
                     **env,
                     "ZOF_NEUTRAL_URL": urls["ingress"],

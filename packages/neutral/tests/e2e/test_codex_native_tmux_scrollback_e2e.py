@@ -43,7 +43,7 @@ last screenful, and these tests FAIL.
 
 Runs with only ``tmux`` and ``pexpect``::
 
-    pytest tests/e2e/test_codex_native_tmux_scrollback_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_codex_native_tmux_scrollback_e2e.py -v
 """
 
 from __future__ import annotations

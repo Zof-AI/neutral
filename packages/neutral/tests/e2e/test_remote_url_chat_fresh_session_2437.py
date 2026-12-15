@@ -23,7 +23,7 @@ The following paths are covered:
 
 Run locally (mock LLM, no real API key needed)::
 
-    pytest tests/e2e/test_remote_url_chat_fresh_session_2437.py -v
+    pytest packages/neutral/tests/e2e/test_remote_url_chat_fresh_session_2437.py -v
 """
 
 from __future__ import annotations

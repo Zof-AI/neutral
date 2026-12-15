@@ -1,6 +1,6 @@
 # Chrome browser
 
-A workspace tab that shows a Chrome running on the session's host as a live picture. Only the session's owner can see it, and they can click, type, scroll and navigate in it. It is off unless the server enables `chrome_browser` and the host's runner is given a Chrome DevTools address; see the [operator guide](../docs/chrome-browser.md).
+A workspace tab that shows a Chrome running on the session's host as a live picture. Only the session's owner can see it, and they can click, type, scroll and navigate in it. It is off unless the server enables `chrome_browser` and the host's runner is given a Chrome DevTools address; see the [operator guide](../chrome-browser.md).
 
 ## Sub-features
 
@@ -29,13 +29,13 @@ A workspace tab that shows a Chrome running on the session's host as a live pict
 
 Preconditions: a server started with `ZOF_NEUTRAL_FEATURES=chrome_browser`, and a host that either owns its Chrome (`chrome_browser: host` under `host:` in `config.yaml`, or a foreground `zof-neutral host --chrome-browser`) or whose runner has `ZOF_NEUTRAL_CHROME_BROWSER_CDP_URL` pointing at a Chrome started with `--remote-debugging-port` and its own `--user-data-dir`.
 
-- Runner bridge (frame pacing, input translation, navigation rules, tab switching, refused tabs, screencast restart on resize, dialogs): `uv run --no-sync pytest tests/runner/test_chrome_browser.py`.
-- Host-owned Chrome (fixed port, restarts, leftover Chrome, stale lock, port taken, hold for setup, session tab cleanup) against a fake Chrome process: `uv run --no-sync pytest tests/host/test_chrome_browser_host.py tests/runner/test_chrome_browser_state.py`.
-- Server relay, owner-only access and the offline close: `uv run --no-sync pytest tests/server/routes/test_chrome_browser_attach.py`.
+- Runner bridge (frame pacing, input translation, navigation rules, tab switching, refused tabs, screencast restart on resize, dialogs): `uv run --no-sync pytest packages/neutral/tests/runner/test_chrome_browser.py`.
+- Host-owned Chrome (fixed port, restarts, leftover Chrome, stale lock, port taken, hold for setup, session tab cleanup) against a fake Chrome process: `uv run --no-sync pytest packages/neutral/tests/host/test_chrome_browser_host.py packages/neutral/tests/runner/test_chrome_browser_state.py`.
+- Server relay, owner-only access and the offline close: `uv run --no-sync pytest packages/neutral/tests/server/routes/test_chrome_browser_attach.py`.
 - Pane, protocol, setup cards, reset and rail wiring: `pnpm --filter web test src/components/ChromeBrowserPane src/shell/WorkspacePanel.test.tsx src/shell/workspaceActiveView.test.ts`.
 - Default browser: preference, routing and fallbacks `pnpm --filter web test src/lib/chromeBrowserLinks.test.ts`; the setting `pnpm --filter web test src/pages/SettingsPage.test.tsx -t "where links open"`.
-- Offline reset and `--reset-chrome-browser`: `uv run --no-sync pytest tests/host/test_chrome_browser_host.py -k reset`.
-- Real Chrome, opt-in: `ZOF_NEUTRAL_TEST_CHROME_BINARY=<path to Chrome> uv run --no-sync pytest tests/host/test_chrome_browser_real_chrome.py`. It uses a throwaway profile.
+- Offline reset and `--reset-chrome-browser`: `uv run --no-sync pytest packages/neutral/tests/host/test_chrome_browser_host.py -k reset`.
+- Real Chrome, opt-in: `ZOF_NEUTRAL_TEST_CHROME_BINARY=<path to Chrome> uv run --no-sync pytest packages/neutral/tests/host/test_chrome_browser_real_chrome.py`. It uses a throwaway profile.
 - Human check: open the tab, load a page from the address bar, click a link, type into a field, scroll, resize the rail, and confirm each shows in the picture. Stop Chrome and confirm the pane says it is reconnecting, then start it again and confirm the picture returns.
 
 ## Gotchas

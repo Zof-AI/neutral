@@ -1,6 +1,6 @@
 """E2E: in a browser, ⌘⌥[ toggles the left sidebar and ⌘⌥] the right.
 
-Covers ``useSidebarToggleHotkeys`` (``web/src/hooks/useSidebarToggleHotkeys.ts``),
+Covers ``useSidebarToggleHotkeys`` (``apps/web/src/hooks/useSidebarToggleHotkeys.ts``),
 wired in ``AppShell``: a window-level keydown listener flips the left
 (Conversations) sidebar on ⌘/Ctrl + ⌥/Alt + ``[`` and the right (Workspace)
 rail on ⌘/Ctrl + ⌥/Alt + ``]`` (the desktop app uses ⌘B / ⇧⌘B instead; see

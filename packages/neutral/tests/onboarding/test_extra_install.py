@@ -1,4 +1,4 @@
-"""Tests for ``zof_neutral/onboarding/extra_install.py``."""
+"""Tests for ``packages/neutral/src/zof_neutral/onboarding/extra_install.py``."""
 
 from __future__ import annotations
 

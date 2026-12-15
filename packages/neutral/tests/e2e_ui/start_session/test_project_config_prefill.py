@@ -1,8 +1,8 @@
 """E2E: the home composer prefills from a project's stored ``config``.
 
 Visiting ``/?project=<name>`` seeds the new-session composer from that project's
-stored defaults (``web/src/shell/projectPrefill.ts`` +
-``web/src/shell/NewChatDialog.tsx``): host, working directory, and agent all
+stored defaults (``apps/web/src/shell/projectPrefill.ts`` +
+``apps/web/src/shell/NewChatDialog.tsx``): host, working directory, and agent all
 come from ``config``, silently falling back to the generic defaults for any
 field the config leaves unset. This replaced the old newest-session inference —
 stored config is now the single project-driven prefill source.
@@ -19,7 +19,7 @@ the host filesystem endpoint has nothing to browse, so ``/v1/hosts``,
 handler *captures the body* — the thing under test — and returns a real seeded
 session id so post-send navigation lands somewhere real). Default precedence
 and worktree request variants are covered in
-``web/src/shell/NewChatDialog.projectPrefill.test.tsx``.
+``apps/web/src/shell/NewChatDialog.projectPrefill.test.tsx``.
 """
 
 from __future__ import annotations
@@ -201,7 +201,7 @@ async def _drive_prefill(base_url: str, session_id: str) -> None:
 
 
 # The sandbox sentinel a project can store as its default host (mirrors
-# SANDBOX_HOST_CHOICE in web/src/lib/hostPreferences.ts).
+# SANDBOX_HOST_CHOICE in apps/web/src/lib/hostPreferences.ts).
 _SANDBOX_CHOICE = "__sandbox__"
 
 

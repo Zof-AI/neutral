@@ -2,10 +2,10 @@
 
 A relayed attach costs two WAN legs per keystroke (browser → server →
 runner tunnel → tmux). When the browser and the runner share a machine the
-runner's loopback listener (``zof_neutral/runner/direct_attach.py``) serves the
+runner's loopback listener (``packages/neutral/src/zof_neutral/runner/direct_attach.py``) serves the
 same attach handler directly, and the client swaps onto it — see
 ``resolveInitialAttachUrl`` / ``watchDirectUpgrade`` in
-``web/src/lib/terminals.ts``.
+``apps/web/src/lib/terminals.ts``.
 
 The e2e harness is exactly the local shape: server, runner, and browser all
 on one box, with the page served from ``http://127.0.0.1:<port>``. Both

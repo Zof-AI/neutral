@@ -450,7 +450,7 @@ def _force_asleep_liveness(page: Page, session_id: str) -> None:
 
     Paired with ``_patch_session_as_claude_native(..., host_asleep=True)``
     this yields the ``host_asleep`` liveness variant (mirrors
-    ``tests/e2e_ui/sessions/test_host_asleep_composer.py``): the ``/health``
+    ``packages/neutral/tests/e2e_ui/sessions/test_host_asleep_composer.py``): the ``/health``
     poll reports both tunnels down, the sidebar list drops the session so the
     open view derives liveness from the patched host-bound snapshot, and the
     updates WS is blocked so a live push can't revert to the real online

@@ -60,7 +60,7 @@ _ONESHOT_TIMEOUT_SEC = 240
 #                     override for YAMLs with no executor block).
 _CASES = [
     pytest.param(
-        "tests/resources/examples/hello_world.yaml",
+        "packages/neutral/tests/resources/examples/hello_world.yaml",
         "Reply with exactly the text 'hello_world_probe'.",
         (),
         ("hello_world_probe",),
@@ -74,7 +74,7 @@ _CASES = [
     # ``simple_chat`` was deleted in commit a953a72 as duplicative
     # of hello_world; its case is gone.
     pytest.param(
-        "tests/resources/examples/agent_with_tools.yaml",
+        "packages/neutral/tests/resources/examples/agent_with_tools.yaml",
         (
             "Call the calculate tool to compute 6 * 9, then reply "
             "with exactly 'answer=54' and nothing else."
@@ -89,8 +89,8 @@ _CASES = [
         id="agent_with_tools_calculate",
     ),
     pytest.param(
-        # Moved to tests/resources/agents/ in commit acf1762.
-        "tests/resources/agents/coding_supervisor_with_forks/coding_supervisor_with_forks.yaml",
+        # Moved to packages/neutral/tests/resources/agents/ in commit acf1762.
+        "packages/neutral/tests/resources/agents/coding_supervisor_with_forks/coding_supervisor_with_forks.yaml",
         (
             "Spawn worker_a with session 'main' and ask it to run "
             "``ls`` in its working directory. When it completes, "

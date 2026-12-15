@@ -21,7 +21,7 @@ string regardless of dialect, so the leak reproduces identically.
 
 Run::
 
-    .venv/bin/python -m pytest tests/e2e/test_server_banner_db_url_redaction_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_server_banner_db_url_redaction_e2e.py -v
 """
 
 from __future__ import annotations

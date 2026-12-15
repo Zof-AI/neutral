@@ -564,9 +564,9 @@ def validate_release(package: dict, release: dict, cooldown_days: int, now: date
 def python_changes(read, files: set[str], policy: dict) -> dict:
     manifests = {
         "pyproject.toml",
-        "sdks/python-client/pyproject.toml",
-        "sdks/ui/pyproject.toml",
-        "integrations/slack/pyproject.toml",
+        "packages/sdk-python/pyproject.toml",
+        "packages/sdk-ui/pyproject.toml",
+        "packages/slack/pyproject.toml",
     }
     require(
         "uv.lock" in files and files <= manifests | {"uv.lock"},

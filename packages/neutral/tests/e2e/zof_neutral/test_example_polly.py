@@ -25,7 +25,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
-# tests/e2e/zof_neutral/test_example_polly.py -> repo root is 3 parents up.
+# packages/neutral/tests/e2e/zof_neutral/test_example_polly.py -> repo root is 3 parents up.
 _POLLY_BUNDLE = REPO_ROOT / "examples" / "polly"
 
 
@@ -440,7 +440,7 @@ def test_function_policies_have_nonempty_arguments(polly_spec: AgentSpec) -> Non
     Regression guard for a bug found in live testing: the resolver only calls
     the factory when arguments are truthy —
     ``target(**func_ref.arguments) if func_ref.arguments else target``
-    (zof_neutral/policies/function.py). With empty ``arguments: {}`` the factory
+    (packages/neutral/src/zof_neutral/policies/function.py). With empty ``arguments: {}`` the factory
     object itself is used as the evaluator, so the first gated tool call fails
     closed. Our policies are factories, so each must pass at least one argument.
     """

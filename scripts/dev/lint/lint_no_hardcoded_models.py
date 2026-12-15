@@ -51,7 +51,7 @@ SKIP_PARTS = {
     "node_modules",
     "tests",
 }
-OWNED_FALLBACK_PATH = Path("zof_neutral/models/model_fallbacks.py")
+OWNED_FALLBACK_PATH = Path("packages/neutral/src/zof_neutral/models/model_fallbacks.py")
 FALLBACK_METADATA_FIELDS = frozenset({"owner", "provenance", "discovery_gap"})
 
 
@@ -251,7 +251,7 @@ def main() -> int:
         )
     sys.stdout.write(
         "\nAvoid adding hardcoded model names outside tests. Unavoidable static aliases "
-        "belong in complete StaticModelFallback records in zof_neutral/model_fallbacks.py.\n"
+        "belong in complete StaticModelFallback records in packages/neutral/src/zof_neutral/model_fallbacks.py.\n"
     )
     return 1
 

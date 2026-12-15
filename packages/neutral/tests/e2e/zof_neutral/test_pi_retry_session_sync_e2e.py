@@ -50,7 +50,7 @@ _TOOLS = [
     }
 ]
 
-# Env the pi harness reads (see ``zof_neutral/inner/pi_harness.py``) that must
+# Env the pi harness reads (see ``packages/neutral/src/zof_neutral/inner/pi_harness.py``) that must
 # not leak in from the developer's shell or an earlier test.
 _STALE_HARNESS_ENV = (
     "HARNESS_PI_OS_ENV",
@@ -278,7 +278,7 @@ async def test_pi_session_stays_in_sync_after_retry_recovery(
                     "sandbox": {
                         "type": "darwin_seatbelt" if sys.platform == "darwin" else "linux_bwrap",
                         # The editable Python install is outside the workspace.
-                        "read_paths": [str(REPO_ROOT / "zof_neutral")],
+                        "read_paths": [str(REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral")],
                     },
                 }
             ),

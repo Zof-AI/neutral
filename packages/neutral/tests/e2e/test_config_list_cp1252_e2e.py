@@ -3,7 +3,7 @@
 On Windows with the default legacy ANSI codepage (cp1252),
 ``zof-neutral config list`` crashes with ``UnicodeEncodeError`` because the
 provider listing prints per-kind emoji glyphs (``_KIND_GLYPH`` in
-``zof_neutral/onboarding/configure_models.py``) through a plain rich
+``packages/neutral/src/zof_neutral/onboarding/configure_models.py``) through a plain rich
 ``Console()`` whose underlying stream encodes with the locale codepage,
 which cannot represent the emoji (e.g. ``U+1F511``).
 

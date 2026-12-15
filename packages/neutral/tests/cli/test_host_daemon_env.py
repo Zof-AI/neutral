@@ -536,7 +536,7 @@ _TELEMETRY_OPTOUTS = [
     ("CI", "true"),
     ("CI", ""),
     ("GITHUB_ACTIONS", "true"),
-    ("PYTEST_CURRENT_TEST", "tests/example.py::test_example (call)"),
+    ("PYTEST_CURRENT_TEST", "packages/neutral/tests/example.py::test_example (call)"),
     ("CIRCLECI", "true"),
     ("JENKINS_URL", "https://ci.example.com/private-job"),
     ("TRAVIS", "true"),

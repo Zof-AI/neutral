@@ -665,7 +665,7 @@ overhead are not worth handling rare interruptions. Successfully armed loops
 survive server and runner restarts using existing timer rows and conversation
 labels. A candidate stays paused until the session names it, then becomes active.
 
-See [loop tradeoffs](../../../docs/AUTOMATIONS.md) for the
+See [loop tradeoffs](../../../../../../docs/AUTOMATIONS.md) for the
 accepted interruption cases and the recovery machinery they avoid. Successful
 cleanup permanently disables loops on the source session, including after resume;
 the successor starts with an empty slot.

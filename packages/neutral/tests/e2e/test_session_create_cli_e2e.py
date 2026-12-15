@@ -8,7 +8,7 @@ which proves the queued message reached the session's turn.
 
 Runs against the mock LLM server; no credentials needed::
 
-    .venv/bin/python -m pytest tests/e2e/test_session_create_cli_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_session_create_cli_e2e.py -v
 """
 
 from __future__ import annotations

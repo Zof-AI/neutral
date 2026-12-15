@@ -24,7 +24,7 @@ survives the 7s stall — well inside the caller's 30s window — and it PASSES.
 
 Runs with no LLM, no claude binary, and no server — only ``tmux``::
 
-    pytest tests/e2e/test_native_tmux_send_survives_server_stall_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_native_tmux_send_survives_server_stall_e2e.py -v
 """
 
 from __future__ import annotations

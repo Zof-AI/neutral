@@ -32,7 +32,7 @@ export default defineConfig({
   },
   build: {
     // Ship straight into the Electron package so electron-builder picks it up.
-    outDir: path.resolve(__dirname, "./electron/server-selector-v2"),
+    outDir: path.resolve(__dirname, "../desktop/server-selector-v2"),
     emptyOutDir: true,
     rollupOptions: {
       input: path.resolve(__dirname, "./server-selector-v2.html"),

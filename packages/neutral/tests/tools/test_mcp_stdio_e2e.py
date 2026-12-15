@@ -1,10 +1,10 @@
 """End-to-end test for the stdio MCP transport on the runner.
 
-Spawns a real FastMCP subprocess (``tests/tools/fixtures/echo_stdio_mcp_server.py``)
+Spawns a real FastMCP subprocess (``packages/neutral/tests/tools/fixtures/echo_stdio_mcp_server.py``)
 through :class:`zof_neutral.runner.mcp_manager.RunnerMcpManager`, discovers
 its tool via real MCP stdio, and invokes the tool over the live subprocess.
 
-Post designs/RUNNER_MCP.md the runner owns MCP lifecycle, so this is
+Post docs/design/RUNNER_MCP.md the runner owns MCP lifecycle, so this is
 the runner-side version of what used to be a ToolManager test.
 """
 

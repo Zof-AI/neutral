@@ -23,7 +23,7 @@ must not surface as an unattributed ERROR-level ``zof_neutral.runner.app``
 those as Zof Neutral defects. The wrap-up must be a correctly-attributed,
 sub-ERROR record (the desync recovery itself is unchanged).
 
-Following ``tests/e2e/test_harness_stream_error_surfaces_cause.py``, only the
+Following ``packages/neutral/tests/e2e/test_harness_stream_error_surfaces_cause.py``, only the
 harness subprocess and the Zof Neutral server are test doubles; the runner code
 under test (``proxy_stream`` / ``_evaluate_policy_via_zof_neutral``) is the real
 thing, driven in-process over ASGI. ``NullServerClient`` answers
@@ -33,7 +33,7 @@ the verdict delivery back to the harness — isolating exactly this failure mode
 
 Usage::
 
-    pytest tests/e2e/test_policy_verdict_delivery_desync_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_policy_verdict_delivery_desync_e2e.py -v
 """
 
 from __future__ import annotations

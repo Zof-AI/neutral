@@ -31,7 +31,7 @@ instead of a broken session — makes this pass.
 
 Usage::
 
-    python -m pytest tests/e2e/test_polly_codex_subscription_login_e2e.py -v --timeout=600
+    python -m pytest packages/neutral/tests/e2e/test_polly_codex_subscription_login_e2e.py -v --timeout=600
 """
 
 from __future__ import annotations

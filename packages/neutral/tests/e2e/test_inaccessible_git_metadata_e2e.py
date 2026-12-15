@@ -13,7 +13,7 @@ at the workspace), mirroring ``test_non_git_changed_files_e2e.py``.
 
 Usage::
 
-    pytest tests/e2e/test_inaccessible_git_metadata_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_inaccessible_git_metadata_e2e.py -v
 """
 
 from __future__ import annotations

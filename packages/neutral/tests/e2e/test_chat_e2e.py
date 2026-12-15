@@ -7,7 +7,7 @@ launching the full CLI.
 
 Runs entirely against the mock LLM server — no real API key needed::
 
-    pytest tests/e2e/test_chat_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_chat_e2e.py -v
 """
 
 from __future__ import annotations

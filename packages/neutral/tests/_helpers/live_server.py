@@ -58,7 +58,7 @@ import pytest
 from tests._helpers.compat import apply_server_env, compat_server_cwd, server_executable
 from tests._helpers.repo_paths import REPO_ROOT
 
-# Project root — this file lives at tests/_helpers/live_server.py.
+# Project root — this file lives at packages/neutral/tests/_helpers/live_server.py.
 _REPO_ROOT = REPO_ROOT
 
 
@@ -98,8 +98,8 @@ def local_server_env(
     source = os.environ if base_env is None else base_env
     pythonpath = [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
         *filter(None, source.get("PYTHONPATH", "").split(os.pathsep)),
     ]
     env = {
@@ -367,7 +367,7 @@ def start_live_server(
             str(artifact_dir),
         ],
         env=env,
-        # Compat mode: neutral CWD so the worktree's zof_neutral/ on sys.path[0]
+        # Compat mode: neutral CWD so the worktree's packages/neutral/src/zof_neutral/ on sys.path[0]
         # doesn't shadow the pinned old install. None (inherit) otherwise.
         cwd=compat_server_cwd(),
         stdout=log_handle,

@@ -3,7 +3,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
-import fixture from "../../../tests/browser_ui/files/markdown_editor_journey.md?raw";
+import fixture from "../../../../packages/neutral/tests/browser_ui/files/markdown_editor_journey.md?raw";
 import { BoundedTable, BoundedTaskList } from "./tiptapBoundedTokenizers";
 
 // Use one manager: the default marked instance shares tokenizer registrations.

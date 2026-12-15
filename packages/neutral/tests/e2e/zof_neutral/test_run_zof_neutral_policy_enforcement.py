@@ -56,7 +56,7 @@ _HARNESS_HARNESS_MODELS = [("openai-agents", "mock-model")]
 _HARNESS_IDS = ["openai-agents"]
 
 # Sentinel token that the ``block_on_sentinel`` policy callable
-# in ``zof_neutral/_e2e_policy_callables.py`` DENYs on. The token
+# in ``packages/neutral/src/zof_neutral/_e2e_policy_callables.py`` DENYs on. The token
 # is deliberately unlikely to appear in model output; a real LLM
 # could otherwise generate it incidentally and mask a true
 # regression.

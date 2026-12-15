@@ -13,7 +13,7 @@ register, then ``kubectl exec``'s into the Pod and asserts the injected
 config landed at ``/home/zof-neutral/.zof-neutral/config.yaml`` before the host
 came up. It needs ``kubectl`` on PATH with access to the runner namespace.
 
-    python tests/e2e/integrations/deploy/kubernetes/e2e_managed_host_config.py \
+    python packages/neutral/tests/e2e/integrations/deploy/kubernetes/e2e_managed_host_config.py \
         --server http://localhost:8080
 """
 
@@ -29,7 +29,7 @@ import time
 import httpx
 
 # Constants pinned by the kubernetes launcher (see
-# zof_neutral/onboarding/sandboxes/kubernetes.py): the Pod's fixed HOME, the
+# packages/neutral/src/zof_neutral/onboarding/sandboxes/kubernetes.py): the Pod's fixed HOME, the
 # main container and host-id env names, and the labels stamped on every runner Pod.
 POD_HOME = "/home/zof-neutral"
 HOST_CONTAINER = "host"

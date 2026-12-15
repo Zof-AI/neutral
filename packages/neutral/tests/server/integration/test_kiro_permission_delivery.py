@@ -30,27 +30,27 @@ _KIRO_READINESS_CODES = {
     (str(REPO_ROOT / path), name): (path, phase)
     for path, name, phase in (
         (
-            "tests/server/integration/test_kiro_permission_delivery.py",
+            "packages/neutral/tests/server/integration/test_kiro_permission_delivery.py",
             "parent_delivery",
             "parent-delivery-poll",
         ),
         (
-            "zof_neutral/server/routes/sessions/routes_core.py",
+            "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py",
             "get_session",
             "session-snapshot-route",
         ),
         (
-            "zof_neutral/server/routes/_sessions/orchestration.py",
+            "packages/neutral/src/zof_neutral/server/routes/_sessions/orchestration.py",
             "_get_session_snapshot",
             "session-snapshot-build",
         ),
         (
-            "zof_neutral/server/routes/sessions/routes_hooks.py",
+            "packages/neutral/src/zof_neutral/server/routes/sessions/routes_hooks.py",
             "native_permission_request_hook",
             "permission-hook",
         ),
         (
-            "zof_neutral/server/routes/_sessions/orchestration.py",
+            "packages/neutral/src/zof_neutral/server/routes/_sessions/orchestration.py",
             "_publish_and_wait_for_harness_elicitation",
             "permission-delivery",
         ),

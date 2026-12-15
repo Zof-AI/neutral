@@ -41,7 +41,7 @@ RUN npm install -g "$(node -p 'require("./package.json").packageManager.split("+
     && UV_VERSION="$(awk '/^  version:/{f=1} f&&/default:/{gsub(/"/,"",$2); print $2; exit}' .github/actions/setup-uv/action.yml)" \
     && pip install --no-cache-dir "uv==${UV_VERSION}"
 
-# The web UI, emitted into zof_neutral/server/static/web-ui so a local server serves it. --filter web leaves
+# The web UI, emitted into packages/neutral/src/zof_neutral/server/static/web-ui so a local server serves it. --filter web leaves
 # out the Electron app and the other workspace packages.
 RUN pnpm install --frozen-lockfile --filter web \
     && pnpm --filter web run build
@@ -60,7 +60,7 @@ ENV UV_FROZEN=1 \
 
 # A best-effort smoke check of the auth, permission and policy tests; failures don't abort the build.
 # Other tests: `pytest <path> -m "not databricks"`.
-RUN pytest tests/server/test_auth_mode.py tests/server/test_permissions.py \
-        tests/server/test_public_sharing_policy.py tests/policies \
+RUN pytest packages/neutral/tests/server/test_auth_mode.py packages/neutral/tests/server/test_permissions.py \
+        packages/neutral/tests/server/test_public_sharing_policy.py packages/neutral/tests/policies \
         -m "not databricks" -q -p no:cacheprovider \
     || echo "WARNING: pytest reported failures"

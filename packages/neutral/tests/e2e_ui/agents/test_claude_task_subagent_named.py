@@ -40,7 +40,7 @@ from tests.e2e_ui.conftest import open_right_rail
 
 # Realistic Claude-side identifiers, shaped like the values the claude-native
 # forwarder reads from ``agent-<id>.meta.json`` (see
-# ``zof_neutral/harnesses/claude_native/forwarder.py``).
+# ``packages/neutral/src/zof_neutral/harnesses/claude_native/forwarder.py``).
 _SUBAGENT_ID = "a5c7effac5a9a35ab"
 _AGENT_TYPE = "Explore"
 _DESCRIPTION = "Investigate web UI session data flow"

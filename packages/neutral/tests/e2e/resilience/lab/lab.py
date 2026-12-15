@@ -72,9 +72,9 @@ from tests.e2e.resilience.lab.tls import TlsInterceptor
 T = TypeVar("T")
 
 _REPO_ROOT = REPO_ROOT
-_WEB_UI_DIST = _REPO_ROOT / "zof_neutral" / "server" / "static" / "web-ui"
+_WEB_UI_DIST = _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
 _MODELS = json.loads(
-    (_REPO_ROOT / "tests" / "server" / "integration" / "repro_models.json").read_text()
+    (_REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "repro_models.json").read_text()
 )
 _CLAUDE_MODEL = _MODELS["claude-native"]
 _CODEX_MODEL = _MODELS["codex-native"]
@@ -979,8 +979,8 @@ class Lab:
         }
         pythonpath = [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
         ]
         env.update(
             {

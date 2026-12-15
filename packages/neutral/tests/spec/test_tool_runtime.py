@@ -267,7 +267,7 @@ def test_existing_example_yaml_parses_with_default_server_runtime() -> None:
     with the historical callable wired up — this proves the new
     field is purely additive for old specs.
     """
-    agent_def = load_agent_def("tests/resources/examples/agent_with_tools.yaml")
+    agent_def = load_agent_def("packages/neutral/tests/resources/examples/agent_with_tools.yaml")
     assert agent_def.tools, "fixture YAML must declare at least one tool"
     for tool_name, tool in agent_def.tools.items():
         assert isinstance(tool, FunctionTool), tool_name
@@ -286,7 +286,7 @@ def test_new_client_tool_example_yaml_parses() -> None:
     stops parsing or its tools end up on the wrong runtime, every
     user copying from it inherits the breakage. Pin both directions.
     """
-    agent_def = load_agent_def("tests/resources/examples/agent_with_client_tools.yaml")
+    agent_def = load_agent_def("packages/neutral/tests/resources/examples/agent_with_client_tools.yaml")
     server_tool = agent_def.tools["search_web"]
     client_tool = agent_def.tools["open_in_editor"]
     assert isinstance(server_tool, FunctionTool)

@@ -18,7 +18,7 @@ copilot brain is exercised by the ``copilot-sdk-e2e-dev`` skill's polly driver
 
 Run manually (with a Copilot token configured)::
 
-    pytest tests/e2e/test_polly_copilot_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_polly_copilot_e2e.py -v
 """
 
 from __future__ import annotations

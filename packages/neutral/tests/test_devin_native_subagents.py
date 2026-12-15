@@ -1,6 +1,6 @@
 """Tests for reconstructing Devin sub-agent transcripts from ``message_nodes``.
 
-The node fixture (``tests/data/devin_subagent_nodes.json``) is a trimmed capture
+The node fixture (``packages/neutral/tests/data/devin_subagent_nodes.json``) is a trimmed capture
 from devin 3000.10.21 — a turn that spawned two parallel sub-agents writing
 ``one.txt`` and ``two.txt``. System-prompt text is truncated for size, but the
 sub-agent chains, their compaction snapshots, the ``run_subagent`` results and

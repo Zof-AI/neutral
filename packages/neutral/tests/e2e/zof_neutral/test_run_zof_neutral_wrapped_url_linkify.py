@@ -28,7 +28,7 @@ that embeds the ``…`` ellipsis character.
 
 What this test pins that the existing coverage doesn't:
 
-  - ``tests/e2e/zof_neutral/test_run_zof_neutral_url_linkify.py``
+  - ``packages/neutral/tests/e2e/zof_neutral/test_run_zof_neutral_url_linkify.py``
     proves a SHORT URL (fits on one row) is OSC 8-wrapped
     end-to-end. It never wraps, so it can't see this bug.
   - This test uses URLs longer than the PTY width and asserts

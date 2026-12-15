@@ -11,8 +11,8 @@ pi-native session (``zof-neutral pi``) and send a turn. Every turn fails with
 ``models.json`` with ``api: openai-completions`` and POSTs the Claude model id
 to the gateway's ``/chat/completions`` endpoint.
 
-Three defects, all in ``zof_neutral/harnesses/pi_native/credentials.py`` (the
-report cites the pre-relocation path ``zof_neutral/pi_native_credentials.py``):
+Three defects, all in ``packages/neutral/src/zof_neutral/harnesses/pi_native/credentials.py`` (the
+report cites the pre-relocation path ``packages/neutral/src/zof_neutral/pi_native_credentials.py``):
 
 * **A -- silent cross-family fallthrough.** ``_inline_family_order`` tries the
   model's own family first (``claude`` -> ``anthropic``) but, when that family
@@ -35,7 +35,7 @@ The fail -> pass contract
 -------------------------
 The runner surfaces ``credential_warning`` only as an *advisory* banner and
 still launches pi with the ``openai-completions`` ``models.json``
-(``zof_neutral/runner/native/orchestration.py``), so a warn-only fix still 404s
+(``packages/neutral/src/zof_neutral/runner/native/orchestration.py``), so a warn-only fix still 404s
 against the gateway. The assertions therefore key on the *silent* misroute --
 ``openai-completions`` **and** no routing warning -- exactly the report's
 requested regression tests A/B/C. Each test fails on the current build and
@@ -50,7 +50,7 @@ runner's launch-render boundary. The live journey test drives the real
 
 Usage::
 
-    python -m pytest tests/e2e/test_pi_native_gateway_claude_404_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_pi_native_gateway_claude_404_e2e.py -v
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ from zof_neutral.harnesses.pi_native.main import pi_bridge_dir_for_session
 from zof_neutral.process_logging import data_dir
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
-# tests/e2e/<this file> -> parents[2] is the worktree root; threaded onto the
+# packages/neutral/tests/e2e/<this file> -> parents[2] is the worktree root; threaded onto the
 # CLI + runner subprocess PYTHONPATH so they import THIS worktree's code.
 _REPO_ROOT = REPO_ROOT
 
@@ -173,7 +173,7 @@ def _config_yaml(*, base_url: str) -> str:
 def _render_runner_models_json(*, model: str, with_anthropic: bool) -> tuple[dict, object]:
     """Render the per-session ``models.json`` exactly as the runner does.
 
-    Mirrors ``zof_neutral/runner/native/orchestration.py``:
+    Mirrors ``packages/neutral/src/zof_neutral/runner/native/orchestration.py``:
     ``resolve_pi_native_provider(model=...)`` then
     ``pi_native_provider_launch(<agent_dir>, provider, selection=model)``.
 

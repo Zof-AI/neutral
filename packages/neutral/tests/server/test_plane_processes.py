@@ -12,7 +12,7 @@ import psutil
 import pytest
 from click import ClickException
 
-from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.repo_paths import TESTS_PARENT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests._helpers.statements import is_write_statement
@@ -25,7 +25,7 @@ from tests.e2e.conftest import (
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
-_REPO = REPO_ROOT
+_REPO = TESTS_PARENT
 _RECORD_SQL = """
 import os
 from pathlib import Path

@@ -12,9 +12,9 @@ buffer, and the assertion finds them there.
 Why this is the e2e gap that the unit + integration tests
 don't close:
 
-  - ``tests/frontends/sdk/test_linkify.py`` covers the regex
+  - ``packages/neutral/tests/frontends/sdk/test_linkify.py`` covers the regex
     + trailing-punct logic in isolation (pure function).
-  - ``tests/frontends/sdk/test_terminal_host.py`` ::
+  - ``packages/neutral/tests/frontends/sdk/test_terminal_host.py`` ::
     ``test_output_wraps_urls_in_osc_8_hyperlink`` covers the
     wiring inside ``TerminalHost.output`` (capsys-captured).
   - Neither exercises the full path: tool dispatch → tool
@@ -259,7 +259,7 @@ def _assert_url_was_linkified(captured: str) -> None:
         f"print sites in ``TerminalHost``, OR a "
         f"new render path was added that bypasses ``output()``. "
         f"The unit + integration tests in "
-        f"tests/frontends/sdk/test_linkify.py and "
+        f"packages/neutral/tests/frontends/sdk/test_linkify.py and "
         f"test_terminal_host.py may still pass — they don't "
         f"exercise the full PTY chain.\n\n"
         f"Captured tail (last 4000 chars):\n{captured[-4000:]}"
@@ -291,7 +291,7 @@ def _assert_url_was_linkified(captured: str) -> None:
         f"holds 2 URL occurrences.)\n\n"
         f"This is a coverage gap: linkify is wired at most call "
         f"sites but missed at least one. Audit "
-        f"``sdks/ui/zof_neutral_ui_sdk/terminal/_host.py`` for "
+        f"``packages/sdk-ui/zof_neutral_ui_sdk/terminal/_host.py`` for "
         f"``print()`` / ``sys.stdout.write()`` calls that emit "
         f"rendered content without first running through "
         f"``linkify_ansi``.\n\n"

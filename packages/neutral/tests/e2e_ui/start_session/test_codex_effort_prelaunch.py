@@ -36,7 +36,7 @@ from tests.e2e_ui.start_session.test_start_session import (
 
 # Host catalog rows for codex-native, shaped like Codex's own ``model/list``
 # payload: each model advertises its effort ladder, exactly as the in-session
-# snapshot's ``model_options`` do (see tests/e2e_ui/chat/
+# snapshot's ``model_options`` do (see packages/neutral/tests/e2e_ui/chat/
 # test_codex_model_metadata.py).
 _CODEX_HOST_ROWS = [
     {

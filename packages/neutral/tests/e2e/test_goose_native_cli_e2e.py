@@ -27,7 +27,7 @@ Environment requirements (why this is opt-in, not pure-CI)
     ZOF_NEUTRAL_E2E_GOOSE_NATIVE=1 GOOSE_MODE=auto \
     GOOSE_PROVIDER=openrouter GOOSE_MODEL=openai/gpt-4o-mini \
     OPENROUTER_API_KEY=... \
-    .venv/bin/python -m pytest tests/e2e/test_goose_native_cli_e2e.py \
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_goose_native_cli_e2e.py \
         --profile oss --llm-api-key "..." -v
 """
 
@@ -51,7 +51,7 @@ from tests.e2e._native_resume_helpers import (
     zof_neutral_console_script,
 )
 
-# ``resume_test_server`` is provided by tests/e2e/conftest.py.
+# ``resume_test_server`` is provided by packages/neutral/tests/e2e/conftest.py.
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("ZOF_NEUTRAL_E2E_GOOSE_NATIVE") != "1"

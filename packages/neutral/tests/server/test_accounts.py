@@ -16,7 +16,7 @@ Covers the four layers of the stack:
    FastAPI TestClient, including cross-user (Alice/Bob)
    permission isolation and reserved-name guards.
 
-Tests mirror the conventions in ``tests/server/test_oidc.py``:
+Tests mirror the conventions in ``packages/neutral/tests/server/test_oidc.py``:
 real types over MagicMock for data objects, content assertions
 not just structure, each test fails if its feature is deleted.
 """

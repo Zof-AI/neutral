@@ -20,7 +20,7 @@ longer handoff unreachable — this test fails on that.
 
 Invoke with::
 
-    pytest tests/e2e/test_subagent_long_handoff_reachable_e2e.py -v --timeout=600
+    pytest packages/neutral/tests/e2e/test_subagent_long_handoff_reachable_e2e.py -v --timeout=600
 """
 
 from __future__ import annotations

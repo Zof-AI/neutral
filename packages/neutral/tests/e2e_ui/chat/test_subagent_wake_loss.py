@@ -21,7 +21,7 @@ deliverable in the inbox the whole time.
 
 Excluded from default ``pytest`` runs. Invoke with::
 
-    pytest tests/e2e_ui/chat/test_subagent_wake_loss.py -v --timeout=600
+    pytest packages/neutral/tests/e2e_ui/chat/test_subagent_wake_loss.py -v --timeout=600
 
 Record the journey by setting ``ZOF_NEUTRAL_E2E_RECORD_DIR`` (the test drives
 Playwright manually and injects ``record_video_dir`` itself).
@@ -84,7 +84,7 @@ def _register_parent_with_researcher(
     """Register the orchestrator agent and create its runner-bound session.
 
     Uses the same zof-neutral-flavored single-file spec + agent-id lookup the
-    ``tests/e2e`` suite uses (``register_inline_agent``), then binds a fresh
+    ``packages/neutral/tests/e2e`` suite uses (``register_inline_agent``), then binds a fresh
     session to the stack's runner.
 
     :param stack: The running stack.

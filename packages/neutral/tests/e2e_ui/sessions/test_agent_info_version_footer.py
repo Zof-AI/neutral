@@ -8,7 +8,7 @@ surfaces the zof-neutral server version (from the boot capabilities probe).
 The host segment is intentionally not asserted here: the e2e harness binds a
 runner but no host tunnel, so the session is not host-bound and the footer
 correctly shows the server version alone. Host-version plumbing is covered by
-the backend (`tests/server/test_app.py`) and frontend unit suites.
+the backend (`packages/neutral/tests/server/test_app.py`) and frontend unit suites.
 """
 
 from __future__ import annotations

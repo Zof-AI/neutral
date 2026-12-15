@@ -90,7 +90,7 @@ describe("build-icons", () => {
     assert.deepEqual(at(44, 24), [255, 255, 255, 255], "mark is white");
   });
 
-  it("checked-in icons are up to date with web/public/favicon.svg", () => {
+  it("checked-in icons are up to date with apps/web/public/favicon.svg", () => {
     const built = icons.buildIcons(fs.readFileSync(icons.SOURCE_SVG, "utf8"));
     for (const [name, data] of Object.entries(built)) {
       const onDisk = fs.readFileSync(path.join(icons.ICONS_DIR, name));

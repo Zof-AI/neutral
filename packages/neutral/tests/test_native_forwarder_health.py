@@ -1,12 +1,12 @@
 """Tests for the process-local native-forwarder POST-failure record.
 
-``zof_neutral/_native_forwarder_health.py`` is the small shared sink that lets a
+``packages/neutral/src/zof_neutral/_native_forwarder_health.py`` is the small shared sink that lets a
 native forwarder report a connectivity failure to the harness idle-turn
 watchdog (issue #1119). These cover its record / recency / clear contract; the
 writer (forwarder retry loops) and reader (watchdog) integrations are tested in
-``tests/test_native_post_delivery.py``,
-``tests/harnesses/codex_native/forwarder/``,
-and ``tests/runtime/harnesses/test_scaffold.py``.
+``packages/neutral/tests/test_native_post_delivery.py``,
+``packages/neutral/tests/harnesses/codex_native/forwarder/``,
+and ``packages/neutral/tests/runtime/harnesses/test_scaffold.py``.
 """
 
 from __future__ import annotations

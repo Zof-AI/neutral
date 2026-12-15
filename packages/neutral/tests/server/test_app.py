@@ -1,7 +1,7 @@
 """Tests for utility endpoints on the FastAPI app (health + version).
 
 These endpoints are defined inline in ``create_app()`` in
-``zof_neutral/server/app.py`` rather than in a route sub-module, so
+``packages/neutral/src/zof_neutral/server/app.py`` rather than in a route sub-module, so
 they live here following the source ↔ test directory mirroring rule.
 """
 
@@ -2622,7 +2622,7 @@ def test_load_debug_routers_module_without_list_is_skipped() -> None:
 
 def test_load_debug_routers_collects_entries() -> None:
     """The benchmark debug router module exposes a mountable DEBUG_ROUTERS entry."""
-    entries = server_app._load_debug_routers(["dev.benchmarks.zof_neutral.debug_router"])
+    entries = server_app._load_debug_routers(["scripts.dev.benchmarks.zof_neutral.debug_router"])
     assert len(entries) == 1
     _router, prefix, tags = entries[0]
     assert prefix == "/debug"

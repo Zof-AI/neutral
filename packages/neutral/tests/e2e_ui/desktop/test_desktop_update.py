@@ -2,14 +2,14 @@
 
 Desktop update *notifications* are shell-owned (a native corner overlay the
 Electron shell renders in its own child window -- see
-``web/electron/src/update_overlay.js`` + ``web/src/update-overlay.tsx``), so
+``apps/desktop/src/update_overlay.js`` + ``apps/web/src/update-overlay.tsx``), so
 they show regardless of the connected server's web-bundle version. The in-page
 ``UpdateBanner`` is no longer mounted by ``AppShell``; the server-page preload
 is "banner-safe" (collapses available/downloaded/error-security to ``idle`` in
 ``preload.js``) so no web bundle -- including older ones -- can show a duplicate.
 
 What remains in the server-rendered SPA is the Settings -> Updates section
-(``web/src/pages/SettingsPage.tsx``), which still reads/writes update
+(``apps/web/src/pages/SettingsPage.tsx``), which still reads/writes update
 preferences (mode, auto-install) and triggers a check over the bridge. The e2e_ui
 harness runs the SPA in a plain Chromium browser, not Electron, so we inject a
 scriptable ``window.zofNeutralDesktop`` stub -- including a full ``updates`` bridge

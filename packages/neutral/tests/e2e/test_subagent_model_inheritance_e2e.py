@@ -26,7 +26,7 @@ session model resolution — is the real production path.
 
 Run::
 
-    pytest tests/e2e/test_subagent_model_inheritance_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_subagent_model_inheritance_e2e.py -v
 """
 
 from __future__ import annotations
@@ -75,8 +75,8 @@ def _run_env(mock_llm_server_url: str) -> dict[str, str]:
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(_REPO),
-            str(_REPO / "sdks" / "python-client"),
-            str(_REPO / "sdks" / "ui"),
+            str(_REPO / "packages" / "sdk-python"),
+            str(_REPO / "packages" / "sdk-ui"),
             *(p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p),
         ]
     )

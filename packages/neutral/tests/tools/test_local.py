@@ -720,7 +720,7 @@ def _run_runner_with_request(tool_path: Path, tool_name: str, arguments: dict) -
     Uses fd 3 protocol so the test mirrors the real production
     invocation path, not the Docker fallback.
     """
-    runner = REPO_ROOT / "zof_neutral" / "tools" / "_runner.py"
+    runner = REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "tools" / "_runner.py"
     request = json.dumps(
         {
             "module_path": str(tool_path),

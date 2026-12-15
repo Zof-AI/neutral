@@ -28,7 +28,7 @@ import { emitBrowserActionRequest, onBrowserActionSettled } from "@/lib/browserA
 import type { BrowserActionRequestEvent } from "@/lib/events";
 import { useBrowserAgentRelay } from "./useBrowserAgentRelay";
 import { fetchSessionHostId } from "@/lib/fetchSessionHostId";
-import legacyActions from "../../electron/test/fixtures/browserActions-v0.18.json";
+import legacyActions from "../../../desktop/test/fixtures/browserActions-v0.18.json";
 
 const CONV = "conv_relay";
 const renderRelay = (visibleId: string | null | undefined = CONV, client = new QueryClient()) => {

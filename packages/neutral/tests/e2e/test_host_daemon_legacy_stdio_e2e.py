@@ -58,8 +58,8 @@ def _legacy_stdio_env(base: Path) -> dict[str, str]:
             [
                 str(site_dir),
                 str(_REPO_ROOT),
-                str(_REPO_ROOT / "sdks" / "python-client"),
-                str(_REPO_ROOT / "sdks" / "ui"),
+                str(_REPO_ROOT / "packages" / "sdk-python"),
+                str(_REPO_ROOT / "packages" / "sdk-ui"),
                 os.environ.get("PYTHONPATH", ""),
             ]
         ).rstrip(os.pathsep),

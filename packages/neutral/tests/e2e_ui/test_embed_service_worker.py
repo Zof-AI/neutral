@@ -24,7 +24,7 @@ from pathlib import Path
 from tests._helpers.repo_paths import REPO_ROOT
 
 _REPO_ROOT = REPO_ROOT
-_WEB_DIR = _REPO_ROOT / "web"
+_WEB_DIR = _REPO_ROOT / "apps" / "web"
 
 
 def test_embed_build_ships_no_service_worker(built_spa: None, tmp_path: Path) -> None:

@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from dev.lint._session_list_visibility_python import scan
+from scripts.dev.lint._session_list_visibility_python import scan
 from tests._helpers.repo_paths import REPO_ROOT
 
 
@@ -217,12 +217,12 @@ def test_specializes_generic_helper_for_sessions_path() -> None:
     ("relative", "assignment"),
     [
         (
-            "sdks/python-client/zof_neutral_client/_sessions.py",
+            "packages/sdk-python/zof_neutral_client/_sessions.py",
             '            "visibility": visibility,\n',
         ),
-        ("zof_neutral/cli.py", '        "visibility": visibility,\n'),
+        ("packages/neutral/src/zof_neutral/cli.py", '        "visibility": visibility,\n'),
         (
-            "zof_neutral/runner/tool_dispatch.py",
+            "packages/neutral/src/zof_neutral/runner/tool_dispatch.py",
             '        if path == "/v1/sessions":\n            params["visibility"] = "all"\n',
         ),
     ],

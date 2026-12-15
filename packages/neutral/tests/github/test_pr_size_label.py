@@ -36,7 +36,7 @@ def test_size_label_boundaries(total: int, expected: str) -> None:
 
 @pytest.mark.parametrize(
     "filename",
-    ["uv.lock", "package-lock.json", "web/package-lock.json", "web/electron/yarn.lock"],
+    ["uv.lock", "package-lock.json", "apps/web/package-lock.json", "apps/desktop/yarn.lock"],
 )
 def test_lock_files_are_generated(filename: str) -> None:
     assert module.is_generated(filename)
@@ -44,7 +44,7 @@ def test_lock_files_are_generated(filename: str) -> None:
 
 @pytest.mark.parametrize(
     "filename",
-    ["zof_neutral/runtime/workflow.py", "docs/uv.lock.md", "src/package-lock.json.bak"],
+    ["packages/neutral/src/zof_neutral/runtime/workflow.py", "docs/uv.lock.md", "src/package-lock.json.bak"],
 )
 def test_source_files_are_not_generated(filename: str) -> None:
     assert not module.is_generated(filename)
@@ -52,9 +52,9 @@ def test_source_files_are_not_generated(filename: str) -> None:
 
 def test_total_changes_excludes_generated() -> None:
     files = [
-        {"filename": "zof_neutral/a.py", "additions": 30, "deletions": 10},
+        {"filename": "packages/neutral/src/zof_neutral/a.py", "additions": 30, "deletions": 10},
         {"filename": "uv.lock", "additions": 5000, "deletions": 4000},
-        {"filename": "web/package-lock.json", "additions": 800, "deletions": 0},
+        {"filename": "apps/web/package-lock.json", "additions": 800, "deletions": 0},
     ]
     # Only the source file counts: 30 + 10 = 40 -> size/S.
     assert module.total_changes(files) == 40

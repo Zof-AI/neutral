@@ -20,9 +20,9 @@ boundary such a turn never reaches — ``sys_cancel_task`` remains the lever for
 a genuinely wedged turn).
 
 Always uses mock-LLM mode (no real LLM needed). Excluded from default
-``pytest`` runs via ``--ignore=tests/e2e``. Invoke with::
+``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke with::
 
-    pytest tests/e2e/test_running_subagent_accepts_nudge.py -v
+    pytest packages/neutral/tests/e2e/test_running_subagent_accepts_nudge.py -v
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ from tests.e2e.conftest import (
 pytestmark = pytest.mark.timeout(300, method="signal")
 
 # The runner's refusal for a child with an in-flight turn
-# (zof_neutral/runner/tool_dispatch.py). Its presence in the nudge's tool
+# (packages/neutral/src/zof_neutral/runner/tool_dispatch.py). Its presence in the nudge's tool
 # output is exactly the reported uninterruptibility.
 _REFUSAL_MARKER = "already has a launching or running turn"
 _DISPATCH_ACK = "Dispatched coder on merge-task."

@@ -7,7 +7,7 @@ waiting out the window.
 
 Run without credentials::
 
-    uv run --no-sync pytest -o addopts='' tests/e2e/test_native_policy_allow_cache_e2e.py -v
+    uv run --no-sync pytest -o addopts='' packages/neutral/tests/e2e/test_native_policy_allow_cache_e2e.py -v
 """
 
 from __future__ import annotations

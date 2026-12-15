@@ -3,7 +3,7 @@
 Covers ``GET /health``, ``GET /api/version``, ``GET /v1/info``,
 and ``GET /v1/me``.
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM) so the tests hit the real route-to-store
 pipeline without subprocesses.
 """

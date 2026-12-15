@@ -8,7 +8,7 @@ runner through the host->runner env allowlist), so every tmux fork+exec the
 runner performs appends one ledger line. The assertion is the runner's tmux
 spawn rate per idle terminal over a fixed window.
 
-    .venv/bin/python -m pytest tests/e2e/test_terminal_idle_watcher_fork_storm.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_terminal_idle_watcher_fork_storm.py -v
 """
 
 from __future__ import annotations

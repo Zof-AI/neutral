@@ -9,7 +9,7 @@ only on its Anthropic surface, and no routing warning is surfaced.
 
 These tests pin the *resolution boundary* the runner calls at launch
 (:func:`resolve_pi_native_provider`), which is where all three reported
-defects live (``zof_neutral/harnesses/pi_native/credentials.py``). They encode
+defects live (``packages/neutral/src/zof_neutral/harnesses/pi_native/credentials.py``). They encode
 the reported bug's suggested regression tests A/B/C and assert the
 **expected** (correct) behaviour, so they fail on the buggy build and pass
 once the fix lands:
@@ -24,7 +24,7 @@ once the fix lands:
 
 The user-visible half of this journey (the ``404`` in the Pi TUI) is filmed
 by the CLI e2e sibling
-``tests/e2e/test_pi_native_gateway_claude_misroute_e2e.py``.
+``packages/neutral/tests/e2e/test_pi_native_gateway_claude_misroute_e2e.py``.
 """
 
 from __future__ import annotations

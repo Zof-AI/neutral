@@ -14,7 +14,7 @@ assistant text length).
 - The Claude Agent SDK dependency or the ``claude`` CLI binary
   goes missing from the Zof Neutral venv.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 per-harness suite.
 
 **Serial execution note:** These tests are designed for serial
@@ -140,7 +140,7 @@ def test_per_harness_claude_sdk_one_shot(
     env["ANTHROPIC_BASE_URL"] = mock_llm_server_url
     env["ANTHROPIC_API_KEY"] = "mock-key"
 
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
 
     result = subprocess.run(
         [

@@ -4,7 +4,7 @@ A fixed ``time.sleep`` / ``asyncio.sleep`` / ``page.wait_for_timeout`` followed
 within a few statements by a plain assertion stands in for "the other thread,
 task or process has done its work by now". On a loaded CI runner it has not,
 and the test fails. Waiting on the condition itself (``poll_until`` /
-``poll_until_async`` in ``tests/_helpers/polling.py``) passes as soon as it is
+``poll_until_async`` in ``packages/neutral/tests/_helpers/polling.py``) passes as soon as it is
 true and fails with a clear timeout otherwise.
 
 Not flagged: sleeps inside loops (polling), sleeps followed by Playwright
@@ -26,19 +26,19 @@ import subprocess
 import sys
 from pathlib import Path
 
-from dev.lint._framework import disabled_rules_by_line
+from scripts.dev.lint._framework import disabled_rules_by_line
 
 RULE_NAME = "sleep-then-assert"
 HINT = (
     "Wait for the condition instead of a fixed time, e.g.\n"
-    "`await poll_until_async(lambda: <condition>, timeout_s=5)` from tests/_helpers/polling.py.\n"
+    "`await poll_until_async(lambda: <condition>, timeout_s=5)` from packages/neutral/tests/_helpers/polling.py.\n"
     "If the fixed window is intentional, add\n"
     "`# custom-lint: disable=sleep-then-assert -- <reason>` on the sleep line.\n"
     "After fixing grandfathered cases, lower that file's count in\n"
-    "dev/lint/sleep_then_assert_baseline.json."
+    "scripts/dev/lint/sleep_then_assert_baseline.json."
 )
 BASELINE = Path(__file__).with_name("sleep_then_assert_baseline.json")
-SCANNED_ROOTS = ("tests/", "integrations/")
+SCANNED_ROOTS = ("packages/neutral/tests/", "packages/slack/")
 SLEEP_CALLS = frozenset({"sleep", "wait_for_timeout"})
 # asyncio.sleep(delay=...) and page.wait_for_timeout(timeout=...).
 DURATION_KEYWORDS = frozenset({"delay", "timeout"})

@@ -11,7 +11,7 @@ web users lose context the terminal plainly has.
 
 Guards the bridge's transcript mirror
 (``_assistant_transcript_items_from_entry`` in
-``zof_neutral/harnesses/claude_native/bridge.py``): when it drops ``thinking``
+``packages/neutral/src/zof_neutral/harnesses/claude_native/bridge.py``): when it drops ``thinking``
 blocks, the web chat shows the assistant text with no reasoning dropdown at
 all and the thought is nowhere in the chat transcript.
 

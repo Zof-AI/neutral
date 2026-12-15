@@ -8,7 +8,7 @@ follow-up turn that completes — proving the input area is still
 present and responsive. Distinct assistant replies identify
 the turns, since the input prompt also appears during streaming.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 REPL pexpect suite — "Ctrl+L clear".
 """
 
@@ -78,7 +78,7 @@ def test_repl_ctrl_l_clears_screen(
             {"text": _SECOND_REPLY, "delay": response_delay},
         ],
     )
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

@@ -7,7 +7,7 @@ server (not an in-process mock) so a spawned ``zof-neutral server`` subprocess c
 reach it over the network, exactly as it would a real issuer.
 
 It serves the endpoints stock OIDC mode expects (see
-``zof_neutral/server/oidc.py::OIDCConfig.from_env`` and
+``packages/neutral/src/zof_neutral/server/oidc.py::OIDCConfig.from_env`` and
 ``routes/auth.py::_resolve_oidc_email``). Explicit-endpoint mode disables
 discovery and can use an issuer on a different host:
 

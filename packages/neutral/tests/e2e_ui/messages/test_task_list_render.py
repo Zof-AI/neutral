@@ -1,12 +1,12 @@
 """E2E: task lists render as bullet-free checkboxes in chat message bubbles.
 
 Chat counterpart to the rich-text editor's task-list rendering (unit-covered by
-``web/src/shell/TipTapTaskList.test.ts``). Chat bubbles render markdown via
+``apps/web/src/shell/TipTapTaskList.test.ts``). Chat bubbles render markdown via
 Streamdown + remark-gfm: remark-gfm
 tags each task item ``task-list-item`` with a disabled ``<input type="checkbox">``
 but Streamdown also applies Tailwind ``list-disc``, so without the task-list CSS
 a disc renders right next to the checkbox. This pins the
-``[data-streamdown="list-item"].task-list-item`` rule in ``web/src/index.css``:
+``[data-streamdown="list-item"].task-list-item`` rule in ``apps/web/src/index.css``:
 the marker is dropped per task item, while a plain list item keeps its ``disc``.
 
 User messages render through the SAME Streamdown path as assistant replies

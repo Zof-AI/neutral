@@ -10,7 +10,7 @@ import sys
 from bisect import bisect_right
 from pathlib import Path
 
-POLICY_FILES = frozenset({"dev/lint/lint_reference_policy.py"})
+POLICY_FILES = frozenset({"scripts/dev/lint/lint_reference_policy.py"})
 PROHIBITED_NAMES = frozenset(
     {
         "arca",

@@ -41,9 +41,9 @@ lands in the session only after the first idle — tests
 dispatch turn's terminal reply, mirroring ``test_subagent_autowake_e2e``.
 
 Excluded from default ``pytest`` runs via
-``--ignore=tests/e2e``. Invoke with::
+``--ignore=packages/neutral/tests/e2e``. Invoke with::
 
-    pytest tests/e2e/test_named_sub_agent_persistence.py \\
+    pytest packages/neutral/tests/e2e/test_named_sub_agent_persistence.py \\
         --profile oss -v
 """
 

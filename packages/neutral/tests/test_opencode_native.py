@@ -690,9 +690,9 @@ def test_run_with_remote_server_records_launch_after_create(
 def test_opencode_cli_and_host_e2e_have_no_v1_attach_wording() -> None:
     repo = REPO_ROOT
     for relative in (
-        "zof_neutral/harnesses/opencode_native/main.py",
-        "zof_neutral/cli_native.py",
-        "tests/e2e/test_host_opencode_native_e2e.py",
+        "packages/neutral/src/zof_neutral/harnesses/opencode_native/main.py",
+        "packages/neutral/src/zof_neutral/cli_native.py",
+        "packages/neutral/tests/e2e/test_host_opencode_native_e2e.py",
     ):
         text = (repo / relative).read_text(encoding="utf-8")
         assert "opencode attach" not in text, f"{relative} still describes the v1 attach TUI"

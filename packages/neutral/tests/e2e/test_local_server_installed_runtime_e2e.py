@@ -1,7 +1,7 @@
 """Background servers use the selected runtime, even inside another checkout.
 
 Use an importable workspace package to detect silent runtime substitution.
-No LLM is needed: pytest tests/e2e/test_local_server_installed_runtime_e2e.py -v
+No LLM is needed: pytest packages/neutral/tests/e2e/test_local_server_installed_runtime_e2e.py -v
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ def test_local_server_child_ignores_conflicting_workspace_checkout(tmp_path: Pat
     marker = tmp_path / "workspace-imports.jsonl"
     _write_conflicting_checkout(
         workspace,
-        _DELEGATING_CHECKOUT.format(marker=str(marker), real_pkg=str(_REPO_ROOT / "zof_neutral")),
+        _DELEGATING_CHECKOUT.format(marker=str(marker), real_pkg=str(_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral")),
     )
 
     try:

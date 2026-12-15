@@ -4,7 +4,7 @@
 ``file_id`` image block); the fork must also own a copy of the underlying
 session-scoped file resource that block references, so any consumer that
 resolves it against the FORK's own session id — the web chat renderer here,
-native harness executors elsewhere (``zof_neutral/inner/native_attachments.py``)
+native harness executors elsewhere (``packages/neutral/src/zof_neutral/inner/native_attachments.py``)
 — can load it.
 
 This drives the reported journey at the web surface: attach + send an image
@@ -12,7 +12,7 @@ in a plain SDK chat, fork it via the header "Fork" menu (a full clone, not
 tied to any specific assistant response), and confirm the forked chat's copy
 of that image loads. Same-agent (no native-CLI switch) is enough to prove the
 file-copy behavior; the native-harness half of the same journey is covered at
-the API level in ``tests/e2e/test_cross_family_fork_image_attachment_e2e.py``
+the API level in ``packages/neutral/tests/e2e/test_cross_family_fork_image_attachment_e2e.py``
 (needs a real host + logged-in CLI, which this harness doesn't spawn).
 """
 

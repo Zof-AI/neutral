@@ -1,4 +1,4 @@
-"""Tests for ``zof_neutral/onboarding/copilot_auth.py`` — the Copilot token store.
+"""Tests for ``packages/neutral/src/zof_neutral/onboarding/copilot_auth.py`` — the Copilot token store.
 
 Copilot's GitHub token lives in a dedicated top-level ``copilot:`` config block
 (not the shared global ``auth:``) and the zof-neutral secret store, resolved with

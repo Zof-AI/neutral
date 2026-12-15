@@ -66,11 +66,11 @@ implements them separately, so a fix for one harness does not reach the others.
   requires an upgraded runner. Invalid merged settings refuse startup with a
   configuration error. Unreadable or malformed inputs keep their original argument
   and emit a warning without settings contents.
-  Coverage: `tests/harnesses/claude_native/test_caller_settings.py`,
-  `tests/harnesses/claude_native/test_claude_native_settings_validation.py`,
-  `tests/runner/test_comment_relay.py` (CLI route),
-  `tests/runner/test_app_claude_native_launch_args.py` (automatic launch), and
-  `tests/e2e/test_claude_native_deleted_runner_cwd_e2e.py` (real Claude, own environment).
+  Coverage: `packages/neutral/tests/harnesses/claude_native/test_caller_settings.py`,
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_settings_validation.py`,
+  `packages/neutral/tests/runner/test_comment_relay.py` (CLI route),
+  `packages/neutral/tests/runner/test_app_claude_native_launch_args.py` (automatic launch), and
+  `packages/neutral/tests/e2e/test_claude_native_deleted_runner_cwd_e2e.py` (real Claude, own environment).
 - `launch-cli`: `zof-neutral <name>` starts the harness in the user's terminal with
   a Zof Neutral session behind it. With `ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH=NAME,...`
   the named shell variables reach only the new runner that command launches; a
@@ -341,9 +341,9 @@ immediately from Chat and repeat from Terminal. Verify the target request uses
 Medium and retains earlier conversation text. Repeat with a later effort change
 while the model switch is pending; the latest choice must win. With no explicit
 session effort, Pi keeps its native defaults. Component coverage:
-`tests/runner/test_app_sessions_native_events_lifecycle.py::test_events_model_change_on_pi_native_enqueues_bridge_model_change`
+`packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_events_model_change_on_pi_native_enqueues_bridge_model_change`
 and
-`tests/harnesses/pi_native/test_pi_native_extension.py::test_input_waits_for_inbox_model_change_to_settle`.
+`packages/neutral/tests/harnesses/pi_native/test_pi_native_extension.py::test_input_waits_for_inbox_model_change_to_settle`.
 Real-provider history compatibility requires a separate live check.
 
 **CLI:** run `zof-neutral <name>` from the matrix below; add `--resume` with or
@@ -525,18 +525,18 @@ columns name one journey test per harness; "—" means none exists yet.
 
 | Harness | CLI | Mock | Chat render test | Other journey test | Dev skill |
 |---|---|---|---|---|---|
-| `antigravity-native` | `zof-neutral antigravity` or `zof-neutral agy` | no | — | tests/e2e/test_antigravity_native_isolated_hooks_e2e.py::test_dispatched_agy_session_loads_user_hooks | [antigravity-native-e2e-dev](../.claude/skills/antigravity-native-e2e-dev/SKILL.md) |
-| `claude-native` | `zof-neutral claude` | yes | tests/e2e_ui/messages/test_native_claude_render_parity.py::test_native_claude_message_render_parity | tests/e2e/test_claude_native_cli_resume_e2e.py::test_claude_native_cli_resume_restores_history | — |
-| `codex-native` | `zof-neutral codex` | yes | tests/e2e_ui/messages/test_native_codex_render_parity.py::test_native_codex_message_render_parity | tests/e2e/test_codex_native_cli_resume_e2e.py::test_codex_native_cli_resume_restores_history | — |
-| `cursor-native` | `zof-neutral cursor` | no | tests/e2e_ui/messages/test_native_cursor_render_parity.py::test_native_cursor_message_render_parity | tests/e2e/test_cursor_native_cli_e2e.py::test_cursor_native_cli_smoke | — |
-| `devin-native` | `zof-neutral devin` | no | — | tests/e2e_ui/chat/test_devin_native_picker.py::test_devin_picker_offers_its_own_models_and_effort | — |
-| `goose-native` | `zof-neutral goose` | no | tests/e2e_ui/messages/test_native_goose_render_parity.py::test_native_goose_message_render_parity | tests/e2e/test_goose_native_cli_e2e.py::test_goose_native_cli_smoke | — |
-| `hermes-native` | `zof-neutral hermes` | no | tests/e2e_ui/messages/test_native_hermes_render_parity.py::test_native_hermes_message_render_parity | tests/e2e/test_hermes_native_policy_hook_path_e2e.py::test_hermes_native_policy_hook_path_lets_the_tool_run | — |
-| `kimi-native` | `zof-neutral kimi` | no | — | tests/e2e/test_kimi_native_steering_e2e.py::test_midturn_steer_is_applied_not_queued | — |
-| `kiro-native` | `zof-neutral kiro` | no | tests/e2e_ui/messages/test_native_kiro_render_parity.py::test_native_kiro_message_render_parity | tests/e2e/test_kiro_native_cli_e2e.py::test_kiro_native_cli_smoke | — |
-| `opencode-native` | `zof-neutral opencode` | no | — | tests/e2e/test_host_opencode_native_mock_e2e.py::test_reply_reaches_the_bound_mock_and_renders_once | — |
-| `pi-native` | `zof-neutral pi` | no | — | tests/e2e/test_pi_native_send_now_steer_e2e.py::test_pi_native_send_now_steers_into_active_turn | [pi-native-e2e-dev](../.claude/skills/pi-native-e2e-dev/SKILL.md) |
-| `qwen-native` | `zof-neutral qwen` | no | — | tests/e2e/test_qwen_native_subagent_wake_e2e.py::test_qwen_native_subagent_completion_wakes_parent | — |
+| `antigravity-native` | `zof-neutral antigravity` or `zof-neutral agy` | no | — | packages/neutral/tests/e2e/test_antigravity_native_isolated_hooks_e2e.py::test_dispatched_agy_session_loads_user_hooks | [antigravity-native-e2e-dev](../../.claude/skills/antigravity-native-e2e-dev/SKILL.md) |
+| `claude-native` | `zof-neutral claude` | yes | packages/neutral/tests/e2e_ui/messages/test_native_claude_render_parity.py::test_native_claude_message_render_parity | packages/neutral/tests/e2e/test_claude_native_cli_resume_e2e.py::test_claude_native_cli_resume_restores_history | — |
+| `codex-native` | `zof-neutral codex` | yes | packages/neutral/tests/e2e_ui/messages/test_native_codex_render_parity.py::test_native_codex_message_render_parity | packages/neutral/tests/e2e/test_codex_native_cli_resume_e2e.py::test_codex_native_cli_resume_restores_history | — |
+| `cursor-native` | `zof-neutral cursor` | no | packages/neutral/tests/e2e_ui/messages/test_native_cursor_render_parity.py::test_native_cursor_message_render_parity | packages/neutral/tests/e2e/test_cursor_native_cli_e2e.py::test_cursor_native_cli_smoke | — |
+| `devin-native` | `zof-neutral devin` | no | — | packages/neutral/tests/e2e_ui/chat/test_devin_native_picker.py::test_devin_picker_offers_its_own_models_and_effort | — |
+| `goose-native` | `zof-neutral goose` | no | packages/neutral/tests/e2e_ui/messages/test_native_goose_render_parity.py::test_native_goose_message_render_parity | packages/neutral/tests/e2e/test_goose_native_cli_e2e.py::test_goose_native_cli_smoke | — |
+| `hermes-native` | `zof-neutral hermes` | no | packages/neutral/tests/e2e_ui/messages/test_native_hermes_render_parity.py::test_native_hermes_message_render_parity | packages/neutral/tests/e2e/test_hermes_native_policy_hook_path_e2e.py::test_hermes_native_policy_hook_path_lets_the_tool_run | — |
+| `kimi-native` | `zof-neutral kimi` | no | — | packages/neutral/tests/e2e/test_kimi_native_steering_e2e.py::test_midturn_steer_is_applied_not_queued | — |
+| `kiro-native` | `zof-neutral kiro` | no | packages/neutral/tests/e2e_ui/messages/test_native_kiro_render_parity.py::test_native_kiro_message_render_parity | packages/neutral/tests/e2e/test_kiro_native_cli_e2e.py::test_kiro_native_cli_smoke | — |
+| `opencode-native` | `zof-neutral opencode` | no | — | packages/neutral/tests/e2e/test_host_opencode_native_mock_e2e.py::test_reply_reaches_the_bound_mock_and_renders_once | — |
+| `pi-native` | `zof-neutral pi` | no | — | packages/neutral/tests/e2e/test_pi_native_send_now_steer_e2e.py::test_pi_native_send_now_steers_into_active_turn | [pi-native-e2e-dev](../../.claude/skills/pi-native-e2e-dev/SKILL.md) |
+| `qwen-native` | `zof-neutral qwen` | no | — | packages/neutral/tests/e2e/test_qwen_native_subagent_wake_e2e.py::test_qwen_native_subagent_completion_wakes_parent | — |
 
 ## Driving it with the repro environment
 
@@ -571,7 +571,7 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
 ```
 
 **`gateway-attribution` (own environment):** run
-`uv run --no-sync pytest tests/e2e/test_gateway_attribution_headers_e2e.py --reruns 0 -v`.
+`uv run --no-sync pytest packages/neutral/tests/e2e/test_gateway_attribution_headers_e2e.py --reruns 0 -v`.
 The recorder requires real CLIs, uses synthetic credentials and scripted local
 model responses, and checks one copy of each header on actual prompt requests.
 It covers Codex and native Claude Code for desktop, web, iOS, Android and CLI
@@ -582,13 +582,13 @@ to test ordinary configuration without changing the host's mandatory policy.
 Claude mandatory settings can still replace its header block or destination;
 that policy case requires gateway support for `x-client-app: zof-neutral` or a
 managed-policy update. Source persistence and launch isolation are checked by
-`tests/server/routes/test_sessions_crud.py::test_creating_client_surface_survives_create_child_and_fork`,
-`tests/runner/test_app_sessions_native_workflow_init.py::test_create_session_envelope_is_single_flight_and_skips_metadata_callbacks`,
-and `tests/runner/test_resource_registry.py::test_terminal_resource_role_is_private_and_cleared_on_close`.
+`packages/neutral/tests/server/routes/test_sessions_crud.py::test_creating_client_surface_survives_create_child_and_fork`,
+`packages/neutral/tests/runner/test_app_sessions_native_workflow_init.py::test_create_session_envelope_is_single_flight_and_skips_metadata_callbacks`,
+and `packages/neutral/tests/runner/test_resource_registry.py::test_terminal_resource_role_is_private_and_cleared_on_close`.
 These process/configuration checks do not launch the desktop or mobile shells.
 
 **Pi Smart Routing (own environment):**
-`tests/e2e/test_pi_native_smart_routing.py::test_pi_native_smart_routing_applies_pick`
+`packages/neutral/tests/e2e/test_pi_native_smart_routing.py::test_pi_native_smart_routing_applies_pick`
 starts the real CLI/server/runner/Pi with scripted routing and model replies.
 It covers composer API and session-owned TUI input, verifies the actual served
 model, then checks the follow-up request retains the tool result and first answer.
@@ -603,9 +603,9 @@ and a new Claude session from the web picker. Even when the host inherits
 `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, `/status` should show the login.
 Restart existing hosts and terminals to pick up the change. Claude-configured
 gateways and cloud transports continue to own their authentication.
-`tests/harnesses/claude_native/test_claude_native.py::test_resolve_native_claude_config_subscription_uses_cli_login`
+`packages/neutral/tests/harnesses/claude_native/test_claude_native.py::test_resolve_native_claude_config_subscription_uses_cli_login`
 checks CLI child-process credentials;
-`tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_claude_terminal_subscription_ignores_inherited_api_credentials`
+`packages/neutral/tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_claude_terminal_subscription_ignores_inherited_api_credentials`
 checks the hosted launch specification. These use synthetic credentials and do
 not prove live sign-in or artifact publishing.
 
@@ -623,30 +623,30 @@ These are host defaults, not a running session's full command or environment.
 Select a second host on the
 grid and repeat. An older host shows an update message; an older server hides
 the extra fields. Resolver and raw-tunnel checks:
-`tests/host/test_harness_startup.py`,
-`tests/server/integration/test_host_tunnel_route.py::test_startup_http_through_real_tunnel`.
+`packages/neutral/tests/host/test_harness_startup.py`,
+`packages/neutral/tests/server/integration/test_host_tunnel_route.py::test_startup_http_through_real_tunnel`.
 
 **Native agy gateways (own environment):** `zof-neutral setup` → Antigravity →
 Configure native agy API key / gateway → Add a credential offers a native Gemini
 URL/key or a local Databricks profile. The gateway must speak native Gemini;
 OpenAI Responses and Chat Completions endpoints are not supported.
-`tests/e2e_ui/shells/test_antigravity_gateway_setup.py` owns fresh daemon/host
+`packages/neutral/tests/e2e_ui/shells/test_antigravity_gateway_setup.py` owns fresh daemon/host
 processes and a fake Gemini upstream. With agy and tmux installed, run
-`ZOF_NEUTRAL_E2E_ANTIGRAVITY=mock uv run pytest tests/e2e_ui/shells/test_antigravity_gateway_setup.py --ui-skip-build`.
+`ZOF_NEUTRAL_E2E_ANTIGRAVITY=mock uv run pytest packages/neutral/tests/e2e_ui/shells/test_antigravity_gateway_setup.py --ui-skip-build`.
 The journeys check setup, file tools, reload/recall, process resume without
 duplicate history, and browser repair guidance. They use simulated upstreams;
 live external-gateway compatibility remains unverified. See [the gateway
-guide](../docs/native-agy-gateways.md) for live smoke steps.
+guide](../native-agy-gateways.md) for live smoke steps.
 The reader/server replay regression is
-`tests/server/integration/test_sessions_external_item_idempotency.py::test_agy_reader_restart_preserves_messages_and_tool_pairs`.
+`packages/neutral/tests/server/integration/test_sessions_external_item_idempotency.py::test_agy_reader_restart_preserves_messages_and_tool_pairs`.
 
 **`claude-managed-mcp-relay`, both Claude native launch paths:** the launch
 environment and the entry check are covered by
-`tests/harnesses/claude_native/test_claude_native.py::test_claude_terminal_request_omits_mcp_flags_under_managed_mcp_config`
+`packages/neutral/tests/harnesses/claude_native/test_claude_native.py::test_claude_terminal_request_omits_mcp_flags_under_managed_mcp_config`
 (`zof-neutral claude`),
-`tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_claude_terminal_points_a_managed_relay_entry_at_its_bridge`
+`packages/neutral/tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_claude_terminal_points_a_managed_relay_entry_at_its_bridge`
 (web launch) and
-`tests/harnesses/claude_native/test_claude_native.py::test_managed_relay_entry_must_launch_serve_mcp_for_the_session_bridge`.
+`packages/neutral/tests/harnesses/claude_native/test_claude_native.py::test_managed_relay_entry_must_launch_serve_mcp_for_the_session_bridge`.
 No browser test drives a native session under a managed file. Manually, in a
 disposable container or VM where Claude Code's managed directory
 (`/etc/claude-code` on Linux, `/Library/Application Support/ClaudeCode` on
@@ -662,12 +662,12 @@ Cross-harness journeys:
 
 - **`working-status`, Claude (component and real-process checks):** run with
   plain `uv run --no-sync pytest`, `--reruns 0 -n 0`:
-  `tests/runner/test_resource_registry.py::test_claude_program_status_real_launch_and_fallback`,
-  `tests/runner/test_resource_registry.py::test_program_status_respects_flag_and_claude_role`,
-  `tests/runner/test_resource_registry.py::test_queued_turn_republishes_running_after_stop`,
-  `tests/runner/test_resource_registry.py::test_failed_hook_does_not_republish_stale_running_status`,
-  `tests/harnesses/claude_native/test_claude_native_program_status.py`, and
-  `tests/harnesses/claude_native/test_claude_native_status_file.py`.
+  `packages/neutral/tests/runner/test_resource_registry.py::test_claude_program_status_real_launch_and_fallback`,
+  `packages/neutral/tests/runner/test_resource_registry.py::test_program_status_respects_flag_and_claude_role`,
+  `packages/neutral/tests/runner/test_resource_registry.py::test_queued_turn_republishes_running_after_stop`,
+  `packages/neutral/tests/runner/test_resource_registry.py::test_failed_hook_does_not_republish_stale_running_status`,
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_program_status.py`, and
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_status_file.py`.
   The launch matrix uses a scripted protocol peer through real tmux, with and
   without the available OS sandbox. It covers OSC on, an enabled non-emitting
   peer and flag off; quiet work, blocked reasons, completion/error, child
@@ -699,37 +699,37 @@ Cross-harness journeys:
   each rule above has regression tests. They use scripted Claude status files
   and a scripted Codex app-server, not the real CLIs.
   - Claude background shell:
-    `tests/harnesses/claude_native/test_claude_native_status_file.py::test_background_signal_follows_shell_and_idle_only`,
-    `tests/runner/test_session_resources.py::test_background_shell_reports_reach_the_server_as_session_events`
+    `packages/neutral/tests/harnesses/claude_native/test_claude_native_status_file.py::test_background_signal_follows_shell_and_idle_only`,
+    `packages/neutral/tests/runner/test_session_resources.py::test_background_shell_reports_reach_the_server_as_session_events`
     and
-    `tests/server/integration/test_sessions_endpoints.py::test_external_background_work_sets_sidebar_flag_without_status_edge`.
+    `packages/neutral/tests/server/integration/test_sessions_endpoints.py::test_external_background_work_sets_sidebar_flag_without_status_edge`.
   - Claude terminal-only prompt:
-    `tests/server/test_session_live_state.py::test_status_edges_set_and_clear_the_parked_reason`.
+    `packages/neutral/tests/server/test_session_live_state.py::test_status_edges_set_and_clear_the_parked_reason`.
   - Claude sign-in block:
-    `tests/harnesses/claude_native/test_claude_native_program_status.py::test_auth_block_is_a_failed_turn_while_a_prompt_block_is_work`.
+    `packages/neutral/tests/harnesses/claude_native/test_claude_native_program_status.py::test_auth_block_is_a_failed_turn_while_a_prompt_block_is_work`.
   - Codex goal and its limits:
-    `tests/harnesses/codex_native/forwarder/test_background_work.py::test_active_goal_keeps_the_session_working_until_it_ends`
+    `packages/neutral/tests/harnesses/codex_native/forwarder/test_background_work.py::test_active_goal_keeps_the_session_working_until_it_ends`
     and
-    `tests/harnesses/codex_native/forwarder/test_background_work.py::test_goal_stopped_by_a_limit_fails_the_session_once`.
+    `packages/neutral/tests/harnesses/codex_native/forwarder/test_background_work.py::test_goal_stopped_by_a_limit_fails_the_session_once`.
   - Codex background terminal, in the sidebar and the composer:
-    `tests/harnesses/codex_native/forwarder/test_background_work.py::test_running_background_terminal_keeps_the_session_working_after_its_turn`
+    `packages/neutral/tests/harnesses/codex_native/forwarder/test_background_work.py::test_running_background_terminal_keeps_the_session_working_after_its_turn`
     and
-    `tests/server/integration/test_sessions_endpoints.py::test_external_background_work_lists_tasks_for_the_composer`.
+    `packages/neutral/tests/server/integration/test_sessions_endpoints.py::test_external_background_work_lists_tasks_for_the_composer`.
   - Codex system error:
-    `tests/harnesses/codex_native/forwarder/test_turn_errors.py::test_system_error_fails_a_thread_no_turn_is_running`
+    `packages/neutral/tests/harnesses/codex_native/forwarder/test_turn_errors.py::test_system_error_fails_a_thread_no_turn_is_running`
     and
-    `tests/harnesses/codex_native/forwarder/test_turn_errors.py::test_system_error_during_a_turn_waits_for_the_turn_outcome`.
+    `packages/neutral/tests/harnesses/codex_native/forwarder/test_turn_errors.py::test_system_error_during_a_turn_waits_for_the_turn_outcome`.
   - How each state shows in the sidebar, and answering a prompt: from `web`,
     `pnpm exec vitest run src/hooks/useSessionState.test.ts src/shell/sidebarNav.test.ts src/hooks/useSidebarWorkingIds.test.ts src/components/SessionStateBadge.test.tsx src/lib/localElicitationResolutions.test.ts src/hooks/useSidebarData.test.tsx src/pages/InboxPage.test.tsx`.
 - **`working-status`, browser presentation only:** the existing
-  `tests/e2e_ui/chat/test_blocked_dialog_terminal_routing.py::test_chat_blocked_on_terminal_dialog_routes_user_to_terminal`
+  `packages/neutral/tests/e2e_ui/chat/test_blocked_dialog_terminal_routing.py::test_chat_blocked_on_terminal_dialog_routes_user_to_terminal`
   injects a status event through the real server to check the blocked hint.
   It does not launch Claude or verify OSC production. Shared terminal launch
   and cleanup checks, including Codex-role and auxiliary-shell controls, are
   in [Terminals](./terminals.md); they do not establish full harness acceptance.
 
 - **`steer`, Claude questions in a narrow terminal:**
-  `tests/harnesses/claude_native/test_claude_native_copy_mode.py::test_question_with_a_footer_word_split_by_tmux_keeps_waiting`
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_copy_mode.py::test_question_with_a_footer_word_split_by_tmux_keeps_waiting`
   uses real tmux and a stand-in question picker. Chat input and settings leave
   the question open when wrapping splits a footer word; an explicit terminal
   answer releases the composer for one message. Manually, narrow Claude's
@@ -737,7 +737,7 @@ Cross-harness journeys:
   answer the question and verify that the held message arrives once.
 
 - **Antigravity permission choices (Chat and Inbox):**
-  `tests/e2e_ui/approvals/test_agy_permission_full_prompt.py::test_agy_permission_persist_request_round_trip`
+  `packages/neutral/tests/e2e_ui/approvals/test_agy_permission_full_prompt.py::test_agy_permission_persist_request_round_trip`
   uses a recorded permission prompt and the real server to check both choices
   on both surfaces. Chat records the choice as requested, since Antigravity
   does not confirm rule persistence. This does not run a live Antigravity
@@ -745,7 +745,7 @@ Cross-harness journeys:
   Zof Neutral session; new sessions have separate settings.
 
 - **`launch-cli` and `launch-web`, Pi CLI compatibility (own environment):**
-  `tests/e2e/test_pi_native_cli_version_floor_e2e.py::test_real_pi_cli_version_floor`
+  `packages/neutral/tests/e2e/test_pi_native_cli_version_floor_e2e.py::test_real_pi_cli_version_floor`
   runs real unsupported and supported npm Pi installations through `zof-neutral pi`
   and the server's native-terminal launch endpoint. Set
   `ZOF_NEUTRAL_E2E_PI_OLD_BINARY` and `ZOF_NEUTRAL_E2E_PI_CURRENT_BINARY` to their
@@ -754,7 +754,7 @@ Cross-harness journeys:
   input through the real Pi process; only model replies are scripted locally.
   Each case owns its stack and saves terminal recordings plus API evidence.
 - **`agent-instructions`, Pi native (own environment):**
-  `tests/e2e/test_pi_native_cold_resume_model_rewrite_e2e.py::test_cold_resume_preserves_model_and_prompt_settings`
+  `packages/neutral/tests/e2e/test_pi_native_cold_resume_model_rewrite_e2e.py::test_cold_resume_preserves_model_and_prompt_settings`
   uploads a spec with a bundled instruction file through a real server, host,
   runner and Pi terminal. A test-owned extension reads the real system prompt
   at launch/resume with defaults, replacement/no-context and untrusted-project settings.
@@ -768,15 +768,15 @@ Cross-harness journeys:
   Run with the CI-pinned Pi executable:
 
   ```sh
-  ZOF_NEUTRAL_PI_PATH=/path/to/pi uv run --no-sync pytest tests/e2e/test_pi_native_cold_resume_model_rewrite_e2e.py --reruns 0 -q
+  ZOF_NEUTRAL_PI_PATH=/path/to/pi uv run --no-sync pytest packages/neutral/tests/e2e/test_pi_native_cold_resume_model_rewrite_e2e.py --reruns 0 -q
   ```
 
   Explicit append inputs, trust overrides, missing files and replacement
   precedence and inaccessible directories are covered by
-  `tests/runner/test_app_sessions_native_terminals_autocreate.py::test_native_pi_preserves_append_discovery`.
+  `packages/neutral/tests/runner/test_app_sessions_native_terminals_autocreate.py::test_native_pi_preserves_append_discovery`.
   Raw/resolved/absent specs and repeated user additions are covered by
-  `tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_pi_terminal_launches_required_terminal`.
-  `tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_fork_rebuild_keeps_parallel_tool_results_adjacent`
+  `packages/neutral/tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_pi_terminal_launches_required_terminal`.
+  `packages/neutral/tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_fork_rebuild_keeps_parallel_tool_results_adjacent`
   checks authored instructions in actual scripted-provider requests before and
   after a real Pi fork with tool history. These checks do not prove browser
   launch, OS sandbox access or live-model adherence to the instructions.
@@ -795,30 +795,30 @@ Cross-harness journeys:
   For automatic launch and terminal re-creation, authorization and startup-policy
   rejections remain launch failures. CLI instruction retrieval is separate from
   authorization for its subsequent terminal request.
-  `tests/runner/test_app_native_startup_instructions.py::test_antigravity_startup_rule_is_ready_before_terminal_launch`
+  `packages/neutral/tests/runner/test_app_native_startup_instructions.py::test_antigravity_startup_rule_is_ready_before_terminal_launch`
   checks authored instructions, image guidance and memory before a mocked
   terminal boundary, for fresh and resumed sessions.
-  `tests/harnesses/antigravity_native/test_antigravity_native.py::test_cli_fallback_delivers_effective_session_startup_instructions`
+  `packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native.py::test_cli_fallback_delivers_effective_session_startup_instructions`
   covers the CLI fallback, child-agent selection, missing children and missing
   legacy bundles.
   These component checks do not prove a native CLI consumed the rule.
 - **`long-term-memory`, Claude, Codex, Pi and Antigravity native:** start the instance's
   server with `ZOF_NEUTRAL_FEATURES=memory`. The shared startup composer used by
   these launches is covered by
-  `tests/runner/test_app_native_startup_instructions.py::test_startup_instructions_join_stable_text_notes_and_memory_in_order`
+  `packages/neutral/tests/runner/test_app_native_startup_instructions.py::test_startup_instructions_join_stable_text_notes_and_memory_in_order`
   and, with memory off,
-  `tests/runner/test_app_native_startup_instructions.py::test_startup_instructions_without_memory_are_unchanged`.
-  `tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_pi_terminal_launches_required_terminal`
+  `packages/neutral/tests/runner/test_app_native_startup_instructions.py::test_startup_instructions_without_memory_are_unchanged`.
+  `packages/neutral/tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_pi_terminal_launches_required_terminal`
   checks that the Pi launch passes the note through.
-  `tests/runner/test_memory_guidance.py::test_saved_memories_are_listed_as_quoted_data_not_as_instructions`,
-  `tests/runner/test_memory_guidance.py::test_the_sessions_project_comes_first_then_the_user_and_feedback`
-  and `tests/runner/test_memory_guidance.py::test_without_search_the_guidance_never_mentions_memory_search`
+  `packages/neutral/tests/runner/test_memory_guidance.py::test_saved_memories_are_listed_as_quoted_data_not_as_instructions`,
+  `packages/neutral/tests/runner/test_memory_guidance.py::test_the_sessions_project_comes_first_then_the_user_and_feedback`
+  and `packages/neutral/tests/runner/test_memory_guidance.py::test_without_search_the_guidance_never_mentions_memory_search`
   cover the note's content.
-  `tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_claude_terminal_turns_its_own_memory_off_with_zof_neutral_memory`
+  `packages/neutral/tests/runner/test_app_sessions_native_terminals_autocreate.py::test_auto_create_claude_terminal_turns_its_own_memory_off_with_zof_neutral_memory`
   covers Claude Code launching with its own auto memory off.
-  `tests/runner/test_runner_entry.py::test_runner_offers_memory_tools_only_when_the_server_says_memory_is_available`,
-  `tests/runner/test_memory_tool_dispatch.py::test_without_backend_search_memory_search_is_neither_offered_nor_proxied`
-  and `tests/server/integration/test_memory_routes.py::test_by_default_the_routes_and_the_capability_are_off`
+  `packages/neutral/tests/runner/test_runner_entry.py::test_runner_offers_memory_tools_only_when_the_server_says_memory_is_available`,
+  `packages/neutral/tests/runner/test_memory_tool_dispatch.py::test_without_backend_search_memory_search_is_neither_offered_nor_proxied`
+  and `packages/neutral/tests/server/integration/test_memory_routes.py::test_by_default_the_routes_and_the_capability_are_off`
   cover the tools following the server's memory and search settings. No test
   drives a live cross-harness recall. By hand: in a Claude Code session ask it
   to remember a preference, and confirm the entry with `GET /v1/memory/entries`.
@@ -826,31 +826,31 @@ Cross-harness journeys:
   reply should name the preference after a `memory_get` call on the saved path,
   and the Codex session's startup instructions should list that path.
 - **`side-chat`, Codex:**
-  `tests/e2e_ui/chat/test_native_codex_side_chat.py::test_native_codex_side_chat_inherits_context_and_closes_independently`
+  `packages/neutral/tests/e2e_ui/chat/test_native_codex_side_chat.py::test_native_codex_side_chat_inherits_context_and_closes_independently`
   uses a real Codex CLI/app-server and the local mock model. It verifies inherited
   model context, distinct native threads on one runner, transcript isolation,
   follow-ups that switch model and effort on the same thread, and a working
   parent after side-chat closure.
 - **`codex-async-questions`:**
-  `tests/harnesses/codex_native/session/test_elicitation.py` (the
+  `packages/neutral/tests/harnesses/codex_native/session/test_elicitation.py` (the
   `*codex_async_question*` tests) drives the forwarder with a fake app-server
   client: one card per question, each answer sent as its own user message, a
   skipped or closed card, an older server, the notice when the answer can't be
   sent, and the cards closing on a tagged reply, any other user message, and
   the turn's end.
-  `tests/server/integration/test_sessions_permission_request_hook.py::test_codex_request_user_input_decline_interrupts_only_blocking_questions`
-  covers Cancel on the server. `web/src/lib/codexAsyncQuestionReply.test.ts`
-  covers the `↪ Re:` transcript, `web/src/lib/blockStream.test.ts` and
-  `web/src/lib/blocks.test.ts` the non-blocking card,
-  `web/src/pages/ChatPage.composer.test.tsx` the composer,
-  `web/src/pages/ChatPage.indicators.test.tsx` the working indicator's terminal
-  guidance, and `web/src/components/chat/chatBubbleParts.test.tsx` Retry. No
+  `packages/neutral/tests/server/integration/test_sessions_permission_request_hook.py::test_codex_request_user_input_decline_interrupts_only_blocking_questions`
+  covers Cancel on the server. `apps/web/src/lib/codexAsyncQuestionReply.test.ts`
+  covers the `↪ Re:` transcript, `apps/web/src/lib/blockStream.test.ts` and
+  `apps/web/src/lib/blocks.test.ts` the non-blocking card,
+  `apps/web/src/pages/ChatPage.composer.test.tsx` the composer,
+  `apps/web/src/pages/ChatPage.indicators.test.tsx` the working indicator's terminal
+  guidance, and `apps/web/src/components/chat/chatBubbleParts.test.tsx` Retry. No
   test drives a real Codex CLI, the browser, Inbox, or a child thread.
 - **`harness-settings-navigation`:** run
-  `web/src/components/onboarding/ImportContextModal.test.tsx` and
-  `web/src/pages/SettingsPage.test.tsx`, plus
-  `web/src/shell/settingsNav.test.tsx` and
-  `tests/e2e_ui/onboarding/test_import_review_modal.py::test_import_modal_opens_after_onboarding`.
+  `apps/web/src/components/onboarding/ImportContextModal.test.tsx` and
+  `apps/web/src/pages/SettingsPage.test.tsx`, plus
+  `apps/web/src/shell/settingsNav.test.tsx` and
+  `packages/neutral/tests/e2e_ui/onboarding/test_import_review_modal.py::test_import_modal_opens_after_onboarding`.
   Start the isolated instance without release flags. Check the Harnesses sidebar
   link and direct links to the catalog and a harness detail page. Stop it, then
   use `ZOF_NEUTRAL_FEATURES=import_review verify-env start`; without that feature the
@@ -860,67 +860,67 @@ Cross-harness journeys:
   sessions and check that only session imports remain. The Harnesses sidebar
   and direct links remain available without the import-review flag. The server
   response contract is covered by
-  `tests/server/integration/test_utility_endpoints.py::test_info_returns_expected_fields`.
+  `packages/neutral/tests/server/integration/test_utility_endpoints.py::test_info_returns_expected_fields`.
 
-- **`picker-curation`:** `tests/server/test_server_config.py` (parsing),
-  `tests/server/test_app.py` (the `/v1/info` block and the startup warning),
-  `web/src/lib/capabilities.test.ts` (probe parsing),
-  the "curated New Chat picker" cases in `web/src/shell/AgentHarnessPicker.test.tsx`
+- **`picker-curation`:** `packages/neutral/tests/server/test_server_config.py` (parsing),
+  `packages/neutral/tests/server/test_app.py` (the `/v1/info` block and the startup warning),
+  `apps/web/src/lib/capabilities.test.ts` (probe parsing),
+  the "curated New Chat picker" cases in `apps/web/src/shell/AgentHarnessPicker.test.tsx`
   (menu shape) and the
-  "picker curation" cases in `web/src/shell/NewChatDialog.test.tsx` (default
+  "picker curation" cases in `apps/web/src/shell/NewChatDialog.test.tsx` (default
   pre-selection, remembered picks and the empty state in the real landing
   flow). Set the two keys in the server config, restart, and open New Chat.
 - **`needs-auth`:**
-  `web/src/pages/settings/SettingsHarnessesSection.test.tsx` covers the
+  `apps/web/src/pages/settings/SettingsHarnessesSection.test.tsx` covers the
   flag-gated credential warning card, its Reconfigure affordance, and full-card click.
-  `tests/e2e_ui/start_session/test_harness_credential.py::test_needs_auth_harness_is_disabled_with_repair_tooltip`,
-  `tests/e2e_ui/chat/test_hide_unconfigured_harnesses.py::test_hide_unconfigured_harnesses_filters_the_picker`,
-  `tests/e2e_ui/chat/test_hide_unconfigured_harnesses.py::test_hide_unconfigured_hides_a_harness_missing_from_the_host_map`
+  `packages/neutral/tests/e2e_ui/start_session/test_harness_credential.py::test_needs_auth_harness_is_disabled_with_repair_tooltip`,
+  `packages/neutral/tests/e2e_ui/chat/test_hide_unconfigured_harnesses.py::test_hide_unconfigured_harnesses_filters_the_picker`,
+  `packages/neutral/tests/e2e_ui/chat/test_hide_unconfigured_harnesses.py::test_hide_unconfigured_hides_a_harness_missing_from_the_host_map`
 - **`cli-unresponsive`:**
-  `tests/onboarding/test_harness_readiness.py::test_unanswered_pi_version_probe_is_not_reported_as_outdated`,
-  `tests/host/test_connect.py::test_handle_launch_does_not_ask_to_install_a_resolvable_pi_that_never_answers`,
-  `tests/onboarding/test_harness_install.py::test_missing_harness_cli_lets_a_slow_kimi_through_sub_agent_dispatch`,
+  `packages/neutral/tests/onboarding/test_harness_readiness.py::test_unanswered_pi_version_probe_is_not_reported_as_outdated`,
+  `packages/neutral/tests/host/test_connect.py::test_handle_launch_does_not_ask_to_install_a_resolvable_pi_that_never_answers`,
+  `packages/neutral/tests/onboarding/test_harness_install.py::test_missing_harness_cli_lets_a_slow_kimi_through_sub_agent_dispatch`,
   and the "did not respond" cases in
-  `web/src/pages/settings/SettingsHarnessesSection.test.tsx` and
-  `web/src/shell/NewChatDialog.test.tsx`.
+  `apps/web/src/pages/settings/SettingsHarnessesSection.test.tsx` and
+  `apps/web/src/shell/NewChatDialog.test.tsx`.
 - **`model-and-effort`, Claude runtime selection (own environment):**
-  `tests/e2e/test_claude_native_managed_model_switch.py::test_runner_switches_managed_glm_in_a_real_claude_terminal`
+  `packages/neutral/tests/e2e/test_claude_native_managed_model_switch.py::test_runner_switches_managed_glm_in_a_real_claude_terminal`
   uses real Claude catalog discovery, tmux, statusLine and the runner event
   endpoint. With the per-session options cache still cold, repeated `opus` and
   `opus[1m]` selections retain the exact launch-pinned generation and context.
   It then switches to a managed GLM picker ID and back, opens Claude's model
   picker, and confirms another switch reclaims that surface successfully.
-  Run `ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 uv run --no-sync pytest tests/e2e/test_claude_native_managed_model_switch.py --reruns 0`.
+  Run `ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 uv run --no-sync pytest packages/neutral/tests/e2e/test_claude_native_managed_model_switch.py --reruns 0`.
   Requires Claude Code and tmux; use a clean container if machine-managed
   settings override the fixture's picker. It makes no model calls and does not
   verify browser rendering or live gateway servability.
 - **`model-and-effort`, Claude browser selection and refusal (nightly):**
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_repeated_pins_reach_the_real_terminal`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_repeated_pins_reach_the_real_terminal`
   proves alias picks through the gear, model pill and Ctrl+Shift+M using
   the real browser, server, owned isolated host, runner and CLI. Subsequent
   mock requests preserve the wire model's generation; native status and
   `requestedModel` retain `[1m]`, with a correlated `context-1m` request beta.
   Chat and the transcript each contain the reply once.
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_refusal_preserves_a_newer_same_model_selection`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_refusal_preserves_a_newer_same_model_selection`
   pauses its owned CLI to force a real unconfirmed switch; a late 503 preserves
   a newer same-value model write and its effort while the applied model stays
   unchanged. See [Composer](./composer.md) for visible outcomes and prerequisites.
   These cases do not cover live providers or a post-refusal retry.
 - **`picker-entry-visibility`:**
-  `web/src/shell/AgentHarnessPicker.test.tsx` covers the picker rows a hidden
+  `apps/web/src/shell/AgentHarnessPicker.test.tsx` covers the picker rows a hidden
   entry drops and when the picker points at Settings,
-  `web/src/pages/settings/PickerVisibilitySetting.test.tsx` the Settings
+  `apps/web/src/pages/settings/PickerVisibilitySetting.test.tsx` the Settings
   summary, checklist, **Show all** and a failed catalog load,
-  `web/src/lib/pickerEntryVisibility.test.ts`
-  the stored set, `web/src/lib/settingsPortability.test.ts` export and import,
-  `web/src/hooks/useAvailableAgents.test.tsx` (`useAgentCatalog`) the Settings
-  list's agents, and `web/src/lib/agentGrouping.test.ts` that Settings and the
+  `apps/web/src/lib/pickerEntryVisibility.test.ts`
+  the stored set, `apps/web/src/lib/settingsPortability.test.ts` export and import,
+  `apps/web/src/hooks/useAvailableAgents.test.tsx` (`useAgentCatalog`) the Settings
+  list's agents, and `apps/web/src/lib/agentGrouping.test.ts` that Settings and the
   picker group an entry the same way.
 - **`model-and-effort`, Pi inference bindings (component):**
-  `tests/runtime/test_inference_routing.py::test_pi_single_model_policy_preserves_literal_ids_and_stays_curated`
+  `packages/neutral/tests/runtime/test_inference_routing.py::test_pi_single_model_policy_preserves_literal_ids_and_stays_curated`
   checks default/literal inputs and generated picker options, including a literal
-  ID beginning with `zof_neutral/`; bare and picker-qualified unlisted IDs are rejected.
-  `tests/runtime/test_inference_routing.py::test_pi_picker_preserves_models_with_colliding_ids`
+  ID beginning with `packages/neutral/src/zof_neutral/`; bare and picker-qualified unlisted IDs are rejected.
+  `packages/neutral/tests/runtime/test_inference_routing.py::test_pi_picker_preserves_models_with_colliding_ids`
   checks both picker rows when a bare ID and a prefixed literal collide. The allowed
   picker target wins; an exact literal is a fallback when that target is not allowed.
   Literal fallback requires an allowlist; decoding without one is unchanged.
@@ -928,14 +928,14 @@ Cross-harness journeys:
   launch, and confirm Pi reports the model that row represents.
 - **`model-and-effort`, Pi thinking compatibility (own environment):**
   With the CI-pinned Pi on PATH, run
-  `uv run --no-sync pytest tests/e2e/zof_neutral/test_pi_thinking_compatibility_e2e.py --reruns 0 -q`.
+  `uv run --no-sync pytest packages/neutral/tests/e2e/zof_neutral/test_pi_thinking_compatibility_e2e.py --reruns 0 -q`.
   Real SDK CLI and native provider-launch/print paths send requests to the shared
   mock provider: Opus 5.5 clamps off to adaptive/low, Sonnet honors high, and
   Haiku retains off and uses budget-based thinking at high. An inference-bound
   Opus `[1m]` ID stays intact while receiving the same clamp. Catalog, dated,
-  regional and vendor variants use `tests/test_pi_model_compatibility.py`.
+  regional and vendor variants use `packages/neutral/tests/test_pi_model_compatibility.py`.
   Known budget models override native Pi's existing adaptive default; unlisted
-  models keep that default. Run `tests/e2e/test_pi_native_model_scope_e2e.py`
+  models keep that default. Run `packages/neutral/tests/e2e/test_pi_native_model_scope_e2e.py`
   for real TUI picker and effort/tool-turn regression checks with a mock provider.
   Native Pi routes `system.ai.gemini-*` through Gemini when the model-service
   listing advertises its Gemini wire, using per-model overrides under
@@ -944,14 +944,14 @@ Cross-harness journeys:
   gateways and inference-bound sessions keep their configured route.
   These prove process behavior, not browser controls or live serving compatibility.
 - **`model-and-effort`:**
-  `tests/e2e_ui/start_session/test_native_picker_cli_parity.py::test_claude_picker_omits_aliases_the_cli_picker_does_not_offer`,
-  `tests/e2e_ui/start_session/test_native_picker_cli_parity.py::test_codex_picker_offers_the_clis_catalog_and_default`
+  `packages/neutral/tests/e2e_ui/start_session/test_native_picker_cli_parity.py::test_claude_picker_omits_aliases_the_cli_picker_does_not_offer`,
+  `packages/neutral/tests/e2e_ui/start_session/test_native_picker_cli_parity.py::test_codex_picker_offers_the_clis_catalog_and_default`
   (real host API and Codex CLI, with custom/bundled catalogs and a hidden default; desktop and mobile);
   see also [composer](./composer.md) for effort.
 - **`model-and-effort`, managed sandbox before a host exists:**
-  `tests/e2e_ui/start_session/test_sandbox_gateway_models_without_binding.py::test_sandbox_codex_picker_offers_gateway_models_before_a_host_exists`,
-  `tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_optional_gateway_preview_without_a_host`,
-  `tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_sandbox_harness_without_reachable_models_blocks_launch`.
+  `packages/neutral/tests/e2e_ui/start_session/test_sandbox_gateway_models_without_binding.py::test_sandbox_codex_picker_offers_gateway_models_before_a_host_exists`,
+  `packages/neutral/tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_optional_gateway_preview_without_a_host`,
+  `packages/neutral/tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_sandbox_harness_without_reachable_models_blocks_launch`.
   The picker offers the sandbox gateway's models for native and SDK agents with
   a Harness default row; efforts come from the listing's reasoning metadata, and
   an unavailable listing keeps Harness default launchable. An `unsupported`
@@ -965,14 +965,14 @@ Cross-harness journeys:
   If its reply is rejected or lost, the message remains unsent even if the
   settings already changed; no request is replayed automatically. The real
   loopback cases in
-  `tests/inner/test_codex_native_executor.py::test_transport_failure_keeps_native_work_running`
+  `packages/neutral/tests/inner/test_codex_native_executor.py::test_transport_failure_keeps_native_work_running`
   cover failed settings, concurrent native work and replacement ownership.
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_clamps_unsupported_effort`,
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_preserves_supported_effort`,
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_model_switch_clamps_inherited_effort`,
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_model_pick_recreates_closed_terminal`,
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_combined_model_and_reset_uses_target_default`,
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_effort_reset_survives_next_turn`.
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_clamps_unsupported_effort`,
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_preserves_supported_effort`,
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_model_switch_clamps_inherited_effort`,
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_model_pick_recreates_closed_terminal`,
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_combined_model_and_reset_uses_target_default`,
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_effort_reset_survives_next_turn`.
   These own their environment: run with plain `uv run pytest`. They drive a
   real Codex TUI and REST session settings, checking the outgoing Responses
   effort, native settings, private config, and session state. Only the model
@@ -984,34 +984,34 @@ Cross-harness journeys:
   Existing-session cases also require the picker to show the applied effort
   when an unsupported request clamps back to the already active native value.
   Concurrent runner controls are covered by
-  `tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_concurrent_settings_use_the_applied_model`
+  `packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_concurrent_settings_use_the_applied_model`
   (component test): an overlapping effort pick uses the newly applied model.
-  `tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_effort_uses_the_applied_model_after_a_failed_mirror`
+  `packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_effort_uses_the_applied_model_after_a_failed_mirror`
   and
-  `tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_model_switch_inherits_an_effort_whose_config_write_failed`
+  `packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_model_switch_inherits_an_effort_whose_config_write_failed`
   cover a model or effort whose private-config write failed: later updates
   still use it and retry the write until a terminal switch rewrites the config.
   Routed switches and turns read the same record
-  (`tests/harnesses/codex_native/test_codex_native_hook.py::test_routed_model_switch_keeps_an_effort_whose_config_write_failed`).
+  (`packages/neutral/tests/harnesses/codex_native/test_codex_native_hook.py::test_routed_model_switch_keeps_an_effort_whose_config_write_failed`).
 - **`model-and-effort`, rejected Codex reset (server/runner integration):**
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_reset_returns_error_and_preserves_applied_settings`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_change_preserves_concurrent_selection_and_sibling_settings`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_change_keeps_an_effort_the_terminal_reported_meanwhile`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_change_restores_an_effort_the_terminal_reported_before_saving`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_refusal_after_the_runner_re_tunnelled_keeps_the_new_replicas_selection`,
-  `tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_reset_without_a_current_model_is_rejected_before_connecting`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_successful_update_mirrors_unchanged_native_effort_without_notification`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_combined_model_and_effort_uses_target_model_capabilities`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_legacy_server_split_reset_uses_the_previous_model_default`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_legacy_combined_reset_failure_preserves_the_applied_model`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_forwarder_recovers_a_failed_immediate_effort_mirror`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_offline_or_silent_effort_change_is_saved_for_resume`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_overlapping_refused_changes_restore_the_applied_effort`,
-  `tests/runner/test_app_sessions_native_workflow_messages.py::test_refused_codex_startup_effort_follows_the_server_rollback_contract`,
-  `tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_settings_update_times_out_and_releases_the_lock`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_legacy_runner_refusal_keeps_the_effort_it_cached`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_unconfirmed_effort_update_is_kept_for_the_next_turn`,
-  `tests/server/integration/test_codex_effort_forward_failure.py::test_lost_combined_change_restores_the_model_and_effort`.
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_reset_returns_error_and_preserves_applied_settings`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_change_preserves_concurrent_selection_and_sibling_settings`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_change_keeps_an_effort_the_terminal_reported_meanwhile`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_rejected_change_restores_an_effort_the_terminal_reported_before_saving`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_refusal_after_the_runner_re_tunnelled_keeps_the_new_replicas_selection`,
+  `packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_reset_without_a_current_model_is_rejected_before_connecting`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_successful_update_mirrors_unchanged_native_effort_without_notification`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_combined_model_and_effort_uses_target_model_capabilities`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_legacy_server_split_reset_uses_the_previous_model_default`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_legacy_combined_reset_failure_preserves_the_applied_model`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_forwarder_recovers_a_failed_immediate_effort_mirror`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_offline_or_silent_effort_change_is_saved_for_resume`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_overlapping_refused_changes_restore_the_applied_effort`,
+  `packages/neutral/tests/runner/test_app_sessions_native_workflow_messages.py::test_refused_codex_startup_effort_follows_the_server_rollback_contract`,
+  `packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_settings_update_times_out_and_releases_the_lock`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_legacy_runner_refusal_keeps_the_effort_it_cached`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_unconfirmed_effort_update_is_kept_for_the_next_turn`,
+  `packages/neutral/tests/server/integration/test_codex_effort_forward_failure.py::test_lost_combined_change_restores_the_model_and_effort`.
   Run with plain `uv run pytest`. Both HTTP apps and persistence are real;
   Codex RPC failures inject missing defaults and discovery timeouts. A refused
   reset returns an error and preserves applied settings and concurrent edits:
@@ -1032,7 +1032,7 @@ Cross-harness journeys:
   wait up to 15 seconds for startup to publish its bridge. An unloaded saved
   thread is resumed once before retrying a rejected update. Overlapping picks
   retain their apply order, including while recovery is in progress
-  (`tests/server/integration/test_codex_model_change_after_idle_reap.py`).
+  (`packages/neutral/tests/server/integration/test_codex_model_change_after_idle_reap.py`).
   A refused connection to an owned backend whose process has exited replaces
   that exact launch once within the same readiness budget, then confirms the
   settings RPC. A replacement backend, live process, authentication refusal,
@@ -1045,16 +1045,16 @@ Cross-harness journeys:
   so an effort or combined model/effort change is kept for the next turn instead
   of rolled back. A combined change that never reaches the runner restores both.
   An older server gets no early timeout; it waits for Codex as before
-  (`tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_late_settings_ack_still_reaches_an_older_server`).
+  (`packages/neutral/tests/runner/test_app_sessions_native_events_lifecycle.py::test_codex_native_late_settings_ack_still_reaches_an_older_server`).
 - **`approvals`:**
-  `tests/e2e_ui/approvals/test_native_edit_tools_approval_card.py::test_native_file_edit_tools_require_approval_card`
+  `packages/neutral/tests/e2e_ui/approvals/test_native_edit_tools_approval_card.py::test_native_file_edit_tools_require_approval_card`
 - **`questions` (`claude-native`):**
-  `tests/e2e_ui/approvals/test_native_claude_question.py::test_native_question_reaches_chat_and_returns_to_claude`
+  `packages/neutral/tests/e2e_ui/approvals/test_native_claude_question.py::test_native_question_reaches_chat_and_returns_to_claude`
   sends from both chat and the embedded terminal, answers the web form, and
   separately injects the server's empty-200 timeout response to check the
   chat-text fallback.
 - **`approvals`, Claude directory access:**
-  `tests/e2e_ui/approvals/test_claude_permission_auto_mode.py::test_permission_card_grants_directories_without_changing_auto_mode`
+  `packages/neutral/tests/e2e_ui/approvals/test_claude_permission_auto_mode.py::test_permission_card_grants_directories_without_changing_auto_mode`
   checks Chat (including reload), Inbox, and standalone approval links against
   a real server and browser. It supplies a synthetic native permission hook,
   verifies both directory spellings are visible, and checks the returned
@@ -1064,7 +1064,7 @@ Cross-harness journeys:
   worktree, and approve directory access on the first prompt. The second edit
   in the granted directory should proceed with Auto still enabled.
 - **`approvals`, Kiro delivery and manual retry:**
-  `tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_manual_retry`
+  `packages/neutral/tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_manual_retry`
   (own environment, real browser/server/runner/tmux, fake Kiro) drops the first
   Enter and checks the five-second wait, refresh recovery, and one explicit retry
   from chat, Inbox, and the standalone approval page. The chat journey switches
@@ -1074,18 +1074,18 @@ Cross-harness journeys:
   identical commands have distinct request IDs; only the first may be answered.
   Write variants use Kiro's full-path heading and diff preview, covering approval
   and rejection with a second same-basename file left pending.
-  `tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_retry_recovers_after_reporting_outage`
+  `packages/neutral/tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_retry_recovers_after_reporting_outage`
   pauses the owned runner after a lost Enter, waits through the real 30-second
   cleanup, then resumes it. Already-open Chat, standalone approval, and Inbox
   restore Retry without reloading; no second Enter occurs until the user retries.
-  `tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_late_confirmation_removes_retry`
+  `packages/neutral/tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_late_confirmation_removes_retry`
   delays input consumption with real elapsed time and checks that late
   confirmation removes Retry without sending another Enter, including when the
   browser disconnects before confirmation and then reconnects.
-  `tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_two_tabs_cannot_repeat_an_old_retry`
+  `packages/neutral/tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_two_tabs_cannot_repeat_an_old_retry`
   checks simultaneous retries from chat and a standalone tab, rejection of a
   stale retry after another attempt, and recovery after refreshing the stale tab.
-  `tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_legacy_server_does_not_repeat_enter`
+  `packages/neutral/tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_legacy_server_does_not_repeat_enter`
   runs the current runner with an older server checkout named by
   `ZOF_NEUTRAL_E2E_KIRO_LEGACY_SERVER_CHECKOUT`. With a nine-second input delay,
   one approval must send just one Enter; the next identical request stays
@@ -1097,30 +1097,30 @@ Cross-harness journeys:
   git worktree add --detach ../zof-neutral-kiro-legacy-511135bc4 511135bc4
   ZOF_NEUTRAL_E2E_KIRO_LEGACY_SERVER_CHECKOUT="$(cd ../zof-neutral-kiro-legacy-511135bc4 && pwd)" \
     uv run --no-sync pytest \
-    tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_legacy_server_does_not_repeat_enter \
+    packages/neutral/tests/e2e_ui/messages/test_kiro_permission_retry.py::test_kiro_legacy_server_does_not_repeat_enter \
     --headed --ui-skip-build
   ```
 
   Child-session routing uses the shared approval card; server ownership and
   receipt races, abandoned-hook cleanup, and legacy verdict replay are covered by
-  `tests/server/integration/test_kiro_permission_delivery.py`.
+  `packages/neutral/tests/server/integration/test_kiro_permission_delivery.py`.
   These tests do not verify a signed-in vendor Kiro CLI.
 - **`resume`, Pi full runner restart (own environment):**
-  `tests/e2e/test_native_resume_provider_e2e.py::test_connected_native_resume_routes_to_configured_provider`
+  `packages/neutral/tests/e2e/test_native_resume_provider_e2e.py::test_connected_native_resume_routes_to_configured_provider`
   checks changed, unchanged and pinned providers with the real Pi CLI, server,
   runner and native terminal. After runner cleanup deletes local bridge files,
   stored own-session usage restores the baseline; Chat and TUI turns advance
   input tokens 1,000 → 1,100 → 1,200 and retain history/model. Provider replies
   and usage are scripted. This is not live billing or browser-rendering proof.
 - **`resume`, Pi process relaunch with a surviving runner (own environment):**
-  `tests/e2e/test_native_resume_provider_e2e.py::test_connected_native_resume_routes_to_configured_provider`
+  `packages/neutral/tests/e2e/test_native_resume_provider_e2e.py::test_connected_native_resume_routes_to_configured_provider`
   includes a Pi-only process-relaunch case. Keep the runner and bridge directory,
   relaunch the session-owned Pi pane, then send through Chat and the native
   terminal. Check retained history and cumulative input usage 1,000 → 1,100 →
   1,200. The provider replies and usage are scripted; this does not prove live
   billing or recovery after the runner deletes the bridge directory.
 - **`resume`, Pi compaction → restart → continuation → fork (own environment):**
-  `tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_compacted_restart_then_fork`
+  `packages/neutral/tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_compacted_restart_then_fork`
   runs parallel file reads and two actual Pi compactions through the API, then
   replaces the native Pi process. Separate cases keep the runner, abruptly
   replace the runner while its idle native pane is still alive, or remove native
@@ -1146,7 +1146,7 @@ Cross-harness journeys:
   There is no startup backfill. Live gateways, browser controls, sandboxing,
   automatic-compaction triggering and active-turn loss are not covered here.
 - **`resume`, Pi user setup (own environment):**
-  `tests/e2e/test_pi_native_cold_resume_model_rewrite_e2e.py` drives native startup
+  `packages/neutral/tests/e2e/test_pi_native_cold_resume_model_rewrite_e2e.py` drives native startup
   and process resume through the server/host/runner. User skills/extensions and
   relative settings must survive relocation of the agent root, including a
   relative custom root. Existing context/prompt opt-outs remain independent.
@@ -1156,29 +1156,29 @@ Cross-harness journeys:
   session workspace, even when the runner starts elsewhere. Relative token files
   must keep working after renewal. Discard caches created in another directory
   or before directory tracking was added.
-  `tests/runner/test_app_pi_native_model.py::test_auto_create_pi_terminal_threads_spec_model_into_models_json`
+  `packages/neutral/tests/runner/test_app_pi_native_model.py::test_auto_create_pi_terminal_threads_spec_model_into_models_json`
   drives startup and renewal with real helpers and a stubbed terminal launcher;
-  `tests/harnesses/pi_native/test_pi_native_auth_refresh.py` covers cache rejection,
+  `packages/neutral/tests/harnesses/pi_native/test_pi_native_auth_refresh.py` covers cache rejection,
   failed refreshes and cleanup. These checks do not establish browser, sandbox
   or live-gateway acceptance.
 - **`resume`, Pi cost reporting (component boundaries):**
-  `tests/harnesses/pi_native/test_pi_native_extension.py` exercises Pi-reported
+  `packages/neutral/tests/harnesses/pi_native/test_pi_native_extension.py` exercises Pi-reported
   dollars, duplicate callbacks, local/server restart baselines and missing pricing.
-  `tests/server/routes/test_sessions_usage_loading.py` checks the real HTTP
+  `packages/neutral/tests/server/routes/test_sessions_usage_loading.py` checks the real HTTP
   snapshot-to-runner handoff, excluding child-session cost. An incomplete or
   older reporter keeps server pricing; its last display subtotal is not a complete
   cost baseline. Check the session cost before and after a resumed turn; provider
   pricing must be available to compare dollars. These tests do not prove live billing.
 - **`resume`, bare picker scoped to this host:**
-  `tests/e2e/test_native_resume_picker_cross_host_e2e.py::test_bare_resume_picker_excludes_other_hosts_sessions`
+  `packages/neutral/tests/e2e/test_native_resume_picker_cross_host_e2e.py::test_bare_resume_picker_excludes_other_hosts_sessions`
 - **`approvals`, Pi extension dialogs:**
-  `tests/e2e/test_pi_extension_ui_round_trip.py::test_real_pi_dialog_answers_and_continues`
+  `packages/neutral/tests/e2e/test_pi_extension_ui_round_trip.py::test_real_pi_dialog_answers_and_continues`
   runs real SDK and native Pi through an isolated server/runner with a scripted
   provider, sandbox disabled: all four dialog types, confirmation decline,
   literal editor text, editor rejection and later-turn history. Pending cards
   and the API sidebar count must clear after answers and native cancellation
   (after the reconnect grace period).
-  `tests/e2e_ui/approvals/test_pi_extension_ui.py` checks confirmation layout
+  `packages/neutral/tests/e2e_ui/approvals/test_pi_extension_ui.py` checks confirmation layout
   and editable prefill, exact multiline submission and sidebar badge cleanup
   through Chat using injected hooks. Empty/whitespace editor answers and
   select/input matrices stay in component tests. Older servers use native TUI
@@ -1194,13 +1194,13 @@ Cross-harness journeys:
   These scenarios own their isolated environments:
 
   ```sh
-  uv run --no-sync pytest tests/e2e/test_pi_extension_ui_round_trip.py --reruns 0 -q
-  uv run --no-sync pytest tests/e2e_ui/approvals/test_pi_extension_ui.py --ui-skip-build --video=on --screenshot=on --reruns 0 -q
+  uv run --no-sync pytest packages/neutral/tests/e2e/test_pi_extension_ui_round_trip.py --reruns 0 -q
+  uv run --no-sync pytest packages/neutral/tests/e2e_ui/approvals/test_pi_extension_ui.py --ui-skip-build --video=on --screenshot=on --reruns 0 -q
   pnpm --filter web test src/components/blocks/ApprovalCard.test.tsx
   ```
 
 - **`devin-questions`:**
-  `tests/e2e_ui/approvals/test_ask_user_question.py::test_devin_question_hook_round_trip_survives_reload`
+  `packages/neutral/tests/e2e_ui/approvals/test_ask_user_question.py::test_devin_question_hook_round_trip_survives_reload`
   runs the real native hook subprocess with a recorded question shape through
   the server and browser. Chat and Inbox each restore a pending question after
   reload, submit the answer in Devin's native input shape, and clear the pending
@@ -1211,7 +1211,7 @@ Cross-harness journeys:
   and Managed question journeys remain unverified.
 
 - **`resume`, Claude and Pi provider selection after a runner restart:**
-  `tests/e2e/test_native_resume_provider_e2e.py::test_connected_native_resume_routes_to_configured_provider`
+  `packages/neutral/tests/e2e/test_native_resume_provider_e2e.py::test_connected_native_resume_routes_to_configured_provider`
   (own environment, real server, runner, native CLI and tmux with local model
   endpoints) changes the configured default and restarts the runner. Web/API
   and terminal turns must reach the expected endpoint with the same session
@@ -1220,32 +1220,32 @@ Cross-harness journeys:
   environment without machine-wide managed settings; its test config and
   onboarding state are isolated.
 - **`resume`, Codex persisted effort after a runner restart:**
-  `tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_resume_clamps_persisted_effort`
+  `packages/neutral/tests/e2e/test_codex_native_supported_efforts_e2e.py::test_codex_resume_clamps_persisted_effort`
   (own environment, real Codex with mock model replies).
-  `tests/harnesses/codex_native/app_server/test_reasoning_effort.py::test_resume_effort_update_times_out_and_closes_client`
+  `packages/neutral/tests/harnesses/codex_native/app_server/test_reasoning_effort.py::test_resume_effort_update_times_out_and_closes_client`
   checks that a stalled settings connection, write, or close cannot block resume;
-  `tests/harnesses/codex_native/app_server/test_reasoning_effort.py::test_resume_records_an_effort_its_config_write_lost`
+  `packages/neutral/tests/harnesses/codex_native/app_server/test_reasoning_effort.py::test_resume_records_an_effort_its_config_write_lost`
   keeps a resumed effort whose config write failed for later updates.
 - **`resume`, Codex provider selection after a runner restart:**
-  `tests/e2e/test_codex_native_resume_provider_e2e.py::test_connected_codex_resume_routes_to_configured_provider`
+  `packages/neutral/tests/e2e/test_codex_native_resume_provider_e2e.py::test_connected_codex_resume_routes_to_configured_provider`
   (own environment, real server, runner, Codex and tmux with local model endpoints)
   changes the configured default, restarts the runner, and checks routing from
   chat and the terminal. Unchanged defaults and agent-specific provider choices
   retain their endpoint; history, model, effort and permissions survive.
-  `tests/harnesses/codex_native/session/test_terminal_prepare.py::test_prepare_codex_terminal_resumes_with_launch_provider`
+  `packages/neutral/tests/harnesses/codex_native/session/test_terminal_prepare.py::test_prepare_codex_terminal_resumes_with_launch_provider`
   covers the CLI resume call site with configured and unpinned launches.
   A machine-managed provider (`/etc/codex/managed_config.toml`) outranks the
   launch's provider, and Codex 0.166+ refuses the resume with
   `modelProviderMismatch`; the same test and
-  `tests/runner/test_app_sessions_native_wake_forwarders.py::test_auto_create_codex_terminal_retries_refused_resume_on_same_thread`
+  `packages/neutral/tests/runner/test_app_sessions_native_wake_forwarders.py::test_auto_create_codex_terminal_retries_refused_resume_on_same_thread`
   check the rollout restamp and retry under Codex's provider. Fresh launches
   read Codex's effective provider at app-server start and hand it to the TUI,
   whose thread Codex would otherwise refuse to run;
-  `tests/harnesses/codex_native/app_server/test_startup.py::test_start_pins_the_terminal_to_codex_effective_model_provider`
+  `packages/neutral/tests/harnesses/codex_native/app_server/test_startup.py::test_start_pins_the_terminal_to_codex_effective_model_provider`
   covers that. A real managed host check needs a private mount namespace for
   `/etc/codex`.
 - **`resume`, Codex `/new` followed by Stop session and a new message:**
-  `tests/e2e/test_codex_rotated_bridge_relaunch_e2e.py::test_rotated_codex_session_relaunches_into_its_bridge_directory`
+  `packages/neutral/tests/e2e/test_codex_rotated_bridge_relaunch_e2e.py::test_rotated_codex_session_relaunches_into_its_bridge_directory`
   (own environment, real server, host, runner, Codex and tmux; local model replies)
   starts a conversation, runs `/new` in the native terminal, and verifies the
   rotated conversation before stopping its runner. A chat message relaunches
@@ -1254,29 +1254,29 @@ Cross-harness journeys:
   managed settings require an isolated container for the local model endpoint.
 - **`chat-render`, `steer`, per harness:** use the matrix.
 - **`chat-render`, Claude shell commands from the web composer:**
-  `tests/browser_ui/chat/test_native_shell_settlement.py::test_shell_mirror_settles_its_bubble_before_the_next_prompt`
+  `packages/neutral/tests/browser_ui/chat/test_native_shell_settlement.py::test_shell_mirror_settles_its_bubble_before_the_next_prompt`
   drives the built SPA at desktop and phone widths with controlled backend
   events. The shell prompt remains one user bubble after settlement, with its
   output below it; a following prompt and reload preserve both user turns.
-  `tests/e2e_ui/messages/test_native_claude_shell_input.py::test_web_shell_command_settles_before_the_next_prompt`
+  `packages/neutral/tests/e2e_ui/messages/test_native_claude_shell_input.py::test_web_shell_command_settles_before_the_next_prompt`
   covers the real CLI and transcript forwarder through the repro environment.
   It requires Claude Code and tmux; machine-managed Claude settings need an
   isolated container for the scripted model endpoint.
   Before typing, Zof Neutral dismisses shell mode and the prompt-history search
   with Escape. A typed shell command keeps the box in shell mode through
   Escape, so it is cleared with Ctrl+U instead and never runs;
-  `tests/harnesses/claude_native/test_claude_native_shell_mode_draft.py` covers
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_shell_mode_draft.py` covers
   it with a fake input box (plain `uv run pytest`). If either surface still
   occupies Claude Code's input box afterwards, the web message is refused with a
   notice to open the terminal, dismiss it, and resend. No message text is typed
   into the pane.
-  `tests/harnesses/claude_native/test_claude_native_bridge.py::test_inject_user_message_refuses_a_shell_mode_draft_it_cannot_clear`
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py::test_inject_user_message_refuses_a_shell_mode_draft_it_cannot_clear`
   covers the refusal with a fake tmux (plain `uv run pytest`);
-  `tests/e2e_ui/messages/test_claude_native_refused_delivery_persistence.py::test_claude_refused_message_survives_reload`
+  `packages/neutral/tests/e2e_ui/messages/test_claude_native_refused_delivery_persistence.py::test_claude_refused_message_survives_reload`
   (own environment; a scripted stand-in for the Claude TUI and real tmux) checks
   that the refused input is still shown after a reload.
 - **`chat-render`, Claude shell commands from the agent terminal:**
-  `tests/browser_ui/chat/test_native_shell_settlement.py::test_terminal_shell_commands_keep_their_user_turns`
+  `packages/neutral/tests/browser_ui/chat/test_native_shell_settlement.py::test_terminal_shell_commands_keep_their_user_turns`
   replays terminal-origin records in the built SPA at desktop and phone widths.
   After a greeting, run `!echo "hi"`, `!ls`, and `!echo "hi"` again. Each shell
   prompt must remain a separate user turn outside the assistant's folded work,
@@ -1292,16 +1292,16 @@ Cross-harness journeys:
   server, bound to the exact command at runner ingress. An older server cannot
   authorize direct shell execution: the runner reports an undelivered upgrade
   error and preserves the native session.
-  `tests/e2e_ui/messages/test_native_codex_shell_input.py::test_web_shell_input_runs_in_codex_shell_not_as_prompt`
+  `packages/neutral/tests/e2e_ui/messages/test_native_codex_shell_input.py::test_web_shell_input_runs_in_codex_shell_not_as_prompt`
   covers both a first message and an existing session, including rendered output.
   Run it through the repro environment with `--ui-skip-build --video=on` after
   building the SPA. It requires real Codex and tmux with the mock model provider.
-  `tests/e2e/test_codex_native_shell_followup_e2e.py::test_web_prompt_during_standalone_shell_gets_model_reply`
+  `packages/neutral/tests/e2e/test_codex_native_shell_followup_e2e.py::test_web_prompt_during_standalone_shell_gets_model_reply`
   (own environment; real server, runner, Codex and tmux, local mock model) checks
   that a prompt sent during the command receives an answer after it finishes,
   and that an unresolved submission with no running command allows the next
   question through without resubmitting the shell command.
-  `tests/e2e/test_codex_native_shell_followup_e2e.py::test_editor_bang_input_cannot_execute_through_an_older_server`
+  `packages/neutral/tests/e2e/test_codex_native_shell_followup_e2e.py::test_editor_bang_input_cannot_execute_through_an_older_server`
   covers editor rejection and ordinary-prompt recovery with current peers or an
   older server selected by `ZOF_NEUTRAL_COMPAT_SERVER_PYTHON`.
   Manually, send `!echo hi`, expand its output and check for `hi`. Then send
@@ -1313,10 +1313,10 @@ Cross-harness journeys:
   real CLI catalog regression and recorded browser journey across both
   composers. No model call is needed for discovery; this is separate from
   Settings plugin inventory and vendor-terminal completion.
-- **`skill-contents`:** run `tests/host/test_skill_content.py`,
-  `tests/server/routes/test_skill_content.py`, and the real-host test
-  `tests/e2e/test_host_skill_content_e2e.py::test_host_skill_content` with plain
-  pytest. Web coverage is in `web/src/pages/settings/SettingsHarnessesSection.test.tsx`.
+- **`skill-contents`:** run `packages/neutral/tests/host/test_skill_content.py`,
+  `packages/neutral/tests/server/routes/test_skill_content.py`, and the real-host test
+  `packages/neutral/tests/e2e/test_host_skill_content_e2e.py::test_host_skill_content` with plain
+  pytest. Web coverage is in `apps/web/src/pages/settings/SettingsHarnessesSection.test.tsx`.
   Open installed plugin skills while the plugin is disabled and when the skill
   is not user-invocable. With matching names in two marketplaces or a plain skill,
   verify each plugin page shows its own instructions.
@@ -1327,18 +1327,18 @@ Cross-harness journeys:
   skill rows. A 502/504 shows a generic failure. Bodies must be absent from
   the skills listing and host/server logs, with no other files or paths returned.
 
-- **`mcp-tools`:** run `tests/host/test_mcp_tools.py`,
-  `tests/server/routes/test_mcp_tools.py`, and the real-host test
-  `tests/e2e/test_host_mcp_tools_e2e.py::test_host_mcp_tools` with plain pytest.
-  Web coverage is in `web/src/pages/settings/SettingsHarnessesSection.test.tsx`.
-  For enablement, also run `tests/host/test_mcp_inventory.py` and
-  `tests/server/routes/test_mcp_servers.py`. The non-browser journey
-  `tests/e2e/test_mcp_disabled_servers.py` checks both native CLIs, a disabled
+- **`mcp-tools`:** run `packages/neutral/tests/host/test_mcp_tools.py`,
+  `packages/neutral/tests/server/routes/test_mcp_tools.py`, and the real-host test
+  `packages/neutral/tests/e2e/test_host_mcp_tools_e2e.py::test_host_mcp_tools` with plain pytest.
+  Web coverage is in `apps/web/src/pages/settings/SettingsHarnessesSection.test.tsx`.
+  For enablement, also run `packages/neutral/tests/host/test_mcp_inventory.py` and
+  `packages/neutral/tests/server/routes/test_mcp_servers.py`. The non-browser journey
+  `packages/neutral/tests/e2e/test_mcp_disabled_servers.py` checks both native CLIs, a disabled
   fixture, an enabled control, and the Zof Neutral relay without building the SPA;
   its `strict` cases do the same with `mcp: {inherit: false}` against a server
   without the MCP flags.
-  Strict planning and config parsing are in `tests/test_mcp_disabled_servers*.py`
-  and `tests/test_mcp_inheritance.py`.
+  Strict planning and config parsing are in `packages/neutral/tests/test_mcp_disabled_servers*.py`
+  and `packages/neutral/tests/test_mcp_inheritance.py`.
   Disabled plugin MCP rows stay visible without expansion or probes. Check
   same-name plugins from different marketplaces return their respective tools.
   HTTP probes honor the host's proxy and certificate environment settings.
@@ -1352,16 +1352,16 @@ Cross-harness journeys:
   A 501 shows an update hint; inject a 404 from the tools route to retain plain
   rows without expansion. Confirm no raw config, schemas or synthetic secrets
   appear in responses/logs and no probe processes survive cancellation/timeout.
-- **`pi-host-mcp`:** run `tests/inner/test_pi_mcp.py` and, with Pi 0.99 or newer
-  on `PATH` or in `ZOF_NEUTRAL_PI_PATH`, `tests/e2e/test_pi_native_host_mcp_e2e.py`
+- **`pi-host-mcp`:** run `packages/neutral/tests/inner/test_pi_mcp.py` and, with Pi 0.99 or newer
+  on `PATH` or in `ZOF_NEUTRAL_PI_PATH`, `packages/neutral/tests/e2e/test_pi_native_host_mcp_e2e.py`
   (it skips on older Pi). Manually, add a server to `~/.claude.json` only, start
   `zof-neutral pi` with a Zof Neutral provider, and run `/mcp`: the server is listed
   and connected. A same-name entry in `~/.pi/agent/mcp.json` replaces it, and
   `{"name": {"enabled": false}}` there turns it off. `~/.pi/agent` stays unchanged.
   A server whose env or headers use `${VAR}` connects only when the runner gets
   that variable, for example through `ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH=VAR`.
-- **`pi-claude-plugins`:** run `tests/inner/test_pi_claude_plugins.py` and
-  `tests/e2e/zof_neutral/test_pi_claude_plugins_e2e.py` (real Pi, mock model). Manually,
+- **`pi-claude-plugins`:** run `packages/neutral/tests/inner/test_pi_claude_plugins.py` and
+  `packages/neutral/tests/e2e/zof_neutral/test_pi_claude_plugins_e2e.py` (real Pi, mock model). Manually,
   set `ZOF_NEUTRAL_FEATURES=pi_claude_plugins` in the environment of the host or runner that
   launches Pi (a server-only setting does not reach it), enable a marketplace
   plugin with a skill and a command in Claude Code, then start `zof-neutral pi` with an
@@ -1385,55 +1385,55 @@ Cross-harness journeys:
   that `tool_relay.json` is gone from the session's bridge directory, and that no
   `codex app-server` or `opencode serve` for the session remains. Send one more
   message and check the pane returns with the earlier turn. Component tests,
-  plain `uv run --no-sync pytest --reruns 0`: `tests/terminals/test_pane_reaper.py`
+  plain `uv run --no-sync pytest --reruns 0`: `packages/neutral/tests/terminals/test_pane_reaper.py`
   (busy evidence, re-create during a reap, registry coverage) and
-  `tests/runner/test_comment_relay.py::test_idle_pane_reap_closes_comment_relay`.
-  `tests/server/integration/test_codex_model_change_after_idle_reap.py` covers
+  `packages/neutral/tests/runner/test_comment_relay.py::test_idle_pane_reap_closes_comment_relay`.
+  `packages/neutral/tests/server/integration/test_codex_model_change_after_idle_reap.py` covers
   Codex reap-then-resume through a real server with a scripted app-server, not
   the Codex CLI; it crashes an xdist worker, so run it with `-p no:xdist`.
 - **`working-status`, opencode-native interrupt (plain `uv run pytest`, no
   vendor model):**
-  `tests/runner/test_native_subagent_turn_outcome_delivery.py::test_interrupt_then_quiescence_idle_delivers_cancelled_with_output`
+  `packages/neutral/tests/runner/test_native_subagent_turn_outcome_delivery.py::test_interrupt_then_quiescence_idle_delivers_cancelled_with_output`
   interrupts through the runner's real event route, and the next idle settles
   a sub-agent dispatch as cancelled with its output.
-  `tests/runner/test_native_interrupt_runner.py::test_opencode_interrupt_fallbacks`
+  `packages/neutral/tests/runner/test_native_interrupt_runner.py::test_opencode_interrupt_fallbacks`
   covers missing native session state and a failed interrupt. Neither runs
   OpenCode. With OpenCode 2.0.x on `PATH`,
-  `tests/e2e/test_host_opencode_native_mock_e2e.py::test_interrupt_settles_a_held_reply_and_the_next_turn_works`
+  `packages/neutral/tests/e2e/test_host_opencode_native_mock_e2e.py::test_interrupt_settles_a_held_reply_and_the_next_turn_works`
   interrupts a running turn while the scripted model holds its reply, checks
   the session stays idle and the released reply never appears, then completes
   a follow-up. The harness bench does not register opencode-native, so its
   interrupt probe does not apply.
 - **opencode-native usage (component checks):**
-  `tests/test_opencode_native_forwarder.py::test_usage_dedupes_identical_posts`
+  `packages/neutral/tests/test_opencode_native_forwarder.py::test_usage_dedupes_identical_posts`
   checks that a rejected report can be retried at turn completion while
   accepted totals remain deduplicated. It controls HTTP responses locally.
 - **opencode-native journeys (own environment, scripted model):** needs
   `@opencode/cli` 2.0.18–2.0.x and tmux on `PATH`, in e2e mock mode:
-  `uv run --no-sync pytest tests/e2e/test_host_opencode_native_mock_e2e.py --reruns 0 -v`.
+  `uv run --no-sync pytest packages/neutral/tests/e2e/test_host_opencode_native_mock_e2e.py --reruns 0 -v`.
   An isolated host binds `opencode-native` to a chat-wire provider on the mock
   model server, so each test scripts its replies and checks the request the
   mock received: reply and routing (`launch-web`), shell approval allow with the
   tool output in the next request and deny (`approvals`), interrupt, model
   switch (`model-and-effort`), fork, and `/compact`. For `cleanup`,
-  `tests/e2e/test_opencode_native_startup_cancel_leak_e2e.py::test_opencode_native_startup_cancel_reaps_serve`
+  `packages/neutral/tests/e2e/test_opencode_native_startup_cancel_leak_e2e.py::test_opencode_native_startup_cancel_reaps_serve`
   (Linux only) cancels a session during startup and checks its `opencode serve`
   is reaped. CI runs these, the wire-contract test and the OpenCode import e2e in
   the `E2E Harness (opencode)` job, which installs the pinned CLI and sets
   `ZOF_NEUTRAL_E2E_OPENCODE_REQUIRED=1` so a missing or unsupported CLI fails rather
   than skips; the sharded E2E lane skips them. The wire-contract test,
-  `tests/e2e/test_opencode_native_wire_contract_e2e.py::test_opencode_native_wire_contract_against_real_server`,
+  `packages/neutral/tests/e2e/test_opencode_native_wire_contract_e2e.py::test_opencode_native_wire_contract_against_real_server`,
   checks the API contract without credentials. Live-model checks remain opt-in
-  (`ZOF_NEUTRAL_E2E_OPENCODE_NATIVE=1`): `tests/e2e/test_host_opencode_native_e2e.py`
+  (`ZOF_NEUTRAL_E2E_OPENCODE_NATIVE=1`): `packages/neutral/tests/e2e/test_host_opencode_native_e2e.py`
   on OpenCode's free model for multi-delta streaming and import from the user's
   store. The browser question form
   (`interactive-input`) is
-  `tests/e2e_ui/approvals/test_opencode_question.py::test_opencode_question_round_trips_through_web`,
+  `packages/neutral/tests/e2e_ui/approvals/test_opencode_question.py::test_opencode_question_round_trips_through_web`,
   which feeds the forwarder a form event without running OpenCode. Not covered
   by any of these: catch-up after the server's event stream drops (component
   tests replay captured events), images, and steering into a running turn.
 - **`disconnect`, Claude startup (plain `uv run pytest`, no vendor CLI):**
-  `tests/harnesses/claude_native/test_claude_native_readiness_exit.py` delivers
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_readiness_exit.py` delivers
   a web message through the public bridge into a real retained dead tmux pane.
   It checks prompt budgets equal to the hard cap and early exit detection with
   longer budgets. `test_claude_native_slow_ready.py` checks successful delivery
@@ -1441,21 +1441,21 @@ Cross-harness journeys:
   failing-operation evidence when tmux exits after readiness. These tests
   exercise the injection used by existing-session and first-message composers;
   CLI typing bypasses the web injection gate. They do not run a vendor model.
-  `tests/harnesses/claude_native/test_claude_native_overdrawn_prompt.py` checks
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_overdrawn_prompt.py` checks
   redraw recovery in single and split tmux windows, the requested pane's exit
   while its neighbor stays alive, a missing target, and a suspended background
   job staying paused during redraw. It uses a scripted TUI
   and real tmux; it does not establish browser or vendor-model compatibility.
 - **`disconnect`, Codex transport (plain `uv run pytest`, no vendor CLI):**
-  `tests/e2e/test_codex_native_event_stream_disconnect_e2e.py` covers waiting
+  `packages/neutral/tests/e2e/test_codex_native_event_stream_disconnect_e2e.py` covers waiting
   consumers, buffered events, explicit close, and startup discovery without a
-  deadline. `tests/e2e/test_codex_native_app_server_disconnect_e2e.py` covers
+  deadline. `packages/neutral/tests/e2e/test_codex_native_app_server_disconnect_e2e.py` covers
   pending requests, cancellation, and a reply arriving before disconnect.
   Both use real loopback WebSockets with a controlled peer.
-  `tests/harnesses/codex_native/test_codex_native_app_server_event_stream.py` adds multiple waiting
+  `packages/neutral/tests/harnesses/codex_native/test_codex_native_app_server_event_stream.py` adds multiple waiting
   consumers and reconnecting the same client to receive fresh events.
 - **`disconnect`, Codex app-server startup (component tests):**
-  `tests/harnesses/codex_native/app_server/test_startup.py::test_start_recovers_a_preinitialization_failure_on_the_same_transport`
+  `packages/neutral/tests/harnesses/codex_native/app_server/test_startup.py::test_start_recovers_a_preinitialization_failure_on_the_same_transport`
   runs a controlled child through silence, an unanswered initialize request,
   and a fatal thread-start resource refusal. Its replacement must initialize
   on the same URL and the original child must be reaped. The same module checks
@@ -1464,19 +1464,19 @@ Cross-harness journeys:
   an existing session. Run with plain `uv run pytest`; no vendor CLI or live
   provider is used, and the test does not exhaust the host's real resources.
 - **`disconnect`, Codex startup consumers (component tests):**
-  `tests/harnesses/codex_native/session/test_subscription.py::test_wait_for_thread_started_fails_when_stream_ends`
+  `packages/neutral/tests/harnesses/codex_native/session/test_subscription.py::test_wait_for_thread_started_fails_when_stream_ends`
   checks the CLI error with a fake client;
-  `tests/runner/test_codex_startup_telemetry.py::test_startup_failure_is_visible_at_error_and_belongs_to_child`
+  `packages/neutral/tests/runner/test_codex_startup_telemetry.py::test_startup_failure_is_visible_at_error_and_belongs_to_child`
   checks host-started failure reporting with stubbed discovery. Run these with
   plain `uv run pytest`. The ongoing chat forwarder also consumes native events;
   these startup tests do not prove it stops or recovers after a live disconnect.
 - **`disconnect`, browser stream (own environment):**
-  `tests/e2e_ui/chat/test_stream_disconnect_stage_matrix.py::test_numbered_output_recovers_across_stream_stages`
+  `packages/neutral/tests/e2e_ui/chat/test_stream_disconnect_stage_matrix.py::test_numbered_output_recovers_across_stream_stages`
   checks output recovery across a real server restart and injected stream-open
   failures. It supplies native-style events; it does not run a vendor CLI.
   Run with plain `uv run pytest` and the browser prerequisites in the skill.
 - **`disconnect`, completed Claude Task child (own environment):**
-  `tests/e2e_ui/sessions/test_claude_native_idle_handoff.py::test_completed_claude_child_survives_stale_status_handoff`
+  `packages/neutral/tests/e2e_ui/sessions/test_claude_native_idle_handoff.py::test_completed_claude_child_survives_stale_status_handoff`
   uses the real Claude CLI, native child forwarder, two server replicas, and a
   runner tunnel cut. A completed child with stale saved `running` state must
   not acquire a failure on the new replica, in its chat or the Agents panel,
@@ -1484,7 +1484,7 @@ Cross-harness journeys:
   prerequisites in the skill. Requires Claude Code and tmux; machine-managed
   Claude credentials need an isolated container for the scripted model endpoint.
 - **`disconnect`, an already failed session (own environment):**
-  `tests/e2e/test_runner_exit_preserves_failure_e2e.py` posts an actual native
+  `packages/neutral/tests/e2e/test_runner_exit_preserves_failure_e2e.py` posts an actual native
   failed-status event, then reports a never-connected runner's exit through
   a real host WebSocket. It checks both a warm cache and a restarted server:
   the original failure remains in the session response and durable labels,
@@ -1492,7 +1492,7 @@ Cross-harness journeys:
   vendor CLI, browser, or model is needed.
 
 - **`subagent-discovery`, Claude (component checks, no vendor CLI):** run
-  `uv run --no-sync pytest tests/harnesses/claude_native/forwarder/test_subagent_discovery.py --reruns 0`.
+  `uv run --no-sync pytest packages/neutral/tests/harnesses/claude_native/forwarder/test_subagent_discovery.py --reruns 0`.
   `test_spawn_record_landing_after_idle_polls_registers_the_subagent[root|helper]`
   checks repeated idle polls with unresolved metadata, no parsing of unchanged
   transcripts, then registration under the right parent when the spawn arrives.
@@ -1522,10 +1522,10 @@ Cross-harness journeys:
   not maintained real-runner automation.
 
 - **`plugin-inventory` (component and host tests):**
-  `tests/e2e/test_host_plugins_e2e.py::test_host_plugin_inventory` starts a real
+  `packages/neutral/tests/e2e/test_host_plugins_e2e.py::test_host_plugin_inventory` starts a real
   host against the test server and checks metadata and secret exclusion.
-  `tests/host/test_plugins.py`, `tests/server/routes/test_plugins.py`, and
-  `tests/server/integration/test_host_tunnel_route.py::test_host_tunnel_routes_plugins_result_to_future`.
+  `packages/neutral/tests/host/test_plugins.py`, `packages/neutral/tests/server/routes/test_plugins.py`, and
+  `packages/neutral/tests/server/integration/test_host_tunnel_route.py::test_host_tunnel_routes_plugins_result_to_future`.
   Run `pnpm --dir web test src/hooks/useHarnessInventory.test.tsx src/pages/settings/SettingsHarnessesSection.test.tsx`.
   Open Settings → Harnesses, select the test
   host and Claude Code, then Plugins. Verify name, version, marketplace, enabled
@@ -1557,27 +1557,27 @@ Interrupt a running tool and expect cancellation. Compaction must leave the
 runner idle without completing the parent's task. Queue bounds, retry budgets and shutdown
 limits live in `createHistoryQueue`; delivery is memory-only. Older servers
 may omit the status-only observation and lack `source_id` deduplication.
-`tests/harnesses/pi_native/test_pi_native_extension.py` covers extension behavior;
-`tests/server/routes/test_subagent_status.py` covers status-only forwarding;
-`tests/server/routes/test_native_failure_output.py` covers result selection;
-`tests/runner/test_native_subagent_turn_outcome_delivery.py` covers runner idle
+`packages/neutral/tests/harnesses/pi_native/test_pi_native_extension.py` covers extension behavior;
+`packages/neutral/tests/server/routes/test_subagent_status.py` covers status-only forwarding;
+`packages/neutral/tests/server/routes/test_native_failure_output.py` covers result selection;
+`packages/neutral/tests/runner/test_native_subagent_turn_outcome_delivery.py` covers runner idle
 and confirmed outcomes;
-`tests/server/integration/test_sessions_external_item_idempotency.py` covers
+`packages/neutral/tests/server/integration/test_sessions_external_item_idempotency.py` covers
 persistence deduplication. These checks do not establish desktop rendering parity.
 
 **Pi rebuilt history:** converter pairing/name cases in
-`tests/harnesses/pi_native/test_pi_native_resume.py` cover matching, reordered
+`packages/neutral/tests/harnesses/pi_native/test_pi_native_resume.py` cover matching, reordered
 and duplicate results, results stored after a message sent during their call,
 missing calls, and calls, including interrupted or malformed ones, that reuse an earlier call's id. Unmatched outputs retain their content as labeled, untrusted
 tool data without inventing a call; matched results retain their names and pairing. The existing
-`tests/e2e/test_pi_native_resume_duplicate_tool_result_e2e.py::test_cold_resume_does_not_replay_duplicate_tool_result`
+`packages/neutral/tests/e2e/test_pi_native_resume_duplicate_tool_result_e2e.py::test_cold_resume_does_not_replay_duplicate_tool_result`
 checks real server/runner serialization with a stub Pi process.
-`tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_fork_rebuild_keeps_parallel_tool_results_adjacent`
+`packages/neutral/tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_fork_rebuild_keeps_parallel_tool_results_adjacent`
 uses real Pi with scripted providers: an Anthropic tool turn forks onto Anthropic
 or OpenAI Responses with an unmatched stored output. The Responses case also
 stops Pi, removes its isolated local history file and cold-resumes. Both retain
 parallel results and recovery text, and the follow-up succeeds.
-`tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_cold_resume_keeps_result_before_message_sent_during_tool`
+`packages/neutral/tests/e2e/test_pi_native_fork_parallel_tool_results_e2e.py::test_pi_native_cold_resume_keeps_result_before_message_sent_during_tool`
 steers a message into a running real Pi `bash` call, then cold-resumes; the provider
 receives the real result before that message instead of a synthetic missing result.
 
@@ -1591,12 +1591,12 @@ send a follow-up; expect no empty `function_response.name` error. These automate
 checks do not prove live providers, browser rendering or thought-signature parity.
 
 For the shared native tool relay's approval deadline, run
-`tests/harnesses/claude_native/test_claude_native_bridge.py::test_relay_approval_outlives_execution_and_http_timeouts`
+`packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py::test_relay_approval_outlives_execution_and_http_timeouts`
 and `::test_relay_mcp_cancellation_releases_pending_approval`. These use the real
 HTTP relay and stdio helper with a harmless callback and short test deadlines;
 they do not launch a vendor CLI. The same module checks concurrent calls,
 approval expiry, and uncertain completion after a write. Execution-budget
-accounting is covered by `tests/runtime/test_tool_call_deadline.py`.
+accounting is covered by `packages/neutral/tests/runtime/test_tool_call_deadline.py`.
 
 For a human check in an isolated instance, use a native session in Chat, in a mode
 that asks for approval (in a session you started, automatic modes, modes that skip
@@ -1627,7 +1627,7 @@ gate with a shorter prompt: the reminder's time, resolved as the tool will
 (`at <UTC minute> UTC`, or `N seconds after approval, rounded up to the next
 minute`), and its full message, which arrives later as a new turn in the same
 session.
-`tests/policies/builtins/test_safety.py::test_ask_on_scheduled_task_change_asks_for_a_reminder`
+`packages/neutral/tests/policies/builtins/test_safety.py::test_ask_on_scheduled_task_change_asks_for_a_reminder`
 covers the prompt, `::test_reminder_approval_shows_the_resolved_time_whatever_the_raw_text`
 covers padded and long-fraction times, and `::test_reminder_approval_denies_a_time_the_tool_would_reject`
 and `::test_ask_on_scheduled_task_change_denies_a_reminder_without_message` cover
@@ -1644,7 +1644,7 @@ the message arrives as a new turn about 15 minutes later, and that
 **`space-tools`:** start the instance with `ZOF_NEUTRAL_FEATURES=spaces` and ask a
 native session to build a small space; it should call `sys_space_create`,
 `sys_space_revision_create` and `sys_space_publish`, and the space appears as a
-tab beside the session. `tests/runner/test_space_tool_dispatch.py` covers the tools
+tab beside the session. `packages/neutral/tests/runner/test_space_tool_dispatch.py` covers the tools
 against the real app, including retries and independent calls that share a call ID.
 
 ## Gotchas

@@ -142,5 +142,5 @@ Remove redundant or stale comments in added or changed material before committin
 including inherited tests you modify.
 
 Under a network-restricted `--server`, public npm/PyPI registries are blocked.
-Read `dev/agent-environment.md` in the Zof Neutral source checkout before installing
+Read `scripts/dev/agent-environment.md` in the Zof Neutral source checkout before installing
 packages, and use the configured internal proxies or the target workflow's setup.

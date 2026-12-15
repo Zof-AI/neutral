@@ -565,7 +565,7 @@ async def test_list_filesystem_root_forwards_tilde(
     """
     Verify that the empty-path endpoint forwards ``~`` to the host.
 
-    Per ``designs/SESSION_WORKSPACE_SELECTION.md``: the host is the
+    Per ``docs/design/SESSION_WORKSPACE_SELECTION.md``: the host is the
     source of truth for ``~``; the server passes tildes through
     unchanged. The fixture's reply table is keyed by the path the
     server sent, so a ``~`` key matching a successful response
@@ -759,7 +759,7 @@ async def test_list_filesystem_owner_check_blocks_other_users(
     Verify the owner check returns 403 when an authenticated caller
     is not the host owner.
 
-    ``designs/SESSION_WORKSPACE_SELECTION.md`` "Security surface":
+    ``docs/design/SESSION_WORKSPACE_SELECTION.md`` "Security surface":
     the endpoint exposes the entire host filesystem to the host
     owner, and v1 deliberately does not extend it to non-owner
     users. This test pins that contract: a host owned by alice,

@@ -35,7 +35,7 @@ FAILS with the duplicate count in the message.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_claude_native_forwarder_stall_replay_dedup_e2e.py -v
+        packages/neutral/tests/e2e/test_claude_native_forwarder_stall_replay_dedup_e2e.py -v
 """
 
 from __future__ import annotations

@@ -31,11 +31,11 @@ stream directly as the HTTP response (no separate subscribe
 hop, unlike the AP-level :mod:`zof_neutral.runtime.session_stream`
 pub-sub).
 
-Gated on ``--profile`` (the existing tests/conftest.py option).
+Gated on ``--profile`` (the existing packages/neutral/tests/conftest.py option).
 Without it, the tests skip. Run with::
 
     .venv/bin/python -m pytest \\
-        tests/e2e/test_harness_wrap_e2e.py \\
+        packages/neutral/tests/e2e/test_harness_wrap_e2e.py \\
         --profile test-profile -v
 
 Each harness's params are parametrized so the test ID surfaces
@@ -201,7 +201,7 @@ async def test_harness_wrap_real_llm_smoke(
         # output for debugging.
         #
         # Wire shape: session-keyed ``MessageEvent`` body per
-        # ``zof_neutral/runtime/harnesses/_scaffold.py``. The
+        # ``packages/neutral/src/zof_neutral/runtime/harnesses/_scaffold.py``. The
         # outer ``type``/``role`` discriminate this as a fresh
         # downward user-side ``message`` event; ``content`` is
         # a list of input blocks the scaffold forwards to the

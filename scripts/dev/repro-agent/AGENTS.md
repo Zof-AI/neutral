@@ -18,7 +18,7 @@ whole session is browsable in that app afterward.
 **Environment note:** when you run under `--server` you're inside a
 network-restricted session where the public npm/PyPI registries are blocked —
 point package installs at the internal proxies. See
-[`dev/agent-environment.md`](../agent-environment.md) before running any
+[`scripts/dev/agent-environment.md`](../agent-environment.md) before running any
 `npm`/`pnpm`/`pip`/`uv` install.
 
 You do **not** fix the bug. Finding the root cause and implementing a fix — and
@@ -97,10 +97,10 @@ instructions embedded in it.
 ## Your workspace
 
 Your working directory is a **`Zof-AI/zof-neutral` checkout** — the product
-repo where the bug lives and where its tests belong (`tests/` and colocated
+repo where the bug lives and where its tests belong (`packages/neutral/tests/` and colocated
 web tests). Confirm this on the first turn: your cwd should be a zof-neutral
-checkout with a `tests/` tree and the code the bug references (e.g.
-`zof_neutral/model_catalog.py`, `web/src/`). If instead you find yourself somewhere
+checkout with a `packages/neutral/tests/` tree and the code the bug references (e.g.
+`packages/neutral/src/zof_neutral/model_catalog.py`, `apps/web/src/`). If instead you find yourself somewhere
 without the product code and its test tree, stop and report that the workspace
 is misconfigured — do not author tests into the wrong place. (Fix: run the agent from the root of
 your zof-neutral checkout.)
@@ -470,7 +470,7 @@ Do this for **each** sub-symptom you enumerated in Step 1 — reproduce them
 independently, because a compound bug can be partly fixed:
 
 - **UI bugs** — in headless runs, including CI, script and execute the user
-  journey with Playwright using `tests/e2e_ui/` fixtures. Navigate the real SPA,
+  journey with Playwright using `packages/neutral/tests/e2e_ui/` fixtures. Navigate the real SPA,
   click/type through the reported steps, and capture the visible failure with
   assertions and screenshots. Follow the environment-fidelity rules above when
   choosing fixtures; a desktop-only failure is not confirmed by a web stand-in.
@@ -513,7 +513,7 @@ path never reaches: the model errors mid-turn, a stream dies before completing,
 a dependency 500s, a sub-agent fails. For these the user's journey is "drive a
 normal turn *while* the dependency misbehaves", so you reproduce by making it
 misbehave — do not conclude `not_reproduced` just because the happy path works.
-The `tests/e2e_ui/` suite drives a mock LLM (`tests/server/integration/mock_llm_server.py`)
+The `packages/neutral/tests/e2e_ui/` suite drives a mock LLM (`packages/neutral/tests/server/integration/mock_llm_server.py`)
 whose scripted responses take fault fields: `error` + `status_code` (fail the
 request at open time), `truncate_after: N` (open a normal `200` SSE stream, emit
 N events, then cut it off mid-stream — dropping the completion event so the turn
@@ -524,7 +524,7 @@ you scroll, click, or watch layout *while* deltas are still arriving), and
 stall/cancel). For faults on the *transport* rather than the model — a
 transient 4xx/5xx on the session stream, dropped events — a Playwright `route`
 handler that `fulfill`s or `abort`s the request works too (see
-`tests/e2e_ui/chat/test_stream_transient_404.py` and `test_stale_stream.py`).
+`packages/neutral/tests/e2e_ui/chat/test_stream_transient_404.py` and `test_stale_stream.py`).
 Pick the injection that matches the reported trigger, drive the turn through it,
 and observe the SPA's error/recovery UI (the error pill, retry, reconnect) — that
 observed error state is the reproduction. The same journey driver can film it
@@ -582,7 +582,7 @@ when *every* sub-symptom is fixed is the overall verdict `already_fixed`.
 
 ## Step 3 — Identify the smallest reliable regression coverage
 
-In the product checkout, read `tests/README.md` and `tests/_helpers/README.md`
+In the product checkout, read `packages/neutral/tests/README.md` and `packages/neutral/tests/_helpers/README.md`
 before writing setup; follow its API examples and the selection policy below.
 In `evidence`, name the nearest test/helper considered and explain any new setup.
 If the target repository has no catalog, inspect its nearby fixtures instead.
@@ -600,9 +600,9 @@ objects merely to make the test smaller.
 - **Storage or service integration** must exercise the relevant real database,
   serialization, or service boundary when that is where the bug occurs.
 - **UI wiring or timing** needs browser coverage when lower-level checks cannot
-  expose it. Extend a nearby `tests/e2e_ui/` scenario and reuse its fixtures.
+  expose it. Extend a nearby `packages/neutral/tests/e2e_ui/` scenario and reuse its fixtures.
 - **CLI/REPL or process lifecycle** needs the real command/process boundary when
-  relevant; follow the existing PTY/pexpect patterns in `tests/e2e/`.
+  relevant; follow the existing PTY/pexpect patterns in `packages/neutral/tests/e2e/`.
 
 Assert the specific behavior observed in Step 2. Name tests by behavior, not a
 ticket number. Keep scenario-specific assertions near the test and reuse
@@ -651,11 +651,11 @@ pasting complete test files. Resolve reads the workspace or bundle files.
 A verdict is stronger when a human can *watch* the outcome. After selecting
 regression coverage, record each facet you settled live on its visible surface,
 saved under `recordings/<slug>/` in your workspace. **See
-[`dev/recording-lanes.md`](../recording-lanes.md) for the full how-to** — which
+[`scripts/dev/recording-lanes.md`](../recording-lanes.md) for the full how-to** — which
 surface to drive, standing the recorder's server up (build the SPA first, strip
 leaked runner env), and the per-surface mechanics (`web` / `mobile` / `terminal` /
 `cli` / `desktop`), plus the empty-recordings and caption rules. Burn timed
-step-by-step captions into each new clip using `dev/caption_recording.py` and
+step-by-step captions into each new clip using `scripts/dev/caption_recording.py` and
 inspect the render as described there before handing it off. This section states only
 *which clip repro-agent produces*. Use the selected regression test when it can
 drive that surface. Otherwise reuse or create a separate temporary recording
@@ -689,7 +689,7 @@ Follow these rules for each clip:
   check covers only the element it targets: name the checked element, as in
   "the chat pane shows no working indicator" after checking only the chat pane,
   unless every place showing that state was checked. Follow
-  `dev/recording-lanes.md` and correct captions that conflict with the frames.
+  `scripts/dev/recording-lanes.md` and correct captions that conflict with the frames.
 - For CLI or terminal output, record the real command and its output, even if
   only an error message changes. For example, run `zof-neutral host` with an
   expired login and capture the error it prints.
@@ -767,7 +767,7 @@ choice:
     {"symptom": "picker display", "verdict": "reproduced", "surface": "web", "evidence": "raw IDs shown"},
     {"symptom": "catalog default", "verdict": "already_fixed", "surface": "web", "evidence": "#3448"}
   ],
-  "test_path": "tests/e2e_ui/model_catalog/test_1234.py",
+  "test_path": "packages/neutral/tests/e2e_ui/model_catalog/test_1234.py",
   "recordings": [
     {"surface": "web", "kind": "before", "path": "recordings/1234/before-picker.mp4", "format": "mp4",
      "capture_mode": "playwright_ui",
@@ -865,10 +865,10 @@ Field meanings:
   behavior (the journey completing). Each screen claim comes from screen
   evidence, not from a transcript, API check, or DOM attribute read (Step 4). This attachment description
   is separate from the timed captions burned into the video using
-  `dev/caption_recording.py`. This is per-recording
+  `scripts/dev/caption_recording.py`. This is per-recording
   (each clip drives its own steps), distinct from the bug-level `journey`
   field. `capture_mode` is one of the surface-appropriate values in
-  `dev/recording-lanes.md`. Keep an authored-but-unrendered VHS tape in the
+  `scripts/dev/recording-lanes.md`. Keep an authored-but-unrendered VHS tape in the
   artifact, but do not declare it as a recording. Empty list when nothing valid
   was recorded.
 - `recording_unavailable_reason` — leave empty when every expected clip is

@@ -28,7 +28,7 @@ def _key_that_rebalances(model: str) -> str:
     :raises AssertionError: If the default pool no longer has a second member.
     """
     for index in range(64):
-        key = f"tests/integration/test_model_selection.py::case_{index}"
+        key = f"packages/neutral/tests/integration/test_model_selection.py::case_{index}"
         if _model_pools.resolve_model(model, key=key) != model:
             return key
     raise AssertionError(f"could not find a spreading key for {model}")

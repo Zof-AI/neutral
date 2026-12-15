@@ -29,9 +29,9 @@ import httpx
 import psutil
 import pytest
 
-from dev.benchmarks.zof_neutral import journeys as bench_journeys
-from dev.benchmarks.zof_neutral import run as bench_run
-from dev.benchmarks.zof_neutral.environment import (
+from scripts.dev.benchmarks.zof_neutral import journeys as bench_journeys
+from scripts.dev.benchmarks.zof_neutral import run as bench_run
+from scripts.dev.benchmarks.zof_neutral.environment import (
     BenchEnvironment,
     GatedTurn,
     _close_reader,
@@ -39,9 +39,9 @@ from dev.benchmarks.zof_neutral.environment import (
     _stop_process_group,
     bench_child_environ,
 )
-from dev.benchmarks.zof_neutral.journeys import ALL_JOURNEYS, Journey, run_latency, run_throughput
-from dev.benchmarks.zof_neutral.measure import RunResult, aggregate, check_thresholds
-from dev.benchmarks.zof_neutral.schema import SCHEMA_VERSION, build_report
+from scripts.dev.benchmarks.zof_neutral.journeys import ALL_JOURNEYS, Journey, run_latency, run_throughput
+from scripts.dev.benchmarks.zof_neutral.measure import RunResult, aggregate, check_thresholds
+from scripts.dev.benchmarks.zof_neutral.schema import SCHEMA_VERSION, build_report
 from tests._helpers.repo_paths import REPO_ROOT
 
 _SMOKE_JOURNEYS = [
@@ -917,7 +917,7 @@ async def test_policy_evaluate_setup_rejects_failed_warmup(response_status: int)
 
 def test_seed_creates_listable_corpus(tmp_path: Path) -> None:
     """Seed a tiny corpus and confirm it is listable as "local" with history."""
-    from dev.benchmarks.zof_neutral import seed as seed_mod
+    from scripts.dev.benchmarks.zof_neutral import seed as seed_mod
     from zof_neutral.server.auth import RESERVED_USER_LOCAL
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
@@ -987,7 +987,7 @@ def test_report_markdown_renders_journey_matrix() -> None:
     The renderer feeds $GITHUB_STEP_SUMMARY; a broken cell silently degrades
     the CI matrix, so assert the exact row content, not just "contains name".
     """
-    from dev.benchmarks.zof_neutral.report_markdown import build_markdown
+    from scripts.dev.benchmarks.zof_neutral.report_markdown import build_markdown
 
     report = _markdown_report(
         {
@@ -1016,7 +1016,7 @@ def test_report_markdown_marks_skipped_and_failed_journeys() -> None:
     but no metric keys — both must render as explicit markers, never as fast
     zeros.
     """
-    from dev.benchmarks.zof_neutral.report_markdown import build_markdown
+    from scripts.dev.benchmarks.zof_neutral.report_markdown import build_markdown
 
     report = _markdown_report(
         {
@@ -1050,7 +1050,7 @@ def test_report_markdown_cross_report_matrix() -> None:
     makes them comparable at a glance, including journeys missing from one
     backend (rendered as —).
     """
-    from dev.benchmarks.zof_neutral.report_markdown import build_markdown
+    from scripts.dev.benchmarks.zof_neutral.report_markdown import build_markdown
 
     sqlite = _markdown_report(
         {
@@ -1103,7 +1103,7 @@ def test_bench_child_environ_drops_caller_session_vars() -> None:
 
 def test_caller_session_env_literals_match_the_runtime() -> None:
     """Names kept as literals (no cheap public constant) must track the runtime."""
-    from dev.benchmarks.zof_neutral.environment import _CALLER_SESSION_ENV_VARS
+    from scripts.dev.benchmarks.zof_neutral.environment import _CALLER_SESSION_ENV_VARS
     from zof_neutral.chat import _REMOTE_AUTH_TOKEN_ENV
     from zof_neutral.runner.native import orchestration
     from zof_neutral.runtime.harnesses.paths import HARNESS_TMP_PARENT_ENV_VAR
@@ -1367,7 +1367,7 @@ def test_sigterm_mid_run_leaves_no_processes(tmp_path: Path) -> None:
 # Swallows the first cancellation the way anyio inside httpx can, then expects a retry.
 _SWALLOWING_RUN = """
 import argparse, asyncio, os, signal, sys
-from dev.benchmarks.zof_neutral import run as bench_run
+from scripts.dev.benchmarks.zof_neutral import run as bench_run
 
 async def fake_run_benchmark(args, *, teardown_started=None):
     os.kill(os.getpid(), signal.SIGTERM)

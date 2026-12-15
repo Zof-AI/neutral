@@ -61,9 +61,9 @@ Mutations are tightly gated:
 These were checked by reading the code during the initial audit and are safe to
 dismiss as false positives:
 
-- `py/clear-text-logging-sensitive-data` @ `zof_neutral/inner/claude_sdk_executor.py`
+- `py/clear-text-logging-sensitive-data` @ `packages/neutral/src/zof_neutral/inner/claude_sdk_executor.py`
   — the `logger.info` logs `model / gateway / base_url / tool-count`, no secret.
-- `py/weak-sensitive-data-hashing` @ `zof_neutral/model_catalog.py:225` — SHA256 is
+- `py/weak-sensitive-data-hashing` @ `packages/neutral/src/zof_neutral/model_catalog.py:225` — SHA256 is
   used to build a non-secret 16-char **cache fingerprint**, not to store a
   password. The secret is deliberately never persisted.
 

@@ -13,7 +13,7 @@ reconnection, shared heartbeat writes, and turn execution are real.
 Run::
 
     uv run --no-sync pytest \
-        tests/e2e/test_runner_tunnel_mid_turn_reconnect_grace_e2e.py -v
+        packages/neutral/tests/e2e/test_runner_tunnel_mid_turn_reconnect_grace_e2e.py -v
 """
 
 from __future__ import annotations

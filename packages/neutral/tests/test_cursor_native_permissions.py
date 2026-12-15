@@ -18,7 +18,7 @@ HTTP boundaries faked:
   the tmux primitives monkeypatched.
 
 The *live* tmux + cursor-agent path (real detect → POST → keystroke end-to-end)
-is exercised by ``tests/e2e/test_cursor_native_cli_e2e.py``.
+is exercised by ``packages/neutral/tests/e2e/test_cursor_native_cli_e2e.py``.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Tests for ``_inject_mcp_schemas`` — the proxy_stream merge helper.
 
 The runner injects MCP tool schemas into the harness request body
-right before forwarding (designs/RUNNER_MCP.md §Schema injection).
+right before forwarding (docs/design/RUNNER_MCP.md §Schema injection).
 The merge must append, not replace, so builtins / client-side tools
 from the Zof Neutral server survive. A future refactor that swaps ``+`` for
 ``=`` would silently clobber those tools — these tests fail loudly

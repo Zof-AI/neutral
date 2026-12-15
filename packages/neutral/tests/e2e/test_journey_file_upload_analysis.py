@@ -6,7 +6,7 @@ agent to analyze their contents. Runs against the mock LLM server.
 
 Usage::
 
-    pytest tests/e2e/test_journey_file_upload_analysis.py -v
+    pytest packages/neutral/tests/e2e/test_journey_file_upload_analysis.py -v
 """
 
 from __future__ import annotations

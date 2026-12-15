@@ -2,7 +2,7 @@
 
 The bug
 -------
-``forward_cursor_store_to_session`` (zof_neutral/harnesses/cursor_native/forwarder.py)
+``forward_cursor_store_to_session`` (packages/neutral/src/zof_neutral/harnesses/cursor_native/forwarder.py)
 polls the cursor chat store every ~0.7s, and every poll re-checks chat
 ownership via ``_chat_claimed_by_other``, whose ``root.iterdir()`` opens a
 directory handle. When the process's file-descriptor table is exhausted
@@ -36,11 +36,11 @@ survive and resume, not be silenced or killed.
 
 Usage::
 
-    pytest tests/e2e/test_cursor_native_forwarder_fd_exhaustion_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_cursor_native_forwarder_fd_exhaustion_e2e.py -v
 
 No ``--llm-api-key``, ``--profile``, or cursor login needed — no LLM is
 invoked, and the chat store is seeded in cursor's real on-disk format (a
-WAL-live SQLite ``blobs`` table, the layout ``tests/test_cursor_native_forwarder.py``
+WAL-live SQLite ``blobs`` table, the layout ``packages/neutral/tests/test_cursor_native_forwarder.py``
 verifies against the real TUI).
 """
 
@@ -115,7 +115,7 @@ def _make_wal_store(path: Path, rows: list[tuple[str, object]]) -> sqlite3.Conne
     Matches the layout a live cursor-agent chat has: a ``blobs`` table in WAL
     mode with autocheckpoint disabled, so committed rows live in the ``-wal``
     sidecar while the TUI keeps the writer open (the exact store the forwarder
-    tails in production; see ``tests/test_cursor_native_forwarder.py``).
+    tails in production; see ``packages/neutral/tests/test_cursor_native_forwarder.py``).
     """
     con = sqlite3.connect(str(path))
     con.execute("PRAGMA journal_mode=WAL")
@@ -193,7 +193,7 @@ async def _wait_for_mirrored_texts(
 
 # ---------------------------------------------------------------------------
 # Fixture: minimal Zof Neutral server subprocess (same pattern as
-# tests/e2e/test_claude_native_forwarder_retry_dedup_e2e.py)
+# packages/neutral/tests/e2e/test_claude_native_forwarder_retry_dedup_e2e.py)
 # ---------------------------------------------------------------------------
 
 

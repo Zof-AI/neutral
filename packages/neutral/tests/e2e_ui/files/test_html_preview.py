@@ -48,7 +48,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 _REPO_ROOT = REPO_ROOT
 
 # Must stay in sync with ``HTML_PREVIEW_SANDBOX`` in
-# ``web/src/shell/codeViewerHelpers.ts``. ``allow-scripts`` re-enables JS
+# ``apps/web/src/shell/codeViewerHelpers.ts``. ``allow-scripts`` re-enables JS
 # (#778); the popup flags let links escape into a real new tab (#777); we
 # deliberately do NOT include ``allow-same-origin`` (would let untrusted
 # artifact JS reach the parent app's origin).

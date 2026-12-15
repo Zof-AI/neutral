@@ -94,7 +94,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyCon
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
-# The trigger form's saved state; see encodeTriggerPrompt in web/.../triggerTemplates.ts.
+# The trigger form's saved state; see encodeTriggerPrompt in apps/web/.../triggerTemplates.ts.
 TRIGGER_HEADER = '<!-- zof-neutral-trigger v1 {"source":"jira","instructions":"--\\u003e"} -->\n'
 
 # ── Fakes ──────────────────────────────────────────────────────────────────

@@ -8,8 +8,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from dev.repro_env.runtime import isolated_env
-from dev.repro_env.transport import Relay
+from scripts.dev.repro_env.runtime import isolated_env
+from scripts.dev.repro_env.transport import Relay
 from zof_neutral.harnesses.claude_native.bridge import ensure_claude_workspace_trusted
 
 
@@ -179,7 +179,7 @@ def test_relay_preserves_half_closed_connection_during_collection():
 
 
 def test_serve_rejects_previous_attempt_without_discarding_stop(tmp_path):
-    from dev.repro_env.runtime import serve
+    from scripts.dev.repro_env.runtime import serve
 
     state = tmp_path / "environment.json"
     state.write_text('{"status":"stopped"}')
@@ -193,9 +193,9 @@ def test_serve_rejects_previous_attempt_without_discarding_stop(tmp_path):
 def test_stop_during_startup_is_successful_cancellation(tmp_path, monkeypatch):
     import time
 
-    from dev.repro_env import runtime
+    from scripts.dev.repro_env import runtime
 
-    monkeypatch.setattr("dev.repro_env.doctor.launch_observations", lambda root: {})
+    monkeypatch.setattr("scripts.dev.repro_env.doctor.launch_observations", lambda root: {})
 
     state = tmp_path / "environment.json"
     state.write_text(
@@ -266,7 +266,7 @@ def test_relay_shutdown_closes_an_open_stream(tmp_path):
 
 
 def test_generated_provider_config_disables_runner_idle_shutdown(monkeypatch, tmp_path):
-    from dev.repro_env.runtime import write_model_config
+    from scripts.dev.repro_env.runtime import write_model_config
     from zof_neutral.runner._entry import _load_runner_idle_timeout_s_from_config
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
@@ -275,7 +275,7 @@ def test_generated_provider_config_disables_runner_idle_shutdown(monkeypatch, tm
 
 
 def test_generated_codex_provider_prices_sessions_like_the_e2e_fixture(monkeypatch, tmp_path):
-    from dev.repro_env.runtime import write_model_config
+    from scripts.dev.repro_env.runtime import write_model_config
     from tests.helpers.ui_configuration import _CODEX_MOCK_PRICING_PER_MILLION
     from zof_neutral.llms.context_window import fetch_model_pricing_with_provider
     from zof_neutral.onboarding.provider_config import load_config
@@ -296,9 +296,9 @@ def test_generated_codex_provider_prices_sessions_like_the_e2e_fixture(monkeypat
 def test_supervisor_terminates_children_when_relay_cleanup_fails(tmp_path, monkeypatch):
     import time
 
-    from dev.repro_env import runtime
+    from scripts.dev.repro_env import runtime
 
-    monkeypatch.setattr("dev.repro_env.doctor.launch_observations", lambda root: {})
+    monkeypatch.setattr("scripts.dev.repro_env.doctor.launch_observations", lambda root: {})
 
     state = tmp_path / "environment.json"
     state.write_text(
@@ -310,7 +310,7 @@ def test_supervisor_terminates_children_when_relay_cleanup_fails(tmp_path, monke
             }
         )
     )
-    models = tmp_path / "tests/server/integration/repro_models.json"
+    models = tmp_path / "packages/neutral/tests/server/integration/repro_models.json"
     models.parent.mkdir(parents=True)
     models.write_text('{"claude-native":"mock-claude","codex-native":"mock-codex"}')
     children = [Mock(pid=123 + i) for i in range(3)]
@@ -348,7 +348,7 @@ def test_supervisor_terminates_children_when_relay_cleanup_fails(tmp_path, monke
 def test_generated_config_keeps_idle_runner_alive(monkeypatch, tmp_path):
     import asyncio
 
-    from dev.repro_env.runtime import write_model_config
+    from scripts.dev.repro_env.runtime import write_model_config
     from zof_neutral.runner._entry import (
         _load_runner_idle_timeout_s_from_config,
         _run_inactivity_monitor,
@@ -380,7 +380,7 @@ def test_generated_config_keeps_idle_runner_alive(monkeypatch, tmp_path):
 def test_command_environment_exports_prepared_claude_config_dir(tmp_path, monkeypatch):
     from unittest.mock import MagicMock
 
-    from dev.repro_env import __main__ as cli
+    from scripts.dev.repro_env import __main__ as cli
 
     (tmp_path / "environment.json").write_text(json.dumps({"status": "ready", "runner_id": "r1"}))
     relay = MagicMock()

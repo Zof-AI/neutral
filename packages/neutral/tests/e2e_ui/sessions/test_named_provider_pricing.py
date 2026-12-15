@@ -3,7 +3,7 @@
 A session's custom pricing must follow the provider it was actually launched
 with (``executor.auth: {type: provider}``), not the harness family's DEFAULT
 provider (``default_provider_for_harness`` in
-``zof_neutral/llms/context_window.py``). When a NAMED provider's custom rates
+``packages/neutral/src/zof_neutral/llms/context_window.py``). When a NAMED provider's custom rates
 differ from the family default, the Session cost must reflect the NAMED rate.
 
 Journey (real web SPA, live server + runner, openai-agents harness against the

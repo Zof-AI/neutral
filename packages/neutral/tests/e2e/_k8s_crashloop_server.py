@@ -71,14 +71,14 @@ def spawn_server(
                 [
                     str(stub_root),
                     str(REPO_ROOT),
-                    str(REPO_ROOT / "sdks" / "python-client"),
-                    str(REPO_ROOT / "sdks" / "ui"),
+                    str(REPO_ROOT / "packages" / "sdk-python"),
+                    str(REPO_ROOT / "packages" / "sdk-ui"),
                     *filter(None, [os.environ.get("PYTHONPATH")]),
                 ]
             ),
             "OPENAI_API_KEY": "unused-no-turn-runs",
             "ZOF_NEUTRAL_BUILTIN_AGENT_DIRS": str(
-                REPO_ROOT / "tests" / "resources" / "agents" / f"{AGENT_NAME}.yaml"
+                REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / f"{AGENT_NAME}.yaml"
             ),
         }
     )

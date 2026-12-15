@@ -2,7 +2,7 @@
 
 A ``trivy repo . --skip-version-check`` scan reported vulnerable dependency
 pins across three lockfiles (``pnpm-lock.yaml``, ``uv.lock``,
-``web/ios/Gemfile.lock``). Each case below asserts the lockfile no longer
+``apps/mobile/ios/Gemfile.lock``). Each case below asserts the lockfile no longer
 resolves the flagged package inside the vulnerable range the scan
 reported, so re-introducing a flagged pin fails this test by finding name.
 
@@ -14,7 +14,7 @@ Pure lockfile checks: no server, LLM, network, or browser required.
 
 Run::
 
-    pytest tests/e2e/test_lockfile_vulnerable_pins.py -v
+    pytest packages/neutral/tests/e2e/test_lockfile_vulnerable_pins.py -v
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 
-# Worktree root: tests/e2e/<this file> -> parents[2].
+# Worktree root: packages/neutral/tests/e2e/<this file> -> parents[2].
 _REPO_ROOT = REPO_ROOT
 
 
@@ -56,12 +56,12 @@ def _uv_versions(name: str) -> list[str]:
 
 
 def _gem_versions(name: str) -> set[str]:
-    """Every version web/ios/Gemfile.lock resolves for gem *name*.
+    """Every version apps/mobile/ios/Gemfile.lock resolves for gem *name*.
 
     Spec lines are exactly four-space indented, ``<name> (<version>)``;
     deeper-indented dependency lines carry ranges and never match.
     """
-    text = (_REPO_ROOT / "web" / "ios" / "Gemfile.lock").read_text(encoding="utf-8")
+    text = (_REPO_ROOT / "apps" / "mobile" / "ios" / "Gemfile.lock").read_text(encoding="utf-8")
     pattern = re.compile(rf"^    {re.escape(name)} \((\d[\d.]*)\)$", re.MULTILINE)
     return set(pattern.findall(text))
 
@@ -156,4 +156,4 @@ _GEM_FINDINGS = [
     ids=[name for name, _, _ in _GEM_FINDINGS],
 )
 def test_ios_gemfile_lock_has_no_vulnerable_pin(name: str, fixed: str, advisory: str) -> None:
-    _assert_no_vulnerable_pin("web/ios/Gemfile.lock", name, _gem_versions(name), fixed, advisory)
+    _assert_no_vulnerable_pin("apps/mobile/ios/Gemfile.lock", name, _gem_versions(name), fixed, advisory)

@@ -1,4 +1,4 @@
-"""Tests for the no-global-asyncio-patch hook (``dev/lint/lint_no_global_asyncio_patch.py``).
+"""Tests for the no-global-asyncio-patch hook (``scripts/dev/lint/lint_no_global_asyncio_patch.py``).
 
 Patching ``asyncio.<name>`` via a dotted-path string (or ``patch.object``
 on a module's ``asyncio`` attribute) clobbers the process-wide singleton
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from dev.lint.lint_no_global_asyncio_patch import main, scan
+from scripts.dev.lint.lint_no_global_asyncio_patch import main, scan
 
 
 @pytest.mark.parametrize(

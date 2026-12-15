@@ -188,17 +188,17 @@ side effects.
 - **Bundle / prompt / guardrails:** `examples/polly/config.yaml`
 - **Sub-agents:** `examples/polly/agents/{claude_code,codex,pi}/config.yaml`
 - **Orchestration skills:** `examples/polly/skills/{investigate,fanout,cross-review}/SKILL.md`
-- **Guardrail policies:** `zof_neutral/inner/nessie/policies.py`
-- **Runner-side gate:** `zof_neutral/runner/policy.py`; server-side tool-call
-  enforcement: `zof_neutral/server/routes/sessions.py`
-- **Mock LLM server:** `tests/server/integration/mock_llm_server.py`
+- **Guardrail policies:** `packages/neutral/src/zof_neutral/inner/nessie/policies.py`
+- **Runner-side gate:** `packages/neutral/src/zof_neutral/runner/policy.py`; server-side tool-call
+  enforcement: `packages/neutral/src/zof_neutral/server/routes/sessions.py`
+- **Mock LLM server:** `packages/neutral/tests/server/integration/mock_llm_server.py`
 
 ```bash
 # Existing pytest e2e for polly (mock-LLM) — complementary to this skill:
 uv run --frozen --group test python -m pytest \
-  tests/e2e/test_polly_e2e.py \
-  tests/e2e/test_polly_cost_advisor_e2e.py \
-  tests/e2e/test_polly_subagent_model_e2e.py -q
+  packages/neutral/tests/e2e/test_polly_e2e.py \
+  packages/neutral/tests/e2e/test_polly_cost_advisor_e2e.py \
+  packages/neutral/tests/e2e/test_polly_subagent_model_e2e.py -q
 ```
 
 ## Teardown — non-negotiable

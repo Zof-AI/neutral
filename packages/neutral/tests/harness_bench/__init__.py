@@ -12,7 +12,7 @@ Two entry points:
 
 - ``python -m tests.harness_bench --harness <name>`` renders the matrix
   for one harness (or all official harnesses with no ``--harness``).
-- ``tests/harness_bench/test_bench.py`` runs the offline conformance
+- ``packages/neutral/tests/harness_bench/test_bench.py`` runs the offline conformance
   layer on every PR and the live-probe layer when a ``--profile`` and
   the harness CLI are available.
 """

@@ -1,1 +1,1 @@
-"""Shared test helpers across `tests/inner/`, `tests/e2e/`, etc."""
+"""Shared test helpers across `packages/neutral/tests/inner/`, `packages/neutral/tests/e2e/`, etc."""

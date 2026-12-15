@@ -106,7 +106,7 @@ def session_fixture(
     directly (tasks table removed), so the fixture sets that field on
     the :class:`ToolContext` instead of creating a task row.
 
-    :param db_uri: Per-test SQLite URI from ``tests/conftest.py``.
+    :param db_uri: Per-test SQLite URI from ``packages/neutral/tests/conftest.py``.
     :param monkeypatch: pytest fixture for late-bound runtime patches.
     :yields: A :class:`_Fixture` the test reads from.
     """

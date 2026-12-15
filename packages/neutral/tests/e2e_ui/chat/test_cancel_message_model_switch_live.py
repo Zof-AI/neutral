@@ -4,7 +4,7 @@ Run against an isolated server + host with Claude Code and real inference.
 No requests, application state, or model-switch timing are replaced::
 
     ZOF_NEUTRAL_E2E_ALLOW_DEV_BASE_URL=1 .venv/bin/python -m pytest \
-      tests/e2e_ui/chat/test_cancel_message_model_switch_live.py \
+      packages/neutral/tests/e2e_ui/chat/test_cancel_message_model_switch_live.py \
       --ui-base-url http://127.0.0.1:5173 --video=on --tracing=on \
       --output=/tmp/cancel-message-model-switch
 """

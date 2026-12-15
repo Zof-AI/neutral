@@ -243,7 +243,7 @@ def test_worker_location_prefers_the_innermost_zof_neutral_frame() -> None:
         (external, "external_call"),
         (package + "runtime/inner.py", "inner_zof_neutral"),
     )
-    assert location == "zof_neutral/runtime/inner.py:2 in inner_zof_neutral"
+    assert location == "packages/neutral/src/zof_neutral/runtime/inner.py:2 in inner_zof_neutral"
 
     # No Zof Neutral frame: fall back to the innermost frame outside the standard library.
     assert _location_through((external, "external_call")) == "client.py:2 in external_call"

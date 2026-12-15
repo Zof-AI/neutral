@@ -32,7 +32,7 @@ _REPO_ROOT = REPO_ROOT
 # child's PYTHONPATH for the ticket's real crash chain (auth-path lookup ->
 # zof_neutral_ui_sdk -> prompt_toolkit -> pyexpat) to be reached rather than a
 # spurious ModuleNotFoundError.
-_PYTHONPATH_DIRS = (_REPO_ROOT, _REPO_ROOT / "sdks" / "ui", _REPO_ROOT / "sdks" / "python-client")
+_PYTHONPATH_DIRS = (_REPO_ROOT, _REPO_ROOT / "packages" / "sdk-ui", _REPO_ROOT / "packages" / "sdk-python")
 
 _DLOPEN_SYMBOL = "_XML_SetAllocTrackerActivationThreshold"
 _DLOPEN_ERROR = (

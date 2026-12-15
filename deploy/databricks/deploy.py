@@ -101,13 +101,13 @@ def _pyproject_paths() -> list[Path]:
     root = _repo_root()
     return [
         root / "pyproject.toml",
-        root / "sdks" / "python-client" / "pyproject.toml",
-        root / "sdks" / "ui" / "pyproject.toml",
+        root / "packages" / "sdk-python" / "pyproject.toml",
+        root / "packages" / "sdk-ui" / "pyproject.toml",
     ]
 
 
 def _version_py_path() -> Path:
-    return _repo_root() / "zof_neutral" / "version.py"
+    return _repo_root() / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"
 
 
 def _read_base_version() -> str:
@@ -266,7 +266,7 @@ def _clean_build_artifacts() -> None:
     """
     root = _repo_root()
     targets = [
-        root / "zof_neutral" / "server" / "static" / "web-ui",
+        root / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui",
         root / "dist",
         root / "build",
         root / "zof_neutral.egg-info",

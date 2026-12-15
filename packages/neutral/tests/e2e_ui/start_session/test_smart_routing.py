@@ -2,7 +2,7 @@
 
 Two independent ways to hand a new session to the router, both reachable from
 the landing composer (``NewChatLandingScreen`` in
-``web/src/shell/NewChatDialog.tsx``):
+``apps/web/src/shell/NewChatDialog.tsx``):
 
 1. **Harness-level** — a "Smart Routing" row above the Harnesses group in the
    agent/harness picker. The router picks the native harness AND the model at
@@ -69,7 +69,7 @@ _ROUTING_AGENTS_BODY = json.dumps(
 # One online host with no readiness or gateway-inference map: both read as
 # "unknown", which the landing treats as ready/backed (only an explicit false
 # withholds the row). A host that reported otherwise is the unavailable-notice
-# path, covered by the unit tests in web/src/shell/NewChatDialog.test.tsx.
+# path, covered by the unit tests in apps/web/src/shell/NewChatDialog.test.tsx.
 _ROUTING_HOSTS_BODY = json.dumps(
     {
         "hosts": [

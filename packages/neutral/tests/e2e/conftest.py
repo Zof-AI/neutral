@@ -2,11 +2,11 @@
 
 Usage::
 
-    pytest tests/e2e/ --llm-api-key $LLM_API_KEY -v
+    pytest packages/neutral/tests/e2e/ --llm-api-key $LLM_API_KEY -v
 
 Parallel runs::
 
-    pytest tests/e2e/ --llm-api-key $LLM_API_KEY -n 8 --dist=loadscope
+    pytest packages/neutral/tests/e2e/ --llm-api-key $LLM_API_KEY -n 8 --dist=loadscope
 
 Empirically ``-n 8`` is the sweet spot on a 12-core laptop —
 fastest wall time, same flake count as ``-n auto`` (12). ``-n 4``
@@ -21,7 +21,7 @@ instead of api.openai.com: ``OPENAI_BASE_URL`` is set to
 and ``--llm-api-key`` is treated as a Databricks bearer.
 
 These tests are excluded from the default ``pytest`` run via
-``--ignore=tests/e2e`` in ``pyproject.toml``.
+``--ignore=packages/neutral/tests/e2e`` in ``pyproject.toml``.
 """
 
 from __future__ import annotations
@@ -170,8 +170,8 @@ def _enforce_min_runner_version(request: pytest.FixtureRequest) -> None:
 
 # Agent bundle directories relative to repo root.
 _REPO_ROOT = REPO_ROOT
-_CODER_DIR = _REPO_ROOT / "tests" / "resources" / "examples" / "coder"
-_ARCHER_DIR = _REPO_ROOT / "tests" / "resources" / "examples" / "archer"
+_CODER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "coder"
+_ARCHER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "archer"
 
 # OpenAI model name -> nearest-equivalent Databricks foundation-model
 # name. Intentionally lossy (e.g. ``gpt-4o`` and ``openai/gpt-4o`` both
@@ -190,21 +190,21 @@ _DATABRICKS_MODEL_MAP: dict[str, str] = {
     "openai/gpt-4o": "databricks-gpt-5-4",
 }
 
-# Test-only fixtures live under tests/resources/agents/ to keep
+# Test-only fixtures live under packages/neutral/tests/resources/agents/ to keep
 # examples/ a curated, user-facing set. These agents exist
 # solely to exercise specific code paths in e2e tests (sub-agent
 # spawning, terminal hierarchies, etc.) and have no docs pointing
 # at them from elsewhere in the repo.
-_CLAUDE_CODER_DIR = _REPO_ROOT / "tests" / "resources" / "agents" / "claude-coder"
-_OPENAI_CODER_DIR = _REPO_ROOT / "tests" / "resources" / "examples" / "openai-coder"
-_SANDBOX_DEPS_OS_ENV_DIR = _REPO_ROOT / "tests" / "resources" / "agents" / "sandbox-deps-os-env"
-_SYS_TERMINAL_TEST_DIR = _REPO_ROOT / "tests" / "resources" / "agents" / "sys-terminal-test"
+_CLAUDE_CODER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "claude-coder"
+_OPENAI_CODER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "openai-coder"
+_SANDBOX_DEPS_OS_ENV_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sandbox-deps-os-env"
+_SYS_TERMINAL_TEST_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sys-terminal-test"
 # A plain claude-sdk chat agent seeded as a BUILT-IN (via the server's
 # ZOF_NEUTRAL_BUILTIN_AGENT_DIRS hook) so fork-switch e2e tests have a
 # deterministic SDK target to switch INTO — built-in because the fork route
 # only binds built-in agents, and plain (not the polly supervisor) so a
 # recall assertion isn't flaky.
-_SDK_CHAT_BUILTIN_SPEC = _REPO_ROOT / "tests" / "resources" / "agents" / "sdk-chat-builtin.yaml"
+_SDK_CHAT_BUILTIN_SPEC = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sdk-chat-builtin.yaml"
 
 
 def wait_for_server(base_url: str, timeout: float = 20.0) -> None:
@@ -240,7 +240,7 @@ def databricks_workspace_host(
     :raises pytest.UsageError: When ``--profile`` names a missing
         section or one without a ``host`` key.
     """
-    # The flag is registered at tests/conftest.py with default="",
+    # The flag is registered at packages/neutral/tests/conftest.py with default="",
     # so getoption("--profile") always returns a string.
     profile: str = request.config.getoption("--profile")
     if not profile:
@@ -261,8 +261,8 @@ def llm_api_key(request: pytest.FixtureRequest) -> str:
     """
     The LLM API key from ``--llm-api-key``.
 
-    The option itself is declared at the top-level ``tests/conftest.py``
-    so both ``tests/e2e/`` and ``tests/frontends/`` share one declaration.
+    The option itself is declared at the top-level ``packages/neutral/tests/conftest.py``
+    so both ``packages/neutral/tests/e2e/`` and ``packages/neutral/tests/frontends/`` share one declaration.
     When ``--llm-api-key`` is omitted, falls back to ``"mock-key"`` so
     tests run against the mock LLM server without real credentials.
 
@@ -301,7 +301,7 @@ def _mock_llm_server_process(log_dir: Path) -> Iterator[str]:
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(_REPO_ROOT / "tests" / "server" / "integration" / "mock_llm_server.py"),
+            str(_REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"),
             "0",
         ],
         env={**os.environ, "PYTHONPATH": str(_REPO_ROOT)},
@@ -667,7 +667,7 @@ def live_server(
     # venv — otherwise a branch with migration or model changes
     # would run against the stale installed copy and fail with
     # "no such column" or similar schema mismatches. _REPO_ROOT is
-    # the worktree root (tests/e2e/conftest.py → parents[2]).
+    # the worktree root (packages/neutral/tests/e2e/conftest.py → parents[2]).
     # Seed the plain claude-sdk chat agent as a built-in so fork/switch
     # e2e tests can rebind a session INTO it (the route only binds
     # built-ins). Materialize a profile-aware copy: under ``--profile`` the
@@ -791,7 +791,7 @@ def live_server(
             **env,
             "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": binding_token,
         },
-        # Compat mode: neutral CWD so the worktree zof_neutral/ doesn't shadow
+        # Compat mode: neutral CWD so the worktree packages/neutral/src/zof_neutral/ doesn't shadow
         # the pinned old install via sys.path[0]. None (inherit) otherwise.
         cwd=compat_server_cwd(),
         stdout=log_handle,
@@ -1150,7 +1150,7 @@ def register_dir_agent_with_mock_llm(
 
     :param client: HTTP client pointed at the server.
     :param agent_dir: Fixture dir with ``config.yaml`` + ``tools/python/*.py``,
-        e.g. ``tests/resources/agents/decorator-tools``.
+        e.g. ``packages/neutral/tests/resources/agents/decorator-tools``.
     :param name: Agent name; suffixed per rerun attempt like
         :func:`register_inline_agent` so llm_flaky rotation isn't defeated.
     :param model: Mock model key (must match the ``configure_mock_llm`` key).

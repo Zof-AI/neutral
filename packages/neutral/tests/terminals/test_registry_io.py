@@ -9,7 +9,7 @@ the live shell, control-key delivery, and per-session isolation.
 
 End-to-end coverage of the same capability would need a live runner and a
 real LLM. These reach the same tmux behaviors with neither, so the
-capability keeps coverage in the ``tests/terminals`` CI shard (which
+capability keeps coverage in the ``packages/neutral/tests/terminals`` CI shard (which
 installs tmux).
 
 Skipped when tmux is absent. ``send`` is asynchronous from the shell's

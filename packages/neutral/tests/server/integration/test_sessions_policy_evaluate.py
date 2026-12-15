@@ -17,7 +17,7 @@ Tests cover:
 - Malformed body → 400.
 - Unknown event type → 400.
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM).
 """
 

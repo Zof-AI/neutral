@@ -26,7 +26,7 @@ The web "Send now" (steer) POST reaches the runner's
 ``enqueue_user_message`` -- the *same* payload a normal turn writes, carrying
 no "steer" intent. The resident Pi extension's inbox poller then delivers it
 with a hard-coded ``pi.sendUserMessage(content, { deliverAs: "followUp" })``
-(``zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.js``). In Pi
+(``packages/neutral/src/zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.js``). In Pi
 0.84.2, ``deliverAs: "followUp"`` while a turn is streaming enqueues the
 message onto the follow-up queue (delivered only *after* the turn finishes),
 whereas ``deliverAs: "steer"`` injects it into the active turn. So a "Send
@@ -60,7 +60,7 @@ with ``deliverAs: "steer"`` -- never left sitting in the follow-up queue.
 
 Usage::
 
-    python -m pytest tests/e2e/test_pi_native_send_now_steer_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_pi_native_send_now_steer_e2e.py -v
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ from zof_neutral.harnesses.pi_native.bridge import enqueue_user_message
 _REPO_ROOT = REPO_ROOT
 
 _EXTENSION_PATH = (
-    _REPO_ROOT / "zof_neutral" / "resources" / "pi_native" / "zof_neutral_pi_native_extension.js"
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "resources" / "pi_native" / "zof_neutral_pi_native_extension.js"
 )
 
 # The distinctive "Send now" message content, asserted through the queues.

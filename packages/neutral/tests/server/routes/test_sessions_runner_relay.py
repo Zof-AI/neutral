@@ -629,7 +629,7 @@ async def test_relay_text_flush_publishes_persisted_item(
         # Drain the live stream up to the terminal event, recording the
         # event-type order. session_stream suppresses nothing here (the
         # session has no native in-flight messages), so the collector
-        # sees exactly what a connected web/TUI client would.
+        # sees exactly what a connected apps/web/TUI client would.
         seen_types: list[str] = []
         done_events: list[dict[str, Any]] = []
         while not seen_types or seen_types[-1] != "response.completed":

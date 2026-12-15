@@ -324,7 +324,7 @@ host; run it with plain pytest and `--ui-skip-build` after building the SPA.
 No agent turn is needed.
 Minute-schedule checks use the server’s advertised sub-hour capability and `automations_v2`.
 
-- `tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_scheduled_task_trigger_template_creates_polling_manager_task`
+- `packages/neutral/tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_scheduled_task_trigger_template_creates_polling_manager_task`
   covers the preview and Templates tab with reload, plus New automation's
   trigger selector on desktop and mobile. It creates
   a Jira automation and cross-checks the saved schedule and prompt through REST
@@ -335,7 +335,7 @@ Minute-schedule checks use the server’s advertised sub-hour capability and `au
   page, edit the instructions and a condition, check the saved header and prompt
   through REST, and confirm no rendered prompt is shown. The
   preview entry runs at mobile width; the Templates entry runs at desktop width.
-- `tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_ten_minute_host_schedule_round_trip`
+- `packages/neutral/tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_ten_minute_host_schedule_round_trip`
   covers new-session host creation, nine-minute rejection, reopening, and switching
   to continuation while preserving ten minutes. In either edit entry point, also
   select a sandbox: ten minutes is valid in either session mode. Against a server without
@@ -343,16 +343,16 @@ Minute-schedule checks use the server’s advertised sub-hour capability and `au
   until the interval reaches sixty.
   Repeat through the row menu and detail page. Without sub-hour support, the
   editor keeps the hourly minimum and displays saved minute rules without rewriting them.
-- `web/src/components/scheduled/triggerTemplates.test.ts` (`Slack thread replies`)
+- `apps/web/src/components/scheduled/triggerTemplates.test.ts` (`Slack thread replies`)
   pins the thread-following prompt rules. To check them live, run a Slack channel
   trigger on a host whose agent has a Slack MCP, post a top-level message, and
   after its worker answers, reply in the thread: the worker's history gains a
   `Slack … replies through …` message from the polling session, and the sessions
   list gains no new session.
-- `web/src/pages/TasksPage.test.tsx` covers populated and empty lists, search and
+- `apps/web/src/pages/TasksPage.test.tsx` covers populated and empty lists, search and
   filter preservation, deep links with an embedded mount prefix, load failures,
   capability gating, and both creation buttons' paths.
-- `web/src/components/scheduled/CreateScheduledTaskDialog.test.tsx` covers offline
+- `apps/web/src/components/scheduled/CreateScheduledTaskDialog.test.tsx` covers offline
   workspace browsing in create/edit setup, disconnect/reconnect, preserving a
   saved workspace, and sandbox creation with offline connected hosts. It also
   covers repository/default selections, legacy edits, target switching, and
@@ -360,13 +360,13 @@ Minute-schedule checks use the server’s advertised sub-hour capability and `au
   Prompt coverage includes reopening a trigger from its header, saving edited
   conditions and worker settings into it, and preserving an older trigger's hidden
   template text on instruction-only edits.
-- `web/src/components/scheduled/RunHistoryChart.test.tsx` covers the run history
+- `apps/web/src/components/scheduled/RunHistoryChart.test.tsx` covers the run history
   chart: its summary, the stacked columns, a day's counts on hover and with the
   arrow keys (`moves through the days' counts with the arrow keys`), and the note
-  on a range with more than 10,000 runs. `web/src/pages/TaskDetailPage.test.tsx`
+  on a range with more than 10,000 runs. `apps/web/src/pages/TaskDetailPage.test.tsx`
   (`run history chart`) covers when the page shows it, including a server that
   doesn't serve the counts.
-- `tests/browser_ui/test_automation_sandbox_repository.py::test_automation_sandbox_repository`
+- `packages/neutral/tests/browser_ui/test_automation_sandbox_repository.py::test_automation_sandbox_repository`
   uses its own built-SPA browser contract, with a synthetic provider catalog,
   to cover repository creation, replacement, clearing, and reopening on desktop
   and mobile, plus deployment-curated harness choices in create and edit.
@@ -408,7 +408,7 @@ Minute-schedule checks use the server’s advertised sub-hour capability and `au
   Repeat through the row menu and detail page, including at a narrow viewport.
 - For managed, repeat in a deployment containing this UI version; local
   standalone evidence does not verify host styling or navigation integration.
-- `prefilled-link`: no browser test drives it. `web/src/pages/TasksPage.test.tsx`
+- `prefilled-link`: no browser test drives it. `apps/web/src/pages/TasksPage.test.tsx`
   ("opens it filled in once, and New afterwards starts empty") opens
   `/tasks?new=1&name=…&prompt=…&schedule=…` and checks the form and a later New.
   By hand: open such a link, check the filled-in form, cancel, and press New.

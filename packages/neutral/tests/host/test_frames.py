@@ -1779,7 +1779,7 @@ def test_stat_frame_accepts_tilde_path() -> None:
     Verify HostStatFrame round-trips a tilde-prefixed path verbatim.
 
     The host (not the server) is the source of truth for ``~``
-    expansion — see designs/SESSION_WORKSPACE_SELECTION.md. The
+    expansion — see docs/design/SESSION_WORKSPACE_SELECTION.md. The
     frame must therefore preserve tildes through the wire so the
     host's stat handler can do the expansion. If the encoder
     silently expands tildes, server-side resolution would diverge

@@ -9,7 +9,7 @@ Runs against the mock LLM server — no API key needed.
 
 Usage::
 
-    pytest tests/e2e/test_sessions_live_smoke.py -v
+    pytest packages/neutral/tests/e2e/test_sessions_live_smoke.py -v
 """
 
 from __future__ import annotations

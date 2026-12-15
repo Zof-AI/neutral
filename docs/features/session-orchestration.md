@@ -41,12 +41,12 @@ MCP independent creation.
   made while it runs to a mode that keeps approval. A mode that skips approval
   shows only when the session launched in it, since anyone who can edit the
   session can write the reported mode; `null` when the harness has no
-  permission modes or the mode is unknown. Coverage: `tests/e2e/test_session_info_permission_mode_e2e.py`.
+  permission modes or the mode is unknown. Coverage: `packages/neutral/tests/e2e/test_session_info_permission_mode_e2e.py`.
   With `include_usage`, `sys_session_get_info` adds a `usage` object: the cost so far
   and token totals the session's cost badge shows, overall and per model, summed over
   the session and its sub-agents. Its `total_cost_usd` is `null` when the session is
   unpriced or the operator hides cost. The aggregate is opt-in because it reads every
-  descendant session (`tests/runner/test_runner_dispatch.py`).
+  descendant session (`packages/neutral/tests/runner/test_runner_dispatch.py`).
 - `cli-create`: `zof-neutral session create` starts a session from a script with no
   terminal. It creates the session as the signed-in user on this machine's host
   (started if needed) in the current directory, or on another owned host with
@@ -54,15 +54,15 @@ MCP independent creation.
   `--message` or `--message-file` (`-` for stdin), prints the session id (or JSON
   with `--json`) and exits. `--project-id` files it in a project whose saved agent
   and workspace apply unless given. A session whose message the server refused is
-  still printed, with a non-zero exit (`tests/cli/test_session_create.py`,
-  `tests/e2e/test_session_create_cli_e2e.py`).
+  still printed, with a non-zero exit (`packages/neutral/tests/cli/test_session_create.py`,
+  `packages/neutral/tests/e2e/test_session_create_cli_e2e.py`).
 - `created-by`: independent workers record their creating session. The session
   header does not show it. The worker's sidebar card looks the creator up through
   an access-checked read each time it opens: its "Created by" row names the
   creator with a bot icon, adds "· archived" for an archived one, or reads
   "Another session"; the owner moves to an "Owner" row, and "Nested in" is
   omitted when it would name the creator again
-  (`tests/e2e_ui/sessions/test_sidebar_session_creator.py`).
+  (`packages/neutral/tests/e2e_ui/sessions/test_sidebar_session_creator.py`).
   `sys_session_list` and `sys_session_get_info` expose
   `created_by_session_id` so managers can identify their workers across restarts;
   `sys_session_list` with `include_archived` also lists archived workers, each
@@ -73,8 +73,8 @@ MCP independent creation.
   caller's own sessions by default, like the sidebar's My view. Sessions other
   users shared with the caller appear only with `visibility: "shared"` (or
   `"all"` for both), and those rows carry `owner`. `include_archived` applies to
-  every scope. Runner coverage: `tests/runner/test_discovery_list_pagination.py`;
-  the route's scopes: `tests/server/routes/test_sessions_shared_projects.py`.
+  every scope. Runner coverage: `packages/neutral/tests/runner/test_discovery_list_pagination.py`;
+  the route's scopes: `packages/neutral/tests/server/routes/test_sessions_shared_projects.py`.
 - `kill-switch`: an explicit disable refuses new peer sends and independent
   creates, even if an enable is also listed, and hides the Automations page's
   trigger templates (`/v1/info` reports `features.session_orchestration`). Restart every server replica to
@@ -97,7 +97,7 @@ MCP independent creation.
   only from the creator's launch settings and carries over only onto its own
   host. An automation that sets a mode gives it to its run's workers first (see
   `scheduled`), and a worker whose agent sets a mode keeps it. Coverage:
-  `tests/e2e/test_nested_agent_permission_mode_e2e.py`.
+  `packages/neutral/tests/e2e/test_nested_agent_permission_mode_e2e.py`.
   A child (`parent_session_id`, also one created by `POST /v1/sessions`) of a
   Claude Code parent starts in the parent's current mode, mapped to its own harness
   (Claude Code Auto → Codex Approve for me), unless its agent spec or an automation
@@ -107,7 +107,7 @@ MCP independent creation.
   A `config_path` child gets the same, except an undeclared Codex or Cursor child
   keeps its headless full-bypass default. A named sub-agent (`sub_agent_name`) keeps
   the launch settings its sub-spec declares.
-  Covered by `tests/server/integration/test_session_orchestration.py::test_sub_agent_starts_in_its_parents_permission_mode`
+  Covered by `packages/neutral/tests/server/integration/test_session_orchestration.py::test_sub_agent_starts_in_its_parents_permission_mode`
   and `::test_uploaded_child_starts_in_its_parents_permission_mode`.
   An optional `workflow_id` (agent_id only) starts the session as a run of one
   of the owner's saved workflows, with that workflow's plan already in its
@@ -157,8 +157,8 @@ MCP independent creation.
   read access, before it starts, with the automation's current grantees who can
   still see the session it was launched from; a fork of a run's session shares
   nothing. Covered by
-  `tests/server/integration/test_session_orchestration.py::test_launches_from_a_run_tree_are_shared_with_the_automation_grantees`
-  and `tests/server/scheduled/test_run_sharing.py`.
+  `packages/neutral/tests/server/integration/test_session_orchestration.py::test_launches_from_a_run_tree_are_shared_with_the_automation_grantees`
+  and `packages/neutral/tests/server/scheduled/test_run_sharing.py`.
 - `projects`: `sys_project_list` pages the owner's projects oldest first and
   their own sessions with each one's project, marking the calling session; a
   legacy label folder shows only as a session's project. It also forwards the
@@ -201,13 +201,13 @@ MCP independent creation.
   advertise `session_move_source_checks` in `/v1/info`; every other write
   needs `session_organize_source_checks`. `tool_groups.projects: false`
   drops all three tools. Covered by
-  `tests/server/integration/test_session_orchestration_projects.py::test_project_tools_list_and_file_running_sessions`,
+  `packages/neutral/tests/server/integration/test_session_orchestration_projects.py::test_project_tools_list_and_file_running_sessions`,
   `::test_organizing_tools_rename_pin_archive_and_manage_projects`,
   `::test_organizing_tools_refuse_a_source_shared_with_edit_access`,
   `::test_a_child_cannot_archive_its_parent`,
   `::test_the_tool_archives_sub_agents_in_any_of_the_owners_trees`
   and the browser journeys in
-  `tests/e2e_ui/sessions/test_agent_files_sessions_into_projects.py`.
+  `packages/neutral/tests/e2e_ui/sessions/test_agent_files_sessions_into_projects.py`.
 - `refusal`: disabled orchestration, a destination the caller neither owns
   nor can edit, edit-shared sender or wrong runner binding
   refuses the operation. Unsupported servers reject independent creation without
@@ -244,7 +244,7 @@ MCP independent creation.
   `sys_session_create` and `placement="same_host"` or `placement="managed"`.
   Pass `sandbox_provider`, `sandbox_profile_id`, and `sandbox_profile_revision`
   to choose an authorized profile/revision from the
-  [provider catalog](../docs/extending/provider_profiles.md).
+  [provider catalog](../extending/provider_profiles.md).
 - In a session's Chat, ask the agent to list your projects and file some
   sessions, including itself, into an existing or new project. The sidebar folders
   update while the agent keeps running.
@@ -269,9 +269,9 @@ MCP independent creation.
   switching away and back restores the source directory. A manually created worktree
   defaults to the selected checkout's actual branch, including `master`, with an
   editable base branch. Browser
-  coverage: `tests/browser_ui/chat/test_nested_agent_workspace.py` (desktop/mobile,
+  coverage: `packages/neutral/tests/browser_ui/chat/test_nested_agent_workspace.py` (desktop/mobile,
   mocked backend); default and explicit worktree payloads:
-  `web/src/shell/NewChatDialog.flow.test.tsx`.
+  `apps/web/src/shell/NewChatDialog.flow.test.tsx`.
 - Open an independent worker in Chat or Terminal; its header shows no "Created
   by" label. Ask the manager to list its sessions and match
   `created_by_session_id` to its own session ID.
@@ -282,7 +282,7 @@ MCP independent creation.
   `/tasks/templates` URL redirects to the Templates tab.
   Pick a template, fill in the trigger builder, and save: the polling automation's kept session starts one worker per new match
   with `sys_session_create`. Covered by
-  `tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_scheduled_task_trigger_template_creates_polling_manager_task`.
+  `packages/neutral/tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_scheduled_task_trigger_template_creates_polling_manager_task`.
 
 ### Scripted review sessions
 
@@ -319,10 +319,10 @@ session with `placement="host"`, that host ID, the repository path,
 `git={"branch_name":"review-example","base_branch":"main"}` and a project ID.
 Confirm the session starts in the new worktree and appears under that project.
 Link a PR with `sys_session_link_pr`, then remove it and confirm the PR panel
-updates. Coverage is in `tests/runner/test_session_orchestration.py`,
-`tests/runner/test_discovery_list_pagination.py`,
-`tests/server/integration/test_session_orchestration.py`, and
-`tests/server/integration/test_session_orchestration_projects.py`.
+updates. Coverage is in `packages/neutral/tests/runner/test_session_orchestration.py`,
+`packages/neutral/tests/runner/test_discovery_list_pagination.py`,
+`packages/neutral/tests/server/integration/test_session_orchestration.py`, and
+`packages/neutral/tests/server/integration/test_session_orchestration_projects.py`.
 
 ## Driving it with the repro environment
 
@@ -335,14 +335,14 @@ server's sandbox configuration (for example, Modal or Daytona). Other deployment
 can supply their own provider through the existing launcher interface.
 
 - `self-compact` component coverage: `uv run --no-sync pytest
-  tests/runner/test_session_compact_dispatch.py
-  tests/runner/test_app_sessions_native_events_options.py -k 'compact' --reruns 0`.
+  packages/neutral/tests/runner/test_session_compact_dispatch.py
+  packages/neutral/tests/runner/test_app_sessions_native_events_options.py -k 'compact' --reruns 0`.
   These non-browser checks cover self-only dispatch, native turn settlement,
   SDK continuation, duplicate requests, unsupported harnesses, and teardown.
 - `self-compact` process coverage: `uv run --no-sync pytest
-  tests/e2e/test_claude_native_auto_compact_e2e.py -k self_compaction --reruns 0`
+  packages/neutral/tests/e2e/test_claude_native_auto_compact_e2e.py -k self_compaction --reruns 0`
   runs real Claude SDK and native Claude processes against a local Messages
-  provider. `uv run --no-sync pytest tests/e2e/test_codex_self_compaction_e2e.py
+  provider. `uv run --no-sync pytest packages/neutral/tests/e2e/test_codex_self_compaction_e2e.py
   --reruns 0` covers native Codex against a local Responses provider, requiring
   isolated system configuration. They verify queued MCP acknowledgements,
   duplicate coalescing, deferred compaction, and a usable next-turn summary.
@@ -355,11 +355,11 @@ under "Created by" ("· archived" once the manager is archived, "Another session
 once it is deleted). Then ask the manager for its sessions and
 match `created_by_session_id`. Fork the worker and verify `sys_session_get_info`
 reports a null `created_by_session_id` for the fork. The API/runner contract is
-covered by `tests/server/integration/test_session_orchestration.py`; the header's
-omission is covered by `web/src/shell/AppShell.test.tsx`.
+covered by `packages/neutral/tests/server/integration/test_session_orchestration.py`; the header's
+omission is covered by `apps/web/src/shell/AppShell.test.tsx`.
 
 - Own environment: `uv run --no-sync pytest
-tests/e2e/test_private_session_orchestration.py --reruns 0` uses real local
+packages/neutral/tests/e2e/test_private_session_orchestration.py --reruns 0` uses real local
   host, server, SDK and Codex processes with a scripted model. It submits chat
   requests over HTTP and checks send, history reads, same-host creation, and
   sharing refusal. It also checks that unconfigured managed creation gives a clear
@@ -370,7 +370,7 @@ tests/e2e/test_private_session_orchestration.py --reruns 0` uses real local
   It also fires an owner-created schedule through the real server/host and checks
   that the resulting worker cannot message a peer or create an independent worker.
 - Component integration: `uv run --no-sync pytest
-tests/server/integration/test_session_orchestration.py --reruns 0` checks the
+packages/neutral/tests/server/integration/test_session_orchestration.py --reruns 0` checks the
   authenticated routes, ownership stores, refusal matrix and managed request /
   durable startup contract with simulated provisioning. It covers default provider
   selection for OSS and embedding configurations. Runner tests cover an absent
@@ -400,10 +400,10 @@ tests/server/integration/test_session_orchestration.py --reruns 0` checks the
   flag disabled, the switch stays off and unavailable; with only the runner flag
   disabled, a new SDK/native session omits `sys_session_message`. Restart the
   affected server or host/runner after environment changes. Component coverage is
-  in `web/src/pages/SharingPage.test.tsx`, `tests/tools/test_manager.py`,
-  `tests/runner/test_session_orchestration.py`, and
-  `tests/server/integration/test_session_orchestration.py`; persisted settings and
-  storage failures are covered by `tests/server/routes/test_sessions_sharing_mode.py`.
+  in `apps/web/src/pages/SharingPage.test.tsx`, `packages/neutral/tests/tools/test_manager.py`,
+  `packages/neutral/tests/runner/test_session_orchestration.py`, and
+  `packages/neutral/tests/server/integration/test_session_orchestration.py`; persisted settings and
+  storage failures are covered by `packages/neutral/tests/server/routes/test_sessions_sharing_mode.py`.
 - Live sandbox provisioning and native terminal-entered prompts require separate
   verification; local process checks do not cover them.
 - Admin/UI component tests cover all three destination modes; server integration
@@ -487,7 +487,7 @@ tests/server/integration/test_session_orchestration.py --reruns 0` checks the
 - Existing child creation and `sys_session_send` keep their parent/completion
   semantics. Independent workers use `sys_session_message` for later work.
   The names also preserve different native approval scopes; see
-  [why the messaging tools remain separate](../docs/session-messaging-tool-boundary.md).
+  [why the messaging tools remain separate](../session-messaging-tool-boundary.md).
 - The server enforces the flag even though tool schemas are discoverable while
   it is disabled. Peer messaging has no additional per-agent opt-in; creation
   retains its existing `spawn` advertisement gate. Deploy the sibling-session

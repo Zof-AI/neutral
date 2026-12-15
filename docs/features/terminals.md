@@ -198,52 +198,52 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
 ```
 
 - **`agent-terminal-view`:**
-  `tests/browser_ui/chat/test_terminal_auto_resume.py` covers automatic recovery
+  `packages/neutral/tests/browser_ui/chat/test_terminal_auto_resume.py` covers automatic recovery
   through the desktop switch, keyboard shortcut, mobile menu and grid switch,
   plus failed attempts followed by manual Resume, including a cached closed
   terminal that stays mounted during recovery. It uses the built SPA with
   mocked host, retry and terminal transports; run with
   `--browser-ui-skip-build --reruns 0 --video=on`.
-  Grid cells: `tests/browser_ui/chat/test_session_grid.py` covers two real xterm
+  Grid cells: `packages/neutral/tests/browser_ui/chat/test_session_grid.py` covers two real xterm
   surfaces against mocked terminal WebSockets, independent input, per-cell
   switches and keeping connections across view changes. Run without a server
   using `--browser-ui-skip-build --reruns 0 --video=on`.
-  `tests/e2e_ui/shells/test_new_shell.py::test_starting_terminal_view_shows_loading_without_resume`,
-  `tests/e2e_ui/shells/test_new_shell.py::test_stopped_terminal_view_keeps_resume`.
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_starting_terminal_view_shows_loading_without_resume`,
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_stopped_terminal_view_keeps_resume`.
   The stopped state with a selectable empty terminal (own environment):
-  `tests/e2e_ui/shells/test_new_shell.py::test_empty_terminal_view_remains_selectable_and_resumable`
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_empty_terminal_view_remains_selectable_and_resumable`
   kills the session's runner, so it fails under `verify-env run`; run it with
   plain `uv run pytest`.
   Native child ownership and live output (opt-in, own environment):
-  `tests/e2e/test_codex_native_child_visibility_e2e.py`.
+  `packages/neutral/tests/e2e/test_codex_native_child_visibility_e2e.py`.
   This uses real Codex credentials and holds a child command open while checking
   the parent terminal and child chat; see the prerequisites in
-  `tests/harnesses/codex_native/forwarder/README.md`.
+  `packages/neutral/tests/harnesses/codex_native/forwarder/README.md`.
 - **`user-shell`:**
-  `tests/e2e_ui/shells/test_new_shell.py::test_new_shell_launches_and_opens`,
-  `tests/e2e_ui/shells/test_new_shell.py::test_new_shell_accepts_typed_command`.
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_new_shell_launches_and_opens`,
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_new_shell_accepts_typed_command`.
   A program's terminal queries get exactly one reply:
-  `tests/e2e_ui/shells/test_new_shell.py::test_shell_program_gets_one_reply_to_a_cursor_position_query`.
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_shell_program_gets_one_reply_to_a_cursor_position_query`.
   Closing a shell has no e2e coverage: close its tab, confirm, and expect the
   tab to disappear.
 - **`sandboxed-claude-inference`:**
-  `tests/inner/test_claude_worker_containment.py` runs the real Claude CLI in a
+  `packages/neutral/tests/inner/test_claude_worker_containment.py` runs the real Claude CLI in a
   sandboxed tmux shell and through `sys_terminal_launch` / `sys_terminal_send`
   against a local TLS model provider. It checks successful inference, hidden
   parent credentials and denied direct network access. Set
   `ZOF_NEUTRAL_CLAUDE_CLI_E2E=1` and follow
-  [the worker prerequisites](../docs/CLAUDE_SANDBOX_TESTING.md); a passing
+  [the worker prerequisites](../CLAUDE_SANDBOX_TESTING.md); a passing
   mock-provider run does not establish live Anthropic authentication.
 - **`split-panes` with `workspace_sidebar_v2`:**
-  `tests/e2e_ui/shells/test_panes_view.py` splits, moves between, lists and
+  `packages/neutral/tests/e2e_ui/shells/test_panes_view.py` splits, moves between, lists and
   closes panes in the Terminal view, and splits from Chat's composer beside a split.
   It also splits a sidebar shell with ⌘D, keeps both shells connected across a reload,
   and closes the split's strip entry whole; it checks the entry leaves the strip, not
   that the runner deleted both shells.
-  `tests/e2e_ui/shells/test_sidebar_tab_as_pane.py` opens a sidebar shell as a pane from its
+  `packages/neutral/tests/e2e_ui/shells/test_sidebar_tab_as_pane.py` opens a sidebar shell as a pane from its
   tab menu, and drags a shell's tab over a split and over a lone chat, where it previews and
   opens beside them.
-- **`file-input`:** `tests/e2e_ui/shells/test_terminal_file_input.py` pastes a
+- **`file-input`:** `packages/neutral/tests/e2e_ui/shells/test_terminal_file_input.py` pastes a
   file with its name as text, pastes cells beside an image, and drops a file on a
   real shell with the flag on and off, and reads what the shell received: with
   the flag on, each file's escaped staged path, a 0600 file that the session's
@@ -251,7 +251,7 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
   drop on the agent terminal not reaching the chat composer. A third journey gives the
   page a desktop bridge that answers a path with spaces, a quote and shell syntax,
   and checks a real shell reads the typed word back as that exact path.
-  `web/electron/e2e/desktop_terminal_local_paths.e2e.js` drags a file and a folder
+  `apps/desktop/e2e/desktop_terminal_local_paths.e2e.js` drags a file and a folder
   onto the real desktop shell and checks main answers their own paths. A real
   Finder drag isn't automated: in the desktop app with the flag on, drag a file
   from Finder onto a shell of a session on this Mac and expect its escaped path at
@@ -259,12 +259,12 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
   percentage and Cancel, then the staged path at the prompt; Cancel before it
   finishes types nothing. With the flag off, expect neither.
 - **`agent-terminal-view`, `user-shell`, `split-panes`, keyboard:** no e2e
-  coverage; component tests `web/src/hooks/useViewModeToggleHotkey.test.tsx`,
-  `web/src/hooks/useNewShellHotkey.test.tsx`,
-  `web/src/hooks/useTerminalSplitHotkey.test.tsx`,
-  `web/src/hooks/usePaneCycleHotkey.test.tsx`,
-  `web/src/shell/TerminalSplitControls.test.tsx` and
-  `web/src/shell/MainTerminalView.test.tsx` (`pnpm --dir web test`). Manually,
+  coverage; component tests `apps/web/src/hooks/useViewModeToggleHotkey.test.tsx`,
+  `apps/web/src/hooks/useNewShellHotkey.test.tsx`,
+  `apps/web/src/hooks/useTerminalSplitHotkey.test.tsx`,
+  `apps/web/src/hooks/usePaneCycleHotkey.test.tsx`,
+  `apps/web/src/shell/TerminalSplitControls.test.tsx` and
+  `apps/web/src/shell/MainTerminalView.test.tsx` (`pnpm --dir web test`). Manually,
   in a Claude or Codex session with the composer focused: press ⌘/Ctrl+Alt+\
   twice and expect Terminal view, then Chat view; press Control+` and
   expect a new shell tab to open and take focus. With `splittable_terminal_view_ui`,
@@ -272,57 +272,57 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
   and expect a default shell pane on the right that takes typing; press
   ⌘/Ctrl+Alt+Shift+] and expect typing to reach the agent pane again.
 - **`scrollback`, wheel:**
-  `tests/e2e_ui/shells/test_new_shell.py::test_shell_wheel_scroll_reaches_mouse_tracking_program`
+  `packages/neutral/tests/e2e_ui/shells/test_new_shell.py::test_shell_wheel_scroll_reaches_mouse_tracking_program`
 - **`scrollback`, touch:**
-  `tests/e2e_ui/mobile/test_terminal_touch_scroll.py::test_terminal_touch_swipe_scrolls_back`
+  `packages/neutral/tests/e2e_ui/mobile/test_terminal_touch_scroll.py::test_terminal_touch_swipe_scrolls_back`
 - **`scrollback`, keyboard:** no e2e coverage. In a Codex terminal with more
   output than fits, press Page Up and expect older output; then check that the
   Codex terminal's other keys still behave as before.
 - **`reconnect`:**
-  `tests/e2e_ui/shells/test_terminal_bridge_reconnect.py::test_embedded_terminal_reconnects_after_transport_close`
+  `packages/neutral/tests/e2e_ui/shells/test_terminal_bridge_reconnect.py::test_embedded_terminal_reconnects_after_transport_close`
 - **`host-switch-reattach`:**
-  `tests/e2e_ui/sessions/test_host_switch_reattaches_terminal.py::test_switching_host_reattaches_the_web_terminal`
+  `packages/neutral/tests/e2e_ui/sessions/test_host_switch_reattaches_terminal.py::test_switching_host_reattaches_the_web_terminal`
   covers the terminal strip. The agent terminal has only web unit coverage:
   after the switch, open Terminal view and expect the new host's terminal.
 - **`direct-attach`:**
-  `tests/e2e_ui/shells/test_terminal_direct_attach.py::test_terminal_upgrades_to_loopback_attach_when_runner_is_local`,
-  `tests/e2e_ui/shells/test_terminal_direct_attach.py::test_terminal_falls_back_to_relay_when_loopback_is_unreachable`
+  `packages/neutral/tests/e2e_ui/shells/test_terminal_direct_attach.py::test_terminal_upgrades_to_loopback_attach_when_runner_is_local`,
+  `packages/neutral/tests/e2e_ui/shells/test_terminal_direct_attach.py::test_terminal_falls_back_to_relay_when_loopback_is_unreachable`
 - **`tmux-outage`:**
-  `tests/e2e_ui/shells/test_antigravity_tmux_recovery.py::test_antigravity_survives_probe_outage_then_detects_exit`
+  `packages/neutral/tests/e2e_ui/shells/test_antigravity_tmux_recovery.py::test_antigravity_survives_probe_outage_then_detects_exit`
   (opt-in; Antigravity only).
-  `tests/harnesses/claude_native/test_claude_native_overdrawn_prompt.py::test_pane_liveness_reads_the_requested_pane`
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_overdrawn_prompt.py::test_pane_liveness_reads_the_requested_pane`
   checks both shared WebSocket probes against real split tmux panes, including
   an exited neighbor. This is a process check without a browser or vendor CLI.
 - **Launch failure and cancellation (plain `uv run pytest`, own tmux):**
-  `tests/terminals/test_launch_failure_cleanup.py` checks a missing tmux
+  `packages/neutral/tests/terminals/test_launch_failure_cleanup.py` checks a missing tmux
   executable at spawn and cancellation after a real pane starts, including
   during the initial liveness check. Each must release its private directory
   and tmux server before registry ownership; a caller cancelled during that
   cleanup still gets a completed close first. This registry is shared by native
   agent terminals, user shells, and `sys_terminal_launch`; no vendor model or
   browser is used in these process checks.
-  `tests/e2e/test_terminal_launch_retry_cleanup_e2e.py` also drives the runner's
+  `packages/neutral/tests/e2e/test_terminal_launch_retry_cleanup_e2e.py` also drives the runner's
   resource facade through three failed launches and a successful retry for
   Claude/Codex terminal roles and an auxiliary shell. The successful real pane
   must accept input, and final cleanup must release every allocated instance.
-  `tests/runner/test_native_terminal_start_error_payload.py::test_host_setup_error_surfaces_its_remedy`
+  `packages/neutral/tests/runner/test_native_terminal_start_error_payload.py::test_host_setup_error_surfaces_its_remedy`
   (plain `uv run pytest`) checks that a host without a usable tmux shows how
   to fix it, not a runner-log pointer.
 - **`hidden-terminal`:**
-  `tests/e2e_ui/chat/test_hidden_terminal_scrollbar.py::test_hidden_terminal_scrollbar_never_paints_over_foreground`
+  `packages/neutral/tests/e2e_ui/chat/test_hidden_terminal_scrollbar.py::test_hidden_terminal_scrollbar_never_paints_over_foreground`
 - **`dialog-routing`:**
-  `tests/e2e_ui/chat/test_blocked_dialog_terminal_routing.py::test_chat_blocked_on_terminal_dialog_routes_user_to_terminal`
+  `packages/neutral/tests/e2e_ui/chat/test_blocked_dialog_terminal_routing.py::test_chat_blocked_on_terminal_dialog_routes_user_to_terminal`
   injects the blocked event; it does not run a vendor CLI. The hidden-input-box
   hint is produced by
-  `tests/e2e/test_claude_native_hidden_prompt_e2e.py::test_real_claude_dialog_opened_mid_reply_points_chat_at_terminal`
+  `packages/neutral/tests/e2e/test_claude_native_hidden_prompt_e2e.py::test_real_claude_dialog_opened_mid_reply_points_chat_at_terminal`
   (real Claude Code and tmux against a slow local Messages API; needs `claude`
-  on `PATH`), with timing cases in `tests/runner/test_resource_registry.py`
+  on `PATH`), with timing cases in `packages/neutral/tests/runner/test_resource_registry.py`
   (`-k 'hidden_input_box or input_box_probe or queued_alert_delivery or
   input_box_in_another_mode'`), the pane matrix in
-  `tests/harnesses/claude_native/test_claude_native_bridge.py`
-  (`-k input_box_shown`), and the labels in `web/src/pages/ChatPage.test.ts` and
-  `web/src/components/SessionStateBadge.test.tsx`.
-  `tests/harnesses/claude_native/test_claude_native_copy_mode.py::test_message_leaves_detailed_transcript_before_pasting`
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py`
+  (`-k input_box_shown`), and the labels in `apps/web/src/pages/ChatPage.test.ts` and
+  `apps/web/src/components/SessionStateBadge.test.tsx`.
+  `packages/neutral/tests/harnesses/claude_native/test_claude_native_copy_mode.py::test_message_leaves_detailed_transcript_before_pasting`
   checks a web send through a real tmux pane with a synthetic Claude composer.
   To verify with Claude Code, open Terminal, press Ctrl+O to show the detailed
   transcript, then send a follow-up from Chat. It should appear once and the
@@ -331,7 +331,7 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
   working/blocked status with an attached or closed viewer and the flag-off
   fallback, use the [native working-status recipe](./native-harnesses.md#driving-it-with-the-repro-environment).
 - **`side-chat-view`:** no e2e coverage; component test
-  `web/src/shell/WorkspacePanel.test.tsx` ("side chat view mode"). Manually, in
+  `apps/web/src/shell/WorkspacePanel.test.tsx` ("side chat view mode"). Manually, in
   a Claude native session in Terminal view, start a side chat and send a
   question: expect its Workspace tab to show the side chat's own terminal, not
   the parent's. Switch to Chat and expect its chat with the draft kept.

@@ -30,7 +30,7 @@ gateway. Either way only served ids reach the wire and the turn completes.
 
 Usage::
 
-    pytest tests/e2e/test_claude_sdk_refusal_fallback_e2e.py -v --timeout=300
+    pytest packages/neutral/tests/e2e/test_claude_sdk_refusal_fallback_e2e.py -v --timeout=300
 """
 
 from __future__ import annotations

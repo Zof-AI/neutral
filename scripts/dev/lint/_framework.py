@@ -1,4 +1,4 @@
-"""Shared helpers for the custom-lint runner (``dev/lint/custom_lint.py``).
+"""Shared helpers for the custom-lint runner (``scripts/dev/lint/custom_lint.py``).
 
 Inline suppression, ruff / MLflow-clint style: a violation on a line carrying
 ``# custom-lint: disable=<rule-id>`` is suppressed, and ``disable-next``
