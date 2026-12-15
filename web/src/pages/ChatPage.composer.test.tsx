@@ -1292,6 +1292,11 @@ describe("Composer send shortcut", () => {
         "@Claude Code · Menu finisher, /tmp is full, clean it up",
         undefined,
       );
+      send("constructor is missing a field");
+      expect(onSend).toHaveBeenLastCalledWith(
+        "@Claude Code · Menu finisher, constructor is missing a field",
+        undefined,
+      );
       // A command this session knows stays with the room's own agent, and the page says so.
       fireEvent.change(textarea(), { target: { value: "/deslop the menu" } });
       expect(screen.getByTestId("room-recipient-notice")).toHaveTextContent(

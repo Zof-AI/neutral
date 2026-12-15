@@ -3571,7 +3571,7 @@ function ComposerImpl(
     recipient !== null &&
     (matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null ||
       // Built-in commands run in any case, e.g. "/Goal".
-      fullText.trim().split(/\s+/)[0]!.toLowerCase() in offeredBuiltinCommands);
+      Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
   const recipientChoice = useMemo(
     () =>
       conversationId && recipient && composerRoomMembers
