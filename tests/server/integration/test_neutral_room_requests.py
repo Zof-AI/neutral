@@ -17,9 +17,10 @@ from tests.server.integration.test_neutral_room_routes import (
 from tests.server.integration.test_neutral_room_routes import (
     collaboration as collaboration,
 )
+from zof_neutral.entities.conversation import ResourceEventData
 from zof_neutral.server import neutral_room_requests
 from zof_neutral.server.auth import LEVEL_READ
-from zof_neutral.server.neutral_rooms import RoomAgent, RoomService
+from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
 
 LEILA, THEO = "leila@example.test", "theo@example.test"
 ASKED = "@Codex, delete the old retries."
@@ -48,11 +49,14 @@ class _Room:
         assert asked
         return asked[0]
 
-    async def decide(self, who, ident, decision="approve", headers=None):
+    async def decide(self, who, ident, decision="approve", headers=None, shown=None):
+        """Answer as the card does, naming the request it shows, or *shown* instead."""
+        cards = await self.events(neutral_room_requests.REQUEST_EVENT)
+        named = next((card["request_digest"] for card in cards if card["id"] == ident), None)
         return await self.client.post(
             f"{self.base}/requests/{ident}",
             headers={**self.cookies[who], **(headers or {})},
-            json={"decision": decision},
+            json={"decision": decision, "request_digest": shown or named},
         )
 
 
@@ -179,6 +183,51 @@ async def test_an_approval_runs_the_shown_text_once(collaboration, room):
     assert changed.status_code == 409 and "already approved" in changed.text
     (decided,) = await room.events(neutral_room_requests.DECISION_EVENT)
     assert (decided["status"], decided["by"], decided["by_name"]) == ("approved", LEILA, "Leila")
+
+
+@pytest.mark.parametrize("decision", ["approve", "decline"])
+async def test_an_answer_must_name_the_request_it_was_shown(collaboration, room, decision):
+    await room.say(THEO, ASKED)
+    first = await room.request()
+    await room.say(THEO, "@Codex, delete everything.")
+    other = next(
+        card
+        for card in await room.events(neutral_room_requests.REQUEST_EVENT)
+        if card["id"] != first["id"]
+    )
+    unnamed = await room.client.post(
+        f"{room.base}/requests/{first['id']}",
+        headers=room.cookies[LEILA],
+        json={"decision": decision},
+    )
+    assert unnamed.status_code == 409 and "which request" in unnamed.text
+    for shown in (other["request_digest"], "0" * 64, "\u00e9"):
+        refused = await room.decide(LEILA, first["id"], decision, shown=shown)
+        assert refused.status_code == 409 and "This request changed." in refused.text
+    assert room.runs == []
+    assert await room.events(neutral_room_requests.DECISION_EVENT) == []
+    assert (await room.decide(LEILA, first["id"], decision)).status_code == 200
+
+
+def test_the_digest_covers_everything_shown_and_run():
+    data = neutral_room_requests.request_item(
+        "r",
+        "s",
+        RoomAgent("codex", "codex-native", LEILA, None),
+        Turn("agent", "codex", ASKED),
+        ASKED,
+        [{"type": "input_file", "file_id": "f"}],
+        ["log.txt"],
+        THEO,
+        {},
+    ).data
+    assert isinstance(data, ResourceEventData) and data.resource is not None
+    asked = data.resource
+    digest = asked["request_digest"]
+    assert neutral_room_requests._digest("r", asked) == digest
+    assert neutral_room_requests._digest("another room", asked) != digest
+    for key in asked.keys() - {"request_digest"}:
+        assert neutral_room_requests._digest("r", {**asked, key: "changed"}) != digest, key
 
 
 async def test_two_approvals_at_once_run_once(collaboration, room):

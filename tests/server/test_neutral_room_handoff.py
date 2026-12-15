@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from tests.server.test_neutral_rooms import OTHER_HOST, ROOM_HOST, _host, _registered
+from zof_neutral.entities.conversation import ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_brief import estimate_tokens
@@ -816,6 +817,7 @@ def test_only_approved_requests_reach_the_next_agents_brief(store, decision, mon
     turn = Turn("agent", "claude", text)
     asked = request_item(conv.id, said.id, member, turn, whole, [], [], "kai", {})
     store.append(conv.id, [asked])
+    assert isinstance(asked.data, ResourceEventData) and asked.data.resource is not None
 
     async def started(request, room, turns):
         return None, []
@@ -825,7 +827,12 @@ def test_only_approved_requests_reach_the_next_agents_brief(store, decision, mon
     if decision is not None:
         request = SimpleNamespace(app=None)
         decided = RoomRequests(service).decide(
-            request, conv, str(asked.stable_id), decision, str(member.added_by)
+            request,
+            conv,
+            str(asked.stable_id),
+            decision,
+            str(member.added_by),
+            asked.data.resource["request_digest"],
         )
         asyncio.run(decided)
     draft = asyncio.run(handoff_draft(service, None, conv, "claude", "theo"))

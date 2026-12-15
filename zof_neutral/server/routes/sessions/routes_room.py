@@ -93,6 +93,8 @@ class DecideRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     decision: Literal["approve", "decline"]
+    # The digest on the card the person answered.
+    request_digest: str | None = Field(default=None, max_length=64)
 
 
 class RequestDecided(BaseModel):
@@ -286,7 +288,7 @@ def register_room_routes(
         """
         conv, user_id = await person_in_browser(request, session_id)
         decided = await RoomRequests(rooms).decide(
-            request, conv, request_id, body.decision, user_id
+            request, conv, request_id, body.decision, user_id, body.request_digest
         )
         return RequestDecided(**decided)
 
