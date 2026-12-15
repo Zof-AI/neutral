@@ -18,6 +18,7 @@ unit-tested without a live host/runner.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import threading
@@ -4018,6 +4019,63 @@ async def test_a_prompt_is_never_sent_into_a_room_that_gained_agents() -> None:
     with pytest.raises(RuntimeError, match=re.escape(ROOM_AUTOMATION_CLOSED)):
         await fire_mod._send_prompt(deps, conv, runner, _continuing_task())
     assert runner.mock_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "state, meanwhile, sent",
+    [
+        ("no_members", "joined", False),
+        ("no_members", "joining", False),
+        ("no_members", "joining as it is sent", False),
+        ("no_members", "unreadable", False),
+        ("no_members", "nothing", True),
+        ("flag_off", "joined", True),
+    ],
+)
+async def test_an_agent_joining_while_the_runner_starts_stops_the_prompt(
+    monkeypatch: pytest.MonkeyPatch, state: str, meanwhile: str, sent: bool
+) -> None:
+    """The runner can take a while to wake, and the prompt would go straight to it after."""
+    from types import SimpleNamespace
+
+    from zof_neutral.server.room_direct_writes import room_joining
+    from zof_neutral.server.routes import sessions
+
+    app_state = SimpleNamespace()
+    conv = _continued_session(labels=room_state(app_state, state))
+    conv_store = _ExistingConversationStore(conv)
+    confirmed: list[bool] = []
+    with contextlib.ExitStack() as stack:
+
+        async def start(*_args: Any, **kwargs: Any) -> None:
+            confirmed.append(kwargs["confirm_recovery_turn"])
+            if meanwhile == "joined":
+                joined = _continued_session(labels=room_state(SimpleNamespace(), "closed"))
+                monkeypatch.setattr(conv_store, "get_conversation", lambda _id: joined)
+            elif meanwhile == "joining":
+                stack.enter_context(room_joining(conv.id))
+            elif meanwhile == "unreadable":
+                monkeypatch.setattr(conv_store, "get_conversation", Mock(side_effect=OSError))
+
+        async def record() -> None:
+            if meanwhile == "joining as it is sent":
+                stack.enter_context(room_joining(conv.id))
+
+        dispatch = AsyncMock()
+        monkeypatch.setattr(sessions, "_ensure_runner_session_initialized", start)
+        monkeypatch.setattr(sessions, "_dispatch_session_event_to_runner", dispatch)
+        monkeypatch.setattr(fire_mod, "_agent_revision", AsyncMock(return_value=None))
+        token = fire_mod._PROMPT_SEND_PROGRESS.set(fire_mod._PromptSendProgress(record))
+        stack.callback(fire_mod._PROMPT_SEND_PROGRESS.reset, token)
+        deps = _deps(
+            FakeScheduledTaskStore(rows={}), conversation_store=conv_store, app_state=app_state
+        )
+        refused = contextlib.nullcontext() if sent else pytest.raises(RuntimeError, match="room")
+        with refused:
+            await fire_mod._send_prompt(deps, conv, object(), _continuing_task())
+    assert dispatch.await_count == (1 if sent else 0)
+    assert confirmed == [state != "flag_off"]
 
 
 @pytest.mark.asyncio

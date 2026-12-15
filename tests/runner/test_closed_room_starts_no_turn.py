@@ -88,10 +88,10 @@ async def test_a_message_found_after_a_reconnect(
 
 @pytest.mark.parametrize("answer", [*ANSWERS, "rooms off"])
 @pytest.mark.parametrize("resume", [False, True], ids=["unanswered message", "interrupted turn"])
-async def test_an_agent_joining_while_the_session_starts(
+async def test_a_starting_session_asks_before_it_resumes(
     answer: str, resume: bool, _no_wake_backoff: list[float]
 ) -> None:
-    """Asked again at the last moment, and a sub-agent's session hears of the join no other way."""
+    """An agent may have joined meanwhile; a sub-agent's session hears of that no other way."""
     body, status, starts = ANSWERS.get(answer, ({}, 503, True))
     server = _answering(_HistoryServerClient())
     server.labels = (body, status)

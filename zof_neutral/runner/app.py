@@ -4091,11 +4091,6 @@ def create_runner_app(
             history = []
         else:
             history = await _load_history_as_input(session_id)
-        # A runner-connect init carries no suppress flag, yet the server may
-        # forward the first message concurrently. A forward already past its
-        # active-turn check starts the turn itself; a recovery turn started now
-        # would be a second turn-start, which the harness answers with a 204
-        # injection that surfaces as "turn failed (status 204)".
         if (
             init_context.envelope is not None
             and init_context.envelope.confirm_recovery_turn
@@ -4104,6 +4099,11 @@ def create_runner_app(
         ):
             # An agent joined its room, or its parent's, while this session was starting.
             _suppress_recovery, recovery_id = True, None
+        # A runner-connect init carries no suppress flag, yet the server may
+        # forward the first message concurrently. A forward already past its
+        # active-turn check starts the turn itself; a recovery turn started now
+        # would be a second turn-start, which the harness answers with a 204
+        # injection that surfaces as "turn failed (status 204)".
         forward_in_flight = _ingest_next_seq.get(session_id, 0) != _ingest_now_serving.get(
             session_id, 0
         )
