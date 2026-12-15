@@ -7,12 +7,13 @@ on:
       before: { description: "commit to compare with, and to replay on", required: true }
       after: { description: "commit to check; empty to replay", default: "" }
       source: { description: "commit with the replay rules", default: "" }
+      release: { description: "released commit to upgrade from; empty skips it", default: "" }
       suite: { description: "run the unit suite (yes/no)", default: "yes" }
       tests: { description: "only these test ids, three times each", default: "" }
       note: { description: "what this run is for", default: "" }
 permissions:
   contents: read
-env: { BEFORE: "${{ inputs.before }}", AFTER: "${{ inputs.after }}", SOURCE: "${{ inputs.source }}", TESTS: "${{ inputs.tests }}", ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
+env: { BEFORE: "${{ inputs.before }}", AFTER: "${{ inputs.after }}", SOURCE: "${{ inputs.source }}", RELEASE: "${{ inputs.release }}", TESTS: "${{ inputs.tests }}", ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
 jobs:
   build:
     if: inputs.after == ''
@@ -22,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with: { version: 10 }
+        with: { version: 11.15.1 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: { node-version: 22 }
       - run: bash ci/fetch.sh before
@@ -44,6 +45,22 @@ jobs:
       - run: bash ci/fetch.sh before before && bash ci/fetch.sh after after
       - run: bash ci/setup.sh before after && cp after/scripts/restructure/import_all.py /tmp/
       - run: PATH0="$PATH" bash ci/quick.sh
+  install:
+    needs: build
+    if: "needs.build.result == 'success' && inputs.release != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with: { version: 11.15.1 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v7
+        with: { name: tree, path: tree }
+      - run: pipx install -q uv && sudo apt-get install -y -qq tmux >/dev/null
+      - run: bash ci/install.sh
   suite:
     needs: build
     if: "!cancelled() && needs.build.result != 'failure' && inputs.suite == 'yes'"
