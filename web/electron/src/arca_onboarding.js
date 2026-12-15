@@ -52,7 +52,10 @@ function startArcaSetup(serverUrl, deps = {}) {
   if (!arcaPath) {
     return {
       command: null,
-      promise: Promise.resolve({ ok: false, error: "The arca CLI was not found on this machine." }),
+      promise: Promise.resolve({
+        ok: false,
+        error: "The cloud workspace CLI was not found on this machine.",
+      }),
       cancel: () => {},
     };
   }

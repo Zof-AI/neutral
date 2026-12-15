@@ -271,7 +271,7 @@ function describeConnectFailure(run) {
       ok: false,
       errorKind: "arca-auth",
       error: "Your cloud workspace sign-in on this machine has expired. Sign in again, then retry.",
-      errorMessage: "Your arca sign-in on this machine has expired.",
+      errorMessage: "Your cloud workspace sign-in on this machine has expired.",
       errorAction: "Sign in again, then retry.",
     };
   }
@@ -571,7 +571,7 @@ async function readArcaStatus(deps = {}) {
       return {
         ok: false,
         errorKind: "not-installed",
-        error: "The arca CLI was not found on this machine.",
+        error: "The cloud workspace CLI was not found on this machine.",
       };
     const run = await runArca(arcaPath, ["status", "--json"], {
       spawn: deps.spawn,
@@ -583,7 +583,7 @@ async function readArcaStatus(deps = {}) {
       return {
         ok: false,
         errorKind: "unknown",
-        error: `Couldn't run arca: ${run.spawnError.message}`,
+        error: `Couldn't run the cloud workspace CLI: ${run.spawnError.message}`,
       };
     if (run.code !== 0 || run.timedOut) return describeArcaCliFailure(run, "status");
     const parsed = parseArcaStatus(run.stdout);
@@ -595,7 +595,11 @@ async function readArcaStatus(deps = {}) {
       };
     return { ok: true, ...parsed };
   } catch (error) {
-    return { ok: false, errorKind: "unknown", error: `Couldn't run arca: ${error.message}` };
+    return {
+      ok: false,
+      errorKind: "unknown",
+      error: `Couldn't run the cloud workspace CLI: ${error.message}`,
+    };
   }
 }
 
@@ -607,14 +611,14 @@ async function readArcaStatus(deps = {}) {
  */
 async function runArcaExtend(mode, deps = {}) {
   if (!ARCA_EXTEND_MODES.includes(mode))
-    return { ok: false, errorKind: "unknown", error: "Unsupported arca extend mode." };
+    return { ok: false, errorKind: "unknown", error: "Unsupported cloud workspace extend mode." };
   try {
     const arcaPath = await (deps.resolveArcaPath || resolveArcaPathAsync)();
     if (!arcaPath)
       return {
         ok: false,
         errorKind: "not-installed",
-        error: "The arca CLI was not found on this machine.",
+        error: "The cloud workspace CLI was not found on this machine.",
       };
     const status = await readArcaStatus({ ...deps, resolveArcaPath: () => arcaPath });
     if (!status.ok) return status;
@@ -635,14 +639,18 @@ async function runArcaExtend(mode, deps = {}) {
       return {
         ok: false,
         errorKind: "unknown",
-        error: `Couldn't run arca: ${run.spawnError.message}`,
+        error: `Couldn't run the cloud workspace CLI: ${run.spawnError.message}`,
       };
     if (run.code !== 0 || run.timedOut) return describeArcaCliFailure(run, "extend");
     const updated = await readArcaStatus({ ...deps, resolveArcaPath: () => arcaPath });
     if (!updated.ok) console.warn("[arca] status verification after extend failed:", updated.error);
     return { ok: true, shutdownAt: updated.ok ? updated.shutdownAt : null };
   } catch (error) {
-    return { ok: false, errorKind: "unknown", error: `Couldn't run arca: ${error.message}` };
+    return {
+      ok: false,
+      errorKind: "unknown",
+      error: `Couldn't run the cloud workspace CLI: ${error.message}`,
+    };
   }
 }
 
@@ -685,7 +693,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
       command: null,
       promise: Promise.resolve({
         ok: false,
-        error: "The arca CLI was not found on this machine.",
+        error: "The cloud workspace CLI was not found on this machine.",
       }),
       cancel: () => {},
     };
@@ -762,7 +770,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
       resolve(result);
     };
     child.on("error", (error) => {
-      settle({ ok: false, error: `Couldn't run arca: ${error.message}` });
+      settle({ ok: false, error: `Couldn't run the cloud workspace CLI: ${error.message}` });
     });
     child.on("exit", (code) => {
       if (settled) return;

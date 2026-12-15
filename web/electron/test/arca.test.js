@@ -425,8 +425,11 @@ describe("arca connect failures", () => {
     );
     assert.equal(missingCli.errorAction, "Check its setup in a terminal there and try again.");
     assert.match(
-      describeConnectFailure({ code: 1, stdout: "", stderr: "isaac: zof-neutral: command not found" })
-        .error,
+      describeConnectFailure({
+        code: 1,
+        stdout: "",
+        stderr: "isaac: zof-neutral: command not found",
+      }).error,
       /isn't available on the cloud workspace/,
     );
 
@@ -692,7 +695,7 @@ describe("startArcaConnect / connectArcaHost", () => {
     });
     assert.deepEqual(result, {
       ok: false,
-      error: "The arca CLI was not found on this machine.",
+      error: "The cloud workspace CLI was not found on this machine.",
     });
   });
 });

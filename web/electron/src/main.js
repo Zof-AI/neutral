@@ -777,7 +777,7 @@ async function connectOnboardingArca(serverUrl, log, sender) {
                 ok: false,
                 error:
                   status.state === "unavailable"
-                    ? "The arca CLI was not found on this machine."
+                    ? "The cloud workspace CLI was not found on this machine."
                     : (status.error ?? "Couldn't connect the cloud workspace."),
               };
       }
@@ -6542,7 +6542,7 @@ function registerIpc() {
       return { ok: false, error: "Cloud workspace support is not enabled for this server." };
     }
     if (!arca.ARCA_EXTEND_MODES.includes(mode)) {
-      return { ok: false, error: "Unsupported arca extend mode." };
+      return { ok: false, error: "Unsupported cloud workspace extend mode." };
     }
     if (arcaExtendInFlight) return { ok: false, error: "Arca extension is already in progress." };
     arcaExtendInFlight = true;
