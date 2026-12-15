@@ -217,6 +217,17 @@ export function SharingPage() {
           <p className="text-ui text-muted-foreground">Loading…</p>
         ) : (
           <>
+            {state?.sign_in_proxy_unproven && (
+              <p
+                role="status"
+                className="mb-4 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-ui"
+              >
+                Anyone who can reach this server without your sign-in proxy can act as any person.
+                To stop that, set{" "}
+                <code className="break-all">ZOF_NEUTRAL_AUTH_HEADER_SECRET</code> on the server and
+                have the proxy send it. A later release will require it.
+              </p>
+            )}
             {!editable && (
               <p className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-ui text-muted-foreground">
                 The sharing mode is managed by this deployment and can't be changed here.

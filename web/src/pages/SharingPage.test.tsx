@@ -675,3 +675,18 @@ describe("SharingPage Settings rows", () => {
     ).toHaveAttribute("tabindex", "0");
   });
 });
+
+describe("SharingPage sign-in proxy notice", () => {
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])("when unproven is %s, shown is %s", async (unproven, shown) => {
+    setSharingState(state({ sign_in_proxy_unproven: unproven }));
+    renderPage();
+    await screen.findByRole("combobox", { name: "Session sharing mode" });
+    const notice = screen.queryByText(/can act as any person/);
+    expect(notice !== null).toBe(shown);
+    if (shown) expect(notice).toHaveTextContent("ZOF_NEUTRAL_AUTH_HEADER_SECRET");
+  });
+});

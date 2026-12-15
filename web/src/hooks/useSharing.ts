@@ -31,6 +31,8 @@ export interface SharingState {
   sibling_session_destinations: SiblingSessionDestinations;
   sibling_session_destinations_editable: boolean;
   sibling_session_destinations_options: SiblingSessionDestinations[];
+  /** True while the server believes its sign-in proxy's header without a shared secret. */
+  sign_in_proxy_unproven?: boolean;
 }
 
 /** ``off`` = all private, ``sandbox`` = cloud sandbox sessions public, ``all`` = every session. */

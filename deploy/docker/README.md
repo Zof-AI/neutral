@@ -450,8 +450,10 @@ ZOF_NEUTRAL_AUTH_HEADER_STRIP_PREFIX=accounts.google.com:
 
 **Security note:** in this mode the proxy is responsible for
 stripping any inbound copy of the identity header from the client
-request — otherwise any visitor can spoof an identity. The server
-trusts whatever value reaches it.
+request — otherwise any visitor can spoof an identity. Set
+`ZOF_NEUTRAL_AUTH_HEADER_SECRET` so the server also refuses requests that
+didn't come through the proxy; see the
+[worked example](../README.md#prove-requests-came-through-the-proxy).
 
 ## Environment variables
 
@@ -464,6 +466,7 @@ trusts whatever value reaches it.
 | `ZOF_NEUTRAL_AUTH_PROVIDER` | unset | Escape hatch to pin a mode explicitly: `header` / `accounts` / `oidc`. Overrides the `AUTH_ENABLED` auto-selection. |
 | `ZOF_NEUTRAL_AUTH_HEADER` | `X-Forwarded-Email` | Header-mode only: name of the trusted identity header. Set for proxies that use another name, e.g. `Cf-Access-Authenticated-User-Email` (Cloudflare Access). |
 | `ZOF_NEUTRAL_AUTH_HEADER_STRIP_PREFIX` | unset (strip nothing) | Header-mode only: prefix removed from the identity header value. Set to `accounts.google.com:` for Google IAP's `X-Goog-Authenticated-User-Email`. |
+| `ZOF_NEUTRAL_AUTH_HEADER_SECRET` | unset (warns at startup) | Header-mode only: a secret of 32+ characters the proxy sends in `X-Zof-Neutral-Proxy-Secret`. Once set, requests without it get a `401`, except `/health`. A later release will require it. |
 | `ZOF_NEUTRAL_OIDC_*` | unset | OIDC config — required in oidc mode (issuer set, or `AUTH_PROVIDER=oidc`). See `.env.example`. |
 | `ZOF_NEUTRAL_BUILTIN_AGENT_DIRS` | unset | Colon-separated paths (in-container) to extra always-available built-in agents, seeded once at startup. See [Extra built-in agents](#extra-built-in-agents). |
 | `ZOF_NEUTRAL_SEEDED_AGENTS` | unset (keep all) | Comma-separated allowlist of packaged built-in agent names to keep. Empty value keeps none. Never filters `ZOF_NEUTRAL_BUILTIN_AGENT_DIRS` agents. See [Trimming the packaged built-in agents](#trimming-the-packaged-built-in-agents). |

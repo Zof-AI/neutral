@@ -728,6 +728,72 @@ forwarding, anyone can impersonate anyone by sending the header themselves.
 Getting this wrong exposes every user's sessions, conversation history, tool
 output, and files to every other caller.
 
+#### Prove requests came through the proxy
+
+Give the server and the proxy one shared secret, so the server refuses anything
+that reaches it another way. It is optional in this release: without it the
+server warns at startup and under **Settings → Sharing**. A later release will
+require it.
+
+1. Make a secret with `openssl rand -hex 32`.
+2. Have the proxy send it as `X-Zof-Neutral-Proxy-Secret` on every request. The
+   proxy must replace, not add to, any copy of this header and of the identity
+   header that the client sent. The server refuses a request with two of either.
+3. Set `ZOF_NEUTRAL_AUTH_HEADER_SECRET` to the same value on the server and
+   restart it. Do this last, since requests without the secret then get a `401`.
+
+Only `/health` still answers without it. Hosts, runners and the command line must
+use the proxy's address too.
+
+For example, with nginx and oauth2-proxy (run with `--set-xauthrequest`):
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name neutral.example.com;
+    ssl_certificate     /etc/nginx/tls/cert.pem;
+    ssl_certificate_key /etc/nginx/tls/key.pem;
+
+    location /oauth2/ {
+        proxy_pass http://oauth2-proxy:4180;
+        proxy_set_header Host $host;
+        proxy_set_header X-Auth-Request-Redirect $request_uri;
+    }
+    location = /oauth2/auth {
+        internal;
+        proxy_pass http://oauth2-proxy:4180;
+        proxy_set_header Host $host;
+        proxy_set_header Content-Length "";
+        proxy_pass_request_body off;
+    }
+    location / {
+        auth_request /oauth2/auth;
+        error_page 401 = /oauth2/sign_in;
+        auth_request_set $email $upstream_http_x_auth_request_email;
+
+        # proxy_set_header replaces whatever the client sent.
+        proxy_set_header X-Forwarded-Email $email;
+        # One line, readable only by nginx:
+        #   proxy_set_header X-Zof-Neutral-Proxy-Secret "<the secret>";
+        include /etc/nginx/neutral-proxy-secret.conf;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass http://neutral:8000;
+    }
+}
+```
+
+```dotenv
+ZOF_NEUTRAL_AUTH_PROVIDER=header
+ZOF_NEUTRAL_AUTH_HEADER_SECRET=<the secret>
+```
+
 **For almost everyone, use built-in `accounts` (the default in these
 deploys) or `oidc`**; both authenticate users at the server with no proxy to
 get right. Only choose `header` when you already operate a proxy you trust

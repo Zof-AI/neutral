@@ -27,6 +27,11 @@ Unreleased until it ships to `main`.
   checks the agents' work for conflicts on your computer, shows you what will
   land, and lands it once you confirm. The room always says the work was not
   checked by Zof. Where Zof is connected, its check is still required.
+- Behind a sign-in proxy, set `ZOF_NEUTRAL_AUTH_HEADER_SECRET` and have the proxy
+  send it in `X-Zof-Neutral-Proxy-Secret`. The server then refuses any request
+  that didn't come through the proxy. It is optional for now, and existing
+  servers keep working with a warning. A later release will require it. See the
+  [deploy guide](deploy/README.md#prove-requests-came-through-the-proxy).
 
 ### Changed
 

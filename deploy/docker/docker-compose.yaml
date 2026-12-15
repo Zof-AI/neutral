@@ -101,6 +101,8 @@ services:
       #   "header"   — read X-Forwarded-Email from a trusted proxy;
       #                requests missing the header are rejected (401)
       ZOF_NEUTRAL_AUTH_PROVIDER: "${ZOF_NEUTRAL_AUTH_PROVIDER:-}"
+      # header mode only: the secret your sign-in proxy sends with every request.
+      ZOF_NEUTRAL_AUTH_HEADER_SECRET: "${ZOF_NEUTRAL_AUTH_HEADER_SECRET:-}"
 
       # OIDC config — consumed when OIDC mode is active (AUTH_ENABLED=1
       # with ZOF_NEUTRAL_OIDC_ISSUER set, or AUTH_PROVIDER=oidc). Required
