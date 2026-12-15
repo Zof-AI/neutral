@@ -51,6 +51,9 @@ def _serve(
     tmux_socket: str,
 ) -> None:
     """Accept text only; never execute a command supplied by the pane."""
+    # Imported here: the pane runs this file as a script, outside the package.
+    from zof_neutral.inner.session_user import SessionUserError, tmux_client_argv
+
     while not stopped.is_set():
         try:
             connection, _ = listener.accept()
@@ -68,8 +71,9 @@ def _serve(
                 payload.decode("utf-8")
                 if stopped.is_set():
                     return
+                load_buffer = ("load-buffer", "-w", "-b", _BUFFER_NAME, "-")
                 result = subprocess.run(
-                    [tmux, "-S", tmux_socket, "load-buffer", "-w", "-b", _BUFFER_NAME, "-"],
+                    [*tmux_client_argv(tmux, tmux_socket), *load_buffer],
                     input=payload,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -78,7 +82,7 @@ def _serve(
                 )
                 connection.settimeout(0.2)
                 connection.sendall(b"\x00" if result.returncode == 0 else b"\x01")
-            except (OSError, ValueError, subprocess.SubprocessError):
+            except (OSError, ValueError, subprocess.SubprocessError, SessionUserError):
                 with contextlib.suppress(OSError):
                     connection.settimeout(0.2)
                     connection.sendall(b"\x01")
@@ -95,10 +99,19 @@ def _stop(listener: socket.socket, stopped: threading.Event, path: Path) -> None
 class TerminalClipboardBridge:
     """Own the native clipboard helper and its restricted tmux bridge."""
 
-    def __init__(self, private_dir: Path, tmux_socket: Path) -> None:
+    def __init__(
+        self, private_dir: Path, tmux_socket: Path, *, pane_owner: tuple[int, int] | None = None
+    ) -> None:
+        """
+        :param private_dir: The terminal's runner-owned private directory.
+        :param tmux_socket: The terminal's tmux socket.
+        :param pane_owner: ``(uid, gid)`` of the session user the pane runs as,
+            or ``None`` when it runs as the runner's own user.
+        """
         self.bin_dir = private_dir / "clipboard-bin"
         self.socket_path = private_dir / "clip.sock"
         self.tmux_socket = tmux_socket
+        self.pane_owner = pane_owner
         self._cleanup: weakref.finalize | None = None
         self._thread: threading.Thread | None = None
 
@@ -111,6 +124,11 @@ class TerminalClipboardBridge:
         helper = self.bin_dir / "pbcopy"
         helper.write_text(f'#!/bin/sh\nexec {command} "$@"\n', encoding="utf-8")
         helper.chmod(0o700)
+        if self.pane_owner is not None:
+            # The session user may run the helper but not replace it: the runner
+            # rewrites it on the next launch, so it stays the runner's.
+            self.bin_dir.chmod(0o711)
+            helper.chmod(0o755)
         env["PATH"] = os.pathsep.join([str(self.bin_dir), env.get("PATH", os.defpath)])
 
     def start(self) -> None:
@@ -126,6 +144,8 @@ class TerminalClipboardBridge:
             listener.bind(str(self.socket_path))
             bound = True
             self.socket_path.chmod(0o600)
+            if self.pane_owner is not None:
+                os.chown(self.socket_path, *self.pane_owner)
             listener.listen(4)
             listener.settimeout(0.2)
         except BaseException:

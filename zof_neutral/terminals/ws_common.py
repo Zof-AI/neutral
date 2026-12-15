@@ -9,6 +9,8 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Final
 
+from zof_neutral.inner.session_user import tmux_client_argv
+
 if TYPE_CHECKING:
     from fastapi import WebSocket
 
@@ -47,9 +49,7 @@ async def _tmux_session_alive(socket_path: str, tmux_target: str) -> bool:
     """
     try:
         proc = await asyncio.create_subprocess_exec(
-            "tmux",
-            "-S",
-            socket_path,
+            *tmux_client_argv("tmux", socket_path),
             "display-message",
             "-p",
             "-t",
@@ -79,9 +79,7 @@ async def _check_pane_dead_definitive(socket_path: str, tmux_target: str) -> boo
     """Return pane death, or ``None`` if inconclusive; targets follow `_tmux_session_alive`."""
     try:
         proc = await asyncio.create_subprocess_exec(
-            "tmux",
-            "-S",
-            socket_path,
+            *tmux_client_argv("tmux", socket_path),
             "display-message",
             "-p",
             "-t",

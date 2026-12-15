@@ -4220,7 +4220,7 @@ async def test_terminal_profile_credential_resolves_during_async_launch(
     monkeypatch.setattr(
         terminal_mod, "create_exec_launcher", lambda *_args, **_kwargs: "/test/launcher"
     )
-    monkeypatch.setattr(instance, "_tmux_base_cmd", lambda path_env=None: ["tmux"])
+    monkeypatch.setattr(instance, "_tmux_base_cmd", lambda path_env=None, keep_env=False: ["tmux"])
     try:
         await instance.launch(cwd=tmp_path)
         environment = spawn.call_args.kwargs["env"]
@@ -4356,7 +4356,7 @@ async def test_terminal_launcher_is_owned_until_close_or_spawn_failure(
         return str(launcher_path)
 
     monkeypatch.setattr(terminal_mod, "create_exec_launcher", create_launcher)
-    monkeypatch.setattr(instance, "_tmux_base_cmd", lambda path_env=None: ["tmux"])
+    monkeypatch.setattr(instance, "_tmux_base_cmd", lambda path_env=None, keep_env=False: ["tmux"])
     monkeypatch.setattr(instance, "_tmux", AsyncMock())
     if spawn_fails:
         monkeypatch.setattr(

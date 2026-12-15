@@ -142,6 +142,8 @@ class McpService(BaseModel):
     api_key_header: str = Field(default="Authorization", pattern=r"^[A-Za-z0-9-]{1,64}$")
     #: Every member uses the workspace's one stored key (workspace connectors only).
     shared_account: bool = False
+    #: The packaged template a workspace connector came from, so clients can show its logo.
+    template_id: str | None = None
 
     @model_validator(mode="after")
     def validate_service(self) -> McpService:
@@ -197,6 +199,8 @@ class McpRegistryConfig(BaseModel):
             raise ValueError("registry YAML services are always operator services")
         if any(s.shared_account for s in self.services):
             raise ValueError("shared accounts are set per workspace connector, not in YAML")
+        if any(s.template_id for s in self.services):
+            raise ValueError("template_id is set per workspace connector, not in YAML")
         if any(s.oauth for s in self.services) and not self.public_url:
             raise ValueError("public_url is required for OAuth callbacks")
         if self.public_url:

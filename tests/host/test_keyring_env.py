@@ -105,3 +105,41 @@ def test_keyring_selector_excluded_from_default_sandbox_helper() -> None:
         allow_network=False,
     )
     assert "PYTHON_KEYRING_BACKEND" not in build_helper_env(env, policy)
+
+
+@pytest.mark.parametrize("server_url", [None, "https://server.example.test"])
+def test_session_user_setting_reaches_the_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_url: str | None
+) -> None:
+    """The host's session user crosses both env strips and is read by the runner."""
+    project = Path(__file__).resolve().parents[2]
+    env = {
+        "PATH": os.defpath,
+        "HOME": str(tmp_path),
+        "PYTHONPATH": os.pathsep.join(map(str, (project, project / "sdks/python-client"))),
+        "ZOF_NEUTRAL_SESSION_USER": "zof-session",
+    }
+    monkeypatch.setattr(os, "environ", env)
+    runner_env = _build_runner_env(
+        _build_host_daemon_env(server_url=server_url),
+        server_url=server_url or "http://localhost:6767",
+        runner_id="test-session-user",
+        binding_token="test-binding-token",
+        workspace=str(tmp_path),
+        parent_pid=os.getpid(),
+    )
+    read = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import os; from zof_neutral.inner.session_user import SESSION_USER_ENV_VAR; "
+            "print(os.environ[SESSION_USER_ENV_VAR])",
+        ],
+        env=runner_env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert read.returncode == 0, read.stderr
+    assert read.stdout.strip() == "zof-session"

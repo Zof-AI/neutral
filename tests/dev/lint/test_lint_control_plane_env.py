@@ -26,6 +26,46 @@ def test_flags_reads_writes_and_constants_but_not_prose_or_other_names() -> None
     ]
 
 
+_BUILT_SOURCE = """\
+import os
+PREFIX = "ZOF_CONTROL_PLANE_"
+KIND = "TOKEN"
+
+a = os.environ.get(f"ZOF_CONTROL_PLANE_{KIND}")
+b = os.environ.get("ZOF_CONTROL_PLANE_" + "TOKEN")
+c = os.environ.get(PREFIX + "INSTANCE_CREDENTIAL")
+d = os.environ.get(f"{PREFIX}{KIND}")
+os.environ[f"ZOF_CONTROL_PLANE_{kind}"] = "x"
+e = os.environ.get("ZOF_" + part + "_INSTANCE_CREDENTIAL")
+f = os.environ.get(PREFIX + "URL")
+g = os.environ.get(f"ZOF_NEUTRAL_{name.upper()}_PATH")
+h = os.environ.get(f"{provider}_TOKEN")
+message = f"Set ZOF_CONTROL_PLANE_TOKEN to {value}"
+other = f"ZOF_CONTROL_PLANE_{kind}_HINT"
+"""
+
+
+def test_flags_names_built_with_f_strings_and_concatenation() -> None:
+    assert lint.control_plane_env_uses(_BUILT_SOURCE) == [
+        (5, "ZOF_CONTROL_PLANE_TOKEN"),
+        (6, "ZOF_CONTROL_PLANE_TOKEN"),
+        (7, "ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL"),
+        (8, "ZOF_CONTROL_PLANE_TOKEN"),
+        (9, "ZOF_CONTROL_PLANE_{...}"),
+        (10, "ZOF_{...}_INSTANCE_CREDENTIAL"),
+    ]
+
+
+def test_a_rebound_module_name_is_not_trusted_as_text() -> None:
+    source = """\
+import os
+PREFIX = "ZOF_CONTROL_PLANE_"
+PREFIX = "ZOF_NEUTRAL_"
+token = os.environ.get(PREFIX + "TOKEN")
+"""
+    assert lint.control_plane_env_uses(source) == []
+
+
 def test_the_repository_is_clean() -> None:
     assert lint.check() == []
 
