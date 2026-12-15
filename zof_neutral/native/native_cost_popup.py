@@ -479,6 +479,35 @@ class BrowserAnswerRequired(Exception):
     """The server takes this approval only from a signed-in browser."""
 
 
+def _waiting_request(
+    *, ap_server_url: str, auth_headers: dict[str, str], session_id: str, elicitation_id: str
+) -> dict[str, object]:
+    """Fetch the whole request, so the person sees exactly what their answer covers.
+
+    :raises SystemExit: When it can't be read or is no longer waiting; the web card still works.
+    """
+    url = (
+        f"{ap_server_url.rstrip('/')}"
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}?full=true"
+    )
+    req = request.Request(url, headers=auth_headers, method="GET")
+    try:
+        with request.urlopen(req, timeout=10.0) as resp:
+            card = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit("approval popup: can't read the request; answer in the web UI") from exc
+    if not isinstance(card, dict) or card.get("status") != "pending":
+        raise SystemExit("approval popup: this request is no longer waiting")
+    return card
+
+
+def _printable(text: str) -> str:
+    """Show control characters as text, so a request can't redraw what is on screen."""
+    return "".join(
+        char if char.isprintable() or char == "\n" else repr(char)[1:-1] for char in text
+    )
+
+
 def _post_verdict(
     *,
     ap_server_url: str,
@@ -486,6 +515,7 @@ def _post_verdict(
     session_id: str,
     elicitation_id: str,
     action: str,
+    request_digest: str,
 ) -> None:
     """
     POST the verdict to the Zof Neutral elicitation-resolve endpoint.
@@ -507,6 +537,7 @@ def _post_verdict(
     :param elicitation_id: Correlation id of the outstanding
         elicitation, e.g. ``"elicit_deadbeef"``.
     :param action: MCP action verb — ``"accept"`` or ``"decline"``.
+    :param request_digest: Names the request that was on screen.
     :raises BrowserAnswerRequired: When the server has sign-in and *action* approves.
     :raises SystemExit: On a transport error or other non-2xx response, with a
         short message (the popup closes; the web card remains usable).
@@ -515,7 +546,7 @@ def _post_verdict(
         f"{ap_server_url.rstrip('/')}"
         f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve"
     )
-    body = json.dumps({"action": action}).encode("utf-8")
+    body = json.dumps({"action": action, "request_digest": request_digest}).encode("utf-8")
     headers = {"Content-Type": "application/json", **auth_headers}
     req = request.Request(url, data=body, headers=headers, method="POST")
     try:
@@ -527,6 +558,8 @@ def _post_verdict(
     except error.HTTPError as exc:
         if exc.code == HTTPStatus.FORBIDDEN:
             raise BrowserAnswerRequired from exc
+        if exc.code == HTTPStatus.CONFLICT:
+            raise SystemExit("approval popup: this request changed; answer in the web UI") from exc
         raise SystemExit(f"cost-approval popup: resolve rejected (HTTP {exc.code})") from exc
     except error.URLError as exc:
         raise SystemExit(f"cost-approval popup: resolve unreachable ({exc.reason})") from exc
@@ -629,6 +662,12 @@ def main(argv: list[str] | None = None) -> int:
     auth_headers = (
         {str(k): str(v) for k, v in raw_headers.items()} if isinstance(raw_headers, dict) else {}
     )
+    card = _waiting_request(
+        ap_server_url=ap_server_url,
+        auth_headers=auth_headers,
+        session_id=args.session_id,
+        elicitation_id=args.elicitation_id,
+    )
     _start_resolution_watcher(
         ap_server_url=ap_server_url,
         auth_headers=auth_headers,
@@ -636,7 +675,11 @@ def main(argv: list[str] | None = None) -> int:
         elicitation_id=args.elicitation_id,
     )
 
-    action = _prompt_verdict(args.message, policy_name=args.policy_name)
+    shown = card.get("full_request") or card.get("content_preview") or ""
+    action = _prompt_verdict(
+        _printable(f"{card.get('message') or args.message}\n\n{shown}".rstrip()),
+        policy_name=args.policy_name,
+    )
     if action is None:
         # Dismissed: leave the elicitation outstanding for the web UI /
         # the server-side approval timeout.
@@ -649,6 +692,7 @@ def main(argv: list[str] | None = None) -> int:
             session_id=args.session_id,
             elicitation_id=args.elicitation_id,
             action=action,
+            request_digest=str(card.get("request_digest") or ""),
         )
     except BrowserAnswerRequired:
         page = f"{ap_server_url.rstrip('/')}/approve/{args.session_id}/{args.elicitation_id}"

@@ -53,14 +53,15 @@ from zof_neutral.server.routes._sessions.common import (
 from zof_neutral.server.routes._sessions.helpers import (
     _apply_pending_policy_ask_writes,
     _record_approval_answer,
-    _require_approval_source,
+    _require_answerable,
 )
 from zof_neutral.server.routes._sessions.orchestration import (
     _resolve_elicitation,
 )
 from zof_neutral.server.schemas import (
-    ElicitationResult,
+    ElicitationAnswer,
 )
+from zof_neutral.server.shown_requests import DIGEST_KEY, SHORTENED_KEY
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 
@@ -111,7 +112,7 @@ def register_elicitations_routes(
         request: Request,
         session_id: str,
         elicitation_id: str,
-        body: ElicitationResult,
+        body: ElicitationAnswer,
     ) -> dict[str, bool]:
         """
         Resolve an outstanding elicitation by its URL (URL-based
@@ -166,7 +167,7 @@ def register_elicitations_routes(
                 room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
             )
         _resolve_data = {"elicitation_id": elicitation_id, **body.model_dump(exclude_none=True)}
-        await _require_approval_source(
+        _resolve_data = await _require_answerable(
             request, user_id, auth_provider, conv, conversation_store, _resolve_data
         )
         _record_approval_answer(session_id, _resolve_data, user_id)
@@ -188,6 +189,7 @@ def register_elicitations_routes(
         request: Request,
         session_id: str,
         elicitation_id: str,
+        full: bool = False,
     ) -> dict[str, Any]:
         """
         Return the state of a pending elicitation as JSON.
@@ -205,6 +207,8 @@ def register_elicitations_routes(
             e.g. ``"conv_abc123"``.
         :param elicitation_id: Correlation id of the elicitation,
             e.g. ``"elicit_abc123"``.
+        :param full: Also return ``full_request``, the whole text, with the digest that
+            approves it. The card alone can't approve a request it cuts short.
         :returns: JSON with ``status`` (``"pending"`` or
             ``"resolved"``), and when pending: ``message``,
             ``phase``, ``policy_name``, ``content_preview``. Native requests
@@ -231,6 +235,9 @@ def register_elicitations_routes(
         params = params_value if isinstance(params_value, dict) else {}
         if params.get("target_session_id") not in (None, session_id):
             return {"status": "resolved"}
+        whole = pending_elicitations.full_request_for(session_id, elicitation_id) if full else None
+        if whole is not None and whole.shown != params.get(DIGEST_KEY):
+            whole = None
         return {
             "status": "pending",
             "message": params.get("message", "Approval required"),
@@ -239,7 +246,16 @@ def register_elicitations_routes(
             "content_preview": params.get("content_preview", ""),
             **{
                 key: params[key]
-                for key in ("native_delivery", "permission_directories", "file_edit")
+                for key in (
+                    "native_delivery",
+                    "permission_directories",
+                    "file_edit",
+                    DIGEST_KEY,
+                    SHORTENED_KEY,
+                )
                 if key in params
             },
+            **(
+                {"full_request": whole.text, DIGEST_KEY: whole.digest} if whole is not None else {}
+            ),
         }

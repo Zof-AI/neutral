@@ -934,15 +934,6 @@ _ORDINARY_PROMPT_TOOLS = frozenset(
 )
 
 
-_SHOWN_ARGUMENTS_MAX_CHARS = 1024
-
-
-def shown_arguments(text: str, limit: int = _SHOWN_ARGUMENTS_MAX_CHARS) -> str:
-    """Shorten what an approval card shows, saying how much it leaves out."""
-    hidden = len(text) - limit
-    return text if hidden <= 0 else f"{text[:-hidden]} … {hidden} more characters not shown"
-
-
 def note_prompt_kind(
     session_id: str, elicitation_id: str, fingerprint: str, tool_name: object, leaves_sandbox: bool
 ) -> None:
@@ -1517,7 +1508,6 @@ __all__ = [
     "running_session_ids",
     "set_server_host_registry",
     "set_server_runner_router",
-    "shown_arguments",
     "token_may_approve",
     "untrusted_in_turn",
 ]

@@ -177,6 +177,8 @@ export type RenderItem =
       askUserQuestion?: Record<string, unknown> | null;
       exitPlanMode?: Record<string, unknown> | null;
       fileEdit?: FileEditRequest | null;
+      requestDigest?: string;
+      requestShortened?: boolean;
       cwd?: string | null;
       codexCommand?: {
         command: string;
@@ -2022,6 +2024,8 @@ function buildAssistantItems(
         exitPlanMode: b.exitPlanMode,
         fileEdit: b.fileEdit,
         cwd: b.cwd,
+        ...(b.requestDigest ? { requestDigest: b.requestDigest } : {}),
+        ...(b.requestShortened ? { requestShortened: true } : {}),
         codexCommand: b.codexCommand,
         allowAllEdits: b.allowAllEdits,
         allowAutoMode: b.allowAutoMode,

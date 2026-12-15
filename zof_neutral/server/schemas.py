@@ -1471,6 +1471,12 @@ class ElicitationResult(BaseModel):
 # ── Sessions (/v1/sessions) ────────────────────────────────────
 
 
+class ElicitationAnswer(ElicitationResult):
+    """A person's reply, naming the exact request their card showed."""
+
+    request_digest: str | None = None
+
+
 class SessionEventInput(BaseModel):
     """
     A single client-submitted event/input item for a session.

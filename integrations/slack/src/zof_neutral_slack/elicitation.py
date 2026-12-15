@@ -268,6 +268,7 @@ class ElicitationController:
                 request.elicitation_id,
                 accepted=False,
                 content=None,
+                request_digest=request.request_digest,
             )
 
     async def _resolve_verdict(
@@ -315,6 +316,7 @@ class ElicitationController:
                 request.elicitation_id,
                 accepted=verdict.accepted,
                 content=content,
+                request_digest=request.request_digest,
             )
         except BrowserAnswerRequired:
             # Still open: it can be approved from the link or declined here.
@@ -453,6 +455,7 @@ class ElicitationController:
                 request.elicitation_id,
                 accepted=False,
                 content=None,
+                request_digest=request.request_digest,
             )
         except Exception:
             self._logger.warning(

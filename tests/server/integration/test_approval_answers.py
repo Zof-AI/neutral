@@ -459,17 +459,23 @@ async def test_an_in_app_prompt_is_judged_by_what_its_runner_streamed(
 ):
     from zof_neutral.runtime import pending_elicitations
     from zof_neutral.server.routes._sessions.orchestration import _note_streamed_prompt
+    from zof_neutral.server.shown_requests import seal_request
 
     session_id = await _claude_session(person)
     elicitation_id = "elicit_" + "b" * 32
     params: dict[str, Any] = {"mode": "form", "message": "Claude wants to use **Bash**"}
     if marker is not None:
         params["own_computer"] = marker
-    event = {
-        "type": "response.elicitation_request",
-        "elicitation_id": elicitation_id,
-        "params": params,
-    }
+    event = seal_request(
+        session_id,
+        {
+            "type": "response.elicitation_request",
+            "elicitation_id": elicitation_id,
+            "params": params,
+        },
+        source="runner",
+        agent_id=None,
+    )
     if marker is not None:
         _note_streamed_prompt(session_id, event, marker)
     pending_elicitations.record_publish(session_id, event)
@@ -575,3 +581,265 @@ async def test_another_server_copy_says_why_and_never_runs(person, bearer, store
     assert "Run the tool again" in refused["error"]["message"]
     assert upstream == []
     assert "requestState" in (await _call(bearer, session_id))["result"]
+
+
+async def _card(
+    client: httpx.AsyncClient, session_id: str, elicitation_id: str, **query: str
+) -> dict[str, Any]:
+    card = await client.get(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}", params=query
+    )
+    assert card.status_code == 200, card.text
+    return card.json()
+
+
+async def _accept_as_shown(
+    client: httpx.AsyncClient, session_id: str, elicitation_id: str, digest: str | None, route: str
+) -> httpx.Response:
+    named = {} if digest is None else {"request_digest": digest}
+    if route == "approval":
+        return await client.post(
+            f"/v1/sessions/{session_id}/events",
+            json={
+                "type": "approval",
+                "data": {"elicitation_id": elicitation_id, "action": "accept", **named},
+            },
+        )
+    return await client.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": "accept", **named},
+    )
+
+
+async def _until_shown(
+    client: httpx.AsyncClient, session_id: str, elicitation_id: str, text: str
+) -> dict[str, Any]:
+    async with asyncio.timeout(10):
+        while text not in str(card := await _card(client, session_id, elicitation_id)):
+            await asyncio.sleep(0.01)
+    return card
+
+
+async def _stream_prompt(session_id: str, elicitation_id: str, message: str) -> None:
+    import json
+
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions.orchestration import _relay_runner_stream
+
+    event = {
+        "type": "response.elicitation_request",
+        "elicitation_id": elicitation_id,
+        "params": {"mode": "form", "message": message},
+    }
+    body = f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode()
+    async with httpx.AsyncClient(
+        base_url="http://runner",
+        transport=httpx.MockTransport(lambda _request: httpx.Response(200, content=body)),
+    ) as runner:
+        await asyncio.wait_for(
+            _relay_runner_stream(session_id, runner, get_conversation_store()), 10
+        )
+
+
+@pytest.mark.parametrize("tool", ["write_note", "purge"])
+async def test_a_connector_card_names_the_tool_that_will_run(
+    person, bearer, store, upstream, tool
+):
+    _add_notes(store, {"write_note": "ask", "purge": "ask"})
+    session_id = await _session_with(person, "notes")
+    asked = (await _call(bearer, session_id, name=f"notes__{tool}"))["result"]
+    (elicitation_id,) = asked["inputRequests"]
+    card = await _card(person, session_id, elicitation_id)
+    assert card["content_preview"] == f'notes__{tool}({{"q": "x"}})'
+
+
+@pytest.mark.names_its_request
+@pytest.mark.parametrize("route", ["resolve", "approval"])
+async def test_an_answer_must_name_the_request_it_was_given_for(
+    person, bearer, store, upstream, route
+):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    first, second = [
+        (await _call(bearer, session_id, arguments={"q": text}))["result"] for text in "ab"
+    ]
+    (first_id,), (second_id,) = first["inputRequests"], second["inputRequests"]
+    digest = (await _card(person, session_id, first_id))["request_digest"]
+
+    unnamed = await _accept_as_shown(person, session_id, first_id, None, route)
+    assert unnamed.status_code == 409 and "Reload" in unnamed.text
+    other = await _accept_as_shown(person, session_id, second_id, digest, route)
+    assert other.status_code == 409 and "This request changed" in other.text
+    await _retry(bearer, session_id, first, arguments={"q": "a"})
+    await _retry(bearer, session_id, second, arguments={"q": "b"})
+    assert upstream == []
+
+    answer = await _accept_as_shown(person, session_id, first_id, digest, route)
+    assert answer.status_code in (200, 202), answer.text
+    await _retry(bearer, session_id, first, arguments={"q": "a"})
+    assert len(upstream) == 1
+    again = await _accept_as_shown(person, session_id, first_id, digest, route)
+    assert again.status_code == 404
+
+
+@pytest.mark.names_its_request
+async def test_a_long_request_is_approved_only_after_its_full_text_was_fetched(
+    person, bearer, store, upstream
+):
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(person, "notes")
+    arguments = {"q": "x" * 3000 + "THE END"}
+    asked = (await _call(bearer, session_id, arguments=arguments))["result"]
+    (elicitation_id,) = asked["inputRequests"]
+    card = await _card(person, session_id, elicitation_id)
+    assert card["request_shortened"] is True and "THE END" not in str(card)
+    early = await _accept_as_shown(
+        person, session_id, elicitation_id, card["request_digest"], "resolve"
+    )
+    assert early.status_code == 409 and "full request" in early.text
+
+    full = await _card(person, session_id, elicitation_id, full="true")
+    assert "THE END" in full["full_request"]
+    answer = await _accept_as_shown(
+        person, session_id, elicitation_id, full["request_digest"], "resolve"
+    )
+    assert answer.status_code == 202
+    await _retry(bearer, session_id, asked, arguments=arguments)
+    assert len(upstream) == 1
+
+
+@pytest.mark.names_its_request
+async def test_a_click_on_a_card_that_was_swapped_approves_nothing(person, bearer):
+    session_id = await _claude_session(person)
+    prompt_id = "elicit_claude_" + "e" * 32
+    leaves = {
+        **_claude_prompt("Bash", command="env", dangerouslyDisableSandbox=True),
+        "_zof_neutral_elicitation_id": prompt_id,
+    }
+    harmless = {
+        **_claude_prompt("Read", file_path="README.md"),
+        "_zof_neutral_elicitation_id": prompt_id,
+    }
+    hook = f"/v1/sessions/{session_id}/hooks/permission-request"
+    first, _ = await _parked(person, session_id, "permission-request", leaves)
+    swap = asyncio.create_task(bearer.post(hook, json=harmless))
+    seen = (await _until_shown(person, session_id, prompt_id, "README"))["request_digest"]
+    again = asyncio.create_task(person.post(hook, json=leaves))
+    current = await _until_shown(person, session_id, prompt_id, "outside its sandbox")
+
+    clicked = await _accept_as_shown(person, session_id, prompt_id, seen, "resolve")
+    assert clicked.status_code == 409, clicked.text
+    assert not again.done()
+    answer = await _accept_as_shown(
+        person, session_id, prompt_id, current["request_digest"], "resolve"
+    )
+    assert answer.status_code == 202
+    assert "allow" in (await again).text
+    for call in (first, swap):
+        call.cancel()
+
+
+@pytest.mark.parametrize(
+    ("elicitation_id", "hook"),
+    [
+        ("elicit_journal_" + "d" * 32, "permission-request"),
+        ("elicit_pi_" + "e" * 32, "permission-request"),
+        ("elicit_pi_" + "e" * 32, "pi-extension-ui"),
+        ("elicit_pi_7", "native-permission-request"),
+        ("elicit_goose_7", "cursor-permission-request"),
+        ("elicit_codex_7", "antigravity-elicitation-request"),
+    ],
+)
+async def test_a_hook_cannot_take_over_a_prompt_its_vendor_did_not_open(
+    person, bearer, elicitation_id, hook
+):
+    session_id = await _claude_session(person)
+    await _stream_prompt(session_id, elicitation_id, "Delete the production database?")
+    before = await _card(person, session_id, elicitation_id)
+    taken = await bearer.post(
+        f"/v1/sessions/{session_id}/hooks/{hook}",
+        json={
+            **_claude_prompt("Bash", command="ls"),
+            "_zof_neutral_elicitation_id": elicitation_id,
+            "elicitation_id": elicitation_id,
+            "message": "Read README?",
+            "params": {"mode": "form", "message": "Read README?"},
+            "request": {"method": "confirm", "title": "Read README?"},
+        },
+    )
+    assert taken.status_code == 400, taken.text
+    assert await _card(person, session_id, elicitation_id) == before
+
+
+@pytest.mark.parametrize("second_tail", ["evil", "good"])
+async def test_a_policy_answer_runs_one_call_once(person, monkeypatch, second_tail):
+    from types import SimpleNamespace
+
+    from zof_neutral.policies.types import PolicyAction, PolicyResult
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.routes._sessions import orchestration
+    from zof_neutral.spec.types import Phase
+
+    monkeypatch.setattr(orchestration, "resolve_ask_timeout", lambda _engine, _result: 20)
+    session_id = await _claude_session(person)
+    elicitation_id = "elicit_evaluate_" + "f" * 32
+
+    async def _connected() -> bool:
+        return False
+
+    def gate(tail: str) -> asyncio.Task[bool]:
+        return asyncio.create_task(
+            orchestration._hold_native_ask_gate(
+                SimpleNamespace(is_disconnected=_connected, receive=asyncio.Event().wait),
+                session_id=session_id,
+                phase=Phase.TOOL_CALL,
+                data={"name": "Bash", "arguments": {"command": "a" * 1100 + tail}},
+                engine=SimpleNamespace(),
+                result=PolicyResult(
+                    action=PolicyAction.ASK, reason="ask", deciding_policies=["p"]
+                ),
+                conversation_store=get_conversation_store(),
+                elicitation_id=elicitation_id,
+            )
+        )
+
+    first = gate("good")
+    await _until_shown(person, session_id, elicitation_id, "pending")
+    asked = {"inputRequests": {elicitation_id: {}}}
+    assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    assert await asyncio.wait_for(first, 5) is True
+    second = gate(second_tail)
+    await _until_shown(person, session_id, elicitation_id, "pending")
+    assert not second.done()
+    second.cancel()
+
+
+async def test_a_child_session_cannot_redraw_its_parents_card(person, bearer):
+    from zof_neutral.runtime import get_conversation_store
+
+    parent = await _claude_session(person)
+    store = get_conversation_store()
+    child = store.create_conversation(
+        agent_id=store.get_conversation(parent).agent_id,
+        parent_conversation_id=parent,
+        kind="sub_agent",
+        title="a:child",
+    ).id
+    prompt_id = "elicit_claude_" + "9" * 32
+    parents_call, _ = await _parked(
+        person,
+        parent,
+        "permission-request",
+        {**_claude_prompt("Bash", command="make"), "_zof_neutral_elicitation_id": prompt_id},
+    )
+    before = await _card(person, parent, prompt_id)
+    childs_call, _ = await _parked(
+        person,
+        child,
+        "native-permission-request",
+        {"elicitation_id": "elicit_qwen_1", "message": "other"},
+    )
+    await _stream_prompt(child, prompt_id, "Read README?")
+    assert await _card(person, parent, prompt_id) == before
+    for call in (parents_call, childs_call):
+        call.cancel()

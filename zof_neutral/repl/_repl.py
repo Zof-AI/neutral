@@ -1171,16 +1171,14 @@ def _make_elicitation_prompt(
         if ctx.message:
             host.output(
                 Text.from_markup(
-                    f"   [{fmt.muted}]reason: {ctx.message}[/{fmt.muted}]",
+                    f"   [{fmt.muted}]reason: {escape(ctx.message)}[/{fmt.muted}]",
                 ),
             )
         if ctx.content_preview:
-            preview = ctx.content_preview
-            if len(preview) > 200:
-                preview = preview[:200] + "…"
+            # Whole and literal: the answer covers all of it, and markup in it could hide text.
             host.output(
                 Text.from_markup(
-                    f"   [{fmt.muted}]preview:[/{fmt.muted}] {preview}",
+                    f"   [{fmt.muted}]request:[/{fmt.muted}] {escape(ctx.content_preview)}",
                 ),
             )
         _is_external_url = (
@@ -1336,6 +1334,8 @@ def _server_event_to_sdk_event(event: object) -> object | None:
             # verdict is POSTed back to the child that parked on it, not
             # the ancestor stream the event was relayed onto.
             target_session_id=params.target_session_id,
+            request_digest=(params.model_extra or {}).get("request_digest"),
+            request_shortened=bool((params.model_extra or {}).get("request_shortened")),
         )
     if isinstance(event, CompactionInProgressEvent):
         return CompactionInProgress()
@@ -2765,6 +2765,15 @@ class _SessionsChatReplAdapter:
         from zof_neutral_client._tool_handler import ElicitationRequestCtx
 
         elicitation_id = getattr(event, "elicitation_id", "")
+        preview = getattr(event, "content_preview", "")
+        digest = getattr(event, "request_digest", None)
+        if getattr(event, "request_shortened", False):
+            try:
+                full = await self._client.sessions.get_elicitation(session_id, elicitation_id)
+            except Exception:  # noqa: BLE001 — the card's own digest can still decline
+                full = {}
+            preview = str(full.get("full_request") or preview)
+            digest = full.get("request_digest") or digest
         hook = self._hooks.on_elicitation_request
         if hook is None:
             action = "decline"
@@ -2776,9 +2785,10 @@ class _SessionsChatReplAdapter:
                 mode=getattr(event, "mode", "form"),
                 phase=getattr(event, "phase", ""),
                 policy_name=getattr(event, "policy_name", ""),
-                content_preview=getattr(event, "content_preview", ""),
+                content_preview=preview,
                 response_id=self._current_response_id or "",
                 url=getattr(event, "url", None),
+                request_digest=digest,
             )
             try:
                 result = hook(ctx)
@@ -2823,6 +2833,7 @@ class _SessionsChatReplAdapter:
                     session_id,
                     elicitation_id,
                     resolve_payload,
+                    request_digest=digest,
                 )
                 return
             except ZofNeutralError as exc:
@@ -2830,7 +2841,9 @@ class _SessionsChatReplAdapter:
                     # Another client may have resolved it while the terminal
                     # prompt was open, or the first POST reached the server.
                     return
-                if exc.code == "forbidden" and resolve_payload["action"] == "accept":
+                if exc.code == "conflict" or (
+                    exc.code == "forbidden" and resolve_payload["action"] == "accept"
+                ):
                     # Still open on the server; the turn goes on once it is approved there.
                     self._emit_browser_approval(str(exc))
                     return

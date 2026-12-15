@@ -154,7 +154,7 @@ export function useApprovalVerdicts(items: InboxItem[], snapshotVersionKey: stri
   };
 
   const makeSubmit = (item: InboxItem): SubmitApprovalFn => {
-    return (elicitationId, action, content, meta) => {
+    return (elicitationId, action, content, meta, requestDigest) => {
       const attempt = item.elicitation.nativeDelivery?.attempt;
       const fingerprint = requestFingerprint(item.elicitation);
       const previous = pendingSubmissions.current.get(elicitationId);
@@ -181,6 +181,7 @@ export function useApprovalVerdicts(items: InboxItem[], snapshotVersionKey: stri
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { _meta: meta }),
+        ...(requestDigest === undefined ? {} : { request_digest: requestDigest }),
       }).then(
         () => {
           if (pendingSubmissions.current.get(elicitationId) !== verdict) return;
@@ -201,6 +202,9 @@ export function useApprovalVerdicts(items: InboxItem[], snapshotVersionKey: stri
             if (prev[elicitationId] !== verdict) return prev;
             return omitKey(prev, elicitationId);
           });
+          if (approvalSendFailureReason(error) === "changed") {
+            refetchPendingSnapshot(queryClient, item.row.id);
+          }
           // A prompt id that now names a different request must not take this request's failure.
           const current = currentFingerprints.current.get(elicitationId);
           if (current !== undefined && current !== fingerprint) return;
@@ -237,6 +241,7 @@ function omitKeys<T>(record: Record<string, T>, keys: string[]): Record<string, 
 /** What distinguishes two requests that share a prompt id: a reused id names a new request. */
 function requestFingerprint(elicitation: InboxItem["elicitation"]): string {
   return JSON.stringify([
+    elicitation.requestDigest ?? null,
     elicitation.message,
     elicitation.phase,
     elicitation.policyName,
@@ -277,6 +282,9 @@ export function PendingApprovalCard({
       contentPreview={item.elicitation.contentPreview}
       requestedSchema={item.elicitation.requestedSchema}
       url={item.elicitation.url}
+      requestDigest={item.elicitation.requestDigest}
+      requestShortened={item.elicitation.requestShortened}
+      requestSessionId={item.resolveSessionId}
       nativeDelivery={
         verdict && item.elicitation.nativeDelivery
           ? {

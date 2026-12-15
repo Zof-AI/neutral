@@ -506,6 +506,7 @@ class ZofNeutralClient:
         *,
         accepted: bool,
         content: dict[str, Any] | None = None,
+        request_digest: str | None = None,
     ) -> None:
         """Deliver a verdict for a parked elicitation.
 
@@ -515,9 +516,11 @@ class ZofNeutralClient:
         agent as the tool result) — omitted for a binary approve/deny.
 
         Posts to the dedicated resolve endpoint (the id rides in the URL). The
-        server returns 202 on delivery and 404/409 when the elicitation is
-        already gone (cancel race / already resolved) — all benign, so only an
-        unexpected status is surfaced.
+        server returns 202 on delivery and 404 when the elicitation is already
+        gone (cancel race / already resolved) — both benign. A 409 means the card
+        here isn't the request now waiting, or shows only part of it.
+
+        :param request_digest: Names the request the card showed.
         """
         self._logger.info(
             "Resolving Zof Neutral elicitation session_id=%s elicitation_id=%s accepted=%s "
@@ -530,14 +533,16 @@ class ZofNeutralClient:
         body: dict[str, Any] = {"action": "accept" if accepted else "decline"}
         if content:
             body["content"] = content
+        if request_digest:
+            body["request_digest"] = request_digest
         response = await self._request(
             "POST",
             f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
             json=body,
         )
-        if response.status_code in (200, 202, 404, 409):
+        if response.status_code in (200, 202, 404):
             return
-        if response.status_code == 403 and accepted:
+        if response.status_code in (403, 409) and accepted:
             raise BrowserAnswerRequired("Approve this in Neutral")
         await _raise_for_status(response)
 

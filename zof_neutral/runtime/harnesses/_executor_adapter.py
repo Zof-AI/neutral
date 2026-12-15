@@ -1042,14 +1042,11 @@ class ExecutorAdapter(HarnessApp):
         Approve/Reject; with *ask_user_question* it renders that question form;
         without either, the usual binary card.
         """
-        # Build a concise preview: truncate long args so the UI widget
-        # stays readable. 300 chars matches AP's policy-engine preview.
+        # Sent whole: the server shortens what the card shows and keeps the rest to open.
         try:
             preview = json.dumps(tool_input, ensure_ascii=False)
         except (TypeError, ValueError):
             preview = repr(tool_input)
-        if (hidden := len(preview) - 300) > 0:
-            preview = f"{preview[:300]} … {hidden} more characters not shown"
 
         label = self._harness_label
         # Extra field, stamped only when present so other cards serialize unchanged.

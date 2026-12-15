@@ -1111,6 +1111,14 @@ class SessionsChat:
         waits forever for a decision the SDK will never send.
         """
         params = event.params
+        target_session_id = params.target_session_id or self._session.id
+        extra = params.model_extra or {}
+        preview = params.content_preview or ""
+        digest = extra.get("request_digest")
+        if extra.get("request_shortened"):
+            full = await self._namespace.get_elicitation(target_session_id, event.elicitation_id)
+            preview = str(full.get("full_request") or preview)
+            digest = full.get("request_digest") or digest
         accepted = await _invoke_elicitation_hook(
             self._hooks,
             ElicitationRequestCtx(
@@ -1120,16 +1128,17 @@ class SessionsChat:
                 mode=params.mode,
                 phase=params.phase or "",
                 policy_name=params.policy_name or "",
-                content_preview=params.content_preview or "",
+                content_preview=preview,
                 response_id=state.current_response_id,
                 url=params.url,
+                request_digest=digest,
             ),
         )
-        target_session_id = params.target_session_id or self._session.id
         await self._namespace.resolve_elicitation(
             target_session_id,
             event.elicitation_id,
             {"action": "accept" if accepted else "decline"},
+            request_digest=digest,
         )
 
     @overload

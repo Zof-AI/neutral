@@ -352,6 +352,12 @@ from zof_neutral.server.schemas import (
 from zof_neutral.server.session_instructions import with_session_instructions
 from zof_neutral.server.session_metadata_logging import harness_attributes
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.server.shown_requests import (
+    DIGEST_KEY,
+    REQUEST_CHANGED,
+    require_shown_request,
+    shown_digest,
+)
 from zof_neutral.server.startup_inputs import ManagedStartupInputs, StartupInputContext
 from zof_neutral.spec.types import (
     AgentSpec,
@@ -1909,6 +1915,17 @@ def _ancestor_session_ids(
 _ancestor_elicitation_mirror_lock = threading.Lock()
 
 
+def _shows_child_prompt(ancestor_id: str, elicitation_id: object, child_id: str) -> bool:
+    """Whether a child may draw or clear this card: never one that isn't its own."""
+    if not isinstance(elicitation_id, str):
+        return True
+    found = pending_elicitations.lookup(elicitation_id, conversation_id=ancestor_id)
+    if found is None:
+        return True
+    params = found[1].get("params")
+    return isinstance(params, dict) and params.get("target_session_id") == child_id
+
+
 def _publish_elicitation_request_to_ancestors(
     conv_store: ConversationStore,
     session_id: str,
@@ -1941,6 +1958,8 @@ def _publish_elicitation_request_to_ancestors(
             event = current[1]
         mirrored = _targeted_elicitation_event(event, target_session_id=session_id)
         for ancestor_id in ancestor_ids:
+            if not _shows_child_prompt(ancestor_id, event.get("elicitation_id"), session_id):
+                continue
             session_stream.publish(ancestor_id, mirrored)
             if ancestor_id in roots:
                 pending_elicitations.record_root(ancestor_id, roots[ancestor_id])
@@ -1971,6 +1990,8 @@ def _publish_elicitation_resolved_to_ancestors(
         if pending_elicitations.lookup(elicitation_id, conversation_id=session_id) is not None:
             return  # The child re-asked under this id; its request mirror owns the card.
         for ancestor_id in ancestor_ids:
+            if not _shows_child_prompt(ancestor_id, elicitation_id, session_id):
+                continue
             _publish_elicitation_resolved(
                 ancestor_id, elicitation_id, action=action, reason=reason
             )
@@ -10533,6 +10554,38 @@ async def _require_approval_source(
     )
 
 
+async def _require_answerable(
+    request: Request,
+    user_id: str | None,
+    auth_provider: AuthProvider | None,
+    conv: Conversation,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Return the verdict once this caller may give it and it names the request now shown.
+
+    :raises ZofNeutralError: 403 when it needs the browser; 404 or 409 when it names a request
+        that is gone or changed.
+    """
+    elicitation_id = answer.get("elicitation_id")
+
+    def _now_shown() -> str | None:
+        if not isinstance(elicitation_id, str):
+            return None
+        found = pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+        return shown_digest(found[1]) if found is not None else None
+
+    checked = _now_shown()
+    await _require_approval_source(
+        request, user_id, auth_provider, conv, conversation_store, answer
+    )
+    # Last and without yielding, so what was checked is what gets answered.
+    require_shown_request(conv.id, elicitation_id, answer)
+    if _now_shown() != checked:
+        raise ZofNeutralError(REQUEST_CHANGED, code=ErrorCode.CONFLICT)
+    return {key: value for key, value in answer.items() if key != DIGEST_KEY}
+
+
 def _record_approval_answer(
     session_id: str, data: Mapping[str, Any], answered_by: str | None
 ) -> None:
@@ -14106,6 +14159,7 @@ __all__ = [
     "_remove_session_worktree_best_effort",
     "_repl_terminal_ui_labels",
     "_replace_text_in_message_body",
+    "_require_answerable",
     "_require_approval_source",
     "_require_codex_approval_mode_forward",
     "_require_collaboration_mode_forward",
