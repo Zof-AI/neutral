@@ -11,6 +11,8 @@ import { handleSessionEvent, initChatStore } from "@/store/chatStore";
 import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
 
 const ROOM = "conv_room";
+const collaborationOn = { features: { room_collaboration: true } } as unknown as ServerInfo;
+const collaborationOff = { features: { room_collaboration: false } } as unknown as ServerInfo;
 
 const members = {
   people: [
@@ -55,14 +57,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderButton(collaboration = false) {
+function renderButton(props: { compact?: boolean } = {}, info = collaborationOn) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const info = { features: { room_collaboration: collaboration } } as unknown as ServerInfo;
   return render(
     <QueryClientProvider client={client}>
       <CapabilitiesProvider info={info}>
         <TooltipProvider>
-          <RoomMembersButton sessionId={ROOM} />
+          <RoomMembersButton sessionId={ROOM} {...props} />
         </TooltipProvider>
       </CapabilitiesProvider>
     </QueryClientProvider>,
@@ -84,7 +85,7 @@ describe("RoomMembersButton", () => {
 
     it("offers Hand off only for an agent the viewer added, with collaboration on", async () => {
       vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(handable));
-      renderButton(true);
+      renderButton();
       const panel = await openPanel();
       expect(within(panel).getAllByRole("button", { name: /^Hand off/ })).toHaveLength(1);
       expect(within(panel).getByRole("button", { name: "Hand off Codex" })).toBeEnabled();
@@ -92,7 +93,7 @@ describe("RoomMembersButton", () => {
 
     it("hides Hand off when collaboration is off", async () => {
       vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(handable));
-      renderButton(false);
+      renderButton({}, collaborationOff);
       const panel = await openPanel();
       expect(within(panel).queryByRole("button", { name: /^Hand off/ })).toBeNull();
     });
@@ -103,7 +104,7 @@ describe("RoomMembersButton", () => {
         agents: [members.agents[0], { ...handable.agents[1], idle: true }],
       };
       vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(done));
-      renderButton(true);
+      renderButton();
       const panel = await openPanel();
       expect(within(panel).getAllByTestId("room-agent")[2]).toHaveTextContent(
         "Handed off · added by Theo Vale",
@@ -111,21 +112,24 @@ describe("RoomMembersButton", () => {
       expect(within(panel).queryByRole("button", { name: /^Hand off/ })).toBeNull();
     });
 
-    it("opens the hand-off dialog with the server's brief", async () => {
-      vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
-        String(path).includes("/handoff")
-          ? Response.json({ brief: "Goal", chars: 4, tokens: 1 })
-          : Response.json(handable),
-      );
-      renderButton(true);
-      const panel = await openPanel();
-      fireEvent.click(within(panel).getByRole("button", { name: "Hand off Codex" }));
-      const dialog = await screen.findByTestId("room-handoff-dialog");
-      expect(within(dialog).getByText("Hand off Codex's work")).toBeInTheDocument();
-      expect(
-        await within(dialog).findByRole("textbox", { name: "Brief for the next agent" }),
-      ).toHaveValue("Goal");
-    });
+    it.each([false, true])(
+      "opens the dialog with the server's brief, compact: %s",
+      async (compact) => {
+        vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+          String(path).includes("/handoff")
+            ? Response.json({ brief: "Goal", chars: 4, tokens: 1 })
+            : Response.json(handable),
+        );
+        renderButton({ compact });
+        const panel = await openPanel();
+        fireEvent.click(within(panel).getByRole("button", { name: "Hand off Codex" }));
+        const dialog = await screen.findByTestId("room-handoff-dialog");
+        expect(within(dialog).getByText("Hand off Codex's work")).toBeInTheDocument();
+        expect(
+          await within(dialog).findByRole("textbox", { name: "Brief for the next agent" }),
+        ).toHaveValue("Goal");
+      },
+    );
   });
 
   it("renders nothing when the server has no shared rooms", async () => {
@@ -211,6 +215,47 @@ describe("RoomMembersButton", () => {
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "This room already has Codex.",
     );
+  });
+});
+
+describe("on phones and tablets", () => {
+  const managed = { ...members, settings: { push: false, base: null }, can_manage: true };
+
+  it("opens people, agents, Add agent and Land from the count", async () => {
+    let landed = 0;
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
+      if (!String(path).endsWith("/land")) return Response.json(managed);
+      landed += 1;
+      return Response.json(
+        { landing: true, land_id: "run-1", started_at: "2026-12-15T10:00:00Z" },
+        { status: 202 },
+      );
+    });
+    renderButton({ compact: true });
+    const trigger = await screen.findByRole("button", {
+      name: "Room members: 2 people · 3 agents",
+    });
+    expect(trigger).toHaveTextContent("5");
+    let panel = await openPanel();
+    expect(within(panel).getAllByTestId("room-person")).toHaveLength(2);
+    expect(within(panel).getAllByTestId("room-agent")).toHaveLength(3);
+    expect(within(panel).getByRole("button", { name: "Add agent" })).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole("button", { name: "Land" }));
+    await within(panel).findByText("Zof is checking the combined work…");
+    expect(landed).toBe(1);
+
+    // Closing the list doesn't lose the run it is waiting for.
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.queryByTestId("room-members-panel")).toBeNull());
+    panel = await openPanel();
+    expect(within(panel).getByText("Zof is checking the combined work…")).toBeInTheDocument();
+  });
+
+  it("leaves Land in the header when there is room for it", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(managed));
+    renderButton();
+    const panel = await openPanel();
+    expect(within(panel).queryByRole("button", { name: "Land" })).toBeNull();
   });
 });
 

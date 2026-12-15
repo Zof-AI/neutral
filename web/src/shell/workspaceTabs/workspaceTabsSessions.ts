@@ -8,6 +8,10 @@ import { randomUUID } from "@/lib/randomUUID";
 import { recordRecentWorkspaceFile } from "@/lib/recentWorkspaceFiles";
 import { toast } from "sonner";
 
+import {
+  type CommentSelectionRequest,
+  commentSelectionLines,
+} from "@/shell/commentSelectionHandoff";
 import type { FilePosition } from "@/shell/FileViewerContext";
 import { citedFilePosition } from "@/shell/filePositionState";
 import { reviewMembership, settledShownReview } from "@/lib/reviewFileLinks";
@@ -45,6 +49,8 @@ export type LeaveGuard = () => Promise<"leave" | "cancel">;
  */
 export interface FileNavigationRequest {
   position?: FilePosition;
+  /** A selection to start a comment on, once the file shows. */
+  comment?: CommentSelectionRequest;
 }
 
 export interface WorkspaceTabsSession {
@@ -294,6 +300,34 @@ export async function openWorkspaceLink(
   const { place } = link;
   if (result.ok && (place.kind === "files" || place.kind === "changes")) {
     session.setFileRequest(result.tabId, place.line ? { position: linePosition(place.line) } : {});
+  }
+  return result;
+}
+
+/** Show a file in its tab with a comment started on a selection made in the editor or a review. */
+export async function commentOnWorkspaceFile(
+  sessionId: string,
+  request: CommentSelectionRequest,
+): Promise<OpenResult> {
+  const session = workspaceTabsSession(sessionId);
+  const place: WorkspacePlace = { kind: "files", path: request.path };
+  const showing = new Set(
+    session.store
+      .tabs()
+      .filter((tab) => !isUnknownTab(tab) && samePlace(tab.place, place))
+      .map((tab) => tab.id),
+  );
+  const result = await session.store.open({ place }, { opener: "user" });
+  if (result.ok) {
+    // Opening a place a tab already shows asks nothing, but the comment replaces its editor.
+    const replacesEditor = showing.has(result.tabId);
+    if (replacesEditor && (await session.requestLeave([result.tabId], "navigate")) === "cancel") {
+      return { ok: false, stale: true };
+    }
+    session.setFileRequest(result.tabId, {
+      position: commentSelectionLines(request),
+      comment: request,
+    });
   }
   return result;
 }

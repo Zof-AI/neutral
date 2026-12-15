@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeftIcon, PlusIcon } from "lucide-react";
+import { ArrowRightLeftIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { RoomLandButton } from "@/components/RoomLandButton";
 import { AvatarStack, type AvatarStackItem } from "@/components/PresenceAvatars";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -27,6 +29,7 @@ import {
 import { Link } from "@/lib/routing";
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
 import { cn } from "@/lib/utils";
+import { MobileHeaderButton } from "@/shell/MobileHeaderButton";
 
 export { RoomAgentMark };
 
@@ -81,9 +84,16 @@ const ROW_CLASS = "flex items-center gap-2 rounded-md px-1.5 py-1 text-ui text-f
 /**
  * "N people · N agents" with an avatar stack beside the room title. Opens the
  * member list, where agents can be added or removed. Renders nothing when
- * the server has no shared rooms.
+ * the server has no shared rooms. ``compact`` is the phone and tablet header's version:
+ * a count that opens the same list, with Land in it.
  */
-export function RoomMembersButton({ sessionId }: { sessionId: string }) {
+export function RoomMembersButton({
+  sessionId,
+  compact = false,
+}: {
+  sessionId: string;
+  compact?: boolean;
+}) {
   const members = useRoomMembers(sessionId);
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +102,9 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   const [name, setName] = useState("");
   const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
   const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
+  // Land keeps following its run while the list is closed, so it stays mounted in its own node.
+  const [landHost] = useState(() => document.createElement("div"));
+  const landSlot = useCallback((node: HTMLElement | null) => node?.append(landHost), [landHost]);
   if (!members) return null;
 
   const change = async (action: () => Promise<unknown>) => {
@@ -136,20 +149,32 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
   const choices = members.addable.toSorted((a, b) => Number(!!a.blocked) - Number(!!b.blocked));
 
   return (
-    <>
-      <Popover
-        onOpenChange={(open) => {
-          if (open) {
-            // An agent installed or signed in since the last read can now be added.
-            void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
-          } else {
-            setChoosing(false);
-            setName("");
-            setError(null);
-          }
-        }}
-      >
-        <PopoverTrigger asChild>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) {
+          // An agent installed or signed in since the last read can now be added.
+          void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) });
+        } else {
+          setChoosing(false);
+          setName("");
+          setError(null);
+        }
+      }}
+    >
+      <PopoverTrigger asChild>
+        {compact ? (
+          <MobileHeaderButton
+            type="button"
+            data-testid="room-members-trigger"
+            aria-label={`Room members: ${summary}`}
+            className="text-muted-foreground"
+          >
+            <UsersIcon className="size-4 max-md:size-5" aria-hidden />
+            <span className="ml-0.5 text-sm tabular-nums" aria-hidden>
+              {stack.length}
+            </span>
+          </MobileHeaderButton>
+        ) : (
           <button
             type="button"
             data-testid="room-members-trigger"
@@ -159,121 +184,129 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
             <span className="whitespace-nowrap">{summary}</span>
             <AvatarStack items={stack} overlap />
           </button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          data-testid="room-members-panel"
-          className="menu-surface max-h-(--radix-popover-content-available-height) w-96 overflow-y-auto max-w-[calc(100vw-2rem)] rounded-[12px] p-2 ring-0"
-        >
-          <div className={SECTION_CLASS}>People</div>
-          {members.people.map((person) => (
-            <div key={person.id} className={ROW_CLASS} data-testid="room-person">
-              <RoomPersonAvatar id={person.id} name={person.name} />
-              <span className="min-w-0 flex-1 truncate">{person.name}</span>
-              {person.role === "owner" && (
-                <span className="shrink-0 text-micro text-muted-foreground">owner</span>
-              )}
-            </div>
-          ))}
-          <div className={cn(SECTION_CLASS, "mt-1")}>Agents</div>
-          {members.zof && (
-            <div className={ROW_CLASS} data-testid="room-agent">
-              <RoomAgentMark zof className="size-5" />
-              <span className="min-w-0 flex-1 truncate">Zof</span>
-            </div>
-          )}
-          {members.agents.map((agent) => (
-            <AgentRow
-              key={agent.key}
-              roomId={sessionId}
-              agent={agent}
-              disabled={busy}
-              onHandOff={collaboration && agent.canHandOff ? () => setHandingOff(agent) : undefined}
-              onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
-            />
-          ))}
-          {members.addable.length > 0 &&
-            (choosing ? (
-              <div className="mt-1 border-t border-border pt-1">
-                <Input
-                  aria-label="Agent name (optional)"
-                  placeholder="Name it, e.g. frontend (optional)"
-                  value={name}
-                  disabled={busy}
-                  onChange={(event) => setName(event.target.value)}
-                  className="my-1 h-8"
-                />
-                {choices.map((choice) => (
-                  <button
-                    key={choice.harness}
-                    type="button"
-                    disabled={busy || choice.blocked !== undefined}
-                    onClick={() =>
-                      void change(() => addRoomAgent(sessionId, choice.harness, name.trim()))
-                    }
-                    className={cn(
-                      ROW_CLASS,
-                      "w-full text-left enabled:hover:bg-muted dark:enabled:hover:bg-muted/50",
-                    )}
-                  >
-                    <RoomAgentMark
-                      harness={choice.harness}
-                      className={cn("size-5", choice.blocked && "opacity-50")}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate", choice.blocked && "opacity-50")}>
-                        {choice.name}
-                      </span>
-                      {choice.blocked && (
-                        <span className="block text-sm text-muted-foreground">
-                          {choice.blocked}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => setChoosing(true)}
-                className="mt-1 w-full justify-start gap-2 px-1.5 text-ui"
-              >
-                <PlusIcon className="size-3.5" aria-hidden />
-                Add agent
-              </Button>
-            ))}
-          {members.canManage && members.settings && (
+        )}
+      </PopoverTrigger>
+      <PopoverContent
+        align={compact ? "end" : "start"}
+        collisionPadding={compact ? 16 : undefined}
+        // The first control is "Remove", so the list itself takes the focus.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        data-testid="room-members-panel"
+        className={cn(
+          "menu-surface max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[12px] p-2 ring-0",
+          compact && "[&_button:not([role=switch])]:mobile-touch-target",
+        )}
+      >
+        <div className={SECTION_CLASS}>People</div>
+        {members.people.map((person) => (
+          <div key={person.id} className={ROW_CLASS} data-testid="room-person">
+            <RoomPersonAvatar id={person.id} name={person.name} />
+            <span className="min-w-0 flex-1 truncate">{person.name}</span>
+            {person.role === "owner" && (
+              <span className="shrink-0 text-micro text-muted-foreground">owner</span>
+            )}
+          </div>
+        ))}
+        <div className={cn(SECTION_CLASS, "mt-1")}>Agents</div>
+        {members.zof && (
+          <div className={ROW_CLASS} data-testid="room-agent">
+            <RoomAgentMark zof className="size-5" />
+            <span className="min-w-0 flex-1 truncate">Zof</span>
+          </div>
+        )}
+        {members.agents.map((agent) => (
+          <AgentRow
+            key={agent.key}
+            roomId={sessionId}
+            agent={agent}
+            disabled={busy}
+            onHandOff={collaboration && agent.canHandOff ? () => setHandingOff(agent) : undefined}
+            onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
+          />
+        ))}
+        {members.addable.length > 0 &&
+          (choosing ? (
             <div className="mt-1 border-t border-border pt-1">
-              <label className={cn(ROW_CLASS, "cursor-pointer")}>
-                <span className="min-w-0 flex-1">
-                  <span className="block">Share work through the remote</span>
-                  <span className="block text-sm text-muted-foreground">
-                    Push each agent&apos;s work after every turn, new and unsaved files included,
-                    and warn early when it conflicts.
-                  </span>
-                </span>
-                <Switch
-                  aria-label="Share work through the remote"
-                  checked={members.settings.push}
-                  disabled={busy}
-                  onCheckedChange={(push) =>
-                    void change(() => patchRoomSettings(sessionId, { push }))
+              <Input
+                aria-label="Agent name (optional)"
+                placeholder="Name it, e.g. frontend (optional)"
+                value={name}
+                disabled={busy}
+                onChange={(event) => setName(event.target.value)}
+                className="my-1 h-8"
+              />
+              {choices.map((choice) => (
+                <button
+                  key={choice.harness}
+                  type="button"
+                  disabled={busy || choice.blocked !== undefined}
+                  onClick={() =>
+                    void change(() => addRoomAgent(sessionId, choice.harness, name.trim()))
                   }
-                />
-              </label>
+                  className={cn(
+                    ROW_CLASS,
+                    "w-full text-left enabled:hover:bg-muted dark:enabled:hover:bg-muted/50",
+                  )}
+                >
+                  <RoomAgentMark
+                    harness={choice.harness}
+                    className={cn("size-5", choice.blocked && "opacity-50")}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block truncate", choice.blocked && "opacity-50")}>
+                      {choice.name}
+                    </span>
+                    {choice.blocked && (
+                      <span className="block text-sm text-muted-foreground">{choice.blocked}</span>
+                    )}
+                  </span>
+                </button>
+              ))}
             </div>
-          )}
-          {error && (
-            <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </PopoverContent>
-      </Popover>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setChoosing(true)}
+              className="mt-1 w-full justify-start gap-2 px-1.5 text-ui"
+            >
+              <PlusIcon className="size-3.5" aria-hidden />
+              Add agent
+            </Button>
+          ))}
+        {members.canManage && members.settings && (
+          <div className="mt-1 border-t border-border pt-1">
+            <label className={cn(ROW_CLASS, "cursor-pointer")}>
+              <span className="min-w-0 flex-1">
+                <span className="block">Share work through the remote</span>
+                <span className="block text-sm text-muted-foreground">
+                  Push each agent&apos;s work after every turn, new and unsaved files included, and
+                  warn early when it conflicts.
+                </span>
+              </span>
+              <Switch
+                aria-label="Share work through the remote"
+                checked={members.settings.push}
+                disabled={busy}
+                onCheckedChange={(push) =>
+                  void change(() => patchRoomSettings(sessionId, { push }))
+                }
+              />
+            </label>
+          </div>
+        )}
+        {compact && <div ref={landSlot} className="empty:hidden" />}
+        {error && (
+          <p role="alert" className="px-1.5 pt-1 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </PopoverContent>
       {handingOff && (
         <RoomHandoffDialog
           open
@@ -286,7 +319,8 @@ export function RoomMembersButton({ sessionId }: { sessionId: string }) {
           }
         />
       )}
-    </>
+      {compact && createPortal(<RoomLandButton key={sessionId} sessionId={sessionId} />, landHost)}
+    </Popover>
   );
 }
 
@@ -314,9 +348,9 @@ function AgentRow({
             <Link
               to={`/c/${encodeURIComponent(agent.sessionId)}`}
               title={`Open ${agent.name}'s session`}
-              className="truncate underline-offset-2 hover:underline focus-visible:underline"
+              className="flex min-w-0 items-center underline-offset-2 mobile-touch-target hover:underline focus-visible:underline"
             >
-              {agent.name}
+              <span className="truncate">{agent.name}</span>
             </Link>
           ) : (
             <span className="truncate">{agent.name}</span>
