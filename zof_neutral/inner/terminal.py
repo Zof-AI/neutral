@@ -68,7 +68,13 @@ from .sandbox import (
     with_additional_write_roots,
     with_denied_unix_sockets,
 )
-from .session_user import SessionUser, tmux_client_argv
+from .session_user import (
+    SessionUser,
+    SessionUserError,
+    privilege_drop_argv,
+    socket_owner,
+    tmux_client_argv,
+)
 from .tcp_egress import TcpEgressBroker, apply_tcp_egress_env, start_tcp_egress_broker
 from .terminal_clipboard import TerminalClipboardBridge
 from .terminal_lifecycle import (
@@ -1048,10 +1054,10 @@ def reap_orphaned_terminals() -> int:
         if claim is None or not owner_claim.owner_is_gone(claim, process_alive=_process_alive):
             continue
         socket_path = next(
-            (path for path in _instance_socket_paths(entry) if path.exists()),
+            (path for path in _instance_socket_paths(entry) if _may_exist(path)),
             entry / "tmux.sock",
         )
-        had_socket = socket_path.exists()
+        had_socket = _may_exist(socket_path)
         if had_socket:
             try:
                 result = subprocess.run(
@@ -1065,7 +1071,7 @@ def reap_orphaned_terminals() -> int:
                     "Could not reap terminal %s; preserving its socket for retry", entry
                 )
                 continue
-            if result.returncode != 0 and socket_path.exists():
+            if result.returncode != 0 and _may_exist(socket_path):
                 detail = result.stderr.decode(errors="replace").strip()
                 if not _tmux_reports_target_gone(detail):
                     # Keep the control socket until cleanup is confirmed.
@@ -1863,7 +1869,8 @@ class TerminalInstance:
         if launcher_path is not None:
             launcher_path.unlink(missing_ok=True)
             self._exec_launcher_path = None
-        cleanup_private_tmpdir(self._launch_command_tmpdir)
+        if self._launch_command_tmpdir is not None:
+            _remove_owned_dir(self._launch_command_tmpdir)
         self._launch_command_tmpdir = None
 
     def _bootstrap_optional_brokers(
@@ -1982,8 +1989,9 @@ class TerminalInstance:
                 script.write(os.fsencode(f"exec {inner_str}\n"))
             if self.session_user is not None:
                 # The pane runs as the session user, which must read its script.
-                os.chown(self._launch_command_tmpdir, self.session_user.uid, self.session_user.gid)
+                # Script first: root can't reach into the dir once it is handed over.
                 os.chown(script_path, self.session_user.uid, self.session_user.gid)
+                os.chown(self._launch_command_tmpdir, self.session_user.uid, self.session_user.gid)
             inner_str = shlex.join(["/bin/sh", script_path])
         if self.tmux_start_on_attach:
             inner_str = f"tmux wait-for {_TMUX_START_ON_ATTACH_CHANNEL}; exec {inner_str}"
@@ -2340,7 +2348,7 @@ class TerminalInstance:
             # observe a failure. A private socket can still belong to a live tmux
             # server (or a remain-on-exit pane), so cleanup must not trust that
             # advisory flag before issuing kill-server.
-            if self.running or self.socket_path.exists():
+            if self.running or _may_exist(self.socket_path):
                 with contextlib.suppress(RuntimeError):
                     await self._tmux("kill-server")
             self.running = False
@@ -3321,18 +3329,47 @@ def _session_user_socket_path(private_dir: Path, session_user: SessionUser) -> P
     return socket_dir / "tmux.sock"
 
 
-def _remove_private_dir(private_dir: Path) -> None:
-    """Delete a terminal's private dir, including a socket dir its session user owns.
+def _remove_owned_dir(path: Path) -> None:
+    """Delete a dir whose owner may be the session user, e.g. its tmux socket dir.
 
-    Root without ``CAP_DAC_OVERRIDE`` can't empty another account's dir, so it takes the
-    dir back first.
+    Root without ``CAP_DAC_OVERRIDE`` can't empty such a dir, so the owner does. Root never
+    takes it over: :func:`socket_owner` reads the owner to decide who talks to its tmux.
+    """
+    # Any name inside gives the owner of *path* itself.
+    owner = socket_owner(path / "tmux.sock")
+    if owner is None:
+        shutil.rmtree(path, ignore_errors=True)
+        return
+    with contextlib.suppress(OSError, SessionUserError, subprocess.TimeoutExpired):
+        subprocess.run(
+            [*privilege_drop_argv(*owner, keep_env=False), "rm", "-rf", "--", str(path)],
+            check=False,
+            capture_output=True,
+            timeout=_REAP_KILL_TIMEOUT_S,
+        )
+    # The owner can't unlink it from the runner's dir.
+    with contextlib.suppress(OSError):
+        path.rmdir()
+
+
+def _remove_private_dir(private_dir: Path) -> None:
+    """Delete a terminal's private dir, with the socket dir its session user owns.
 
     :param private_dir: e.g. ``/tmp/zof-neutral-terminal-x``.
     """
-    if os.geteuid() == 0:
-        with contextlib.suppress(OSError):
-            os.chown(private_dir / _SESSION_USER_SOCKET_DIR, 0, 0, follow_symlinks=False)
+    _remove_owned_dir(private_dir / _SESSION_USER_SOCKET_DIR)
     shutil.rmtree(private_dir, ignore_errors=True)
+
+
+def _may_exist(path: Path) -> bool:
+    """Whether *path* exists, or may: root can't look inside the session user's dir."""
+    try:
+        path.stat()
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _instance_socket_paths(private_dir: Path) -> tuple[Path, ...]:

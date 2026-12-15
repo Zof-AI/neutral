@@ -407,23 +407,63 @@ def test_home_stays_when_the_runner_is_not_root(
     assert expand_user_path("~") == str(home)
 
 
-def test_root_takes_back_the_socket_dir_before_deleting_a_terminal(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.fixture
+def owned_by_session_user(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    """Every dir reads as the session user's; drops run as the test user and are recorded."""
+    drops: list[tuple[int, int]] = []
+
+    def drop(uid: int, gid: int, *, keep_env: bool) -> list[str]:
+        assert not keep_env
+        drops.append((uid, gid))
+        return []
+
+    def no_chown(*_args: object, **_kw: object) -> None:
+        raise AssertionError("root must not take over the session user's dir")
+
+    monkeypatch.setattr(terminal_mod, "socket_owner", lambda _path: (_USER.uid, _USER.gid))
+    monkeypatch.setattr(terminal_mod, "privilege_drop_argv", drop)
+    monkeypatch.setattr(terminal_mod.os, "chown", no_chown)
+    return drops
+
+
+def test_closed_terminal_leaves_no_dir(
+    owned_by_session_user: list[tuple[int, int]], tmp_path: Path
 ) -> None:
     private_dir = tmp_path / "zof-neutral-terminal-x"
-    (private_dir / "tmux").mkdir(parents=True)
-    steps: list[str] = []
-    monkeypatch.setattr(terminal_mod.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(
-        terminal_mod.os,
-        "chown",
-        lambda path, uid, gid, **kw: steps.append(f"chown {path.name} {uid}:{gid} {kw}"),
-    )
-    monkeypatch.setattr(
-        terminal_mod.shutil, "rmtree", lambda path, **_kw: steps.append(f"rmtree {path.name}")
-    )
+    (private_dir / "tmux" / "extra").mkdir(parents=True)
+    (private_dir / "tmux" / "extra" / "file").write_text("x")
     terminal_mod._remove_private_dir(private_dir)
-    assert steps == [
-        "chown tmux 0:0 {'follow_symlinks': False}",
-        "rmtree zof-neutral-terminal-x",
-    ]
+    assert not private_dir.exists()
+    assert owned_by_session_user == [(_USER.uid, _USER.gid)]
+
+
+def test_undeletable_socket_dir_keeps_its_owner(
+    owned_by_session_user: list[tuple[int, int]], tmp_path: Path
+) -> None:
+    """A dir the cleanup can't empty stays the session user's, so tmux clients still drop."""
+    if os.geteuid() == 0:
+        pytest.skip("root can empty any dir")
+    private_dir = tmp_path / "zof-neutral-terminal-x"
+    locked = private_dir / "tmux" / "locked"
+    locked.mkdir(parents=True)
+    (locked / "file").write_text("x")
+    locked.chmod(0)
+    try:
+        terminal_mod._remove_private_dir(private_dir)
+        assert locked.is_dir()
+    finally:
+        locked.chmod(0o700)
+
+
+def test_unreadable_socket_dir_counts_as_present(tmp_path: Path) -> None:
+    """Otherwise a root host's sweep of crashed terminals stops at the first such dir."""
+    if os.geteuid() == 0:
+        pytest.skip("root can read any dir")
+    socket_dir = tmp_path / "tmux"
+    socket_dir.mkdir()
+    assert terminal_mod._may_exist(socket_dir / "tmux.sock") is False
+    socket_dir.chmod(0)
+    try:
+        assert terminal_mod._may_exist(socket_dir / "tmux.sock") is True
+    finally:
+        socket_dir.chmod(0o700)
