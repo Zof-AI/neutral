@@ -919,6 +919,7 @@ function pendingApproval(mac: boolean) {
   });
   function Approvals() {
     useApproveHotkey(mac);
+    useApprovalPromptOnScreen("review-e1", true, { approvable: true });
     return null;
   }
   const hotkey = render(<Approvals />);

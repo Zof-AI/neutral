@@ -381,13 +381,16 @@ const HANDLERS: Partial<Record<ShortcutId, HandlerCase>> = {
   ),
   "composer.focus": spyCase((spy) => renderHook(() => useFocusComposerHotkey(spy))),
   "dictation.toggle": spyCase((spy) => renderHook(() => useVoiceDictationHotkey(spy))),
+  // The keys answer only a prompt whose card is on screen.
   "approval.accept": {
     mount: () => {
-      renderHook(() => useApproveHotkey());
+      renderHook(() => {
+        useApproveHotkey();
+        useApprovalPromptOnScreen("approval", true, { approvable: true });
+      });
       return () => submitApproval.mock.calls.length > 0;
     },
   },
-  // Esc declines only a prompt whose card is on screen.
   "approval.decline": {
     mount: () => {
       renderHook(() => {

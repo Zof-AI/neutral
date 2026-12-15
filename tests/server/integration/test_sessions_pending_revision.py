@@ -116,8 +116,7 @@ async def test_stale_verdict_after_a_re_ask_leaves_the_current_prompt_pending(
             f"/v1/sessions/{session_id}/elicitations/{first_id}/resolve",
             json={"action": "accept", "content": {"format": "Parquet"}},
         )
-        assert stale.status_code == 202, stale.text
-        assert stale.json() == {"queued": False}
+        assert stale.status_code == 404, stale.text
         assert await _snapshot_prompt_ids(client, session_id) == [second_id]
 
         current = await client.post(
