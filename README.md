@@ -1,17 +1,19 @@
 <div align="center">
 
-<img src="docs/images/zof-mark.svg" alt="Zof" width="96" />
+<img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
 
 # Neutral
 
 ### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
+
+<sub>Zip, our mascot, keeps an eye on your agents' work.</sub>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
 </div>
 
-Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+Meet Neutral. It is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
@@ -25,10 +27,10 @@ It is for teams that write code with AI coding agents and want one shared place 
 <p align="center">
   <img src="docs/images/neutral-room.png" alt="A room: Codex added a function, then asking @Zof shows the invite to add Zof as a third eye" width="880" />
   <br />
-  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof brings in Lens with an invite to add a third eye.</sub>
+  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof shows an invite to add a third eye.</sub>
 </p>
 
-<img src="docs/images/zof-lens.svg" alt="Lens, Zof's character, waving" width="120" align="right" />
+<img src="docs/images/zip-scan.webp" alt="The mascot scanning a change" width="120" align="right" />
 
 ## Why Neutral
 
