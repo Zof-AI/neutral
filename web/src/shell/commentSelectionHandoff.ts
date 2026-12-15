@@ -18,6 +18,18 @@ export interface CommentSelectionRequest {
   text: string;
 }
 
+// Requests a viewer has started or refused. Kept here, since a tab keeps its request while the
+// viewer remounts, such as after a visit to another chat.
+const taken = new WeakSet<CommentSelectionRequest>();
+
+export function isCommentSelectionTaken(request: CommentSelectionRequest): boolean {
+  return taken.has(request);
+}
+
+export function takeCommentSelection(request: CommentSelectionRequest): void {
+  taken.add(request);
+}
+
 export type CommentSelectionOutcome =
   | { kind: "apply"; selection: ActiveSelection }
   /** The selected text isn't in the file as it is now. */

@@ -1356,32 +1356,74 @@ describe("FileViewer URL sync — comment param", () => {
   });
 
   describe("a selection handed over to comment on", () => {
-    const request = {
+    const requestFor = () => ({
       id: "r1",
       path: "file1.py",
       text: "one two",
       start_index: 4,
       end_index: 7,
       anchor_content: "two",
-    };
-    const withContent = (content: string) =>
-      vi
-        .mocked(useFileContent)
-        .mockReturnValue({ data: { content, path: "file1.py" } } as ReturnType<
-          typeof useFileContent
-        >);
-    afterEach(() => void withContent(""));
-
-    it("opens the comments panel on it", () => {
-      withContent("zero one two");
-      renderViewer({ open: true, path: "file1.py", commentSelection: request });
-      expect(screen.getByTestId("comments-panel")).toHaveAttribute("data-selected-text", "two");
+    });
+    const refetch = vi.fn();
+    const withContent = (content: string, isFetching = false) =>
+      vi.mocked(useFileContent).mockReturnValue({
+        data: { content, path: "file1.py" },
+        isFetching,
+        refetch,
+      } as unknown as ReturnType<typeof useFileContent>);
+    const selected = () =>
+      screen.queryByTestId("comments-panel")?.getAttribute("data-selected-text") ?? null;
+    beforeEach(() => void vi.mocked(toast.error).mockClear());
+    afterEach(() => {
+      withContent("");
+      refetch.mockReset();
     });
 
-    it("says so when the text is gone", () => {
+    it("opens the comments panel on it, once even when the viewer mounts again", () => {
+      withContent("zero one two");
+      const commentSelection = requestFor();
+      renderViewer({ open: true, path: "file1.py", commentSelection });
+      expect(selected()).toBe("two");
+      cleanup();
+      renderViewer({ open: true, path: "file1.py", commentSelection });
+      expect(selected()).toBeNull();
+    });
+
+    it("reads the file again before saying the text is gone", () => {
+      const props = {
+        open: true,
+        path: "file1.py",
+        commentSelection: requestFor(),
+        queryClient: new QueryClient(),
+      };
+      withContent("an older read");
+      const { rerender } = renderViewer(props);
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
+      withContent("an older read", true);
+      rerender(viewerTree(props));
+      withContent("one two");
+      rerender(viewerTree(props));
+      expect(selected()).toBe("two");
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("says so when the text is gone from a fresh read too", () => {
+      const props = {
+        open: true,
+        path: "file1.py",
+        commentSelection: requestFor(),
+        queryClient: new QueryClient(),
+      };
       withContent("something else");
-      renderViewer({ open: true, path: "file1.py", commentSelection: request });
-      expect(screen.queryByTestId("comments-panel")).toBeNull();
+      const { rerender } = renderViewer(props);
+      withContent("something else", true);
+      rerender(viewerTree(props));
+      withContent("something else");
+      rerender(viewerTree(props));
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(selected()).toBeNull();
     });
   });
 

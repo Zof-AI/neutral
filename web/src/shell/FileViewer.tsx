@@ -27,7 +27,12 @@ import {
 } from "./filePositionState";
 import { toast } from "sonner";
 import { fileContentText } from "@/lib/workspaceSidebarSource";
-import { type CommentSelectionRequest, resolveCommentSelection } from "./commentSelectionHandoff";
+import {
+  type CommentSelectionRequest,
+  isCommentSelectionTaken,
+  resolveCommentSelection,
+  takeCommentSelection,
+} from "./commentSelectionHandoff";
 import {
   lazy,
   Suspense,
@@ -884,18 +889,26 @@ function FileViewerBody({
   }, [openComments]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start the comment another view handed over, once per request.
-  const commentSelectionAppliedRef = useRef<string | null>(null);
+  const reread = useRef<CommentSelectionRequest | null>(null);
   useEffect(() => {
-    if (!commentSelection || !fileQuery.data) return;
-    if (commentSelectionAppliedRef.current === commentSelection.id) return;
-    commentSelectionAppliedRef.current = commentSelection.id;
+    if (!commentSelection || !fileQuery.data || isCommentSelectionTaken(commentSelection)) return;
     const outcome = resolveCommentSelection(
       commentSelection,
       fileContentText(fileQuery.data) ?? "",
     );
+    if (outcome.kind === "moved") {
+      // The text may be newer than this read, kept from an earlier visit: read again before refusing.
+      if (fileQuery.isFetching) return;
+      if (reread.current !== commentSelection) {
+        reread.current = commentSelection;
+        void fileQuery.refetch();
+        return;
+      }
+    }
+    takeCommentSelection(commentSelection);
     if (outcome.kind === "apply") handleSetActiveSelection(outcome.selection);
     else toast.error("The file changed since you selected this. Select the text again to comment.");
-  }, [commentSelection, fileQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [commentSelection, fileQuery.data, fileQuery.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Find-in-file state lifted here so the toolbar button can open it.
   const [searchOpen, setSearchOpen] = useState(false);

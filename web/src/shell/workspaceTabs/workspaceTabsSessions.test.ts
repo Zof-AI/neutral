@@ -324,6 +324,32 @@ describe("commentOnWorkspaceFile", () => {
     await openWorkspaceLink("s1", { place: { kind: "files", path: "a.ts" } }, { opener: "user" });
     expect(session.fileRequest(opened.tabId)?.comment).toBeUndefined();
   });
+
+  it.each(["leave", "cancel"] as const)(
+    "asks before replacing an editor with unsaved edits: %s",
+    async (answer) => {
+      const session = workspaceTabsSession("s1");
+      const file = { place: { kind: "files", path: "a.ts" } } as const;
+      const shown = await session.store.open(file, { opener: "user" });
+      if (!shown.ok) throw new Error("the file didn't open");
+      const guard = vi.fn(async () => answer);
+      session.registerLeaveGuard(shown.tabId, guard);
+      const request = {
+        id: "r1",
+        path: "a.ts",
+        text: "one",
+        start_index: 0,
+        end_index: 3,
+        anchor_content: "one",
+      };
+      const opened = await commentOnWorkspaceFile("s1", request);
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(opened.ok).toBe(answer === "leave");
+      expect(session.fileRequest(shown.tabId)?.comment).toBe(
+        answer === "leave" ? request : undefined,
+      );
+    },
+  );
 });
 
 describe("openWorkspaceFileLink", () => {

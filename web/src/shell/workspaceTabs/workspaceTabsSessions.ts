@@ -310,11 +310,20 @@ export async function commentOnWorkspaceFile(
   request: CommentSelectionRequest,
 ): Promise<OpenResult> {
   const session = workspaceTabsSession(sessionId);
-  const result = await session.store.open(
-    { place: { kind: "files", path: request.path } },
-    { opener: "user" },
+  const place: WorkspacePlace = { kind: "files", path: request.path };
+  const showing = new Set(
+    session.store
+      .tabs()
+      .filter((tab) => !isUnknownTab(tab) && samePlace(tab.place, place))
+      .map((tab) => tab.id),
   );
+  const result = await session.store.open({ place }, { opener: "user" });
   if (result.ok) {
+    // Opening a place a tab already shows asks nothing, but the comment replaces its editor.
+    const replacesEditor = showing.has(result.tabId);
+    if (replacesEditor && (await session.requestLeave([result.tabId], "navigate")) === "cancel") {
+      return { ok: false, stale: true };
+    }
     session.setFileRequest(result.tabId, {
       position: commentSelectionLines(request),
       comment: request,
