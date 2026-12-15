@@ -111,6 +111,8 @@ export interface WorkspacePlaceViewProps {
   files: PlaceViewFileSettings;
   /** A citation's position for a file, which the tab's request gives; else the place's line. */
   position?: FilePosition;
+  /** A selection to start a comment on in the file this shows. */
+  commentSelection?: CommentSelectionRequest;
   /** Registers the question the tab asks before it leaves a file's unsaved edits. */
   registerLeaveGuard?: (guard: FilesPageLeaveGuard) => () => void;
 }
@@ -217,6 +219,8 @@ function FilesPlaceView({
   onOpen,
   files,
   position,
+  commentSelection,
+  onCommentOnFile,
   registerLeaveGuard,
   filesTab,
   keyboardTarget = true,
@@ -343,6 +347,8 @@ function FilesPlaceView({
           registerLeaveGuard={registerLeaveGuard}
           permissionLevel={files.permissionLevel}
           commentId={place.comment}
+          commentSelection={commentSelection}
+          onCommentOnFile={onCommentOnFile}
           onOpenComment={(comment) =>
             onNavigate({ kind: "files", path: place.path, comment }, { replace: false })
           }

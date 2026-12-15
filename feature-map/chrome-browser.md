@@ -42,5 +42,5 @@ Preconditions: a server started with `ZOF_NEUTRAL_FEATURES=chrome_browser`, and 
 
 - The picture is a canvas, so page text is not in the DOM; assert on what the runner received or on the page itself, not on the pane's text.
 - The desktop app's Browser tab and the agent's `browser_*` tools are a different surface and do not drive this Chrome.
-- Only the classic workspace rail has the entry; the tabbed workspace sidebar (`workspace_sidebar_v2`) does not yet.
+- Only the classic workspace rail has the entry, so a server with `chrome_browser` on keeps that rail even where `workspace_sidebar_v2` is on.
 - A Chrome on the host's own display is driven by the pane and by anyone at that machine at once.
