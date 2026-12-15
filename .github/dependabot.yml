@@ -94,7 +94,7 @@ updates:
   # ── Rust: the zof-neutral-dev tool and the codex-parity test sidecar ─────────────
   - package-ecosystem: cargo
     directories:
-      - "/dev/zof-neutral-dev"
+      - "/dev/zof_neutral_dev"
       - "/tests/codex_parity/sidecar"
     schedule:
       interval: weekly

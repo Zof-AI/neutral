@@ -40,7 +40,7 @@ Requires the repo's usual dev prerequisites (`uv` for Python, `pnpm` for the
 web UI) plus a Rust toolchain.
 
 ```bash
-cd dev/zof-neutral-dev
+cd dev/zof_neutral_dev
 cargo run            # launches the TUI for the surrounding checkout
 ```
 
