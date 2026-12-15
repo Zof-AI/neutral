@@ -658,9 +658,10 @@ From a source checkout, pull the branch and rerun the install commands:
 git pull
 uv sync --extra all --group dev
 pnpm install --frozen-lockfile --filter web
+pnpm --filter web run build
 ```
 
-Then restart the server and host. On a source checkout use `git pull`, not
+The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server and host. On a source checkout use `git pull`, not
 `zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 
