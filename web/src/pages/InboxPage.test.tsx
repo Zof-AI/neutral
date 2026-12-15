@@ -1259,6 +1259,25 @@ describe("InboxPage replies", () => {
     expect(await within(item).findByRole("status")).toHaveTextContent("Reply sent.");
   });
 
+  it("holds an Error row's link while its reply is on the way", async () => {
+    const row = unreadConversation({ status: "failed" });
+    sessionItems({ id: "item_failed", type: "error", message: "Model overloaded" });
+    vi.mocked(sessionsApi.postEvent).mockReturnValue(new Promise(() => {}));
+    renderWithRows([row]);
+
+    const item = await screen.findByTestId("inbox-unread");
+    await within(item).findByText(/Model overloaded/);
+    fireEvent.click(within(item).getByRole("button", { name: "Details of Unread Session" }));
+    await typeAndSend(item, "Try a smaller model");
+    const link = within(item).getAllByRole("link", { name: /Unread Session/ })[0]!;
+    await waitFor(() => expect(link).toHaveAttribute("aria-disabled", "true"));
+    fireEvent.click(link);
+    expect(screen.getByTestId("inbox-unread")).toBeInTheDocument();
+    expect(within(item).getByRole("textbox", { name: /Reply to/ })).toHaveValue(
+      "Try a smaller model",
+    );
+  });
+
   it("drops the sent note when the turn fails without writing an error item", async () => {
     const row = unreadConversation();
     const pushRows = await sendFromDoneRow(row);
@@ -2013,7 +2032,9 @@ describe("agent suggestions", () => {
     renderPage();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
 
     expect(update).toHaveBeenCalledWith("sug_1", { status: "read" });
@@ -2032,7 +2053,9 @@ describe("agent suggestions", () => {
     renderPage();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
 
     const source = screen.getByRole("region", { name: "Source" });
@@ -2046,7 +2069,9 @@ describe("agent suggestions", () => {
     selectTab("Zof Neutral Advisor");
 
     expect(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     ).toBeInTheDocument();
     expect(vi.mocked(proactiveInboxHook.useProactiveInbox).mock.lastCall?.[1]).toEqual([
       "unread",
@@ -2071,7 +2096,9 @@ describe("agent suggestions", () => {
     renderPage();
 
     expect(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Suggested follow-up.*Check the deploy/ }));
     const origin = screen.getByTestId("inbox-suggestion-origin");
@@ -2083,7 +2110,9 @@ describe("agent suggestions", () => {
     selectTab("Zof Neutral Advisor");
     expect(screen.queryByRole("button", { name: /Check the deploy/ })).toBeNull();
     expect(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -2110,7 +2139,9 @@ describe("agent suggestions", () => {
     stub({ items: [suggestion()], unreadCount: 1 });
     renderPage();
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     expect(screen.getByRole("region", { name: "Source" })).toBeInTheDocument();
 
@@ -2132,7 +2163,9 @@ describe("agent suggestions", () => {
     expect(vi.mocked(proactiveInboxHook.useProactiveInbox).mock.lastCall?.[1]).toEqual(["unread"]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     // The hook drops the read item from the unread-only list.
     stub({ items: [], unreadCount: 0, update });
@@ -2144,7 +2177,9 @@ describe("agent suggestions", () => {
 
     // Collapsing lets it go while the unread-only list is still reloading.
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     expect(screen.queryByTestId("inbox-suggestion")).toBeNull();
   });
@@ -2190,7 +2225,9 @@ describe("agent suggestions", () => {
     stub({ items: [], enabled: false });
     renderPage();
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load Zof Neutral Advisor settings");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn’t load Zof Neutral Advisor settings",
+    );
     expect(screen.queryByText("No suggestions from Zof Neutral Advisor")).toBeNull();
     expect(screen.queryByText("Loading inbox…")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry settings" }));
@@ -2214,7 +2251,9 @@ describe("agent suggestions", () => {
     renderPage();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Check metrics" }));
 
@@ -2234,7 +2273,9 @@ describe("agent suggestions", () => {
     const page = renderPage();
     // Expanding marks it read; the Unread list no longer lists it, so the pin shows it.
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     stub({ items: [], unreadCount: 0, update });
     page.rerenderPage();
@@ -2267,7 +2308,9 @@ describe("agent suggestions", () => {
     stub({ items: [suggestion()], unreadCount: 1, update });
     const page = renderPage();
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     fireEvent.pointerDown(screen.getByRole("button", { name: /Dismiss/ }), {
       button: 0,
@@ -2287,7 +2330,9 @@ describe("agent suggestions", () => {
     renderPage();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/ }),
+      screen.getByRole("button", {
+        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+      }),
     );
     fireEvent.pointerDown(screen.getByRole("button", { name: /Dismiss/ }), {
       button: 0,

@@ -945,7 +945,9 @@ export function InboxPage() {
         expanded={expanded}
         onToggle={onToggle}
         // Opening is reading, as with Open session below.
-        open={isError ? { to: `/c/${sessionId}`, onOpen: markRead } : undefined}
+        open={
+          isError ? { to: `/c/${sessionId}`, onOpen: markRead, locked: replySending } : undefined
+        }
       >
         <div>
           <SessionLine title={title} />
@@ -1289,7 +1291,12 @@ function InboxCard({
   expanded: boolean;
   onToggle: () => void;
   /** Where the row goes when clicked; its details then open from a button at its end. */
-  open?: { to: string; onOpen: () => void };
+  open?: {
+    to: string;
+    onOpen: () => void;
+    /** A reply is on its way; leaving now would lose it if it fails. */
+    locked: boolean;
+  };
   children: ReactNode;
 }) {
   const row = (
@@ -1345,9 +1352,13 @@ function InboxCard({
         <div className="flex items-center">
           <Link
             to={open.to}
-            onClick={open.onOpen}
+            aria-disabled={open.locked}
+            onClick={(event) => {
+              if (open.locked) event.preventDefault();
+              else open.onOpen();
+            }}
             componentId="inbox.row.open_session"
-            className="flex min-w-0 flex-1 items-center gap-3.5 p-2 text-left"
+            className="aria-disabled:cursor-default flex min-w-0 flex-1 items-center gap-3.5 p-2 text-left"
           >
             {row}
           </Link>

@@ -1,8 +1,7 @@
 /**
  * Helpers for classifying the server URL that serves standalone web.
  *
- * A loopback-only server's links open on this computer alone, so Share says so, and
- * is off where such a server has no accounts to add.
+ * A loopback-only server's links open on this computer alone, so Share says so.
  */
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]);

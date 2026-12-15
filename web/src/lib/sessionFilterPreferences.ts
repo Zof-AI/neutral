@@ -12,17 +12,17 @@ export type SidebarOwnerFilter = Exclude<SessionFilter, "archived"> | "none";
 // One default for new viewers; changing it leaves saved owner choices intact.
 export const DEFAULT_SIDEBAR_OWNER = "mine" as const satisfies SidebarOwnerFilter;
 
+/** Where other people use the server, a new viewer also sees what they share. */
+export function defaultSidebarOwner(othersUseServer: boolean): "all" | "mine" {
+  return othersUseServer ? "all" : DEFAULT_SIDEBAR_OWNER;
+}
+
 export const DEFAULT_SESSION_FILTER: SessionFilter = DEFAULT_SIDEBAR_OWNER;
 
 const SESSION_FILTERS = new Set<string>(["all", "mine", "shared", "archived"]);
 
-/** A new viewer on a multi-user server also sees what others share with them. */
-function defaultOwner(multiUser: boolean): SidebarOwnerFilter & SessionFilter {
-  return multiUser ? "all" : DEFAULT_SIDEBAR_OWNER;
-}
-
 /**
- * Read the persisted session filter. Returns the viewer's default
+ * Read the persisted session filter. Returns {@link DEFAULT_SESSION_FILTER}
  * when nothing is stored, on a server render (no `window`), when storage is
  * inaccessible, or when the stored value isn't a filter this build knows —
  * never throws, so a corrupt or stale entry can't strand the viewer on a slice
@@ -38,9 +38,9 @@ export function readSessionFilter(multiUser: boolean): SessionFilter {
   try {
     raw = window.localStorage.getItem(STORAGE_KEY);
   } catch {
-    return defaultOwner(multiUser);
+    return DEFAULT_SESSION_FILTER;
   }
-  if (raw === null || !SESSION_FILTERS.has(raw)) return defaultOwner(multiUser);
+  if (raw === null || !SESSION_FILTERS.has(raw)) return DEFAULT_SESSION_FILTER;
   if (raw === "shared" && !multiUser) return DEFAULT_SESSION_FILTER;
   return raw as SessionFilter;
 }
@@ -60,15 +60,17 @@ export function writeSessionFilter(value: SessionFilter): void {
 
 const OWNER_STORAGE_KEY = "zof-neutral:sidebar-owner";
 
-export function readSidebarOwnerFilter(multiUser: boolean): SidebarOwnerFilter {
+/** The owners a viewer chose to see; null while they haven't, so the default can wait for the server. */
+export function readSidebarOwnerFilter(multiUser: boolean): SidebarOwnerFilter | null {
   try {
     const value = window.localStorage.getItem(OWNER_STORAGE_KEY);
     if (["all", "mine", "shared", "none"].includes(value ?? ""))
       return value === "shared" && !multiUser
         ? DEFAULT_SIDEBAR_OWNER
         : (value as SidebarOwnerFilter);
+    if (window.localStorage.getItem(STORAGE_KEY) === null) return null;
   } catch {
-    return defaultOwner(multiUser);
+    return null;
   }
   const previous = readSessionFilter(multiUser);
   // The former Archived view included accessible sessions from every owner.

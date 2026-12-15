@@ -1173,6 +1173,19 @@ describe("Sidebar session list", () => {
     },
   );
 
+  it("keeps shared sessions listed after New session is clicked", () => {
+    mockConversations([
+      conv("conv_mine", "Claude Code"),
+      conv("conv_shared", "Claude Code", { owner: "other@example.com" }),
+    ]);
+    renderSidebar();
+    fireEvent.click(within(screen.getByTestId("new-chat-button")).getByText("New session"));
+    expect(screen.getByText("conv_shared")).toBeInTheDocument();
+    cleanup();
+    renderSidebar();
+    expect(screen.getByText("conv_shared")).toBeInTheDocument();
+  });
+
   it("keeps the picked filter across a remount", () => {
     localStorage.clear();
     localStorage.setItem("zof-neutral:sidebar-owner", "mine");

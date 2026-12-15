@@ -5888,7 +5888,6 @@ describe("AppShell file sharing", () => {
   });
 
   it.each([
-    ["http://localhost:6767", "on", "Turn on accounts on this server to add people."],
     ["https://app.example.com", "off", "Sharing has been disabled for this Zof Neutral server."],
   ] as const)(
     "disables file sharing for %s with sharing mode %s",
@@ -7046,30 +7045,10 @@ describe("AppShell share action", () => {
     });
   });
 
-  it("disables the Share button when the server is local", () => {
-    withWindowOrigin("http://localhost:6767", () => {
-      mockConversations([{ id: "conv_top", permission_level: 4 }]);
-
-      renderShell("/c/conv_top");
-
-      const shareButton = screen.getByRole("button", { name: /share session/i });
-      expect(shareButton).toBeDisabled();
-      expect(
-        screen.getByLabelText(
-          "Share session disabled: Turn on accounts on this server to add people.",
-        ),
-      ).toBeInTheDocument();
-      expect(shareButton).toHaveAttribute(
-        "title",
-        "Turn on accounts on this server to add people.",
-      );
-    });
-  });
-
-  it("lets a local server with accounts add people, and says its links stay here", async () => {
+  it("lets a local server add people, and says its links stay here", async () => {
     await withWindowOrigin("http://localhost:6767", async () => {
       mockConversations([{ id: "conv_top", permission_level: 4 }]);
-      renderShell("/c/conv_top", serverInfo({ accounts_enabled: true, login_url: "/login" }));
+      renderShell("/c/conv_top");
       const shareButton = screen.getByRole("button", { name: /share session/i });
       expect(shareButton).toBeEnabled();
       fireEvent.click(shareButton);
@@ -7241,14 +7220,16 @@ describe("Mobile header actions menu", () => {
     });
   });
 
-  it("disables the mobile Share item when the server is local", () => {
+  it("offers the mobile Share item when the server is local", () => {
     withWindowOrigin("http://127.0.0.1:6767", () => {
       mockConversations([{ id: "conv_host", permission_level: 4, labels: {} }]);
 
       renderShell("/c/conv_host");
       openActionsMenu();
 
-      expect(screen.getByRole("menuitem", { name: /^share$/i })).toHaveAttribute("data-disabled");
+      expect(screen.getByRole("menuitem", { name: /^share$/i })).not.toHaveAttribute(
+        "data-disabled",
+      );
     });
   });
 

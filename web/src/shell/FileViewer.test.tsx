@@ -1756,7 +1756,7 @@ describe("FileViewer file sharing", () => {
   it("keeps sharing disabled in the narrow toolbar overflow", async () => {
     installCollapsedToolbar();
     const onShare = vi.fn();
-    const reason = "Turn on accounts on this server to add people.";
+    const reason = "Sharing is unavailable from a local server.";
     renderViewer({ open: true, onShare, shareDisabledReason: reason });
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }), { button: 0 });

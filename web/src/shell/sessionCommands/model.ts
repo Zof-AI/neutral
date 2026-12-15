@@ -3,7 +3,7 @@
 // icons and the code that runs each action live beside the palette.
 
 import type { Conversation } from "@/hooks/useConversations";
-import { LOCAL_SHARING_REASON, SHARING_OFF_REASON } from "@/lib/capabilities";
+import { SHARING_OFF_REASON } from "@/lib/capabilities";
 import { LEVEL_OWNER } from "@/lib/permissionsApi";
 import {
   AVAILABLE,
@@ -164,10 +164,7 @@ function when(condition: boolean, availability: CommandAvailability): CommandAva
 export type SessionShareFacts = Pick<SessionCommandFacts, "owner" | "ownerUnknown"> & {
   /** False for a sub-agent, which shares through its parent; unset when the row doesn't say. */
   topLevel?: boolean;
-  server: Pick<SessionCommandFacts["server"], "singleUser" | "sharingOff"> & {
-    /** This computer's own server, with nobody else signing in to it. */
-    local?: boolean;
-  };
+  server: Pick<SessionCommandFacts["server"], "singleUser" | "sharingOff">;
 };
 
 /** Whether the viewer can share the session, or one of its files. */
@@ -177,7 +174,6 @@ export function sessionShareAvailability(facts: SessionShareFacts): CommandAvail
   if (server.singleUser || facts.topLevel === false) return HIDDEN;
   // Server-wide reasons outrank the viewer's own.
   if (server.sharingOff) return unavailableBecause(SHARING_OFF_REASON);
-  if (server.local) return unavailableBecause(LOCAL_SHARING_REASON);
   return ownerOnly(facts, OWNER_ONLY_REASONS.share);
 }
 

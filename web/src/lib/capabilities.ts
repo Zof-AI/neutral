@@ -987,14 +987,6 @@ export function isSingleUserMode(info: ServerInfo | "loading"): boolean {
 /** Why Share controls are disabled while the server turns sharing off. */
 export const SHARING_OFF_REASON = "Sharing has been disabled for this Zof Neutral server.";
 
-/** Why Share is off on this computer's own server when nobody else can sign in to it. */
-export const LOCAL_SHARING_REASON = "Turn on accounts on this server to add people.";
-
-/** Whether people sign in to this server; `true` while the probe loads (fail open). */
-export function hasSignIn(info: ServerInfo | "loading"): boolean {
-  return info === "loading" || info.accounts_enabled || info.login_url !== null;
-}
-
 /** Whether the server turns sharing off; `false` while the probe loads (fail open). */
 export function isSharingOff(info: ServerInfo | "loading"): boolean {
   return info !== "loading" && info.sharing_mode === "off";

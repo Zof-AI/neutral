@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SESSION_FILTER,
+  defaultSidebarOwner,
   readSessionFilter,
   writeSessionFilter,
   readSidebarOwnerFilter,
@@ -13,11 +14,18 @@ afterEach(() => {
 });
 
 describe("sessionFilterPreferences", () => {
-  it("shows a new viewer what others share with them where others exist", () => {
-    expect(readSessionFilter(true)).toBe("all");
-    expect(readSidebarOwnerFilter(true)).toBe("all");
+  it('defaults to "mine" when nothing is stored', () => {
+    // A first-time viewer lands on their own sessions rather than the whole list.
     expect(DEFAULT_SESSION_FILTER).toBe("mine");
-    expect(readSessionFilter(false)).toBe("mine");
+    expect(readSessionFilter(true)).toBe("mine");
+  });
+
+  it("leaves the owner unset until the viewer picks one, so the server can decide", () => {
+    expect(readSidebarOwnerFilter(true)).toBeNull();
+    expect(defaultSidebarOwner(true)).toBe("all");
+    expect(defaultSidebarOwner(false)).toBe("mine");
+    writeSidebarOwnerFilter("mine");
+    expect(readSidebarOwnerFilter(true)).toBe("mine");
   });
 
   it("round-trips every filter value", () => {
@@ -39,10 +47,10 @@ describe("sessionFilterPreferences", () => {
     // Guards against a hand-edited entry or a filter this build dropped:
     // scoping the list to a slice with no menu entry would strand the viewer.
     localStorage.setItem("zof-neutral:session-filter", "starred");
-    expect(readSessionFilter(true)).toBe("all");
+    expect(readSessionFilter(true)).toBe("mine");
 
     localStorage.setItem("zof-neutral:session-filter", "");
-    expect(readSessionFilter(true)).toBe("all");
+    expect(readSessionFilter(true)).toBe("mine");
   });
 
   it('ignores a stored "shared" on a single-user server', () => {
@@ -70,6 +78,6 @@ describe("sessionFilterPreferences", () => {
       throw new Error("access denied");
     });
     expect(() => writeSessionFilter("mine")).not.toThrow();
-    expect(readSessionFilter(true)).toBe("all");
+    expect(readSessionFilter(true)).toBe("mine");
   });
 });

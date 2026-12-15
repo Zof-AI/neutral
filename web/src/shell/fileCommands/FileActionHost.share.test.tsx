@@ -152,15 +152,10 @@ describe("Share file", () => {
     expect(isCommandListed(focusedShare("docs", true)!.availability)).toBe(false);
   });
 
-  it("says why on a local server or with sharing turned off", () => {
+  it("is offered on a local server other people use, and says why with sharing turned off", () => {
     serverLocal.value = true;
-    renderHost({
-      info: { ...MULTI_USER, accounts_enabled: false, login_url: null } as ServerInfo,
-    });
-    expect(focusedShare("docs/guide.md")?.availability).toEqual({
-      available: false,
-      reason: "Turn on accounts on this server to add people.",
-    });
+    renderHost();
+    expect(focusedShare("docs/guide.md")?.availability).toEqual({ available: true });
     cleanup();
     serverLocal.value = false;
     renderHost({ info: { ...MULTI_USER, sharing_mode: "off" } as ServerInfo });
