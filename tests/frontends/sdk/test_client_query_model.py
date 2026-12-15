@@ -4,7 +4,7 @@ Mirrors :mod:`tests.frontends.sdk.test_client_query_reasoning`. Confirms
 that the public one-shot SDK surface (``client.query``) honors the
 ``model_override`` parameter by calling
 :meth:`Session.set_model_override` on the temporary session it
-constructs internally — same pattern Corey's effort PR used for the
+constructs internally — same pattern used for the
 ``reasoning`` kwarg.
 """
 

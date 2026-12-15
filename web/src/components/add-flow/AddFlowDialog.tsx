@@ -214,6 +214,7 @@ function AddFlowBody({
     const asked = values;
     setPhase("checking");
     setFailure(null);
+    setChecked(null);
     try {
       const found = await check();
       if (latest.current === asked) setChecked({ values: asked, summary: found });
@@ -302,6 +303,8 @@ function AddFlowBody({
 
   const checking = phase === "checking";
   const adding = phase === "adding";
+  // The next step leads: Test until a test passes, then Add.
+  const addLeads = check === undefined || current !== null;
   return (
     <form
       noValidate
@@ -348,7 +351,7 @@ function AddFlowBody({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant={addLeads ? "outline" : "default"}
             {...parts.control("test", {
               ...SETTINGS_NO_TOOLTIP,
               name: checking ? { alternative: "busy" } : undefined,
@@ -363,7 +366,7 @@ function AddFlowBody({
         <Button
           type="button"
           size="sm"
-          variant="secondary"
+          variant={addLeads ? "default" : "secondary"}
           {...parts.control("save", {
             ...SETTINGS_NO_TOOLTIP,
             name: adding ? { alternative: "busy" } : undefined,

@@ -39,12 +39,12 @@ it("waits for the server callback, honors a base path, and isolates the opener",
   const result = authorizeRegistryService(service, new AbortController().signal);
   expect(popup.opener).toBeNull();
   expect(popup.location.href).toContain(
-    "/zof-neutral/v1/connections/mcp-tracker/connect?return_to=%2Fzof-neutral%2Fsettings%2Fmcp",
+    "/zof-neutral/v1/connections/mcp-tracker/connect?return_to=%2Fzof-neutral%2Fsettings%2Fintegrations",
   );
   popup.location.href = "https://provider.example/authorize?mcp-tracker=connected";
   await vi.advanceTimersByTimeAsync(500);
   expect(popup.close).not.toHaveBeenCalled();
-  popup.location.href = `${window.location.origin}/zof-neutral/settings/mcp?mcp-tracker=connected`;
+  popup.location.href = `${window.location.origin}/zof-neutral/settings/integrations?mcp-tracker=connected`;
   await vi.advanceTimersByTimeAsync(500);
   await expect(result).resolves.toBeUndefined();
   expect(popup.close).toHaveBeenCalledOnce();
@@ -54,7 +54,7 @@ it("waits for the server callback, honors a base path, and isolates the opener",
 it("reports the server's OAuth rejection", async () => {
   const result = authorizeRegistryService(service, new AbortController().signal);
   const assertion = expect(result).rejects.toThrow("Sign-in failed");
-  popup.location.href = `${window.location.origin}/settings/mcp?mcp-tracker=error`;
+  popup.location.href = `${window.location.origin}/settings/integrations?mcp-tracker=error`;
   await vi.advanceTimersByTimeAsync(500);
   await assertion;
 });
@@ -117,10 +117,13 @@ it("signs in to a workspace connector through its own connect route", async () =
   vi.mocked(startConnectorSignIn).mockResolvedValue("https://auth.example.com/authorize?x=1");
   const result = authorizeRegistryService(connector, new AbortController().signal);
   await vi.advanceTimersByTimeAsync(0);
-  expect(startConnectorSignIn).toHaveBeenCalledWith("notes", "/settings/mcp");
+  expect(startConnectorSignIn).toHaveBeenCalledWith(
+    "notes",
+    "/settings/integrations?tab=apps&popup=1",
+  );
   expect(popup.location.href).toBe("https://auth.example.com/authorize?x=1");
   expect(popup.location.href).not.toContain("/v1/connections/oauth/connect");
-  popup.location.href = `${window.location.origin}/settings/mcp?connector=notes&connector_oauth=connected`;
+  popup.location.href = `${window.location.origin}/settings/integrations?connector=notes&connector_oauth=connected`;
   await vi.advanceTimersByTimeAsync(500);
   await expect(result).resolves.toBeUndefined();
 });
@@ -142,7 +145,7 @@ it("reports a connector callback error", async () => {
   const result = authorizeRegistryService(connector, new AbortController().signal);
   const assertion = expect(result).rejects.toThrow("Sign-in failed");
   await vi.advanceTimersByTimeAsync(0);
-  popup.location.href = `${window.location.origin}/settings/mcp?connector=notes&connector_oauth=error&reason=sign_in_expired`;
+  popup.location.href = `${window.location.origin}/settings/integrations?connector=notes&connector_oauth=error&reason=sign_in_expired`;
   await vi.advanceTimersByTimeAsync(500);
   await assertion;
 });

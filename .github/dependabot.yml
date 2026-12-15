@@ -9,8 +9,8 @@
 #   - uv.lock is handled by the `uv` ecosystem, not `pip`, security PRs included.
 #   - Composite actions under .github/actions/* carry their own `uses:` pins,
 #     so github-actions lists that directory as well as the root.
-#   - Review routing comes from .github/CODEOWNERS (the `reviewers` key is
-#     deprecated); labels named here must already exist in the repo.
+#   - A maintainer picks up the review; labels named here must already exist in
+#     the repo.
 version: 2
 
 updates:

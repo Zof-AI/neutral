@@ -17,7 +17,7 @@ import sys
 import time
 import urllib.parse
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from zof_neutral.harnesses.codex_native.bridge import (
     CodexNativeBridgeState,
@@ -136,7 +136,19 @@ def _main_evaluate_policy(argv: list[str]) -> int:
     if not isinstance(payload, dict):
         print("zof-neutral codex evaluate-policy hook: expected JSON object", file=sys.stderr)
         return 0
+    try:
+        return _evaluate_policy(args, payload)
+    except Exception as exc:  # noqa: BLE001 - a crashed hook would let the tool run unchecked
+        print(f"zof-neutral codex evaluate-policy hook: failed: {exc!r}", file=sys.stderr)
+        raw_event = payload.get("hook_event_name")
+        out = fail_ask_hook_output(raw_event if isinstance(raw_event, str) else "")
+        if out is not None:
+            sys.stdout.write(json.dumps(out))
+        return 0
 
+
+def _evaluate_policy(args: argparse.Namespace, payload: dict[str, Any]) -> int:
+    """Evaluate one parsed hook payload; see :func:`_main_evaluate_policy`."""
     bridge_dir = Path(args.bridge_dir)
     from zof_neutral.native import policy_allow_cache
 

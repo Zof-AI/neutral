@@ -505,7 +505,7 @@ the header menu), and each place is a separate entry point.
   source workspaces retain their original selections.
 - `fork-access`: require read access to the source and, for a custom target,
   its owning session. The caller owns the fork; source grants are not copied.
-- `unsupported-sandbox-actions`: Databricks Sandbox and Arclet host-switch
+- `unsupported-sandbox-actions`: managed sandbox host-switch
   controls stay visible but disabled, with hover and keyboard explanations.
   Their forms cannot submit. Fork is not restricted for these sessions.
 - `switch-host-sandbox`: on a server that offers managed sandboxes, Switch host
@@ -523,9 +523,9 @@ the header menu), and each place is a separate entry point.
   before submission, including branch clones.
 - `reconnect`: a stopped or stranded session shows a reconnect affordance and a
   dialog with the command to run; the desktop app reconnects a local host
-  itself, and starts an Arca host recognized by its saved ID or default name
-  from the same action (the desktop's Arca console still asks before running).
-  A failed attempt opens the dialog for retry; so does an Arca connect after
+  itself, and starts a cloud workspace host recognized by its saved ID or default name
+  from the same action (the desktop's connect console still asks before running).
+  A failed attempt opens the dialog for retry; so does a connect after
   which the server still lists the session's host offline (usually because the
   host came back under a new ID), with **Switch host** to move the session.
   States: reconnecting (spinner), reconnect failed (retry), host offline.
@@ -1243,15 +1243,15 @@ sandbox-profile picker and source-profile default for participating providers.
 The dialog shows the command for this situation (for example
 `zof-neutral host` when the host is offline, or the harness's `--resume` command
 when a local session is stranded). In the desktop app, **Reconnect host** acts
-directly for this machine or a recognized Arca host; Arca's connect console
+directly for this machine or a recognized cloud workspace host; its connect console
 asks for confirmation before running, and a failed attempt opens the dialog,
-whose **Reconnect Arca** action retries. Success is reported only once the
+whose reconnect action retries. Success is reported only once the
 server lists the session's own host online; otherwise the dialog says the host
-is still offline and points to **Switch host** in case Arca came back as a
-different host. In a session on an offline Arca host, the desktop app keeps the
-composer open: sending starts the same Arca reconnect, the message waits in the
+is still offline and points to **Switch host** in case it came back as a
+different host. In a session on an offline cloud workspace host, the desktop app keeps the
+composer open: sending starts the same reconnect, the message waits in the
 queue as **Waiting for host** without reaching the server, and it sends once the
-host is back. In a sandbox session (for example an Arclet) whose host is
+host is back. In a sandbox session whose host is
 asleep, **Reconnect host** in the composer's host menu has the server wake the
 sandbox and start the agent without sending a message, in the browser too.
 The host status dot in the composer chip and its menu spins while the sandbox
@@ -1317,7 +1317,7 @@ On a wide phone (an unfolded foldable, or landscape), the sidebar docks beside
 the chat; drag its right edge by finger or mouse to resize it. Dragging the edge
 on past the minimum width closes it, and it reopens at its earlier width.
 
-**Databricks Sandbox and Arclet sessions:** Fork is enabled in the header,
+**Managed sandbox sessions:** Fork is enabled in the header,
 sidebar menus, and message actions, and offers the same destinations as any
 other session: connected hosts and each offered sandbox provider. Sessions
 labelled `zof_neutral.host_type: managed` fork the same way. The source's own
@@ -1767,9 +1767,9 @@ feature overrides cannot enable unavailable ticket routes.
   checks that the header, sidebar context menu, and message action offer Fork, and
   that the composer host menu's Switch host stays disabled, at desktop and phone
   widths. It checks hover, keyboard focus, and ignored activation for Switch host.
-  The Arclet session forks to connected hosts and a new Arclet:
+  A managed sandbox session forks to connected hosts and a new sandbox:
   `tests/e2e_ui/fork_session/test_sandbox_disabled_controls.py::test_arclet_session_forks_onto_connected_hosts_and_a_new_arclet`.
-  The server and transcript are real; Databricks Sandbox and Arclet metadata is
+  The server and transcript are real; sandbox metadata is
   patched at the browser boundary, and no live sandbox is provisioned. Direct form
   and reconnect guards have component coverage in `web/src/shell/ForkSessionDialog.test.tsx`,
   `web/src/shell/SwitchHostDialog.test.tsx`, and
@@ -1941,13 +1941,13 @@ feature overrides cannot enable unavailable ticket routes.
   `tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_arca_reconnect_failure_offers_retry`,
   `tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_send_reconnects_offline_arca_then_sends`
   drive the real SPA and server with an injected desktop bridge and offline host
-  responses. The Arca journeys cover a remembered host and a host that was not
+  responses. The reconnect journeys cover a remembered host and a host that was not
   saved; they check one-action start, progress, failure and retry,
   and a message that waits for the host, not live SSH or the desktop's consent
   console.
 - **`reconnect`, asleep sandbox:**
   `tests/e2e_ui/sessions/test_host_asleep_composer.py::test_opening_asleep_session_wakes_sandbox_in_status_dot`
-  drives the real SPA and server with the session patched to an asleep Arclet
+  drives the real SPA and server with the session patched to an asleep sandbox
   host. It checks that opening the session sends `retry_session` on its own,
   spins the chip and menu dots with no toast, and turns them green once
   `/health` reports the host online. Sibling tests cover a failed wake's error
@@ -2293,7 +2293,7 @@ its discoverability.
 - Forking copies files and images into the new session. After a fork, open the
   forked session and confirm the image still loads; the transcript text alone
   does not prove the file came along.
-- Databricks Sandbox, Arclet, and managed sources fork to connected hosts and
+- Databricks Sandbox and other managed sources fork to connected hosts and
   every offered sandbox provider, including shared sessions. Workspace
   recovery offers connected hosts only. Verify a managed sandbox fork with
   `tests/e2e_ui/fork_session/test_fork_managed_sandbox.py::test_fork_onto_managed_sandbox_with_no_host_online`.

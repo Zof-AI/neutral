@@ -101,7 +101,7 @@ describe("ComposerConnectorsMenu", () => {
     expect(screen.getByText("Restart the session to apply changes.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Manage connectors" })).toHaveAttribute(
       "href",
-      "/settings/mcp",
+      "/settings/integrations?tab=apps",
     );
   });
 

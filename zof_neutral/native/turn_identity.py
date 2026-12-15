@@ -21,6 +21,9 @@ CARRIED_TURN_IDS_PARAM = "_zof_neutral_carried_turn_ids"
 CARRIED_TURN_IDS_CONTEXT_KEY = "carried_turn_ids"
 #: More carried turns than this and the request names no turn at all (fail closed).
 MAX_CARRIED_TURN_IDS = 8
+#: Stands for every turn named before this runner process: while it is named or carried, any
+#: turn the server flagged as untrusted counts, since this process can't say which one ended.
+RUNNER_START_TURN = "runner_start"
 
 # The native harness's current turn, kept in its bridge directory for hooks and the relay.
 _TURN_ID_FILENAME = "native_turn_id"
@@ -56,10 +59,18 @@ def _replace_file(path: Path, text: str) -> None:
             tmp.unlink(missing_ok=True)
 
 
+def _read_bridge_text(path: Path) -> str:
+    """Read a bridge file the agent can write; undecodable bytes become U+FFFD, never an id.
+
+    :raises OSError: when the file cannot be read.
+    """
+    return path.read_bytes().decode("utf-8", errors="replace")
+
+
 def read_native_turn_id(bridge_dir: Path) -> str | None:
     """Read the turn a relay call belongs to; unknown (``None``) when it cannot be told."""
     try:
-        return valid_turn_id((bridge_dir / _TURN_ID_FILENAME).read_text().strip())
+        return valid_turn_id(_read_bridge_text(bridge_dir / _TURN_ID_FILENAME).strip())
     except OSError:
         return None
 
@@ -98,7 +109,7 @@ def read_native_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
     """The current turn and the earlier turns it carries; no turn when the carry overflowed."""
     turn = read_native_turn_id(bridge_dir)
     try:
-        text = (bridge_dir / _TURN_CARRY_FILENAME).read_text().strip()
+        text = _read_bridge_text(bridge_dir / _TURN_CARRY_FILENAME).strip()
     except FileNotFoundError:
         return turn, ()
     except OSError:
@@ -112,7 +123,8 @@ def read_native_turn(bridge_dir: Path) -> tuple[str | None, tuple[str, ...]]:
 @dataclass
 class _RunnerTurns:
     carried_in: list[str] = field(default_factory=list)
-    named: list[str] = field(default_factory=list)
+    # A new record starts as if it had just named the turns before it.
+    named: list[str] = field(default_factory=lambda: [RUNNER_START_TURN])
 
 
 # The runner's own record of the turns it named per bridge dir. The agent's shell can rewrite
@@ -186,7 +198,7 @@ def _rotate(bridge_dir: Path, *, continued: bool) -> None:
     carry = [old] if old else []
     if continued:
         try:
-            previous = (bridge_dir / _TURN_CARRY_FILENAME).read_text().split()
+            previous = _read_bridge_text(bridge_dir / _TURN_CARRY_FILENAME).split()
         except FileNotFoundError:
             previous = []
         if _CARRY_OVERFLOW in previous:
@@ -229,7 +241,7 @@ def note_native_hook_event(
         elif event in _TURN_END_EVENTS:
             _replace_file(ended, _CONTINUED if stop_hook_active else "")
         elif event == "UserPromptSubmit" and ended.exists():
-            _rotate(bridge_dir, continued=ended.read_text().strip() == _CONTINUED)
+            _rotate(bridge_dir, continued=_read_bridge_text(ended).strip() == _CONTINUED)
             ended.unlink(missing_ok=True)
 
 

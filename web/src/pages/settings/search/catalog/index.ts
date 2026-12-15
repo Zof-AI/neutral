@@ -14,7 +14,6 @@ import { GIT_SETTINGS } from "./git";
 import { HARNESS_SETTINGS } from "./harnesses";
 import { IMPORT_SETTINGS } from "./import";
 import { INTEGRATION_SETTINGS } from "./integrations";
-import { MCP_SETTINGS } from "./mcp";
 import { MEMBERS_SETTINGS } from "./members";
 import { POLICIES_SETTINGS } from "./policies";
 import { SHARING_SETTINGS } from "./sharing";
@@ -29,7 +28,6 @@ export const SECTION_CATALOGS: Readonly<Record<SettingsSectionId, readonly Setti
   general: GENERAL_SETTINGS,
   git: GIT_SETTINGS,
   integrations: INTEGRATION_SETTINGS,
-  mcp: MCP_SETTINGS,
   // Its other rows are generated from the shortcut registry; see shortcutEntries.ts.
   shortcuts: SHORTCUTS_SETTINGS,
   import: IMPORT_SETTINGS,

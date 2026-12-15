@@ -373,7 +373,7 @@ def credential_label(
         name = f"Databricks ({profile})" if profile else "Databricks"
         return f"{name} {DATABRICKS_UNSUPPORTED_NOTICE}"
     if kind == CLI_CONFIG_KIND:
-        # Use the entry name (e.g. "isaac-databricks-codex" → "Isaac-Databricks-Codex")
+        # Use the entry name (e.g. "acme-databricks-codex" → "Acme-Databricks-Codex")
         # so cli-config providers show consistently alongside other provider kinds.
         return provider_display_name(provider_name)
     if kind == KEY_KIND:

@@ -771,7 +771,7 @@ def create_accounts_auth_router(
           admin or there's no recovery path. Previously this was a
           hardcoded "can't delete the user named 'admin'", but the
           bootstrap admin's name now defaults to the OS user
-          (e.g. ``dhruv.gupta``), so the check generalizes to
+          (e.g. ``jane.doe``), so the check generalizes to
           "would this leave zero admins". Same invariant, name-agnostic.
           Checked and applied atomically (see
           ``AccountStore.delete_user``) so two concurrent deletes of

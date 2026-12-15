@@ -5,7 +5,7 @@
 > [`designs/opencode-v2-native-harness.md`](opencode-v2-native-harness.md);
 > the user guide is [`docs/opencode-native.md`](../docs/opencode-native.md).
 
-**Status:** implemented (single PR) · **Owner:** Dhruv Gupta · **Harness:** `opencode-native`
+**Status:** implemented (single PR) · **Harness:** `opencode-native`
 
 ## Implementation status (this PR)
 

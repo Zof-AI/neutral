@@ -2825,7 +2825,7 @@ describe("Composer slash-command submit routing", () => {
     expect(textarea().value).toBe("/deslop fix the bug");
     expect(screen.getByText("Send this command again once Arca is back online.")).toBeTruthy();
 
-    // Arca is back: the same command now runs.
+    // The cloud workspace is back: the same command now runs.
     rerender(<Composer {...composerProps(handlers)} />);
     fireEvent.keyDown(textarea(), { key: "Enter" });
     expect(onSendSlashCommand).toHaveBeenCalledExactlyOnceWith("deslop", "fix the bug");
@@ -5537,7 +5537,9 @@ describe("Composer MCP status command", () => {
       fireEvent.change(textarea(), { target: { value: "/mcp" } });
       expect(await screen.findByRole("link", { name: "Sign in from Settings" })).toHaveAttribute(
         "href",
-        "/settings/mcp",
+        auth === "databricks"
+          ? "/settings/integrations?tab=accounts"
+          : "/settings/integrations?tab=mcp&item=wiki",
       );
       expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
     },

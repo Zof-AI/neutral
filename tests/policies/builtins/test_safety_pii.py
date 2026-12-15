@@ -113,7 +113,7 @@ def test_denies_email_in_request_phase() -> None:
     event = {
         "type": "request",
         "target": None,
-        "data": "my email is tomu.hirata@gmail.com",
+        "data": "my email is jane.doe@example.com",
         "context": {"actor": {}, "usage": {}},
         "session_state": {},
     }
@@ -166,7 +166,7 @@ def test_denies_email_in_user_message() -> None:
     policy = deny_pii_in_llm_request()
     event = llm_request_event(
         system_prompt_preview="You are a helpful assistant.",
-        last_user_message="my email is tomu.hirata@gmai.com",
+        last_user_message="my email is jane.doe@example.com",
     )
     result = policy(event)
     assert result["result"] == "DENY", (

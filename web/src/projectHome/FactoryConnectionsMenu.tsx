@@ -18,6 +18,7 @@ import { useAutomationsEnabled } from "@/hooks/useConversations";
 import { useScheduledTasks } from "@/hooks/useScheduledTasks";
 import { automationPagePath } from "@/lib/automationFromSession";
 import { isFeatureEnabled } from "@/lib/capabilities";
+import { integrationsPath } from "@/lib/integrationsPaths";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { Link, useRebasePath } from "@/lib/routing";
 import { getShareableSessionLink } from "@/lib/shareLink";
@@ -233,10 +234,10 @@ function SourceConnections({
         const accountPath =
           provider === "github"
             ? connections.includes("github")
-              ? "/settings/integrations"
+              ? integrationsPath("accounts")
               : null
             : connections.includes("mcp")
-              ? "/settings/mcp"
+              ? integrationsPath("apps")
               : null;
         return (
           <section

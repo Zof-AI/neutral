@@ -3,7 +3,7 @@
 Status: accepted 2026-07-14; implemented in this repo 2026-07-15 (release.yml,
 finalize-release.yml, homebrew-tap-pr.yml, bump-version App token, branch-CI
 triggers, lockstep CI check, RELEASING.md rewrite). Secure-repo restructure and
-the tag ruleset are follow-ups. Owner: @dhruv0811.
+the tag ruleset are follow-ups.
 
 Today a release is an LLM agent (or human) walking `RELEASING.md` step by step:
 ~15 CLI commands across two GitHub accounts, two repos, a hand-edited lockfile,
@@ -90,7 +90,7 @@ Jobs:
    SHA's check suites are green (not just "some run on main succeeded"); for a
    final, warn if no `vX.Y.*rc*` tag exists on the branch. Write the plan to the
    step summary.
-2. **execute** (`dry_run == false`): mint the zof-neutral-ci App token; create
+2. **execute** (`dry_run == false`): mint the release App token; create
    `release/vX.Y.0` at the base SHA if missing; `update_versions.py pre-release
    --new-version $VERSION`; `uv lock` (runner resolves against real PyPI — this
    *retires the hand-edit-uv.lock ritual entirely*); `update_versions.py check`;
@@ -105,7 +105,7 @@ Jobs:
    step 1 prescribes ("keep main from re-freezing"). Merging it promptly also
    matters for docs: `doc-sync.yml` derives the `X.Y-docs` staging branch from
    main's version. **Decided:** `bump-version.yml` switches its PR-creation
-   push to the zof-neutral-ci App token (falling back to `GITHUB_TOKEN` where the
+   push to the release App token (falling back to `GITHUB_TOKEN` where the
    App vars are absent, e.g. forks) so CI runs on bump PRs — retiring the
    documented "push an empty commit to kick CI" workaround.
 4. **summary**: print the exact secure-repo dispatch command for this tag.
@@ -246,7 +246,7 @@ case "$role" in admin|maintain) ;; *) fail "release workflows require maintain/a
 come from repo settings, so there's no hand-kept allowlist to rot. Defense in
 depth stacks three independent layers: this actor gate (highest repo
 privilege to start anything), the `v[0-9]*` **tag ruleset** (create/update/
-delete restricted to the zof-neutral-ci App + admins — even a bypassed workflow
+delete restricted to the release App + admins — even a bypassed workflow
 can't tag; goose's primary gate), and the secure repo's own access model
 (admin/maintain to dispatch, environment reviewers on the upload). The
 alternative — a required-reviewer environment on the first job — adds an
@@ -315,7 +315,7 @@ Docker, AUR, Homebrew, LLM-authored release notes, Discord announce, all
 unattended. Relevant mechanics:
 
 - Bot pushes via a **GitHub App token** (`create-github-app-token`), never a
-  PAT — same identity pattern as our zof-neutral-ci App.
+  PAT — same identity pattern as our release App.
 - Same idempotent already-published-skip before every npm publish.
 - npm auth is OIDC trusted publishing, zero registry tokens in CI.
 - Fully autonomous LLM changelog with *no* human review gate, and no
@@ -459,7 +459,7 @@ effects. Worth stealing:
   drifted out of lockstep for lack of exactly this assertion (hermes has it
   and it works).
 - **Tag ruleset on `v[0-9]*`**: restrict create/update/delete to maintainers +
-  the zof-neutral-ci App. Today any write-access account can push a version tag
+  the release App. Today any write-access account can push a version tag
   and set off the draft-release + docker-publish chain; goose treats tag
   protection as their primary release gate.
 

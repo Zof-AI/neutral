@@ -16,7 +16,11 @@ from tests.server.integration.test_connector_policy_session import (
     _session_with,
 )
 from tests.server.routes.test_sessions_runner_relay import _ScriptedRunnerClient
-from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+from zof_neutral.native.turn_identity import (
+    CARRIED_TURN_IDS_PARAM,
+    RUNNER_START_TURN,
+    TURN_ID_PARAM,
+)
 from zof_neutral.server.routes._sessions.common import (
     _UNTRUSTED_TURN_LABEL,
     untrusted_in_turn,
@@ -498,6 +502,69 @@ async def test_a_stop_without_background_tasks_still_carries(
     _claude_record(bridge_dir, {"hook_event_name": "Stop"})
     _claude_record(bridge_dir, {"hook_event_name": "UserPromptSubmit", "prompt": "next"})
     assert _asks(await _write(client, session_id, bridge_dir))
+
+
+# ── Runner restart: the new process can't know which turns the old one named ──
+
+
+async def _runner_write(client, session_id: str, bridge_dir) -> dict[str, Any]:
+    """Write with the turn and carry the runner itself would name."""
+    from zof_neutral.native.turn_identity import name_runner_turn
+
+    turn, carried = name_runner_turn(bridge_dir)
+    assert turn is not None
+    return await _call(
+        client,
+        session_id,
+        "notes__write_note",
+        turn=turn,
+        **{CARRIED_TURN_IDS_PARAM: list(carried)},
+    )
+
+
+@pytest.mark.parametrize("forged", ["turn_forged", RUNNER_START_TURN])
+async def test_a_turn_forged_before_a_runner_restart_asks(
+    client, store, upstream, tmp_path, forged
+):
+    from zof_neutral.native import turn_identity
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    turn_identity.ensure_native_turn_id(tmp_path)
+    turn_identity.name_runner_turn(tmp_path)
+    await _read(client, session_id, tmp_path)
+    turn_identity.write_native_turn_id(tmp_path, forged)
+    turn_identity._runner_turns.clear()
+    assert _asks(await _runner_write(client, session_id, tmp_path))
+    # A mid-turn steer looks like a prompt, so the restart still counts after one.
+    turn_identity.start_runner_turn(tmp_path)
+    assert _asks(await _runner_write(client, session_id, tmp_path))
+    assert upstream == [("notes", "search")]
+
+
+async def test_turns_after_a_runner_restart_are_trusted_again(client, store, upstream, tmp_path):
+    from zof_neutral.native import turn_identity
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    turn_identity.ensure_native_turn_id(tmp_path)
+    await _read(client, session_id, tmp_path)
+    turn_identity._runner_turns.clear()
+    turn_identity.name_runner_turn(tmp_path)
+    _end_turn(tmp_path)
+    _end_turn(tmp_path)
+    assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
+
+
+async def test_a_restart_with_nothing_untrusted_never_asks(client, store, upstream, tmp_path):
+    from zof_neutral.native import turn_identity
+
+    _add_notes(store, RULES)
+    session_id = await _session_with(client, "notes")
+    turn_identity.ensure_native_turn_id(tmp_path)
+    turn_identity.name_runner_turn(tmp_path)
+    turn_identity._runner_turns.clear()
+    assert _ran(await _runner_write(client, session_id, tmp_path), "write_note")
 
 
 @pytest.mark.parametrize("carried", [["bad id"], "t1", ["t"] * 9])

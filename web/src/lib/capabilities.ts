@@ -722,10 +722,6 @@ export function settingsIntegrationProviders(info: ServerInfo | "loading"): stri
   return providers;
 }
 
-export function settingsIntegrationTitle(providers: readonly string[]): string {
-  return providers.includes("zof") ? "Integrations" : "Sandbox Integrations";
-}
-
 export function sandboxProfilesEnabled(info: ServerInfo | "loading"): boolean {
   return (
     isFeatureEnabled(info, "sandbox_profiles") &&

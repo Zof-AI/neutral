@@ -2,7 +2,7 @@
 
 <img src="docs/images/zof-mark.svg" alt="Zof" width="96" />
 
-# Zof Neutral
+# Neutral
 
 ### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
 
@@ -11,14 +11,14 @@
 
 </div>
 
-Zof Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/neutral-home-dark.png" />
-    <img src="docs/images/neutral-home-light.png" alt="Zof Neutral: sessions in the sidebar and the new-session screen, with the Zof mark watching the message box" width="900" />
+    <img src="docs/images/neutral-home-light.png" alt="Neutral: sessions in the sidebar and the new-session screen, with the Zof mark watching the message box" width="900" />
   </picture>
 </p>
 
@@ -30,9 +30,9 @@ It is for teams that write code with AI coding agents and want one shared place 
 
 <img src="docs/images/zof-lens.svg" alt="Lens, Zof's character, waving" width="120" align="right" />
 
-## Why Zof Neutral
+## Why Neutral
 
-Zof Neutral lets you:
+Neutral lets you:
 
 - **👁️ Put a third eye on your agents' work.** Agents say a change works; Zof
   runs it and shows the evidence. A result is Passed, Failed or Inconclusive,
@@ -76,20 +76,20 @@ Zof Neutral lets you:
   before risky actions, cap spend, or limit which tools an agent reaches.
   They apply to the whole server, one agent, or a single chat.
 
-Everything except the third eye comes from the open-source project Zof Neutral is built on; Zof Neutral adds rooms and Zof on top of it. How to use each part is below, after the [Quick start](#quick-start).
+Everything except the third eye comes from the open-source project Neutral is built on; Neutral adds rooms and Zof on top of it. How to use each part is below, after the [Quick start](#quick-start).
 
-See [Credits and licence](#credits-and-licence) for where Zof Neutral comes from.
+See [Credits and licence](#credits-and-licence) for where Neutral comes from.
 
 ## Quick start
 
-These steps run Zof Neutral from source on your own machine. They were checked on macOS.
+These steps run Neutral from source on your own machine. They were checked on macOS.
 
 ### What you need
 
 - macOS or Linux. On Windows, use WSL2.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.4 or newer. The repo refuses older versions. uv installs Python 3.12 for you.
 - git.
-- Node.js 22 or newer, with pnpm (`corepack enable`). The web app's pnpm version does not run on Node.js 20.
+- Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
 - The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI.
 
@@ -99,34 +99,32 @@ These steps run Zof Neutral from source on your own machine. They were checked o
 git clone https://github.com/Zof-AI/zof-neutral.git
 cd zof-neutral
 uv sync --extra all --group dev
-pnpm install --frozen-lockfile --filter web
 ```
+
+`uv sync` also installs the web app's packages and builds it, so the server can serve it. This takes a few minutes the first time.
 
 ### 2. Run it
 
-Use three terminals, all in the `zof-neutral` folder.
+Use two terminals, both in the `zof-neutral` folder.
 
 ```bash
 # Terminal 1: the server, with accounts turned on
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://localhost:6767`. If that port is taken, it picks another; use the printed URL in the commands below.
+The server prints its URL, usually `http://localhost:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below.
+
+The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
 ```bash
-# Terminal 2: the web app
-cd web && pnpm run dev
-```
-
-Open the URL it prints (usually `http://localhost:5173`). From a source checkout, `http://localhost:6767` serves only the API, so use the web app's URL. On first start there is no account yet: the web app shows a "Create admin" form where you choose your admin username and password.
-
-```bash
-# Terminal 3: sign in from the CLI, then register this machine as a host
+# Terminal 2: sign in from the CLI, then register this machine as a host
 uv run zof-neutral login http://localhost:6767
 uv run zof-neutral host --server http://localhost:6767
 ```
 
 A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
+
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://localhost:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
@@ -194,18 +192,18 @@ You don't need to set anything when `zof-neutral server` runs on `localhost`, as
 
 Keep both files with `chat.db`. If you delete `credential-key`, everyone has to connect each connector again.
 
-A server that others can reach (bound to `0.0.0.0`, or run in Docker) never makes its own key. Set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data. Until a key is set, **Settings → MCP** tells admins that connectors are off and what to set.
+A server that others can reach (bound to `0.0.0.0`, or run in Docker) never makes its own key. Set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data. Until a key is set, **Settings → Integrations** tells admins that connectors are off and what to set.
 
 ### Add a connector
 
-1. Open **Settings → MCP → Add connector**. Only admins can add one.
-2. Pick a **ready-made** connector (Atlassian, GitHub, Linear, Notion, Sentry or Slack), or add a server by its HTTPS URL. Zof checks the server and lists its tools.
+1. Open **Settings → Integrations**. Only admins can add a connector.
+2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
 3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
 4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
 
 ### Sign in to a connector
 
-- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the callback. After you sign in, the browser lands on the server's API address. Open `http://127.0.0.1:5173/settings/mcp` again; the connector now shows as connected (`localhost` and `127.0.0.1` are the same server).
+- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the callback. After you sign in, the browser lands on the server's API address. Open `http://127.0.0.1:5173/settings/integrations` again; the app now shows as connected (`localhost` and `127.0.0.1` are the same server).
 - **GitHub** uses this server's GitHub App connection. Set the app up first; [docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md) has the steps.
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
 
@@ -257,11 +255,11 @@ Replies from Claude Code, the Claude Agent SDK and Codex show their official log
 These commands use the `zof-neutral` CLI. From a source checkout (the [Quick start](#quick-start)), run each command with `uv run` in front, like `uv run zof-neutral claude`, or activate the environment once with `source .venv/bin/activate`.
 
 > [!TIP]
-> On first run, Zof Neutral picks up model credentials already in your
+> On first run, Neutral picks up model credentials already in your
 > environment (an `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, or a `claude` /
 > `codex` CLI you're logged into) and offers one as the default.
 
-`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server at `http://localhost:6767` serves only the API; open the web app from `web` with `pnpm run dev`, as in the Quick start.
+`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server serves the web app that `uv sync` built, as in the Quick start.
 
 ```bash
 zof-neutral
@@ -357,14 +355,14 @@ zof-neutral run --harness jcode
 ```
 
 Both speak the [Agent Client Protocol](https://agentclientprotocol.com) over
-stdio, and Zof Neutral stores no credential for either — each CLI reads back the
+stdio, and Neutral stores no credential for either — each CLI reads back the
 login or config it wrote to disk. That also means `--model` is refused rather
 than silently dropped: each runs its own default model. To pin one, configure
 an `acp:` agent whose command passes the vendor's own model flag. The exception
-is Jcode bound to an OpenAI-compatible Chat Completions provider in Zof Neutral's
-inference config: Zof Neutral then writes a session-private Jcode config and
+is Jcode bound to an OpenAI-compatible Chat Completions provider in Neutral's
+inference config: Neutral then writes a session-private Jcode config and
 forwards the agent's `model`. Jcode's ACP server ignores session-scoped MCP
-servers, so Zof Neutral's MCP tools are not offered to it.
+servers, so Neutral's MCP tools are not offered to it.
 
 Use the vendor login or explicitly forward an API key. The builtin Grok row
 declares `XAI_API_KEY` for runner-to-Grok forwarding. Host-to-runner forwarding
@@ -459,7 +457,7 @@ To suppress the automatic browser tab, use `zof-neutral host --no-open` or set
 --background` and `zof-neutral start`. Sign-in may still open a browser; use
 `--non-interactive` in scripts to fail if sign-in is required.
 
-To open it in the Zof Neutral desktop app instead, use `--open-in-desktop` or set
+To open it in the Neutral desktop app instead, use `--open-in-desktop` or set
 `ZOF_NEUTRAL_HOST_OPEN_IN_DESKTOP=1`; it falls back to the browser if the app is
 not installed, too old to accept the request, or does not respond within five
 seconds. URLs with base paths or query/fragment selectors stay in the browser
@@ -489,7 +487,7 @@ limited to 100 characters; custom title requirements may use up to 200.
 Default titles over 100 characters are rejected, leaving the first-message
 fallback title in place. Custom titles over 200 characters are truncated with
 a trailing ellipsis. Manually assigned titles are also limited to 200
-characters. The setting applies after the local Zof Neutral server restarts, both
+characters. The setting applies after the local Neutral server restarts, both
 to new sessions and to later agent-initiated renames through `sys_session_rename`.
 Agent proposals are formatted using the same title requirements; if formatting
 fails, the existing title is preserved. Manual renames remain unchanged.
@@ -527,14 +525,14 @@ runs the session.
 <details>
 <summary>Limit which MCP servers launched agents load</summary>
 
-By default, Claude Code and Codex sessions that Zof Neutral launches load the same
-MCP servers as the CLI on its own. To restrict inherited file-configured servers to Zof Neutral's tools plus
+By default, Claude Code and Codex sessions that Neutral launches load the same
+MCP servers as the CLI on its own. To restrict inherited file-configured servers to Neutral's tools plus
 servers you name (within the limits below), add this to `~/.zof-neutral/config.yaml`:
 
 ```yaml
 mcp:
   inherit: false
-  allow: [github] # optional; Zof Neutral's own `zof-neutral` server is always kept
+  allow: [github] # optional; Neutral's own `zof-neutral` server is always kept
 harness:
   codex-native:
     mcp:
@@ -548,13 +546,13 @@ entry for each other entry in the `allowedMcpServers` lists of your user,
 project, local and managed Claude settings (project and local files are read
 from the launch directory, its Git root and, for a linked worktree, the main
 checkout); Claude would otherwise combine those
-lists with Zof Neutral's. Servers other than allowed ones in `managed-mcp.json` are
+lists with Neutral's. Servers other than allowed ones in `managed-mcp.json` are
 denied by name, since Claude does not apply the allowlist to them. This also covers
 `managedMcpServers` in managed settings and their drop-ins. A `serverUrl`
 entry stops the launch when an allowed server uses HTTP or SSE, even if the
 URL pattern differs: Claude then admits remote servers by URL alone and ignores
 their names. Any `serverCommand` entry also stops the launch: Claude admits stdio
-servers by command alone, which would bypass the names or reject Zof Neutral's relay. Codex
+servers by command alone, which would bypass the names or reject Neutral's relay. Codex
 receives `-c mcp_servers.<name>.enabled=false` for every other server it would
 load from the system, user, trusted project, command-line, and managed config
 layers; a managed `enabled = true` for any other server stops the launch, since
@@ -611,9 +609,9 @@ The `antigravity` extra can't be combined with `modal` or `cwsandbox`.
 <details>
 <summary>Windows</summary>
 
-Zof Neutral is checked on macOS. On Windows, use WSL2.
+Neutral is checked on macOS. On Windows, use WSL2.
 
-Zof Neutral also runs natively on Windows in a degraded mode: `zof-neutral
+Neutral also runs natively on Windows in a degraded mode: `zof-neutral
 server`, the web UI, and the SDK-based harnesses (`zof-neutral run <agent.yaml>`
 with the claude-sdk / cursor / codex harnesses) work, with agents in a Windows
 **Job Object** for process-tree containment. What is **not** available natively:
@@ -638,7 +636,7 @@ pnpm install --frozen-lockfile --filter web
 ```
 
 Then restart the server and host. On a source checkout use `git pull`, not
-`zof-neutral upgrade`. Silence Zof Neutral's
+`zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 
 </details>
@@ -648,7 +646,7 @@ release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 
 From a source checkout, stop the server and host, then delete the
 `zof-neutral` folder. Your local history, credentials and settings live in
-`~/.zof-neutral`. To remove them too, preview first, then purge (Zof Neutral backs
+`~/.zof-neutral`. To remove them too, preview first, then purge (Neutral backs
 the folder up outside it before deleting):
 
 ```bash
@@ -666,7 +664,7 @@ Your `~/zof-neutral` workspace is kept unless you add `--purge-workspace`.
 zof-neutral setup
 ```
 
-Add a credential, set a default, or remove one, grouped by agent. Zof Neutral
+Add a credential, set a default, or remove one, grouped by agent. Neutral
 works with three kinds of credentials:
 
 | | Kind | What it is |
@@ -713,7 +711,7 @@ laptop has to stay online. The guide also covers database options, sandbox
 setup and [branding/white-labeling](deploy/README.md#branding-white-labeling).
 
 > [!IMPORTANT]
-> No Zof Neutral image is published yet, so the Docker Compose file's default
+> No Neutral image is published yet, so the Docker Compose file's default
 > `ghcr.io/zof-ai/zof-neutral-server` image does not exist. Build this checkout: in `deploy/docker`, set `ZOF_NEUTRAL_IMAGE` to an image name
 > of your own and run `docker compose up --build`. Our Azure deploy with Zof's
 > settings is in [deploy/azure/README.md](deploy/azure/README.md).
@@ -751,7 +749,7 @@ covers the risk, the network modes and every option.
 
 ## Collaborate with your team
 
-Zof Neutral supports **multi-user accounts**, controlled by one environment
+Neutral supports **multi-user accounts**, controlled by one environment
 variable:
 
 ```bash
@@ -907,7 +905,7 @@ OAuth. KMS limits serialized grants to 4096 bytes; use Vault for larger grants.
 
 ## Telemetry
 
-Zof Neutral sends no usage data to the upstream project. Its telemetry points only to
+Neutral sends no usage data to the upstream project. Its telemetry points only to
 Zof, and it is currently off because no Zof collection service is running.
 To opt out for good, set `DO_NOT_TRACK=1` or `ZOF_NEUTRAL_DISABLE_TELEMETRY=true`,
 or put `telemetry: false` in `~/.zof-neutral/config.yaml`.
@@ -917,7 +915,7 @@ index, and the desktop app checks for updates only on Zof's feed.
 
 ## Status and roadmap
 
-Zof Neutral is early. New work lands on the `dev` branch first.
+Neutral is early. New work lands on the `dev` branch first.
 
 **On `dev` today:**
 
@@ -947,6 +945,8 @@ Zof Neutral is early. New work lands on the `dev` branch first.
 
 ## Credits and licence
 
-Zof Neutral is a modified version of an open-source meta-harness for AI agents, imported at commit `e4e73c9`. [NOTICE](NOTICE) names the original work and its copyright holders.
+Neutral is a modified version of an open-source meta-harness for AI agents, imported at commit `e4e73c9`. [NOTICE](NOTICE) names the original work and its copyright holders.
 
-Zof Neutral is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and third-party notices.
+Neutral is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and third-party notices.
+
+<p align="center"><sub>Neutral by Zof</sub></p>

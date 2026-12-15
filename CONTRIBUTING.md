@@ -57,9 +57,7 @@ investigate. For feature requests, describe the user problem and expected
 reach. Use a `+1` reaction when an existing issue matters to you; ordinary
 comments are not counted as votes.
 
-The scoring configuration and component map are public in
-[`default_scoring.json`](.github/triage_v2/src/issue_prioritization/default_scoring.json)
-and [`areas.json`](.github/areas.json).
+The component map is public in [`areas.json`](.github/areas.json).
 
 ## Response times and inactive issues
 
@@ -495,16 +493,10 @@ changing schemas, queries, transactions, or storage code. Polly uses this
 reference in its reviews and treats violations of mandatory requirements as
 blocking findings.
 
-Changes under `zof_neutral/db/migrations/`, to `zof_neutral/db/alembic.ini`, or to
-[`.github/CODEOWNERS`](.github/CODEOWNERS) require a GitHub approval from at
-least one of Edwin He (`@Edwinhe03`), Aravind Segu (`@aravind-segu`), Corey
-Zumar (`@dbczumar`), Bryan Qiu (`@bbqiu`), or Aaron Davidson (`@aarondav`). The
-reviewer must be someone other than the PR author, including for
-maintainer-authored PRs.
-
-GitHub requests these reviews automatically. The `main-no-force-push` ruleset
-requires code-owner approval and dismisses stale approvals after changes are
-pushed. This requirement is enforced by GitHub alongside the CI checks.
+Changes under `zof_neutral/db/migrations/` or to `zof_neutral/db/alembic.ini`
+require a GitHub approval from a maintainer other than the PR author, including
+for maintainer-authored PRs. Request the review yourself; it is not assigned
+automatically.
 
 <a name="every-pr-needs-an-issue"></a>
 

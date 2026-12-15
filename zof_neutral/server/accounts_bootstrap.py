@@ -73,7 +73,7 @@ def resolve_admin_username() -> str:
        ``getpass.getuser()`` would return something unhelpful like
        ``"root"`` or where the deploy wants a stable name.
     2. ``getpass.getuser()`` — the OS user running the server. On
-       a laptop, this is the operator's own login (``"dhruv.gupta"``,
+       a laptop, this is the operator's own login (``"jane.doe"``,
        ``"alice"``, etc.) so the CLI's auto-handoff JWT and the
        web UI's admin row are the same identity from the start —
        no separate "local" / "admin" split.
@@ -171,7 +171,7 @@ def _local_admin_username(account_store: SqlAlchemyAccountStore) -> str | None:
     run).
 
     :param account_store: The accounts store to read users from.
-    :returns: The admin's user id, e.g. ``"dhruv.gupta"``, or ``None``.
+    :returns: The admin's user id, e.g. ``"jane.doe"``, or ``None``.
     """
     admins = [u for u in account_store.list_users() if u.is_admin and u.has_password]
     resolved = resolve_admin_username()
@@ -207,7 +207,7 @@ def _mint_loopback_cli_token(
     returns ``False`` rather than blocking server boot.
 
     :param admin_username: The user id to mint the token for, e.g.
-        ``"dhruv.gupta"``.
+        ``"jane.doe"``.
     :param base_url: This spawn's server URL, e.g.
         ``"http://127.0.0.1:54312"``.
     :param cookie_secret: HMAC key for the HS256 session JWT.

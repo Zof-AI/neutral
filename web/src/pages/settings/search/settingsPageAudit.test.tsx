@@ -495,21 +495,46 @@ function connector(id: string, title: string, signIn: string) {
   };
 }
 
-const MCP_ADMIN = { "mcp-services": ["admin"], connectors: ["admin"] } as const;
-const MCP_ON = { "connectors-off": "connectors are on" } as const;
+/** A ready-made app added from `template`, as `/v1/connectors` lists it to an admin. */
+function appConnector(id: string, title: string, template: string) {
+  return {
+    ...connector(id, title, "oauth"),
+    source: "template",
+    template_id: template,
+    template_version: 1,
+  };
+}
+
 const MCP_OFF = "connectors are off";
+const ON_APPS = "It's on the Apps tab.";
+const ON_MCP = "It's on the MCP servers tab.";
+const DETAIL_CLOSED = "Its details open from a card, and none is open.";
+const SEVERAL_TABS = { "integrations-tabs": ["several tabs"] } as const;
+const NO_ACCOUNTS = {
+  "github-connection": NO_CONNECTIONS,
+  "databricks-connection": NO_CONNECTIONS,
+  "zof-workspace-connection": NO_CONNECTIONS,
+} as const;
+const APPS_TAB_HIDES = { "mcp-servers": ON_MCP, "connectors-off": "connectors are on" } as const;
+const MCP_TAB_HIDES = { connectors: ON_APPS, "connectors-off": "connectors are on" } as const;
+// The Accounts tab shows none of the other tabs' rows.
+const ACCOUNTS_SHOWN = {
+  connectors: ON_APPS,
+  "mcp-servers": ON_MCP,
+  "integration-detail": DETAIL_CLOSED,
+  "connectors-off": ON_APPS,
+} as const;
+
+/** A button in the open details pane, by its name. */
+function detailButton(name: string): HTMLElement {
+  return rowButton("integration-detail", name);
+}
 
 /** A button in one catalog row, by the row's entry id and the button's name. */
 function rowButton(entryId: string, name: string): HTMLElement {
   const row = document.querySelector<HTMLElement>(`[data-settings-item="${CSS.escape(entryId)}"]`);
   if (!row) throw new Error(`no row ${entryId}`);
   return within(row).getByRole("button", { name });
-}
-
-/** A button of one service's card, by the service's title. */
-function serviceCard(title: string, button: string): HTMLElement {
-  const card = screen.getByText(title).closest(".rounded-md") as HTMLElement;
-  return within(card).getByRole("button", { name: button });
 }
 
 /** The password change's reply, held until the scenario's step releases it. */
@@ -524,7 +549,7 @@ const PASSWORD_CHANGE = (() => {
 const INSTALL_URL = "https://github.example.com/apps/zof_neutral/installations/new";
 
 /**
- * Sandbox Integrations with both connections listed, each status answered as given; null
+ * The Accounts tab with every connection listed, each status answered as given; null
  * answers it with a server error, as when the status can't be read.
  */
 function integrationScenario({
@@ -549,6 +574,7 @@ function integrationScenario({
   return {
     section: "integrations",
     scenario: `web › ${scenario}`,
+    path: "/settings/integrations?tab=accounts",
     info: { enabled_connections: ["github", "databricks", "zof", "mcp"] },
     routes: [
       answer("/v1/connections/github/status", github),
@@ -556,8 +582,8 @@ function integrationScenario({
       answer("/v1/connections/zof/status", zof),
     ],
     ready,
-    hides,
-    states,
+    hides: { ...ACCOUNTS_SHOWN, ...hides },
+    states: { ...SEVERAL_TABS, ...states },
   };
 }
 
@@ -828,11 +854,216 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   {
     section: "integrations",
     scenario: "web",
-    ready: ["Connections"],
+    ready: ["Notes", { label: "Search apps" }],
+    states: SEVERAL_TABS,
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES, "integration-detail": DETAIL_CLOSED },
+  },
+  {
+    section: "integrations",
+    scenario: "web › apps failed to load",
+    routes: [
+      {
+        url: "/v1/connectors",
+        status: 503,
+        body: { reason: "store_unavailable", message: "Connectors are unavailable." },
+      },
+    ],
+    ready: [{ label: "Retry loading apps" }],
+    states: { ...SEVERAL_TABS, connectors: ["load failed"] },
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES, "integration-detail": DETAIL_CLOSED },
+  },
+  {
+    section: "integrations",
+    scenario: "web › an app's details",
+    path: "/settings/integrations?tab=apps&item=wiki",
+    routes: [
+      { url: "/v1/connectors", body: { data: [appConnector("wiki", "Wiki", "notes")] } },
+      {
+        url: "/v1/mcp-registry/services",
+        body: { data: [service("wiki", "Wiki", "oauth", true)], next_cursor: null },
+      },
+    ],
+    ready: [{ label: "Close details" }, { label: "Workspace rule for wiki_search" }],
+    states: {
+      ...SEVERAL_TABS,
+      "integration-detail": [
+        "signed in",
+        "own account connected",
+        "can test",
+        "admin connector",
+        "admin OAuth connector",
+      ],
+    },
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+    inlineActions: [
+      {
+        name: "Wiki's OAuth app form",
+        open: () => userEvent.click(detailButton("Set OAuth app")),
+        witness: { label: "Client ID for Wiki" },
+        states: { "integration-detail": ["OAuth app form"] },
+        close: () => userEvent.click(detailButton("Set OAuth app")),
+      },
+    ],
+  },
+  {
+    section: "integrations",
+    scenario: "web › a suggested app's details",
+    path: "/settings/integrations?tab=apps&item=template%3Anotes",
+    ready: [{ label: "Close details" }, "Starts at Allow"],
+    states: { ...SEVERAL_TABS, "integration-detail": ["can connect"] },
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+  },
+  {
+    section: "integrations",
+    scenario: "web › an app that uses a GitHub connection",
+    path: "/settings/integrations?tab=apps&item=code",
+    routes: [
+      {
+        url: "/v1/connectors",
+        body: { data: [{ ...appConnector("code", "Code", "notes"), sign_in: "github" }] },
+      },
+      {
+        url: "/v1/mcp-registry/services",
+        body: { data: [service("code", "Code", "github", true)], next_cursor: null },
+      },
+    ],
+    ready: [{ label: "Close details" }, { label: "Manage in Accounts" }],
+    states: { ...SEVERAL_TABS, "integration-detail": ["provider account", "admin connector"] },
+    hides: { ...NO_ACCOUNTS, ...APPS_TAB_HIDES },
+  },
+  {
+    section: "integrations",
+    scenario: "web › MCP servers",
+    path: "/settings/integrations?tab=mcp",
+    routes: [
+      {
+        url: "/v1/connectors",
+        body: { data: [connector("wiki", "Wiki", "oauth"), connector("logs", "Logs", "bearer")] },
+      },
+      {
+        method: "POST",
+        url: "/v1/connectors/check",
+        body: {
+          url: "https://docs.example.com/mcp",
+          transport: "streamable_http",
+          sign_in: "oauth",
+          server_name: "Docs server",
+          tools: [],
+          tool_count: 0,
+        },
+      },
+      { method: "POST", url: "/v1/connectors", body: connector("docs", "Docs", "oauth") },
+    ],
+    ready: ["Wiki", "Logs", "Tracker"],
+    states: { ...SEVERAL_TABS, "mcp-servers": ["admin"] },
+    hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES, "integration-detail": DETAIL_CLOSED },
+    actions: [
+      {
+        name: "MCP server dialog",
+        origin: "mcp-servers:add",
+        open: () => userEvent.click(screen.getByRole("button", { name: "Add MCP server" })),
+        witness: { label: "Server URL" },
+        states: { "mcp-servers": ["server form"] },
+        steps: [
+          {
+            name: "tested",
+            run: async () => {
+              const dialog = within(screen.getByRole("dialog"));
+              await userEvent.type(dialog.getByLabelText("Name"), "Docs");
+              await userEvent.type(
+                dialog.getByLabelText("Server URL"),
+                "https://docs.example.com/mcp",
+              );
+              await userEvent.click(dialog.getByRole("button", { name: "Test" }));
+            },
+            witness: "Docs server",
+            states: { "mcp-servers": ["server form"] },
+          },
+          {
+            name: "added",
+            run: () =>
+              userEvent.click(
+                within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }),
+              ),
+            witness: "Docs was added. Sign in to list its tools.",
+            states: { "mcp-servers": ["added"] },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    section: "integrations",
+    scenario: "web › MCP servers failed to load",
+    path: "/settings/integrations?tab=mcp",
+    routes: [
+      {
+        url: "/v1/connectors",
+        status: 503,
+        body: { reason: "store_unavailable", message: "Connectors are unavailable." },
+      },
+    ],
+    ready: [{ label: "Retry loading MCP servers" }],
+    states: { ...SEVERAL_TABS, "mcp-servers": ["admin", "load failed"] },
+    hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES, "integration-detail": DETAIL_CLOSED },
+  },
+  {
+    section: "integrations",
+    scenario: "web › an MCP server's details",
+    path: "/settings/integrations?tab=mcp&item=logs",
+    routes: [
+      {
+        url: "/v1/connectors",
+        body: { data: [connector("wiki", "Wiki", "oauth"), connector("logs", "Logs", "bearer")] },
+      },
+    ],
+    ready: [{ label: "Close details" }, { label: "Workspace rule for logs_search" }],
+    states: {
+      ...SEVERAL_TABS,
+      "mcp-servers": ["admin"],
+      "integration-detail": ["needs a key", "admin connector"],
+    },
+    hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES },
+    inlineActions: [
+      {
+        name: "Logs' key form",
+        open: () => userEvent.click(detailButton("Add my key")),
+        witness: { label: "Key for Logs" },
+        states: { "integration-detail": ["key form"] },
+        close: () => userEvent.click(detailButton("Add my key")),
+      },
+    ],
+  },
+  {
+    section: "integrations",
+    scenario: "web › a connected MCP server's details",
+    path: "/settings/integrations?tab=mcp&item=logs",
+    routes: [
+      { url: "/v1/connectors", body: { data: [connector("logs", "Logs", "bearer")] } },
+      {
+        url: "/v1/mcp-registry/services",
+        body: { data: [service("logs", "Logs", "bearer", true)], next_cursor: null },
+      },
+    ],
+    ready: [{ label: "Replace my key" }],
+    states: {
+      ...SEVERAL_TABS,
+      "mcp-servers": ["admin"],
+      "integration-detail": ["key saved", "own account connected", "can test", "admin connector"],
+    },
+    hides: { ...NO_ACCOUNTS, ...MCP_TAB_HIDES },
+  },
+  {
+    section: "integrations",
+    scenario: "web › connectors off",
+    info: { enabled_connections: [] },
+    ready: ["Connectors are off on this server."],
+    states: SEVERAL_TABS,
     hides: {
-      "github-connection": NO_CONNECTIONS,
-      "databricks-connection": NO_CONNECTIONS,
-      "zof-workspace-connection": NO_CONNECTIONS,
+      ...NO_ACCOUNTS,
+      connectors: MCP_OFF,
+      "mcp-servers": MCP_OFF,
+      "integration-detail": MCP_OFF,
     },
   },
   integrationScenario({
@@ -892,7 +1123,6 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
       "Databricks status is unavailable.",
       "Retry connection status",
     ],
-    hides: {},
     states: { "zof-workspace-connection": ["unavailable"] },
   }),
   {
@@ -901,14 +1131,23 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     info: { enabled_connections: ["zof"] },
     routes: [{ url: "/v1/connections/zof/status", body: { enabled: false, connected: false } }],
     ready: ["Open Zof Console"],
-    hides: { "github-connection": NO_CONNECTIONS, "databricks-connection": NO_CONNECTIONS },
-    states: { "zof-workspace-connection": ["awaiting setup"] },
+    hides: {
+      "github-connection": NO_CONNECTIONS,
+      "databricks-connection": NO_CONNECTIONS,
+      ...ACCOUNTS_SHOWN,
+    },
+    states: { ...SEVERAL_TABS, "zof-workspace-connection": ["awaiting setup"] },
   },
   {
     section: "integrations",
     scenario: "web › awaiting Zof Console approval",
+    path: "/settings/integrations?tab=accounts",
     info: { enabled_connections: ["zof", "mcp"] },
-    hides: { "github-connection": NO_CONNECTIONS, "databricks-connection": NO_CONNECTIONS },
+    hides: {
+      "github-connection": NO_CONNECTIONS,
+      "databricks-connection": NO_CONNECTIONS,
+      ...ACCOUNTS_SHOWN,
+    },
     routes: [
       { url: "/v1/connections/zof/status", body: { enabled: true, connected: false } },
       {
@@ -925,162 +1164,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     beforeReady: async () =>
       userEvent.click(await screen.findByRole("button", { name: "Connect Zof workspace" })),
     ready: ["Open Zof Console"],
-    states: { "zof-workspace-connection": ["awaiting approval"] },
-  },
-  { section: "mcp", scenario: "web", ready: ["Tracker"], states: MCP_ADMIN, hides: MCP_ON },
-  {
-    section: "mcp",
-    scenario: "web › connectors off",
-    info: { enabled_connections: [] },
-    ready: ["Connectors are off on this server."],
-    hides: { "mcp-services": MCP_OFF, connectors: MCP_OFF },
-    states: {},
-  },
-  {
-    section: "mcp",
-    scenario: "web › connectors listed",
-    hides: MCP_ON,
-    states: MCP_ADMIN,
-    routes: [
-      {
-        url: "/v1/connectors",
-        body: { data: [connector("wiki", "Wiki", "oauth"), connector("logs", "Logs", "bearer")] },
-      },
-      {
-        method: "POST",
-        url: "/v1/connectors/check",
-        body: {
-          url: "https://docs.example.com/mcp",
-          transport: "streamable_http",
-          sign_in: "oauth",
-          server_name: "Docs server",
-          tools: [],
-          tool_count: 0,
-        },
-      },
-      { method: "POST", url: "/v1/connectors", body: connector("docs", "Docs", "oauth") },
-    ],
-    ready: ["Wiki", "Logs", { label: "Workspace rule for wiki_search" }],
-    actions: [
-      {
-        name: "add connector dialog",
-        origin: "connectors:add",
-        open: () => userEvent.click(screen.getByRole("button", { name: "Add connector" })),
-        witness: { label: "Add MCP server" },
-        states: { connectors: ["choosing"] },
-      },
-      {
-        name: "MCP server dialog",
-        origin: "connectors:add",
-        open: async () => {
-          await userEvent.click(screen.getByRole("button", { name: "Add connector" }));
-          await userEvent.click(await screen.findByRole("button", { name: "Add MCP server" }));
-        },
-        witness: { label: "Server URL" },
-        states: { connectors: ["server form"] },
-        steps: [
-          {
-            name: "tested",
-            run: async () => {
-              const dialog = within(screen.getByRole("dialog"));
-              await userEvent.type(dialog.getByLabelText("Name"), "Docs");
-              await userEvent.type(
-                dialog.getByLabelText("Server URL"),
-                "https://docs.example.com/mcp",
-              );
-              await userEvent.click(dialog.getByRole("button", { name: "Test" }));
-            },
-            witness: "Docs server",
-            states: { connectors: ["server form"] },
-          },
-          {
-            name: "added",
-            run: () =>
-              userEvent.click(
-                within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }),
-              ),
-            witness: "Docs was added. Sign in to list its tools.",
-            states: { connectors: ["added"] },
-          },
-        ],
-      },
-    ],
-    inlineActions: [
-      {
-        name: "Wiki's OAuth app form",
-        open: () => userEvent.click(serviceCard("Wiki", "Set OAuth app")),
-        witness: { label: "Client ID for Wiki" },
-        close: () => userEvent.click(serviceCard("Wiki", "Set OAuth app")),
-      },
-      {
-        name: "Logs' key form",
-        open: () => userEvent.click(serviceCard("Logs", "Add my key")),
-        witness: { label: "Key for Logs" },
-        close: () => userEvent.click(serviceCard("Logs", "Add my key")),
-      },
-    ],
-  },
-  {
-    section: "mcp",
-    scenario: "web › connectors failed to load",
-    hides: MCP_ON,
-    states: { "mcp-services": ["admin"], connectors: ["admin", "load failed"] },
-    routes: [
-      {
-        url: "/v1/connectors",
-        status: 503,
-        body: { reason: "store_unavailable", message: "Connectors are unavailable." },
-      },
-    ],
-    ready: ["Tracker", { label: "Retry loading connectors" }],
-  },
-  {
-    section: "mcp",
-    scenario: "web › services not connected",
-    hides: MCP_ON,
-    routes: [
-      {
-        url: "/v1/mcp-registry/services",
-        body: {
-          data: [
-            service("tracker", "Tracker", "oauth", false),
-            service("notes", "Notes", "bearer", false),
-          ],
-          next_cursor: null,
-        },
-      },
-    ],
-    ready: ["Tracker", "Notes"],
-    states: MCP_ADMIN,
-  },
-  {
-    section: "mcp",
-    scenario: "web › connected services",
-    hides: MCP_ON,
-    routes: [
-      {
-        url: "/v1/mcp-registry/services",
-        body: {
-          data: [
-            service("tracker", "Tracker", "oauth", true),
-            service("notes", "Notes", "bearer", true),
-            service("repos", "Repos", "github", true),
-            service("weather", "Weather", "none", true),
-          ],
-          next_cursor: null,
-        },
-      },
-    ],
-    ready: ["Notes", "Uses your shared GitHub connection."],
-    states: MCP_ADMIN,
-    inlineActions: [
-      {
-        name: "Notes' token form",
-        open: () => userEvent.click(serviceCard("Notes", "Update token")),
-        witness: { label: "Token for Notes" },
-        close: () => userEvent.click(serviceCard("Notes", "Update token")),
-      },
-    ],
+    states: { ...SEVERAL_TABS, "zof-workspace-connection": ["awaiting approval"] },
   },
   { section: "shortcuts", scenario: "web", ready: ["Speed up common actions with the keyboard."] },
   {
