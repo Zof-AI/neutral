@@ -1163,9 +1163,12 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
         assert shown.status_code == 200, shown.text
         assert shown.json() == {"confirm": "ok-1", "running": False, "agents": [agent], **counts}
         ok = {"confirm": "ok-1"}
-        # An agent can't OK unchecked work with its person's sign-in, nor can a member.
+        # An agent can't OK unchecked work with its person's sign-in, nor with the token a
+        # runner or command-line tool holds for them, nor can a member.
         as_agent = {**cookies["admin"], ORCHESTRATION_SOURCE_HEADER: "a-session"}
-        for headers in (as_agent, cookies[leila]):
+        token = accounts_app.app.state.mcp_registry_auth.mint_runner_token("admin", 600)
+        bearer = {"Authorization": f"Bearer {token}"}
+        for headers in (as_agent, bearer, cookies[leila]):
             denied = await client.post(f"{base}/land", headers=headers, json=ok)
             assert denied.status_code == 403, denied.text
         assert oks == []

@@ -9,7 +9,14 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
+from zof_neutral.server.auth import (
+    LEVEL_EDIT,
+    LEVEL_MANAGE,
+    LEVEL_READ,
+    AuthProvider,
+    UnifiedAuthProvider,
+    auth_mode,
+)
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
     PERSON_ONLY,
@@ -226,8 +233,15 @@ def register_room_routes(
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         confirm = body.confirm if body is not None else None
-        if confirm is not None and is_agent_connection(request):
-            # An agent must not OK its own unchecked work with its person's sign-in.
+        if confirm is not None and (
+            is_agent_connection(request)
+            or (
+                auth_mode(auth) in ("accounts", "oidc")
+                and isinstance(auth, UnifiedAuthProvider)
+                and not auth.has_browser_session(request, user_id)
+            )
+        ):
+            # An agent or runner can hold its person's token, so a token can't OK unchecked work.
             raise ZofNeutralError(LAND_PERSON_ONLY, code=ErrorCode.FORBIDDEN)
         run = await land.start(request.app, conv, user_id, confirm)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
