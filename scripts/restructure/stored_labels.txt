@@ -2,6 +2,8 @@ zof_neutral.Session
 zof_neutral.__file__
 zof_neutral.__path__
 zof_neutral._platform
+zof_neutral._startup_events
+zof_neutral._startup_profile
 zof_neutral.a
 zof_neutral.a.b
 zof_neutral.a.b.c
@@ -60,6 +62,8 @@ zof_neutral.conversation_store.select_conversation_metadata_by_id
 zof_neutral.conversation_store.select_duplicate_child_title
 zof_neutral.conversation_store.select_parent_conversation
 zof_neutral.corp.example.com
+zof_neutral.crash_handler
+zof_neutral.crash_ui
 zof_neutral.created_by_session_id
 zof_neutral.credential_store
 zof_neutral.database
@@ -71,10 +75,12 @@ zof_neutral.database.select_current_revision
 zof_neutral.database.transaction.retries
 zof_neutral.datamodel.AgentDef
 zof_neutral.datamodel.ExecutorSpec
+zof_neutral.debug_logging
 zof_neutral.device_grant_store
 zof_neutral.devin_native.run_subagent_tool_use_id
 zof_neutral.devin_native.subagent_agent_id
 zof_neutral.devin_native.subagent_title
+zof_neutral.diagnostics
 zof_neutral.does_not_exist
 zof_neutral.error
 zof_neutral.example
@@ -163,6 +169,7 @@ zof_neutral.proactive_agent_settings
 zof_neutral.proc_log
 zof_neutral.proc_log.X
 zof_neutral.proc_log.kept
+zof_neutral.process_logging
 zof_neutral.project_identity_id
 zof_neutral.project_identity_pending
 zof_neutral.project_store
