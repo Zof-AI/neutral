@@ -124,7 +124,6 @@ function AccountActions({
       <div className="space-y-2">
         <Button
           size="sm"
-          variant="secondary"
           {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "connect")}
           disabled={busy}
           onClick={() => void run(() => onConnect(item))}
@@ -161,7 +160,6 @@ function AccountActions({
           ) : (
             <Button
               size="sm"
-              variant="secondary"
               {...settingsControlProps(INTEGRATION_DETAIL_ENTRY, "connect")}
               disabled={busy}
               onClick={() => void run(() => onConnect(item))}

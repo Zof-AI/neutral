@@ -218,7 +218,9 @@ async def _drive(
                 await page.get_by_test_id("new-chat-landing-input").fill("Reply with READY.")
                 await expect(page.get_by_test_id("new-chat-landing-submit")).to_be_disabled()
                 await page.get_by_test_id("sandbox-catalog-error-integrations-link").click()
-                await expect(page).to_have_url(re.compile(r"/settings/integrations\?tab=accounts$"))
+                await expect(page).to_have_url(
+                    re.compile(r"/settings/integrations\?tab=accounts$")
+                )
                 assert catalog_requests
                 assert creates == []
                 return

@@ -189,7 +189,10 @@ async def _drive_launch(
                 connected = True
                 await route.fulfill(
                     status=302,
-                    headers={"Location": base_url + "/settings/integrations?tab=apps&popup=1&databricks=connected"},
+                    headers={
+                        "Location": base_url
+                        + "/settings/integrations?tab=apps&popup=1&databricks=connected"
+                    },
                 )
 
             if databricks:
