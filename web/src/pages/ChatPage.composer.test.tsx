@@ -297,11 +297,12 @@ vi.mock("@/hooks/useAgents", async (importOriginal) => ({
   ...(await importOriginal<typeof UseAgentsModule>()),
   useSessionAgent: sessionAgentQueryMock,
 }));
-// These sessions aren't shared rooms. A room's members are read by their own tests,
-// and a members request here would take the responses these tests give to fetch.
+// These sessions aren't shared rooms. A room's members and the harness list are read by their own
+// tests, and a request for either here would take the responses these tests give to fetch.
 vi.mock("@/lib/roomMembers", async (importOriginal) => ({
   ...(await importOriginal<typeof RoomMembersModule>()),
   useRoomMembers: () => null,
+  fetchRoomMembers: () => Promise.resolve(null),
 }));
 vi.mock("@/hooks/RunnerHealthProvider", async (importOriginal) => ({
   ...(await importOriginal<typeof RunnerHealthProviderModule>()),
@@ -319,6 +320,7 @@ vi.mock("@/lib/agentLabels", async (importOriginal) => ({
     grok: "Grok Build",
   }),
   useFileMentionHarnesses: () => new Set<string>(),
+  useZofHarnessListed: () => null,
 }));
 vi.mock("@/lib/goalApi", async (importOriginal) => ({
   ...(await importOriginal<typeof GoalApiModule>()),

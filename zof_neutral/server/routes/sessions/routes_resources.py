@@ -98,6 +98,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     is_session_owner as _is_session_owner,
 )
+from zof_neutral.server.routes._auth_helpers import keep_access as _keep_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access_and_level as _require_access_and_level,
 )
@@ -1715,13 +1716,26 @@ def register_resources_routes(
         )
         # The loopback listener writes with no server check, so a closed session gets no URL.
         if not room_closed_to_direct_writes(request.app.state, conv.labels):
-            await _annotate_direct_attach(page, session_id, request)
+            await _annotate_direct_attach(page, conv, request)
         return await _hide_closed_address(request, session_id, page)
 
     async def _hide_closed_address(request: Request, session_id: str, payload: Any) -> Any:
         """Where a terminal is stays with the room's own runner once typing into it is closed."""
         return await hide_closed_terminal_address(
             request.app.state, conversation_store, session_id, payload, headers=request.headers
+        )
+
+    def _keep_workspace_access(request: Request, session_id: str, *, owner: bool) -> None:
+        """Stop this workspace stream once its gate would refuse the caller."""
+        _keep_access(
+            request,
+            _get_user_id(request, auth_provider),
+            session_id,
+            LEVEL_OWNER if owner else LEVEL_READ,
+            permission_store,
+            conversation_store,
+            auth_provider=auth_provider,
+            workspace_files=True,
         )
 
     async def _caller_owns_session(session_id: str, request: Request) -> bool:
@@ -1758,7 +1772,7 @@ def register_resources_routes(
 
     async def _annotate_direct_attach(
         page: dict[str, Any],
-        session_id: str,
+        conv: Conversation,
         request: Request,
     ) -> None:
         """Add ``metadata.direct_attach_url`` to each terminal item.
@@ -1771,8 +1785,11 @@ def register_resources_routes(
         installed, runner offline, no advert, non-owner caller — leaves
         the payload untouched, so the relay path is unaffected.
 
+        Only for the holder of the session's owner grant; an admin uses the relay,
+        which re-checks its viewers.
+
         :param page: The runner's ``PaginatedList`` JSON, mutated in place.
-        :param session_id: Session/conversation identifier.
+        :param conv: The session whose terminals these are.
         :param request: The incoming request carrying auth context.
         """
         from zof_neutral.runtime import get_runner_direct_attach_resolver
@@ -1780,10 +1797,11 @@ def register_resources_routes(
         resolver = get_runner_direct_attach_resolver()
         if resolver is None:
             return
+        session_id = conv.id
         endpoint = await asyncio.to_thread(resolver, session_id)
         if endpoint is None:
             return
-        if not await _caller_owns_session(session_id, request):
+        if not await _caller_is_session_owner(conv, request):
             return
         items = page.get("data")
         if not isinstance(items, list):
@@ -3232,6 +3250,18 @@ def register_resources_routes(
             if method == "UploadAttachment" and session_owner
             else DEFAULT_READ_MAX_BYTES
         )
+        if gate is WorkspaceGate.READ:
+            _keep_access(
+                request,
+                _get_user_id(request, auth_provider),
+                session_id,
+                LEVEL_READ,
+                permission_store,
+                conversation_store,
+                auth_provider=auth_provider,
+            )
+        else:
+            _keep_workspace_access(request, session_id, owner=gate is WorkspaceGate.SESSION_OWNER)
         app = WorkspaceServiceASGIApplication(forwarder, read_max_bytes=read_max_bytes)
         # connectrpc types ASGI with asgiref's TypedDicts; Starlette's are plain mappings.
         return ConnectCallResponse(cast("ASGIApp", app), f"/{service}/{method}")
@@ -3725,6 +3755,7 @@ def register_resources_routes(
         qs = urllib.parse.urlencode({**params, **scope_params})
         runner_rel = _runner_path_segment(relative_path, absolute=absolute)
         if download:
+            _keep_workspace_access(request, session_id, owner=owner)
             download_response = await _stream_download_from_runner(
                 request,
                 session_id,

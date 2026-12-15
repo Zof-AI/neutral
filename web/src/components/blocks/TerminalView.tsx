@@ -117,6 +117,8 @@ export const RECONNECT_BACKOFF_MS = [
  */
 export const RECONNECT_STABLE_MS = 30_000;
 
+/** The server refused the viewer, with a sentence written for them. */
+const WS_CLOSE_REFUSED = 1008;
 /** Closes an attach can get when it arrives before its shell exists. */
 const LAUNCH_REFUSAL_CODES: ReadonlySet<number> = new Set([4404, 4500]);
 
@@ -1097,7 +1099,9 @@ function StatusOverlay({
       )}
       {state.kind === "closed" && !reconnectPending && (
         <div className="flex flex-wrap items-center justify-center gap-2 px-3">
-          <span>Bridge closed: {state.reason}</span>
+          <span>
+            {state.code === WS_CLOSE_REFUSED ? state.reason : `Bridge closed: ${state.reason}`}
+          </span>
           {onResume && (
             <Button
               type="button"

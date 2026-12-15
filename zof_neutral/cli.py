@@ -66,7 +66,12 @@ from zof_neutral.cli_config import (
     _warn_missing_harness_dependencies,
 )
 from zof_neutral.cli_diagnostics import printable as _printable
-from zof_neutral.cli_invocation import DEFAULT_CLI_NAME, WRAPPER_COMMAND_ENV, cli_invocation
+from zof_neutral.cli_invocation import (
+    DEFAULT_CLI_NAME,
+    WRAPPER_COMMAND_ENV,
+    cli_invocation,
+    typed_cli_command,
+)
 from zof_neutral.cli_native import register_native_commands as _register_native_commands
 from zof_neutral.cli_sandbox import lakebox as _lakebox_alias_group
 from zof_neutral.cli_sandbox import sandbox as _sandbox_group
@@ -5067,6 +5072,7 @@ def server(
 
     if _is_canonical_local_server:
         from zof_neutral.host.local_server import (
+            last_local_port,
             local_server_url_if_healthy,
             pick_local_port,
         )
@@ -5084,12 +5090,11 @@ def server(
                 "(or pass --server <url> to target a different server)."
             )
             return
+        _last = last_local_port()
         _picked = pick_local_port(port)
-        if _picked != port:
-            click.echo(
-                f"  ⚠ port {port} is busy — using {_picked} instead.",
-                err=True,
-            )
+        _notice = _local_port_notice(requested=port, last=_last, picked=_picked)
+        if _notice is not None:
+            click.echo(_notice, err=True)
         port = _picked
 
     if pair_lease is not None and listener is None:
@@ -5410,7 +5415,7 @@ def server(
 
     server_log_path = configure_process_logging(
         "server",
-        logger_names=("zof-neutral", "uvicorn", "uvicorn.error", "uvicorn.access"),
+        logger_names=("zof_neutral", "uvicorn", "uvicorn.error", "uvicorn.access"),
     )
 
     app = create_app(
@@ -5609,7 +5614,18 @@ def _run_background_server(*, two_process: bool = False) -> None:
 
     :returns: None.
     """
+    from urllib.parse import urlsplit
+
+    from zof_neutral.host.local_server import last_local_port
+
+    last = last_local_port()
     startup = ensure_local_zof_neutral_server(two_process=two_process)
+    picked = urlsplit(startup.url).port
+    if startup.spawned and picked is not None:
+        notice = _local_port_notice(requested=_DEFAULT_LOCAL_PORT, last=last, picked=picked)
+        if notice is not None:
+            # stderr: the desktop app reads the URL line from stdout.
+            click.echo(notice, err=True)
     verb = (
         "Started background server at"
         if startup.spawned
@@ -15171,6 +15187,22 @@ def _proxy_interference_hint(base_url: str) -> str:
     )
 
 
+def _local_port_notice(*, requested: int, last: int | None, picked: int) -> str | None:
+    """What to tell someone whose local server isn't where they expect it, if anything."""
+    if last is not None and picked != last:
+        url = f"http://127.0.0.1:{picked}"
+        command = typed_cli_command()
+        return (
+            f"  ⚠ port {last} is busy, so this server's address changed to {url}.\n"
+            "    Open that address in the browser, then reconnect each computer:\n"
+            f"      {command} login {url}\n"
+            f"      {command} host --server {url}"
+        )
+    if last is None and picked != requested:
+        return f"  ⚠ port {requested} is busy — using {picked} instead."
+    return None
+
+
 def _accounts_login(server: str) -> None:
     """Run the accounts-mode login flow: prompt + POST /auth/login.
 
@@ -15218,7 +15250,12 @@ def _accounts_login(server: str) -> None:
         # Generic message — matches what the server returns and
         # what the web form shows. Don't echo the username back
         # in case the terminal is being recorded / shared.
-        raise click.ClickException("Invalid username or password.")
+        from zof_neutral.cli_diagnostics import SUPPRESS_RECOVERY_HINT_ATTR
+
+        error = click.ClickException("Invalid username or password.")
+        # Stopping host processes can't fix a mistyped password.
+        setattr(error, SUPPRESS_RECOVERY_HINT_ATTR, True)
+        raise error
     if resp.status_code >= 500:
         raise click.ClickException("Server error during login. Try again in a moment.")
     if not resp.is_success:

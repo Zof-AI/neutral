@@ -24,6 +24,7 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.access import FactoryAccess, project_access
 from zof_neutral.factory.runtime import FactoryRuntime, TicketActivityChange
 from zof_neutral.factory.ticket_store import parse_id
+from zof_neutral.server.routes._auth_helpers import keep_signed_in
 from zof_neutral.server.routes.scheduled_task_permissions import request_from_agent
 
 RESCAN_INTERVAL_S = 4.0
@@ -136,6 +137,8 @@ def create_updates_router(access: FactoryAccess) -> APIRouter:
                 code=status.WS_1008_POLICY_VIOLATION, reason="authentication required"
             )
         set_current_user_id(user_id)
+        # Each read below checks project access; only the sign-in needs watching.
+        keep_signed_in(websocket, user_id, access.auth_provider)
         await websocket.accept()
         tickets = SocketTickets(runtime, user_id)
         emit_lock = asyncio.Lock()
