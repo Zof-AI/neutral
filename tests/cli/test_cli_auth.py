@@ -145,6 +145,85 @@ def test_trailing_slash_normalization(token_dir) -> None:
     assert load_token("http://localhost:8000") == "jwt-slash"
 
 
+@pytest.mark.parametrize(
+    ("stored_as", "looked_up_as"),
+    [
+        ("http://localhost:6767", "http://127.0.0.1:6767"),
+        ("http://127.0.0.1:6767", "http://localhost:6767"),
+        ("http://[::1]:6767", "http://localhost:6767/"),
+        ("http://LOCALHOST:6767", "http://127.0.0.1:6767"),
+    ],
+)
+def test_every_loopback_name_finds_the_same_token(token_dir, stored_as, looked_up_as) -> None:
+    """A token stored for one loopback name is found under any other.
+
+    The local server stores its own CLI token under ``127.0.0.1`` while the
+    README tells people to run ``zof-neutral login http://localhost:6767`` and
+    ``zof-neutral host --server http://localhost:6767``. Both spellings name
+    one server, so the host must find the token whichever was used.
+    """
+    from zof_neutral.cli_auth import load_token, store_token, stored_token_status
+
+    store_token(
+        server_url=stored_as,
+        token="jwt-loopback",
+        user_id="admin",
+        expires_at=time.time() + 3600,
+    )
+
+    assert load_token(looked_up_as) == "jwt-loopback"
+    assert stored_token_status(looked_up_as) == stored_token_status(stored_as)
+
+
+def test_the_exact_spelling_wins_and_logout_clears_every_spelling(token_dir) -> None:
+    """Records for two loopback spellings live side by side.
+
+    The server writes its own token under ``127.0.0.1`` on every boot while
+    ``zof-neutral login http://localhost:6767`` writes one with refresh
+    material under ``localhost``. Neither overwrites the other: each name
+    reads its own record first, and logging out clears both.
+    """
+    from zof_neutral.cli_auth import clear_token, load_token, store_token
+
+    store_token(
+        server_url="http://localhost:6767",
+        token="from-login",
+        user_id="a",
+        expires_at=time.time() + 3600,
+        refresh_token="refresh-1",
+    )
+    store_token(
+        server_url="http://127.0.0.1:6767",
+        token="from-server-boot",
+        user_id="a",
+        expires_at=time.time() + 3600,
+    )
+
+    assert load_token("http://localhost:6767") == "from-login"
+    assert load_token("http://127.0.0.1:6767") == "from-server-boot"
+    assert load_token("http://[::1]:6767") in {"from-login", "from-server-boot"}
+
+    clear_token("http://localhost:6767")
+    assert load_token("http://127.0.0.1:6767") is None
+    assert load_token("http://localhost:6767") is None
+
+
+def test_non_loopback_hosts_stay_distinct(token_dir) -> None:
+    """Only loopback names are merged; other hosts keep their own records."""
+    from zof_neutral.cli_auth import load_token, store_token
+
+    store_token(
+        server_url="https://neutral.example.com",
+        token="jwt-remote",
+        user_id="a",
+        expires_at=time.time() + 3600,
+    )
+
+    assert load_token("https://neutral.example.com/") == "jwt-remote"
+    assert load_token("https://other.example.com") is None
+    assert load_token("http://127.0.0.1:6767") is None
+
+
 def test_file_permissions(token_dir) -> None:
     """Token file is created with 0o600 (user-only read/write).
 
