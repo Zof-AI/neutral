@@ -46,6 +46,8 @@ class AppSetup(BaseModel):
     check_url: HttpUrl
     unknown_id: tuple[str, ...] = Field(min_length=1)
     wrong_secret: tuple[str, ...] = Field(min_length=1)
+    #: Refuses only the made-up code or token, which means the app itself was right.
+    accepted: tuple[str, ...] = Field(min_length=1)
 
     _https_only = field_validator("app_url", "check_url")(_https_url)
 

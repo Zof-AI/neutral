@@ -108,29 +108,34 @@ export function AppSetupDialog({
   tab: IntegrationsTabId;
   redirectUri: string | null;
   navigate: (url: string) => void;
-  /** Leaves the steps; `addedId` is the connector a half-finished Save already added. */
-  onLeave: (addedId: string | null) => void;
+  /** Leaves the steps, saying what a Save already did: the connector it added, the app it stored. */
+  onLeave: (addedId: string | null, saved: boolean) => void;
 }) {
   const [clientId, setClientId] = useState("");
   // Write-only: it lives only while the steps are open and is never shown again.
   const [secret, setSecret] = useState("");
   // A retry after a failed save must not add the app twice.
   const added = useRef<string | null>(item.connector?.id ?? null);
+  const saved = useRef(false);
   const { title, template } = item;
   const setup = template?.setup ?? null;
   const idError = credentialError(clientId, "Client ID");
-  const secretError = credentialError(secret, "client secret");
+  // A custom server may use an app with no secret.
+  const secretNeeded = setup !== null;
+  const secretError = secretNeeded || secret ? credentialError(secret, "client secret") : undefined;
   const insecure = setup?.requires_https === true && redirectUri?.startsWith("http://") === true;
 
   async function test(): Promise<AddFlowSummary> {
-    await checkOAuthClient({
+    const { accepted } = await checkOAuthClient({
       connectorId: added.current ?? undefined,
       templateId: template?.id,
       clientId,
       clientSecret: secret.trim(),
     });
     return {
-      heading: `${title} accepted the Client ID and secret`,
+      heading: accepted
+        ? `${title} accepted these`
+        : `${title} couldn't confirm these. Signing in will show whether they're right.`,
       facts: [{ label: "Next", value: `Save, then sign in to ${title}` }],
       groups: [],
     };
@@ -142,7 +147,8 @@ export function AppSetupDialog({
     }
     const id = added.current;
     if (id === null) return;
-    await setOAuthClient(id, clientId, secret.trim());
+    await setOAuthClient(id, clientId, secret.trim() || undefined);
+    saved.current = true;
     const signIn = async () =>
       navigate(await startConnectorSignIn(id, withBasePath(integrationsPath(tab, id))));
     try {
@@ -166,7 +172,7 @@ export function AppSetupDialog({
       check={test}
       onAdd={save}
       onOpenChange={(open) => {
-        if (!open) onLeave(added.current);
+        if (!open) onLeave(added.current, saved.current);
       }}
       errorText={(e) => connectErrorText(e, title)}
       save={{ label: "Save and sign in", busy: "Saving…" }}
@@ -260,7 +266,7 @@ export function AppSetupDialog({
         )}
       </AddFlowField>
       <AddFlowField
-        label="Client secret"
+        label={secretNeeded ? "Client secret" : "Client secret (optional)"}
         hint="Stored encrypted. It's never shown again."
         error={secretError}
       >

@@ -23,6 +23,7 @@ setup:
   check_url: https://github.com/login/oauth/access_token
   unknown_id: [Not Found]
   wrong_secret: [incorrect_client_credentials]
+  accepted: [bad_verification_code]
 tools:
   get_me: read
   search_repositories: read

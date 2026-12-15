@@ -32,6 +32,7 @@ setup:
   check_url: https://slack.com/api/oauth.v2.exchange
   unknown_id: [invalid_client_id]
   wrong_secret: [bad_client_secret]
+  accepted: [invalid_auth, invalid_token, not_authed, token_revoked, token_expired]
 # Slack's docs name only these tools; refresh lists the rest for an admin to review.
 tools:
   slack_get_file_upload_url: write

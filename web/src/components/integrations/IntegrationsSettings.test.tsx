@@ -300,17 +300,22 @@ describe("Settings > Integrations > Apps", () => {
   });
 
   it("sets a whole group at once, and one tool by its human name", async () => {
-    let tools = tracker.tools;
+    let tools = [...tracker.tools, { ...tracker.tools[0]!, name: "list_tickets" }];
     const server = serve({
       "GET /v1/mcp-registry/services": registryOf([
         { id: "tracker", auth: "oauth", connected: true },
       ]),
       "GET /v1/connectors": () =>
         json({ data: [app("tracker", "Work tracker", "notes", { tools })] }),
-      "PUT /v1/connectors/tracker/rules": (init) => {
-        const { rules } = JSON.parse(String(init?.body)) as { rules: Record<string, string> };
-        tools = tools.map((t) => ({ ...t, workspace_rule: rules[t.name] ?? t.workspace_rule }));
-        return json({ rules });
+      "PUT /v1/connectors/tracker/rules": () => {
+        tools = tools.map((t) => (t.risk === "read" ? { ...t, workspace_rule: "ask" } : t));
+        return json({});
+      },
+      "PUT /v1/connectors/tracker/tools/close_ticket/rule": () => {
+        tools = tools.map((t) =>
+          t.name === "close_ticket" ? { ...t, workspace_rule: "block" } : t,
+        );
+        return json({});
       },
     });
     renderPage("/settings/integrations");
@@ -331,8 +336,8 @@ describe("Settings > Integrations > Apps", () => {
     await userEvent.click(within(close).getByRole("radio", { name: "Block" }));
     await waitFor(() => expect(within(close).getByRole("radio", { name: "Block" })).toBeChecked());
     expect(server.calls.filter((c) => c.key.startsWith("PUT")).map((c) => c.body)).toEqual([
-      { rules: { read_ticket: "ask" } },
-      { rules: { close_ticket: "block" } },
+      { rules: { read_ticket: "ask", list_tickets: "ask" } },
+      { rule: "block" },
     ]);
   });
 
@@ -401,9 +406,8 @@ describe("Settings > Integrations > Apps", () => {
             }),
           ],
         }),
-      "PUT /v1/connectors/tracker/my-rules": (init) => {
-        mine = (JSON.parse(String(init?.body)) as { rules: Record<string, string> }).rules
-          .close_ticket!;
+      "PUT /v1/connectors/tracker/tools/close_ticket/my-rule": (init) => {
+        mine = (JSON.parse(String(init?.body)) as { rule: string }).rule;
         return json({});
       },
     });
@@ -411,7 +415,7 @@ describe("Settings > Integrations > Apps", () => {
     const dialog = await screen.findByRole("dialog", { name: "Work tracker" });
     expect(within(dialog).getByText("Only for you. Your admin sets the limit.")).toBeVisible();
     await userEvent.click(within(dialog).getByRole("button", { name: /Can change/ }));
-    expect(within(dialog).getByText("Your admin's limit: Ask", { selector: "p" })).toBeVisible();
+    expect(within(dialog).getByText("Admin's limit: Ask", { selector: "p" })).toBeVisible();
     const close = within(dialog).getByRole("radiogroup", { name: "Close ticket" });
     expect(within(close).getByRole("radio", { name: "Allow" })).toBeDisabled();
     for (const rule of ["Block", "Ask"]) {
@@ -421,8 +425,8 @@ describe("Settings > Integrations > Apps", () => {
       await waitFor(() => expect(within(close).getByRole("radio", { name: rule })).toBeChecked());
     }
     expect(server.calls.filter((c) => c.key.startsWith("PUT"))).toEqual([
-      { key: "PUT /v1/connectors/tracker/my-rules", body: { rules: { close_ticket: "block" } } },
-      { key: "PUT /v1/connectors/tracker/my-rules", body: { rules: { close_ticket: "ask" } } },
+      { key: "PUT /v1/connectors/tracker/tools/close_ticket/my-rule", body: { rule: "block" } },
+      { key: "PUT /v1/connectors/tracker/tools/close_ticket/my-rule", body: { rule: "ask" } },
     ]);
     expect(within(dialog).queryByRole("button", { name: "Refresh tools" })).toBeNull();
   });
@@ -598,9 +602,7 @@ describe("Settings > Integrations > apps an admin must set up", () => {
     expect(save).toBeDisabled();
     await fill(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "Test" }));
-    expect(
-      await within(dialog).findByText("Team chat accepted the Client ID and secret"),
-    ).toBeVisible();
+    expect(await within(dialog).findByText("Team chat accepted these")).toBeVisible();
     await userEvent.click(save);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://chat.example.com/go"));
     expect(server.calls.filter((c) => !c.key.startsWith("GET"))).toEqual([
@@ -655,12 +657,83 @@ describe("Settings > Integrations > apps an admin must set up", () => {
     const dialog = await openSetup();
     await fill(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "Test" }));
-    await within(dialog).findByText("Team chat accepted the Client ID and secret");
+    await within(dialog).findByText("Team chat accepted these");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save and sign in" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Not saved.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save and sign in" }));
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     expect(server.calls.filter((c) => c.key === "POST /v1/connectors")).toHaveLength(1);
+  });
+
+  it("offers Connect after a save whose sign-in did not start", async () => {
+    let needsSetup = true;
+    serveSetup({
+      "GET /v1/connectors": () =>
+        json({
+          data: [app("slack", "Team chat", "slack", { needs_setup: needsSetup })],
+          oauth_redirect_uri: REDIRECT,
+        }),
+      "POST /v1/connectors/oauth-client/check": json({ accepted: false }),
+      "PUT /v1/connectors/slack/oauth-client": () => {
+        needsSetup = false;
+        return json({});
+      },
+      "POST /v1/connectors/slack/connect": json(
+        { reason: "oauth_discovery_unreachable", message: "Try again." },
+        503,
+      ),
+    });
+    renderPage("/settings/integrations");
+    const dialog = await openSetup();
+    await fill(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Test" }));
+    // An unclear answer says so, and still lets the admin go on.
+    expect(await within(dialog).findByText(/couldn't confirm these/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save and sign in" }));
+    expect(await within(dialog).findByText(/is set up, but sign-in didn't start/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    const card = (await screen.findByRole("button", { name: "Team chat" })).closest("li")!;
+    expect(await within(card).findByRole("button", { name: "Connect" })).toBeEnabled();
+    expect(within(card).queryByRole("button", { name: "Set up" })).toBeNull();
+  });
+
+  it("lets a custom server's app have no secret", async () => {
+    const server = serve({
+      "GET /v1/connectors": json({
+        data: [{ ...tracker, needs_setup: true }],
+        oauth_redirect_uri: REDIRECT,
+      }),
+      "POST /v1/connectors/oauth-client/check": json({ accepted: true }),
+      "PUT /v1/connectors/tracker/oauth-client": json({}),
+      "POST /v1/connectors/tracker/connect": json({ authorize_url: "https://auth.example.com/a" }),
+    });
+    const navigate = vi.fn();
+    renderPage("/settings/integrations?tab=mcp&item=tracker", { navigate });
+    await userEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    const dialog = await screen.findByRole("dialog", { name: "Set up Work tracker" });
+    expect(within(dialog).getByText(REDIRECT)).toBeVisible();
+    await userEvent.type(within(dialog).getByLabelText("Client ID for Work tracker"), "app-1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Test" }));
+    await within(dialog).findByText("Work tracker accepted these");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save and sign in" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://auth.example.com/a"));
+    expect(server.calls).toContainEqual({
+      key: "PUT /v1/connectors/tracker/oauth-client",
+      body: { client_id: "app-1" },
+    });
+  });
+
+  it("returns focus to the details when the steps are cancelled", async () => {
+    serveSetup();
+    renderPage("/settings/integrations?tab=apps&item=template%3Aslack");
+    await userEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    await screen.findByRole("dialog", { name: "Set up Team chat" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "Team chat" })).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
   });
 
   it("warns when the provider needs https and this address is http", async () => {

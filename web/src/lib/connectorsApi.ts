@@ -215,16 +215,37 @@ function toolPath(connectorId: string, tool: string, leaf: string): string {
   return `/${encodeURIComponent(connectorId)}/tools/${encodeURIComponent(tool)}/${leaf}`;
 }
 
-export function setWorkspaceRule(connectorId: string, tool: string, rule: ToolRule) {
-  return connectorsRequest<{ rule: ToolRule }>(
-    toolPath(connectorId, tool, "rule"),
-    jsonInit("PUT", { rule }),
-  );
+/** One tool has a route of its own, which older servers have too; several are saved together. */
+async function setRules(connectorId: string, rules: Record<string, ToolRule>, mine: boolean) {
+  const [only, ...more] = Object.entries(rules);
+  if (!only) return;
+  const [tool, rule] = only;
+  if (more.length === 0) {
+    const path = toolPath(connectorId, tool, mine ? "my-rule" : "rule");
+    await connectorsRequest(path, jsonInit("PUT", { rule }));
+    return;
+  }
+  try {
+    const path = `/${encodeURIComponent(connectorId)}/${mine ? "my-rules" : "rules"}`;
+    await connectorsRequest(path, jsonInit("PUT", { rules }));
+  } catch (e) {
+    if (!(e instanceof ConnectorsApiError) || e.reason !== "http_404") throw e;
+    throw new ConnectorsApiError(
+      404,
+      "update_required",
+      "The server is too old to change a whole group. Change them one at a time, or update it.",
+    );
+  }
 }
 
-/** Sets several tools' rules for everyone, together or not at all. */
+/** Sets tools' rules for everyone. */
 export function setWorkspaceRules(connectorId: string, rules: Record<string, ToolRule>) {
-  return connectorsRequest(`/${encodeURIComponent(connectorId)}/rules`, jsonInit("PUT", { rules }));
+  return setRules(connectorId, rules, false);
+}
+
+/** Makes tools stricter for the caller alone; the server refuses anything looser than the admin's. */
+export function setMyRules(connectorId: string, rules: Record<string, ToolRule>) {
+  return setRules(connectorId, rules, true);
 }
 
 export function refreshTools(connectorId: string): Promise<RefreshSummary> {
@@ -237,14 +258,6 @@ export function setOAuthClient(connectorId: string, clientId: string, clientSecr
   return connectorsRequest(
     `/${encodeURIComponent(connectorId)}/oauth-client`,
     jsonInit("PUT", body),
-  );
-}
-
-/** Makes tools stricter for the caller alone; the server refuses anything looser than the admin's. */
-export function setMyRules(connectorId: string, rules: Record<string, ToolRule>) {
-  return connectorsRequest(
-    `/${encodeURIComponent(connectorId)}/my-rules`,
-    jsonInit("PUT", { rules }),
   );
 }
 
@@ -268,7 +281,7 @@ export function checkOAuthClient(input: {
         ? { connector_id: input.connectorId }
         : { template_id: input.templateId }),
       client_id: input.clientId.trim(),
-      client_secret: input.clientSecret,
+      ...(input.clientSecret ? { client_secret: input.clientSecret } : {}),
     }),
   );
 }

@@ -441,23 +441,10 @@ async def _register(info: AuthServerInfo, redirect_uri: str, upstream: Upstream)
     return OAuthClient(client_id, secret, method)
 
 
-async def post_form(url: str, form: dict[str, str], upstream: Upstream) -> tuple[int, Any]:
-    """One form POST inside the egress boundary; status and JSON body, never logged."""
-    if not _https(url):
-        raise OAuthFlowError("discovery_invalid")
-    async with _Client(upstream) as http:
-        request = http.client.build_request(
-            "POST", url, data=form, headers={"Accept": "application/json"}
-        )
-        return await http.send(request, "token_unreachable")
-
-
-async def token_request(
-    token_url: str, client: OAuthClient, data: dict[str, str], upstream: Upstream
-) -> dict[str, Any]:
-    """Exchange a code or refresh token; only a well-formed bearer grant comes back."""
-    if not _https(token_url):
-        raise OAuthFlowError("token_rejected")
+def client_form(
+    client: OAuthClient, data: dict[str, str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The form and headers that carry *client* the way its token endpoint takes it."""
     form = dict(data)
     headers = {"Accept": "application/json"}
     if client.auth_method == "client_secret_basic" and client.client_secret:
@@ -468,9 +455,28 @@ async def token_request(
         form["client_id"] = client.client_id
         if client.auth_method == "client_secret_post" and client.client_secret:
             form["client_secret"] = client.client_secret
+    return form, headers
+
+
+async def post_form(
+    url: str, form: dict[str, str], headers: dict[str, str], upstream: Upstream
+) -> tuple[int, Any]:
+    """One form POST inside the egress boundary; status and JSON body, never logged."""
+    if not _https(url):
+        raise OAuthFlowError("discovery_invalid")
     async with _Client(upstream) as http:
-        request = http.client.build_request("POST", token_url, data=form, headers=headers)
-        status, tokens = await http.send(request, "token_unreachable")
+        request = http.client.build_request("POST", url, data=form, headers=headers)
+        return await http.send(request, "token_unreachable")
+
+
+async def token_request(
+    token_url: str, client: OAuthClient, data: dict[str, str], upstream: Upstream
+) -> dict[str, Any]:
+    """Exchange a code or refresh token; only a well-formed bearer grant comes back."""
+    if not _https(token_url):
+        raise OAuthFlowError("token_rejected")
+    form, headers = client_form(client, data)
+    status, tokens = await post_form(token_url, form, headers, upstream)
     if status != 200 or not isinstance(tokens, dict):
         _logger.warning("OAuth token request refused http_status=%s", status)
         raise OAuthFlowError("token_rejected")

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CheckIcon, EllipsisIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { DIALOG_SHELL } from "@/components/add-flow/AddFlowDialog";
 import { Button } from "@/components/ui/button";
@@ -405,6 +405,7 @@ export function IntegrationDialog({
   onAdded: (id: string) => Promise<void>;
 }) {
   const [settingUp, setSettingUp] = useState(false);
+  const header = useRef<HTMLDivElement>(null);
   const [entered, setEntered] = useState(!startWithSetup);
   // The steps open a moment after the details: opened together, the details would hide them
   // from screen readers and take their focus.
@@ -413,6 +414,19 @@ export function IntegrationDialog({
     setSettingUp(true);
     setEntered(true);
   }, [startWithSetup]);
+  // Back from the steps, focus returns to the details; their Set up button was hidden meanwhile.
+  const wasSettingUp = useRef(false);
+  useEffect(() => {
+    const back = wasSettingUp.current && !settingUp;
+    wasSettingUp.current = settingUp;
+    if (!back) return;
+    // After the closing dialog has made its own attempt, which a hidden button can't take.
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body)
+        header.current?.closest<HTMLElement>("[role=dialog]")?.focus();
+    });
+    return () => clearTimeout(timer);
+  }, [settingUp]);
   return (
     <Dialog
       open
@@ -439,7 +453,7 @@ export function IntegrationDialog({
       >
         <SettingsItem entry={INTEGRATION_DETAIL_ENTRY} className="flex min-h-0 flex-1 flex-col">
           <h2 className="sr-only">{INTEGRATION_DETAIL_ENTRY.label}</h2>
-          <div className="shrink-0 space-y-3 border-b border-border p-5 sm:px-6">
+          <div ref={header} className="shrink-0 space-y-3 border-b border-border p-5 sm:px-6">
             <div className="flex items-start gap-3">
               <IntegrationLogo templateId={item.logoId} title={item.title} size="lg" />
               <div className="min-w-0 flex-1">
@@ -471,9 +485,10 @@ export function IntegrationDialog({
             tab={tab}
             redirectUri={redirectUri}
             navigate={navigate}
-            onLeave={(addedId) => {
+            onLeave={(addedId, saved) => {
               if (addedId !== null && addedId !== item.key) void onAdded(addedId);
-              else if (startWithSetup) onClose();
+              else if (saved) void detail.onChanged();
+              if (startWithSetup && (addedId === null || addedId === item.key)) onClose();
               setSettingUp(false);
             }}
           />

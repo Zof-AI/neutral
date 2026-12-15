@@ -1000,7 +1000,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
               await userEvent.type(dialog.getByLabelText("Client ID for Chat"), "app");
               await userEvent.type(dialog.getByLabelText("Client secret for Chat"), "example");
               await userEvent.click(dialog.getByRole("button", { name: "Test" }));
-              await dialog.findByText("Chat accepted the Client ID and secret");
+              await dialog.findByText("Chat accepted these");
               await userEvent.click(dialog.getByRole("button", { name: "Save and sign in" }));
             },
             witness: "Chat is set up, but sign-in didn't start.",

@@ -46,8 +46,8 @@ function sharedLimit(tools: readonly ItemTool[]): ToolRule {
 
 const LIMIT_WORDS: Record<ToolRule, string> = {
   allow: "",
-  ask: "Your admin's limit: Ask",
-  block: "Blocked by your admin",
+  ask: "Admin's limit: Ask",
+  block: "Blocked by admin",
 };
 
 function ToolRow({

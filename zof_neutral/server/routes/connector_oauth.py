@@ -465,15 +465,21 @@ def create_connector_oauth_router(
         upstream = registry.upstream(await _tls_context())
         setup = template.setup if template is not None else None
         try:
-            token_url = None
+            info = None
             if setup is None:
                 info = await discover(url or str(template.url if template else ""), upstream)
-                token_url = info.token_url
-            await check_app(setup, token_url, body.client_id, body.client_secret, upstream)
+            accepted = await check_app(
+                setup,
+                info,
+                body.client_id,
+                body.client_secret,
+                registry.connector_redirect_uri(),
+                upstream,
+            )
         except OAuthFlowError as exc:
             _logger.warning("App check failed: %s", exc.reason)
             raise _flow_error(exc) from None
-        return {"accepted": True}
+        return {"accepted": accepted}
 
     @router.put("/connectors/{connector_id}/oauth-client")
     @_handled
