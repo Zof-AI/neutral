@@ -451,7 +451,10 @@ def _unchecked_reason(result: dict[str, Any] | None, *, local: bool) -> str:
 
 def next_key(harness: str, taken: set[str]) -> str:
     native = native_coding_agent_for_harness(harness)
-    base = native.key if native else harness
+    return _free_key(native.key if native else harness, taken)
+
+
+def _free_key(base: str, taken: set[str]) -> str:
     if base not in taken:
         return base
     number = 2
@@ -480,6 +483,16 @@ class Turn:
     text: str
 
 
+def _kind_tags(native: Any) -> set[str]:
+    """The tags a plain agent of this kind answers to, besides its own name and key."""
+    names = {native.key, native.terminal_name, native.display_name.split()[0]}
+    return names | {
+        room_agent_title(native.harness),
+        f"{native.key}-code",
+        f"{native.key}code",
+    }
+
+
 def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
     """Every tag name the room understands, longest first."""
     aliases: list[tuple[str, Turn]] = [(name, Turn("zof", "zof", "")) for name in _ZOF_NAMES]
@@ -493,17 +506,13 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
         elif not agent.key.rpartition("-")[2].isdigit():
             native = native_coding_agent_for_harness(agent.harness)
             if native is not None:
-                names |= {native.key, native.terminal_name, native.display_name.split()[0]}
-                names |= {f"{native.key}-code", f"{native.key}code"}
+                names |= _kind_tags(native)
         aliases += [(name, target) for name in names]
     for native in NATIVE_CODING_AGENTS:
         if native.harness in present:
             continue
-        name = room_agent_title(native.harness)
-        target = Turn("absent", name, "")
-        names = {name, native.key, native.terminal_name, native.display_name.split()[0]}
-        names |= {f"{native.key}-code", f"{native.key}code"}
-        aliases += [(alias, target) for alias in names]
+        target = Turn("absent", room_agent_title(native.harness), "")
+        aliases += [(alias, target) for alias in _kind_tags(native)]
     return sorted(aliases, key=lambda pair: -len(pair[0]))
 
 
@@ -520,10 +529,18 @@ def _tags_clash(agents: list[RoomAgent]) -> bool:
 
 
 def _takes_tagged_text(name: str, key: str, agents: list[RoomAgent]) -> bool:
-    """Whether *name* extends another tag, or the reverse, so "@Zof check" would miss Zof."""
+    """Whether *name* extends another tag, or the reverse, so "@Zof check" would miss Zof.
+
+    Every kind's tags count, even before one joins: a plain agent added later answers to them.
+    """
     new = name.casefold()
-    others = (alias.casefold() for alias, turn in _aliases(agents) if turn.target != key)
-    return any(new.startswith(f"{tag} ") or tag.startswith(f"{new} ") for tag in others)
+    tags = {alias for alias, turn in _aliases(agents) if turn.target != key}
+    for native in NATIVE_CODING_AGENTS:
+        tags |= _kind_tags(native)
+    return any(
+        new == tag or new.startswith(f"{tag} ") or tag.startswith(f"{new} ")
+        for tag in map(str.casefold, tags)
+    )
 
 
 def _tag_at(text: str, at: int, aliases: list[tuple[str, Turn]]) -> tuple[Turn, int] | None:
@@ -1337,8 +1354,10 @@ class RoomService:
         if model is None and default is not None and default.harness == harness:
             model = conv.model_override
         slug = _name_key(name) if name is not None else ""
+        # A name with no usable letter never takes its kind's key, which is a plain agent's tag.
+        fallback = _free_key("agent", taken) if name is not None else next_key(harness, taken)
         agent = RoomAgent(
-            slug or next_key(harness, taken),
+            slug or fallback,
             harness,
             actor,
             None,

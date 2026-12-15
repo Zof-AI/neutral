@@ -1880,8 +1880,8 @@ def test_name_taken_or_reserved_refused(store, name, sentence):
         ("Menu finisher", "Menu finisher", "menu-finisher"),
         ("  Menu   finisher ", "Menu finisher", "menu-finisher"),
         ("Café tests", "Café tests", "cafe-tests"),
-        # No letter a branch name can use, so it is keyed like an unnamed agent.
-        ("菜单", "菜单", "claude"),
+        # No letter a branch name can use; never its kind's key, which plain agents answer to.
+        ("菜单", "菜单", "agent"),
     ],
 )
 def test_friendly_name_is_kept_and_its_key_is_a_slug(store, typed, label, key):
@@ -1892,6 +1892,34 @@ def test_friendly_name_is_kept_and_its_key_is_a_slug(store, typed, label, key):
     assert agent.name == f"Claude Code · {label}"
     assert room_members(store.get_conversation(room.id).labels) == [agent]
     assert service.member_git(room, agent.key).branch_name == f"neutral/{room.id}/{key}"
+
+
+@pytest.mark.parametrize(
+    "name", ["Claude help", "Claude Code 2", "claude code tests", "Goose notes", "goose-2"]
+)
+def test_name_cannot_take_a_kinds_tags_before_that_kind_joins(store, name):
+    from zof_neutral.errors import ZofNeutralError
+
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    with pytest.raises(ZofNeutralError, match="is taken"):
+        _add_named(service, store, room, "claude-native", name=name)
+
+
+def test_plain_agent_added_after_named_ones_keeps_its_kinds_tags(store):
+    service = RoomService(store, None)
+    room = _codex_room(store)
+    for name in ("Menu finisher", "菜单", "点心"):
+        _add_named(service, store, room, "claude-native", name=name)
+    _add_named(service, store, room, "claude-native")
+    members = room_members(store.get_conversation(room.id).labels)
+    assert {agent.key for agent in members} == {"menu-finisher", "agent", "agent-2", "claude"}
+    codex = RoomAgent("codex", "codex-native", "leila", "room", default=True)
+    text = "@Claude help me. @菜单, go."
+    assert [(t.kind, t.target) for t in plan_turns(text, codex, members) or []] == [
+        ("agent", "claude"),
+        ("agent", "agent"),
+    ]
 
 
 def test_friendly_name_is_a_tag():
