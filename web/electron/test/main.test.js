@@ -899,7 +899,7 @@ function loadNavigationHarness({
   };
 }
 
-describe("Arca extend IPC", () => {
+describe("Cloud workspace extend IPC", () => {
   it("rejects a second extension until the first finishes", async (t) => {
     let finish;
     const pending = new Promise((resolve) => {
@@ -1215,7 +1215,7 @@ describe("dbcert refresh IPC", () => {
   }
 });
 
-describe("Arca auto-connect wiring", () => {
+describe("Cloud workspace auto-connect wiring", () => {
   const workspace = "https://workspace.cloud.databricks.com/omnigent";
   const arcaPath = "/usr/local/bin/arca";
   const tick = () =>
@@ -6142,7 +6142,7 @@ describe("browser-view teardown on server change (src/main.js)", () => {
     );
   });
 
-  it("points old renderers at their visible Run on Arca action", async (t) => {
+  it("points old renderers at their visible Run on a cloud workspace action", async (t) => {
     for (const [serverUrl, internalFeatures, expected] of [
       ["https://account.databricks.com/omnigent?o=123", true, true],
       ["https://account.databricks.com/omnigent?o=123", false, false],
@@ -6155,7 +6155,7 @@ describe("browser-view teardown on server change (src/main.js)", () => {
       const event = { sender: h.webContents, senderFrame: { url: serverUrl } };
       for (const url of ["http://localhost:5173", "https://127.0.0.1", "http://[::1]"]) {
         if (expected) {
-          assert.match(hint(event, url), /New session > Host > Run on Arca/);
+          assert.match(hint(event, url), /New session > Host > Run on a cloud workspace/);
         } else {
           assert.equal(hint(event, url), null);
         }
@@ -6190,10 +6190,10 @@ describe("browser-view teardown on server change (src/main.js)", () => {
     const hint = h.browserIpcDeps().getAgentNavigationHintForEvent;
     assert.equal(eligible(context), false);
     const event = { sender: h.webContents, senderFrame: { url: serverUrl } };
-    assert.match(hint(event, "http://localhost"), /New session > Host > Run on Arca/);
+    assert.match(hint(event, "http://localhost"), /New session > Host > Run on a cloud workspace/);
     assert.match(
       hint(event, "https://spog.dev.localhost:23090/one"),
-      /New session > Host > Run on Arca/,
+      /New session > Host > Run on a cloud workspace/,
     );
     assert.equal(hint(event, "http://lvh.me"), null, "public aliases get no Arca hint");
     await h.api.startArcaHostConnect(serverUrl).promise;
@@ -6298,7 +6298,7 @@ describe("browser-view teardown on server change (src/main.js)", () => {
           rememberedHostId,
           sourceIsArcaHost,
         ),
-        /can't be verified as Arca/,
+        /can't be verified as a cloud workspace/,
       );
       h.electron.dialog.showMessageBox = async () => ({ response: 1 });
       assert.equal(
@@ -6334,7 +6334,7 @@ describe("browser-view teardown on server change (src/main.js)", () => {
     assert.deepEqual(h.calls.arcaConsentRuns, []);
     assert.match(
       deps.getAgentNavigationHintForEvent(event, "http://localhost:5173", null, hostId),
-      /can't be verified as Arca/,
+      /can't be verified as a cloud workspace/,
     );
   });
 
@@ -6389,7 +6389,10 @@ describe("browser-view teardown on server change (src/main.js)", () => {
     assert.equal(h.calls.arcaConsentRuns[0].serverUrl, serverUrl);
     assert.equal(h.calls.arcaConsentRuns[0].options.reason, "preview-reconnect");
     assert.deepEqual(h.calls.arcaConnects, []);
-    assert.match(hint(event, "http://localhost:5173", hostId, hostId), /Finish the Arca reconnect/);
+    assert.match(
+      hint(event, "http://localhost:5173", hostId, hostId),
+      /Finish the cloud workspace reconnect/,
+    );
     assert.equal(await recover(event, "http://localhost:5173", hostId, hostId), false);
     assert.equal(h.calls.arcaConsentRuns.length, 1);
     settleConsent({ ok: false, canceled: true });
@@ -6554,7 +6557,7 @@ describe("browser-view teardown on server change (src/main.js)", () => {
     await until(() => h.calls.arcaConnects.length === 1, "first failed recovery");
     await until(
       () =>
-        !/Finish the Arca reconnect/.test(
+        !/Finish the cloud workspace reconnect/.test(
           deps.getAgentNavigationHintForEvent(event, "http://localhost:5173", hostId, hostId),
         ),
       "first recovery settlement",
@@ -7791,7 +7794,7 @@ describe("SSH connect IPC", () => {
   // The cloud workspace option replaces SSH connect where it is offered: the managed features flag on a managed server.
   const managed = "https://workspace.cloud.databricks.com/omnigent";
   const arcaCases = {
-    "a laptop with managed features on a managed server, which offers Run on Arca": [
+    "a laptop with managed features on a managed server, which offers Run on a cloud workspace": [
       managed,
       true,
       false,
@@ -7808,7 +7811,7 @@ describe("SSH connect IPC", () => {
 
       assert.equal(result.ok, connects);
       assert.equal(h.calls.sshConnects.length, connects ? 1 : 0);
-      if (!connects) assert.match(result.error, /Use Run on Arca instead/);
+      if (!connects) assert.match(result.error, /Use Run on a cloud workspace instead/);
     });
   }
 

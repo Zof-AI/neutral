@@ -57,7 +57,7 @@ class TestIsSubpathOf:
         assert _is_subpath_of("/a/foo", "/a/fo") is False
 
     def test_root_boundary(self) -> None:
-        assert _is_subpath_of("/Users/corey/x", "/") is True
+        assert _is_subpath_of("/Users/you/x", "/") is True
 
     def test_trailing_slash_boundary(self) -> None:
         assert _is_subpath_of("/a/b/c", "/a/b/") is True
@@ -98,10 +98,10 @@ class TestRestoreHostFilesystemUrlPath:
     """FastAPI :path capture restoration for POSIX vs Windows paths."""
 
     def test_posix_stripped_slash_is_restored(self) -> None:
-        assert restore_host_filesystem_url_path("Users/corey/proj") == "/Users/corey/proj"
+        assert restore_host_filesystem_url_path("Users/you/proj") == "/Users/you/proj"
 
     def test_posix_already_absolute(self) -> None:
-        assert restore_host_filesystem_url_path("/Users/corey/proj") == "/Users/corey/proj"
+        assert restore_host_filesystem_url_path("/Users/you/proj") == "/Users/you/proj"
 
     def test_tilde_is_unchanged(self) -> None:
         assert restore_host_filesystem_url_path("~/proj") == "~/proj"

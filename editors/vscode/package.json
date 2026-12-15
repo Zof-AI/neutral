@@ -3,7 +3,7 @@
   "displayName": "Zof Neutral",
   "description": "Open your running local Zof Neutral server inside VS Code, in an editor-beside iframe.",
   "version": "0.1.0",
-  "publisher": "databricks",
+  "publisher": "zof-ai",
   "license": "Apache-2.0",
   "icon": "media/zof-neutral-icon.png",
   "repository": {
@@ -11,6 +11,10 @@
     "url": "https://github.com/Zof-AI/zof-neutral.git",
     "directory": "editors/vscode"
   },
+  "bugs": {
+    "url": "https://github.com/Zof-AI/zof-neutral/issues"
+  },
+  "homepage": "https://github.com/Zof-AI/zof-neutral/tree/main/editors/vscode#readme",
   "engines": {
     "vscode": "^1.74.0"
   },

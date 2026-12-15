@@ -125,7 +125,7 @@ function createArcaAutoConnect({
             ...base,
             state: "failed",
             errorKind: result.errorKind ?? "unknown",
-            error: result.error ?? "Connecting to Arca failed.",
+            error: result.error ?? "Connecting to the cloud workspace failed.",
             finishedAt,
             output,
           };

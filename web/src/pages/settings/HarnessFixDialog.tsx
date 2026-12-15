@@ -1258,8 +1258,8 @@ function SetupCommand({
   return (
     <>
       <DialogDescription>
-        Run <code className="font-mono text-foreground">zof-neutral setup</code> on {hostName} to finish
-        setting up {harnessLabel}.
+        Run <code className="font-mono text-foreground">zof-neutral setup</code> on {hostName} to
+        finish setting up {harnessLabel}.
       </DialogDescription>
       <CommandRow command="zof-neutral setup" part="copyZofNeutralSetup" />
       {stillNotReady && (
@@ -1291,8 +1291,8 @@ function TmuxSetup({
         On macOS, use Homebrew (run{" "}
         <code className="font-mono text-foreground">brew upgrade tmux</code> if it&apos;s already
         installed but outdated); on Linux, use your package manager. Check that{" "}
-        <code className="font-mono text-foreground">tmux -V</code> works in a terminal. If Zof Neutral
-        still can&apos;t find it, quit and reopen the Zof Neutral app.
+        <code className="font-mono text-foreground">tmux -V</code> works in a terminal. If Zof
+        Neutral still can&apos;t find it, quit and reopen the Zof Neutral app.
       </p>
       {stillNotReady && (
         <p role="status" className="text-sm text-destructive">
@@ -1410,7 +1410,9 @@ function dialogTitle(
     return `Sign in to ${harnessLabel} on ${hostName}`;
   }
   if (phase === "personal") return `Sign in to ${harnessLabel} on ${hostName}`;
-  if (phase === "isaac") return `Set up Isaac for ${harnessLabel} on ${hostName}`;
+  if (phase !== "choose" && phase !== "credentials" && AUTH_PHASES.has(phase)) {
+    return `Set up a Databricks gateway for ${harnessLabel} on ${hostName}`;
+  }
   if (phase === "setup") return `Set up ${harnessLabel} on ${hostName}`;
   if (phase === "tmux") return `Set up tmux on ${hostName}`;
   if (phase === "error") {

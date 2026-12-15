@@ -851,7 +851,7 @@ class ConversationStore(ABC):
             this session, e.g. ``"host_a1b2c3d4..."``. ``None``
             for CLI-initiated sessions.
         :param workspace: Absolute path on disk where the runner
-            should start, e.g. ``"/Users/corey/universe/src/foo"``.
+            should start, e.g. ``"/Users/you/monorepo/src/foo"``.
             Required when ``host_id`` is set (a DB check constraint
             enforces this); optional otherwise. The caller passes
             the canonicalized realpath returned by ``host.stat``;
@@ -2602,7 +2602,7 @@ class ConversationStore(ABC):
             ``"host_a1b2c3d4..."``.
         :param workspace: Optional canonical absolute workspace
             path to set together with ``host_id``, e.g.
-            ``"/Users/corey/projects/myapp"``. Required when the
+            ``"/Users/you/projects/myapp"``. Required when the
             existing row has ``workspace=NULL`` (DB constraint
             ``ck_conversations_workspace_required_for_host``).
             ``None`` leaves the workspace untouched.
@@ -2704,7 +2704,7 @@ class ConversationStore(ABC):
             reasoning-effort hint, e.g. ``"high"``. ``None``
             means use the agent default.
         :param workspace: Optional starting cwd to record on the
-            session, e.g. ``"/Users/corey/projects/myapp"``.
+            session, e.g. ``"/Users/you/projects/myapp"``.
             ``None`` leaves the column NULL.
         :param git_branch: Optional branch associated with ``workspace``.
         :param terminal_launch_args: Optional pass-through CLI args

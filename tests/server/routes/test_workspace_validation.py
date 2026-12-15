@@ -222,7 +222,7 @@ async def test_offline_host_rejected() -> None:
         await validate_workspace(
             host_registry=registry,
             host_id="host_does_not_exist",
-            workspace="/Users/corey/foo",
+            workspace="/Users/you/foo",
             spec_cwd=".",
         )
     assert "is offline" in exc_info.value.message
@@ -248,7 +248,7 @@ async def test_workspace_must_exist(
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
-            workspace="/Users/corey/missing",
+            workspace="/Users/you/missing",
             spec_cwd=".",
         )
     assert "does not exist" in exc_info.value.message
@@ -265,12 +265,12 @@ async def test_workspace_must_be_directory(
     to reject up front.
     """
     registry, _, _ = host_setup
-    _set_stat(registry, "/Users/corey/README.md", type_="file")
+    _set_stat(registry, "/Users/you/README.md", type_="file")
     with pytest.raises(WorkspaceValidationError) as exc_info:
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
-            workspace="/Users/corey/README.md",
+            workspace="/Users/you/README.md",
             spec_cwd=".",
         )
     assert "not a directory" in exc_info.value.message
@@ -315,13 +315,13 @@ async def test_absolute_cwd_boundary_must_exist(
     host" rather than failing on first launch.
     """
     registry, _, _ = host_setup
-    _set_stat(registry, "/Users/corey/foo", canonical="/Users/corey/foo")
+    _set_stat(registry, "/Users/you/foo", canonical="/Users/you/foo")
     # Boundary path NOT registered → exists:false.
     with pytest.raises(WorkspaceValidationError) as exc_info:
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
-            workspace="/Users/corey/foo",
+            workspace="/Users/you/foo",
             spec_cwd="~/universe",
         )
     assert "agent requires path" in exc_info.value.message
@@ -335,7 +335,7 @@ async def test_workspace_outside_boundary_rejected(
     Verify a workspace outside the agent's boundary is rejected.
 
     User picks ``/tmp/scratch`` for an agent declaring
-    ``cwd: /Users/corey/universe`` — runtime would let the agent
+    ``cwd: /Users/you/monorepo`` — runtime would let the agent
     operate outside its declared scope. Boundary check on
     canonicalized paths prevents this.
     """
@@ -347,15 +347,15 @@ async def test_workspace_outside_boundary_rejected(
     )
     _set_stat(
         registry,
-        "/Users/corey/universe",
-        canonical="/Users/corey/universe",
+        "/Users/you/monorepo",
+        canonical="/Users/you/monorepo",
     )
     with pytest.raises(WorkspaceValidationError) as exc_info:
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
             workspace="/tmp/scratch",
-            spec_cwd="/Users/corey/universe",
+            spec_cwd="/Users/you/monorepo",
         )
     assert "outside the agent's required path" in exc_info.value.message
 
@@ -372,22 +372,22 @@ async def test_workspace_inside_boundary_accepted(
     registry, _, _ = host_setup
     _set_stat(
         registry,
-        "/Users/corey/universe/src/foo",
-        canonical="/Users/corey/universe/src/foo",
+        "/Users/you/monorepo/src/foo",
+        canonical="/Users/you/monorepo/src/foo",
     )
     _set_stat(
         registry,
-        "/Users/corey/universe",
-        canonical="/Users/corey/universe",
+        "/Users/you/monorepo",
+        canonical="/Users/you/monorepo",
     )
 
     canonical = await validate_workspace(
         host_registry=registry,
         host_id=_HOST_ID,
-        workspace="/Users/corey/universe/src/foo",
-        spec_cwd="/Users/corey/universe",
+        workspace="/Users/you/monorepo/src/foo",
+        spec_cwd="/Users/you/monorepo",
     )
-    assert canonical == "/Users/corey/universe/src/foo"
+    assert canonical == "/Users/you/monorepo/src/foo"
 
 
 async def test_symlink_escape_rejected_via_canonical_paths(
@@ -396,11 +396,11 @@ async def test_symlink_escape_rejected_via_canonical_paths(
     """
     Verify a symlink that points outside the boundary is caught.
 
-    Setup: agent boundary ``/Users/corey/foo``; user picks
-    ``/Users/corey/foo/link``; the symlink resolves to ``/etc``.
+    Setup: agent boundary ``/Users/you/foo``; user picks
+    ``/Users/you/foo/link``; the symlink resolves to ``/etc``.
     The host returns ``canonical_path: "/etc"`` for the workspace
     stat. Boundary check operates on canonicals, so ``/etc`` ⊄
-    ``/Users/corey/foo`` → reject.
+    ``/Users/you/foo`` → reject.
 
     Without this guarantee, a user could "smuggle" a workspace
     out of the boundary via a symlink — the agent would end up
@@ -409,25 +409,25 @@ async def test_symlink_escape_rejected_via_canonical_paths(
     registry, _, _ = host_setup
     _set_stat(
         registry,
-        "/Users/corey/foo/link",
+        "/Users/you/foo/link",
         canonical="/etc",  # symlink target — escapes the boundary
     )
     _set_stat(
         registry,
-        "/Users/corey/foo",
-        canonical="/Users/corey/foo",
+        "/Users/you/foo",
+        canonical="/Users/you/foo",
     )
     with pytest.raises(WorkspaceValidationError) as exc_info:
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
-            workspace="/Users/corey/foo/link",
-            spec_cwd="/Users/corey/foo",
+            workspace="/Users/you/foo/link",
+            spec_cwd="/Users/you/foo",
         )
     # Error message references the user's input path, not the
     # canonical — the user picked /link and that's what makes
     # sense to them.
-    assert "/Users/corey/foo/link" in exc_info.value.message
+    assert "/Users/you/foo/link" in exc_info.value.message
     assert "outside the agent's required path" in exc_info.value.message
 
 
@@ -445,24 +445,24 @@ async def test_symlink_inside_boundary_accepted(
     registry, _, _ = host_setup
     _set_stat(
         registry,
-        "/Users/corey/foo/link",
-        canonical="/Users/corey/foo/sub",  # inside the boundary
+        "/Users/you/foo/link",
+        canonical="/Users/you/foo/sub",  # inside the boundary
     )
     _set_stat(
         registry,
-        "/Users/corey/foo",
-        canonical="/Users/corey/foo",
+        "/Users/you/foo",
+        canonical="/Users/you/foo",
     )
 
     canonical = await validate_workspace(
         host_registry=registry,
         host_id=_HOST_ID,
-        workspace="/Users/corey/foo/link",
-        spec_cwd="/Users/corey/foo",
+        workspace="/Users/you/foo/link",
+        spec_cwd="/Users/you/foo",
     )
     # The stored value is the realpath the host returned, not the
     # symlinked input — see designs/... "Why this is better".
-    assert canonical == "/Users/corey/foo/sub"
+    assert canonical == "/Users/you/foo/sub"
 
 
 # ── Step 6: ./subdir presence ───────────────────────────
@@ -481,15 +481,15 @@ async def test_subdir_must_exist_under_workspace(
     registry, _, _ = host_setup
     _set_stat(
         registry,
-        "/Users/corey/projects",
-        canonical="/Users/corey/projects",
+        "/Users/you/projects",
+        canonical="/Users/you/projects",
     )
     # Subdir not registered → exists:false.
     with pytest.raises(WorkspaceValidationError) as exc_info:
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
-            workspace="/Users/corey/projects",
+            workspace="/Users/you/projects",
             spec_cwd="./config",
         )
     assert "config" in exc_info.value.message
@@ -508,22 +508,22 @@ async def test_subdir_present_accepted(
     registry, _, _ = host_setup
     _set_stat(
         registry,
-        "/Users/corey/projects",
-        canonical="/Users/corey/projects",
+        "/Users/you/projects",
+        canonical="/Users/you/projects",
     )
     _set_stat(
         registry,
-        "/Users/corey/projects/config",
-        canonical="/Users/corey/projects/config",
+        "/Users/you/projects/config",
+        canonical="/Users/you/projects/config",
     )
 
     canonical = await validate_workspace(
         host_registry=registry,
         host_id=_HOST_ID,
-        workspace="/Users/corey/projects",
+        workspace="/Users/you/projects",
         spec_cwd="./config",
     )
-    assert canonical == "/Users/corey/projects"
+    assert canonical == "/Users/you/projects"
 
 
 # ── Input shape ────────────────────────────────────────
@@ -587,7 +587,7 @@ async def test_host_stat_failure_surfaced(
     DB with no workspace — they'd fail on every launch.
     """
     registry, _, _ = host_setup
-    registry._stat_replies_for_test["/Users/corey/foo"] = {  # type: ignore[attr-defined]
+    registry._stat_replies_for_test["/Users/you/foo"] = {  # type: ignore[attr-defined]
         "status": "failed",
         "exists": False,
         "type": None,
@@ -598,7 +598,7 @@ async def test_host_stat_failure_surfaced(
         await validate_workspace(
             host_registry=registry,
             host_id=_HOST_ID,
-            workspace="/Users/corey/foo",
+            workspace="/Users/you/foo",
             spec_cwd=".",
         )
     assert "I/O error" in exc_info.value.message
@@ -622,19 +622,19 @@ async def test_tilde_boundary_passed_through_to_host(
     registry, _, _ = host_setup
     _set_stat(
         registry,
-        "/Users/corey/universe/src/foo",
-        canonical="/Users/corey/universe/src/foo",
+        "/Users/you/monorepo/src/foo",
+        canonical="/Users/you/monorepo/src/foo",
     )
     _set_stat(
         registry,
         "~/universe",  # validator sends this verbatim
-        canonical="/Users/corey/universe",  # host expands it
+        canonical="/Users/you/monorepo",  # host expands it
     )
 
     canonical = await validate_workspace(
         host_registry=registry,
         host_id=_HOST_ID,
-        workspace="/Users/corey/universe/src/foo",
+        workspace="/Users/you/monorepo/src/foo",
         spec_cwd="~/universe",
     )
-    assert canonical == "/Users/corey/universe/src/foo"
+    assert canonical == "/Users/you/monorepo/src/foo"

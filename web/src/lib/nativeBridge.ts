@@ -1852,14 +1852,14 @@ export function hasArcaExtendBridge(): boolean {
 
 export async function extendArca(mode: ArcaExtendMode): Promise<ArcaExtendResult> {
   const bridge = electronApi()?.extendArca;
-  if (!bridge) return { ok: false, error: "Arca extend is unavailable in this app." };
+  if (!bridge) return { ok: false, error: "Cloud workspace extend is unavailable in this app." };
   try {
     return await bridge(mode);
   } catch (error) {
     console.warn("[nativeBridge] electron extendArca failed:", error);
     return {
       ok: false,
-      error: "Could not extend Arca from this app.",
+      error: "Could not extend the cloud workspace from this app.",
     };
   }
 }

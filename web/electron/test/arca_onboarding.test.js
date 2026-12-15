@@ -24,7 +24,7 @@ function setup(child, options = {}) {
   });
 }
 
-describe("Arca onboarding setup", () => {
+describe("Cloud workspace onboarding setup", () => {
   it("uses a remote TTY and the sign-in browser without changing ordinary connection arguments", () => {
     const url = "https://account.databricks.com/omnigent?o=123";
     const args = buildSetupArgs(url);
@@ -116,13 +116,10 @@ describe("Arca onboarding setup", () => {
     const result = await run.promise;
     assert.equal(
       result.error,
-      "Arca setup didn't complete. Check Arca Companion, finish browser sign-in, and try again.",
+      "Cloud workspace setup didn't complete. Finish browser sign-in and try again.",
     );
-    assert.equal(result.errorMessage, "Arca setup didn't complete.");
-    assert.equal(
-      result.errorAction,
-      "Check Arca Companion, finish browser sign-in, and try again.",
-    );
+    assert.equal(result.errorMessage, "Cloud workspace setup didn't complete.");
+    assert.equal(result.errorAction, "Finish browser sign-in and try again.");
   });
 
   it("cancels immediately and still kills descendants after the parent closes", async () => {
@@ -158,11 +155,8 @@ describe("Arca onboarding setup", () => {
     const run = setup(child, { timeoutMs: 5 });
     const result = await run.promise;
     assert.equal(result.errorKind, "timeout");
-    assert.equal(result.errorMessage, "Arca sign-in timed out.");
-    assert.equal(
-      result.errorAction,
-      "Check Arca Companion, finish browser sign-in, and try again.",
-    );
+    assert.equal(result.errorMessage, "Cloud workspace sign-in timed out.");
+    assert.equal(result.errorAction, "Finish browser sign-in and try again.");
     assert.deepEqual(child.signals, ["SIGTERM", "SIGKILL"]);
     child.emit("close", 0);
     assert.equal((await run.promise).ok, false);

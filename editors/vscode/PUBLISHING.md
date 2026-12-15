@@ -32,9 +32,9 @@ a `.vsix` and attaches it to a GitHub release.
 
 ## Before the first marketplace release
 
-- Register our own publisher on the VS Code Marketplace and the matching
-  namespace on Open VSX, and set `publisher` in `package.json` to it. The current
-  value is a placeholder we can't publish under.
+- Register the `zof-ai` publisher on the VS Code Marketplace and the matching
+  namespace on Open VSX. `package.json` already names it, and publishing fails
+  until it exists and we own it.
 - Keep the marketplace tokens out of this repository's plain secrets: put them in
   a protected GitHub environment that needs a maintainer's approval.
 - Publish the same checked `.vsix` that is attached to the GitHub release.

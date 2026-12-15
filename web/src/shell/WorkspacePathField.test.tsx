@@ -78,14 +78,14 @@ describe("splitTypedPath", () => {
     },
     {
       name: "nested path filters the parent by the trailing partial",
-      input: "/Users/corey/pr",
-      dir: "/Users/corey",
+      input: "/Users/you/pr",
+      dir: "/Users/you",
       partial: "pr",
     },
     {
       name: "trailing slash lists that directory with no filter",
-      input: "/Users/corey/",
-      dir: "/Users/corey",
+      input: "/Users/you/",
+      dir: "/Users/you",
       partial: "",
     },
     {
@@ -110,14 +110,14 @@ describe("splitTypedPath", () => {
 describe("WorkspacePathField", () => {
   // value ends in "/" so the partial is empty and every non-hidden
   // directory under it matches.
-  const VALUE = "/Users/corey/";
+  const VALUE = "/Users/you/";
   const ENTRIES: HostFilesystemEntry[] = [
-    dir("projects", "/Users/corey/projects"),
-    dir("downloads", "/Users/corey/downloads"),
-    dir(".hidden", "/Users/corey/.hidden"),
+    dir("projects", "/Users/you/projects"),
+    dir("downloads", "/Users/you/downloads"),
+    dir(".hidden", "/Users/you/.hidden"),
     {
       name: "readme.txt",
-      path: "/Users/corey/readme.txt",
+      path: "/Users/you/readme.txt",
       type: "file",
       bytes: 10,
       modified_at: 0,
@@ -147,11 +147,11 @@ describe("WorkspacePathField", () => {
     );
     fireEvent.focus(screen.getByTestId("workspace-path-input"));
     expect(screen.getByTestId("workspace-path-dropdown")).toBeTruthy();
-    expect(screen.getByTestId("workspace-match-0").textContent).toContain("/Users/corey/projects");
+    expect(screen.getByTestId("workspace-match-0").textContent).toContain("/Users/you/projects");
     // Files and dot-dirs are filtered out — a workspace must be a
     // visible directory.
-    expect(screen.queryByText("/Users/corey/readme.txt")).toBeNull();
-    expect(screen.queryByText("/Users/corey/.hidden")).toBeNull();
+    expect(screen.queryByText("/Users/you/readme.txt")).toBeNull();
+    expect(screen.queryByText("/Users/you/.hidden")).toBeNull();
   });
 
   it("calls onChange with the match path when a row is clicked", () => {
@@ -170,7 +170,7 @@ describe("WorkspacePathField", () => {
     );
     fireEvent.focus(screen.getByTestId("workspace-path-input"));
     fireEvent.mouseDown(screen.getByTestId("workspace-match-0"));
-    expect(onChange).toHaveBeenCalledWith("/Users/corey/projects");
+    expect(onChange).toHaveBeenCalledWith("/Users/you/projects");
   });
 
   it("calls onChange when a recent row is clicked", () => {
@@ -182,12 +182,12 @@ describe("WorkspacePathField", () => {
         value={VALUE}
         onChange={onChange}
         onBrowse={vi.fn()}
-        recent={["/Users/corey/recent-proj"]}
+        recent={["/Users/you/recent-proj"]}
       />,
     );
     fireEvent.focus(screen.getByTestId("workspace-path-input"));
     fireEvent.mouseDown(screen.getByTestId("workspace-recent-0"));
-    expect(onChange).toHaveBeenCalledWith("/Users/corey/recent-proj");
+    expect(onChange).toHaveBeenCalledWith("/Users/you/recent-proj");
   });
 
   it("selects the first row via ArrowDown + Enter", () => {
@@ -206,7 +206,7 @@ describe("WorkspacePathField", () => {
     fireEvent.focus(input);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onChange).toHaveBeenCalledWith("/Users/corey/projects");
+    expect(onChange).toHaveBeenCalledWith("/Users/you/projects");
   });
 
   it("commits the typed absolute path on Enter when no row is highlighted", () => {
@@ -233,7 +233,7 @@ describe("WorkspacePathField", () => {
     expect(screen.getByTestId("workspace-path-dropdown")).toBeTruthy();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.queryByTestId("workspace-path-dropdown")).toBeNull();
-    expect(onCommit).toHaveBeenCalledWith("/Users/corey/");
+    expect(onCommit).toHaveBeenCalledWith("/Users/you/");
     expect(onChange).not.toHaveBeenCalled();
   });
 

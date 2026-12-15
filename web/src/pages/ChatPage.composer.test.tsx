@@ -2823,7 +2823,9 @@ describe("Composer slash-command submit routing", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(onShowReconnectHelp).toHaveBeenCalledOnce();
     expect(textarea().value).toBe("/deslop fix the bug");
-    expect(screen.getByText("Send this command again once Arca is back online.")).toBeTruthy();
+    expect(
+      screen.getByText("Send this command again once the cloud workspace is back online."),
+    ).toBeTruthy();
 
     // The cloud workspace is back: the same command now runs.
     rerender(<Composer {...composerProps(handlers)} />);
@@ -2853,7 +2855,9 @@ describe("Composer slash-command submit routing", () => {
     // ChatPage's onSend queues it for the host, like any other message.
     expect(onSend).toHaveBeenCalledExactlyOnceWith(text, undefined);
     expect(onShowReconnectHelp).not.toHaveBeenCalled();
-    expect(screen.queryByText("Send this command again once Arca is back online.")).toBeNull();
+    expect(
+      screen.queryByText("Send this command again once the cloud workspace is back online."),
+    ).toBeNull();
   });
 
   it("doesn't steer the queue with Mod+Enter while an offline Arca reconnects", () => {
@@ -7241,7 +7245,7 @@ describe("Composer placeholder", () => {
   });
 
   it.each([
-    ["ready", false, "Send a message to reconnect Arca…"],
+    ["ready", false, "Send a message to reconnect the cloud workspace…"],
     ["still loading agents", true, "Waiting for agents…"],
   ])(
     "lets an offline Arca session type and says sending reconnects it: %s",
