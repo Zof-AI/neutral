@@ -9,6 +9,22 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { roomAgentState, type RoomAgent } from "@/lib/roomMembers";
 
+/**
+ * "To Claude Code · Menu finisher" above the message box on small screens, where the menu's
+ * button is only a logo. The room's own agent needs no line: it is who messages go to anyway.
+ */
+export function RoomRecipientLine({ recipient }: { recipient: RoomAgent | null }) {
+  if (!recipient || recipient.isDefault) return null;
+  return (
+    <div
+      data-testid="room-recipient"
+      className="mx-3 px-1 pb-1 text-xs break-words text-muted-foreground select-none min-[1181px]:hidden"
+    >
+      To {recipient.name}
+    </div>
+  );
+}
+
 /** The room's agents in the composer's menu: the checked one gets the next untagged message. */
 export function RoomRecipientMenu({
   agents,
@@ -35,7 +51,7 @@ export function RoomRecipientMenu({
           >
             <RoomAgentMark harness={agent.harness} className="size-4 shrink-0" />
             {/* Wraps: cut short, two agents of one kind would look the same. */}
-            <span className="min-w-0 flex-1 break-words">{agent.name}</span>
+            <span className="min-w-0 flex-1 break-words whitespace-normal">{agent.name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{roomAgentState(agent)}</span>
           </DropdownMenuRadioItem>
         ))}

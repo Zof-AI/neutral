@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { RoomAgent } from "@/lib/roomMembers";
-import { RoomRecipientMenu } from "./RoomRecipientMenu";
+import { RoomRecipientLine, RoomRecipientMenu } from "./RoomRecipientMenu";
 
 const agent = (key: string, name: string, extra: Partial<RoomAgent> = {}): RoomAgent => ({
   key,
@@ -45,6 +45,17 @@ function open(props: Partial<Parameters<typeof RoomRecipientMenu>[0]> = {}) {
 }
 
 afterEach(cleanup);
+
+describe("RoomRecipientLine", () => {
+  it("names a picked agent, and stays away for the room's own", () => {
+    const view = render(<RoomRecipientLine recipient={finisher} />);
+    expect(view.container).toHaveTextContent("To Claude Code · Menu finisher");
+    view.rerender(<RoomRecipientLine recipient={main} />);
+    expect(view.container).toBeEmptyDOMElement();
+    view.rerender(<RoomRecipientLine recipient={null} />);
+    expect(view.container).toBeEmptyDOMElement();
+  });
+});
 
 describe("RoomRecipientMenu", () => {
   it("lists each agent in full with its state, and checks who gets the next message", () => {

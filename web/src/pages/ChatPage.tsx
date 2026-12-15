@@ -312,6 +312,7 @@ import {
 import { FileMentionMenu } from "@/components/FileMentionMenu";
 import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
 import { composerMentionTargets, roomTagsOf, useRoomMembers } from "@/lib/roomMembers";
+import { RoomRecipientLine } from "@/components/composer/RoomRecipientMenu";
 import { requestAddRoomAgent } from "@/lib/roomAddAgent";
 import { addressMessage, pickRoomRecipient, useRoomRecipient } from "@/lib/roomRecipient";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
@@ -5175,6 +5176,7 @@ function ComposerImpl(
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
         <RoomTypingIndicator sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
+        <RoomRecipientLine recipient={recipient} />
         {/* Design tool requests still on their way to this session. */}
         <DesignOutboxStrip conversationId={conversationId} widthClassName="mx-3 w-auto" />
         {/* Queued messages — peeks above the workspace bar like the
