@@ -9,6 +9,7 @@ these tests run without the optional SDK installed. Mirrors
 
 from __future__ import annotations
 
+import asyncio
 import json
 import traceback
 from pathlib import Path
@@ -168,3 +169,18 @@ def test_build_executor_threads_gateway(monkeypatch: pytest.MonkeyPatch) -> None
     assert isinstance(executor, CopilotExecutor)
     assert executor._gateway is not None
     assert executor._github_token is None
+
+
+@pytest.mark.posix_only
+@pytest.mark.parametrize(
+    ("jq_path", "advice"),
+    [(None, "Neutral needs jq"), ("/usr/bin/jq", "databricks auth login")],
+)
+def test_a_failed_gateway_sign_in_names_what_to_fix(
+    monkeypatch: pytest.MonkeyPatch, jq_path: str | None, advice: str
+) -> None:
+    from zof_neutral.inner import copilot_executor
+
+    monkeypatch.setattr(copilot_executor.shutil, "which", lambda _name: jq_path)
+    with pytest.raises(RuntimeError, match=advice):
+        asyncio.run(copilot_executor._mint_gateway_token("true"))

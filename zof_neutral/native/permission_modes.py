@@ -42,7 +42,7 @@ PERMISSION_LAUNCH_ARGS: dict[str, dict[str, list[str]]] = {
     },
     "antigravity-native": {"default": [], "skip": ["--dangerously-skip-permissions"]},
     "devin-native": {
-        "normal": [],
+        "normal": ["--permission-mode", "normal"],
         "accept-edits": ["--permission-mode", "accept-edits"],
         "smart": ["--permission-mode", "smart"],
         "dangerous": ["--permission-mode", "dangerous"],

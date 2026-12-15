@@ -50,6 +50,7 @@ _logger = logging.getLogger(__name__)
 
 _EventPublisher = Callable[[str, _JsonObject], None]
 _SERVER_RECONNECT_WAIT_S = 120.0
+_MAY_HAVE_FINISHED = "The tool may already have finished, so check before trying again"
 
 
 def _json_object(value: object) -> _JsonObject | None:
@@ -486,9 +487,9 @@ class ProxyMcpManager:
                     reattach_trigger=trigger,
                 )
                 raise RuntimeError(
-                    f"MCP proxy call for tool {tool_name!r} in session "
-                    f"{self._session_id!r} lost its server without a reserved "
-                    "runner operation"
+                    f"Neutral's server connection was lost during {tool_name!r} "
+                    f"in session {self._session_id!r} and the call "
+                    f"could not be picked up again. {_MAY_HAVE_FINISHED}"
                 ) from cause
             try:
                 await pending_approvals.wait_for_server_reconnect(
@@ -505,9 +506,10 @@ class ProxyMcpManager:
                     reattach_trigger=trigger,
                 )
                 raise RuntimeError(
-                    f"MCP proxy call for tool {tool_name!r} in session "
-                    f"{self._session_id!r} lost its server and no replacement "
-                    f"connected within {_SERVER_RECONNECT_WAIT_S:.0f}s"
+                    f"Neutral's server connection was lost during {tool_name!r} "
+                    f"in session {self._session_id!r} and did not come "
+                    f"back within {_SERVER_RECONNECT_WAIT_S:.0f}s. "
+                    f"{_MAY_HAVE_FINISHED}"
                 ) from reconnect_exc
 
             reattaching = True

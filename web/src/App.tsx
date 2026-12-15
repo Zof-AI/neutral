@@ -271,6 +271,11 @@ function AppRoutes({ basename }: AppProps) {
   return (
     <Suspense fallback={<PageLoading />}>
       <Routes>
+        {/* Whether these pages exist isn't known yet; don't show the shell's "not found". */}
+        {info === "loading" &&
+          ["login", "register"].map((page) => (
+            <Route key={page} path={`${prefix}/${page}`} element={<PageLoading />} />
+          ))}
         {info !== "loading" && info.accounts_enabled && (
           <>
             <Route path={`${prefix}/login`} element={<LoginPage />} />

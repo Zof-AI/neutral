@@ -1037,16 +1037,90 @@ describe("ForkSessionDialog", () => {
     // Switching to a same-family native target forwards agent_id so the
     // server clones that agent and marks the fork for native rebuild. The
     // name was left blank (optional) → undefined so the server derives it.
-    // Switching reveals the run-config section, but no control was touched, so
-    // it emits `{}` — the server inherits/resets per its own family rule
-    // rather than the dialog racing the async model catalog and sending an
-    // explicit "default" that would clear the source's model.
+    // Switching reveals the run-config section. Untouched model and effort are
+    // left out, so the server inherits them; the shown mode is always sent.
     expect(forkSessionMock).toHaveBeenCalledWith("conv_src", {
       title: undefined,
       agentId: "ag_claude_native",
       upToResponseId: undefined,
-      config: {},
+      config: { terminalLaunchArgs: ["--permission-mode", "default"] },
       sandbox: undefined,
+    });
+  });
+
+  describe("permissions of a copy that keeps the agent", () => {
+    const MODE_LABEL = "zof_neutral.claude_native.permission_mode";
+    it.each([
+      {
+        name: "a mode never seen, with other launch args",
+        agent: "claude",
+        labels: {},
+        args: ["--add-dir", "/x", "--settings", "/s.json"],
+        shown: "Same as original",
+      },
+      {
+        name: "the joined flag",
+        agent: "claude",
+        labels: {},
+        args: ["--permission-mode=plan"],
+        shown: "Plan",
+      },
+      {
+        name: "bypass known only from the label",
+        agent: "claude",
+        labels: { [MODE_LABEL]: "bypassPermissions" },
+        args: ["--verbose"],
+        shown: "Same as original",
+      },
+      {
+        name: "a mode seen running",
+        agent: "claude",
+        labels: { [MODE_LABEL]: "auto" },
+        args: [],
+        shown: "Auto",
+      },
+      {
+        name: "full access set while Codex was running",
+        agent: "codex",
+        labels: {},
+        args: ["-c", 'default_permissions=":danger-full-access"', "-c", 'approval_policy="never"'],
+        shown: "Same as original",
+      },
+      {
+        name: "Codex in bypass, which no copy inherits",
+        agent: "codex",
+        labels: { "zof_neutral.codex_native.bypass_sandbox": "1" },
+        args: [],
+        shown: "Default",
+      },
+      {
+        name: "a deny mode seen running",
+        agent: "claude",
+        labels: { [MODE_LABEL]: "dontAsk" },
+        args: ["--verbose"],
+        shown: "Don't ask",
+      },
+      { name: "Codex on its own settings", agent: "codex", labels: {}, args: [], shown: "Default" },
+    ])("shows $shown for $name and sends nothing", async ({ agent, labels, args, shown }) => {
+      const harness = `${agent}-native`;
+      setAgents(AVAILABLE_AGENTS, harness);
+      useSessionAgentMock.mockReturnValue({
+        data: { id: `ag_${agent}_native`, name: `${harness}-ui`, harness },
+      } as unknown as ReturnType<typeof useSessionAgent>);
+      useSessionMock.mockReturnValue({
+        session: { labels, terminalLaunchArgs: args },
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useSession>);
+      forkSessionMock.mockResolvedValue({ id: "conv_fork" } as ForkResponse);
+      renderDialog();
+
+      const field = agent === "claude" ? "permission" : "approval";
+      expect(screen.getByTestId(`fork-session-config-${field}`)).toHaveTextContent(shown);
+      fireEvent.click(screen.getByTestId("fork-session-submit"));
+
+      await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
+      expect(forkSessionMock.mock.calls[0]![1]?.config?.terminalLaunchArgs).toBeUndefined();
     });
   });
 
