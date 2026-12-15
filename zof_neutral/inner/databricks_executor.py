@@ -327,6 +327,12 @@ def _sh_double_quote(value: str) -> str:
     return '"' + re.sub(r'(["\\$`])', r"\\\1", value) + '"'
 
 
+JQ_MISSING = (
+    "Neutral needs jq to sign in to Databricks, and it is not installed. "
+    "Install it with `brew install jq` or `apt install jq`, then try again."
+)
+
+
 def databricks_bearer_token_command(
     host: str,
     profile: str | None = None,
@@ -440,6 +446,8 @@ def databricks_bearer_token_command(
         'if [ -z "$token" ]; then sleep 1; '
         f"token=$({mint} --output json | jq -r '.access_token // empty'); "
         "fi; "
+        'if [ -z "$token" ] && ! command -v jq >/dev/null 2>&1; then '
+        f"echo {shlex.quote(JQ_MISSING)} >&2; fi; "
         'printf "%s\\n" "$token"; fi'
     )
 

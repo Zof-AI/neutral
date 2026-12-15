@@ -67,6 +67,7 @@ from zof_neutral.server.schemas import (
     SideChatList,
     SideChatSummary,
 )
+from zof_neutral.server.terminal_addresses import hide_closed_item_addresses
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.conversation_store import SPAWN_TREE_READ_CAP, runner_seen_is_fresh
 from zof_neutral.stores.permission_store import PermissionStore
@@ -231,7 +232,10 @@ def register_items_routes(
             order=order,
             type=type,
         )
-        data = [m.to_api_dict() for m in page.data]
+        items = await hide_closed_item_addresses(
+            request.app.state, conversation_store, session_id, page.data, headers=request.headers
+        )
+        data = [m.to_api_dict() for m in items]
         return PaginatedList(
             data=data,
             first_id=page.first_id,
