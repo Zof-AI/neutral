@@ -9,7 +9,13 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
+from zof_neutral.server.auth import (
+    LEVEL_EDIT,
+    LEVEL_MANAGE,
+    LEVEL_READ,
+    AuthProvider,
+    UnifiedAuthProvider,
+)
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
     PERSON_ONLY,
@@ -17,7 +23,7 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
-from zof_neutral.server.neutral_room_requests import RoomRequests
+from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
@@ -113,14 +119,26 @@ def register_room_routes(
         request: Request,
         session_id: str,
         only_people: str = PERSON_ONLY,
-        sign_in: str = "Sign in to hand off an agent's work.",
     ) -> tuple[Any, str]:
         # An agent's request never counts as its person's choice, even with their sign-in.
         if is_agent_connection(request):
             raise ZofNeutralError(only_people, code=ErrorCode.FORBIDDEN)
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
-            raise ZofNeutralError(sign_in, code=ErrorCode.FORBIDDEN)
+            raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
+        return conv, user_id
+
+    async def person_in_browser(request: Request, session_id: str) -> tuple[Any, str]:
+        """The signed-in person, proven by their browser's own sign-in.
+
+        Agents, runners and command-line tools can hold a token for the same person, so a
+        token is never enough to approve work that runs on that person's account.
+        """
+        conv, user_id = await person_in_room(request, session_id, APPROVE_IN_BROWSER)
+        if not isinstance(auth, UnifiedAuthProvider) or not auth.has_browser_session(
+            request, user_id
+        ):
+            raise ZofNeutralError(APPROVE_IN_BROWSER, code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -204,12 +222,7 @@ def register_room_routes(
 
         An approval runs the stored message once, on that person's computer and account.
         """
-        conv, user_id = await person_in_room(
-            request,
-            session_id,
-            "Only a person can decide a request.",
-            "Sign in to decide a request.",
-        )
+        conv, user_id = await person_in_browser(request, session_id)
         decided = await RoomRequests(rooms).decide(
             request, conv, request_id, body.decision, user_id
         )

@@ -128,6 +128,41 @@ async def test_only_the_adder_decides(collaboration, room):
     assert (await room.decide(LEILA, uuid4().hex)).status_code == 404
 
 
+def _adders_token(app):
+    """A valid sign-in for Leila of the kind a runner, agent or command-line tool holds."""
+    token = app.state.mcp_registry_auth.mint_runner_token(LEILA, 600)
+    assert token
+    return token
+
+
+@pytest.mark.parametrize("carried", ["bearer", "cookie", "with the browser's cookie"])
+async def test_nothing_holding_the_adders_token_can_approve(collaboration, room, carried):
+    from tests.server.integration.test_neutral_room_routes import BOUND
+
+    await room.say(THEO, ASKED)
+    ident = (await room.request())["id"]
+    token = _adders_token(room.app)
+    name = room.cookies[LEILA]["Cookie"].split("=", 1)[0]
+    headers = {
+        "bearer": {"Authorization": f"Bearer {token}"},
+        "cookie": {"Cookie": f"{name}={token}"},
+        # Even a stolen browser sign-in is refused while the request is marked a runner's.
+        "with the browser's cookie": {**room.cookies[LEILA], **BOUND},
+    }[carried]
+    for decision in ("approve", "decline"):
+        refused = await room.client.post(
+            f"{room.base}/requests/{ident}", headers=headers, json={"decision": decision}
+        )
+        assert refused.status_code == 403, refused.text
+    if carried != "with the browser's cookie":
+        # The token itself is good: only the decision is closed to it.
+        seen = await room.client.get(f"{room.base}/members", headers=headers)
+        assert seen.status_code == 200, seen.text
+    assert room.runs == [] and room.made == []
+    assert await room.events(neutral_room_requests.DECISION_EVENT) == []
+    assert (await room.decide(LEILA, ident)).status_code == 200
+
+
 async def test_an_approval_runs_the_shown_text_once(collaboration, room):
     await room.say(THEO, ASKED)
     ident = (await room.request())["id"]
