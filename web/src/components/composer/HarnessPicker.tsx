@@ -390,6 +390,7 @@ export function HarnessPickerEntry({
   editable = true,
   isMobile = false,
   disabled,
+  onSetUp,
   tooltip,
   tooltipTestId,
   testId,
@@ -406,6 +407,8 @@ export function HarnessPickerEntry({
   editable?: boolean;
   isMobile?: boolean;
   disabled?: boolean;
+  /** Opens the steps that would make a disabled row usable, so picking it isn't a dead end. */
+  onSetUp?: () => void;
   tooltip?: ReactNode;
   tooltipTestId?: string;
   testId?: string;
@@ -426,14 +429,18 @@ export function HarnessPickerEntry({
   const rowProps = {
     className: cn(
       "composer-agent-select mobile-touch-target min-w-0 flex-1 [&>svg]:hidden",
-      disabled && "cursor-not-allowed opacity-60",
+      disabled && (onSetUp ? "opacity-60" : "cursor-not-allowed opacity-60"),
     ),
     "data-testid": testId,
     "data-active": row.active ? "true" : undefined,
     "aria-label": row.label,
-    "aria-disabled": disabled || undefined,
+    "aria-disabled": (disabled && !onSetUp) || undefined,
     "aria-description":
-      [row.connectionNote, editable && "Enter to select; Right Arrow to edit configuration."]
+      [
+        disabled && onSetUp && "Not ready. Enter for setup steps.",
+        row.connectionNote,
+        editable && "Enter to select; Right Arrow to edit configuration.",
+      ]
         .filter(Boolean)
         .join(" ") || undefined,
     textValue: row.label,
@@ -553,12 +560,13 @@ export function HarnessPickerEntry({
           <DropdownMenuItem
             {...rowProps}
             onSelect={(event) => {
-              if (disabled) event.preventDefault();
-              else onSelect?.();
+              if (!disabled) onSelect?.();
+              else if (onSetUp) onSetUp();
+              else event.preventDefault();
             }}
             onClick={(event) => {
               if (disabled) {
-                event.preventDefault();
+                if (!onSetUp) event.preventDefault();
               } else if (editable && isEditTarget(event.target)) {
                 event.preventDefault();
                 onOpenChange(true);
