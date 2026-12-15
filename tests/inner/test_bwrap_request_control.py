@@ -783,6 +783,13 @@ class _LiveBwrapRequest:
 
 @pytest.fixture
 def live_bwrap_request(tmp_path: Path, ending: str) -> Iterator[_LiveBwrapRequest]:
+    own_pidfd = os.pidfd_open(os.getpid())
+    try:
+        request_control._pidfd_identity(own_pidfd)
+    except OSError:
+        pytest.skip("Kernel requires the disposable shell compatibility path")
+    finally:
+        os.close(own_pidfd)
     descendant_ready = tmp_path / "descendant-ready"
     policy = SandboxPolicy(
         backend_type="linux_bwrap",

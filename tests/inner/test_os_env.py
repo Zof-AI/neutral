@@ -1003,6 +1003,40 @@ def _fail_next_request(
     return helper
 
 
+@pytest.mark.parametrize("wait_for_exit", [False, True])
+def test_a_refused_sandbox_says_so_and_that_nothing_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wait_for_exit: bool
+) -> None:
+    os_env = _helper_env(tmp_path, "none")
+    helper = os_env._helper
+
+    def start() -> None:
+        helper._proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.exit('bwrap: No permissions to create new namespace')",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if wait_for_exit:
+            helper._proc.wait(timeout=30)
+
+    monkeypatch.setattr(helper, "_ensure_started_locked", start)
+    try:
+        error = helper.request({"op": "shell", "command": "true", "timeout": 5})["error"]
+    finally:
+        os_env.close()
+
+    assert error == (
+        "This computer refused to start the Linux sandbox that commands run in. Nothing was run. "
+        "Details: bwrap: No permissions to create new namespace"
+    )
+
+
 @pytest.mark.parametrize("stderr_text", ["", "helper startup failed\n", "helper failed: café\n"])
 @pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
 def test_helper_exit_detail_does_not_wait_for_stderr_eof(
