@@ -1,7 +1,9 @@
 """People and agents in one signed-in room: the member list, access, and routing."""
 
 import asyncio
+import json
 import os
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -844,17 +846,6 @@ async def test_flag_off_agent_header_message_to_room_unchanged(accounts_app, db_
     assert ROOM_CLOSED not in sent.text
 
 
-async def test_room_bound_runner_keeps_its_authority(
-    collaboration, accounts_app, db_uri, monkeypatch
-):
-    # The room's own runner reports what happens in its terminal; that isn't refused.
-    sent, runs, _ = await _send_to_room(
-        accounts_app.app, db_uri, monkeypatch, message("typed in the terminal"), sender="runner"
-    )
-    assert sent.status_code == 202, sent.text
-    assert runs == []
-
-
 ONE_MESSAGE = "Send one text message at a time in a room."
 STOPPED = "The room's agent stopped when other agents joined."
 GATES = (ONE_MESSAGE, COMMAND_REFUSAL, ROOM_CLOSED, STOPPED)
@@ -1031,15 +1022,71 @@ async def test_a_room_without_members_keeps_every_event(
 
 @pytest.mark.parametrize(
     "event",
-    [message("typed in the terminal"), _role("assistant", "done"), TOOL_RESULT],
-    ids=["message", "assistant message", "tool result"],
+    [_role("assistant", "done"), TOOL_RESULT],
+    ids=["assistant message", "tool result"],
 )
-async def test_the_rooms_bound_runner_is_never_refused(
+async def test_the_rooms_bound_runner_may_always_report(
     collaboration, accounts_app, db_uri, monkeypatch, event
 ):
     sent, runs, _ = await _post_case(accounts_app.app, db_uri, monkeypatch, "runner", {}, event)
     assert not any(gate in sent.text for gate in GATES), sent.text
     assert runs == []
+
+
+RUNNER_TURNS = {
+    "timer or sub-agent": _meta("[System: timer t1 fired]"),
+    "saved prompt": message("a prompt from before Codex joined"),
+    "slash command": SKILL_COMMAND,
+}
+
+
+@pytest.mark.parametrize("case", list(RUNNER_TURNS))
+async def test_the_rooms_bound_runner_starts_no_turn_there(
+    collaboration, accounts_app, db_uri, monkeypatch, case
+):
+    """What its agent set up before the room had members ends at the server."""
+    sent, runs, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "runner", {}, RUNNER_TURNS[case]
+    )
+    assert sent.status_code == 409, sent.text
+    assert STOPPED in sent.text
+    assert runs == [] and _messages(native_inputs) == []
+
+
+@pytest.mark.parametrize("flag", [True, False], ids=["no members", "flag off"])
+@pytest.mark.parametrize("case", list(RUNNER_TURNS))
+async def test_a_bound_runner_starts_turns_elsewhere_as_before(
+    accounts_app, db_uri, monkeypatch, case, flag
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    if flag:
+        accounts_app.app.state.feature_flags = FeatureFlags(
+            frozenset({Feature.ROOM_COLLABORATION})
+        )
+    sent, _, native_inputs = await _post_case(
+        accounts_app.app, db_uri, monkeypatch, "runner", {}, RUNNER_TURNS[case], add=not flag
+    )
+    assert not any(gate in sent.text for gate in GATES), sent.text
+    assert native_inputs != []
+
+
+async def test_the_rooms_bound_runner_starts_no_turn_while_a_member_joins(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr("zof_neutral.server.room_direct_writes.room_is_joining", lambda room: True)
+    sent, _, native_inputs = await _post_case(
+        accounts_app.app,
+        db_uri,
+        monkeypatch,
+        "runner",
+        {},
+        _meta("[System: timer t1 fired]"),
+        add=False,
+    )
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert _messages(native_inputs) == []
 
 
 async def test_an_input_saved_before_members_joined_never_reaches_the_rooms_runner(
@@ -1738,3 +1785,67 @@ async def test_a_settings_change_already_being_checked_stops_when_a_member_joins
     )
     assert sent.status_code == 503, sent.text
     assert native_inputs == []
+
+
+@pytest.mark.parametrize("add", [True, False], ids=["closed", "no agents yet"])
+async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
+    collaboration, accounts_app, db_uri, monkeypatch, add
+):
+    """Its runner still starts, for Land; it is told not to resume, and told so when it asks."""
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    app = accounts_app.app
+    sent = []
+
+    async def on_runner(request):
+        sent.append(json.loads(request.content or b"{}"))
+        return httpx.Response(201, json={"status": "initialized"})
+
+    recoverer = SimpleNamespace(admit_turn=lambda *_args: True)
+    monkeypatch.setattr(app.state, "host_session_recoverer", recoverer, raising=False)
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as client,
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(on_runner), base_url="http://runner"
+        ) as runner,
+    ):
+        base, cookies, _ = await _room_with_codex(
+            client, db_uri, monkeypatch, "leila@example.test", add=add
+        )
+        conv = SqlAlchemyConversationStore(db_uri).get_conversation(base.rsplit("/", 1)[1])
+        initializer = app.state.runner_session_initializer
+        for asked in ({}, {"resume_interrupted_turn": True, "recovery_id": "r1"}):
+            response = await initializer.initialize(conv, runner, timeout=5, **asked)
+            assert response.status_code == 201
+        labels = await client.get(f"{base}/labels", headers=cookies["admin"])
+        admitted = await client.post(
+            f"{base}/recovery/admit", params={"recovery_id": "r1"}, headers=cookies["admin"]
+        )
+        # Resuming the session from a terminal gives it its runner again, by another path.
+        started = len(sent)
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._registered_runner_id",
+            lambda _router, runner_id, **_kwargs: runner_id,
+        )
+        async with install_recording_runner(monkeypatch, on_runner).client:
+            resumed = await client.patch(
+                base, headers=cookies["admin"], json={"runner_id": conv.runner_id}
+            )
+        assert resumed.status_code == 200, resumed.text
+        resumed_with = [body["session_init"] for body in sent[started:] if "session_init" in body]
+        assert [each["suppress_recovery_turn"] for each in resumed_with] == [add]
+        assert [each["confirm_recovery_turn"] for each in resumed_with] == [True]
+    told = [body["session_init"] for body in sent[:started]]
+    assert told
+    if add:
+        assert all(
+            each["suppress_recovery_turn"] and not each["resume_interrupted_turn"] for each in told
+        )
+    else:
+        assert [each["resume_interrupted_turn"] for each in told] == [False, True]
+        assert not any(each["suppress_recovery_turn"] for each in told)
+    assert labels.json()["starts_turns"] is not add
+    assert admitted.json() == {"admitted": not add}

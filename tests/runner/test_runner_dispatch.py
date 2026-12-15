@@ -14986,6 +14986,8 @@ def _running_child_server_handler(
             return httpx.Response(
                 200, json={"labels": {"zof_neutral.turn_actor": "alice@example.com"}}
             )
+        if request.method == "GET" and path == f"/v1/sessions/{parent_id}/labels":
+            return httpx.Response(200, json={"id": parent_id, "labels": {}, "starts_turns": True})
         if request.method == "GET" and path == f"/v1/sessions/{parent_id}/child_sessions":
             return httpx.Response(
                 200,

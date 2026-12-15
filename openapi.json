@@ -12710,6 +12710,19 @@
             "description": "Session-scoped guardrails labels. Empty dict when no labels have been written.",
             "title": "Labels",
             "type": "object"
+          },
+          "starts_turns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "description": "Whether the session's runner may start a turn by itself, e.g. after a reconnect. ``False`` while the session takes turns only from its room; ``None`` when that can't be told yet.",
+            "title": "Starts Turns"
           }
         },
         "required": [

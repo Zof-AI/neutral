@@ -159,6 +159,7 @@ from zof_neutral.server.performance_metrics import (
 from zof_neutral.server.permissions import ProjectSessionAccessMiddleware, session_owner_id
 from zof_neutral.server.preference_requests import DEFAULT_PREFERENCE_POLICY, PreferencePolicy
 from zof_neutral.server.proactive_agent import PROACTIVE_AGENT_NAME, ProactiveProvisioner
+from zof_neutral.server.room_direct_writes import collaboration_on, room_may_start_turns
 from zof_neutral.server.routes._host_launch import routed_slice_key
 from zof_neutral.server.routes.builtin_agents import create_builtin_agents_router
 from zof_neutral.server.routes.chrome_browser_attach import create_chrome_browser_attach_router
@@ -2478,6 +2479,8 @@ def create_app(
         file_store=file_store,
         agent_store=agent_store,
         agent_cache=agent_cache,
+        may_start_turns=lambda sid: room_may_start_turns(app.state, conversation_store, sid),
+        confirm_recovery_turns=lambda: collaboration_on(app.state),
     )
     user_settings_store = open_user_settings_store(conversation_store)
     background_title_coordinator = BackgroundSessionTitleCoordinator(
@@ -2602,6 +2605,7 @@ def create_app(
             conversation_store,
             runner_router,
             agent_store=agent_store,
+            may_start_turns=lambda sid: room_may_start_turns(app.state, conversation_store, sid),
         )
 
         from zof_neutral.runner.resource_registry import (

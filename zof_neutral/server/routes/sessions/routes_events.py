@@ -149,11 +149,14 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
+    collaboration_on,
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
+    room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
+    room_may_start_turns,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -1387,6 +1390,11 @@ def register_events_routes(
         reporting_runner = _reporting_runner_id(request)
         if reporting_runner is not None and reporting_runner != conv.runner_id:
             raise ZofNeutralError("session is not bound to this runner", code=ErrorCode.FORBIDDEN)
+        # Asked again here, as an agent may have joined since the runner was told to resume.
+        if not await asyncio.to_thread(
+            room_may_start_turns, request.app.state, conversation_store, session_id
+        ):
+            return {"admitted": False}
         recoverer = getattr(request.app.state, "host_session_recoverer", None)
         admitted = recoverer is not None and await asyncio.to_thread(
             recoverer.admit_turn, session_id, recovery_id
@@ -1929,6 +1937,23 @@ def register_events_routes(
             )
             == "claude-sdk"
         )
+        if (
+            starts_turn
+            and body.data.get("role") != "assistant"
+            and collaboration_on(request.app.state)
+            and _has_bound_runner_authority(request, conv)
+        ):
+            # A timer, a saved prompt or a finished sub-agent: in a closed room the runner keeps
+            # its authority to report, not to start a turn.
+            allowed = await asyncio.to_thread(
+                room_may_start_turns, request.app.state, conversation_store, session_id
+            )
+            if allowed is False:
+                raise ZofNeutralError(
+                    room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
+                )
+            if allowed is None or room_is_joining(session_id):
+                raise RetryLater(ROOM_JOINING)
         # Checked and marked with no await between, so an input and a
         # ``/clear`` moving the session cannot both proceed. Covers saved
         # startup inputs too, which are dispatched without ``in_flight``.

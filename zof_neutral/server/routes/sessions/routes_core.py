@@ -144,11 +144,13 @@ from zof_neutral.server.proactive_agent import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_SIDE_CHAT_CLOSED,
+    collaboration_on,
     refuse_closed_settings,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_continuation_closed,
     room_label_keys,
+    room_may_start_turns,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import SessionAccess, keep_signed_in
@@ -3341,6 +3343,9 @@ def register_core_routes(
             # Collapse per-user pin keys for this caller (never leak another
             # user's pin key to a native harness bridge).
             labels=labels_with_closed_status(_labels_for_viewer(conv.labels, user_id), conv.title),
+            starts_turns=await asyncio.to_thread(
+                room_may_start_turns, request.app.state, conversation_store, conv.id
+            ),
         )
 
     # ── GET /sessions ───────────────────────────────────────────
@@ -5253,7 +5258,14 @@ def register_core_routes(
                                         suppress_recovery_turn=(
                                             suppress_recovery_turn
                                             or conv.labels.get(SIDE_CHAT_LABEL_KEY) == "1"
+                                            or not await asyncio.to_thread(
+                                                room_may_start_turns,
+                                                request.app.state,
+                                                conversation_store,
+                                                session_id,
+                                            )
                                         ),
+                                        confirm_recovery_turn=collaboration_on(request.app.state),
                                     ),
                                     conv,
                                 ),
