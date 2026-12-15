@@ -2890,7 +2890,7 @@ def test_main_lane_reply_mirrored(store, monkeypatch):
     assert _room_texts(store, conv.id) == ["Retries are in."]
 
 
-def _idle_room(store, status="idle", waiting=(), **row):
+def _idle_room(store, status="idle", waiting=(), *, running=True, member=True, **row):
     """A room service on a server without managed sandboxes, and what it was asked to stop."""
     service = RoomService(store, None)
     service.agent_status = (  # type: ignore[method-assign]
@@ -2915,6 +2915,14 @@ def _idle_room(store, status="idle", waiting=(), **row):
     async def post_zof(room, text):
         service.notices.append((room, text))
 
+    async def runner(session):
+        return object() if running else None
+
+    async def member_of(room, key, session):
+        return member
+
+    service._runner = runner  # type: ignore[method-assign]
+    service._member_of = member_of  # type: ignore[method-assign]
     service.notices = []  # type: ignore[attr-defined]
     service.post_zof = post_zof  # type: ignore[method-assign]
     app = SimpleNamespace(state=SimpleNamespace(startup_inputs=None, post_session_event=dispatch))
@@ -2929,7 +2937,7 @@ def test_idle_agent_stops_without_managed_sandboxes(store):
     asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
     assert stopped == [("theo", "s1", "stop_session")] and service._idle == {}
     assert service.notices == [
-        ("room", "Claude Code was stopped after 15 idle minutes. Message it to start it again.")
+        ("room", "Claude Code was stopped because it was idle. Message it to start it again.")
     ]
 
 
@@ -2940,6 +2948,38 @@ def test_a_failed_idle_stop_says_nothing(store):
         raise RuntimeError("runner gone")
 
     app.state.post_session_event = fails
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert service.notices == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # Already stopped by its person, so the room's timer stopped nothing.
+        {"running": False},
+        # Removed, its adder lost access or the room closed: a message won't start it.
+        {"member": False},
+    ],
+    ids=["already stopped", "would not start again"],
+)
+def test_idle_stop_says_nothing_that_is_not_true(store, case):
+    service, app, _ = _idle_room(store, **case)
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert service.notices == []
+
+
+def test_agent_handed_off_during_the_stop_is_not_said_to_start_again(store):
+    service, app, _ = _idle_room(store)
+    read = service.store.get_conversation
+    stop = app.state.post_session_event
+
+    async def handed_off_meanwhile(context, session, event):
+        service.store.get_conversation = lambda session, label_keys=None: SimpleNamespace(
+            **{**vars(read(session)), "labels": {HANDED_OFF_LABEL: "Codex 2"}}
+        )
+        return await stop(context, session, event)
+
+    app.state.post_session_event = handed_off_meanwhile
     asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
     assert service.notices == []
 

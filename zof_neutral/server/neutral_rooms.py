@@ -2922,13 +2922,28 @@ class RoomService:
         busy = await self._busy(room, agent)
         if busy:
             self._schedule_idle_stop(app, room, agent)
-        elif busy is False and await self._stop(app, agent):
-            with contextlib.suppress(Exception):
-                await self.post_zof(
-                    room,
-                    f"{agent.name} was stopped after {IDLE_STOP_S // 60} idle minutes. "
-                    "Message it to start it again.",
-                )
+        elif busy is False:
+            session = agent.session_id
+            # Stopping one that isn't running succeeds too, and there is nothing to tell then.
+            running = session is not None and await self._runner(session) is not None
+            if await self._stop(app, agent) and running:
+                with contextlib.suppress(Exception):
+                    if await self._starts_again(room, agent):
+                        await self.post_zof(
+                            room,
+                            f"{agent.name} was stopped because it was idle. "
+                            "Message it to start it again.",
+                        )
+
+    async def _starts_again(self, room: str, agent: RoomAgent) -> bool:
+        """Whether a message still starts *agent*: it is in the room and kept its work."""
+        session = agent.session_id
+        if session is None or not await self._member_of(room, agent.key, session):
+            return False
+        conv = await asyncio.to_thread(
+            self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
+        )
+        return conv is not None and HANDED_OFF_LABEL not in conv.labels
 
     async def _stop(self, app: Any, agent: RoomAgent) -> bool:
         """Stop a member's process; whether it was sent. The next tag starts it again."""
