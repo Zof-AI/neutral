@@ -6,6 +6,7 @@ import pytest
 
 from zof_neutral.harnesses.opencode_native.permissions import (
     OPENCODE_NATIVE_HARNESS,
+    approval_card,
     config_asks,
     decision_to_reply,
     map_verdict_to_decision,
@@ -214,3 +215,23 @@ def test_session_rules_keep_denials_and_never_allow_unasked() -> None:
 def test_config_asks_uses_the_last_matching_rule(action: str, resource: str, asks: bool) -> None:
     rules = user_permission_rules({"permission": {"webfetch": "ask", "bash": {"git *": "ask"}}})
     assert config_asks(rules, action, [resource]) is asks
+
+
+def test_card_shows_the_command_and_the_whole_diff() -> None:
+    assert approval_card("shell", {"command": "ls"}) == {
+        "content_preview": 'Bash({"command": "ls"})'
+    }
+    patch = "--- a.txt\n+++ a.txt\n@@ -0,0 +1,1 @@\n+hi\n\\ No newline at end of file\n"
+    change = {
+        "path": "a.txt",
+        "kind": {"type": "update"},
+        "diff": "--- a.txt\n+++ a.txt\n@@ -0,0 +1,1 @@\n+hi\n",
+    }
+    card = {"file_edit": {"tool_name": "apply_patch", "tool_input": {"changes": [change]}}}
+    files = {"files": [{"file": "a.txt", "patch": patch}]}
+    assert approval_card("edit", {"path": "a.txt", "metadata": files}) == card
+    assert approval_card("edit", {"path": "a.txt", "metadata": {"diff": patch}}) == card
+    # One file without its diff: show the raw request rather than part of the change.
+    files["files"].append({"file": "b.bin"})
+    assert approval_card("edit", {"path": "a.txt", "metadata": files}) is None
+    assert approval_card("webfetch", {"url": "https://example.com"}) is None

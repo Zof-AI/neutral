@@ -10,6 +10,7 @@ reply; an unmapped verdict yields no auto-reply (fail closed).
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -81,6 +82,39 @@ def session_permission_rules(user_rules: PermissionRules) -> list[dict[str, obje
             for rule in user_rules
         )
     return rules
+
+
+def approval_card(action: str, arguments: Mapping[str, object]) -> _JsonObject | None:
+    """
+    How an approval card shows an OpenCode command or edit, in the shapes Claude's and Codex's use.
+
+    :param action: OpenCode action, e.g. ``"shell"`` or ``"edit"``.
+    :param arguments: The call's policy arguments (see :func:`policy_arguments`).
+    :returns: Card fields, ``content_preview`` for a command or ``file_edit`` for an edit
+        with its diff, or ``None`` to show the call as it is.
+    """
+    command = arguments.get("command")
+    if action == "shell" and isinstance(command, str):
+        return {"content_preview": f"Bash({json.dumps({'command': command})})"}
+    metadata = arguments.get("metadata")
+    if action != "edit" or not isinstance(metadata, Mapping):
+        return None
+    files = metadata.get("files")
+    entries = (
+        [(item.get("file"), item.get("patch")) for item in files if isinstance(item, Mapping)]
+        if isinstance(files, list)
+        else [(arguments.get("path"), metadata.get("diff"))]
+    )
+    changes: list[object] = []
+    for path, patch in entries:
+        # A change the card can't show in full is left to the raw request.
+        if not isinstance(path, str) or not isinstance(patch, str) or not patch:
+            return None
+        lines = [line for line in patch.split("\n") if line != "\\ No newline at end of file"]
+        changes.append({"path": path, "kind": {"type": "update"}, "diff": "\n".join(lines)})
+    if not changes:
+        return None
+    return {"file_edit": {"tool_name": "apply_patch", "tool_input": {"changes": changes}}}
 
 
 def _matches(value: str, pattern: str) -> bool:

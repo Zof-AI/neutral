@@ -3272,13 +3272,25 @@ async def _hold_native_ask_gate_impl(
     """
     tool_name = data.get("name")
     tool_input = data.get("arguments")
+    message = result.reason or "Approval required"
+    card: dict[str, Any] = {"content_preview": json.dumps(data)}
+    asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
+    if asks_for_opencode:
+        from zof_neutral.harnesses.opencode_native.permissions import approval_card
+
+        # The card already names OpenCode, so the policy's own name would only be noise.
+        message = message.removeprefix(f"{OPENCODE_MODE_POLICY_NAME}: ")
+        card |= (
+            approval_card(str(tool_name), tool_input if isinstance(tool_input, dict) else {}) or {}
+        )
+    card["content_preview"] = card["content_preview"][:1024]
     params = ElicitationRequestParams(
         mode="form",
-        message=result.reason or "Approval required",
+        message=message,
         requestedSchema={},
         phase=phase.value,
         policy_name=result.deciding_policy or "unknown",
-        content_preview=json.dumps(data)[:1024],
+        **card,
     )
     # Per-policy ``ask_timeout`` override wins over the spec-level default.
     timeout_s = float(resolve_ask_timeout(engine, result))
@@ -3288,7 +3300,7 @@ async def _hold_native_ask_gate_impl(
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
     # OpenCode's terminal already shows its own question for these.
-    if result.deciding_policy != OPENCODE_MODE_POLICY_NAME:
+    if not asks_for_opencode:
         _spawn_native_approval_popup_forward(
             session_id, elicitation_id, params.message, result.deciding_policy
         )

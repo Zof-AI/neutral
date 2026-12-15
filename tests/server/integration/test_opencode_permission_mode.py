@@ -6,7 +6,6 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi import FastAPI
 
 from tests.server.helpers import create_test_agent
 from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY as MODE
@@ -58,11 +57,10 @@ async def _run(
     return response.json()["result"]
 
 
-async def _unlabelled(client: httpx.AsyncClient, app: FastAPI, agent_id: str) -> str:
+async def _unlabelled(client: httpx.AsyncClient, db_uri: str, agent_id: str) -> str:
     """A session from before modes existed."""
     session = await _create(client, agent_id)
-    store: SqlAlchemyConversationStore = app.state.conversation_store
-    store.delete_label(session["id"], MODE)
+    SqlAlchemyConversationStore(db_uri).delete_label(session["id"], MODE)
     return session["id"]
 
 
@@ -77,7 +75,7 @@ async def test_a_new_chat_asks_before_edits_and_commands_only(
     assert asked == []
     for tool in ("edit", "shell", "other_server_tool", "zof_neutral_sys_os_shell"):
         assert await _run(client, session["id"], tool) == "POLICY_ACTION_ALLOW"
-    assert [message for _, message in asked] == [
+    assert [message.removeprefix("opencode_native_permission: ") for _, message in asked] == [
         "OpenCode wants to edit a file.",
         "OpenCode wants to run a command.",
         "OpenCode wants to use other_server_tool.",
@@ -129,9 +127,9 @@ async def test_switching_a_running_chat_applies_to_the_next_call(
 
 
 async def test_a_chat_from_before_modes_never_asks_and_neither_does_its_copy(
-    client: httpx.AsyncClient, app: FastAPI, asked: list[tuple[str, str]]
+    client: httpx.AsyncClient, db_uri: str, asked: list[tuple[str, str]]
 ) -> None:
-    session_id = await _unlabelled(client, app, await _agent(client))
+    session_id = await _unlabelled(client, db_uri, await _agent(client))
     copy = (await client.post(f"/v1/sessions/{session_id}/fork", json={})).json()
     for chat in (session_id, copy["id"]):
         labels = (await client.get(f"/v1/sessions/{chat}")).json()["labels"]
