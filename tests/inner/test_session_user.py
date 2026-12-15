@@ -20,6 +20,7 @@ from zof_neutral.inner.session_user import (
     SessionUser,
     SessionUserError,
     configured_session_user,
+    expand_user_path,
     session_user_for_terminal,
     tmux_client_argv,
     user_commands_run_as_runner,
@@ -215,7 +216,9 @@ def _create_instance(
 ) -> tuple[terminal_mod.TerminalInstance, list[tuple[str, int, int]]]:
     chowned: list[tuple[str, int, int]] = []
     monkeypatch.setattr(
-        terminal_mod.os, "chown", lambda path, uid, gid: chowned.append((str(path), uid, gid))
+        terminal_mod.os,
+        "chown",
+        lambda path, uid, gid, **_kw: chowned.append((str(path), uid, gid)),
     )
     monkeypatch.setattr(terminal_mod, "_require_supported_tmux", lambda: None)
     created = terminal_mod.create_terminal_instance(
@@ -336,3 +339,91 @@ def test_registry_refuses_a_shell_on_a_root_runner_with_the_setting_unset(
     )
     with pytest.raises(SessionUserError):
         asyncio.run(registry.launch("conv_x", "bash", "s1", spec))
+
+
+@pytest.fixture
+def session_workspace(
+    monkeypatch: pytest.MonkeyPatch, as_root: None, tmp_path: Path
+) -> tuple[Path, Path]:
+    """A root host with ``zof-session`` set: ``(workspace, runner home)``."""
+    workspace, home = tmp_path / "workspace", tmp_path / "home"
+    workspace.mkdir()
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv(SESSION_USER_ENV_VAR, "zof-session")
+    # The test's own group stands in for zof-session's; the uid never owns the folder.
+    gid = workspace.stat().st_gid
+    monkeypatch.setattr(
+        session_user_mod.pwd, "getpwnam", lambda name: _passwd(name, _USER.uid, gid or 1)
+    )
+    monkeypatch.setattr(session_user_mod, "SESSION_WORKSPACE", str(workspace))
+    return workspace, home
+
+
+def test_home_is_the_shared_workspace_on_a_root_host(
+    session_workspace: tuple[Path, Path],
+) -> None:
+    workspace, home = session_workspace
+    workspace.chmod(0o2775)
+    if workspace.stat().st_gid == 0:
+        pytest.skip("needs a non-root group")
+    assert expand_user_path("~") == str(workspace)
+    assert expand_user_path("~/app") == f"{workspace}/app"
+    # A path someone names in full is never moved.
+    assert expand_user_path(str(home)) == str(home)
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o2765, None])
+def test_home_stays_when_the_session_user_cannot_write_the_workspace(
+    session_workspace: tuple[Path, Path], mode: int | None
+) -> None:
+    workspace, home = session_workspace
+    if mode is None:
+        workspace.rmdir()
+    else:
+        workspace.chmod(mode)
+    assert expand_user_path("~/app") == f"{home}/app"
+
+
+@pytest.mark.parametrize("setting", [None, "root"])
+def test_home_stays_without_a_session_user(
+    session_workspace: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, setting: str | None
+) -> None:
+    workspace, home = session_workspace
+    workspace.chmod(0o777)
+    if setting is None:
+        monkeypatch.delenv(SESSION_USER_ENV_VAR)
+    else:
+        monkeypatch.setenv(SESSION_USER_ENV_VAR, setting)
+    assert expand_user_path("~") == str(home)
+
+
+def test_home_stays_when_the_runner_is_not_root(
+    session_workspace: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, home = session_workspace
+    workspace.chmod(0o777)
+    monkeypatch.setattr(session_user_mod.os, "geteuid", lambda: 1000)
+    assert expand_user_path("~") == str(home)
+
+
+def test_root_takes_back_the_socket_dir_before_deleting_a_terminal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    private_dir = tmp_path / "zof-neutral-terminal-x"
+    (private_dir / "tmux").mkdir(parents=True)
+    steps: list[str] = []
+    monkeypatch.setattr(terminal_mod.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(
+        terminal_mod.os,
+        "chown",
+        lambda path, uid, gid, **kw: steps.append(f"chown {path.name} {uid}:{gid} {kw}"),
+    )
+    monkeypatch.setattr(
+        terminal_mod.shutil, "rmtree", lambda path, **_kw: steps.append(f"rmtree {path.name}")
+    )
+    terminal_mod._remove_private_dir(private_dir)
+    assert steps == [
+        "chown tmux 0:0 {'follow_symlinks': False}",
+        "rmtree zof-neutral-terminal-x",
+    ]

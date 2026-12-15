@@ -1076,7 +1076,7 @@ def reap_orphaned_terminals() -> int:
                         entry,
                     )
                     continue
-        shutil.rmtree(entry, ignore_errors=True)
+        _remove_private_dir(entry)
         # Record what the sweep destroyed. The socket path is the join key
         # against the owning session's "no server running on <socket>" exit,
         # so a killed terminal ties to that session, not a mystery loss. A
@@ -2414,7 +2414,7 @@ class TerminalInstance:
             finally:
                 self._remove_staged_files()
                 if self.private_dir.exists():
-                    shutil.rmtree(self.private_dir, ignore_errors=True)
+                    _remove_private_dir(self.private_dir)
 
     def start_idle_watcher(
         self,
@@ -3321,6 +3321,20 @@ def _session_user_socket_path(private_dir: Path, session_user: SessionUser) -> P
     return socket_dir / "tmux.sock"
 
 
+def _remove_private_dir(private_dir: Path) -> None:
+    """Delete a terminal's private dir, including a socket dir its session user owns.
+
+    Root without ``CAP_DAC_OVERRIDE`` can't empty another account's dir, so it takes the
+    dir back first.
+
+    :param private_dir: e.g. ``/tmp/zof-neutral-terminal-x``.
+    """
+    if os.geteuid() == 0:
+        with contextlib.suppress(OSError):
+            os.chown(private_dir / _SESSION_USER_SOCKET_DIR, 0, 0, follow_symlinks=False)
+    shutil.rmtree(private_dir, ignore_errors=True)
+
+
 def _instance_socket_paths(private_dir: Path) -> tuple[Path, ...]:
     """Where a terminal instance dir may hold its tmux socket.
 
@@ -3516,5 +3530,5 @@ def create_terminal_instance(
         with contextlib.suppress(Exception):
             if os_env is not None:
                 os_env.close()
-        shutil.rmtree(private_dir, ignore_errors=True)
+        _remove_private_dir(private_dir)
         raise

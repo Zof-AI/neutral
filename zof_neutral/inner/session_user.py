@@ -24,6 +24,7 @@ import logging
 import os
 import pwd
 import shutil
+import stat
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +35,9 @@ logger = logging.getLogger(__name__)
 
 SESSION_USER_ENV_VAR = "ZOF_NEUTRAL_SESSION_USER"
 """Account that shells run as when the runner is root, e.g. ``"zof-session"``."""
+
+SESSION_WORKSPACE = "/workspace"
+"""The host image's folder that the runner and its session user can both write."""
 
 
 class SessionUserError(RuntimeError):
@@ -131,6 +135,41 @@ def user_commands_run_as_runner() -> bool:
         return configured_session_user() is None
     except SessionUserError:
         return False
+
+
+def _can_write_folder(user: SessionUser, folder: str) -> bool:
+    try:
+        info = os.stat(folder)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(info.st_mode):
+        return False
+    if info.st_uid == user.uid:
+        needed = stat.S_IWUSR | stat.S_IXUSR
+    elif info.st_gid == user.gid:
+        needed = stat.S_IWGRP | stat.S_IXGRP
+    else:
+        needed = stat.S_IWOTH | stat.S_IXOTH
+    return info.st_mode & needed == needed
+
+
+def expand_user_path(path: str) -> str:
+    """Expand ``~`` in a path a person chose to the folder they can work in.
+
+    On a root host with a session user the runner's home holds keys and that user
+    can't write there, so ``~`` is :data:`SESSION_WORKSPACE` when the user can write it.
+
+    :param path: e.g. ``"~/app"`` or ``"/srv/app"``.
+    :returns: e.g. ``"/workspace/app"`` on such a host, ``"/Users/alice/app"`` on a laptop.
+    """
+    if path == "~" or path.startswith("~/"):
+        try:
+            user = configured_session_user()
+        except SessionUserError:
+            user = None
+        if user is not None and _can_write_folder(user, SESSION_WORKSPACE):
+            return SESSION_WORKSPACE + path[1:]
+    return os.path.expanduser(path)
 
 
 def command_executable(command: str, args: Sequence[str]) -> str:
