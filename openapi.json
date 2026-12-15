@@ -19338,6 +19338,18 @@
             ],
             "title": "Retry After"
           },
+          "retry_in": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry In"
+          },
           "state": {
             "$ref": "#/components/schemas/ZofState"
           }

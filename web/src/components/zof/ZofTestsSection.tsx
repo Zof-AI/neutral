@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Code2Icon,
@@ -68,6 +68,28 @@ function summary(status: ZofStatus | undefined): string {
   }
 }
 
+/**
+ * Whether Retry still has to wait for `retryAt` (ms since the epoch). The server reuses a
+ * couldn't-check answer until then, so asking sooner would only get the same answer back.
+ */
+function useRetryWait(retryAt: number | null): boolean {
+  const [waitedFor, setWaitedFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (retryAt === null) return;
+    const timer = setTimeout(() => setWaitedFor(retryAt), Math.max(0, retryAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+  return retryAt !== null && waitedFor !== retryAt;
+}
+
+function clockTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 /** "See what Zof can test": on the home screen under the composer, and as the /tests page. */
 export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
   const hidden = useZofTestsHidden();
@@ -76,6 +98,7 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
     data: status,
     refetch: retryStatus,
     isFetching: checking,
+    dataUpdatedAt: statusUpdatedAt,
   } = useQuery({
     queryKey: ZOF_STATUS_QUERY_KEY,
     queryFn: ({ signal }) => fetchZofStatus(signal),
@@ -86,6 +109,9 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
   // Until Zof answers, and when it couldn't, the cards do nothing and no connect bar shows.
   const unknown = status === undefined || status.state === "couldnt_check";
   const canConnect = !connected && !unknown;
+  const retryIn = status?.state === "couldnt_check" ? status.retryIn : undefined;
+  const retryAt = retryIn ? statusUpdatedAt + retryIn * 1000 : null;
+  const waitingToRetry = useRetryWait(retryAt);
   const consoleOrigin = connected?.consoleOrigin ?? null;
   const visible = !(placement === "home" && hidden);
   // Only a connected workspace with a console asks; self-hosted Neutral never calls Zof.
@@ -186,11 +212,12 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
         >
           <p className="text-sm text-muted-foreground">
             Couldn’t reach Zof right now. Neutral keeps working without Zof.
+            {waitingToRetry && retryAt !== null && <> You can retry at {clockTime(retryAt)}.</>}
           </p>
           <Button
             variant="outline"
             className="min-h-11 rounded-full px-[18px]"
-            disabled={checking}
+            disabled={checking || waitingToRetry}
             onClick={() => void retryStatus()}
           >
             {checking ? "Checking…" : "Retry"}

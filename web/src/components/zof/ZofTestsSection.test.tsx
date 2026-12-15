@@ -137,6 +137,37 @@ describe("ZofTestsSection", () => {
       expect(screen.queryByText(/Couldn’t reach Zof/)).toBeNull();
       expect(screen.getAllByText("Open ↗")).toHaveLength(6);
     });
+
+    it("waits until the server will ask Zof again, then lets Retry check", async () => {
+      answer(200, {
+        connected: false,
+        state: "couldnt_check",
+        reason: "rate_limited",
+        retry_in: 1,
+      });
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      expect(await screen.findByText(/You can retry at \d{1,2}:\d{2}:\d{2}/)).toBeTruthy();
+      const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry" });
+      expect(retry.disabled).toBe(true);
+      fireEvent.click(retry);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await waitFor(() => expect(retry.disabled).toBe(false), { timeout: 3000 });
+      expect(screen.queryByText(/You can retry at/)).toBeNull();
+      answer(200, CONNECTED);
+      fireEvent.click(retry);
+      expect(
+        await screen.findByText("Connected to Example Co · usage comes from your Zof credits."),
+      ).toBeTruthy();
+    });
+
+    it("lets Retry check at once when the server gives no wait", async () => {
+      answer(200, { connected: false, state: "couldnt_check", reason: "timeout", retry_in: 0 });
+      renderWithQueryClient(<ZofTestsSection placement="home" />);
+      const retry = await screen.findByRole<HTMLButtonElement>("button", { name: "Retry" });
+      expect(retry.disabled).toBe(false);
+      expect(screen.queryByText(/You can retry at/)).toBeNull();
+    });
   });
 
   it("reads an older server's not-bound reason as not connected", async () => {
