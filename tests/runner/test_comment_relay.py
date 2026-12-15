@@ -1220,6 +1220,74 @@ async def test_relay_calls_name_the_native_turn_until_the_harness_ends_it(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message", "running", "dropped"),
+    [
+        ({"person_input": True}, False, True),
+        # A steer joins the running turn.
+        ({"person_input": True}, True, False),
+        # An agent, workflow or older server.
+        ({}, False, False),
+        ({"person_input": "yes"}, False, False),
+    ],
+)
+async def test_only_a_persons_message_to_an_idle_session_drops_named_turns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    message: dict[str, object],
+    running: bool,
+    dropped: bool,
+) -> None:
+    from zof_neutral.native import turn_identity
+
+    class _FakeApClient:
+        async def get(self, url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(
+                200, json={"labels": {}}, request=httpx.Request("GET", f"http://ap{url}")
+            )
+
+        async def post(self, url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(200, json={}, request=httpx.Request("POST", f"http://ap{url}"))
+
+    monkeypatch.setattr(
+        _StubResourceRegistry, "session_turn_is_active", lambda *_: running, raising=False
+    )
+    session_id = f"conv_{uuid.uuid4().hex[:12]}"
+    bridge_dir = bridge_dir_for_bridge_id(session_id)
+    prepare_bridge_dir(session_id, workspace=tmp_path)
+    try:
+        app = create_runner_app(
+            resource_registry=_StubResourceRegistry(tmp_path),
+            server_client=_FakeApClient(),  # type: ignore[arg-type]  # duck-typed for test
+            process_manager=_FakeProcessManager(_ScriptedHarnessClient([])),
+        )
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://runner") as c:
+            launched = await _launch_terminal(c, session_id, bridge_inject_dir=True)
+            assert launched.status_code == 200, launched.text
+            turn_identity.write_native_turn_id(bridge_dir, "turn_flagged")
+            turn_identity.name_runner_turn(bridge_dir)
+            for _ in range(2):
+                sent = await c.post(
+                    f"/v1/sessions/{session_id}/events",
+                    json={
+                        "type": "message",
+                        "content": [{"type": "input_text", "text": "next"}],
+                        **message,
+                    },
+                )
+                assert sent.status_code == 202, sent.text
+                async with asyncio.timeout(10):
+                    while app.state.active_turns:
+                        await asyncio.sleep(0.01)
+        turn_identity.write_native_turn_id(bridge_dir, "turn_clean")
+        _, carried = turn_identity.name_runner_turn(bridge_dir)
+        assert ("turn_flagged" not in carried) is dropped
+    finally:
+        shutil.rmtree(bridge_dir, ignore_errors=True)
+
+
+@pytest.mark.asyncio
 async def test_terminal_launch_writes_session_id_into_tool_relay_json(
     relay_env: _RelayEnv,
 ) -> None:
