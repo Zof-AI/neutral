@@ -1326,7 +1326,8 @@ describe("Composer send shortcut", () => {
         const onSend = vi.fn();
         render(<Composer {...composerProps({ onSend })} />);
         send("@nobody fix the menu");
-        expect(screen.queryByRole("button", { name: /^Send to/ })).toBeNull();
+        // No name is close, so the only choice is to send it as typed.
+        expect(within(ask()!).getAllByRole("button")).toHaveLength(1);
         fireEvent.click(screen.getByRole("button", { name: "Send as typed to Codex" }));
         expect(onSend).toHaveBeenLastCalledWith("@Codex, @nobody fix the menu", undefined);
 
