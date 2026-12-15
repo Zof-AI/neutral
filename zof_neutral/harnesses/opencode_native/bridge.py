@@ -219,9 +219,14 @@ export default {
       if (!event) return
       const request = { name: event.tool, arguments: event.input }
       if (event.status !== "completed") {
-        // The model reads the error text too, but there is no result here to withhold.
+        // The model reads the error text too.
         const error = event.error && event.error.message ? String(event.error.message) : ""
-        await evaluate("PHASE_TOOL_RESULT", event.tool, { result: error, is_error: true }, request)
+        const data = { result: error, is_error: true }
+        const reason = blockReason(await evaluate("PHASE_TOOL_RESULT", event.tool, data, request))
+        // OpenCode keeps its own error object, so only its text can change.
+        if (reason !== null && event.error) {
+          event.error.message = "[Zof Neutral policy withheld this tool error: " + reason + "]"
+        }
         return
       }
       const data = { result: resultText(event.result) }

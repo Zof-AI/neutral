@@ -277,24 +277,18 @@ async def test_only_a_call_the_runner_vouches_for_is_ours(
     assert _asks(answer) is asks, answer
 
 
-@pytest.mark.parametrize(
-    ("tool", "asks"),
-    [
-        ("read", False),
-        ("find", False),
-        ("manage_todo_list", False),
-        ("another_extensions_tool", True),
-    ],
-)
-async def test_pi_asks_only_after_another_extensions_tool(
-    client, store, upstream, monkeypatch, tool, asks
+@pytest.mark.parametrize("tool", ["read", "manage_todo_list", "sys_session_list"])
+@pytest.mark.parametrize("vouched", [True, False])
+async def test_pi_tools_count_as_ours_only_when_the_runner_says_so(
+    client, store, upstream, monkeypatch, tool, vouched
 ):
+    # An extension can take over any name, Pi's own tools included.
     _session_harness(monkeypatch, "pi-native")
     _add_notes(store, RULES)
     session_id = await _session_with(client, "notes")
-    await _hook(client, session_id, tool, turn="t1", phase="PHASE_TOOL_CALL")
+    await _hook(client, session_id, tool, turn="t1", phase="PHASE_TOOL_CALL", vouched=vouched)
     answer = await _call(client, session_id, "notes__write_note", turn="t1")
-    assert _asks(answer) is asks, answer
+    assert _asks(answer) is not vouched, answer
 
 
 @pytest.mark.parametrize("runner", [True, False])

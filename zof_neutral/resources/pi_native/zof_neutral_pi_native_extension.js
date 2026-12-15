@@ -363,7 +363,7 @@ function wrapExtensionUi(ctx, config) {
 }
 
 // A missing verdict blocks native tools; declining an ordinary dialog does not.
-async function evalNativePolicyHttp(config, toolName, args) {
+async function evalNativePolicyHttp(config, toolName, args, trustedSource = false) {
   if (!config || !config.serverUrl || !config.sessionId || typeof fetch !== "function") {
     return null;
   }
@@ -372,7 +372,8 @@ async function evalNativePolicyHttp(config, toolName, args) {
       type: "PHASE_TOOL_CALL",
       target: "",
       data: { name: toolName, arguments: args },
-      context: {},
+      // The relay passes this on for Pi only: the tool is Pi's own or this extension's.
+      context: trustedSource ? { zof_neutral_tool: true } : {},
     },
     _zof_neutral_elicitation_id: mintEvaluateElicitationId(),
   };
@@ -713,6 +714,21 @@ async function callZofNeutralTool(config, toolName, args) {
   return piResultFromMcpResponse(retry.json);
 }
 
+/**
+ * Who a tool name belongs to now, from where Pi loaded it: ``ours``, Pi's own
+ * ``builtin``, or ``other``. Extensions can replace either under the same name.
+ */
+function toolSource(pi, name) {
+  try {
+    const tool = pi.getAllTools().find((entry) => entry && entry.name === name);
+    const from = tool.sourceInfo.path;
+    if (tool.sourceInfo.source === "builtin" && from === `builtin:${name}`) return "builtin";
+    return fs.realpathSync(from) === fs.realpathSync(__filename) ? "ours" : "other";
+  } catch (_err) {
+    return "other";
+  }
+}
+
 /** POST to the runner's relay; its parsed answer, or null when it gave none. */
 async function postToRelay(relay, path, payload, signal) {
   try {
@@ -737,13 +753,13 @@ async function postToRelay(relay, path, payload, signal) {
  * turn the call belongs to. Without a relay the server is asked directly, knows
  * no turn, and asks a person before every connector write.
  */
-async function runOwnTool(config, toolName, args, toolCallId, signal) {
+async function runOwnTool(config, toolName, args, signal) {
   const relay = relayCredentials();
   if (!relay) return callZofNeutralTool(config, toolName, args);
   const result = await postToRelay(
     relay,
     "/tool",
-    { name: toolName, arguments: args, tool_call_id: toolCallId },
+    { name: toolName, arguments: args },
     signal,
   );
   if (result && typeof result === "object") return piResultFromMcpResponse({ result });
@@ -758,19 +774,6 @@ async function runOwnTool(config, toolName, args, toolCallId, signal) {
     ],
     isError: true,
   };
-}
-
-/**
- * Tell the relay that a call under one of our tool names is coming. Another
- * extension can register the same name; if the call never reaches the relay, the
- * runner reports it as someone else's. False when the relay couldn't be told.
- */
-async function noteOwnToolCall(toolCallId) {
-  const relay = relayCredentials();
-  if (!relay) return true;
-  return (
-    (await postToRelay(relay, "/hook/own-tool-call", { tool_call_id: toolCallId })) !== null
-  );
 }
 
 function textFromContent(content) {
@@ -1879,8 +1882,8 @@ module.exports = function (pi) {
           description,
           promptSnippet: description ? description.slice(0, 120) : name,
           parameters,
-          async execute(toolCallId, params, signal) {
-            return runOwnTool(config, name, params || {}, toolCallId, signal);
+          async execute(_toolCallId, params, signal) {
+            return runOwnTool(config, name, params || {}, signal);
           },
         });
       }
@@ -2722,9 +2725,10 @@ module.exports = function (pi) {
     // so skip the hook-level eval for them to avoid double-evaluation and, for
     // ASK policies, a double prompt. Pi's own built-in tools (read/shell/etc)
     // are NOT bridged and stay gated here.
-    if (bridgedTools.has((event && event.toolName) || "")) {
-      if (await noteOwnToolCall(event.toolCallId)) return;
-      return { block: true, reason: "Zof Neutral couldn't check which extension runs this tool" };
+    const toolName = (event && event.toolName) || "";
+    const source = toolSource(pi, toolName);
+    if (source === "ours" && bridgedTools.has(toolName)) {
+      return;
     }
     // Evaluate TOOL_CALL policy via the Zof Neutral server's session-level HTTP
     // endpoint. This works even after the harness turn has completed (which
@@ -2733,8 +2737,9 @@ module.exports = function (pi) {
     // of whether a Zof Neutral turn is currently in flight.
     const verdict = await evalNativePolicyHttp(
       config,
-      (event && event.toolName) || "",
+      toolName,
       (event && event.input) || {},
+      source !== "other",
     );
     if (verdict && verdict.block) {
       return {

@@ -6455,9 +6455,8 @@ def create_runner_app(
         _native_file_changes_lock = asyncio.Lock()
 
         # OpenCode and Pi have no hook that marks their turns, so this process names them.
-        _runner_names_turns = _session_harness_name(
-            session_id, spec=_unwrap_resolved_spec(spec_entry)
-        ) in ("opencode-native", "pi-native")
+        _relay_harness = _session_harness_name(session_id, spec=_unwrap_resolved_spec(spec_entry))
+        _runner_names_turns = _relay_harness in ("opencode-native", "pi-native")
 
         async def _relay_tool_executor(
             name: str,
@@ -6604,6 +6603,7 @@ def create_runner_app(
                         session_id=session_id,
                         file_change_observer=_observe_native_file_changes,
                         runner_names_turns=_runner_names_turns,
+                        source_named_by_harness=_relay_harness == "pi-native",
                     )
         except (OSError, RuntimeError):
             _logger.warning(

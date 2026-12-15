@@ -224,12 +224,14 @@ try {
 } catch (e) {
   out.prompt = "blocked: " + e.message
 }
-await hooks["tool.execute.after"]({
+const failed = {
   tool: "notes_read",
   input: { q: "y" },
   status: "error",
   error: { message: "from the server" },
-})
+}
+await hooks["tool.execute.after"](failed)
+out.error = failed.error.message
 const ev = {
   tool: "shell",
   input: { q: "x" },
@@ -285,6 +287,7 @@ def test_policy_plugin_denies_prompt_and_withholds_tool_result(
     assert out["hooks"] == ["session.prompt", "tool.execute.after"]
     assert out["prompt"] == "blocked: Zof Neutral policy blocked this prompt: nope"
     assert out["result"] == {"content": "[Zof Neutral policy withheld this tool result: nope]"}
+    assert out["error"] == "[Zof Neutral policy withheld this tool error: nope]"
     assert out["calls"][0] == {
         "url": "http://srv/v1/sessions/conv_1/policies/evaluate",
         "body": {"event": {"type": "PHASE_REQUEST", "target": "", "data": {"text": "hi"}}},

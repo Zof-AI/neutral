@@ -209,10 +209,6 @@ _OPENCODE_BUILTIN_TOOLS = frozenset(
 )
 
 
-# Tools Pi and Neutral's Pi extension bring themselves, beyond the names above.
-_PI_BUILTIN_TOOLS = frozenset({"find", "manage_todo_list"})
-
-
 def _names_every_mcp_tool(harness: str | None) -> bool:
     # These harnesses' hooks spell every MCP tool mcp__<server>__<tool>; any other gets the broad rule.
     return harness_account_key(harness) in ("claude", "codex") or canonicalize_harness(
@@ -238,15 +234,17 @@ def _is_own_mcp_tool(
     Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
     ``<server>_<tool>``. OpenCode, or a harness whose naming is unknown, can load servers
     the session never selected, so under *broad* every non-built-in tool counts. A result
-    under Zof Neutral's own name counts too: the name alone doesn't prove who answered.
+    under Zof Neutral's own name counts too: the name alone doesn't prove who answered. The
+    runner vouches for Zof Neutral's own calls before this is asked.
     """
     if name is None:
         return False
     if name.startswith("mcp__"):
-        return is_result or not name.startswith("mcp__zof-neutral__")
+        return True
     if broad:
-        if harness_account_key(harness) == "pi" and name in _PI_BUILTIN_TOOLS:
-            return False
+        # Pi says where each of its tools comes from, so a name isn't enough.
+        if harness_account_key(harness) == "pi":
+            return True
         return name not in _OPENCODE_BUILTIN_TOOLS and (
             is_result or not name.startswith("zof-neutral_")
         )
@@ -1084,6 +1082,8 @@ def register_hooks_routes(
                         {
                             "result": "POLICY_ACTION_DENY",
                             "reason": "The tool result could not be recorded as untrusted.",
+                            # Tells the runner to hold Neutral's tools until it is.
+                            "unrecorded": True,
                         }
                     ),
                     media_type="application/json",
