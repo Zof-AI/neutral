@@ -27,6 +27,11 @@ Unreleased until it ships to `main`.
   checks the agents' work for conflicts on your computer, shows you what will
   land, and lands it once you confirm. The room always says the work was not
   checked by Zof. Where Zof is connected, its check is still required.
+- Free Flow in rooms: give the room's coding agents one goal and press Go. They
+  plan, claim work and hand over to each other with @ tags, for at most 12 turns
+  or 45 minutes. Zof then checks the combined change and, on a pass, offers Land
+  and a link to open a pull request into the room's base branch. Only a person
+  who can edit the room starts or stops a run.
 
 ### Changed
 

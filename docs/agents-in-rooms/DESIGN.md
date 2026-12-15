@@ -95,6 +95,19 @@ Zof reports facts. The policy verdict ("Hold") belongs to the Control Plane (ite
 
 The bubble shape, composer layout and branding are unchanged.
 
+## Free Flow
+
+A person types one goal and presses Go. The agents plan and split the work among themselves, with no roles. Each hands over by starting a sentence with another agent's tag, read by the room's own tag rules, and ends every reply with `Status: working` or `Status: done`. When every agent is done, Zof runs the combined check, and the end goes through Land's `after_check`: on a pass the room offers Land and a link to open a pull request from `neutral/<room>/combined` into the room's base branch (else the branch it last landed on, else the repository's default). Nothing lands or merges by itself.
+
+- **Who starts it:** a person who may edit the room. A request an agent or runner marks as its own is refused for Go and Stop, so no agent starts a run, even from inside one.
+- **Who takes part:** the room's own agent, in its own copy (only Land writes the room's folder), and the agents of the person who pressed Go. Go adds the agents ready on the room's computer. Agents other people added stay out: they run on those people's computers and logins.
+- **Instructions:** each agent's first turn carries the goal and the rules as the turn's hidden notice; later turns carry a short reminder.
+- **Limits:** 12 turns and 45 minutes. Stop and the time limit end the current turn too. An agent that fails or is removed is out of the run, and the others go on. The run stops when no agent is left, and when the person who started it can no longer edit the room or the room is closed; that is checked between turns and every 15 seconds during one.
+- **Hand-off during a run:** a person's hand-off (`start_handoff`) puts the new agent in the old one's place; its first turn in the run carries the hand-off brief.
+- **People during a run:** every message, tagged or not, a lone `@Zof` or a lone tag for the room's agent included, is saved and the agents read it on their next turn. Zof says so in the room. Nothing runs outside the run.
+- **One server:** the run lives in the server process. A restart ends it and the room shows it as stopped.
+- **Switch:** Free Flow is on exactly when rooms are (`room_collaboration`).
+
 ## What's left
 
 - **Agents on another computer.** The combine runs on the room's computer. An agent whose worktree is on another machine must push its branch first. Zof says so when it can't find a commit.

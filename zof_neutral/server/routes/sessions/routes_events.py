@@ -129,6 +129,7 @@ from zof_neutral.server.failed_status_diagnostics import (
     failed_status_intake_attributes,
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
+from zof_neutral.server.neutral_free_flow import free_flow_running
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_room_switch import (
     as_ordinary_chat,
@@ -2140,7 +2141,21 @@ def register_events_routes(
             if rooms is not None and human_input and body.type == "message"
             else None
         )
-        if room_turns:
+        held_by_free_flow = (
+            rooms is not None
+            and rooms.collaboration
+            and human_input
+            and body.type == "message"
+            and user_id is not None
+            and not conv.labels.get(MEMBER_ROOM_LABEL)
+            and free_flow_running(conv.id)
+        )
+        if held_by_free_flow:
+            # During Free Flow the run holds the room: nothing a person sends, tagged or
+            # not, reaches the room's agent or Zof; the agents read it on their next turn.
+            room_turns = []
+            addressed_question = None
+        elif room_turns:
             # The room routes this message itself, to its agents and Zof in order.
             addressed_question = None
         elif (
@@ -2486,13 +2501,13 @@ def register_events_routes(
             )
         if rooms is not None and human_input and body.type == "message":
             await say_switch(rooms, conv)
-        if room_turns and rooms is not None and user_id is not None:
+        if (room_turns or held_by_free_flow) and rooms is not None and user_id is not None:
             # A chat without other agents needs nothing new from its computer.
             if rooms.collaboration and has_room_agents(conv.labels):
                 await refuse_older_computer(request.app, conv, user_id)
             # With rooms off, what Zof is asked here is about this chat alone.
             room = conv if rooms.collaboration else as_ordinary_chat(conv)
-            return await rooms.accept(request, room, body, user_id, room_turns)
+            return await rooms.accept(request, room, body, user_id, room_turns or [])
         if (
             rooms is not None
             and body.type == "message"

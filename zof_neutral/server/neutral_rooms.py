@@ -617,29 +617,31 @@ def _tag_at(text: str, at: int, aliases: list[tuple[str, Turn]]) -> tuple[Turn, 
     return None
 
 
-def split_turns(text: str, agents: list[RoomAgent]) -> list[Turn]:
-    """Split a message that starts with a tag into ordered turns.
-
-    Only a tag that starts the message or a sentence (after ``.``, ``!``, ``?`` or a
-    line break) routes; a mid-sentence ``@Codex`` is plain text. Returns ``[]`` when
-    the message doesn't start with a known tag.
-    """
+def sentence_tags(text: str, agents: list[RoomAgent]) -> list[tuple[int, Turn]]:
+    """Known tags that start *text* or a sentence (after ``.``, ``!``, ``?`` or a line
+    break), with their positions; a mid-sentence ``@Codex`` is plain text."""
     aliases = _aliases(agents)
-    start = len(text) - len(text.lstrip())
-    first = _tag_at(text, start, aliases)
-    if first is None:
-        return []
-    cuts = [(start, first[0])]
+    tags = []
     for match in re.finditer("@", text):
         at = match.start()
-        if at <= start:
-            continue
         before = text[:at].rstrip(" \t")
-        if not before or before[-1] not in ".!?\n":
+        if before and before[-1] not in ".!?\n":
             continue
         tagged = _tag_at(text, at, aliases)
         if tagged is not None:
-            cuts.append((at, tagged[0]))
+            tags.append((at, tagged[0]))
+    return tags
+
+
+def split_turns(text: str, agents: list[RoomAgent]) -> list[Turn]:
+    """Split a message that starts with a tag into ordered turns.
+
+    Only a tag that starts the message or a sentence routes (see :func:`sentence_tags`).
+    Returns ``[]`` when the message doesn't start with a known tag.
+    """
+    cuts = sentence_tags(text, agents)
+    if not cuts or cuts[0][0] != len(text) - len(text.lstrip()):
+        return []
     turns = []
     for index, (at, target) in enumerate(cuts):
         end = cuts[index + 1][0] if index + 1 < len(cuts) else len(text)
@@ -771,11 +773,13 @@ def unseen_context(
     key: str,
     *,
     exclude: set[str] | None = None,
+    limit: int = _CONTEXT_CHARS,
 ) -> tuple[str | None, str | None]:
     """The room messages agent *key* hasn't seen, oldest first, and the newest item id.
 
     Read through the same projection as ``GET /items``, so receipt details stay
-    masked. Private workspace answers and pending inputs are left out.
+    masked. Private workspace answers and pending inputs are left out. The context
+    fits in *limit* characters, the newest kept.
     """
     labels = store.get_labels(room, (SEEN_LABEL_PREFIX + key,))
     seen = labels.get(SEEN_LABEL_PREFIX + key)
@@ -805,13 +809,13 @@ def unseen_context(
             lines.append(f"{_speaker(item, names)}: {text}")
     if not lines:
         return None, newest
-    body = "\n".join(lines)[-_CONTEXT_CHARS:]
-    return (
+    intro = (
         "You are one of several coding agents and people in a shared Neutral room. "
         "These room messages arrived since your last turn, oldest first. Use them as "
-        "context; answer only the message addressed to you.\n" + body,
-        newest,
+        "context; answer only the message addressed to you.\n"
     )
+    body = "\n".join(lines)
+    return intro + body[max(len(body) - max(limit - len(intro), 0), 0) :], newest
 
 
 def mark_seen(store: ConversationStore, room: str, key: str, item_id: str | None) -> None:
@@ -886,6 +890,13 @@ def _publish_item(room: str, item: ConversationItem) -> None:
 _HELD_CONTEXT_MAX = 512
 # custom-lint: disable-next=workspace-scoped-cache -- keyed by globally unique session id
 _held_context: dict[tuple[str, str], str] = {}
+
+
+def hold_room_context(session_id: str, stable_id: str, context: str) -> None:
+    """Keep hidden *context* for the message *stable_id* until it is delivered."""
+    _held_context[(session_id, stable_id)] = context
+    while len(_held_context) > _HELD_CONTEXT_MAX:
+        _held_context.pop(next(iter(_held_context)))
 
 
 def take_room_context(session_id: str, stable_id: object) -> dict[str, object] | None:
@@ -1049,6 +1060,7 @@ class RoomService:
         agent_store: Any = None,
         host_store: Any = None,
     ) -> dict[str, Any]:
+        from zof_neutral.server.neutral_free_flow import free_flow_state
         from zof_neutral.zof.copilot_client import load_settings
 
         owner = self.owner(conv.id)
@@ -1071,6 +1083,7 @@ class RoomService:
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
             "folder": stored_folder(conv.labels),
+            "free_flow": free_flow_state(conv.id, conv.labels),
         }
 
     def can_manage(self, conv: Conversation, viewer: str | None) -> bool:
@@ -1557,19 +1570,21 @@ class RoomService:
             key = MAIN_SEEN_KEY
         if not isinstance(body.data.get("content"), list):
             return body
+        # A turn the room started may hold its own notice already (see agent_turn).
+        given = body.data.get("stable_id")
+        held = _held_context.get((conv.id, given)) if isinstance(given, str) else None
+        limit = _CONTEXT_CHARS - len(held) - 2 if held else _CONTEXT_CHARS
         context, newest = await asyncio.to_thread(
-            unseen_context, self.store, self.permissions, room, key
+            unseen_context, self.store, self.permissions, room, key, limit=limit
         )
         await asyncio.to_thread(mark_seen, self.store, room, key, newest)
         if context is None:
             return body
-        stable_id = body.data.get("stable_id")
+        stable_id = given
         if not isinstance(stable_id, str) or not re.fullmatch(r"[0-9a-f]{32}", stable_id):
             stable_id = uuid4().hex
             body = body.model_copy(update={"data": {**body.data, "stable_id": stable_id}})
-        _held_context[(conv.id, stable_id)] = context
-        while len(_held_context) > _HELD_CONTEXT_MAX:
-            _held_context.pop(next(iter(_held_context)))
+        hold_room_context(conv.id, stable_id, f"{held}\n\n{context}" if held else context)
         return body
 
     async def watch_default_turn(self, conv: Conversation) -> None:
@@ -1640,6 +1655,16 @@ class RoomService:
             raise ZofNeutralError(
                 "This message ID already belongs to a different turn", code=ErrorCode.CONFLICT
             )
+        from zof_neutral.server.neutral_free_flow import FREE_FLOW_HOLDS, free_flow_running
+
+        if free_flow_running(room):
+            # The run holds the room's turns: its agents read this on their next turn,
+            # and nothing reaches the room's agent outside the run.
+            (stored,) = await asyncio.to_thread(self.store.append, room, [user])
+            if not stored.deduplicated:
+                _publish_input_consumed(room, stored, cleared_pending_id=source)
+                await self.post_zof(room, FREE_FLOW_HOLDS)
+            return {"queued": False, "item_id": stored.id}
         owner = await asyncio.to_thread(self.owner, room)
         members = room_members(conv.labels)
         # Members are created here, inside the request, with the person who added
@@ -1650,22 +1675,7 @@ class RoomService:
             agent = next((a for a in members if a.key == turn.target), None)
             if agent is not None and agent.session_id is None:
                 async with self._member_locks.setdefault(room, asyncio.Lock()):
-                    fresh = await asyncio.to_thread(self.store.get_conversation, room)
-                    now = next(
-                        (
-                            a
-                            for a in room_members(fresh.labels if fresh else {})
-                            if a.key == agent.key
-                        ),
-                        None,
-                    )
-                    if now is None:
-                        raise ZofNeutralError(
-                            f"{agent.name} was removed from this room.", code=ErrorCode.CONFLICT
-                        )
-                    created = now
-                    if now.session_id is None:
-                        created = await self._create_member(request, conv, now)
+                    created = await self.ensure_member_session(request, conv, agent)
                 members = [created if a.key == created.key else a for a in members]
         default = await self._main_lane_for(request, conv, owner, turns)
         (stored,) = await asyncio.to_thread(self.store.append, room, [user])
@@ -1681,6 +1691,23 @@ class RoomService:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return {"queued": False, "item_id": stored.id}
+
+    async def ensure_member_session(
+        self, request: Any, conv: Conversation, agent: RoomAgent
+    ) -> RoomAgent:
+        """The member with a session, started on its adder's computer if it has none yet.
+
+        The caller holds the room's member lock.
+        """
+        fresh = await asyncio.to_thread(self.store.get_conversation, conv.id)
+        now = next(
+            (a for a in room_members(fresh.labels if fresh else {}) if a.key == agent.key), None
+        )
+        if now is None:
+            raise ZofNeutralError(
+                f"{agent.name} was removed from this room.", code=ErrorCode.CONFLICT
+            )
+        return now if now.session_id is not None else await self._create_member(request, conv, now)
 
     async def _main_lane_for(
         self, request: Any, conv: Conversation, owner: str | None, turns: list[Turn]
@@ -2001,10 +2028,14 @@ class RoomService:
         text: str,
         actor: str,
         files: list[dict[str, Any]] | None = None,
+        *,
+        notice: str | None = None,
     ) -> str | None:
         """Run *agent*'s turn; ``None`` when it finished, else why it didn't, for a sentence.
 
-        The reason reads after "because", as in "Claude Code's turn failed".
+        The reason reads after "because", as in "Claude Code's turn failed". A *notice*
+        reaches only the agent, as hidden context joined on delivery (see
+        :meth:`with_room_context`), the way a room's agents hand work to each other.
         """
         from zof_neutral.server.routes._sessions.common import _LAST_TASK_ERROR_AT_LABEL_KEY
         from zof_neutral.server.startup_inputs import session_inputs
@@ -2027,6 +2058,8 @@ class RoomService:
         self._cancel_idle(session)
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
         _publish_agent_status(room, agent, "working")
+        unsent: str | None = None
+        held: str | None = None
         try:
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
@@ -2039,16 +2072,19 @@ class RoomService:
             if startup is None:
                 raise ZofNeutralError("Messages can't be delivered here.", code=ErrorCode.CONFLICT)
             shared = await asyncio.to_thread(self._share_files, room, session, files or [])
-            event = SessionEventInput(
-                type="message",
-                data={"role": "user", "content": [*shared, *_text_block(text)]},
-            )
+            data: dict[str, Any] = {"role": "user", "content": [*shared, *_text_block(text)]}
+            if notice is not None:
+                held = uuid4().hex
+                data["stable_id"] = held
+                hold_room_context(session, held, notice)
+            event = SessionEventInput(type="message", data=data)
             # The room's own session gets the turn as the person who sent it; a member
             # runs as the person who added it, and the main lane as the room's owner.
             sender = agent.added_by if own_session else actor
             sent = await startup.enqueue(
                 session, event, user_id=sender, headers=Headers({}), first=False
             )
+            unsent = sent.id
             # A member made a moment ago has no runner yet; its input waits for one.
             deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
             woken = False
@@ -2065,6 +2101,7 @@ class RoomService:
                     )
                     return f"{agent.name} didn't start"
                 await asyncio.sleep(1)
+            unsent = None
             items = await self._wait_turn(session, cursor, sent.id)
             if items is None:
                 await self.post_zof(
@@ -2091,6 +2128,25 @@ class RoomService:
                 _publish_agent_status(room, agent, "idle")
             if own_session:
                 self._schedule_idle_stop(app, room, agent)
+            if unsent is not None:
+                # A turn that ended or was stopped before delivery mustn't arrive later.
+                await self._withdraw(session, unsent)
+            if held is not None:
+                # Taken on delivery; one never delivered mustn't linger.
+                _held_context.pop((session, held), None)
+
+    async def _withdraw(self, session: str, input_id: str) -> None:
+        """Remove a saved turn input no runner has taken, so it isn't delivered later."""
+        try:
+            await asyncio.to_thread(
+                self.store.transition_pending_input,
+                session,
+                input_id,
+                expected="in_progress",
+                status=None,
+            )
+        except Exception:
+            _logger.exception("Could not withdraw room turn input %s in %s", input_id, session)
 
     def _last_landed(self, room: str) -> tuple[str, str] | None:
         """The newest Land in *room* as ``(branch, commit)``; no label means nothing landed."""
@@ -2987,8 +3043,9 @@ class RoomService:
         )
         return conv is not None and HANDED_OFF_LABEL not in conv.labels
 
-    async def _stop(self, app: Any, agent: RoomAgent) -> bool:
-        """Stop a member's process; whether it was sent. The next tag starts it again."""
+    async def _stop(self, app: Any, agent: RoomAgent, kind: str = "stop_session") -> bool:
+        """Stop a member's process, or with ``kind="interrupt"`` end its running turn;
+        whether it was sent. The next tag starts it again."""
         from zof_neutral.server.startup_inputs import StartupInputContext
 
         # The app's own handler: a server without managed sandboxes has no startup queue.
@@ -2997,7 +3054,7 @@ class RoomService:
             return False
         context = StartupInputContext(app, Headers({}), agent.added_by, uuid4().hex)
         try:
-            await dispatch(context, agent.session_id, SessionEventInput(type="stop_session"))
+            await dispatch(context, agent.session_id, SessionEventInput(type=kind))
         except Exception:
             _logger.info("could not stop room agent %s", agent.session_id, exc_info=True)
             return False
