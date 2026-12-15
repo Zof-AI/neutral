@@ -11,6 +11,7 @@ from zof_neutral.entities.conversation import ErrorData, MessageData, NewConvers
 from zof_neutral.inner.native_attachments import FRAMEWORK_NOTICE_BLOCK_TYPE
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_rooms import (
+    HANDED_OFF_LABEL,
     MEMBER_KEY_LABEL,
     MEMBER_ROOM_LABEL,
     RoomAgent,
@@ -2889,7 +2890,7 @@ def test_main_lane_reply_mirrored(store, monkeypatch):
     assert _room_texts(store, conv.id) == ["Retries are in."]
 
 
-def _idle_room(store, status="idle", waiting=(), **row):
+def _idle_room(store, status="idle", waiting=(), *, running=True, member=True, **row):
     """A room service on a server without managed sandboxes, and what it was asked to stop."""
     service = RoomService(store, None)
     service.agent_status = (  # type: ignore[method-assign]
@@ -2899,6 +2900,7 @@ def _idle_room(store, status="idle", waiting=(), **row):
         "archived": False,
         "background_work_running": None,
         "pending_elicitation_count": None,
+        "labels": {},
     }
     service.store = SimpleNamespace(
         sessions_with_pending_inputs=lambda ids: list(waiting),
@@ -2910,6 +2912,19 @@ def _idle_room(store, status="idle", waiting=(), **row):
         stopped.append((context.user_id, session, event.type))
         return {"queued": False}
 
+    async def post_zof(room, text):
+        service.notices.append((room, text))
+
+    async def runner(session):
+        return object() if running else None
+
+    async def member_of(room, key, session):
+        return member
+
+    service._runner = runner  # type: ignore[method-assign]
+    service._member_of = member_of  # type: ignore[method-assign]
+    service.notices = []  # type: ignore[attr-defined]
+    service.post_zof = post_zof  # type: ignore[method-assign]
     app = SimpleNamespace(state=SimpleNamespace(startup_inputs=None, post_session_event=dispatch))
     return service, app, stopped
 
@@ -2921,12 +2936,92 @@ def test_idle_agent_stops_without_managed_sandboxes(store):
     service, app, stopped = _idle_room(store)
     asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
     assert stopped == [("theo", "s1", "stop_session")] and service._idle == {}
+    assert service.notices == [
+        ("room", "Claude Code was stopped because it was idle. Message it to start it again.")
+    ]
+
+
+def test_a_failed_idle_stop_says_nothing(store):
+    service, app, _ = _idle_room(store)
+
+    async def fails(context, session, event):
+        raise RuntimeError("runner gone")
+
+    app.state.post_session_event = fails
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert service.notices == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # Already stopped by its person, so the room's timer stopped nothing.
+        {"running": False},
+        # Removed, its adder lost access or the room closed: a message won't start it.
+        {"member": False},
+    ],
+    ids=["already stopped", "would not start again"],
+)
+def test_idle_stop_says_nothing_that_is_not_true(store, case):
+    service, app, _ = _idle_room(store, **case)
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert service.notices == []
+
+
+def test_agent_handed_off_during_the_stop_is_not_said_to_start_again(store):
+    service, app, _ = _idle_room(store)
+    read = service.store.get_conversation
+    stop = app.state.post_session_event
+
+    async def handed_off_meanwhile(context, session, event):
+        service.store.get_conversation = lambda session, label_keys=None: SimpleNamespace(
+            **{**vars(read(session)), "labels": {HANDED_OFF_LABEL: "Codex 2"}}
+        )
+        return await stop(context, session, event)
+
+    app.state.post_session_event = handed_off_meanwhile
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert service.notices == []
+
+
+def test_agent_given_a_turn_while_its_runner_is_looked_up_is_not_stopped(store):
+    service, app, stopped = _idle_room(store)
+
+    async def turn_starts(session):
+        service._working[("room", "claude")] = 1
+        return object()
+
+    service._runner = turn_starts  # type: ignore[method-assign]
+
+    async def run():
+        await service._stop_if_idle(app, "room", _IDLE_AGENT)
+        assert stopped == [] and service.notices == [] and list(service._idle) == ["s1"]
+        await service.shutdown()
+
+    asyncio.run(run())
+
+
+def test_idle_agent_still_stops_when_its_runner_cannot_be_looked_up(store):
+    service, app, stopped = _idle_room(store)
+
+    async def unreadable(session):
+        raise RuntimeError("database is locked")
+
+    service._runner = unreadable  # type: ignore[method-assign]
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert stopped == [("theo", "s1", "stop_session")] and service.notices == []
+
+
+def test_handed_off_agent_is_not_said_to_start_again(store):
+    service, app, stopped = _idle_room(store, labels={HANDED_OFF_LABEL: "Codex 2"})
+    asyncio.run(service._stop_if_idle(app, "room", _IDLE_AGENT))
+    assert stopped == [] and service.notices == [] and service._idle == {}
 
 
 def test_removed_agent_stops_at_once_even_while_working(store):
     service, app, stopped = _idle_room(store, "working")
     asyncio.run(service._stop(app, _IDLE_AGENT))
-    assert stopped == [("theo", "s1", "stop_session")]
+    assert stopped == [("theo", "s1", "stop_session")] and service.notices == []
 
 
 def test_archived_agent_is_neither_stopped_nor_checked_again(store):
