@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -24,6 +24,7 @@ import pytest_asyncio
 import uvicorn
 import websockets
 
+from tests.runner.conftest import _FakeProcessManager, _ScriptedHarnessClient
 from tests.runner.helpers import NullServerClient
 from tests.server.test_neutral_rooms import _closing_room, _SavedInputs
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
@@ -38,10 +39,12 @@ from zof_neutral.runner.resource_registry import (
     CLAUDE_NATIVE_TERMINAL_ROLE,
     SessionResourceRegistry,
 )
+from zof_neutral.runner.session_init_protocol import build_runner_session_init_payload
 from zof_neutral.server.feature_flags import FEATURES_ENV_VAR, Feature, FeatureFlags
 from zof_neutral.server.neutral_room_handoff import _close_terminals
 from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, has_room_agents
 from zof_neutral.server.room_direct_writes import room_typing_refusal
+from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.terminals import TerminalRegistry
 from zof_neutral.terminals.typing_closure import TYPING_CLOSED
@@ -194,7 +197,14 @@ class _LabelServer(NullServerClient):
         conv = self.store.get_conversation(url.split("/")[3])
         state = SimpleNamespace(feature_flags=ROOMS_ON if self.link.rooms else FeatureFlags())
         closed = room_typing_refusal(state, conv) is not None
-        return httpx.Response(200, json={"id": conv.id, "labels": {}, "typing_closed": closed})
+        answer = {"id": conv.id, "labels": {}, "typing_closed": closed}
+        if self.link.older:
+            del answer["typing_closed"]
+        return httpx.Response(200, json=answer)
+
+
+async def _any_agent(_agent_id: str, _session_id: str | None = None) -> AgentSpec:
+    return AgentSpec(spec_version=1, name="t")
 
 
 @pytest_asyncio.fixture
@@ -206,7 +216,7 @@ async def room(
     store = SqlAlchemyConversationStore(db_uri)
     conv, service, _, app = _closing_room(store)
     app.state.session_inputs = _SavedInputs(0)
-    link = SimpleNamespace(up=True, drop_answer=None, rooms=True)
+    link = SimpleNamespace(up=True, drop_answer=None, rooms=True, older=False)
     folder = tmp_path / "room"
     folder.mkdir()
     registry = TerminalRegistry()
@@ -523,6 +533,52 @@ async def test_a_link_lost_during_the_join_reopens_once_the_server_is_back(
     await _can_be_used(room)
 
 
+@pytest.mark.parametrize(
+    "answer, types",
+    [("closed", False), ("offline", False), ("rooms off", True), ("older server", True)],
+)
+async def test_a_runner_that_starts_again_keeps_its_room_closed(
+    room: _Room, answer: str, types: bool
+) -> None:
+    """It has forgotten the join, and the agent's terminal it starts is a new one."""
+    await room.join()
+    conv = room.store.get_conversation(room.conv.id)
+    room.link.rooms, room.link.up = answer != "rooms off", answer != "offline"
+    room.link.older = answer == "older server"
+    registry = TerminalRegistry()
+    resources = SessionResourceRegistry(terminal_registry=registry)
+    again = create_runner_app(
+        process_manager=_FakeProcessManager(_ScriptedHarnessClient([])),  # type: ignore[arg-type]
+        terminal_registry=registry,
+        resource_registry=resources,
+        server_client=_LabelServer(room.store, room.link),  # type: ignore[arg-type]
+        spec_resolver=_any_agent,
+    )
+    payload = build_runner_session_init_payload(
+        replace(conv, agent_id="ag_room"), server_version="test", suppress_recovery_turn=True
+    )
+    transport = httpx.ASGITransport(app=again)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+            started = await client.post("/v1/sessions", json=payload, timeout=30.0)
+        assert started.status_code == 201, started.text
+        await resources.launch_auxiliary_terminal(
+            conv.id,
+            "claude",
+            "main",
+            _bash(room.folder),
+            resource_role=CLAUDE_NATIVE_TERMINAL_ROLE,
+        )
+        own = registry.get(conv.id, "claude", "main")
+        assert own is not None
+        person = _Person(own)
+        room.people.append(person)
+        assert await room.lands(person, "after-restart", within=5.0 if types else 1.5) is types
+        assert registry.typing_closed(conv.id) is not types
+    finally:
+        await registry.cleanup_conversation(conv.id)
+
+
 async def test_the_last_agent_leaving_while_the_runner_is_away_reopens_later(
     room: _Room, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -560,7 +616,7 @@ async def test_the_runner_stops_its_agent_while_people_keep_pasting(room: _Room)
     await room.join()
     own = room.instance()
     # The terminal's program shows each key it is given.
-    await own._tmux_output("respawn-pane", "-k", "-t", own.tmux_target, "cat -v >> keys")
+    await own._tmux_output("respawn-pane", "-k", "-t", own.tmux_target, "cat -vu >> keys")
     await asyncio.sleep(0.5)
     for _ in range(5):
         people = [room.attach() for _ in range(2)]
