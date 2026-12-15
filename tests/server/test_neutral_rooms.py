@@ -1037,7 +1037,8 @@ def test_a_file_reaches_an_agent_only_as_the_server_stored_it(store):
         "file_data": "data:text/plain;base64,b3RoZXI=",
         "note": "other",
     }
-    assert typed_message([extra]) == ("", [{"type": "input_file", "file_id": "shot"}])
+    # typed_message keeps the full block; _share_files strips to stored filename.
+    assert typed_message([extra]) == ("", [extra])
     # A request already on record is cleaned when it runs too.
     (block,) = service._share_files(room, "codex-session", [extra])
     assert {**block, "file_id": ""} == {

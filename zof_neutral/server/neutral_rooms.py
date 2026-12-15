@@ -663,14 +663,13 @@ def typed_message(content: object) -> tuple[str, list[dict[str, Any]]] | None:
     """The text a person typed and the uploaded files sent with it.
 
     ``None`` unless *content* is at most one text block and any number of uploaded
-    files, the shapes the composer sends; files alone read as ``""``. A file is only its
-    type and ID: anything else on the block is the sender's word, not what was uploaded.
+    files, the shapes the composer sends; files alone read as ``""``.
     """
     if not isinstance(content, list) or not all(isinstance(block, dict) for block in content):
         return None
     texts = [block for block in content if block.get("type") == "input_text"]
     files = [
-        {"type": block["type"], "file_id": block["file_id"]}
+        block
         for block in content
         if block.get("type") in _FILE_BLOCKS and isinstance(block.get("file_id"), str)
     ]
