@@ -599,6 +599,28 @@ def test_server_status_session_count_failure_is_graceful(monkeypatch: pytest.Mon
 # ── server --background ────────────────────────────────────────────
 
 
+@pytest.mark.parametrize("spawned", [True, False], ids=["started", "already-running"])
+def test_a_background_start_says_when_the_address_moved(
+    monkeypatch: pytest.MonkeyPatch, spawned: bool
+) -> None:
+    from zof_neutral.host import local_server
+
+    monkeypatch.setattr(local_server, "last_local_port", lambda: 50000)
+    monkeypatch.setattr(
+        "zof_neutral.cli.ensure_local_zof_neutral_server",
+        lambda **kwargs: LocalServerStartup(
+            url="http://127.0.0.1:8123", spawned=spawned, log_path=None
+        ),
+    )
+
+    result = CliRunner().invoke(cli, ["server", "--background"])
+
+    assert result.exit_code == 0, result.output
+    assert ("host --server http://127.0.0.1:8123" in result.stderr) is spawned
+    # The desktop app reads the address from stdout.
+    assert "address changed" not in result.stdout
+
+
 def test_server_background_spawns(monkeypatch: pytest.MonkeyPatch) -> None:
     """``server --background`` reports the URL and exact log file of a spawned server."""
     monkeypatch.setattr(

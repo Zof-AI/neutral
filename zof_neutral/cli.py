@@ -5614,7 +5614,18 @@ def _run_background_server(*, two_process: bool = False) -> None:
 
     :returns: None.
     """
+    from urllib.parse import urlsplit
+
+    from zof_neutral.host.local_server import last_local_port
+
+    last = last_local_port()
     startup = ensure_local_zof_neutral_server(two_process=two_process)
+    picked = urlsplit(startup.url).port
+    if startup.spawned and picked is not None:
+        notice = _local_port_notice(requested=_DEFAULT_LOCAL_PORT, last=last, picked=picked)
+        if notice is not None:
+            # stderr: the desktop app reads the URL line from stdout.
+            click.echo(notice, err=True)
     verb = (
         "Started background server at"
         if startup.spawned
