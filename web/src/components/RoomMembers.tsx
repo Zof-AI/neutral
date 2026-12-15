@@ -343,17 +343,18 @@ function AgentRow({
       <RoomAgentMark harness={agent.harness} className="size-5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          {/* Its own session holds its copy of the files, for the one person who can open it. */}
+          {/* Names wrap: cut short, two agents of one kind would look the same.
+              Its own session holds its copy of the files, for the one person who can open it. */}
           {agent.sessionId && agent.sessionId !== roomId ? (
             <Link
               to={`/c/${encodeURIComponent(agent.sessionId)}`}
               title={`Open ${agent.name}'s session`}
               className="flex min-w-0 items-center underline-offset-2 mobile-touch-target hover:underline focus-visible:underline"
             >
-              <span className="truncate">{agent.name}</span>
+              <span className="min-w-0 break-words">{agent.name}</span>
             </Link>
           ) : (
-            <span className="truncate">{agent.name}</span>
+            <span className="min-w-0 break-words">{agent.name}</span>
           )}
           {agent.isDefault && (
             <span className="shrink-0 rounded border border-border px-1 text-micro text-muted-foreground">

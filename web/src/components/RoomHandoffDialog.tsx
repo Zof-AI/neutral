@@ -172,7 +172,7 @@ export function RoomHandoffDialog({
               value={brief}
               disabled={busy || !ready}
               onChange={(e) => setBrief(e.target.value)}
-              className="min-h-48 max-h-[45vh] font-mono text-xs"
+              className="min-h-48 max-h-[45vh] font-mono text-xs max-md:min-h-32 max-md:max-h-[28vh]"
             />
           )}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -226,12 +226,18 @@ export function RoomHandoffDialog({
         )}
 
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => onOpenChange(false)}
+            className="mobile-touch-target"
+          >
             Cancel
           </Button>
           <Button
             disabled={busy || !ready || blocker !== null || harness === ""}
             onClick={() => void startHandoff()}
+            className="mobile-touch-target"
           >
             {busy && <Loader2Icon className="size-3.5 animate-spin" aria-hidden />}
             Start
