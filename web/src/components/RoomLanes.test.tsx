@@ -76,10 +76,7 @@ describe("RoomLanes", () => {
       ]),
     );
     await screen.findByText("1 agent working · 2 messages waiting");
-    expect(lanes()).toEqual([
-      "Claude Code editing web/pay.ts2mStop",
-      "Codex idle2 messages waiting",
-    ]);
+    expect(lanes()).toEqual(["Claude editing web/pay.ts2mStop", "Codex idle2 messages waiting"]);
   });
 
   it("opens to everyone, with who is here", async () => {
@@ -102,7 +99,7 @@ describe("RoomLanes", () => {
     expect(lanes()).toEqual([]);
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(lanes()).toEqual(["Claude Code idle", "Codex handed its work on", "Pi not started"]);
+    expect(lanes()).toEqual(["Claude idle", "Codex handed its work on", "Pi not started"]);
     const rows = within(screen.getByTestId("room-lanes")).getAllByRole("listitem");
     expect(rows.slice(0, 4).map((row) => row.textContent)).toEqual([
       "LALeila ArdenYou",
@@ -114,7 +111,7 @@ describe("RoomLanes", () => {
 
   it("follows the room's live activity until the turn ends", async () => {
     show(room([agent("claude", "Claude Code", busy(null)), agent("codex", "Codex")]));
-    await waitFor(() => expect(lanes()).toEqual(["Claude Code working2mStop"]));
+    await waitFor(() => expect(lanes()).toEqual(["Claude working2mStop"]));
     const send = (type: string, data: Record<string, unknown>) =>
       act(() =>
         handleSessionEvent(
@@ -128,7 +125,7 @@ describe("RoomLanes", () => {
       waiting: 1,
     });
     await waitFor(() =>
-      expect(lanes()).toEqual(["Claude Code running tests1 message waitingjust nowStop"]),
+      expect(lanes()).toEqual(["Claude running tests1 message waitingjust nowStop"]),
     );
     expect(parseEvent("room.agent_activity", { conversation_id: ROOM })).toBeNull();
   });
