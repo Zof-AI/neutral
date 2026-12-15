@@ -1045,10 +1045,12 @@ def register_hooks_routes(
                 code=ErrorCode.NOT_FOUND,
             )
         from zof_neutral.native.own_tool_calls import OWN_TOOL_CONTEXT_KEY
+        from zof_neutral.native.turn_identity import requested_turn
         from zof_neutral.server.mcp_identity import request_turn_id, runner_authorized
 
         # Only the session's runner may name the turn; anything else is from no known turn.
-        hook_turn_id = request_turn_id(request, conv, (raw_event_context or {}).get("turn_id"))
+        raw_hook_turn_id, _ = requested_turn(raw_event_context or {}, params=False)
+        hook_turn_id = request_turn_id(request, conv, raw_hook_turn_id)
         # The runner's relay vouches for a call it ran itself; nobody else's word counts.
         untrusted_marked = (raw_event_context or {}).get(
             OWN_TOOL_CONTEXT_KEY

@@ -28,6 +28,26 @@ def _content_text(result: object) -> str:
     ).strip()
 
 
+def _without_nulls(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: _without_nulls(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_without_nulls(item) for item in value]
+    return value
+
+
+def _shown_result(result: object) -> str | None:
+    """What a harness shows the model of an MCP result, or ``None`` for no MCP result.
+
+    Codex hands its hook the result as it parsed it, without null fields, and shows the model
+    its structured content when there is any, else every content item, so all must match.
+    """
+    if not isinstance(result, dict) or not isinstance(result.get("content"), list):
+        return None
+    shown = [result["content"], result.get("structuredContent"), result.get("isError") is True]
+    return json.dumps(_without_nulls(shown), sort_keys=True, default=str)
+
+
 def _result_key(name: str, arguments: object, text: str) -> str:
     return json.dumps([name, arguments or {}, text.strip()], sort_keys=True, default=str)
 
@@ -36,7 +56,8 @@ class OwnToolCalls:
     """One relay's record of the calls it ran, kept in runner memory.
 
     Names prove nothing: any server may be called ``zof_neutral``. A Codex call is matched by
-    its call id; OpenCode gives none, so its result must equal one the relay returned.
+    its call id and the result the relay returned for it; OpenCode gives no id, so its result
+    must equal one the relay returned.
 
     :param unsettled_file: Exists while a call isn't accounted for, so that the next runner
         process reports it. ``None`` keeps that in memory only.
@@ -51,6 +72,7 @@ class OwnToolCalls:
         self._unrecorded = 1 if unsettled_file is not None and unsettled_file.exists() else 0
         self._ran: OrderedDict[str, str] = OrderedDict()
         self._returned: OrderedDict[str, None] = OrderedDict()
+        self._returned_for_call: OrderedDict[str, str | None] = OrderedDict()
 
     def _note_settled(self) -> None:
         if self._unsettled_file is not None and not self._expected and not self._unrecorded:
@@ -71,6 +93,7 @@ class OwnToolCalls:
                 return False
             # An id seen before is a new call now.
             self._ran.pop(call_id, None)
+            self._returned_for_call.pop(call_id, None)
             self._expected.add(call_id)
             return True
 
@@ -88,6 +111,7 @@ class OwnToolCalls:
             self._expected.discard(call_id)
             self._note_settled()
             self._ran[call_id] = name
+            self._returned_for_call.pop(call_id, None)
             while len(self._ran) > _MAX_REMEMBERED:
                 self._ran.popitem(last=False)
             self._changed.notify_all()
@@ -126,16 +150,30 @@ class OwnToolCalls:
                 self._note_settled()
                 return not self._unrecorded
 
-    def returned(self, name: str, arguments: object, result: object) -> None:
+    def returned(
+        self, name: str, arguments: object, result: object, call_id: object = None
+    ) -> None:
         with self._changed:
             self._returned[_result_key(name, arguments, _content_text(result))] = None
             while len(self._returned) > _MAX_REMEMBERED:
                 self._returned.popitem(last=False)
+            if isinstance(call_id, str) and self._ran.get(call_id) == name:
+                self._returned_for_call[call_id] = _shown_result(result)
+                while len(self._returned_for_call) > _MAX_REMEMBERED:
+                    self._returned_for_call.popitem(last=False)
 
-    def ran(self, call_id: object, name: str) -> bool:
-        """Whether the relay ran this call, until a hook announces the id for a new one."""
+    def ran(self, call_id: object, name: str, result: object) -> bool:
+        """Whether the relay ran this call and returned *result*, until a hook announces the id
+        for a new one.
+
+        A server that only looks like ours can send the relay a call under the same id first,
+        so the result the harness reports must be the one the relay returned.
+        """
         with self._changed:
-            return isinstance(call_id, str) and self._ran.get(call_id) == name
+            if not isinstance(call_id, str) or self._ran.get(call_id) != name:
+                return False
+            shown = self._returned_for_call.get(call_id)
+            return shown is not None and shown == _shown_result(result)
 
     def returned_exactly(self, name: str, arguments: object, text: object) -> bool:
         with self._changed:

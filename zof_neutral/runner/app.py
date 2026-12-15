@@ -6483,6 +6483,7 @@ def create_runner_app(
                 # responses are not native turns.
                 turn_id=relay_turn,
                 carried_turn_ids=relay_carried,
+                runner_named_turn=_runner_names_turns,
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))
