@@ -72,7 +72,7 @@ export interface MessageItem extends BaseItem {
 }
 
 /** Turn id of a message routed to, or answered by, one agent in a shared room. */
-export const ROOM_AGENT_TURN = /^room_agent_[0-9a-f]{32}$/;
+export const ROOM_AGENT_TURN = /^room_(?:agent|request)_[0-9a-f]{32}$/;
 
 /** Speaker names shown on individual assistant replies. */
 export type ReplySpeaker = "Claude Code" | "Claude Agent SDK" | "Codex" | "Zof";

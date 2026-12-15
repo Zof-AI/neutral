@@ -66,7 +66,11 @@ from zof_neutral.stores.conversation_store import (
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
-from zof_neutral.zof import DIRECT_RESPONSE_PREFIX, ROOM_AGENT_RESPONSE_PREFIX
+from zof_neutral.zof import (
+    DIRECT_RESPONSE_PREFIX,
+    ROOM_AGENT_RESPONSE_PREFIX,
+    ROOM_REQUEST_RESPONSE_PREFIX,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -773,6 +777,7 @@ def unseen_context(
         if (
             (exclude and item.id in exclude)
             or item.response_id == PENDING_INPUT_RESPONSE_ID
+            or item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
             or not isinstance(data, MessageData)
             or data.is_meta
             or data.phase == "commentary"
@@ -1616,7 +1621,7 @@ class RoomService:
         previous = await asyncio.to_thread(self.store.get_item, room, source)
         if previous is not None:
             if previous.response_id.startswith(
-                ROOM_AGENT_RESPONSE_PREFIX
+                (ROOM_AGENT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX)
             ) and _stable_id_reuse_is_exact_retry(previous, user):
                 return {"queued": False, "item_id": source}
             raise ZofNeutralError(
@@ -1635,7 +1640,11 @@ class RoomService:
             agent, turn = held
             people = [person for person in (actor, agent.added_by) if person is not None]
             names = await asyncio.to_thread(_display_names, self.permissions, people)
-            items.append(request_item(room, source, agent, turn, files, actor, names))
+            shown = await asyncio.to_thread(self._stored_names, room, files)
+            items.append(request_item(room, source, agent, turn, files, shown, actor, names))
+            items[0] = user.model_copy(
+                update={"response_id": ROOM_REQUEST_RESPONSE_PREFIX + uuid4().hex}
+            )
         default, members = (
             await self.start_agents(request, conv, turns)
             if turns
@@ -2221,6 +2230,14 @@ class RoomService:
             return True
         await self.post_zof(room, _catch_up_refusal(agent.name, branch, answer))
         return False
+
+    def _stored_names(self, room: str, files: list[dict[str, Any]]) -> list[str]:
+        """Each file's name as it was uploaded, which the message can't misstate."""
+        if self.file_store is None:
+            return []
+        found = [self.file_store.get(block["file_id"], session_id=room) for block in files]
+        # An agent gets only the files that are stored, so only those are shown.
+        return [file.filename for file in found if file is not None]
 
     def _share_files(
         self, room: str, session: str, files: list[dict[str, Any]]

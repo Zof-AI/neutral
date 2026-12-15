@@ -21,7 +21,7 @@ import {
   parseRoomLandEnd,
   roomLandEndedItem,
 } from "./conversationItems";
-import { roomRequestDecisionItem, roomRequestItem } from "./roomRequests";
+import { roomRequestDecisionItem, roomRequestItem } from "./roomRequestItems";
 import type { JournalEntry } from "./sessionJournal";
 import { readSubagentActivity } from "./subagentActivity";
 import { readTaskActivity } from "./taskActivity";

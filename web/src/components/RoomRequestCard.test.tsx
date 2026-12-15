@@ -5,7 +5,7 @@ import type { ConversationItem } from "@/lib/conversationItems";
 import * as identity from "@/lib/identity";
 import { itemsToBlocks } from "@/lib/itemsToBlocks";
 import { buildBubbles } from "@/lib/renderItems";
-import { roomRequestItem } from "@/lib/roomRequests";
+import { roomRequestItem } from "@/lib/roomRequestItems";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent } from "@/store/chatStore";
 import {
@@ -36,6 +36,7 @@ const item = (resource: Record<string, unknown> = {}) => ({
     from_name: "Theo",
     text: ASKED,
     files: [],
+    file_names: [],
     expires_at: "2026-12-16T10:00:00Z",
     ...resource,
   },
@@ -73,7 +74,7 @@ afterEach(() => {
 
 describe("RoomRequestCard", () => {
   it("shows the adder the exact text with Approve and Decline", () => {
-    show("leila@example.test", { files: [{ type: "input_file", filename: "log.txt" }] });
+    show("leila@example.test", { file_names: ["log.txt"] });
     expect(screen.getByText("Theo asked Codex")).toBeInTheDocument();
     expect(screen.getByText((_, node) => node?.textContent === ASKED)).toBeInTheDocument();
     expect(screen.getByText("log.txt")).toBeInTheDocument();
@@ -143,7 +144,9 @@ describe("RoomRequestCard", () => {
 
   it("drops a request it can't show in full, so nobody approves it blind", () => {
     expect(roomRequestItem(item({ text: null }))).toBeNull();
-    expect(roomRequestItem(item({ files: "x" }))).toBeNull();
+    expect(roomRequestItem(item({ file_names: "x" }))).toBeNull();
+    // A card that names another request would approve that one.
+    expect(roomRequestItem(item({ id: "req2" }))).toBeNull();
     expect(roomRequestItem(item({ expires_at: "soon" }))).toBeNull();
   });
 

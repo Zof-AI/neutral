@@ -7,6 +7,7 @@ decision. Their ids are derived, so a message makes one request and a request ru
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import NAMESPACE_OID, uuid5
@@ -35,6 +36,11 @@ NEEDS_SIGN_IN = (
 )
 # Sign-in modes that can prove a person answered in a browser.
 BROWSER_SIGN_IN = frozenset({"accounts", "oidc"})
+HIDDEN_TEXT = (
+    "This message has hidden characters, so the person approving it couldn't see all of it. "
+    "Type it again without them."
+)
+UNDECIDABLE = "This request can't be decided. Ask for a new one."
 NOT_FOUND = "This request isn't in this room."
 
 Decision = Literal["approve", "decline"]
@@ -53,6 +59,21 @@ def needs_ok(agent: RoomAgent, actor: str) -> bool:
     return agent.added_by != actor
 
 
+# Characters a reader can't see but a model can: controls, direction changes, tags, fillers,
+# and the selectors and joiners emoji need only when they pile up.
+_HIDDEN = re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f"
+    "\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ud800-\uf8ff\ufe00-\ufe0d\ufeff"
+    "\uffa0\ufff0-\uffff\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U0010ffff]"
+    "|[\u200c\u200d]{2}|[\ufe0e\ufe0f]{2}|[\u200c\u200d\ufe0e\ufe0f]{3}"
+)
+
+
+def has_hidden_text(text: str) -> bool:
+    """Whether *text* holds characters the person approving it couldn't see."""
+    return _HIDDEN.search(text) is not None
+
+
 def _decision_id(request: str) -> str:
     return uuid5(NAMESPACE_OID, f"neutral-room-request-decision:{request}").hex
 
@@ -63,6 +84,7 @@ def request_item(
     agent: RoomAgent,
     turn: Turn,
     files: list[dict[str, Any]],
+    file_names: list[str],
     actor: str,
     names: dict[str, str],
 ) -> NewConversationItem:
@@ -72,6 +94,8 @@ def request_item(
         raise ZofNeutralError(
             f"{agent.name} has no owner who can OK this message.", code=ErrorCode.CONFLICT
         )
+    if any(has_hidden_text(shown) for shown in (turn.text, *file_names)):
+        raise ZofNeutralError(HIDDEN_TEXT, code=ErrorCode.INVALID_INPUT)
     ident = uuid5(NAMESPACE_OID, f"neutral-room-request:{room}:{source}").hex
     now = _now()
     return NewConversationItem(
@@ -94,6 +118,7 @@ def request_item(
                 "from_name": names.get(actor, actor),
                 "text": turn.text,
                 "files": files,
+                "file_names": file_names,
                 "created_at": _iso(now),
                 "expires_at": _iso(now + EXPIRES_AFTER),
             },
@@ -161,11 +186,12 @@ class RoomRequests:
         agent = next((a for a in found if a.key == asked["agent"]), None)
         if (
             agent is None
-            or agent.added_by != asked["adder"]
             # A later agent may have taken a removed agent's name.
             or agent.added_at != asked["agent_added_at"]
         ):
             return None, f"{name} was removed from this room, so this request can't run."
+        if agent.added_by != asked["adder"]:
+            return None, f"{name} runs on someone else's account now, so this request can't run."
         if agent.idle:
             return None, f"{name} handed its work on, so this request can't run."
         if not await asyncio.to_thread(rooms._still_allowed, asked["from"], room):
@@ -208,9 +234,15 @@ class RoomRequests:
         )
         stored: ConversationItem
         (stored,) = await asyncio.to_thread(self.rooms.store.append, room, [item])
+        if (
+            not isinstance(stored.data, ResourceEventData)
+            or stored.data.event_type != DECISION_EVENT
+            or stored.data.resource is None
+        ):
+            # Something else holds this id, so there is no decision to act on.
+            raise ZofNeutralError(UNDECIDABLE, code=ErrorCode.CONFLICT)
         _publish_item(room, stored)
-        assert isinstance(stored.data, ResourceEventData)
-        return stored.data.resource or {}, not stored.deduplicated
+        return stored.data.resource, not stored.deduplicated
 
 
 def _same(decided: dict[str, Any], wanted: str) -> dict[str, Any]:

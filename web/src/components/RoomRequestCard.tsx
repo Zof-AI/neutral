@@ -5,7 +5,8 @@ import { useScopedConversationId } from "@/components/chat/conversationScope";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getCurrentUserId, subscribeIdentity } from "@/lib/identity";
-import { decideRoomRequest, type RoomRequest, type RoomRequestDecision } from "@/lib/roomRequests";
+import type { RoomRequest, RoomRequestDecision } from "@/lib/roomRequestItems";
+import { decideRoomRequest } from "@/lib/roomRequests";
 import { recordRoomRequestDecision, useRoomRequestDecision } from "@/store/roomRequestStore";
 
 const EXPIRED = "Expired after 24 hours";
@@ -73,19 +74,14 @@ export function RoomRequestCard({ request }: { request: RoomRequest }) {
       </AlertTitle>
       <AlertDescription className="flex min-w-0 flex-col gap-2">
         {request.text && (
-          <p className="max-h-60 overflow-y-auto break-words whitespace-pre-wrap text-foreground">
-            {request.text}
-          </p>
+          <p className="break-words whitespace-pre-wrap text-foreground">{request.text}</p>
         )}
         {request.files.length > 0 && (
-          <ul aria-label="Attached files" className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-            {request.files.map((file, index) => (
-              <li key={`${index}:${file}`} className="flex min-w-0 items-center gap-1">
-                <FileTextIcon className="size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 break-all">{file}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="flex min-w-0 items-start gap-1 text-sm">
+            <FileTextIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span className="sr-only">Attached files:</span>
+            <span className="min-w-0 break-all">{request.files.join(", ")}</span>
+          </p>
         )}
         {open && mine && (
           <>

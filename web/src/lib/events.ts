@@ -1,4 +1,4 @@
-import type { RoomRequest, RoomRequestDecision } from "./roomRequests";
+import type { RoomRequest, RoomRequestDecision } from "./roomRequestItems";
 import type {
   AssistantMessagePhase,
   ReplySpeaker,

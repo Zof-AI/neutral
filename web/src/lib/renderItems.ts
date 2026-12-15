@@ -1,4 +1,4 @@
-import type { RoomRequest } from "./roomRequests";
+import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type { NativePermissionDelivery } from "./nativePermissionDelivery";

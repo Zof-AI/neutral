@@ -383,7 +383,7 @@ from zof_neutral.util.session_lifecycle import (
     title_without_closed_marker,
 )
 from zof_neutral.version import VERSION
-from zof_neutral.zof import reject_direct_response_id
+from zof_neutral.zof import reject_direct_response_id, reject_server_event
 
 if TYPE_CHECKING:
     from concurrent.futures import Future
@@ -3968,6 +3968,7 @@ def _parse_external_conversation_item(
     if item_type == "terminal_command":
         # Only the pending-input drain can establish submission ownership.
         item_data = {key: value for key, value in item_data.items() if key != "submission"}
+    reject_server_event(item_type, item_data)
     try:
         data = parse_item_data(item_type, {"type": item_type, **item_data})
     except (ValueError, TypeError) as exc:
@@ -8874,6 +8875,7 @@ def _build_new_item(
         payload schema for ``body.type``.
     """
     item_data = {"type": body.type, **body.data}
+    reject_server_event(body.type, item_data)
     if isinstance(item_data.get("startup_options"), dict):
         item_data["startup_options"] = {
             key: value

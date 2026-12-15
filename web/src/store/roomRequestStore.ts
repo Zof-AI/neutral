@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { type RoomRequestDecision, roomRequestDecisionItem } from "@/lib/roomRequests";
+import { type RoomRequestDecision, roomRequestDecisionItem } from "@/lib/roomRequestItems";
 
 /** Decisions by request id, which is unique across rooms. */
 const useRoomRequestDecisions = create<{ decisions: Record<string, RoomRequestDecision> }>(() => ({
