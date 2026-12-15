@@ -320,8 +320,8 @@ def test_records_raising_entry_point(monkeypatch: pytest.MonkeyPatch) -> None:
         ({"version": "not a version"}, "invalid version"),
         ({"extension_api": EXTENSION_API_VERSION + 1}, "extension API"),
         ({"extension_api": True}, "extension API"),
-        ({"requires_zof_neutral": "definitely-not-a-range"}, "invalid Zof Neutral requirement"),
-        ({"requires_zof_neutral": "<0"}, "requires Zof Neutral"),
+        ({"requires_zof_neutral": "definitely-not-a-range"}, "invalid Neutral requirement"),
+        ({"requires_zof_neutral": "<0"}, "requires Neutral"),
     ],
 )
 def test_rejects_invalid_manifest_fields(
