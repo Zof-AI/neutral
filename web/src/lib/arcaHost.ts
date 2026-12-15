@@ -1,4 +1,4 @@
-/** Accepts the default "<user>'s arca" host name, or the id saved by the cloud workspace option. */
+/** Accepts the default per-user host name, or the id saved by the cloud workspace option. */
 
 import type { Host } from "@/hooks/useHosts";
 

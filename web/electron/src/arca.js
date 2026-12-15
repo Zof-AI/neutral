@@ -211,7 +211,7 @@ function buildLoginArgs(serverUrl) {
  * falls through to the captured output.
  *
  * `errorKind` lets callers offer the one fix that applies (retry, sign in on
- * the cloud workspace, or `arca login` on this machine).
+ * the cloud workspace, or sign-in on this machine).
  *
  * @param {{ code: number | null, stdout: string, stderr: string, timedOut?: boolean }} run
  * @returns {{
@@ -880,7 +880,7 @@ function resolveDbcertPathAsync(deps = {}) {
 
 /**
  * Renew this machine's dbcert with `dbcert --force`, which signs in through
- * the browser. Unless skipped, dbcert also syncs the primary cloud workspace.
+ * the browser. Unless skipped, the helper also syncs the primary cloud workspace.
  * `--force` mints a new certificate even while the current one is valid.
  *
  * @param {{ resolveDbcertPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number, skipArcaSync?: boolean }} [deps]

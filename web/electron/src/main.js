@@ -641,7 +641,7 @@ function cachedArcaBinary() {
 }
 
 /**
- * Feature flag for the cloud workspace auto-connect, off by default: `ZOF_NEUTRAL_ARCA_AUTO_CONNECT=1`
+ * Feature flag for the cloud workspace auto-connect, off by default: setting it to `1`
  * forces it on, otherwise settings.json `arca_auto_connect: true` enables it.
  * Owner: desktop. Review by 0.16.0: make it default-on and delete this flag,
  * or remove the feature.
@@ -689,7 +689,7 @@ const onboardingArcaSetups = new Map();
 /**
  * Onboarding's cloud workspace connect, run through the auto-connect state machine so
  * the window's own launch-time connect joins it instead of racing a second
- * `arca ssh`. Picking the cloud workspace opts into auto-connect; overlapping attempts share
+ * SSH connection. Picking the cloud workspace opts into auto-connect; overlapping attempts share
  * the opt-in, and the last to finish keeps it only if any of them succeeded.
  * Browser sign-in is canceled when the last setup window closes; a started
  * noninteractive connection may finish in the background.
@@ -2420,7 +2420,7 @@ const ONBOARDING_RUNNER_TTL_MS = 10 * 60 * 1000;
 
 /**
  * CLI command for desktop host enrollment on `serverUrl`. Managed
- * windows use `isaac omni` behind the same effective gate as the cloud workspace (managed
+ * windows use the managed launcher behind the same effective gate as the cloud workspace (managed
  * features flag + managed HTTPS server); every other window keeps the configured
  * or auto-detected Zof Neutral CLI. Returns null when the selected launcher is
  * unavailable.

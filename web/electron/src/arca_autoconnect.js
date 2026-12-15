@@ -3,7 +3,7 @@
 /**
  * Cloud workspace auto-connect: when a window loads an eligible server, connect the user's
  * cloud workspace to it as a host by running the same idempotent
- * `arca ssh … isaac omni host --background` command as the manual host option
+ * background host command over SSH as the manual host option
  * item, without the consent console. Runs at most once per server target
  * (including the workspace selector) per app launch. Only the main process
  * starts runs; a retry is allowed only after a failure. Whether the feature is

@@ -1321,7 +1321,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
             programmatic_terminate=True,
             classifies_runner_by_agent=True,
             # The init container clones repos in parallel. agent-sandbox
-            # inherits this; managed launchers (Lakebox, …)
+            # inherits this; managed launchers
             # are on the exec-model branch and stay single-repo until they
             # opt in themselves.
             multi_repo=True,
