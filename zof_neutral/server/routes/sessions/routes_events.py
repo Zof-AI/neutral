@@ -159,6 +159,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     is_session_owner as _is_session_owner,
 )
+from zof_neutral.server.routes._auth_helpers import keep_access as _keep_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access as _require_access,
 )
@@ -4919,6 +4920,15 @@ def register_events_routes(
             events.append(presence.snapshot(conv.root_conversation_id, session_id))
             return events
 
+        _keep_access(
+            request,
+            user_id,
+            session_id,
+            LEVEL_READ,
+            permission_store,
+            conversation_store,
+            auth_provider=auth_provider,
+        )
         return StreamingResponse(
             _stream_live_events(
                 request,

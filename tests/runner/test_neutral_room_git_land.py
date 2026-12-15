@@ -1,4 +1,4 @@
-"""Land: fast-forward a room folder to a commit Zof checked, refusing anything unsafe."""
+"""Land: fast-forward a room folder to a given commit, refusing anything unsafe."""
 
 import asyncio
 import subprocess
@@ -108,7 +108,7 @@ def test_land_refuses_moved_head(repo):
     head, commit = _checked(repo)
     moved = _commit(repo, "readme.md", "moved\n")
 
-    with pytest.raises(RoomGitError, match=r"moved since Zof's check\. Run Land again"):
+    with pytest.raises(RoomGitError, match=r"moved since Land started\. Run Land again"):
         asyncio.run(land(repo, repo, commit, head))
     assert _git(repo, "rev-parse", "HEAD") == moved
 
@@ -139,7 +139,7 @@ def test_land_refuses_detached_head(repo):
 def test_land_refuses_a_commit_the_folder_does_not_have(repo):
     head = _git(repo, "rev-parse", "HEAD")
 
-    with pytest.raises(RoomGitError, match="checked work isn't in the room folder"):
+    with pytest.raises(RoomGitError, match="combined work isn't in the room folder"):
         asyncio.run(land(repo, repo, "1" * 40, head))
 
 

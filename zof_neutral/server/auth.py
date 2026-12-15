@@ -424,6 +424,15 @@ class AuthProvider(ABC):
         """Return the authenticated user ID, or ``None``."""
         ...
 
+    def still_signed_in(self, request: HTTPConnection) -> bool:  # noqa: ARG002
+        """Whether the sign-in that opened *request* has not been revoked since.
+
+        Asked about once a second while a live connection sends, off the event loop.
+        Default: ``True``, for an identity the server cannot revoke (a proxy header).
+        Expiry does not count, so a long stream outlives a short token as it always has.
+        """
+        return True
+
     def mint_runner_token(self, user_id: str, ttl_seconds: int) -> str | None:  # noqa: ARG002
         """
         Mint a short-lived bearer a managed-sandbox runner presents as *user_id*.
@@ -548,7 +557,8 @@ class UnifiedAuthProvider(AuthProvider):
         """Drop this process's cached identity for every token of *user_id*.
 
         Accounts tokens already validate revocation on every request. This
-        also clears any entries cached before account validation was wired.
+        also clears any entries cached before account validation was wired, and
+        has the account's open connections check their sign-in at once.
 
         :param user_id: The deleted account, e.g. ``"alice"``.
         """
@@ -557,6 +567,9 @@ class UnifiedAuthProvider(AuthProvider):
         ]
         for key in stale:
             del self._cookie_cache[key]
+        from zof_neutral.server.live_access import access_changed
+
+        access_changed(user_id=user_id)
 
     @property
     def login_url(self) -> str | None:
@@ -680,6 +693,51 @@ class UnifiedAuthProvider(AuthProvider):
             account_generation=account_generation(user_id),
         )
 
+    def _credential(self, request: HTTPConnection) -> tuple[str, bytes] | None:
+        """The session JWT *request* carries and the secret that signs it."""
+        # Both OIDC and accounts modes use the same cookie machinery
+        # — read the active config wherever it lives. The two configs
+        # share `cookie_secret` and `session_cookie_name` properties
+        # by construction (see AccountsConfig docstring).
+        cookie_config = self._oidc_config if self._source == "oidc" else self._accounts_config
+        if cookie_config is None:
+            return None
+        token = request.cookies.get(cookie_config.session_cookie_name)
+        if not token:
+            # Fall back to Bearer token for CLI clients.
+            auth_header = request.headers.get("Authorization", "")
+            if auth_header.startswith("Bearer "):
+                token = auth_header[7:]
+        return (token, cookie_config.cookie_secret) if token else None
+
+    def still_signed_in(self, request: HTTPConnection) -> bool:
+        """Re-read the account and grant behind an open connection, ignoring token expiry."""
+        if self._source not in ("oidc", "accounts"):
+            return True
+        import jwt
+
+        credential = self._credential(request)
+        if credential is None:
+            return False
+        token, secret = credential
+        try:
+            payload = jwt.decode(
+                token, secret, algorithms=["HS256"], options={"verify_exp": False}
+            )
+        except jwt.InvalidTokenError:
+            return False
+        grant_id = payload.get("grant_id")
+        machine = payload.get("scope") is not None and grant_id is None
+        if self._account_check is not None and not machine:
+            generation = payload.get("account_generation")
+            if not isinstance(generation, str) or not self._account_check(
+                payload.get("sub", ""), generation
+            ):
+                return False
+        if grant_id is None or self._grant_revoked is None:
+            return True
+        return isinstance(grant_id, str) and not self._grant_revoked(grant_id)
+
     def _check_cookie(self, request: HTTPConnection) -> str | None:
         """Validate the session cookie or Bearer token and return the
         user ID.
@@ -701,34 +759,18 @@ class UnifiedAuthProvider(AuthProvider):
 
         from zof_neutral.server.oidc import hmac_digest
 
-        # Both OIDC and accounts modes use the same cookie machinery
-        # — read the active config wherever it lives. The two configs
-        # share `cookie_secret` and `session_cookie_name` properties
-        # by construction (see AccountsConfig docstring).
-        cookie_config = self._oidc_config if self._source == "oidc" else self._accounts_config
-        if cookie_config is None:
+        credential = self._credential(request)
+        if credential is None:
             return None
-        cookie_name = cookie_config.session_cookie_name
-        token = request.cookies.get(cookie_name)
-        if not token:
-            # Fall back to Bearer token for CLI clients.
-            auth_header = request.headers.get("Authorization", "")
-            if auth_header.startswith("Bearer "):
-                token = auth_header[7:]
-        if not token:
-            return None
+        token, secret = credential
 
-        cache_key = hmac_digest(token, cookie_config.cookie_secret)
+        cache_key = hmac_digest(token, secret)
         cached = self._cookie_cache.get(cache_key)
         if self._account_check is None and cached is not None and cached[1] > time.monotonic():
             return cached[0]
 
         try:
-            payload = jwt.decode(
-                token,
-                cookie_config.cookie_secret,
-                algorithms=["HS256"],
-            )
+            payload = jwt.decode(token, secret, algorithms=["HS256"])
         except jwt.InvalidTokenError:
             return None
 

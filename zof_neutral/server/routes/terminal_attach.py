@@ -90,7 +90,7 @@ from zof_neutral.server._runner_ws_tunnel import (
     WrongReplicaWSError,
 )
 from zof_neutral.server.auth import LEVEL_OWNER, LEVEL_READ, AuthProvider
-from zof_neutral.server.routes._auth_helpers import require_access
+from zof_neutral.server.routes._auth_helpers import keep_access, require_access
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.terminals.control_bridge import bridge_tmux_control_to_websocket
@@ -346,7 +346,7 @@ async def _authorize_terminal_attach(
     conversation_store: ConversationStore | None,
 ) -> str | None:
     """
-    Authorize a terminal-attach WebSocket before accepting it.
+    Authorize a terminal-attach WebSocket before accepting it, and for as long as it stays open.
 
     Interactive attaches write bytes to the shared PTY, which runs as the
     session owner and (for the agent's TUI) persists input into history
@@ -417,6 +417,15 @@ async def _authorize_terminal_attach(
             code=status.WS_1008_POLICY_VIOLATION,
             reason="not authorized",
         ) from exc
+    keep_access(
+        websocket,
+        user_id,
+        session_id,
+        required_level,
+        permission_store,
+        conversation_store,
+        auth_provider=auth_provider,
+    )
     return user_id
 
 
@@ -640,5 +649,8 @@ async def _shuttle_ws_frames(
             elif exc is not None:
                 _logger.warning("terminal-attach proxy: task crashed: %r", exc)
     finally:
+        # Cancelled when the viewer's access ends, which skips the cleanup above.
+        b2r.cancel()
+        r2b.cancel()
         if runner_closed is not None:
             raise runner_closed

@@ -101,7 +101,11 @@ export function useApprovalPromptOnScreen(
 }
 
 /** Answers as the card on screen would, naming the request it shows. */
-function answerShown(elicitationId: string, action: "accept" | "decline", shown: ShownPrompt): void {
+function answerShown(
+  elicitationId: string,
+  action: "accept" | "decline",
+  shown: ShownPrompt,
+): void {
   const { submitApproval } = useChatStore.getState();
   if (shown.digest) {
     void submitApproval(elicitationId, action, undefined, undefined, undefined, shown.digest);

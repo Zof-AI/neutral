@@ -514,7 +514,9 @@ run as the host's own user until agents get a separate OS user.
 
 Keep the workspace somewhere `zof-session` can reach: the image's `/workspace`
 is group-owned by `zof-session` and setgid. Start the host with `umask 0002` so
-files the runner creates there stay editable from a shell:
+files the runner creates there stay editable from a shell. On such a host `~`
+in the folder picker, and so a new session's default folder, means `/workspace`
+(when `zof-session` can write it), not the runner's home, which holds keys:
 
 ```bash
 docker run ... -e ZOF_NEUTRAL_SESSION_USER=zof-session -w /workspace \

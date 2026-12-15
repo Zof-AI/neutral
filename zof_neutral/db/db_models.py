@@ -2912,6 +2912,8 @@ class SqlConnectorTool(ZofNeutralBase):
     first_seen_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
     needs_review: Mapped[bool] = mapped_column(Boolean, nullable=False)
     removed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # The name the server gives the tool for people to read, or NULL.
+    title: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
 class SqlConnectorRule(ZofNeutralBase):

@@ -24,6 +24,10 @@ import {
   useSettingsOverlayParts,
 } from "@/pages/settings/search/settingsOwnership";
 
+/** The panel every connector dialog uses: centred on desktop, a full-screen sheet on phones. */
+export const DIALOG_SHELL =
+  "flex max-h-[85vh] flex-col max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-full max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none";
+
 export interface AddFlowItem {
   name: string;
   /** A second line, such as a tool's title. */
@@ -72,6 +76,8 @@ interface AddFlowDialogProps {
   /** Saves; returns what to show next, or nothing to close. */
   onAdd: () => Promise<AddFlowDone | void>;
   errorText: (error: unknown) => string;
+  /** What the last button says; "Add" unless the flow saves something that already exists. */
+  save?: { label: string; busy: string };
 }
 
 const ShowErrors = createContext(false);
@@ -175,6 +181,8 @@ function Summary({ summary }: { summary: AddFlowSummary }) {
   );
 }
 
+const ADD_WORDS = { label: "Add", busy: "Adding…" };
+
 type Phase = "idle" | "checking" | "adding";
 
 function AddFlowBody({
@@ -188,6 +196,7 @@ function AddFlowBody({
   summary,
   onAdd,
   errorText,
+  save = ADD_WORDS,
 }: Omit<AddFlowDialogProps, "open">) {
   // Under a Settings overlay owner, its "test", "save" and "next" parts name these buttons.
   const parts = useSettingsOverlayParts();
@@ -375,7 +384,7 @@ function AddFlowBody({
           disabled={!ready || checking || adding}
           onClick={() => void runAdd()}
         >
-          {adding ? "Adding…" : "Add"}
+          {adding ? save.busy : save.label}
         </Button>
       </DialogFooter>
     </form>
@@ -393,19 +402,17 @@ export function AddFlowDialog({ open, onOpenChange, ...rest }: AddFlowDialogProp
       <DialogContent
         {...parts.overlay()}
         onOpenAutoFocus={(event) => {
-          const first = (event.target as HTMLElement | null)?.querySelector<HTMLElement>(
-            "[data-add-flow-body] input:not([disabled])",
-          );
+          // Steps come before fields, so a flow that has them starts on the first one's link.
+          const body = event.target as HTMLElement | null;
+          const first =
+            body?.querySelector<HTMLElement>("[data-add-flow-start]") ??
+            body?.querySelector<HTMLElement>("[data-add-flow-body] input:not([disabled])");
           if (first) {
             event.preventDefault();
             first.focus();
           }
         }}
-        className={cn(
-          "flex max-h-[85vh] flex-col sm:max-w-lg",
-          // Phones get a full-screen sheet: the body scrolls and the buttons stay in reach.
-          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-full max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
-        )}
+        className={cn(DIALOG_SHELL, "sm:max-w-lg")}
       >
         {open && <AddFlowBody onOpenChange={onOpenChange} {...rest} />}
       </DialogContent>

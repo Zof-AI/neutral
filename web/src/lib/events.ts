@@ -1023,6 +1023,8 @@ export interface RoomLandEndedEvent {
   commit: string | null;
   /** When the run began, ISO 8601 UTC, as the Land request's answer gave it. */
   startedAt: string;
+  /** True when Zof's check passed, false when it landed without Zof, null when nobody said. */
+  checked: boolean | null;
 }
 
 /** `room.members_changed` — people or agents joined or left the room. */

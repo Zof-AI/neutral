@@ -112,25 +112,25 @@ Use two terminals, both in the `zof-neutral` folder.
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://localhost:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below.
+The server prints its URL, usually `http://127.0.0.1:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below. A restart keeps the same port when it is free. Always open the address the server printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed one.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
 ```bash
 # Terminal 2: sign in from the CLI, then register this machine as a host
-uv run zof-neutral login http://localhost:6767
-uv run zof-neutral host --server http://localhost:6767
+uv run zof-neutral login http://127.0.0.1:6767
+uv run zof-neutral host --server http://127.0.0.1:6767
 ```
 
 A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://localhost:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
 In the web app, start a new chat. Pick your host, a folder on it, and an agent such as Claude Code, Codex or Cursor. The agent runs on your machine with its own sign-in. That chat is your room.
 
-A room holds one coding agent today. Tag another agent, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
+A room starts with one coding agent. To put several to work and pass work between them, see [Agents working together](#agents-working-together). Tag an agent that isn't there, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
 
 ### 4. Invite someone to the room
 
@@ -165,6 +165,27 @@ Zof runs a check only after the Zof Control Plane confirms that the workspace's 
 
 If a repository is disconnected while a check runs, Zof doesn't show its result.
 
+## Agents working together
+
+Several coding agents can work in one room, each in its own copy of the folder. Passing work between them and landing it are still being built, so they're off by default. To try them, stop the server and the host from the [Quick start](#quick-start), then start both with `room_collaboration` turned on:
+
+```bash
+# Terminal 1
+ZOF_NEUTRAL_FEATURES=room_collaboration ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
+
+# Terminal 2
+ZOF_NEUTRAL_FEATURES=room_collaboration uv run zof-neutral host --server http://localhost:6767
+```
+
+If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
+
+1. Open the member list at the top of the room and choose **Add agent**. Tag the agent by its name in a message to give it work.
+2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
+3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
+4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as above). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
+
 ## Connectors on your machine
 
 A connector gives your agents tools from an MCP server, like Linear or your own server. For each tool you choose **allow**, **ask** (the room asks you before each call) or **block**. The server enforces these rules for every harness.
@@ -191,9 +212,30 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 
 ### Sign in to a connector
 
-- **OAuth connectors** (Atlassian, Linear, Notion, Sentry, Slack): choose **Connect** on the connector, then sign in on the provider's page. This needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own callback address. If the provider doesn't register apps on its own, an admin enters a client ID and secret once under **Set OAuth app**. Create that app in the provider's developer settings, with the callback `http://127.0.0.1:6767/v1/connectors/oauth/callback` (the address the server printed at startup, plus that path). Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the callback. After you sign in, the browser lands on the server's API address. Open `http://127.0.0.1:5173/settings/integrations` again; the app now shows as connected (`localhost` and `127.0.0.1` are the same server).
-- **GitHub** uses this server's GitHub App connection. Set the app up first; [docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md) has the steps.
+- **Atlassian, Linear, Notion and Sentry:** choose **Connect**, then sign in on the provider's page. Nothing to set up first.
+- **Slack and GitHub:** these need an app of your own, which an admin makes once. See [Set up Slack](#set-up-slack) and [Set up GitHub](#set-up-github). Until then, admins see **Set up** and members see that their admin needs to do it first.
+
+Sign-in needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
+
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
+
+### Set up Slack
+
+Slack's guide says an app's redirect URLs [must use HTTPS](https://docs.slack.dev/authentication/installing-with-oauth/), so it may refuse a plain `http://` address. On your own machine, put an HTTPS tunnel in front of the server first, and start the server with `ZOF_NEUTRAL_ACCOUNTS_BASE_URL` set to the tunnel's address.
+
+1. In **Settings → Integrations**, choose **Set up** on Slack, then **Open Slack**. Pick your workspace and create the app. The redirect URL and scopes are already filled in.
+2. In the Slack app's settings, open **Agents** and check that **Slack Model Context Protocol (MCP) Server** is on. Then install the app to your workspace.
+3. Open **Basic Information → App Credentials**. Copy the **Client ID** and **Client Secret** into Neutral, choose **Test**, then **Save and sign in**.
+
+### Set up GitHub
+
+1. In **Settings → Integrations**, choose **Set up** on GitHub, then **Open GitHub**. Create the app. The redirect URL and read-only permissions are already filled in.
+2. On the app's page, generate a client secret. Then, under **Install App**, choose the repositories your agents may read.
+3. Copy the **Client ID** and the client secret into Neutral, choose **Test**, then **Save and sign in**.
+
+If the server already has its own GitHub App ([docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md)), GitHub uses that instead and shows **Connect**.
+
+Client secrets are stored encrypted, like every other connector key, and are never shown again.
 
 ### Use an MCP server on your own machine
 
@@ -621,9 +663,10 @@ From a source checkout, pull the branch and rerun the install commands:
 git pull
 uv sync --extra all --group dev
 pnpm install --frozen-lockfile --filter web
+pnpm --filter web run build
 ```
 
-Then restart the server and host. On a source checkout use `git pull`, not
+The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server and host. On a source checkout use `git pull`, not
 `zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 

@@ -33,6 +33,8 @@ interface HostFilesystemResponse {
   object: string;
   data: HostFilesystemEntry[];
   has_more: boolean;
+  /** The listed folder, absolute; absent from older servers and hosts. */
+  directory?: string | null;
 }
 
 /**
@@ -156,6 +158,8 @@ export interface HostDirectoryListing {
    * ``MAX_PAGES`` pages, so this listing is incomplete.
    */
   truncated: boolean;
+  /** Absolute path of the listed folder, or ``null`` from an older server or host. */
+  directory?: string | null;
 }
 
 // Request the server's max page size: the endpoint defaults to 20
@@ -185,6 +189,7 @@ async function fetchHostFilesystem(hostId: string, path: string): Promise<HostDi
   const entries: HostFilesystemEntry[] = [];
   let after: string | null = null;
   let truncated = false;
+  let directory: string | null = null;
   // Sequential by necessity: each page's cursor is the previous
   // page's last entry path, so the requests can't be parallelized.
   /* oxlint-disable no-await-in-loop */
@@ -202,6 +207,7 @@ async function fetchHostFilesystem(hostId: string, path: string): Promise<HostDi
     }
     const body = (await res.json()) as HostFilesystemResponse;
     entries.push(...body.data);
+    directory = body.directory ?? directory;
     // Empty-page guard is defensive: a bad cursor must not loop.
     if (!body.has_more || body.data.length === 0) {
       break;
@@ -214,7 +220,7 @@ async function fetchHostFilesystem(hostId: string, path: string): Promise<HostDi
     }
   }
   /* oxlint-enable no-await-in-loop */
-  return { entries, truncated };
+  return { entries, truncated, directory };
 }
 
 /**

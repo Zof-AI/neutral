@@ -628,15 +628,18 @@ export function ApprovalCard({
         void store.submitApproval(id, action, content, meta);
       }
     });
-  const submit: SubmitApprovalFn = (id, action, content, meta) => {
+  const submit: SubmitApprovalFn = (...args) => {
+    const [id, action, content, meta] = args;
     if (mustOpen && action === "accept") return;
+    if (!nativeDelivery && !answeredDigest) {
+      submitVerdict(...args);
+      return;
+    }
     const sentMeta = nativeDelivery
       ? { ...meta, native_delivery_attempt: nativeDelivery.attempt }
       : meta;
     if (answeredDigest) submitVerdict(id, action, content, sentMeta, answeredDigest);
-    else if (sentMeta) submitVerdict(id, action, content, sentMeta);
-    else if (content) submitVerdict(id, action, content);
-    else submitVerdict(id, action);
+    else submitVerdict(id, action, content, sentMeta);
   };
   const submitBinary = (action: "accept" | "decline") => {
     submit(elicitationId, action);

@@ -1775,7 +1775,7 @@ def create_hosts_router(
         :param after: Optional forward pagination cursor (entry
             path), e.g. ``"/Users/you/projects/m"``.
         :param before: Optional backward pagination cursor.
-        :returns: ``{"object": "list", "data": [...], "has_more": bool}``
+        :returns: ``{"object": "list", "data": [...], "has_more": bool, "directory": str | None}``
             mirroring the existing session-scoped filesystem
             endpoint shape.
         :raises HTTPException: 404 if host not found, 403 if not
@@ -1821,7 +1821,7 @@ def create_hosts_router(
         :param limit: Max entries per page.
         :param after: Optional forward pagination cursor.
         :param before: Optional backward pagination cursor.
-        :returns: ``{"object": "list", "data": [...], "has_more": bool}``.
+        :returns: ``{"object": "list", "data": [...], "has_more": bool, "directory": str | None}``.
         :raises HTTPException: 404 (host or path missing), 403
             (not owner), 409 (offline), 400 (path validation),
             504 (timeout), 502 (host I/O).
@@ -1862,7 +1862,7 @@ def create_hosts_router(
         :param limit: Max entries.
         :param after: Forward cursor.
         :param before: Backward cursor.
-        :returns: Listing dict with ``object``, ``data``, ``has_more``.
+        :returns: Listing dict with ``object``, ``data``, ``has_more``, ``directory``.
         :raises HTTPException: See per-route docstrings for codes.
         """
         # require_user: unauthenticated callers 401 instead of slipping
@@ -1919,6 +1919,7 @@ def create_hosts_router(
             "object": "list",
             "data": result.get("entries", []),
             "has_more": bool(result.get("has_more", False)),
+            "directory": result.get("directory"),
         }
 
     @router.post("/hosts/{host_id}/directories")

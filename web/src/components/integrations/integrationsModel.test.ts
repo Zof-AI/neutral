@@ -3,6 +3,7 @@ import { notesTemplate, tracker } from "@/test/connectorsTestServer";
 import type { RegistryService } from "@/lib/mcpRegistry";
 import {
   filterItems,
+  humanToolName,
   integrationLists,
   splitApps,
   templateKey,
@@ -127,4 +128,12 @@ it("counts unknown and destructive tools as making changes", () => {
   expect(toolGroup("write")).toBe("change");
   expect(toolGroup("destructive")).toBe("change");
   expect(toolGroup(null)).toBe("change");
+});
+
+it("turns a tool's name into words a person would read", () => {
+  expect(humanToolName("get_file_contents", "GitHub")).toBe("Get file contents");
+  expect(humanToolName("getJiraIssue", "Atlassian")).toBe("Get jira issue");
+  expect(humanToolName("notion-create-pages", "Notion")).toBe("Create pages");
+  expect(humanToolName("searchUsingJQL", "Tracker")).toBe("Search using JQL");
+  expect(humanToolName("___", "Tracker")).toBe("___");
 });

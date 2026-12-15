@@ -70,7 +70,13 @@ function aliasesOf(agents: readonly RoomTagAgent[]): Alias[] {
   const present = new Set(agents.map((agent) => agent.harness));
   for (const agent of agents) {
     const names = new Set([agent.name, agent.key]);
-    if (!/^\d+$/.test(agent.key.split("-").at(-1)!)) {
+    // The server shows a named agent as "<kind> · <name>"; it never takes its kind's own tags.
+    const label = agent.name.split(" · ")[1];
+    if (label) {
+      names.add(label);
+      // Not with a space: "Claude-Code review" would take "@claude-code review this".
+      if (!label.includes(" ")) names.add(`${agent.name.split(" ")[0]}-${label}`);
+    } else if (!/^\d+$/.test(agent.key.split("-").at(-1)!)) {
       for (const name of nativeNames(agent.harness)) names.add(name);
     }
     for (const name of names) {

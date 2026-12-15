@@ -4193,14 +4193,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     }
   },
 
-  submitApproval: async (
-    elicitationId,
-    action,
-    content,
-    meta,
-    conversationId,
-    requestDigest,
-  ) => {
+  submitApproval: async (elicitationId, action, content, meta, conversationId, requestDigest) => {
     // Operate on the passed conversation (a side-chat child) or the active one.
     // A side-chat pane renders the same approval card but its elicitation lives
     // in the CHILD's entry, so reading/writing the active conversation's blocks
@@ -7681,6 +7674,13 @@ export async function startStreamPump(
 
         if (controller.signal.aborted || isConversationDisposed(id)) break;
         if (!streamRes.ok || !streamRes.body) {
+          // A chat that was open and is now the server's own "not found", not a
+          // proxy's bare 404, was unshared or deleted. Retrying cannot help.
+          if (hasConnected && streamRes.status === 404 && (await isServerNotFound(streamRes))) {
+            failUnavailableStream(set, null, NO_ACCESS_NOTICE);
+            set({ status: "idle" });
+            break;
+          }
           // Release the unconsumed error-response body so the underlying fetch
           // connection is freed promptly rather than lingering across retries.
           void streamRes.body?.cancel().catch(() => {});
@@ -11167,6 +11167,23 @@ const SIGN_IN_NOTICE: StreamNotice = {
   title: "Your sign-in expired",
   message: "Reload the page to sign in again.",
 };
+
+/** The person was removed from the chat, or its sharing was turned off, while it was open. */
+const NO_ACCESS_NOTICE: StreamNotice = {
+  code: "chat_access_lost",
+  title: "You no longer have access to this chat",
+  message: "Its owner may have stopped sharing it or deleted it.",
+};
+
+/** Whether a failed response carries this server's own `not_found` error. */
+async function isServerNotFound(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown } } | null;
+    return body?.error?.code === "not_found";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Whether repeated failed opens point at an expired sign-in, which retrying cannot
