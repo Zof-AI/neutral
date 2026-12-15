@@ -64,7 +64,7 @@ export type HarnessCredentialKind = "isaac" | "personal";
 
 export const HARNESS_CREDENTIAL_COPY: Record<HarnessCredentialKind, HarnessReadinessExplanation> = {
   isaac: {
-    label: "Isaac",
+    label: "Databricks gateway",
     description: "Databricks-managed credential via the Unity Gateway",
   },
   personal: {

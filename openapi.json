@@ -2595,7 +2595,7 @@
         "description": "Request body for `POST /v1/hosts/{host_id}/directories`.",
         "properties": {
           "path": {
-            "description": "Absolute path of the directory to create on the host machine, e.g. `\"/Users/corey/projects/new-app\"`, or a tilde-prefixed path (`\"~/scratch\"`) the host expands against its own process owner. Missing parents are created.",
+            "description": "Absolute path of the directory to create on the host machine, e.g. `\"/Users/you/projects/new-app\"`, or a tilde-prefixed path (`\"~/scratch\"`) the host expands against its own process owner. Missing parents are created.",
             "title": "Path",
             "type": "string"
           }
@@ -5117,7 +5117,7 @@
             "type": "string"
           },
           "workspace": {
-            "description": "Absolute path on the host machine to use as the runner's working directory, e.g. `\"/Users/corey/projects/frontend\"`. When `git` is set, this is interpreted as the source repository directory and the runner starts in the created worktree instead.",
+            "description": "Absolute path on the host machine to use as the runner's working directory, e.g. `\"/Users/you/projects/frontend\"`. When `git` is set, this is interpreted as the source repository directory and the runner starts in the created worktree instead.",
             "title": "Workspace",
             "type": "string"
           }
@@ -10806,7 +10806,7 @@
               }
             ],
             "default": null,
-            "description": "Absolute path on the host where the runner should start, e.g. `\"/Users/corey/universe/src/foo\"`. Required when `host_id` is set; validated against the uploaded agent's `os_env.cwd` boundary at session create (per designs/SESSION_WORKSPACE_SELECTION.md). Optional otherwise.",
+            "description": "Absolute path on the host where the runner should start, e.g. `\"/Users/you/monorepo/src/foo\"`. Required when `host_id` is set; validated against the uploaded agent's `os_env.cwd` boundary at session create (per designs/SESSION_WORKSPACE_SELECTION.md). Optional otherwise.",
             "title": "Workspace"
           },
           "workspaces": {
@@ -12914,7 +12914,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path on disk where the runner cd's, e.g. `\"/Users/corey/universe/src/foo\"`. `None` for sessions that haven't been bound to a host workspace.",
+            "description": "Absolute path on disk where the runner cd's, e.g. `\"/Users/you/monorepo/src/foo\"`. `None` for sessions that haven't been bound to a host workspace.",
             "title": "Workspace"
           }
         },
@@ -14897,7 +14897,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path on disk where the runner cd's, e.g. `\"/Users/corey/universe/src/foo\"`. Set when the session was bound to a host workspace at create-time, or when the CLI captured `os.getcwd()` at session-create. Always `None` when not yet validated against a host. When a git worktree was created for the session, this is the worktree directory path.",
+            "description": "Absolute path on disk where the runner cd's, e.g. `\"/Users/you/monorepo/src/foo\"`. Set when the session was bound to a host workspace at create-time, or when the CLI captured `os.getcwd()` at session-create. Always `None` when not yet validated against a host. When a git worktree was created for the session, this is the worktree directory path.",
             "title": "Workspace"
           },
           "zof_verification_enabled": {
@@ -20621,7 +20621,7 @@
             }
           },
           {
-            "description": "Optional forward pagination cursor (entry path), e.g. `\"/Users/corey/projects/m\"`.",
+            "description": "Optional forward pagination cursor (entry path), e.g. `\"/Users/you/projects/m\"`.",
             "in": "query",
             "name": "after",
             "required": false,
@@ -20701,7 +20701,7 @@
             }
           },
           {
-            "description": "Absolute path on the host (e.g. `\"/Users/corey/universe\"`) OR a tilde-prefixed path (`\"~/foo\"`). The host expands `~` itself. FastAPI's `:path` converter strips the leading `/` from the URL, so we re-add it for absolute paths.",
+            "description": "Absolute path on the host (e.g. `\"/Users/you/monorepo\"`) OR a tilde-prefixed path (`\"~/foo\"`). The host expands `~` itself. FastAPI's `:path` converter strips the leading `/` from the URL, so we re-add it for absolute paths.",
             "in": "path",
             "name": "path",
             "required": true,

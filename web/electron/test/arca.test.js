@@ -62,7 +62,7 @@ describe("arca extend command", () => {
   it("rejects a JSON error object even when status exits zero", async () => {
     const result = await readArcaStatus(commandDeps([{ stdout: '{"error":"failed"}' }]));
     assert.equal(result.ok, false);
-    assert.match(result.error, /Unexpected arca status output/);
+    assert.match(result.error, /Couldn't read the cloud workspace's status/);
   });
   it("checks a running instance first and reports the updated shutdown time", async () => {
     const updated = '{"status":"running","instance":{"shutdown_time":"2026-10-07T01:00:00Z"}}';
@@ -209,7 +209,7 @@ describe("dbcert refresh", () => {
 
   for (const [action, runCommand] of [
     ["sign-in", runDbcertRefresh],
-    ["Arca sync", runDbcertArcaSync],
+    ["Cloud workspace sync", runDbcertArcaSync],
   ]) {
     it(`ends an abandoned ${action}`, async () => {
       const child = fakeConnectChild();
@@ -384,7 +384,10 @@ describe("arca connect failures", () => {
       "Error: ZOF_NEUTRAL_AUTH_REQUIRED: sign in",
       "Authentication failed (HTTP 401): rejected",
     ]) {
-      assert.equal(describeConnectFailure({ code: 1, stdout: "", stderr }).errorKind, "zof-neutral-auth");
+      assert.equal(
+        describeConnectFailure({ code: 1, stdout: "", stderr }).errorKind,
+        "zof-neutral-auth",
+      );
     }
   });
   it("maps a timeout, sign-in, missing-CLI, and unreachable instance", () => {
@@ -392,21 +395,22 @@ describe("arca connect failures", () => {
     assert.match(timeout.error, /timed out/i);
     assert.equal(
       timeout.errorMessage,
-      "Connecting to Arca timed out. The instance may still be starting.",
+      "Connecting to the cloud workspace timed out. The instance may still be starting.",
     );
-    assert.equal(timeout.errorAction, "Check `arca status` and try again.");
+    assert.equal(timeout.errorAction, "Check its status and try again.");
 
     const auth = describeConnectFailure({
       code: 1,
       stdout: "",
-      stderr: "Not signed in to https://srv (\u2026). Run `zof-neutral login https://srv` and retry.",
+      stderr:
+        "Not signed in to https://srv (\u2026). Run `zof-neutral login https://srv` and retry.",
     });
     assert.equal(auth.authError, true);
-    assert.match(auth.error, /isaac omni login/);
-    assert.equal(auth.errorMessage, "The Arca instance isn't signed in to this server.");
+    assert.match(auth.error, /Sign in to the server from a terminal/);
+    assert.equal(auth.errorMessage, "The cloud workspace isn't signed in to this server.");
     assert.equal(
       auth.errorAction,
-      "Run `arca ssh` and sign in with `isaac omni login <server-url>`, then try again.",
+      "Sign in to the server from a terminal on the cloud workspace, then try again.",
     );
 
     const missingCli = describeConnectFailure({
@@ -414,16 +418,19 @@ describe("arca connect failures", () => {
       stdout: "",
       stderr: "bash: isaac: command not found",
     });
-    assert.match(missingCli.error, /isn't available on the Arca instance/);
-    assert.equal(missingCli.errorMessage, "`isaac omni` isn't available on the Arca instance.");
+    assert.match(missingCli.error, /isn't available on the cloud workspace/);
     assert.equal(
-      missingCli.errorAction,
-      "Check the isaac setup there (`arca ssh`, then `isaac omni --help`) and try again.",
+      missingCli.errorMessage,
+      "The Zof Neutral CLI isn't available on the cloud workspace.",
     );
+    assert.equal(missingCli.errorAction, "Check its setup in a terminal there and try again.");
     assert.match(
-      describeConnectFailure({ code: 1, stdout: "", stderr: "isaac: zof-neutral: command not found" })
-        .error,
-      /isn't available on the Arca instance/,
+      describeConnectFailure({
+        code: 1,
+        stdout: "",
+        stderr: "isaac: zof-neutral: command not found",
+      }).error,
+      /isn't available on the cloud workspace/,
     );
 
     const unreachable = describeConnectFailure({
@@ -431,12 +438,9 @@ describe("arca connect failures", () => {
       stdout: "",
       stderr: "Error connecting to arca. The instance may be stopped or unreachable.",
     });
-    assert.match(unreachable.error, /arca stop && arca start/);
-    assert.equal(unreachable.errorMessage, "Couldn't reach the Arca instance.");
-    assert.equal(
-      unreachable.errorAction,
-      "Try `arca stop && arca start` in a terminal, then connect again.",
-    );
+    assert.match(unreachable.error, /Restart it/);
+    assert.equal(unreachable.errorMessage, "Couldn't reach the cloud workspace.");
+    assert.equal(unreachable.errorAction, "Restart it, then connect again.");
   });
 
   it("tags each failure with the kind of fix it needs", () => {
@@ -535,7 +539,7 @@ describe("startArcaConnect / connectArcaHost", () => {
     try {
       const result = await run.promise;
       assert.equal(result.errorKind, "timeout");
-      assert.match(result.error, /sign-in timed out.*Arca Companion/);
+      assert.match(result.error, /sign-in timed out.*Finish browser sign-in/);
       assert.equal(child.killed, true);
       child.emit("exit", 0);
       assert.equal((await run.promise).ok, false);
@@ -622,7 +626,7 @@ describe("startArcaConnect / connectArcaHost", () => {
     child.emit("exit", 1);
     const result = await failRun.promise;
     assert.equal(result.ok, false);
-    assert.match(result.error, /Arca instance/);
+    assert.match(result.error, /the cloud workspace/);
   });
 
   function connectionRun(options = {}) {

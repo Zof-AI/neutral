@@ -55,7 +55,7 @@ async function fixtureArca({ stateDir, serverUrl, hostId, secret }) {
   assert.ok(args.includes(`'${serverUrl}'`));
   assert.ok(args.includes("--background"));
   const ready = () => {
-    process.stdout.write("Arca host registered.\n__ZOF_NEUTRAL_ARCA_IDENTITY_START__\n");
+    process.stdout.write("Cloud workspace host registered.\n__ZOF_NEUTRAL_ARCA_IDENTITY_START__\n");
     process.stdout.write(
       JSON.stringify({
         daemons: [
@@ -307,14 +307,17 @@ async function withFixture(name, run) {
       server.close(resolve);
     });
     fs.rmSync(stateDir, { recursive: true, force: true });
-    console.log(`Arca onboarding evidence: ${recordDir}`);
+    console.log(`Cloud workspace onboarding evidence: ${recordDir}`);
   }
 }
 
 async function chooseArca(page) {
   await page.getByRole("button", { name: /Join your team/ }).click();
   await page.getByText("Where do you work today?", { exact: true }).waitFor();
-  assert.equal(await page.getByRole("radio", { name: "Arca", exact: true }).isChecked(), true);
+  assert.equal(
+    await page.getByRole("radio", { name: "Cloud workspace", exact: true }).isChecked(),
+    true,
+  );
 }
 
 it(

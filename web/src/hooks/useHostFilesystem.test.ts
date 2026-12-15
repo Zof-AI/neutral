@@ -29,11 +29,11 @@ describe("buildHostFilesystemUrl", () => {
   it("strips the single leading slash (FastAPI re-adds it)", () => {
     // The route is /filesystem/{path:path}; FastAPI strips the
     // first "/" before passing the path through to the handler,
-    // and the handler re-adds it. So we send "Users/corey/foo"
-    // not "/Users/corey/foo" — sending the latter would result
-    // in "//Users/corey/foo" reaching the host.
-    expect(buildHostFilesystemUrl("host_abc", "/Users/corey/foo")).toBe(
-      "/v1/hosts/host_abc/filesystem/Users/corey/foo",
+    // and the handler re-adds it. So we send "Users/you/foo"
+    // not "/Users/you/foo" — sending the latter would result
+    // in "//Users/you/foo" reaching the host.
+    expect(buildHostFilesystemUrl("host_abc", "/Users/you/foo")).toBe(
+      "/v1/hosts/host_abc/filesystem/Users/you/foo",
     );
   });
 

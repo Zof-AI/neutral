@@ -5620,7 +5620,8 @@ function NewChatLandingContent({
       return "Skills will be available after this session starts.";
     }
     if (!skillsHostId) {
-      if (arcletSkills) return "Connect your Arca to discover skills before the sandbox starts.";
+      if (arcletSkills)
+        return "Connect your cloud workspace to discover skills before the sandbox starts.";
       return "Choose a host to discover skills.";
     }
     if (!sandboxSelected && skillsHost?.status !== "online") {
@@ -6094,7 +6095,7 @@ function NewChatLandingContent({
   const hostLabel = connectingThisMachine
     ? "Connecting…"
     : connectingArca
-      ? "Connecting to Arca…"
+      ? "Connecting to the cloud workspace…"
       : sandboxSelected
         ? selectedSandboxLabel
         : (selectedHostDisplayName ?? "No host selected");
@@ -6103,7 +6104,7 @@ function NewChatLandingContent({
       ? [
           {
             label: "Host",
-            value: connectingArca ? "Arca" : localMachineLabel(navigator.userAgent),
+            value: connectingArca ? "Cloud workspace" : localMachineLabel(navigator.userAgent),
           },
           { label: "Status", value: "Connecting…" },
         ]
@@ -6326,7 +6327,7 @@ function NewChatLandingContent({
         // this strip is only for gate failures with no other surface (e.g.
         // the feature being unavailable to this window).
         if (!res.canceled && !res.shownInConsole) {
-          setArcaError(res.error ?? "Couldn't connect to Arca.");
+          setArcaError(res.error ?? "Couldn't connect to the cloud workspace.");
         }
         return;
       }
@@ -6342,7 +6343,9 @@ function NewChatLandingContent({
       // hang out the full grace window and then mislead.
       if (res.alreadyRunning) {
         await queryClient.invalidateQueries({ queryKey: ["hosts"] });
-        showToast("Arca is already connected to this server — pick its host from the list.");
+        showToast(
+          "The cloud workspace is already connected to this server — pick its host from the list.",
+        );
         return;
       }
       // Sequential by design: each poll must see the previous one's result.
@@ -6365,7 +6368,7 @@ function NewChatLandingContent({
       // The daemon started but its registration hasn't landed — soft-fail so
       // the user knows to look at the host list rather than re-running.
       setArcaError(
-        "Arca started, but the host hasn't appeared yet — it should show up in the host list shortly.",
+        "The cloud workspace started, but the host hasn't appeared yet — it should show up in the host list shortly.",
       );
     } finally {
       setConnectingArca(false);
@@ -7260,7 +7263,7 @@ function NewChatLandingContent({
           host={host}
           cloud={isCloudHostEntry(host)}
           displayName={displayNameForHost(host, thisMachineLabelHostId, navigator.userAgent)}
-          subtitle={host.host_id === arcaHostId ? "Arca instance" : undefined}
+          subtitle={host.host_id === arcaHostId ? "Cloud workspace" : undefined}
           action={
             reconnect ? (
               <span
@@ -8207,7 +8210,11 @@ function NewChatLandingContent({
                               <span className="flex size-4 shrink-0 items-center justify-center">
                                 <MonitorCloudIcon className="size-3.5 text-muted-foreground" />
                               </span>
-                              <span>{connectingArca ? "Connecting to Arca…" : "Run on Arca"}</span>
+                              <span>
+                                {connectingArca
+                                  ? "Connecting to the cloud workspace…"
+                                  : "Run on a cloud workspace"}
+                              </span>
                             </DropdownMenuItem>
                           )}
                           {hasCloudOptions && <DropdownMenuSeparator />}

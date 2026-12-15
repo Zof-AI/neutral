@@ -759,7 +759,7 @@ class CreateDirectoryRequest(BaseModel):
     """Request body for ``POST /v1/hosts/{host_id}/directories``.
 
     :param path: Absolute path of the directory to create on the host
-        machine, e.g. ``"/Users/corey/projects/new-app"``, or a
+        machine, e.g. ``"/Users/you/projects/new-app"``, or a
         tilde-prefixed path (``"~/scratch"``) the host expands against
         its own process owner. Missing parents are created.
     """
@@ -883,7 +883,7 @@ class LaunchRunnerRequest(BaseModel):
         ``"conv_abc123"``.
     :param workspace: Absolute path on the host machine to use
         as the runner's working directory, e.g.
-        ``"/Users/corey/projects/frontend"``. When ``git`` is set,
+        ``"/Users/you/projects/frontend"``. When ``git`` is set,
         this is interpreted as the source repository directory and
         the runner starts in the created worktree instead.
     :param git: Optional git worktree options. In create mode the
@@ -1773,7 +1773,7 @@ def create_hosts_router(
             ``"host_a1b2c3d4..."``.
         :param limit: Max entries per page.
         :param after: Optional forward pagination cursor (entry
-            path), e.g. ``"/Users/corey/projects/m"``.
+            path), e.g. ``"/Users/you/projects/m"``.
         :param before: Optional backward pagination cursor.
         :returns: ``{"object": "list", "data": [...], "has_more": bool}``
             mirroring the existing session-scoped filesystem
@@ -1814,7 +1814,7 @@ def create_hosts_router(
         :param request: FastAPI request (for auth).
         :param host_id: Host identifier.
         :param path: Absolute path on the host (e.g.
-            ``"/Users/corey/universe"``) OR a tilde-prefixed
+            ``"/Users/you/monorepo"``) OR a tilde-prefixed
             path (``"~/foo"``). The host expands ``~`` itself.
             FastAPI's ``:path`` converter strips the leading
             ``/`` from the URL, so we re-add it for absolute paths.

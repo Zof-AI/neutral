@@ -75,14 +75,14 @@ for (const copy of [
   {
     name: "ordinary connection",
     reason: null,
-    title: "Connect your Arca instance?",
+    title: "Connect your cloud workspace?",
     intro: "Allow ",
     button: "Connect",
   },
   {
     name: "preview reconnect",
     reason: "preview-reconnect",
-    title: "Reconnect Arca for this preview?",
+    title: "Reconnect the cloud workspace for this preview?",
     intro: "To load this preview, allow ",
     button: "Reconnect",
   },
@@ -565,7 +565,7 @@ describe("arca connect console flow", () => {
     void flow.run(null, "https://srv.example.com", { reason: "preview-reconnect" });
     const win = world.windows[0];
     const init = win.webContents.sent.find(([channel]) => channel === "arca-connect:init");
-    assert.equal(win.options.title, "Reconnect Arca");
+    assert.equal(win.options.title, "Reconnect cloud workspace");
     assert.equal(init[1].reason, "preview-reconnect");
     assert.equal(world.connects.length, 0);
   });
@@ -576,7 +576,7 @@ describe("arca connect console flow", () => {
     const win = world.windows[0];
     void flow.run(null, "https://srv.example.com", { reason: "preview-reconnect" });
     const init = win.webContents.sent.filter(([channel]) => channel === "arca-connect:init").at(-1);
-    assert.equal(win.title, "Reconnect Arca");
+    assert.equal(win.title, "Reconnect cloud workspace");
     assert.equal(init[1].reason, "preview-reconnect");
     assert.equal(world.windows.length, 1);
   });
@@ -655,7 +655,7 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     const resultPromise = flow.run(null, "https://srv.example.com");
     world.sendFrom(world.windows[0], "arca-connect:confirm");
-    world.connects[0].finish({ ok: false, error: "Couldn't reach the Arca instance." });
+    world.connects[0].finish({ ok: false, error: "Couldn't reach the cloud workspace." });
     await Promise.resolve();
     world.windows[0].close();
     const result = await resultPromise;

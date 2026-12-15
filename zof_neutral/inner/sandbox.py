@@ -1193,7 +1193,7 @@ class ReachableRoot:
     grant assembly for enforcement and file-browsing metadata.
 
     :param path: Resolved absolute path of the grant, e.g.
-        ``Path("/Users/corey/data")``.
+        ``Path("/Users/you/data")``.
     :param access: ``"write"`` when the grant admits reads and writes,
         ``"read"`` when it admits reads only.
     :param origin: Which declaration produced this grant — ``"cwd"``,

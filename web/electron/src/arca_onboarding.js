@@ -26,19 +26,18 @@ function describeSetupFailure(code, stdout, stderr) {
       ok: false,
       errorKind: "unreachable",
       error:
-        "Arca sign-in couldn't reach the remote command. Check `arca ssh` in a terminal and try again.",
-      errorMessage: "Arca sign-in couldn't reach the remote command.",
-      errorAction: "Check `arca ssh` in a terminal and try again.",
+        "Cloud workspace sign-in couldn't reach the remote command. Check the SSH connection and try again.",
+      errorMessage: "Cloud workspace sign-in couldn't reach the remote command.",
+      errorAction: "Check the SSH connection and try again.",
     };
   }
   return {
     ok: false,
     errorKind: failure.errorKind,
     ...(failure.authError ? { authError: true } : {}),
-    error:
-      "Arca setup didn't complete. Check Arca Companion, finish browser sign-in, and try again.",
-    errorMessage: "Arca setup didn't complete.",
-    errorAction: "Check Arca Companion, finish browser sign-in, and try again.",
+    error: "Cloud workspace setup didn't complete. Finish browser sign-in and try again.",
+    errorMessage: "Cloud workspace setup didn't complete.",
+    errorAction: "Finish browser sign-in and try again.",
   };
 }
 
@@ -77,7 +76,7 @@ function startArcaSetup(serverUrl, deps = {}) {
         detached: true,
       });
     } catch {
-      resolve({ ok: false, error: "Couldn't start the Arca setup command." });
+      resolve({ ok: false, error: "Couldn't start the cloud workspace setup command." });
       return;
     }
     let stdout = "";
@@ -89,7 +88,11 @@ function startArcaSetup(serverUrl, deps = {}) {
     let killTimer;
     let timedOut = false;
     let canceled = false;
-    const canceledResult = { ok: false, canceled: true, error: "Arca sign-in was canceled." };
+    const canceledResult = {
+      ok: false,
+      canceled: true,
+      error: "Cloud workspace sign-in was canceled.",
+    };
     const killTree = (signal) => {
       try {
         if (typeof child.pid === "number") process.kill(-child.pid, signal);
@@ -134,10 +137,9 @@ function startArcaSetup(serverUrl, deps = {}) {
           ? {
               ok: false,
               errorKind: "timeout",
-              error:
-                "Arca sign-in timed out. Check Arca Companion, finish browser sign-in, and try again.",
-              errorMessage: "Arca sign-in timed out.",
-              errorAction: "Check Arca Companion, finish browser sign-in, and try again.",
+              error: "Cloud workspace sign-in timed out. Finish browser sign-in and try again.",
+              errorMessage: "Cloud workspace sign-in timed out.",
+              errorAction: "Finish browser sign-in and try again.",
             }
           : code === 0
             ? { ok: true, alreadyRunning: /already running/i.test(stdout + stderr) }
@@ -171,7 +173,9 @@ function startArcaSetup(serverUrl, deps = {}) {
     };
     child.stdout?.on("data", onStdout);
     child.stderr?.on("data", onStderr);
-    child.on("error", () => settle({ ok: false, error: "Couldn't start the Arca setup command." }));
+    child.on("error", () =>
+      settle({ ok: false, error: "Couldn't start the cloud workspace setup command." }),
+    );
     child.on("exit", (code) => {
       if (settled) return;
       exited = true;

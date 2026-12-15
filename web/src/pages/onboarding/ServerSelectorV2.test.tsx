@@ -34,7 +34,9 @@ describe("ServerSelectorV2", () => {
     fireEvent.click(screen.getByRole("button", { name: /get started locally/i }));
     // Local/Cloud switcher was replaced by a single local intro; install starts
     // only after clicking Install Zof Neutral.
-    expect(screen.getByRole("heading", { name: /set up zof neutral locally/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /set up zof neutral locally/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/starting the local server/i)).not.toBeInTheDocument();
   });
 
@@ -442,7 +444,7 @@ describe("ServerSelectorV2", () => {
     await act(async () => resolveFirst({ remote: true }));
     await waitFor(() => expect(getRunnerOptions).toHaveBeenCalledTimes(2));
     expect(laptop).toBeChecked();
-    expect(screen.queryByRole("radio", { name: "Arca" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Cloud workspace" })).not.toBeInTheDocument();
     expect(onConnect).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" }));
     await waitFor(() => expect(onConnect).toHaveBeenCalledOnce());
@@ -527,7 +529,7 @@ describe("ServerSelectorV2", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /join your team \(team\)/i }));
-    expect(await screen.findByRole("radio", { name: "Arca" })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: "Cloud workspace" })).toBeChecked();
     expect(screen.getByRole("radio", { name: /my laptop/i })).not.toBeChecked();
     expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
@@ -619,8 +621,8 @@ describe("ServerSelectorV2", () => {
   });
 
   it("can retry Arca or Continue anyway after Arca startup fails", async () => {
-    const errorMessage = "Arca setup didn't complete.";
-    const errorAction = "Check Arca Companion, finish browser sign-in, and try again.";
+    const errorMessage = "Cloud workspace setup didn't complete.";
+    const errorAction = "Finish browser sign-in and try again.";
     const onConnectRunner = vi.fn().mockResolvedValue({
       ok: false,
       error: `${errorMessage} ${errorAction}`,
@@ -1436,10 +1438,14 @@ describe("onboarding parity", () => {
       .mockReturnValueOnce(true);
     const setup = makeSetup({ recentServers: ["http://team.example.com/"] });
     render(<ServerSelectorV2 setup={setup} />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" })));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" })),
+    );
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("unencrypted HTTP"));
     expect(setup.onConnect).not.toHaveBeenCalled();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" })));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Open Zof Neutral" })),
+    );
     expect(setup.onConnect).toHaveBeenCalledWith("http://team.example.com/", expect.any(Function));
   });
 

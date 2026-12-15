@@ -535,7 +535,7 @@ function startArcaHostConnect(serverUrl, deps) {
   const run = arca.startArcaConnect(serverUrl, {
     ...deps,
     onIdentityUnavailable: (reason) =>
-      console.log(`[zof-neutral] Arca daemon identity unavailable: ${reason}`),
+      console.log(`[zof-neutral] Cloud workspace daemon identity unavailable: ${reason}`),
   });
   return { ...run, promise: run.promise.then(finish) };
 }
@@ -760,7 +760,7 @@ async function connectOnboardingArca(serverUrl, log, sender) {
       } else if (!prepared.ok) {
         result = prepared;
       } else {
-        log("Sign-in ready. Connecting Arca…");
+        log("Sign-in ready. Connecting the cloud workspace…");
         const current = arcaAutoConnect.getStatus(serverUrl);
         // Joining a run already in flight streams nothing, so only a new run shows its command.
         if (current.command && (current.state === "idle" || current.state === "failed")) {
@@ -778,7 +778,7 @@ async function connectOnboardingArca(serverUrl, log, sender) {
                 error:
                   status.state === "unavailable"
                     ? "The arca CLI was not found on this machine."
-                    : (status.error ?? "Couldn't connect Arca."),
+                    : (status.error ?? "Couldn't connect the cloud workspace."),
               };
       }
     }
@@ -2377,7 +2377,7 @@ function missingHostCliError(serverUrl) {
 function missingHostCliErrorParts(serverUrl) {
   return databricksInternalFeaturesEnabled() && isDatabricksManagedServerUrl(serverUrl)
     ? {
-        errorMessage: "The isaac CLI was not found.",
+        errorMessage: "Your organization's CLI was not found.",
         errorAction: "Install it before connecting this machine.",
       }
     : {
@@ -4878,12 +4878,14 @@ function startArcaPreviewConsentRecovery({ win, target, sourceHostId }) {
       }
       const captured = arcaIdentities.get(target);
       if (result?.ok && captured?.hostId !== sourceHostId) {
-        console.warn("[zof-neutral] Arca preview recovery captured a different host identity");
+        console.warn(
+          "[zof-neutral] Cloud workspace preview recovery captured a different host identity",
+        );
       }
       return result;
     })
     .catch((error) => {
-      console.warn(`[zof-neutral] Arca preview recovery failed: ${String(error)}`);
+      console.warn(`[zof-neutral] Cloud workspace preview recovery failed: ${String(error)}`);
       return { ok: false, error: String(error) };
     })
     .finally(() => {
@@ -6438,7 +6440,10 @@ function registerIpc() {
     // Where the cloud workspace option is offered, it replaces this path. Re-checked here: the
     // server's own page decides what it shows.
     if (databricksInternalFeaturesEnabled() && isDatabricksManagedServerUrl(serverUrl)) {
-      return { ok: false, error: "Connecting over SSH is off here. Use Run on Arca instead." };
+      return {
+        ok: false,
+        error: "Connecting over SSH is off here. Use Run on a cloud workspace instead.",
+      };
     }
     let target;
     try {
@@ -6482,20 +6487,26 @@ function registerIpc() {
       throw new Error("arca-connect is only available to a connected server page");
     }
     if (!databricksInternalFeaturesEnabled()) {
-      return { ok: false, error: "Arca support is not enabled on this machine." };
+      return { ok: false, error: "Cloud workspace support is not enabled on this machine." };
     }
     const serverUrl = senderServerUrl(event);
     if (!serverUrl) return { ok: false, error: "this window is not connected to a server" };
     // Same scope as get-desktop-features, re-checked here: a cloud workspace may
     // only be enrolled against a managed server.
     if (!isDatabricksManagedServerUrl(serverUrl)) {
-      return { ok: false, error: "Arca hosts can only connect to Databricks-managed servers." };
+      return {
+        ok: false,
+        error: "Cloud workspace hosts can only connect to Databricks-managed servers.",
+      };
     }
     const win = BrowserWindow.fromWebContents(event.sender);
     const arcaServerUrl = windowArcaServerUrl(win);
     // It can come from a settings label, so it passes the same gate.
     if (!isDatabricksManagedServerUrl(arcaServerUrl)) {
-      return { ok: false, error: "Arca hosts can only connect to Databricks-managed servers." };
+      return {
+        ok: false,
+        error: "Cloud workspace hosts can only connect to Databricks-managed servers.",
+      };
     }
     // An auto-connect already running shares its outcome instead of racing a
     // second `arca ssh`.
@@ -6528,12 +6539,13 @@ function registerIpc() {
       throw new Error("arca-extend is only available to a connected server page");
     }
     if (!canExtendArca(event)) {
-      return { ok: false, error: "Arca support is not enabled for this server." };
+      return { ok: false, error: "Cloud workspace support is not enabled for this server." };
     }
     if (!arca.ARCA_EXTEND_MODES.includes(mode)) {
       return { ok: false, error: "Unsupported arca extend mode." };
     }
-    if (arcaExtendInFlight) return { ok: false, error: "Arca extension is already in progress." };
+    if (arcaExtendInFlight)
+      return { ok: false, error: "Cloud workspace extension is already in progress." };
     arcaExtendInFlight = true;
     try {
       return await arca.runArcaExtend(mode);
@@ -6708,7 +6720,7 @@ function registerIpc() {
             : await arcaAutoConnect.ensure(target);
         return status.state === "online" && arcaIdentities.get(target)?.hostId === sourceHostId;
       } catch (error) {
-        console.warn(`[zof-neutral] Arca preview recovery failed: ${String(error)}`);
+        console.warn(`[zof-neutral] Cloud workspace preview recovery failed: ${String(error)}`);
         return false;
       }
     },
@@ -6783,7 +6795,7 @@ function registerIpc() {
         return `To allow localhost previews from this session's host, trust it in Settings, or add ${entry} to trusted_remote_hosts in the desktop settings.json, then retry the preview.`;
       }
       if (typeof rememberedArcaHostId !== "string") {
-        return "Open New session > Host > Run on Arca to restore its connection details, then retry the preview.";
+        return "Open New session > Host > Run on a cloud workspace to restore its connection details, then retry the preview.";
       }
       const context = arcaPreviewRecoveryContextForEvent(
         event,
@@ -6793,16 +6805,16 @@ function registerIpc() {
         sourceIsArcaHost,
       );
       if (!context) {
-        return "This session's host can't be verified as Arca, so its localhost preview remains unavailable.";
+        return "This session's host can't be verified as a cloud workspace, so its localhost preview remains unavailable.";
       }
       const { target } = context;
       if ((arcaPreviewDeclinedUntil.get(target) ?? 0) > Date.now()) {
         return "Reconnect was declined. Wait a moment, then retry the preview to show the prompt again.";
       }
       if (pendingPreviewReconnects.has(target)) {
-        return "Finish the Arca reconnect in Zof Neutral, then retry the preview.";
+        return "Finish the cloud workspace reconnect in Zof Neutral, then retry the preview.";
       }
-      return "Zof Neutral couldn't restore the Arca connection details. Retry the preview to reconnect.";
+      return "Zof Neutral couldn't restore the cloud workspace connection details. Retry the preview to reconnect.";
     },
   });
 }
