@@ -129,7 +129,8 @@ class RoomTyping:
             )
         ):
             return
-        if await self._closed_on_the_server(session_id, unsaid=False) is not False:
+        closed, _ = await self._asked(session_id, unsaid=False)
+        if closed is not False:
             await self.close(session_id, labels.get(ROOM_SUB_AGENT_LABEL))
 
     async def reopen(self, session_id: str) -> None:
@@ -190,34 +191,38 @@ class RoomTyping:
         async with self._lock(session_id):
             if time.monotonic() - self._closed_at.get(session_id, -math.inf) < _CHECK_AFTER_S:
                 return False
-            closed = await self._closed_on_the_server(session_id)
+            closed, room = await self._asked(session_id)
             if closed is False:
                 return await self._reopen(session_id)
             if closed is None or terminals is None or terminals.typing_closed(session_id):
                 return closed is not None
         # Rooms were off when its agents joined, or were switched off and on again since.
-        return bool((await self.close(session_id))["closed"])
+        return bool((await self.close(session_id, room))["closed"])
 
-    async def _closed_on_the_server(
+    async def _asked(
         self, session_id: str, *, unsaid: bool | None = None
-    ) -> bool | None:
-        """Whether the server keeps this session closed to typing; ``None`` when it can't say.
+    ) -> tuple[bool | None, str | None]:
+        """Whether the server keeps this session closed to typing, and where to write instead.
 
-        *unsaid* is the answer of a server too old to have one.
+        ``None`` when it can't say; *unsaid* is the answer of a server too old to have one.
         """
+        from zof_neutral.server.neutral_rooms import ROOM_SUB_AGENT_LABEL
+
         try:
             resp = await self._server.get(
                 f"/v1/sessions/{quote(session_id, safe='')}/labels", timeout=5.0
             )
             if resp.status_code == 404:
-                return False
+                return False, None
             if resp.status_code != 200:
-                return None
-            closed = resp.json().get("typing_closed", unsaid)
-            return closed if isinstance(closed, bool) else None
+                return None, None
+            body = resp.json()
+            closed = body.get("typing_closed", unsaid)
+            room = body.get("labels", {}).get(ROOM_SUB_AGENT_LABEL)
+            return closed if isinstance(closed, bool) else None, room
         except Exception:
             _logger.debug("could not ask about room %s", session_id, exc_info=True)
-            return None
+            return None, None
 
     async def server_is_back(self) -> None:
         """Ask again about every session with terminals, as its room may have changed meanwhile."""

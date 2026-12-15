@@ -579,6 +579,42 @@ async def test_a_runner_that_starts_again_keeps_its_room_closed(
         await registry.cleanup_conversation(conv.id)
 
 
+async def test_a_join_ends_typing_into_the_sub_agents_terminals_too(room: _Room) -> None:
+    """They work in the room's folder, and take input again when the room has one agent."""
+    child = room.store.create_conversation(
+        kind="sub_agent", parent_conversation_id=room.conv.id, runner_id="runner-of-the-room"
+    ).id
+    registry = room.resources.terminal_registry
+    assert registry is not None
+    await room.resources.launch_auxiliary_terminal(
+        child, "claude", "main", _bash(room.folder), resource_role=CLAUDE_NATIVE_TERMINAL_ROLE
+    )
+    await room.resources.launch_auxiliary_terminal(child, "bash", "s1", _bash(room.folder))
+    own, shell = registry.get(child, "claude", "main"), registry.get(child, "bash", "s1")
+    assert own is not None and shell is not None
+
+    def attach(instance: TerminalInstance) -> _Person:
+        person = _Person(instance)
+        room.people.append(person)
+        return person
+
+    try:
+        launcher, in_shell = attach(own), attach(shell)
+        assert await room.lands(launcher, "sub-before")
+        assert await room.lands(in_shell, "sub-shell")
+        await room.join()
+        assert not await room.lands(launcher, "sub-after", within=1.5)
+        assert not await room.lands(in_shell, "sub-after", within=1.5)
+        assert not await room.lands(attach(own), "sub-after", within=1.5)
+        assert not await shell.is_alive()
+        # The room's own address, not the sub-agent's, which takes nothing either.
+        assert f"zof-neutral attach {room.conv.id}" in launcher.screen()
+        await room.leave()
+        assert await room.lands(attach(own), "sub-again")
+    finally:
+        await registry.cleanup_conversation(child)
+
+
 async def test_the_last_agent_leaving_while_the_runner_is_away_reopens_later(
     room: _Room, monkeypatch: pytest.MonkeyPatch
 ) -> None:

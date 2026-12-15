@@ -701,7 +701,7 @@ class TerminalRegistry:
         source_lock_key = (source_conversation_id, terminal_name, session_key)
         target_lock_key = (target_conversation_id, terminal_name, session_key)
         with self._lock:
-            if not self._typing_closed.isdisjoint(
+            if not self._typing_closed.keys().isdisjoint(
                 {source_conversation_id, target_conversation_id}
             ):
                 # A terminal that takes no input would go with the move.
