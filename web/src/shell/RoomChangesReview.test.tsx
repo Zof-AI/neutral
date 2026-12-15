@@ -92,14 +92,11 @@ afterEach(() => {
 });
 
 describe("RoomChangesReview", () => {
-  it("names the agent and its person on every file, and who else changed it", async () => {
+  it("names the agent on every file, and who else changed it", async () => {
     serve(listing);
     show();
     await screen.findByTestId("room-changes-review");
-    expect(files()).toEqual([
-      "pay.ts modified Claude Code, added by Leila | Also changed by Codex",
-      "logo.png modified Codex, added by Theo",
-    ]);
+    expect(files()).toEqual(["pay.ts modified Claude, also Codex", "logo.png modified Codex"]);
   });
 
   it("filters by an agent and loads that agent's version", async () => {
@@ -116,10 +113,7 @@ describe("RoomChangesReview", () => {
     ]);
     fireEvent.keyDown(screen.getByRole("option", { name: "Codex" }), { key: "Enter" });
     await waitFor(() =>
-      expect(files()).toEqual([
-        "pay.ts modified Codex, added by Theo | Also changed by Claude Code",
-        "logo.png modified Codex, added by Theo",
-      ]),
+      expect(files()).toEqual(["pay.ts modified Codex, also Claude", "logo.png modified Codex"]),
     );
     expect(screen.getByText("2 files")).toBeInTheDocument();
     await waitFor(() =>
