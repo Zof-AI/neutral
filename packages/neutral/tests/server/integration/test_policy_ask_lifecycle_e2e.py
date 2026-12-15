@@ -15,7 +15,7 @@ Exercises the full user journey:
    or ``POLICY_ACTION_DENY`` (refuse).
 
 Uses the shared ``runtime_init`` and ``mock_llm`` fixtures from
-``tests/server/conftest.py``, plus the shared policy-enabled app
+``packages/neutral/tests/server/conftest.py``, plus the shared policy-enabled app
 fixture that wires in a :class:`SqlAlchemyPolicyStore` so the session
 policy CRUD routes are mounted and the evaluate endpoint picks up
 session-attached policies.

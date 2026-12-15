@@ -6,7 +6,7 @@ folder, never an everyday Chrome profile::
 
     ZOF_NEUTRAL_TEST_CHROME_BINARY="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     \\
-        uv run --no-sync pytest tests/host/test_chrome_browser_real_chrome.py
+        uv run --no-sync pytest packages/neutral/tests/host/test_chrome_browser_real_chrome.py
 """
 
 from __future__ import annotations

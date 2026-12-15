@@ -1,7 +1,7 @@
 """E2E: the terminal-attach WebSocket routing key is gated on the deployment.
 
 The host_id slice key (``?omnigent_slice_key=<host_id>`` on the attach WS —
-``buildAttachUrl`` in ``web/src/components/blocks/TerminalView.tsx``) pins a
+``buildAttachUrl`` in ``apps/web/src/components/blocks/TerminalView.tsx``) pins a
 session's terminal to the replica holding its runner tunnel on a host-sharded
 deployment. It is deliberately gated: only a deployment that runs the sharding
 layer (the embedded/managed UI, which installs a host fetcher, or ``npm run

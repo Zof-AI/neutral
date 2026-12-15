@@ -156,7 +156,7 @@ class CodexNativeChildVisibilityE2ETest(unittest.TestCase):
             "ui",
             [
                 "node",
-                str(self.repository / "web/node_modules/vite/bin/vite.js"),
+                str(self.repository / "apps/web/node_modules/vite/bin/vite.js"),
                 "--host",
                 "127.0.0.1",
                 "--port",
@@ -164,7 +164,7 @@ class CodexNativeChildVisibilityE2ETest(unittest.TestCase):
                 "--strictPort",
             ],
             env={**self.env, "ZOF_NEUTRAL_URL": self.server_url},
-            cwd=self.repository / "web",
+            cwd=self.repository / "apps" / "web",
         )
         wait_for(lambda: httpx.get(self.ui_url, timeout=2).is_success, "Vite readiness")
         self._browser("open", self.ui_url)

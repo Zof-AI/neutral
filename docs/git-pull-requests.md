@@ -226,7 +226,7 @@ canonical thread. New drafts retain text and coordinates per session, PR and
 file; a revision change requires explicit reselection before posting.
 
 Resolving/reopening threads remains follow-up work.
-See the [browser verification recipe](../feature-map/pull-request-conversations.md).
+See the [browser verification recipe](features/pull-request-conversations.md).
 
 ### Provider regression checks
 

@@ -42,7 +42,7 @@ def test_render_hooks_toml_is_valid_and_complete() -> None:
         assert "/tmp/b r" in hook["command"]  # space-bearing path round-trips
         # ``-I`` (isolated mode) is mandatory: kimi runs the hook with cwd set to
         # the session workspace, so without it a workspace containing its own
-        # ``zof_neutral/`` shadows the install and the hook dies on ImportError
+        # ``packages/neutral/src/zof_neutral/`` shadows the install and the hook dies on ImportError  # noqa: E501
         # before publishing the approval card.
         assert " -I -m zof_neutral.harnesses.kimi_native.hook" in hook["command"]
         # Pinned above kimi's 30s default so the permission hook survives a slow

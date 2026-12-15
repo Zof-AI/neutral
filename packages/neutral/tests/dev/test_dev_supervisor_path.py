@@ -17,7 +17,7 @@ SUPERVISOR_PATH = re.compile(r"\bdev/zof[-_]neutral[-_]dev\b")
     [
         "justfile",
         "CONTRIBUTING.md",
-        "dev/zof_neutral_dev/README.md",
+        "scripts/zof_neutral_dev/README.md",
         ".github/dependabot.yml",
     ],
 )

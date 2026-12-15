@@ -1145,7 +1145,7 @@ def multi_user_app(
         # local_single_user=False: this fixture models a deployed
         # multi-user server, so host_id re-own must be refused (the
         # behavior under test). Override the suite-wide single-user
-        # default from tests/conftest.py (ZOF_NEUTRAL_LOCAL_SINGLE_USER=1),
+        # default from packages/neutral/tests/conftest.py (ZOF_NEUTRAL_LOCAL_SINGLE_USER=1),
         # which create_host_tunnel_router would otherwise read from env.
         create_host_tunnel_router(
             registry, host_store, auth_provider=auth, local_single_user=False

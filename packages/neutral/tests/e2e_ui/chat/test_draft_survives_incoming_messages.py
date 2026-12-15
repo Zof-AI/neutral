@@ -27,7 +27,7 @@ Both tests drive the real SPA against the spawned server. The
 permission prompt is raised through the server's real gate ingress
 (``POST /v1/sessions/{id}/hooks/permission-request`` — the same route
 native-harness hooks call), parked until the UI resolves it, mirroring
-``tests/e2e_ui/approvals/test_persistent_approval.py``.
+``packages/neutral/tests/e2e_ui/approvals/test_persistent_approval.py``.
 """
 
 from __future__ import annotations

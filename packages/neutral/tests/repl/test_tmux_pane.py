@@ -12,7 +12,7 @@ These tests exercise the pure parsing / classification helpers and
 verify the subprocess command shape produced by the registration
 flow. The end-to-end "actually fires the chooser when prefix + " is
 pressed in a real tmux" check lives in the manual verification step
-documented in ``designs/REPL_TMUX_PANE_SPLIT.md`` § 6 phase 5.
+documented in ``docs/design/REPL_TMUX_PANE_SPLIT.md`` § 6 phase 5.
 """
 
 from __future__ import annotations

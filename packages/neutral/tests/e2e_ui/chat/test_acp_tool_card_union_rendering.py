@@ -6,7 +6,7 @@ holding a nested content block, or ``diff`` / ``terminal`` variants. The
 executor adapter stringifies that list for the transcript's tool cards.
 
 This test registers a generic ACP agent (a hermetic stdio fake, same shape as
-``tests/e2e_ui/files/test_files_tab_survives_acp_reply.py``) whose one turn
+``packages/neutral/tests/e2e_ui/files/test_files_tab_survives_acp_reply.py``) whose one turn
 reports a ``content``, a ``diff``, and a ``terminal`` tool result, sends a
 message from the web composer, expands the settled turn's tool cards, and asserts
 each Result section shows readable text rather than the raw union JSON.

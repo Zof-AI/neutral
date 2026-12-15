@@ -1139,7 +1139,7 @@ def test_a_narrow_changes_toolbar_gathers_its_filters_and_views_into_diff_option
     _assert_no_gh_call_failed(session.gh_binary)
 
 
-_TEST_FILE = "tests/test_split.py"
+_TEST_FILE = "packages/neutral/tests/test_split.py"
 
 
 @pytest.fixture

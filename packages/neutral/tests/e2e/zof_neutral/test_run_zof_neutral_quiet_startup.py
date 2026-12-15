@@ -22,7 +22,7 @@ from tests.e2e.zof_neutral._pexpect_harness import (
 )
 from tests.e2e.zof_neutral._repl_test_helpers import drain_for
 
-_YAML_REL = "tests/resources/examples/coding_supervisor.yaml"
+_YAML_REL = "packages/neutral/tests/resources/examples/coding_supervisor.yaml"
 _MODEL = "mock-quiet-startup-model"
 _HARNESS = "openai-agents"
 

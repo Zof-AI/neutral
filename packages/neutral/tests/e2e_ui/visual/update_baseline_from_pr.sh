@@ -8,12 +8,12 @@
 # so this pulls its `actual_` PNG into the baseline for review + commit.
 #
 # Usage:
-#   tests/e2e_ui/visual/update_baseline_from_pr.sh <pr-number> [--repo owner/name]
+#   packages/neutral/tests/e2e_ui/visual/update_baseline_from_pr.sh <pr-number> [--repo owner/name]
 #
 # Requires: gh (authenticated), git. The artifact is kept for 7 days.
 set -euo pipefail
 
-SNAP_ROOT="tests/e2e_ui/visual/snapshots"
+SNAP_ROOT="packages/neutral/tests/e2e_ui/visual/snapshots"
 
 PR=""
 REPO="${REPO:-}"

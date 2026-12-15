@@ -138,7 +138,7 @@ def test_repl_overview_subagent_visibility(
         # claude-sdk and codex. Other harnesses skip cleanly.
         pytest.skip(
             f"{harness!r} has no <harness>_worker tool in "
-            f"tests/resources/examples/coding_supervisor.yaml; this test requires the "
+            f"packages/neutral/tests/resources/examples/coding_supervisor.yaml; this test requires the "  # noqa: E501
             f"YAML to declare an AgentTool for the harness."
         )
     _check_worker_harness_available(harness, zof_neutral_python)
@@ -151,7 +151,13 @@ def test_repl_overview_subagent_visibility(
         f"message verbatim."
     )
     yaml_path = (
-        zof_neutral_repo_root / "tests" / "resources" / "examples" / "coding_supervisor.yaml"
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "coding_supervisor.yaml"
     )
 
     # Mock responses served FIFO from the shared ``key="default"`` queue to

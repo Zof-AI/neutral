@@ -9,12 +9,12 @@ client-side hook in the benchmark process can't see.
 
 **This never reaches the production server.** Three independent reasons:
 
-1. The module lives under ``dev/``, which ``pyproject.toml`` excludes from the
+1. The module lives under ``scripts/dev/``, which ``pyproject.toml`` excludes from the
    wheel (``include = ["zof_neutral*"]``), so a production install cannot import it.
 2. It is loaded only via the ``debug_router_modules`` config key, which the
    benchmark's generated ``server.yaml`` sets and production config never does.
 3. ``create_app`` loads the module tolerantly — an ``ImportError`` logs a
-   warning and skips, so even a stray config key is a no-op where ``dev/`` is
+   warning and skips, so even a stray config key is a no-op where ``scripts/dev/`` is
    absent.
 
 ``create_app`` reads the module-level ``DEBUG_ROUTERS`` list (mirroring the

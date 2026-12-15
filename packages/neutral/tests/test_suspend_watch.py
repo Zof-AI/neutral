@@ -52,7 +52,7 @@ async def _run_watcher(
 
     The injected sleeper raises :class:`asyncio.CancelledError` on the
     *stop_after_sleeps*-th call to end the otherwise-infinite loop, matching
-    the idiom used in ``tests/runner/transports/ws_tunnel/test_serve.py``.
+    the idiom used in ``packages/neutral/tests/runner/transports/ws_tunnel/test_serve.py``.
 
     :param wall: Wall-clock readings (clamped).
     :param mono: Monotonic-clock readings (clamped).

@@ -208,7 +208,7 @@ def test_claude_web_turn_survives_deleted_runner_cwd(
     }
     env.update(
         PYTHONPATH=os.pathsep.join(
-            str(path) for path in (_REPO, _REPO / "sdks/python-client", _REPO / "sdks/ui")
+            str(path) for path in (_REPO, _REPO / "packages/sdk-python", _REPO / "packages/sdk-ui")
         ),
         ZOF_NEUTRAL_CONFIG_HOME=str(tmp_path / "zof-neutral-config"),
         ZOF_NEUTRAL_DATA_DIR=str(tmp_path / "zof-neutral-data"),

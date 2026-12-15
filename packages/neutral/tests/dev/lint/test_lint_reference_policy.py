@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dev.lint import lint_reference_policy as policy
-from dev.lint.lint_reference_policy import check, git, violates
+from scripts.dev.lint import lint_reference_policy as policy
+from scripts.dev.lint.lint_reference_policy import check, git, violates
 from tests._helpers.repo_paths import REPO_ROOT
 
 
@@ -170,12 +170,12 @@ def test_wrapped_phrases_only_report_added_text(
         "PHRASES",
         re.compile(r"example[\s_-]*restricted|restricted[\s_-]*example", re.IGNORECASE),
     )
-    definition = repository / "dev/lint/lint_reference_policy.py"
+    definition = repository / "scripts/dev/lint/lint_reference_policy.py"
     definition.parent.mkdir(parents=True)
     definition.write_text("example\nrestricted\nexample\n", encoding="utf-8")
     git(repository, "add", ".")
     git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "definition")
-    git(repository, "mv", "dev/lint/lint_reference_policy.py", "moved.txt")
+    git(repository, "mv", "scripts/dev/lint/lint_reference_policy.py", "moved.txt")
     assert check(repository) == [
         "moved.txt:1: prohibited reference in added text",
         "moved.txt:2: prohibited reference in added text",
@@ -273,12 +273,12 @@ def test_deletion_and_binary_content(repository: Path, prohibited_name: str) -> 
 
 
 def test_only_policy_definition_is_exempt(repository: Path, prohibited_name: str) -> None:
-    assert {"dev/lint/lint_reference_policy.py"} == policy.POLICY_FILES
+    assert {"scripts/dev/lint/lint_reference_policy.py"} == policy.POLICY_FILES
     for name in [
         *policy.POLICY_FILES,
         "docs/policy.md",
-        "tests/dev/lint/test_lint_reference_policy.py",
-        "tests/other.py",
+        "packages/neutral/tests/dev/lint/test_lint_reference_policy.py",
+        "packages/neutral/tests/other.py",
     ]:
         path = repository / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -286,11 +286,11 @@ def test_only_policy_definition_is_exempt(repository: Path, prohibited_name: str
     git(repository, "add", ".")
     assert check(repository) == [
         "docs/policy.md:1: prohibited reference in added text",
-        "tests/dev/lint/test_lint_reference_policy.py:1: prohibited reference in added text",
-        "tests/other.py:1: prohibited reference in added text",
+        "packages/neutral/tests/dev/lint/test_lint_reference_policy.py:1: prohibited reference in added text",  # noqa: E501
+        "packages/neutral/tests/other.py:1: prohibited reference in added text",
     ]
     git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "changes")
-    git(repository, "mv", "dev/lint/lint_reference_policy.py", "docs/moved.py")
+    git(repository, "mv", "scripts/dev/lint/lint_reference_policy.py", "docs/moved.py")
     assert check(repository) == ["docs/moved.py:1: prohibited reference in added text"]
 
 
@@ -306,7 +306,7 @@ def test_missing_base_fails_closed(repository: Path) -> None:
 def test_cli_uses_push_range_and_does_not_echo_values(
     repository: Path, prohibited_name: str, push_context: str, upstream_state: str
 ) -> None:
-    script = REPO_ROOT / "dev/lint/lint_reference_policy.py"
+    script = REPO_ROOT / "scripts/dev/lint/lint_reference_policy.py"
     base = git(repository, "rev-parse", "HEAD").decode().strip()
     (repository / "notes.txt").write_text(f"{prohibited_name}\n", encoding="utf-8")
     git(repository, "add", ".")
@@ -387,7 +387,7 @@ def test_hook_and_ci_enforce_policy(repository: Path, prohibited_name: str, base
     root = REPO_ROOT
     hook = (root / ".pre-commit-config.yaml").read_text()
     workflow = (root / ".github/workflows/lint.yml").read_text()
-    assert "entry: python3 dev/lint/lint_reference_policy.py" in hook
+    assert "entry: python3 scripts/dev/lint/lint_reference_policy.py" in hook
     hooks = {
         item["id"]: item
         for repo in yaml.safe_load(hook)["repos"]
@@ -417,9 +417,11 @@ def test_hook_and_ci_enforce_policy(repository: Path, prohibited_name: str, base
         git(repository, "add", ".")
         git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "upstream")
         git(repository, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "merge", head)
-    script = repository / "dev/lint/lint_reference_policy.py"
+    script = repository / "scripts/dev/lint/lint_reference_policy.py"
     script.parent.mkdir(parents=True)
-    script.write_text((root / "dev/lint/lint_reference_policy.py").read_text(), encoding="utf-8")
+    script.write_text(
+        (root / "scripts/dev/lint/lint_reference_policy.py").read_text(), encoding="utf-8"
+    )
     result = subprocess.run(
         ["bash", "-e", "-c", step["run"]],
         cwd=repository,

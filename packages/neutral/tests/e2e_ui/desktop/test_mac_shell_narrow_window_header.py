@@ -3,7 +3,7 @@
 Electron lets the window shrink to 480px, below the SPA's 1181px mobile-layout
 breakpoint. The desktop app keeps the desktop layout there. These tests emulate
 the macOS shell in Chromium, as
-``tests/e2e_ui/sessions/test_session_search.py`` does.
+``packages/neutral/tests/e2e_ui/sessions/test_session_search.py`` does.
 """
 
 from __future__ import annotations

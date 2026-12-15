@@ -7,7 +7,7 @@ multi-line message reached the agent by looking for BOTH halves
 in the user turn the REPL echoes to scrollback (under the ``❯``
 prompt glyph) before streaming the assistant response (under ``◆``).
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 REPL pexpect suite — "Multi-line input".
 """
 
@@ -68,7 +68,15 @@ def test_repl_multiline_ctrl_j_insert(
         mock_llm_server_url,
         [{"text": "I received your multi-line input."}],
     )
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

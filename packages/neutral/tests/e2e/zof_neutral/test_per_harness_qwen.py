@@ -15,7 +15,7 @@ the qwen harness.
 - ``zof_neutral.cli._run_agent`` for the ``-p`` one-shot path
   stops printing assistant text to stdout on turn complete.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 per-harness suite.
 """
 
@@ -74,7 +74,15 @@ def test_per_harness_qwen_one_shot(
         ``DATABRICKS_CONFIG_PROFILE`` populated from
         ``--llm-api-key``.
     """
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

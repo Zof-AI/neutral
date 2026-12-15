@@ -64,7 +64,7 @@ from tests.e2e.zof_neutral.conftest import configure_mock_llm, reset_mock_llm
 
 # coding_supervisor's declared openai-agents harness + mock model.
 # We don't pass ``--model`` here; the YAML's model wins.
-_YAML_PATH_REL = "tests/resources/examples/coding_supervisor.yaml"
+_YAML_PATH_REL = "packages/neutral/tests/resources/examples/coding_supervisor.yaml"
 # Mock model name — the mock LLM server uses the "default" queue
 # for any model string not explicitly keyed.
 _MODEL = "mock-model"
@@ -400,7 +400,7 @@ def test_run_zof_neutral_coding_supervisor_spawns_codex_worker_to_list_files(
     assert "Codex App Server error" not in combined, (
         f"Codex App Server error surfaced — profile propagation "
         f"regressed. Check _propagate_profile_to_environment in "
-        f"zof_neutral/cli.py. "
+        f"packages/neutral/src/zof_neutral/cli.py. "
         f"stderr tail:\n{result.stderr[-2000:]}"
     )
     assert "403 Invalid access token" not in combined, (
@@ -600,7 +600,7 @@ def test_run_zof_neutral_coding_supervisor_codex_shell_not_disabled(
         f"codex sub-agent emitted the {_CODEX_NONEXISTENT_ERROR!r} "
         f"workspace-hydration error — shell_tool was disabled and "
         f"codex had nothing to read the file with. Regression in "
-        f"zof_neutral/codex_executor.py.\n"
+        f"packages/neutral/src/zof_neutral/codex_executor.py.\n"
         f"stdout tail:\n{result.stdout[-2500:]}\n"
         f"stderr tail:\n{result.stderr[-1500:]}"
     )

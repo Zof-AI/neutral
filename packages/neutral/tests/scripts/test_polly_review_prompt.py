@@ -30,7 +30,7 @@ _TEST_BOOTSTRAP_SHA256 = hashlib.sha256(_TEST_BOOTSTRAP_GUIDANCE).hexdigest()
 def prompt_workspace(tmp_path: Path) -> Path:
     checkout = tmp_path / "trusted checkout"
     (checkout / "docs").mkdir(parents=True)
-    policy = checkout / "dev/lint/lint_reference_policy.py"
+    policy = checkout / "scripts/dev/lint/lint_reference_policy.py"
     policy.parent.mkdir(parents=True)
     policy.write_text("PROHIBITED_NAMES = {'sampletool'}\n", encoding="utf-8")
     artifacts = checkout / "artifacts"
@@ -125,7 +125,7 @@ def test_prompt_references_readable_guidance_from_checkout(
     assert not (prompt_workspace / "artifacts/gh_args.json").exists()
     prompt = (prompt_workspace / "artifacts/review_prompt.txt").read_text()
     normalized = " ".join(prompt.split())
-    policy = (prompt_workspace / "dev/lint/lint_reference_policy.py").resolve()
+    policy = (prompt_workspace / "scripts/dev/lint/lint_reference_policy.py").resolve()
     for phrase in (
         "**Reference policy** — treat new violations as blocking contract violations.",
         f"Read `{policy}` from the trusted checkout",
@@ -193,7 +193,7 @@ def test_prompt_generation_fails_without_usable_policy(
     prompt_workspace: Path, failure: str
 ) -> None:
     (prompt_workspace / "docs/DATABASE_BEST_PRACTICES.md").write_text("# Database practices\n")
-    policy = prompt_workspace / "dev/lint/lint_reference_policy.py"
+    policy = prompt_workspace / "scripts/dev/lint/lint_reference_policy.py"
     policy.unlink()
     if failure == "blank":
         policy.write_text(" \n\t")
@@ -255,10 +255,10 @@ def test_bootstrap_failure_does_not_publish_guidance_or_prompt(
 @pytest.mark.parametrize(
     ("changed_path", "expected"),
     [
-        ("web/src/shell/Sidebar.tsx", True),
-        ("zof_neutral/cli.py", True),
-        ("zof_neutral/harnesses/pi_native/launch.py", True),
-        ("web/src/shell/Sidebar.test.tsx", False),
+        ("apps/web/src/shell/Sidebar.tsx", True),
+        ("packages/neutral/src/zof_neutral/cli.py", True),
+        ("packages/neutral/src/zof_neutral/harnesses/pi_native/launch.py", True),
+        ("apps/web/src/shell/Sidebar.test.tsx", False),
         ("docs/guide.md", False),
     ],
 )

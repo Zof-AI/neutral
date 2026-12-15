@@ -14,7 +14,7 @@ running DBOS workflow:
 The full happy path — dispatching a real LocalPythonTool through
 ``_dispatch_local_python_tool_async`` — is exercised by the
 existing async-tool integration tests at
-``tests/server/integration/test_async_tool_integration.py`` once
+``packages/neutral/tests/server/integration/test_async_tool_integration.py`` once
 the registration gating in 11a.i has been hooked up. We don't
 duplicate that path here because it requires DBOS + a workflow
 context.
@@ -382,7 +382,7 @@ def test_yaml_async_omitted_defaults_true(tmp_path: Any) -> None:
     ``async_enabled=True``.
 
     Matches the legacy inner stack's default at
-    ``zof_neutral/inner/datamodel.py::AgentDef.async_enabled``
+    ``packages/neutral/src/zof_neutral/inner/datamodel.py::AgentDef.async_enabled``
     so the same YAML produces the same tool surface under
     Zof Neutral mode and the legacy path. Pinning this so a future
     parser refactor can't silently revert the default.

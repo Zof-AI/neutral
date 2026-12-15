@@ -6,7 +6,7 @@ The wrapper is pure re-exports of the existing
 properties: every name the ``__all__`` lists is importable, and the
 wrapped names are the same Python objects as their inner
 counterparts. Behavioral tests for the underlying implementation live
-in ``tests/inner/`` and continue to exercise ``inner.sandbox``
+in ``packages/neutral/tests/inner/`` and continue to exercise ``inner.sandbox``
 directly.
 """
 
@@ -107,7 +107,7 @@ def test_default_sandbox_for_platform_is_bwrap_on_linux_regardless_of_binary() -
     a YAML whose ``sandbox:`` block omits ``type:``. The fail-loud
     "no usable mechanism" check is deferred to the backend's runtime
     ``resolve()`` (covered by
-    ``tests/inner/test_bwrap_sandbox.py::test_resolve_raises_when_bwrap_missing``).
+    ``packages/neutral/tests/inner/test_bwrap_sandbox.py::test_resolve_raises_when_bwrap_missing``).
     We patch ``shutil.which`` to ``None`` to prove a missing binary
     does not change the selected type.
     """

@@ -17,7 +17,7 @@ against the real app/server; a route patch reshapes only
 ``GET /v1/sessions/{id}`` into a claude-sdk snapshot (carrying usage for the
 ring) — no real Claude CLI turn is needed (the backend label-persistence path
 is covered by the Python relay suite, and the runner ``/compact`` dispatch by
-``tests/runner/test_app_sessions_native_events_options.py``). Mirrors
+``packages/neutral/tests/runner/test_app_sessions_native_events_options.py``). Mirrors
 ``_patch_session_as_claude_native`` in ``test_claude_model_picker``.
 """
 

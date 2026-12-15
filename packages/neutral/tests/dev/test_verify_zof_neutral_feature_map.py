@@ -1,6 +1,6 @@
 """The verify-zof-neutral feature map stays consistent with the repository.
 
-The map (``feature-map/``) points at tests instead of
+The map (``docs/features/``) points at tests instead of
 copying selectors, so these checks turn its most common drift into a failure: a
 renamed or deleted test, a feature file missing from the index, a file that
 breaks the entry contract, a native harness added without a matrix row, or a UI
@@ -20,7 +20,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 from tests.harness_bench.probes import PROBES_BY_NAME
 
 _REPO_ROOT = REPO_ROOT
-_FEATURES = _REPO_ROOT / "feature-map"
+_FEATURES = _REPO_ROOT / "docs" / "features"
 _SKILL = _FEATURES / "skills" / "verify-zof-neutral"
 _SECTIONS = [
     "Sub-features",
@@ -28,7 +28,7 @@ _SECTIONS = [
     "Driving it with the repro environment",
     "Gotchas",
 ]
-_TEST_REF = re.compile(r"\b(tests/[\w/.-]+\.py)(?:::(\w+))?")
+_TEST_REF = re.compile(r"\b(packages/neutral/tests/[\w/.-]+\.py)(?:::(\w+))?")
 _UI_LANES = ("e2e_ui", "browser_ui")
 _UI_AREA_REF = re.compile(r"\btests/(e2e_ui|browser_ui)/(\w+)/")
 _CLI_REF = re.compile(r"`zof-neutral ([a-z][\w-]*)")
@@ -52,7 +52,7 @@ def test_index_links_every_feature_file() -> None:
     linked = set(re.findall(r"\]\(\./([\w-]+\.md)\)", features))
     present = {p.name for p in _feature_files()}
     assert linked == present, (
-        f"feature-map/README.md must link exactly the feature files; "
+        f"docs/features/README.md must link exactly the feature files; "
         f"unlinked: {sorted(present - linked)}, missing: {sorted(linked - present)}"
     )
 
@@ -98,10 +98,14 @@ def test_referenced_test_exists(feature: str, test_path: str, test_name: str | N
 def test_native_harness_matrix_lists_every_harness() -> None:
     harnesses = sorted(
         p.name.removesuffix("_native")
-        for p in (_REPO_ROOT / "zof_neutral" / "harnesses").glob("*_native")
+        for p in (_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "harnesses").glob(
+            "*_native"
+        )
         if p.is_dir()
     )
-    assert harnesses, "expected native harness packages under zof_neutral/harnesses"
+    assert harnesses, (
+        "expected native harness packages under packages/neutral/src/zof_neutral/harnesses"
+    )
     matrix = (_FEATURES / "native-harnesses.md").read_text()
     rows = set(re.findall(r"^\|\s*`([\w-]+)-native`\s*\|", matrix, re.M))
     missing = [name for name in harnesses if name not in rows]
@@ -136,7 +140,7 @@ def test_verify_env_helper_is_executable() -> None:
 def _ui_test_areas() -> set[tuple[str, str]]:
     areas = set()
     for lane in _UI_LANES:
-        for area in (_REPO_ROOT / "tests" / lane).iterdir():
+        for area in (_REPO_ROOT / "packages" / "neutral" / "tests" / lane).iterdir():
             if area.is_dir() and any(area.rglob("test_*.py")):
                 areas.add((lane, area.name))
     return areas
@@ -144,15 +148,19 @@ def _ui_test_areas() -> set[tuple[str, str]]:
 
 def test_every_ui_test_area_is_mapped_or_listed() -> None:
     areas = _ui_test_areas()
-    assert areas, "expected UI test areas under tests/e2e_ui and tests/browser_ui"
+    assert areas, (
+        "expected UI test areas under packages/neutral/tests/e2e_ui and packages/neutral/tests/browser_ui"  # noqa: E501
+    )
     mapped = set(_UI_AREA_REF.findall(_feature_text()))
     listed = set(_UI_AREA_REF.findall(_index_section("Not yet mapped")))
-    missing = sorted(f"tests/{lane}/{area}/" for lane, area in areas - mapped - listed)
+    missing = sorted(
+        f"packages/neutral/tests/{lane}/{area}/" for lane, area in areas - mapped - listed
+    )
     assert not missing, (
         f"UI test areas with no feature file: {missing}. Map them, or list them under "
-        "'Not yet mapped' in feature-map/README.md"
+        "'Not yet mapped' in docs/features/README.md"
     )
-    stale = sorted(f"tests/{lane}/{area}/" for lane, area in listed - areas)
+    stale = sorted(f"packages/neutral/tests/{lane}/{area}/" for lane, area in listed - areas)
     assert not stale, f"'Not yet mapped' lists UI test areas that no longer exist: {stale}"
 
 
@@ -169,7 +177,7 @@ def test_every_cli_command_is_mapped_or_listed() -> None:
     missing = sorted(commands - mapped - listed)
     assert not missing, (
         f"CLI commands with no feature file: {missing}. Map them, or list them under "
-        "'Not yet mapped' in feature-map/README.md"
+        "'Not yet mapped' in docs/features/README.md"
     )
     stale = sorted(listed - commands)
     assert not stale, f"'Not yet mapped' lists CLI commands that no longer exist: {stale}"

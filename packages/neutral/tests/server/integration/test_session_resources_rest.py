@@ -5,7 +5,7 @@ resources, environments, files (upload / download / delete), and the
 "no runner bound" error paths for runner-proxied endpoints
 (filesystem, shell, search).
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM, no runner) so the tests hit the real
 route-to-store pipeline without subprocesses.
 """

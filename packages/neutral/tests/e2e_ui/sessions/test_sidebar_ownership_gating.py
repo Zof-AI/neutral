@@ -51,7 +51,7 @@ from tests.e2e_ui.sessions._sidebar_helpers import choose_session_filter
 
 # Edit access (2) is the interesting non-owner case: it proves the sidebar gates
 # on ownership, not level — an EDIT holder still can't rename/share from the
-# sidebar. Mirrors LEVEL_EDIT in zof_neutral/server/auth.py.
+# sidebar. Mirrors LEVEL_EDIT in packages/neutral/src/zof_neutral/server/auth.py.
 _LEVEL_EDIT = 2
 
 _FILTER = '[data-testid="session-filter"]'

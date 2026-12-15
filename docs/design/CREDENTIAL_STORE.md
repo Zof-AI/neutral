@@ -226,7 +226,7 @@ own extra, loaded on first use:
 
 - **AWS KMS** (`KmsSecretCipher`) needs boto3 — `zof-neutral[kms]`.
 - **HashiCorp Vault** (`VaultSecretCipher`, Transit) needs hvac — `zof-neutral[vault]`.
-- **Azure Key Vault** (`AzureKeyVaultSecretCipher`) uses the `zof-neutral[azure]` extra. A versioned RSA key wraps a fresh AES-GCM data key for each secret. The row identity is authenticated during decryption. See the [Azure pilot setup](../deploy/azure/README.md) for key permissions and runtime identity.
+- **Azure Key Vault** (`AzureKeyVaultSecretCipher`) uses the `zof-neutral[azure]` extra. A versioned RSA key wraps a fresh AES-GCM data key for each secret. The row identity is authenticated during decryption. See the [Azure pilot setup](../../deploy/azure/README.md) for key permissions and runtime identity.
 
 `ZOF_NEUTRAL_CREDENTIAL_CIPHER` (`kms` | `vault` | `azure`) selects the backend explicitly per
 server; the chosen backend's key env var is then required. Leave it unset to

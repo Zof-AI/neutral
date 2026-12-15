@@ -63,15 +63,15 @@ the ticket-board prototype's Summary styles using the app's theme colors.
 Preconditions: A Factory-enabled server and a project with beta availability;
 Viewers can read, while Editors can explicitly rebuild recorded PR lists and spend allocations.
 
-- Navigation and direct entry: `web/src/projectHome/FactoryTicketBoard.test.tsx`
+- Navigation and direct entry: `apps/web/src/projectHome/FactoryTicketBoard.test.tsx`
   covers lazy section reads, retained window/details, URL state, Viewer/Editor
   controls, insight polling/refusal and feature gates.
-- Highlights and spend breakdown: `web/src/projectHome/FactoryProjectHighlights.test.tsx`
+- Highlights and spend breakdown: `apps/web/src/projectHome/FactoryProjectHighlights.test.tsx`
   covers shared windows, actual UTC dates, daily missing values, shared-observer
   refusals, bounded pages and manual-build permissions and 403 refusals.
-- KPI values: `web/src/projectHome/FactoryProjectKpiValues.test.tsx` covers
+- KPI values: `apps/web/src/projectHome/FactoryProjectKpiValues.test.tsx` covers
   value states, refresh, window changes and persistent refusal handling.
-- Pull requests: `web/src/projectHome/FactoryProjectPrMetrics.test.tsx` covers
+- Pull requests: `apps/web/src/projectHome/FactoryProjectPrMetrics.test.tsx` covers
   pagination, snapshot replacement, refusal races and bounded rebuild controls.
 - In the full styled app against a real backend, choose Summary and visit all
   sections. Change the shared window and expand Daily values, then switch

@@ -74,4 +74,4 @@ block.
 
 Write PRs, comments, and commits in plain, direct prose. Add code comments only
 for non-obvious constraints. Under a network-restricted `--server`, read
-`dev/agent-environment.md` in the Zof Neutral checkout before installing packages.
+`scripts/dev/agent-environment.md` in the Zof Neutral checkout before installing packages.

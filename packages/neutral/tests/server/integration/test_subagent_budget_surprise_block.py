@@ -53,7 +53,7 @@ pytestmark = pytest.mark.asyncio
 # ── Fixtures ────────────────────────────────────────────────────────────
 
 # The exact policy payload the sys_session_send spawn path posts to the
-# child session (zof_neutral/runner/tool_dispatch.py) when the orchestrating
+# child session (packages/neutral/src/zof_neutral/runner/tool_dispatch.py) when the orchestrating
 # model passes a max-only cost_budget — the shape the reporter was hit by.
 _SPAWN_BUDGET_PAYLOAD: dict[str, Any] = {
     "name": "__subagent_cost_budget",

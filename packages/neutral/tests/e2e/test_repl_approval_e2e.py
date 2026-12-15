@@ -27,7 +27,7 @@ Prerequisites:
 
 Usage::
 
-    python -m pytest tests/e2e/test_repl_approval_e2e.py -v --timeout=180
+    python -m pytest packages/neutral/tests/e2e/test_repl_approval_e2e.py -v --timeout=180
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ _SUBAGENT_TOOL_GATE_DIR = _FIXTURES_DIR / "e2e-subagent-tool-gate"
 #
 # This MUST exceed the CLI's own internal cold-start budget, which is
 # sequential on the critical path of every launch
-# (``_prepare_chat_session_via_daemon`` in zof_neutral/chat.py):
+# (``_prepare_chat_session_via_daemon`` in packages/neutral/src/zof_neutral/chat.py):
 #
 #   wait_for_host_online           up to 30s  (_DAEMON_CHAT_HOST_ONLINE_TIMEOUT_S)
 #   launch_or_reuse_daemon_runner  ~16.5s     (transient-409 host-reconnect retry)

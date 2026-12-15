@@ -156,7 +156,7 @@ def test_workspace_coverage_maps_to_real_jobs_and_steps():
     [
         ("uv.lock", True),
         ("pnpm-lock.yaml", True),
-        ("tests/codex_parity/sidecar/Cargo.lock", True),
+        ("packages/neutral/tests/codex_parity/sidecar/Cargo.lock", True),
         (".github/actions/setup-uv/action.yml", True),
         (".github/workflows/ci.yml", True),
         (".github/workflows/ui-snapshot-update.yml", True),

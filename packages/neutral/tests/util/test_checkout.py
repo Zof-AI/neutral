@@ -24,18 +24,18 @@ _OLD_PACKAGE = ("zof_neutral",)
 _NEW_PACKAGE = ("packages", "neutral", "src", "zof_neutral")
 
 _DEV_SCRIPTS = (
-    "dev/benchmarks/ui/run.py",
-    "dev/benchmarks/zof_neutral/environment.py",
-    "dev/benchmarks/zof_neutral/run.py",
-    "dev/benchmarks/zof_neutral/seed.py",
-    "dev/feature.py",
-    "dev/lint/lint_plane_imports.py",
-    "dev/lint/lint_pnpm_override_consistency.py",
-    "dev/lint/lint_young_dependency_floor.py",
-    "dev/loadtest/run.py",
-    "dev/repro.py",
-    "dev/repro_env/execution.py",
-    "dev/resolve.py",
+    "scripts/dev/benchmarks/ui/run.py",
+    "scripts/dev/benchmarks/zof_neutral/environment.py",
+    "scripts/dev/benchmarks/zof_neutral/run.py",
+    "scripts/dev/benchmarks/zof_neutral/seed.py",
+    "scripts/dev/feature.py",
+    "scripts/dev/lint/lint_plane_imports.py",
+    "scripts/dev/lint/lint_pnpm_override_consistency.py",
+    "scripts/dev/lint/lint_young_dependency_floor.py",
+    "scripts/dev/loadtest/run.py",
+    "scripts/dev/repro.py",
+    "scripts/dev/repro_env/execution.py",
+    "scripts/dev/resolve.py",
 )
 
 
@@ -258,4 +258,6 @@ def test_package_root_matches_import() -> None:
     import zof_neutral
 
     assert Path(zof_neutral.__file__).resolve().parent.parent == PACKAGE_ROOT
-    assert os.path.samefile(checkout.__file__, PACKAGE_ROOT / "zof_neutral/util/checkout.py")
+    assert os.path.samefile(
+        checkout.__file__, PACKAGE_ROOT / "zof_neutral" / "util" / "checkout.py"
+    )

@@ -26,10 +26,10 @@ summarizer) prevent the queues from interleaving: each harness
 subprocess identifies itself by the model name baked into its
 spawn-env, and the mock server routes by that model.
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``.
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``.
 Invoke with::
 
-    pytest tests/e2e/test_sub_agent_phase3_e2e.py -v --timeout=60
+    pytest packages/neutral/tests/e2e/test_sub_agent_phase3_e2e.py -v --timeout=60
 """
 
 from __future__ import annotations

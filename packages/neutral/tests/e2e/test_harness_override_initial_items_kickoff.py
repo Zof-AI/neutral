@@ -15,15 +15,15 @@ User journey (from the ticket's Steps to reproduce):
    override harness mid-session (the split-brain between turns).
 
 The test boots a real ``zof-neutral server`` + external runner + the mock LLM
-(``tests/server/integration/mock_llm_server.py``) as subprocesses, drives the
+(``packages/neutral/tests/server/integration/mock_llm_server.py``) as subprocesses, drives the
 journey over HTTP, and asserts the kickoff never reaches the spec's claude
 brain. While the bug is live this fails: the mock records Anthropic-model
 requests for the kickoff and the assistant answer carries the claude
 fallback marker.
 
-Run directly (excluded from the default run like the rest of ``tests/e2e``)::
+Run directly (excluded from the default run like the rest of ``packages/neutral/tests/e2e``)::
 
-    pytest tests/e2e/test_harness_override_initial_items_kickoff.py -x -q
+    pytest packages/neutral/tests/e2e/test_harness_override_initial_items_kickoff.py -x -q
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def rig(tmp_path: Path) -> Iterator[dict[str, Any]]:
             subprocess.Popen(
                 [
                     sys.executable,
-                    str(REPO / "tests/server/integration/mock_llm_server.py"),
+                    str(REPO / "packages/neutral/tests/server/integration/mock_llm_server.py"),
                     "0",
                 ],
                 env={**os.environ, "PYTHONPATH": str(REPO)},
@@ -124,7 +124,11 @@ def rig(tmp_path: Path) -> Iterator[dict[str, Any]]:
         env = {
             **os.environ,
             "PYTHONPATH": os.pathsep.join(
-                [str(REPO), str(REPO / "sdks" / "python-client"), str(REPO / "sdks" / "ui")]
+                [
+                    str(REPO),
+                    str(REPO / "packages" / "sdk-python"),
+                    str(REPO / "packages" / "sdk-ui"),
+                ]
             ),
             "OPENAI_API_KEY": "mock-key",
             "OPENAI_BASE_URL": f"{mock_url}/v1",

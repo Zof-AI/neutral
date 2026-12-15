@@ -34,7 +34,7 @@ export default defineConfig({
   },
   build: {
     // Ship straight into the Electron package so electron-builder picks it up.
-    outDir: path.resolve(__dirname, "./electron/overlay"),
+    outDir: path.resolve(__dirname, "../desktop/overlay"),
     emptyOutDir: true,
     rollupOptions: {
       input: path.resolve(__dirname, "./update-overlay.html"),

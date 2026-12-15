@@ -57,7 +57,7 @@ from tests.e2e_ui.conftest import (
 from ..messages.test_message_render_parity import _ASSISTANT, _ensure_chat_view, _send
 from .test_browser_tab import _ELECTRON_SHELL_INIT_SCRIPT
 
-# Model baked into the seeded hello_world agent (tests/e2e_ui/conftest.py
+# Model baked into the seeded hello_world agent (packages/neutral/tests/e2e_ui/conftest.py
 # ``_TEST_AGENT_YAML``); keys the mock queue for the deterministic turn.
 _HELLO_WORLD_MODEL = "gpt-4o-mini"
 

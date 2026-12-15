@@ -19,7 +19,7 @@ message POST spawns for a dormant resumable host) against the production
 ``create_app`` and host tunnel; only the sandbox itself is faked. The fake
 models the agent-sandbox provider faithfully — resume wipes the ephemeral HOME,
 ``start_host`` recreates only what it is told to — and mirrors the real host's
-workspace check in ``zof_neutral/host/connect.py`` (refuse with
+workspace check in ``packages/neutral/src/zof_neutral/host/connect.py`` (refuse with
 ``workspace_missing`` when the workspace dir is absent). Whether each repo is
 reconstructed on wake therefore depends entirely on what the real wake path
 passes into ``start_host``; the fake presupposes nothing.
@@ -187,13 +187,13 @@ async def _serve_agent_sandbox_host(
 
     Connects to the app's REAL host tunnel with only the launch token, sends
     hello, then answers the first launch frame the way the real host in
-    ``zof_neutral/host/connect.py`` does: ``launched`` when the requested workspace
+    ``packages/neutral/src/zof_neutral/host/connect.py`` does: ``launched`` when the requested workspace
     directory exists in the sandbox, else refuse with ``workspace_missing``.
     The answered result is recorded on ``fake.launch_results``.
 
     :returns: The live tunnel communicator; the caller must keep it referenced
         so the ASGI task (and the online host row) stay alive.
-    """
+    """  # noqa: E501
     scope = _websocket_scope(f"/v1/hosts/{host_id}/tunnel")
     scope["headers"] = [(b"x-zof-neutral-host-token", token.encode("ascii"))]
     comm = ApplicationCommunicator(app, scope)

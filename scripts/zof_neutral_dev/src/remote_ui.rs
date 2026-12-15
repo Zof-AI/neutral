@@ -3,7 +3,7 @@
 //! `--prod` builds the production bundle and serves it with `vite preview`.
 //! `--https` serves it over TLS, which Vite pairs with HTTP/2.
 //!
-//! Vite's dev proxy (`web/vite.config.ts`) does the server-specific work: it
+//! Vite's dev proxy (`apps/web/vite.config.ts`) does the server-specific work: it
 //! fills in the workspace API mount, turns a `?o=<org-id>` selector into the
 //! org routing header, and mints tokens from the Databricks CLI profile.
 
@@ -68,7 +68,7 @@ pub fn run(
         eprintln!("zof-neutral-dev: could not remember {}: {error:#}", server.url);
     }
 
-    let web = repo_root.join("web");
+    let web = repo_root.join("apps/web");
     if pod::web_deps_stale(&web, pod::oss_web_manifests(&repo_root)) {
         eprintln!("web deps missing or stale — running pnpm install");
         // Non-fatal like the supervisor's prepare step: Vite reports anything still missing.
@@ -96,7 +96,7 @@ pub fn run(
         None
     };
     let mut vite = if prod {
-        // Outside zof_neutral/server/static; per server, since the bundle inlines the workspace flag
+        // Outside packages/neutral/src/zof_neutral/server/static; per server, since the bundle inlines the workspace flag
         // and a build empties its dir under any preview still serving it.
         let out_dir = paths::default_pod_dir(&repo_root)?.join(format!(
             "web-ui-prod-{}",
@@ -131,7 +131,7 @@ pub fn run(
     Err(vite.exec()).context("starting Vite with pnpm")
 }
 
-/// `pnpm <args>` in `web/` with the proxy env for `server`; TLS is off unless the caller adds it.
+/// `pnpm <args>` in `apps/web/` with the proxy env for `server`; TLS is off unless the caller adds it.
 fn pnpm(web: &Path, server: &Server, args: &[&str]) -> Command {
     let mut command = Command::new("pnpm");
     command

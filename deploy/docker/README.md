@@ -55,7 +55,7 @@ curl -s http://localhost:8000/v1/info | jq '.features'
 ```
 
 Known keys and their lifecycle are documented in
-[`designs/FEATURE_FLAGS.md`](../../designs/FEATURE_FLAGS.md). Unknown keys fail
+[`designs/FEATURE_FLAGS.md`](../../docs/design/FEATURE_FLAGS.md). Unknown keys fail
 server startup so a typo cannot silently produce the wrong rollout. To roll
 back, add `-feature_name`, run `docker compose up -d` again, and reload the
 web app. Runner overrides such as `-claude_osc_status` must also be set on

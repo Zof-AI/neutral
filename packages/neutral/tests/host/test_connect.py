@@ -5868,7 +5868,7 @@ def test_handle_stat_expands_tilde(tmp_path: Path, monkeypatch) -> None:
     process owner's home directory.
 
     The host (not the server) is the source of truth for ``~`` —
-    designs/SESSION_WORKSPACE_SELECTION.md. If the host
+    docs/design/SESSION_WORKSPACE_SELECTION.md. If the host
     handler skipped expansion, agent specs with ``cwd: ~/foo``
     would never resolve and validation would fail on every host.
     """
@@ -6639,7 +6639,7 @@ def test_handle_list_dir_expands_tilde(tmp_path: Path, monkeypatch) -> None:
     process owner's home.
 
     The host owns ``~`` resolution; the server passes tildes
-    through unchanged (designs/SESSION_WORKSPACE_SELECTION.md).
+    through unchanged (docs/design/SESSION_WORKSPACE_SELECTION.md).
     Without expansion, ``~/projects`` would become a
     literal subdir named ``~`` and fail with ENOENT.
     """

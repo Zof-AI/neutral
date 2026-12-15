@@ -7,7 +7,7 @@ API calls needed.
 
 Usage::
 
-    pytest tests/e2e/test_journey_web_research.py -v
+    pytest packages/neutral/tests/e2e/test_journey_web_research.py -v
 """
 
 from __future__ import annotations

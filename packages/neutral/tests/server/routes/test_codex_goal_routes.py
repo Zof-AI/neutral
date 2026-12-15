@@ -1,4 +1,4 @@
-"""Tests for the Codex goal routes (``zof_neutral/server/routes/codex/sessions.py``).
+"""Tests for the Codex goal routes (``packages/neutral/src/zof_neutral/server/routes/codex/sessions.py``).
 
 Goal state lives in the Codex app-server, so every route is a thin forward
 to the session's runner with careful handling of the ways that forward can
@@ -6,7 +6,7 @@ fail: no runner, a runner that must be woken first, structured vs malformed
 runner errors, and payloads the response model rejects. The helpers are
 exercised directly with fakes; the four HTTP routes run on the real server
 app with the forward step staged.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

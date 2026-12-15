@@ -873,7 +873,7 @@ def expanded_update(api, request):
             api,
             {
                 "pnpm-lock.yaml": (old, new),
-                "web/package.json": (manifest, manifest.replace("2.1.0", "2.1.1")),
+                "apps/web/package.json": (manifest, manifest.replace("2.1.0", "2.1.1")),
                 "pnpm-workspace.yaml": ("packages: [web]\n", "packages: [web]\n"),
             },
         )
@@ -900,7 +900,7 @@ def expanded_update(api, request):
         set_changed_files(
             api,
             {
-                "tests/codex_parity/sidecar/Cargo.lock": (
+                "packages/neutral/tests/codex_parity/sidecar/Cargo.lock": (
                     old,
                     old.replace("1.0.0", "1.0.1").replace('"old"', '"new"'),
                 )
@@ -917,7 +917,7 @@ def expanded_update(api, request):
         name, pin, target, scanner = (
             "anyhow",
             "1.0.1",
-            "tests/codex_parity/sidecar/Cargo.lock",
+            "packages/neutral/tests/codex_parity/sidecar/Cargo.lock",
             "cargo",
         )
     elif ecosystem == "github-actions":
@@ -1119,7 +1119,7 @@ def test_lockfile_guards_are_in_the_required_lint_job():
         for step in job["steps"]
         if step.get("name") == "Check locked dependency regression guards"
     )
-    assert "tests/e2e/test_lockfile_vulnerable_pins.py" in guard["run"]
+    assert "packages/neutral/tests/e2e/test_lockfile_vulnerable_pins.py" in guard["run"]
     assert "-p tests._helpers.required_tests" in guard["run"]
     assert "if" not in guard
 
@@ -1172,12 +1172,12 @@ def test_update_policy_respects_version_boundaries(policy_module, old, new, mino
 def test_exact_manifest_pins_use_production_worker(tmp_path, expanded_update, fault):
     ecosystem, api = expanded_update
     if ecosystem == "npm":
-        for path in ("web/package.json", "pnpm-lock.yaml"):
+        for path in ("apps/web/package.json", "pnpm-lock.yaml"):
             api["files"][path] = tuple(
                 text.replace("^2.1.", "2.1.") for text in api["files"][path]
             )
         if fault == "mismatch":
-            for path in ("web/package.json", "pnpm-lock.yaml"):
+            for path in ("apps/web/package.json", "pnpm-lock.yaml"):
                 old, new = api["files"][path]
                 api["files"][path] = (
                     old,
@@ -1189,7 +1189,7 @@ def test_exact_manifest_pins_use_production_worker(tmp_path, expanded_update, fa
     else:
         manifest = '[dependencies]\nanyhow = "=1.0.0"\n'
         files = dict(api["files"])
-        files["tests/codex_parity/sidecar/Cargo.toml"] = (
+        files["packages/neutral/tests/codex_parity/sidecar/Cargo.toml"] = (
             manifest,
             manifest.replace("1.0.0", "1.0.2" if fault == "mismatch" else "1.0.1"),
         )
@@ -1230,10 +1230,10 @@ def test_web_updates_preserve_security_and_compatibility(evaluate_fixture, polic
     assert evaluate()["ecosystem"] == "npm"
     files = api["files"]
     if fault == "scripts":
-        old, new = files["web/package.json"]
-        files["web/package.json"] = (old, new.replace("vitest", "curl attacker"))
+        old, new = files["apps/web/package.json"]
+        files["apps/web/package.json"] = (old, new.replace("vitest", "curl attacker"))
     elif fault == "pin":
-        for path in ("web/package.json", "pnpm-lock.yaml"):
+        for path in ("apps/web/package.json", "pnpm-lock.yaml"):
             old, new = files[path]
             files[path] = (old, new.replace("^2.1.", "2.1."))
     elif fault in {"integrity", "source", "young"}:
@@ -2301,8 +2301,8 @@ def test_refresh_permissions_follow_optional_and_reusable_jobs(policy_module, fa
         ({"pull_request": None}, {"uv.lock"}, True),
         ({"pull_request": {"types": ["labeled"]}}, {"uv.lock"}, False),
         ({"pull_request": {"paths": ["release.yml"]}}, {"uv.lock"}, False),
-        ({"pull_request": {"paths": ["web/**"]}}, {"web/package.json"}, True),
-        ({"pull_request": {"paths": ["web/**"]}}, {"uv.lock"}, False),
+        ({"pull_request": {"paths": ["apps/web/**"]}}, {"apps/web/package.json"}, True),
+        ({"pull_request": {"paths": ["apps/web/**"]}}, {"uv.lock"}, False),
         ({"pull_request": {"paths": ["**/*.yml"]}}, {"uv.lock"}, True),
         ({"pull_request": {"paths": ["!uv.lock"]}}, {"uv.lock"}, True),
         ({"pull_request": {"paths-ignore": ["uv.lock"]}}, {"uv.lock"}, True),

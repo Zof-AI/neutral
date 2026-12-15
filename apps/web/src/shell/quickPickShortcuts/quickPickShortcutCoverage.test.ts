@@ -156,7 +156,7 @@ describe("shortcuts that wait for quick_pick_palette", () => {
 
   it("match the desktop menu's accelerators", () => {
     // The menu is built in the desktop shell, which can't import this module.
-    const menu = readFileSync("electron/src/main.js", "utf8");
+    const menu = readFileSync("../desktop/src/main.js", "utf8");
     const accelerator = (menuId: string) =>
       new RegExp(`id: "${menuId}",[\\s\\S]*?accelerator: "([^"]+)"`).exec(menu)?.[1];
     const asAccelerator = (chord: Chord) =>

@@ -2,7 +2,7 @@
 
 A project carries owner-private session defaults in its ``config`` JSON
 (``{ host_id?, workspace?, agent_id?, use_worktree?, base_branch? }``). The "Project settings"
-dialog (``web/src/shell/ProjectSettingsDialog.tsx``, reached from the
+dialog (``apps/web/src/shell/ProjectSettingsDialog.tsx``, reached from the
 project-folder kebab) reads and writes that config via ``GET /v1/projects/{id}``
 and ``PATCH /v1/projects/{id}``.
 

@@ -1,5 +1,5 @@
 """
-Tests for uploaded agent bundle validation (``zof_neutral/server/bundles.py``).
+Tests for uploaded agent bundle validation (``packages/neutral/src/zof_neutral/server/bundles.py``).
 
 ``validate_agent_bundle`` is the untrusted upload entry point, so it
 enforces two protections that trusted spec loading does not:
@@ -11,7 +11,7 @@ enforces two protections that trusted spec loading does not:
   ``type: function`` policy naming an unregistered handler (e.g.
   ``subprocess.Popen``) is refused before the inner loader resolves and
   calls it at parse time.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -340,7 +340,7 @@ def test_validate_agent_bundle_allows_absolute_cwd_for_direct_trusted_caller() -
 
     With ``enforce_handler_allowlist=False`` the operator uploads their OWN
     bundle and legitimately controls cwd, so containment is not enforced —
-    matching ``designs/SESSION_WORKSPACE_SELECTION.md`` for direct/local runs.
+    matching ``docs/design/SESSION_WORKSPACE_SELECTION.md`` for direct/local runs.
     """
     spec = validate_agent_bundle(
         _bundle_with_cwd("/abs/operator/path"), enforce_handler_allowlist=False

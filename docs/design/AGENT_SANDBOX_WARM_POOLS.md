@@ -10,7 +10,7 @@ Implementation baseline: `main` at `04c6c171c`. The upstream API contract target
 agent-sandbox **v1.0.0**, with `extensions.agents.x-k8s.io/v1beta1` templates,
 pools, and claims. This document describes the implementation; deployment and
 verification commands are in the
-[warm-pool runbook](../deploy/kubernetes/overlays/sandbox-runners/warm-pool/README.md).
+[warm-pool runbook](../../deploy/kubernetes/overlays/sandbox-runners/warm-pool/README.md).
 
 ## Resources and ownership
 
@@ -295,7 +295,7 @@ requiring inference.
 The live check records Pod UIDs **before** requesting a session, verifies that
 the claimed host uses one of them, waits for host/runner registration, writes
 and reads a workspace marker, and waits for spare capacity to replenish. The
-[runbook](../deploy/kubernetes/overlays/sandbox-runners/warm-pool/README.md)
+[runbook](../../deploy/kubernetes/overlays/sandbox-runners/warm-pool/README.md)
 also describes credential and durable-workspace checks. The allocation test
 does not need connected-account credentials; broker and owner-isolation checks
 require separately configured test accounts and user authentication.
@@ -309,10 +309,10 @@ a test deployment with the intended production network controls enabled.
 
 ## Implementation map
 
-- [Warm launcher and manifest generator](../zof_neutral/onboarding/sandboxes/agent_sandbox_warm_pool.py)
-- [Bootstrap protocol and processes](../zof_neutral/host/warm_bootstrap.py)
-- [Existing direct Sandbox lifecycle](../zof_neutral/onboarding/sandboxes/agent_sandbox.py)
-- [Shared Pod and workspace preparation](../zof_neutral/onboarding/sandboxes/kubernetes.py)
-- [Managed-host registration and recovery](../zof_neutral/server/managed_hosts.py)
-- [Existing credential broker](../zof_neutral/server/routes/host_credentials.py)
-- [Opt-in live E2E test](../tests/e2e/test_agent_sandbox_warm_pool.py)
+- [Warm launcher and manifest generator](../../packages/neutral/src/zof_neutral/onboarding/sandboxes/agent_sandbox_warm_pool.py)
+- [Bootstrap protocol and processes](../../packages/neutral/src/zof_neutral/host/warm_bootstrap.py)
+- [Existing direct Sandbox lifecycle](../../packages/neutral/src/zof_neutral/onboarding/sandboxes/agent_sandbox.py)
+- [Shared Pod and workspace preparation](../../packages/neutral/src/zof_neutral/onboarding/sandboxes/kubernetes.py)
+- [Managed-host registration and recovery](../../packages/neutral/src/zof_neutral/server/managed_hosts.py)
+- [Existing credential broker](../../packages/neutral/src/zof_neutral/server/routes/host_credentials.py)
+- [Opt-in live E2E test](../../packages/neutral/tests/e2e/test_agent_sandbox_warm_pool.py)

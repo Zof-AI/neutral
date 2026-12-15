@@ -4,7 +4,7 @@ Reproduces the user-reported bug: a ``claude-native`` session running inside a
 sandbox backend whose SSRF hardening **unconditionally denies loopback / link-
 local / metadata destinations** (OpenShell here, but a standard hardened-sandbox
 posture) fails every prompt with a ``policy_denied`` error, because
-``zof_neutral/harnesses/claude_native/bridge.py``'s internal Claude Code hook relay
+``packages/neutral/src/zof_neutral/harnesses/claude_native/bridge.py``'s internal Claude Code hook relay
 (``start_tool_relay`` / ``_start_http_ingress``) hardcodes ``127.0.0.1`` as its
 bind address. The relay is therefore advertised at ``http://127.0.0.1:<port>``,
 so the ``UserPromptSubmit`` policy hook's ``POST /policies/evaluate`` targets a
@@ -27,7 +27,7 @@ It stands up the REAL components a claude-native prompt submit flows through:
   ``/policies/evaluate`` to),
 * the production relay started **exactly as the runner starts it** —
   ``prepare_bridge_dir`` + ``start_tool_relay(policy_client=..., session_id=...)``
-  (see ``_ensure_comment_relay_started`` in ``zof_neutral/runner/app.py``),
+  (see ``_ensure_comment_relay_started`` in ``packages/neutral/src/zof_neutral/runner/app.py``),
 * the REAL hook subprocess Claude Code spawns on every prompt submit —
   ``python -m zof_neutral.harnesses.claude_native.hook evaluate-policy`` — reading
   its target from the relay's own ``tool_relay.json``.
@@ -56,8 +56,8 @@ the way, isolating the loopback bind (not the request shape) as the cause.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_claude_native_sandbox_loopback_relay.py -v
-"""
+        packages/neutral/tests/e2e/test_claude_native_sandbox_loopback_relay.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -93,8 +93,8 @@ _http = httpx.Client(trust_env=False)
 _PYTHONPATH = os.pathsep.join(
     [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
         os.environ.get("PYTHONPATH", ""),
     ]
 )

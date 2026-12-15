@@ -273,7 +273,7 @@ def test_does_not_record_unverified_or_core_asset_package(
             core,
             distribution=core.distribution,
             module="zof_neutral.extensions",
-            files=("zof_neutral/__init__.py",),
+            files=("packages/neutral/src/zof_neutral/__init__.py",),
         ),
     )
 

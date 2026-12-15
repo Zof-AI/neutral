@@ -27,7 +27,7 @@ import pytest
 from tests._helpers.live_server import find_free_port
 from tests.e2e.zof_neutral._snapshot import compare_snapshot
 
-_YAML_RELPATH = ("tests", "resources", "examples", "hello_world.yaml")
+_YAML_RELPATH = ("packages", "neutral", "tests", "resources", "examples", "hello_world.yaml")
 
 _SERVE_BOOT_TIMEOUT = 30.0
 

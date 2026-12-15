@@ -60,7 +60,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.entities.session_resources import terminal_resource_id
 
-# Worktree root: tests/e2e/<this file> -> parents[2]. Threaded onto the CLI
+# Worktree root: packages/neutral/tests/e2e/<this file> -> parents[2]. Threaded onto the CLI
 # and server subprocesses' PYTHONPATH so they import THIS worktree's code
 # (with the fix), not the editable install in the shared .venv.
 _REPO_ROOT = REPO_ROOT
@@ -71,7 +71,7 @@ _REPO_ROOT = REPO_ROOT
 _PTY_ROWS = 60
 _PTY_COLS = 220
 
-# Env vars that, leaked from a parent zof_neutral/Claude/Codex process into the
+# Env vars that, leaked from a parent packages/neutral/src/zof_neutral/Claude/Codex process into the  # noqa: E501
 # code under test, would mis-route the runner or shadow the harness's own auth.
 # Stripped from every CLI subprocess env.
 _STALE_ENV_VARS = (

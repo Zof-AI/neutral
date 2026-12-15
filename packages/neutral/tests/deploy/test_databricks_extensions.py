@@ -44,7 +44,7 @@ def test_wheels_named_by_the_build_backend_are_deployable(
 ) -> None:
     main, client, ui_sdk = wheels = [
         _build_wheel_named_like(package_dir, tmp_path)
-        for package_dir in (".", "sdks/python-client", "sdks/ui")
+        for package_dir in (".", "packages/sdk-python", "packages/sdk-ui")
     ]
 
     assert deploy_mod._core_release_wheels(wheels) == wheels

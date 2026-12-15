@@ -1,0 +1,80 @@
+"""Old module paths that still import, so plugins and saved settings keep working until 1.0."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from collections.abc import Sequence
+from importlib.machinery import ModuleSpec
+from types import ModuleType
+
+# Written by scripts/restructure/group.py.
+MOVED_MODULES: dict[str, str] = {}
+
+
+# --- finder
+
+
+def current_path(path: str) -> str | None:
+    """Return where the module *path* names lives now, or None if it didn't move."""
+    head = path
+    while head:
+        if head in MOVED_MODULES:
+            return MOVED_MODULES[head] + path[len(head) :]
+        head = head.rpartition(".")[0]
+    return None
+
+
+class _MovedModuleLoader:
+    def __init__(self, target: str) -> None:
+        self._target = target
+        self._spec: ModuleSpec | None = None
+
+    def create_module(self, spec: ModuleSpec) -> ModuleType:
+        module = importlib.import_module(self._target)
+        self._spec = module.__spec__
+        return module
+
+    def exec_module(self, module: ModuleType) -> None:
+        # The import system pointed __spec__ at the old name; both names share one module.
+        module.__spec__ = self._spec
+
+    def get_code(self, _fullname: str) -> object:
+        """Let ``python -m <old path>`` run the moved module."""
+        from importlib.util import find_spec
+
+        spec = find_spec(self._target)
+        assert spec is not None and spec.loader is not None
+        return spec.loader.get_code(self._target)  # type: ignore[attr-defined]
+
+
+class _MovedModuleFinder:
+    """Comes first: a moved package's submodules would otherwise load twice, once per name."""
+
+    @staticmethod
+    def find_spec(
+        fullname: str, _path: Sequence[str] | None = None, _target: ModuleType | None = None
+    ) -> ModuleSpec | None:
+        if not fullname.startswith("zof_neutral."):
+            return None
+        target = current_path(fullname)
+        if target is None:
+            return None
+        # Imported here: every hook process loads this module, and few use an old path.
+        import warnings
+        from importlib.util import find_spec
+
+        if find_spec(target) is None:
+            return None
+        warnings.warn(
+            f"{fullname} moved to {target}; the old path works until 1.0",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return ModuleSpec(fullname, _MovedModuleLoader(target))  # type: ignore[arg-type]
+
+
+def install() -> None:
+    """Serve old paths from now on. Safe to call again."""
+    if MOVED_MODULES and _MovedModuleFinder not in sys.meta_path:
+        sys.meta_path.insert(0, _MovedModuleFinder)  # type: ignore[arg-type]

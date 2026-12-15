@@ -7,7 +7,7 @@ launch-runner → exchange-messages flow.
 All tests run against the mock LLM server — no real credentials
 needed::
 
-    .venv/bin/python -m pytest tests/e2e/test_host_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_e2e.py -v
 
 The last test (claude-native host-restart regression) runs against the
 mock LLM server but requires ``claude`` and ``tmux`` on PATH. It is

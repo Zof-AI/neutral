@@ -96,7 +96,7 @@ _PERMISSION_PENDING: dict[str, object] = {
 
 # A permission prompt whose spec advertises agy's always-allow persist choice
 # (the shape a live agy WAITING run_command step carries — see
-# ``tests/fixtures/antigravity/steps/run_command_waiting.json``).
+# ``packages/neutral/tests/fixtures/antigravity/steps/run_command_waiting.json``).
 _PERSISTABLE_PERMISSION_PENDING: dict[str, object] = {
     "kind": "permission",
     "trajectory_id": "traj-xyz",

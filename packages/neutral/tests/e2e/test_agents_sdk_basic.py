@@ -12,7 +12,7 @@ runner before any ``/events`` POST.
 
 Usage::
 
-    pytest tests/e2e/test_agents_sdk_basic.py -v
+    pytest packages/neutral/tests/e2e/test_agents_sdk_basic.py -v
 """
 
 from __future__ import annotations

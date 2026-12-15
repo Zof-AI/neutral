@@ -102,7 +102,7 @@ describe("buildExtensionDocument", () => {
 describe("protocol parity", () => {
   it("pins the browser SDK to the host protocol constants", () => {
     const sdkProtocol = readFileSync(
-      resolve(process.cwd(), "../sdks/web-extension/src/protocol.ts"),
+      resolve(process.cwd(), "../../packages/web-extension/src/protocol.ts"),
       "utf8",
     );
     expect(sdkProtocol).toContain(`EXTENSION_RPC_SOURCE = "${EXTENSION_RPC_SOURCE}"`);

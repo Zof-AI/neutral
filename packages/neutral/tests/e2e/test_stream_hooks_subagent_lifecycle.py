@@ -24,7 +24,7 @@ never called.
 
 Usage::
 
-    pytest tests/e2e/test_stream_hooks_subagent_lifecycle.py -v --timeout=300
+    pytest packages/neutral/tests/e2e/test_stream_hooks_subagent_lifecycle.py -v --timeout=300
 """
 
 from __future__ import annotations

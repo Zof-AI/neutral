@@ -1,5 +1,5 @@
 """
-Pytest fixtures shared across ``tests/inner/`` test files.
+Pytest fixtures shared across ``packages/neutral/tests/inner/`` test files.
 """
 
 from __future__ import annotations

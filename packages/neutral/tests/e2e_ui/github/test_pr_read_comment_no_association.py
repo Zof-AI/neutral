@@ -1,7 +1,7 @@
 """PR reads and comments must not create session PR associations.
 
 Session PR tracking observes completed shell calls on the runner
-(``zof_neutral/runner/pr_observer.py``) and surfaces associated PRs in the
+(``packages/neutral/src/zof_neutral/runner/pr_observer.py``) and surfaces associated PRs in the
 web UI: the workspace rail's Pull Requests tab shows a "Session pull request"
 picker and the composer status line links the selected PR. Reported bug:
 tool completions that merely *read* a pull request (``gh pr view``, a

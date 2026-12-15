@@ -1,4 +1,4 @@
-"""Tests for the no-skipped-tests hook (``dev/lint/lint_no_skipped_tests.py``).
+"""Tests for the no-skipped-tests hook (``scripts/dev/lint/lint_no_skipped_tests.py``).
 
 Unconditional ``@pytest.mark.skip``, module-level
 ``pytestmark = pytest.mark.skip(...)``, and bare module-scope
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev.lint.lint_no_skipped_tests import main, scan
+from scripts.dev.lint.lint_no_skipped_tests import main, scan
 
 
 def test_scan_flags_decorator_skip(tmp_path: Path) -> None:

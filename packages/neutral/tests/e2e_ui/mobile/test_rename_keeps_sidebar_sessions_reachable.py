@@ -57,7 +57,7 @@ _FILLER_COUNT = 22
 
 _LIST_SELECTOR = 'aside[aria-label="Conversations"] nav.overflow-y-auto'
 
-# Minimal stand-in for the iOS WKWebView bridge (``web/ios``'s injected
+# Minimal stand-in for the iOS WKWebView bridge (``apps/mobile/ios``'s injected
 # ``window.zofNeutralNative``), mirroring test_ios_switcher_in_header.py. Runs
 # before any app script so ``isIOSShell()`` sees the iOS shell and the SPA
 # applies its iOS-native chrome + keyboard handling.

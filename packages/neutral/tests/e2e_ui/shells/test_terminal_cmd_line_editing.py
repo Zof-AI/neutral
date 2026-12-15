@@ -9,7 +9,7 @@ did nothing useful:
 - **Cmd+Right** should move the cursor to the end of the line (Ctrl-E,
   ``0x05``),
 
-because ``terminalKeyEventPayload`` (``web/src/components/blocks/
+because ``terminalKeyEventPayload`` (``apps/web/src/components/blocks/
 TerminalSession.ts``) used to map only Shift+Enter, and xterm.js has no
 default binding for ``metaKey`` combos: Cmd+Left/Right produced no bytes at
 all, and Cmd+Backspace fell through to a plain single-char DEL. The Option

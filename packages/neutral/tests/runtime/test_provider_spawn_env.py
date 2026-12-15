@@ -1,9 +1,9 @@
 """
 Tests for the generic-provider routing branch of the per-harness spawn-env
-builders in ``zof_neutral/runtime/workflow.py``.
+builders in ``packages/neutral/src/zof_neutral/runtime/workflow.py``.
 
 Chunk 1b wires the kind-typed provider config
-(``zof_neutral/onboarding/provider_config.py``) into the four
+(``packages/neutral/src/zof_neutral/onboarding/provider_config.py``) into the four
 ``_build_*_spawn_env`` builders so that a configured ``providers:`` entry —
 either named explicitly via ``executor.auth: {type: provider, name: X}`` or
 selected as the per-family global default — emits the per-harness

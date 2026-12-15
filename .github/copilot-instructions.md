@@ -6,14 +6,14 @@ Every pull request that introduces a new feature **must** include at least one
 end-to-end (e2e) test covering the happy-path behaviour of that feature.
 For frontend-only changes, follow **Frontend Test Coverage** below instead.
 
-- E2E tests live under `tests/e2e/`.
+- E2E tests live under `packages/neutral/tests/e2e/`.
 - If a PR adds new user-facing functionality and does not add or update an e2e
   test, flag it as a required change.
 - Bug-fix or refactor PRs that do not change observable behaviour are exempt.
 
 ## Backend Test Coverage
 
-A pull request that changes behaviour under `zof_neutral/` should add or update a
+A pull request that changes behaviour under `packages/neutral/src/zof_neutral/` should add or update a
 test in the suite matching the area it touches. If a behaviour change ships
 without a covering test, flag it and name the suite the test belongs in.
 
@@ -22,9 +22,9 @@ changes need. Only expect an `integration` or `e2e` test when the change
 genuinely spans components or full-stack flows; do not push for a heavier test
 where a unit test would suffice.
 
-Most backend areas mirror their source directory under `tests/`:
+Most backend areas mirror their source directory under `packages/neutral/tests/`:
 
-| Area changed (`zof_neutral/…`) | Expected test suite (`tests/…`) |
+| Area changed (`packages/neutral/src/zof_neutral/…`) | Expected test suite (`packages/neutral/tests/…`) |
 | --- | --- |
 | `server/` | `server/` |
 | `runner/` | `runner/` |
@@ -40,7 +40,7 @@ Most backend areas mirror their source directory under `tests/`:
 | `host/` | `host/` |
 | `spec/` | `spec/` |
 
-- A test under `tests/integration/` or `tests/e2e/` that exercises the change
+- A test under `packages/neutral/tests/integration/` or `packages/neutral/tests/e2e/` that exercises the change
   also satisfies the requirement — don't insist on the exact area suite.
 - Do not ask for a test for pure refactors, renames, type-only changes,
   dependency bumps, comment/docstring/logging edits, or anything with no
@@ -51,13 +51,13 @@ Most backend areas mirror their source directory under `tests/`:
 
 ## Frontend Test Coverage
 
-A pull request that changes behaviour under `web/` should have meaningful
+A pull request that changes behaviour under `apps/web/` should have meaningful
 coverage. Prefer a **colocated Vitest unit test** — a `*.test.ts` or `*.test.tsx`
 file beside the component or module it touches. Credit existing tests when
 they already cover the change; otherwise name the uncovered behaviour and
 the smallest suitable test.
 
-- Use a Playwright test under `tests/e2e_ui/` when browser behaviour or a
+- Use a Playwright test under `packages/neutral/tests/e2e_ui/` when browser behaviour or a
   full user flow cannot be adequately covered by unit or component tests.
   Explain what the browser test uniquely verifies. Extend existing coverage
   where practical; do not require a new or modified E2E test for every UI

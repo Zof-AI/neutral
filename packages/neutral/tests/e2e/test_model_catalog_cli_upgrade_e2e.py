@@ -1,7 +1,7 @@
 """E2E: a harness CLI upgrade must refresh the shared model catalog.
 
 Zof Neutral caches each native harness's model catalog on disk, keyed by a
-launch-config fingerprint (``zof_neutral/model_catalog_store.py``). The key
+launch-config fingerprint (``packages/neutral/src/zof_neutral/model_catalog_store.py``). The key
 covers the launch config only — not the binary that answered the probe — so
 upgrading the CLI keeps the same key, and every consumer (the pre-launch
 picker, launch resolution, the session gear) serves the PREVIOUS build's
@@ -238,8 +238,8 @@ class _CatalogRig:
                 "PYTHONPATH": os.pathsep.join(
                     [
                         str(_REPO_ROOT),
-                        str(_REPO_ROOT / "sdks" / "python-client"),
-                        str(_REPO_ROOT / "sdks" / "ui"),
+                        str(_REPO_ROOT / "packages" / "sdk-python"),
+                        str(_REPO_ROOT / "packages" / "sdk-ui"),
                     ]
                 ),
             }

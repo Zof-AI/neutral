@@ -4,14 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-import dev.repro as repro
+import scripts.dev.repro as repro
 
 
 def test_prepared_agent_does_not_dirty_repro_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = tmp_path / "repo"
-    agent = repo / "dev/repro-agent"
+    agent = repo / "scripts/dev/repro-agent"
     agent.mkdir(parents=True)
     (agent / "config.yaml").write_text("name: repro\n")
     (agent / "AGENTS.md").write_text("committed\n")

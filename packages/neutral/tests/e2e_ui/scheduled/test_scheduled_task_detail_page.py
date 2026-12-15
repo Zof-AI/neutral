@@ -24,7 +24,7 @@ from the REST API.
 **Icon / tooltip semantics are NOT re-tested here.** The CalendarOff-for-skipped
 icon, the amber triangle for failed runs, the unread blue dot, and all tooltip
 text are already covered by the RTL unit tests in
-``web/src/pages/TaskDetailPage.test.tsx``.
+``apps/web/src/pages/TaskDetailPage.test.tsx``.
 
 These E2E tests focus on the render and navigation journeys that only the live
 server path can exercise.

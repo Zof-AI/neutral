@@ -3,7 +3,7 @@
 Two defects can bite the embedded terminal's input path:
 
 1. **Shift+Enter is claimed mid-composition, dropping the composed text.**
-   ``terminalKeyEventPayload`` (``web/src/components/blocks/TerminalSession.ts``)
+   ``terminalKeyEventPayload`` (``apps/web/src/components/blocks/TerminalSession.ts``)
    returns the CSI-u sequence for Shift+Enter with no composition check, and
    the ``attachCustomKeyEventHandler`` caller ``preventDefault()``s the event
    and sends those bytes to the PTY. xterm consults the custom handler
@@ -45,7 +45,7 @@ from tests.e2e_ui.conftest import open_right_rail
 COMPOSED_TEXT = "かんじ"
 
 # Kitty Keyboard Protocol / CSI-u encoding the terminal claims Shift+Enter
-# for (mirrors SHIFT_ENTER_CSI_U in web/src/components/blocks/TerminalSession.ts).
+# for (mirrors SHIFT_ENTER_CSI_U in apps/web/src/components/blocks/TerminalSession.ts).
 SHIFT_ENTER_CSI_U = b"\x1b[13;2u"
 
 

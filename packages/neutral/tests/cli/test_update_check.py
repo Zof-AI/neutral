@@ -72,7 +72,7 @@ def test_find_repo_root_ignores_unrelated_ancestor_git(
         (no .git/ or pyproject.toml in install/site-packages/)
 
     Expected: returns ``None`` because the direct parent of
-    ``zof_neutral/`` (i.e. ``install/site-packages/``) is not a
+    ``packages/neutral/src/zof_neutral/`` (i.e. ``install/site-packages/``) is not a
     real repo, even though a ``.git/`` exists higher up.
     """
     (tmp_path / ".git").mkdir()
@@ -92,12 +92,12 @@ def test_find_repo_root_ignores_unrelated_ancestor_git(
 def test_find_repo_root_requires_checkout_markers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``.git/`` and ``pyproject.toml`` next to ``zof_neutral/`` without the markers → None.
+    """``.git/`` and ``pyproject.toml`` next to ``packages/neutral/src/zof_neutral/`` without the markers → None.
 
     Defense in depth against a directory tree like ``some_repo/zof_neutral/``
     that is not this repo: ``NOTICE`` and ``pnpm-workspace.yaml`` confirm we
-    found OUR checkout, not just any directory holding a ``zof_neutral/``.
-    """
+    found OUR checkout, not just any directory holding a ``packages/neutral/src/zof_neutral/``.
+    """  # noqa: E501
     repo_like = tmp_path
     (repo_like / ".git").mkdir()
     (repo_like / "pyproject.toml").write_text('[project]\nname = "x"\n')
@@ -115,7 +115,7 @@ def test_find_repo_root_requires_checkout_markers(
 def test_find_repo_root_accepts_checkout_markers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``.git``, ``NOTICE`` and ``pnpm-workspace.yaml`` above ``zof_neutral/`` → repo root."""
+    """``.git``, ``NOTICE`` and ``pnpm-workspace.yaml`` above ``packages/neutral/src/zof_neutral/`` → repo root."""  # noqa: E501
     repo = tmp_path / "zof-neutral"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -129,7 +129,7 @@ def test_find_repo_root_accepts_checkout_markers(
     import zof_neutral.update_check as mod
 
     monkeypatch.setattr(mod, "__file__", str(fake_file))
-    # Returns exactly the repo root — the parent of zof_neutral/.
+    # Returns exactly the repo root — the parent of packages/neutral/src/zof_neutral/.
     assert mod._find_repo_root() == repo
 
 

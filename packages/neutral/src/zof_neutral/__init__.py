@@ -33,6 +33,10 @@ _fips_safe_hashlib.md5 = _fips_safe_md5
 import importlib  # noqa: E402
 from typing import TYPE_CHECKING, Any  # noqa: E402
 
+from zof_neutral import _moved_modules  # noqa: E402
+
+_moved_modules.install()
+
 if TYPE_CHECKING:
     from zof_neutral.inner.claude_sdk_executor import ClaudeSDKExecutor as ClaudeSDKExecutor
     from zof_neutral.inner.codex_executor import CodexExecutor as CodexExecutor

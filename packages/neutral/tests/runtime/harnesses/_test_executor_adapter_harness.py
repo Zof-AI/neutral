@@ -19,7 +19,7 @@ Four scripts:
   inner-executor history pipeline (the regression that broke
   ``--resume`` follow-ups).
 
-Lives under ``tests/`` so it doesn't ship as production code.
+Lives under ``packages/neutral/tests/`` so it doesn't ship as production code.
 """
 
 from __future__ import annotations

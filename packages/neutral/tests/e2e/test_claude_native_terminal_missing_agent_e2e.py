@@ -57,7 +57,7 @@ failure happens at spec resolution, before any ``claude`` process is launched.
 Run::
 
     .venv/bin/python -m pytest \\
-        tests/e2e/test_claude_native_terminal_missing_agent_e2e.py -v
+        packages/neutral/tests/e2e/test_claude_native_terminal_missing_agent_e2e.py -v
 """
 
 from __future__ import annotations

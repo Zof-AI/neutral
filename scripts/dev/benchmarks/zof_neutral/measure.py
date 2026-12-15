@@ -4,7 +4,7 @@ Pure and I/O-free: a :class:`RunResult` accumulates per-operation latencies
 and failures for one timed run, :func:`aggregate` folds several runs into the
 ``runs`` + ``summary`` shape the workspace ETL flattens, and
 :func:`check_thresholds` gates a run in CI. Adapted from MLflow's
-``dev/benchmarks/gateway/benchmark.py``.
+``scripts/dev/benchmarks/gateway/benchmark.py``.
 """
 
 from __future__ import annotations

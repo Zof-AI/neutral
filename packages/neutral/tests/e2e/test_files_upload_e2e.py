@@ -14,7 +14,7 @@ Two file types are tested:
 Each file type has its own test function. Run with::
 
     .venv/bin/python -m pytest \\
-        tests/e2e/test_files_upload_e2e.py -v
+        packages/neutral/tests/e2e/test_files_upload_e2e.py -v
 """
 
 from __future__ import annotations
@@ -38,8 +38,8 @@ from tests.e2e.helpers import final_assistant_text
 _REPO_ROOT = REPO_ROOT
 
 # Checked-in test documents.
-_TEST_MD_PATH = _REPO_ROOT / "tests" / "resources" / "test.md"
-_TEST_PDF_PATH = _REPO_ROOT / "tests" / "resources" / "test.pdf"
+_TEST_MD_PATH = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "test.md"
+_TEST_PDF_PATH = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "test.pdf"
 
 
 def _bound_session_with_file(

@@ -8,7 +8,7 @@ to act correctly.
 
 Usage:
 
-    python tests/tools/fixtures/image_stdio_mcp_server.py
+    python packages/neutral/tests/tools/fixtures/image_stdio_mcp_server.py
 
 ``FastMCP.run()`` defaults to stdio transport.
 """

@@ -13,7 +13,7 @@ No API key needed — runs against the mock LLM server.
 
 Usage::
 
-    pytest tests/e2e/test_claude_coder_sandbox.py -v --timeout=120
+    pytest packages/neutral/tests/e2e/test_claude_coder_sandbox.py -v --timeout=120
 """
 
 from __future__ import annotations
@@ -203,7 +203,7 @@ def test_write_blocked_outside_workspace(
     *surfaced*-deny path — the ``worktree_guard`` policy denying an
     out-of-workspace ``sys_os_write`` and returning a deny tool result — is
     covered for the openai-agents harness (which does surface tool results)
-    in ``tests/e2e/test_os_env_write_boundary_e2e.py``.
+    in ``packages/neutral/tests/e2e/test_os_env_write_boundary_e2e.py``.
 
     **What breaks if wrong:** The agent writes arbitrary files
     to the host filesystem.

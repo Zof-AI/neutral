@@ -30,5 +30,5 @@ def test_subpackage_stages_canonical_legal_files(package_name: str) -> None:
 
 def test_staging_preserves_package_depth_for_relative_paths() -> None:
     with staged_package(PACKAGE_DIRS["zof-neutral-client"]) as staged:
-        assert staged.parent == REPO_ROOT / "sdks"
+        assert staged.parent == REPO_ROOT / "packages"
         assert (staged / "../..").resolve() == REPO_ROOT

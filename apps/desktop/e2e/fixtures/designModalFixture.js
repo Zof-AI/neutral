@@ -6,7 +6,7 @@ const { createRequire } = require("node:module");
 const path = require("node:path");
 
 async function buildRadixFormFixture() {
-  const webRoot = path.resolve(__dirname, "../../..");
+  const webRoot = path.resolve(__dirname, "../../../web");
   const webRequire = createRequire(path.join(webRoot, "package.json"));
   const viteRequire = createRequire(webRequire.resolve("vite"));
   const { outputFiles } = await viteRequire("esbuild").build({

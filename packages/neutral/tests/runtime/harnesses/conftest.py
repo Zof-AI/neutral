@@ -29,7 +29,7 @@ import pytest
 from tests._helpers.repo_paths import REPO_ROOT
 
 # Project root: three parents up from this conftest
-# (tests/runtime/harnesses/conftest.py → repo root).
+# (packages/neutral/tests/runtime/harnesses/conftest.py → repo root).
 _PROJECT_ROOT = REPO_ROOT
 
 

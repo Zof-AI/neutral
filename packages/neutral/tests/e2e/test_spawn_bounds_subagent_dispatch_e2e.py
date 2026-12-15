@@ -17,7 +17,7 @@ does live across the calls of a turn, evaluated no TOOL_CALL policies
 for the built-in dispatch tools at all. On the buggy build all three
 dispatches succeed, three child sessions spawn, and this test FAILS.
 
-Topology mirrors tests/e2e/test_subagent_tool_limit_e2e.py: real server +
+Topology mirrors packages/neutral/tests/e2e/test_subagent_tool_limit_e2e.py: real server +
 real runner, mock LLM scripted per-agent (parent and child each route to
 their own mock model queue via a per-agent ``executor.auth.base_url``).
 """
@@ -56,7 +56,7 @@ _BUNDLE_DIR = (
 
 # Per-child mock-LLM routing (each agent on its own mock model + auth
 # base_url) requires a server >= 0.3.0 — same constraint as
-# tests/e2e/test_subagent_tool_limit_e2e.py.
+# packages/neutral/tests/e2e/test_subagent_tool_limit_e2e.py.
 pytestmark = [
     pytest.mark.min_server_version("0.3.0"),
     # One dispatch turn with three spawn rounds plus child turns and

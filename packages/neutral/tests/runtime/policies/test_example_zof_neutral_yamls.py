@@ -57,17 +57,19 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
 
-_EXAMPLES_DIR = REPO_ROOT / "tests" / "resources" / "examples"
+_EXAMPLES_DIR = REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples"
 
 _AGENT_WITH_POLICIES = _EXAMPLES_DIR / "agent_with_policies.yaml"
 _RATE_LIMITED_SEARCH = _EXAMPLES_DIR / "rate_limited_search_agent.yaml"
 _SECURE_RESEARCH = _EXAMPLES_DIR / "secure_research_agent.yaml"
 _RISK_SCORE = _EXAMPLES_DIR / "risk_score_agent.yaml"
-# The os_env variant was relocated to tests/resources/ during
+# The os_env variant was relocated to packages/neutral/tests/resources/ during
 # the unification refactor (it didn't survive the examples
 # curation cut). Path reflects that move.
 _SECURE_RESEARCH_OS_ENV = (
     REPO_ROOT
+    / "packages"
+    / "neutral"
     / "tests"
     / "resources"
     / "agents"
@@ -329,7 +331,7 @@ async def test_risk_score_web_searches_accrue_and_gate_send(
 # ``label_classification``, is specific to a deployment-specific Google MCP),
 # so the shipped example leaves ``sensitive_labels`` commented out and drives the
 # threshold via ``tool_points`` alone. The label-scoring mechanism itself is
-# fully covered at the unit level in tests/policies/builtins/test_risk_score.py.
+# fully covered at the unit level in packages/neutral/tests/policies/builtins/test_risk_score.py.
 
 
 # Scenario 10 (secure_research_agent_os_env.yaml) is NOT tested

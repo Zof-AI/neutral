@@ -7,7 +7,7 @@ daemon/server-spawned runner launches with — before
 ``augment_claude_args`` layers on the bridge/MCP/hook/AP wiring. The
 invariants under test (order, model precedence, ignore-unknown-effort)
 are what make a host-spawned launch match what the CLI would have
-passed. See designs/NATIVE_RUNNER_SERVER_LAUNCH.md.
+passed. See docs/design/NATIVE_RUNNER_SERVER_LAUNCH.md.
 """
 
 from __future__ import annotations
@@ -657,12 +657,12 @@ def bridge_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     ``augment_claude_args`` validates the bridge dir against the real
     ``$TMPDIR/zof-neutral-<uid>/claude-native`` root, so a raw ``tmp_path`` is
     rejected. Point the bridge root and its trusted parent at the test's temp
-    dir the way ``tests/harnesses/claude_native/test_claude_native_bridge.py`` does.
+    dir the way ``packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py`` does.
 
     :param monkeypatch: Pytest monkeypatch fixture.
     :param tmp_path: Per-test temp directory.
     :returns: Bridge dir under the patched bridge root.
-    """
+    """  # noqa: E501
     monkeypatch.setattr("zof_neutral.harnesses.claude_native.bridge._TRUSTED_PARENT", tmp_path)
     monkeypatch.setattr("zof_neutral.harnesses.claude_native.bridge._BRIDGE_ROOT", tmp_path)
     return tmp_path
@@ -1151,7 +1151,7 @@ async def test_runner_launch_error_is_logged_before_cancellable_diagnostic_drain
             "/wrap/claude",
         ),
         ("env", ["-i", "HOME=/home/wrapped", "claude"], {}, [], True, "/home/wrapped", None),
-        # ``-S`` words are scanned for options again. ``tests/host`` checks the
+        # ``-S`` words are scanned for options again. ``packages/neutral/tests/host`` checks the
         # remaining wrapper syntax against the real ``env``.
         (
             "env",

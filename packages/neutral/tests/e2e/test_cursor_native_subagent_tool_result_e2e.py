@@ -28,7 +28,7 @@ Opt in from a shell with an authenticated Cursor CLI::
 
     ZOF_NEUTRAL_E2E_CURSOR_NATIVE=1 \
       .venv/bin/python -m pytest \
-      tests/e2e/test_cursor_native_subagent_tool_result_e2e.py -v
+      packages/neutral/tests/e2e/test_cursor_native_subagent_tool_result_e2e.py -v
 """
 
 from __future__ import annotations

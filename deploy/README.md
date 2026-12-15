@@ -246,7 +246,7 @@ Spaces with per-viewer collections are refused by releases from before them,
 so while replicas are mixed, or after a rollback, those spaces don't load there
 rather than keep private records as shared ones.
 
-See [`designs/SPACES.md`](../designs/SPACES.md) for details.
+See [`designs/SPACES.md`](../docs/design/SPACES.md) for details.
 
 ## Execution model
 

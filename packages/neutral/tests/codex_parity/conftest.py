@@ -24,7 +24,7 @@ from tests.codex_parity.sidecar_harness import (
 )
 
 ROOT = REPO_ROOT
-PARITY_ROOT = ROOT / "tests" / "codex_parity"
+PARITY_ROOT = ROOT / "packages" / "neutral" / "tests" / "codex_parity"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

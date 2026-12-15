@@ -537,10 +537,11 @@ def run(
         journal.secrets = secret_values({**os.environ, **env})
         child_env = {**env, "ZOF_NEUTRAL_REPRO_ATTEMPT_DIR": str(directory.resolve())}
         plugins = [p for p in child_env.get("PYTEST_PLUGINS", "").split(",") if p]
-        if not {"dev.repro_env.pytest_evidence", "dev.repro_env.pytest_loader"}.intersection(
-            plugins
-        ):
-            plugins.append("dev.repro_env.pytest_loader")
+        if not {
+            "scripts.dev.repro_env.pytest_evidence",
+            "scripts.dev.repro_env.pytest_loader",
+        }.intersection(plugins):
+            plugins.append("scripts.dev.repro_env.pytest_loader")
         child_env["PYTEST_PLUGINS"] = ",".join(plugins)
         child_env["PYTHONPATH"] = os.pathsep.join(
             filter(

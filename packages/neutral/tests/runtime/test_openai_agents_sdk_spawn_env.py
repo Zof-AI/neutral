@@ -1,6 +1,6 @@
 """
 Tests for ``_build_openai_agents_sdk_spawn_env`` in
-``zof_neutral/runtime/workflow.py``.
+``packages/neutral/src/zof_neutral/runtime/workflow.py``.
 
 The spawn-env builder maps ``spec.executor`` fields to
 ``HARNESS_OPENAI_AGENTS_*`` env vars that the openai-agents harness

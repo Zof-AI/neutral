@@ -3,7 +3,7 @@
 This is the implemented prototype contract for client authors and design partners.
 It is not yet a stable plugin SDK. See the [architecture](MCP_REGISTRY_GATEWAY.md)
 for component ownership, identity and request diagrams, and the
-[walkthrough](../examples/mcp-registry/README.md) for administrator configuration.
+[walkthrough](../../examples/mcp-registry/README.md) for administrator configuration.
 
 The **registry** describes approved services. The **gateway** executes selected
 tools with server-held credentials and existing session policies. Both run in
@@ -227,7 +227,7 @@ and both start with a saved selection:
 
 A sandbox provider that configures MCP servers inside the sandbox at launch,
 instead of through this registry, sets its own
-[`SessionMcpSelection`](../zof_neutral/server/session_mcp_selection.py) as its
+[`SessionMcpSelection`](../../packages/neutral/src/zof_neutral/server/session_mcp_selection.py) as its
 `ManagedSandboxConfig.mcp_selection`. It validates a list when an owner saves
 it, turns a list into labels, and reads a list back from labels. The server
 uses it only for sessions in that provider's sandboxes: a scheduled task that
@@ -359,14 +359,14 @@ does not implement an on-behalf-of exchange.
 
 | Interface / class | Role and status |
 | --- | --- |
-| [`McpService`, `OAuthConfig`, `McpRegistryConfig`](../zof_neutral/server/mcp_registry.py) | Validated configuration models, suitable for constructing an approved snapshot. |
-| [`McpRegistry(config, store)`](../zof_neutral/server/mcp_registry.py) | Concrete approved catalog and credential resolver, injected with `create_app(mcp_registry=...)`. No live catalog provider protocol yet. |
-| [`McpGatewayBackend`, `RegistryMcpBackend`](../zof_neutral/server/mcp_gateway.py) | Importable execution protocol and default HTTP backend; inject with `create_app(mcp_gateway_backend=...)`. |
-| [`McpPolicyAdapter`](../zof_neutral/server/mcp_policy_adapter.py) | Resolves trusted session context and applies existing policies around either backend. |
-| [`ConnectionHooks`, `create_connection_router`](../zof_neutral/server/routes/connections_base.py) | Existing provider protocol and shared OAuth route factory. `McpOAuthHooks` implements the MCP flow. |
-| [`AuthProvider`](../zof_neutral/server/auth.py) | Existing identity abstraction; inject with `create_app(auth_provider=...)`. |
-| [`SessionMcpSelection`, `RegistryMcpSelection`](../zof_neutral/server/session_mcp_selection.py) | How scheduled-task fires and workers record their MCP services; a sandbox provider sets its own as `ManagedSandboxConfig.mcp_selection`. |
-| [`CredentialStore`](../zof_neutral/stores/credential_store/sqlalchemy_store.py) | Existing encrypted grant persistence. The resolver owns refresh/exchange, the store owns persistence. |
+| [`McpService`, `OAuthConfig`, `McpRegistryConfig`](../../packages/neutral/src/zof_neutral/server/mcp_registry.py) | Validated configuration models, suitable for constructing an approved snapshot. |
+| [`McpRegistry(config, store)`](../../packages/neutral/src/zof_neutral/server/mcp_registry.py) | Concrete approved catalog and credential resolver, injected with `create_app(mcp_registry=...)`. No live catalog provider protocol yet. |
+| [`McpGatewayBackend`, `RegistryMcpBackend`](../../packages/neutral/src/zof_neutral/server/mcp_gateway.py) | Importable execution protocol and default HTTP backend; inject with `create_app(mcp_gateway_backend=...)`. |
+| [`McpPolicyAdapter`](../../packages/neutral/src/zof_neutral/server/mcp_policy_adapter.py) | Resolves trusted session context and applies existing policies around either backend. |
+| [`ConnectionHooks`, `create_connection_router`](../../packages/neutral/src/zof_neutral/server/routes/connections_base.py) | Existing provider protocol and shared OAuth route factory. `McpOAuthHooks` implements the MCP flow. |
+| [`AuthProvider`](../../packages/neutral/src/zof_neutral/server/auth.py) | Existing identity abstraction; inject with `create_app(auth_provider=...)`. |
+| [`SessionMcpSelection`, `RegistryMcpSelection`](../../packages/neutral/src/zof_neutral/server/session_mcp_selection.py) | How scheduled-task fires and workers record their MCP services; a sandbox provider sets its own as `ManagedSandboxConfig.mcp_selection`. |
+| [`CredentialStore`](../../packages/neutral/src/zof_neutral/stores/credential_store/sqlalchemy_store.py) | Existing encrypted grant persistence. The resolver owns refresh/exchange, the store owns persistence. |
 
 ### Execution extension point
 

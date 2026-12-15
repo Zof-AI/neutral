@@ -4,7 +4,7 @@ A user registers a generic ACP coding agent (``zof-neutral setup``) and launches
 from a project directory with ``zof-neutral run --harness acp:<slug>``. The web SPA
 gates the Files tab on the session's default environment resource
 (``useWorkspaceEnvironment`` -> ``showFilesPanel`` in
-``web/src/shell/AppShell.tsx``); when the generated launcher spec carries no
+``apps/web/src/shell/AppShell.tsx``); when the generated launcher spec carries no
 top-level ``os_env`` the runner 404s that resource, so the Files tab shows at
 first (the query's no-flash default) and unmounts once availability resolves
 after the agent starts responding.
@@ -13,7 +13,7 @@ This test drives that journey for real: it materializes the launcher spec with
 the CLI's own generator (so the uploaded bundle is exactly what no-AGENT run
 dispatch produces), embeds a hermetic fake ACP agent (a Python script speaking
 the Agent Client Protocol over stdio - the same shape as
-``tests/inner/test_acp_executor.py``), sends a chat message, waits for the ACP
+``packages/neutral/tests/inner/test_acp_executor.py``), sends a chat message, waits for the ACP
 agent's streamed reply to render, and asserts the Files tab is still
 available. It fails when generic ACP launchers drop workspace browsing and
 passes while they preserve it.

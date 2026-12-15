@@ -49,7 +49,7 @@ from typing import Any
 # ``usedforsecurity=False`` for a non-security content hash, which
 # raises ``ValueError`` on FIPS-enabled hosts. Patch md5 here BEFORE
 # any DBOS import so both this script and the drift test
-# (``tests/server/test_openapi_drift.py``, which imports
+# (``packages/neutral/tests/server/test_openapi_drift.py``, which imports
 # ``generate_spec`` from this module) work on FIPS hosts. The flag is
 # the standard Python 3.9+ way to opt non-security md5 calls out of
 # the FIPS gate; on non-FIPS hosts it's a harmless no-op.
@@ -98,11 +98,11 @@ _SSE_ROUTES: list[tuple[str, str]] = [
 # an integration. Keeping it in this script — rather than scattering it
 # across the route decorators — confines presentation concerns to the
 # spec-generation layer, and the drift test
-# (``tests/server/test_openapi_drift.py``) guards the result.
+# (``packages/neutral/tests/server/test_openapi_drift.py``) guards the result.
 
 # Self-hosted base URL. ``zof-neutral server`` binds 127.0.0.1:6767 by
 # default (see ``_DEFAULT_LOCAL_PORT`` in
-# ``zof_neutral/host/local_server.py``).
+# ``packages/neutral/src/zof_neutral/host/local_server.py``).
 _SERVERS: list[dict[str, str]] = [
     {
         "url": "http://127.0.0.1:6767",
@@ -113,7 +113,7 @@ _SERVERS: list[dict[str, str]] = [
 # Markdown prose shown at the top of the rendered reference. Covers
 # what the API is, the self-hosted base URL, and the deployment-driven
 # auth model (there is no bearer/API-key scheme — see
-# ``zof_neutral/server/auth.py``).
+# ``packages/neutral/src/zof_neutral/server/auth.py``).
 _INFO_DESCRIPTION: str = """\
 Zof Neutral is an open-source meta-harness for building and running AI \
 agents. This is the REST API exposed by the Zof Neutral server: use it to \

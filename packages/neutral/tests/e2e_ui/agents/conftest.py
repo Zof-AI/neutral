@@ -1,7 +1,7 @@
 """Fixtures for the Agents-rail / sub-agent e2e UI journeys.
 
 Reuses the session-scoped ``live_server`` (and its runner) from the
-parent ``tests/e2e_ui/conftest.py``; this module only adds the
+parent ``packages/neutral/tests/e2e_ui/conftest.py``; this module only adds the
 sub-agent spec fixtures the ``agents/`` tests need.
 
 The parent agent here (a "joke director") is forbidden from telling
@@ -58,7 +58,7 @@ def _joke_director_yaml(code_one: str, code_two: str) -> str:
     """Build the joke-director spec (parent + two comedian sub-agents).
 
     Mirrors the zof-neutral-flavored inline ``type: agent`` shape parsed by
-    ``zof_neutral/inner/loader.py:_parse_tool`` (same as the Hitchhiker's
+    ``packages/neutral/src/zof_neutral/inner/loader.py:_parse_tool`` (same as the Hitchhiker's
     fixture in the parent conftest). The parent must dispatch to BOTH
     comedians and relay their jokes verbatim; each joke's nonce appears
     only in that comedian's prompt, so a nonce in the parent's reply

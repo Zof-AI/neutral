@@ -96,8 +96,8 @@ def _run_with_caller_traceparent(
     # Local SDK packages the spawned server/runner import; harmless
     # when they are already installed in the interpreter.
     extra_paths = [
-        str(zof_neutral_repo_root / "sdks" / "python-client"),
-        str(zof_neutral_repo_root / "sdks" / "ui"),
+        str(zof_neutral_repo_root / "packages" / "sdk-python"),
+        str(zof_neutral_repo_root / "packages" / "sdk-ui"),
     ]
     env["PYTHONPATH"] = os.pathsep.join(p for p in (env.get("PYTHONPATH", ""), *extra_paths) if p)
     # Proxy vars break the local runner tunnel websocket on CI hosts.
@@ -120,7 +120,15 @@ def _run_with_caller_traceparent(
     if extra_env:
         env.update(extra_env)
 
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     result = subprocess.run(
         [
             str(zof_neutral_python),

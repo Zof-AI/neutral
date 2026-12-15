@@ -34,13 +34,21 @@ def test_candidate_execution_waits_for_security_gate() -> None:
     ("files", "api_failure", "expected"),
     [
         ([], False, "false"),
-        ([{"filename": "web/src/index.css"}], False, "true"),
-        ([{"filename": "tests/browser_ui/test_ui_benchmark.py"}], False, "true"),
-        ([{"filename": "zof_neutral/server/app.py"}], False, "true"),
-        ([{"filename": "zof_neutral/stores/file_store/sqlalchemy_store.py"}], False, "true"),
-        ([{"filename": "zof_neutral/db/__init__.py"}], False, "true"),
-        ([{"filename": "zof_neutral/cli_auth.py"}], False, "true"),
-        ([{"filename": "tests/_helpers/compat.py"}], False, "true"),
+        ([{"filename": "apps/web/src/index.css"}], False, "true"),
+        ([{"filename": "packages/neutral/tests/browser_ui/test_ui_benchmark.py"}], False, "true"),
+        ([{"filename": "packages/neutral/src/zof_neutral/server/app.py"}], False, "true"),
+        (
+            [
+                {
+                    "filename": "packages/neutral/src/zof_neutral/stores/file_store/sqlalchemy_store.py"  # noqa: E501
+                }
+            ],
+            False,
+            "true",
+        ),
+        ([{"filename": "packages/neutral/src/zof_neutral/db/__init__.py"}], False, "true"),
+        ([{"filename": "packages/neutral/src/zof_neutral/cli_auth.py"}], False, "true"),
+        ([{"filename": "packages/neutral/tests/_helpers/compat.py"}], False, "true"),
         ([{"filename": "uv.lock"}], False, "true"),
         (
             [
@@ -54,19 +62,19 @@ def test_candidate_execution_waits_for_security_gate() -> None:
         ),
         ([{"filename": "docs/ui.md"}], False, "false"),
         (
-            [{"filename": "docs/styles.css", "previous_filename": "web/src/index.css"}],
+            [{"filename": "docs/styles.css", "previous_filename": "apps/web/src/index.css"}],
             False,
             "true",
         ),
         (
-            [{"filename": "web/src/index.css", "previous_filename": "docs/styles.css"}],
+            [{"filename": "apps/web/src/index.css", "previous_filename": "docs/styles.css"}],
             False,
             "true",
         ),
         ([], True, "true"),
         # Below the API cap but larger than a pipe buffer.
         (
-            [{"filename": "web/src/index.css"}]
+            [{"filename": "apps/web/src/index.css"}]
             + [{"filename": f"docs/long/path/to/file-{i}.md"} for i in range(2998)],
             False,
             "true",
@@ -171,7 +179,7 @@ def test_benchmark_command_selects_comparison_mode(
     expected = [
         "run",
         "--no-sync",
-        "dev/benchmarks/ui/run.py",
+        "scripts/dev/benchmarks/ui/run.py",
         "--web-dist",
         str(runner_temp / "ui-candidate"),
         "--revision",

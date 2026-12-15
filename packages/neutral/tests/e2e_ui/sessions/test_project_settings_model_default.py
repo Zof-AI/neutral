@@ -1,7 +1,7 @@
 """Browser e2e: project config default model for Claude Code / Codex.
 
 A project's stored ``config`` (edited via the "Project settings" dialog,
-``web/src/shell/ProjectSettingsDialog.tsx``) holds the defaults pre-filled
+``apps/web/src/shell/ProjectSettingsDialog.tsx``) holds the defaults pre-filled
 into the new-chat composer for sessions started in that project: host,
 working directory, agent, worktree, base branch. This suite guards that it
 also holds a **default model** when the project's default agent is a native
@@ -12,7 +12,7 @@ Journey this guards: open the project folder kebab → "Project settings" →
 pick Claude Code (or Codex) as the default Agent → the dialog offers a Model
 default control (``data-testid="project-settings-model"``). The guarded
 defect: the dialog rendered no model control at all (``ProjectConfig`` in
-``web/src/lib/projectsApi.ts`` had no model key), so a project could not
+``apps/web/src/lib/projectsApi.ts`` had no model key), so a project could not
 store a default model.
 
 The project is created directly via ``POST /v1/projects`` (mirrors

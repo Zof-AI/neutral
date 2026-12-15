@@ -1,8 +1,8 @@
 """E2E: operator branding from the server config reshapes the web UI.
 
 Branding is delivered entirely through the unauthenticated ``GET /v1/info``
-probe the SPA fetches at boot (see ``web/src/lib/capabilities.ts`` and
-``web/src/lib/branding.ts``): a ``branding`` block carries the app name, the
+probe the SPA fetches at boot (see ``apps/web/src/lib/capabilities.ts`` and
+``apps/web/src/lib/branding.ts``): a ``branding`` block carries the app name, the
 landing hero heading, per-variant logo URLs, and the ``powered_by`` flag. Each
 test stubs ``/v1/info`` (and the logo route) so the assertions don't depend on
 a server-side config file, then loads the landing composer ("/") and checks the

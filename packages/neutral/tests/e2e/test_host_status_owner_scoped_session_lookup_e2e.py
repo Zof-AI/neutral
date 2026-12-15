@@ -9,7 +9,7 @@ session. Request scopes come from the server's access log.
 No turn runs, so no LLM credentials are needed::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_host_status_owner_scoped_session_lookup_e2e.py -v
+        packages/neutral/tests/e2e/test_host_status_owner_scoped_session_lookup_e2e.py -v
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ from playwright.sync_api import Page, expect
 
 from tests._helpers.repo_paths import REPO_ROOT
 
-_ABOUT_PAGE = REPO_ROOT / "web" / "electron" / "about" / "index.html"
+_ABOUT_PAGE = REPO_ROOT / "apps" / "desktop" / "about" / "index.html"
 
 _ABOUT_BRIDGE = """
 (() => {

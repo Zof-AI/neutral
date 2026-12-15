@@ -45,8 +45,8 @@ _http = httpx.Client(trust_env=False)
 _PYTHONPATH = os.pathsep.join(
     [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
         os.environ.get("PYTHONPATH", ""),
     ]
 )

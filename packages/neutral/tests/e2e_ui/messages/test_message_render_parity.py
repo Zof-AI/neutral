@@ -4,7 +4,7 @@ Drives a custom ``openai-agents`` agent ("echo_probe") through five real chat
 turns via the web composer and asserts two properties that historically
 regressed on the native forwarder:
 
-1. **Render parity with the TUI.** The terminal UI (``zof_neutral/chat.py``) and
+1. **Render parity with the TUI.** The terminal UI (``packages/neutral/src/zof_neutral/chat.py``) and
    the web SPA both render from the SAME canonical transcript,
    ``GET /v1/sessions/{id}/items``. So "renders exactly the same as the TUI"
    is checked by treating that transcript as ground truth: every per-turn
@@ -28,7 +28,7 @@ bubbles).
 
 The native CLI harnesses (claude-native, codex-native) are not covered here yet
 — see the note after ``test_custom_agent_message_render_parity``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -356,7 +356,7 @@ def test_tool_run_fold_semantic_label(
     ``BlockRenderer.tsx``), leaving the final answer visible. Expanding
     that row must reveal the tool run collapsed into its semantic action
     summary — "Listed 1 directory, read 1 file" (``formatToolRunLabel``
-    in ``web/src/lib/toolTitle.ts``), matching the native CLIs' step
+    in ``apps/web/src/lib/toolTitle.ts``), matching the native CLIs' step
     one-liners, not a generic "See N steps" count — and expanding the
     summary must reveal the individual tool cards.
     """

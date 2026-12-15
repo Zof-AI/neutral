@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the feature-agent (dev/feature-agent) against a Linear feature ticket.
+"""Drive the feature-agent (scripts/dev/feature-agent) against a Linear feature ticket.
 
 Maintainer-only convenience wrapper. It creates a fresh ``feat/<ticket-key>``
 worktree off latest ``main``, confirms (the agent pushes and opens a PR), then
@@ -7,9 +7,9 @@ runs the agent there with the ticket as its only input. The agent always builds
 on Zof-AI/zof-neutral.
 
 Usage (from the repo root):
-  python dev/feature.py https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug
-  python dev/feature.py <linear-url> --skip-push   # commit locally, no push/PR
-  python dev/feature.py <linear-url> --yes         # skip the confirmation
+  python scripts/dev/feature.py https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug
+  python scripts/dev/feature.py <linear-url> --skip-push   # commit locally, no push/PR
+  python scripts/dev/feature.py <linear-url> --yes         # skip the confirmation
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ _REPO_ROOT = next(
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-_AGENT_REL = "dev/feature-agent"
+_AGENT_REL = "scripts/dev/feature-agent"
 
 
 def ticket_key(url: str) -> str:
@@ -56,8 +56,8 @@ def build_payload(feature_url: str, *, skip_push: bool = False, public: bool = F
 
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        prog="dev/feature.py",
-        description="Run dev/feature-agent against a Linear feature ticket, in a worktree.",
+        prog="scripts/dev/feature.py",
+        description="Run scripts/dev/feature-agent against a Linear feature ticket, in a worktree.",  # noqa: E501
     )
     p.add_argument("feature_url", help="Linear feature ticket URL.")
     p.add_argument("--server", default=None, help="Zof Neutral server URL to run against.")
@@ -79,8 +79,8 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    from dev.repro import _launch_env
-    from dev.resolve import _die, _resolve_base_ref, _unique_branch
+    from scripts.dev.repro import _launch_env
+    from scripts.dev.resolve import _die, _resolve_base_ref, _unique_branch
     from zof_neutral.host.git_worktree import WorktreeError, create_worktree
 
     args = _parse_args()

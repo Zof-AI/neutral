@@ -33,7 +33,7 @@ def test_snapshot_update_verifies_only_failed_cases() -> None:
                 "    parser.addoption('--ui-skip-build', action='store_true')\n"
                 "    parser.addoption('--ignore-size-diff', action='store_true')\n"
             )
-            suite = root / "tests/e2e_ui/visual"
+            suite = root / "packages/neutral/tests/e2e_ui/visual"
             suite.mkdir(parents=True)
             (suite / "test_cases.py").write_text(
                 """import os

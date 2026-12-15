@@ -16,7 +16,7 @@ Covers the two reported consequences:
   total from the same enumeration loop, so a concurrent delete under-counts
   the surviving tree's spend.
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py`` (real
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py`` (real
 route → store pipeline) and a real ``SqlAlchemyConversationStore`` on the
 same per-test database, matching the suite's conventions.
 """

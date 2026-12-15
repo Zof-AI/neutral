@@ -5,7 +5,7 @@ of records, so their documented 200 response must describe a record. A shared
 ``data: list[Any]`` envelope serialises to ``items: {}``, which generated
 clients turn into an untyped element: transcript readers and agent-name
 resolvers cannot validate the fields they read, and the document cannot
-detect response-shape drift. ``tests/server/test_openapi_drift.py`` pins
+detect response-shape drift. ``packages/neutral/tests/server/test_openapi_drift.py`` pins
 ``openapi.json`` to the live ``generate_spec()`` output, so asserting on the
 artifact is equivalent to asserting on the running server's document.
 """

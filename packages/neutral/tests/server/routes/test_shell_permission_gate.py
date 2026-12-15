@@ -334,7 +334,7 @@ def app(runner_globals_reset: None, runner_client: _RecordingRunnerClient) -> Fa
             # local_single_user=False: this suite verifies the strict
             # (deployed multi-user) posture where a headerless request is
             # rejected, so opt out of the suite-wide single-user default
-            # set in tests/conftest.py (ZOF_NEUTRAL_LOCAL_SINGLE_USER=1).
+            # set in packages/neutral/tests/conftest.py (ZOF_NEUTRAL_LOCAL_SINGLE_USER=1).
             auth_provider=UnifiedAuthProvider(source="header", local_single_user=False),
             permission_store=perm_store,  # type: ignore[arg-type]
         ),

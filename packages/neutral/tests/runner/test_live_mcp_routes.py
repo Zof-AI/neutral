@@ -1,4 +1,4 @@
-"""Route tests for the runner's live MCP endpoints (``zof_neutral/runner/live_mcp_routes.py``)."""
+"""Route tests for the runner's live MCP endpoints (``packages/neutral/src/zof_neutral/runner/live_mcp_routes.py``)."""  # noqa: E501
 
 from __future__ import annotations
 

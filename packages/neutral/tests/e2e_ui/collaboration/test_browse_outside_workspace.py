@@ -8,7 +8,7 @@ owner-scoped. Gating this route any lower would make a shared session a
 weaker way to reach the very same files.
 
 The route-level matrix lives in
-``tests/server/routes/test_shell_permission_gate.py``, but it stubs the
+``packages/neutral/tests/server/routes/test_shell_permission_gate.py``, but it stubs the
 permission store. This drives the real thing end to end: one live server, a
 real session, a real ``PUT /v1/sessions/{id}/permissions`` grant, and two
 browser contexts carrying different identities. If the wiring between a

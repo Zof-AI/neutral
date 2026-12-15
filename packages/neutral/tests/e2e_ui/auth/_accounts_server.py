@@ -2,7 +2,7 @@
 device-authorization grant enabled.
 
 The suite's shared ``live_server`` runs single-user
-(``ZOF_NEUTRAL_LOCAL_SINGLE_USER=1``, set in ``tests/conftest.py``) with auth
+(``ZOF_NEUTRAL_LOCAL_SINGLE_USER=1``, set in ``packages/neutral/tests/conftest.py``) with auth
 disabled, so it has no password login form and no ``/oauth/*`` device routes.
 The forced-reauthentication flow under test needs all three: accounts mode (the
 ``/login`` password form + a session cookie whose ``iat`` the consent page

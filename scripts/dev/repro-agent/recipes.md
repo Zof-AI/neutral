@@ -21,7 +21,7 @@ not that all prerequisites match or that the plan's interpretation is correct.
    A runner being online does not establish that the journey's host is connected.
 2. **Prepare.** After the coordinated plan is accepted, install missing packages
    or CLIs through the existing launcher/environment setup instructions. CI's
-   package instructions take precedence over `dev/agent-environment.md`. Reuse
+   package instructions take precedence over `scripts/dev/agent-environment.md`. Reuse
    provisioned dependencies, configure the required provider/host/session, and
    record commands and results. For a missing host, follow the existing
    `zof-neutral host --server <nested server URL>` path and check the actual host
@@ -86,10 +86,10 @@ actual routing/configuration conflicts in the supported sandbox.
 
 | Reported path | Existing starting point | Boundary to preserve |
 | --- | --- | --- |
-| Claude-native chat/terminal | `native_claude_mock_session`; `tests/e2e_ui/messages/test_native_claude_render_parity.py` | Real Claude CLI; drive the reported composer or terminal action. A synthetic hook is not native tool execution. |
-| Codex-native chat/terminal | `native_codex_mock_session`; `tests/e2e_ui/messages/test_native_codex_render_parity.py` | Real Codex CLI; native slash commands must be typed into the terminal. An SDK call does not exercise that path. |
-| Pi-native terminal | `zof_neutral/harnesses/pi_native/main.py` for launch/resume; browser input helpers below | Real Pi CLI; the Claude fixture and its local pane reader do not configure or capture Pi. |
-| OpenAI Agents web journey | `custom_agent_session`; `tests/e2e_ui/messages/test_message_render_parity.py` | Real web composer and executor; a direct Python helper bypasses the user journey. |
+| Claude-native chat/terminal | `native_claude_mock_session`; `packages/neutral/tests/e2e_ui/messages/test_native_claude_render_parity.py` | Real Claude CLI; drive the reported composer or terminal action. A synthetic hook is not native tool execution. |
+| Codex-native chat/terminal | `native_codex_mock_session`; `packages/neutral/tests/e2e_ui/messages/test_native_codex_render_parity.py` | Real Codex CLI; native slash commands must be typed into the terminal. An SDK call does not exercise that path. |
+| Pi-native terminal | `packages/neutral/src/zof_neutral/harnesses/pi_native/main.py` for launch/resume; browser input helpers below | Real Pi CLI; the Claude fixture and its local pane reader do not configure or capture Pi. |
+| OpenAI Agents web journey | `custom_agent_session`; `packages/neutral/tests/e2e_ui/messages/test_message_render_parity.py` | Real web composer and executor; a direct Python helper bypasses the user journey. |
 
 Adapt the relevant driver to the ticket; these existing tests are references,
 not required smoke stages. Fixtures create sessions through the product API as
@@ -118,11 +118,11 @@ stay unverified; an exit code or saved trace is not a verdict. Keep failed attem
    `(base_url, session_id)`. If creation itself is the reported action, drive
    it in the UI and observe the unmodified `POST /v1/sessions` response's `id`;
    reuse the response listener and `_wait_for_create` pattern in
-   `tests/e2e_ui/start_session/test_cancel_initial_message_live.py`. A `temp:`
+   `packages/neutral/tests/e2e_ui/start_session/test_cancel_initial_message_live.py`. A `temp:`
    browser URL is not the assigned ID. If listing sessions, `GET /v1/sessions`
    returns a paginated object with rows in `data`, not a top-level list.
 2. **Reuse browser input helpers.** In
-   `tests/e2e_ui/messages/test_native_claude_render_parity.py`,
+   `packages/neutral/tests/e2e_ui/messages/test_native_claude_render_parity.py`,
    `_open_terminal_view`, `_wait_terminal_connected`, and `_focus_tui` work
    through the shared Terminal view. After opening the actual session page:
 
@@ -143,7 +143,7 @@ stay unverified; an exit code or saved trace is not a verdict. Keep failed attem
    needs its runner's local filesystem/socket; do not copy it for another
    harness. For remote text capture, discover the target session's terminal in
    `GET /v1/sessions/{id}/resources` (`data`, type `terminal`) and use the existing
-   resource attach protocol in `zof_neutral/server/routes/terminal_attach.py`
+   resource attach protocol in `packages/neutral/src/zof_neutral/server/routes/terminal_attach.py`
    (`read_only=true` for observation). Its binary output contains ANSI terminal
    updates, not plain DOM text. A missing local socket does not imply the
    product terminal is unavailable.

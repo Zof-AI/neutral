@@ -14,7 +14,7 @@ throwaway copy first, so this is safe to run on a signed-in machine.
 
 Usage::
 
-    .venv/bin/python dev/verify_agy_gemini_dir.py
+    .venv/bin/python scripts/dev/verify_agy_gemini_dir.py
 
 Exit code 0 = every check passed (post-fix). Non-zero = at least one failed, with
 the failure printed and the sandbox kept for inspection. A passing run then prints

@@ -23,8 +23,8 @@ fix the turn must either start a thread or fail fast with a clear
 non-timeout error (e.g. a refusal to launch headlessly without a routable
 credential)::
 
-    .venv/bin/python -m pytest tests/e2e/test_codex_native_headless_subagent_e2e.py -v
-"""
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_headless_subagent_e2e.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for ``zof_neutral/onboarding/cursor_auth.py`` — the Cursor API-key store.
+"""Tests for ``packages/neutral/src/zof_neutral/onboarding/cursor_auth.py`` — the Cursor API-key store.
 
 Cursor's ``CURSOR_API_KEY`` lives in a dedicated top-level ``cursor:`` config
 block (not the shared global ``auth:``) and the zof-neutral secret store, resolved
@@ -7,7 +7,7 @@ tests isolate the config + secret store to a tmp dir (file backend, no OS
 keychain) and assert the read/resolve/configured helpers behave — including the
 **soft** resolution that returns ``None`` on a dangling reference instead of
 raising, so a run / setup readout falls back rather than crashing.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

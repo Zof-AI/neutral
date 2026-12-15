@@ -1,6 +1,6 @@
 """Tests for the ``zof_neutral_conversation_metadata.terminal_launch_args`` column.
 
-Per ``designs/NATIVE_RUNNER_SERVER_LAUNCH.md``: the column holds a nullable
+Per ``docs/design/NATIVE_RUNNER_SERVER_LAUNCH.md``: the column holds a nullable
 JSON-encoded list of pass-through CLI args for a native terminal wrapper
 (claude / codex). NULL means no native launch args — the common case for
 non-native sessions and for rows that pre-date the feature. The column is now

@@ -20,7 +20,7 @@ from tests.e2e.resilience.lab.report import ScenarioReport
 from tests.e2e.resilience.scenarios import _contract as contract
 
 # Failure codes the web UI offers a one-click Retry for (RETRYABLE_ERROR_CODES
-# in web/src/components/blocks/StatusBlocks.tsx).
+# in apps/web/src/components/blocks/StatusBlocks.tsx).
 _RETRYABLE = frozenset(
     {"rate_limit_exceeded", "transient_upstream_error", "connection_error", "runner_disconnected"}
 )

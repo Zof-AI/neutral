@@ -1,6 +1,6 @@
 """Snapshot loader + comparator for Zof Neutral Phase 0 characterization tests.
 
-Snapshots are JSON files under ``tests/e2e/zof_neutral/snapshots/``
+Snapshots are JSON files under ``packages/neutral/tests/e2e/zof_neutral/snapshots/``
 and capture the *structural* observations a test makes about a
 live Zof Neutral run. They are the golden-master contract the
 Phase 0 design requires: written against current Zof Neutral,

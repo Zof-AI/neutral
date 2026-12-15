@@ -789,7 +789,7 @@ def _bench_policy_allow(_event: dict) -> dict:  # type: ignore[type-arg]
 # Loaded only by the isolated benchmark server's policy_modules config.
 POLICY_REGISTRY = [
     {
-        "handler": "dev.benchmarks.zof_neutral.journeys._bench_policy_allow",
+        "handler": "scripts.dev.benchmarks.zof_neutral.journeys._bench_policy_allow",
         "kind": "callable",
         "name": "Benchmark allow",
     }
@@ -839,7 +839,7 @@ async def _setup_policy_evaluate_session(env: BenchEnvironment) -> str:
                 "allow_all": {
                     "type": "function",
                     "on": ["tool_call"],
-                    "function": "dev.benchmarks.zof_neutral.journeys._bench_policy_allow",
+                    "function": "scripts.dev.benchmarks.zof_neutral.journeys._bench_policy_allow",
                 }
             }
         },
@@ -1057,7 +1057,7 @@ async def _teardown_cli_startup(env: BenchEnvironment, ctx: JourneyContext) -> N
 # exactly as Claude Code does — isolated interpreter, module entrypoint, JSON
 # payload on stdin — and time the full process lifetime. The import-graph side
 # of this guarantee is pinned by
-# tests/harnesses/claude_native/test_claude_native_message_display_hook.
+# packages/neutral/tests/harnesses/claude_native/test_claude_native_message_display_hook.
 _HOOK_SPAWN_PAYLOAD = json.dumps(
     {
         "hook_event_name": "MessageDisplay",

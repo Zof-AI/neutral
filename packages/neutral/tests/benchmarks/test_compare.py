@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from dev.benchmarks.zof_neutral.compare import (
+from scripts.dev.benchmarks.zof_neutral.compare import (
     build_markdown,
     compare_reports,
     main,

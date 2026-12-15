@@ -2,7 +2,7 @@
 
 The right rail's tab strip carries a "+" ("Open new") menu whenever the
 session agent declares a non-empty ``terminals:`` block (``NewTabMenu`` in
-``web/src/shell/WorkspacePanel.tsx``). Picking "Shell" with a single
+``apps/web/src/shell/WorkspacePanel.tsx``). Picking "Shell" with a single
 declared terminal name creates it directly, POSTing ``/resources/terminals``
 and opening the new terminal as a rail tab (its xterm renders in the rail's
 content slot). None of this needs an LLM turn — the user, not the agent,

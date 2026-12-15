@@ -27,7 +27,7 @@ mock key).
 
 Run::
 
-    pytest tests/e2e/test_codex_native_session_config_preserves_effort_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_codex_native_session_config_preserves_effort_e2e.py -v
 """
 
 from __future__ import annotations

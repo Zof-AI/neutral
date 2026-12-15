@@ -1,6 +1,6 @@
 """Claude and Pi runner restarts use the current configured inference provider.
 
-Real server, runner, native CLI and tmux processes exercise web/API delivery and
+Real server, runner, native CLI and tmux processes exercise apps/web/API delivery and
 terminal input against local model endpoints. No vendor login is needed; Claude
 installations with machine-wide managed settings need an isolated environment.
 """

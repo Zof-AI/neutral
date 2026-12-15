@@ -25,7 +25,9 @@ from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
-_ORCHESTRATION = REPO_ROOT / "zof_neutral/server/routes/_sessions/orchestration.py"
+_ORCHESTRATION = (
+    REPO_ROOT / "packages/neutral/src/zof_neutral/server/routes/_sessions/orchestration.py"
+)
 _IMAGE_BYTES = b"\x89PNG\r\n\x1a\npixel-data"
 
 

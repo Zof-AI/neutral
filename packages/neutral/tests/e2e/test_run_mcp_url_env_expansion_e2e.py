@@ -8,7 +8,7 @@ resolved server so the model can call its tools.
 
 Usage::
 
-    python -m pytest tests/e2e/test_run_mcp_url_env_expansion_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_run_mcp_url_env_expansion_e2e.py -v
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from tests.e2e.conftest import configure_mock_llm, get_mock_requests, reset_mock
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
 _REPO_ROOT = REPO_ROOT
-_FIXTURES = _REPO_ROOT / "tests" / "tools" / "fixtures"
+_FIXTURES = _REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures"
 _ECHO_HTTP_MCP_SERVER = _FIXTURES / "echo_http_mcp_server.py"
 _ENV_PROBE_STDIO_MCP_SERVER = _FIXTURES / "env_probe_stdio_mcp_server.py"
 

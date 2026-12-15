@@ -2,7 +2,7 @@
 
 These files split the former `test_claude_native_forwarder.py` by behavior.
 Test names and parameter IDs are retained: locate a historical failure's test
-name with `rg 'def test_name' tests/harnesses/claude_native/forwarder`.
+name with `rg 'def test_name' packages/neutral/tests/harnesses/claude_native/forwarder`.
 
 | Behavior | Test module |
 | --- | --- |
@@ -36,7 +36,7 @@ The OpenTelemetry exporter fixture remains local to `test_usage.py`.
 Run the forwarder suite with:
 
 ```sh
-uv run --no-sync pytest tests/harnesses/claude_native/forwarder --reruns 0 -n 4 --dist loadfile
+uv run --no-sync pytest packages/neutral/tests/harnesses/claude_native/forwarder --reruns 0 -n 4 --dist loadfile
 ```
 
 Run the surrounding adapter family by removing `/forwarder` from that path.

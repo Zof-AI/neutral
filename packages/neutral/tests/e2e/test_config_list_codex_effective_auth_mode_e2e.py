@@ -22,7 +22,7 @@ API-key auth mode), and it PASSES.
 
 Runs with no LLM, no codex binary, and no network::
 
-    pytest tests/e2e/test_config_list_codex_effective_auth_mode_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_config_list_codex_effective_auth_mode_e2e.py -v
 """
 
 from __future__ import annotations

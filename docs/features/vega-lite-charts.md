@@ -59,20 +59,20 @@ toggle **View source** / **View preview**. Restart the server without the flag
 and reload: the fence shows as code and the file opens as JSON.
 
 - Chat fence, tooltip, PNG export and blocked remote image in real Chromium:
-  `tests/browser_ui/files/test_vega_lite_charts.py::test_chat_fence_draws_interactive_chart_and_exports_png`.
+  `packages/neutral/tests/browser_ui/files/test_vega_lite_charts.py::test_chat_fence_draws_interactive_chart_and_exports_png`.
 - File preview and source toggle in real Chromium:
-  `tests/browser_ui/files/test_vega_lite_charts.py::test_chart_file_previews_as_chart_with_source_toggle`.
+  `packages/neutral/tests/browser_ui/files/test_vega_lite_charts.py::test_chart_file_previews_as_chart_with_source_toggle`.
   Both use a mocked API with the flag on.
 - Release flag and `/v1/info` exposure:
-  `tests/server/test_feature_flags.py` and
-  `tests/server/integration/test_utility_endpoints.py`.
+  `packages/neutral/tests/server/test_feature_flags.py` and
+  `packages/neutral/tests/server/integration/test_utility_endpoints.py`.
 - Spec checks, rendering, theme, loader and tooltip escaping:
-  `web/src/components/charts/vegaLiteSpec.test.ts`,
-  `web/src/components/charts/vegaLiteRuntime.test.ts` and
-  `web/src/components/charts/VegaLiteChart.test.tsx`.
-- Chat gating and streaming: `web/src/components/ai-elements/message.test.tsx`
-  and `web/src/components/blocks/BlockRenderer.test.tsx`. File routing:
-  `web/src/shell/CodeViewer.test.tsx` and `web/src/shell/FileViewer.test.tsx`.
+  `apps/web/src/components/charts/vegaLiteSpec.test.ts`,
+  `apps/web/src/components/charts/vegaLiteRuntime.test.ts` and
+  `apps/web/src/components/charts/VegaLiteChart.test.tsx`.
+- Chat gating and streaming: `apps/web/src/components/ai-elements/message.test.tsx`
+  and `apps/web/src/components/blocks/BlockRenderer.test.tsx`. File routing:
+  `apps/web/src/shell/CodeViewer.test.tsx` and `apps/web/src/shell/FileViewer.test.tsx`.
 
 ## Gotchas
 

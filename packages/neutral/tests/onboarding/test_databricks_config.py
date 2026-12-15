@@ -120,7 +120,7 @@ def test_get_workspace_url_for_profile_reads_lowercase_default_profile(
 def test_databricks_sdk_installed_true_in_dev_env() -> None:
     """``databricks_sdk_installed`` finds the SDK in the dev environment.
 
-    The dev/CI install carries ``databricks-sdk`` (via the ``all`` extra),
+    The scripts/dev/CI install carries ``databricks-sdk`` (via the ``all`` extra),
     so the helper must report it present. A failure means the helper probes
     the wrong module path (e.g. a typo'd ``find_spec`` target), which would
     make the add-provider menu and ``setup --internal-beta`` claim the

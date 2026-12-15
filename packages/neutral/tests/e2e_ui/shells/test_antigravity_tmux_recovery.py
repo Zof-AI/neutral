@@ -3,7 +3,7 @@
 Run without credentials using a local mock Gemini server::
 
     ZOF_NEUTRAL_E2E_ANTIGRAVITY=mock uv run --no-sync pytest \
-        tests/e2e_ui/shells/test_antigravity_tmux_recovery.py -v \
+        packages/neutral/tests/e2e_ui/shells/test_antigravity_tmux_recovery.py -v \
         --video=on --output=/tmp/antigravity-e2e
 
 Use ``ZOF_NEUTRAL_E2E_ANTIGRAVITY=1`` for a live model with ``GEMINI_API_KEY`` or

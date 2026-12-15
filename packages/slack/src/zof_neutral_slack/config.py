@@ -422,7 +422,7 @@ def load_settings() -> Settings:
             "\nThe bot reads config from the environment (it does NOT load a .env "
             "file itself). Export the variables, or launch under a tool that "
             "injects them — e.g. `uv run --env-file .env zof-neutral integration slack`. "
-            "See integrations/slack/.env.example for the full set."
+            "See packages/slack/.env.example for the full set."
         )
         raise ConfigError("\n".join(lines)) from exc
 

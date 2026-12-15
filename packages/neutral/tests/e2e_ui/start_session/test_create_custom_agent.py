@@ -3,7 +3,7 @@
 Covers the user journey of creating a custom agent from the agent picker
 dropdown, configuring it (name, description, MCP tools), and submitting the
 form to create a session with the bundled agent. Form and target-state variants
-are covered in ``web/src/shell/NewChatDialog.test.tsx``.
+are covered in ``apps/web/src/shell/NewChatDialog.test.tsx``.
 
 Uses the same route-stubbing approach as ``test_start_session.py``: the
 server's ``/v1/hosts``, ``/v1/agents``, and ``POST /v1/sessions`` are faked

@@ -8,7 +8,7 @@ Migrated to mock LLM: uses ``mock_credentials_env`` so the server
 subprocess doesn't depend on real Databricks credentials in the
 environment.
 
-Design reference: ``designs/SESSION_RESOURCES_API_DESIGN.md``
+Design reference: ``docs/design/SESSION_RESOURCES_API_DESIGN.md``
 """
 
 from __future__ import annotations

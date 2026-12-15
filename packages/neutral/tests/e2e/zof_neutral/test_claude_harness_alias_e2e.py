@@ -12,7 +12,7 @@ CLI flag).
 
 Run with:
 
-    pytest tests/e2e/zof_neutral/test_claude_harness_alias_e2e.py -v --profile oss
+    pytest packages/neutral/tests/e2e/zof_neutral/test_claude_harness_alias_e2e.py -v --profile oss
 """
 
 from __future__ import annotations
@@ -117,7 +117,15 @@ def test_run_with_claude_alias_produces_output(
 
     python = _resolve_python()
     repo_root = REPO_ROOT
-    yaml_path = repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

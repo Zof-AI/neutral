@@ -163,23 +163,23 @@ Preconditions: the verification instance runs a header-mode server with no
 sign-in and no host daemon, so most of this feature cannot be driven there.
 Never run these commands against the real `~/.zof-neutral` or `~/.databrickscfg`.
 
-- **Isolated CLI loop:** use [cli-setup-verify](../.claude/skills/cli-setup-verify/SKILL.md),
+- **Isolated CLI loop:** use [cli-setup-verify](../../.claude/skills/cli-setup-verify/SKILL.md),
   which drives the real `zof-neutral` binary in a PTY with a throwaway config and
   data directory, for sign-in prompts and host commands.
 - **`cli-browser-ticket-consent`:** run
-  `tests/e2e_ui/auth/test_oidc_login_flow.py::test_oidc_cli_ticket_completes_through_browser`
+  `packages/neutral/tests/e2e_ui/auth/test_oidc_login_flow.py::test_oidc_cli_ticket_completes_through_browser`
   against its isolated OIDC test server. Start `zof-neutral login <server-url>`
   with throwaway configuration, sign in in the browser, compare the code, and
   approve to complete the waiting CLI. Start a separate login and deny it to
   confirm polling stops; closing the page without deciding must leave it pending.
   Older clients should see upgrade instructions and stop polling.
 - **`proxy-env`:**
-  `tests/e2e/test_login_accounts_proxy_env.py::test_login_detects_accounts_auth_despite_proxy_env`
+  `packages/neutral/tests/e2e/test_login_accounts_proxy_env.py::test_login_detects_accounts_auth_despite_proxy_env`
   (starts its own accounts server; run with plain `uv run pytest`).
 - **`profile-selection`:**
-  `tests/e2e/test_host_auth_prefers_user_over_m2m_sp_e2e.py::test_resolve_auth_for_host_must_not_select_m2m_sp_over_user_profile`
+  `packages/neutral/tests/e2e/test_host_auth_prefers_user_over_m2m_sp_e2e.py::test_resolve_auth_for_host_must_not_select_m2m_sp_over_user_profile`
 - **`workspace-selector-validation`:**
-  `tests/e2e/test_host_inline_login.py::test_login_rejects_truncated_workspace_selector`
+  `packages/neutral/tests/e2e/test_host_inline_login.py::test_login_rejects_truncated_workspace_selector`
   runs the real CLI and local server behind the existing mock HTTPS workspace,
   using a test-owned PAT and CA. The proxy accepts the bearer but reports a
   different workspace. Login must fail without changing auth/config files; a
@@ -187,28 +187,28 @@ Never run these commands against the real `~/.zof-neutral` or `~/.databrickscfg`
   live Databricks deployment. The login and backend unit suites cover cached,
   refreshed and header-auth responses, omitted headers, and process-local routing.
 - **`expired-credential`:**
-  `tests/e2e/test_expired_databricks_credential_launch.py::test_expired_databricks_credential_offers_reauth_not_edge_403`
+  `packages/neutral/tests/e2e/test_expired_databricks_credential_launch.py::test_expired_databricks_credential_offers_reauth_not_edge_403`
 - **Pending host sign-in:**
-  `tests/server/integration/test_session_host_launch.py::test_host_session_message_waits_for_bound_runner_before_relaunch`
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_host_session_message_waits_for_bound_runner_before_relaunch`
   checks that the original message is forwarded once after the sign-in wait,
   without replacing the runner. The `sign_in_pending` parameter covers the
   explicit pending state; ordinary startup retains its shorter grace.
-  `tests/server/routes/test_runner_connect_wait.py::test_explicit_sign_in_wait_is_bounded_and_owned`
+  `packages/neutral/tests/server/routes/test_runner_connect_wait.py::test_explicit_sign_in_wait_is_bounded_and_owned`
   covers cancellation, stop, replacement, process exit and expiry. The isolated
   header-mode environment has no interactive credential source, so it cannot
   drive an actual browser reauthorization.
 - **Runner refused on credentials:**
-  `tests/host/test_connect.py::test_watch_runner_reports_refused_credentials_as_sign_in`
+  `packages/neutral/tests/host/test_connect.py::test_watch_runner_reports_refused_credentials_as_sign_in`
   (plain `uv run pytest`) checks the sign-in instruction before a connection
   and an ordinary runner fault after one.
 - **`desktop-ssh-connect`:**
-  `tests/e2e/test_desktop_ssh_connect.py::test_ssh_connect_signs_in_through_forward_and_starts_host`
+  `packages/neutral/tests/e2e/test_desktop_ssh_connect.py::test_ssh_connect_signs_in_through_forward_and_starts_host`
   runs the app's production connect code against a real `sshd`, with the laptop
   side in an unprivileged network namespace, through the real zof-neutral and
   Databricks CLIs and the mock workspace. It needs Linux with `unshare -rn`,
   `sshd`, node, openssl and the Databricks CLI; CI runners lack `sshd` and the
   Databricks CLI, so it skips there. The window's states render from
-  `web/electron/ssh-connect/index.html` with a stub `window.sshConnect` bridge.
+  `apps/desktop/ssh-connect/index.html` with a stub `window.sshConnect` bridge.
   The SSH field needs the desktop app (`just electron-dev`) on a server that
   serves this web build. A real Databricks sign-in needs a real remote machine
   and workspace.
@@ -217,19 +217,19 @@ Never run these commands against the real `~/.zof-neutral` or `~/.databrickscfg`
 - **`host-lifecycle`:** run `zof-neutral host --help` and the management commands
   inside cli-setup-verify's sandbox; the system service commands change the
   user's login items, so only run them on a disposable machine. One host per
-  workspace: `tests/host/test_daemon_lifecycle.py` (the `test_daemon_yields_*`
+  workspace: `packages/neutral/tests/host/test_daemon_lifecycle.py` (the `test_daemon_yields_*`
   cases, `test_daemon_without_flock_yields_to_current_workspace_record`, and
   `test_background_daemon_loser_exits_before_connecting`),
-  `tests/host/test_cli_host.py`
+  `packages/neutral/tests/host/test_cli_host.py`
   (`test_background_commands_report_reuse_when_the_spawned_daemon_yields` and
   the `test_foreground_host_*_workspace*` cases; offline daemons:
   `test_same_workspace_daemon_offline_reason*` and
   `test_host_background_reuses_same_workspace_daemon_only_when_online`), and
-  `tests/host/test_service.py::test_service_entry_waits_while_another_daemon_serves_the_workspace`.
+  `packages/neutral/tests/host/test_service.py::test_service_entry_waits_while_another_daemon_serves_the_workspace`.
   A real check needs two URLs that reach one workspace, so run it only in a
   private-network sandbox against a disposable server.
 - **Foreground terminal hangup (own environment, Linux):**
-  `tests/e2e/test_host_terminal_hangup_mid_turn_e2e.py::test_terminal_hangup_lets_in_flight_turn_finish`
+  `packages/neutral/tests/e2e/test_host_terminal_hangup_mid_turn_e2e.py::test_terminal_hangup_lets_in_flight_turn_finish`
   closes a real PTY while a mock reply is held. Direct and zygote runners finish
   the same turn after the host dies by SIGHUP, without replay, then exit. SIGTERM
   and Ctrl-C controls stop the busy runner before the reply is released. Run
@@ -237,16 +237,16 @@ Never run these commands against the real `~/.zof-neutral` or `~/.databrickscfg`
   proves the foreground terminal path; a generic SIGHUP report does not identify
   its initiator. Installed system services and native browser journeys are separate.
 - **Background harness credentials (own environment, installed Codex/Claude SDK):**
-  `tests/e2e/test_background_host_harness_credentials.py` compares real foreground
+  `packages/neutral/tests/e2e/test_background_host_harness_credentials.py` compares real foreground
   and background hosts. Saved provider env references and named passthrough keep
   the configured harness ready; unreferenced keys remain filtered. Uses isolated
   homes and synthetic credentials without model requests. The Claude SDK case
   needs bubblewrap when machine-managed settings exist. This covers fresh hosts;
   existing-daemon refresh and installed OS services need separate verification.
-  `tests/host/test_service.py::test_service_persists_explicit_host_credentials_privately`
+  `packages/neutral/tests/host/test_service.py::test_service_persists_explicit_host_credentials_privately`
   checks launchd/systemd file contents and permissions with service commands mocked.
 - **`host-inline-login` (own environment, Linux):** run
-  `uv run --no-sync pytest tests/e2e/test_host_inline_login.py --reruns 0 -q`.
+  `uv run --no-sync pytest packages/neutral/tests/e2e/test_host_inline_login.py --reruns 0 -q`.
   It starts an isolated real server and a local HTTPS mock workspace, then
   drives the real Zof Neutral and Databricks CLIs through a PTY. First, with the
   Databricks CLI absent from PATH, the command must exit with a two-line error
@@ -266,55 +266,55 @@ Never run these commands against the real `~/.zof-neutral` or `~/.databrickscfg`
   This proves a mock workspace's OAuth and the real local host tunnel, not a
   live Databricks workspace, event network, or remote-browser callback.
 - **Inline-login component variants:**
-  `tests/cli/test_login_databricks.py::test_login_apps_fails_loud_without_databricks_extra`
+  `packages/neutral/tests/cli/test_login_databricks.py::test_login_apps_fails_loud_without_databricks_extra`
   checks the SDK install hint, and
-  `tests/cli/test_login_databricks.py::test_login_apps_fails_loud_without_databricks_cli`
+  `packages/neutral/tests/cli/test_login_databricks.py::test_login_apps_fails_loud_without_databricks_cli`
   checks the missing executable in the regular unit suite without installing
   the real Databricks CLI or browser.
-  `tests/cli/test_backend.py::test_host_remote_preflight_hints_headless`,
-  `tests/cli/test_backend.py::test_host_non_interactive_flag_forwarded_to_preflight`, and
-  `tests/cli/test_backend.py::test_host_remote_preflight_skips_when_authenticated`
+  `packages/neutral/tests/cli/test_backend.py::test_host_remote_preflight_hints_headless`,
+  `packages/neutral/tests/cli/test_backend.py::test_host_non_interactive_flag_forwarded_to_preflight`, and
+  `packages/neutral/tests/cli/test_backend.py::test_host_remote_preflight_skips_when_authenticated`
   cover headless failure, explicit suppression, and an authenticated connection.
   These stub login/connection collaborators. The process journey above covers
   foreground positional `host <url> --no-open`; `host --server`, background
   host/start, system services, and desktop/mobile onboarding are separate entry
   points and are not proved by that recording.
 - **`embedded-resource-write` (in-process app and real stores):**
-  `tests/server/test_external_account_authority.py::test_custom_auth_project_routes_without_users`.
+  `packages/neutral/tests/server/test_external_account_authority.py::test_custom_auth_project_routes_without_users`.
   Run with plain `uv run pytest`; it constructs `create_app` with a custom
   provider and no local users table. It checks project writes and readback,
   missing identity (401), and another user's denied writes.
 - **`embedded-auth-context` (middleware and store integration):**
-  `tests/server/test_external_account_authority.py::test_external_auth_lifespan_and_websocket_writes`,
-  `tests/server/test_external_account_authority.py::test_account_mode_is_isolated_between_apps`.
+  `packages/neutral/tests/server/test_external_account_authority.py::test_external_auth_lifespan_and_websocket_writes`,
+  `packages/neutral/tests/server/test_external_account_authority.py::test_account_mode_is_isolated_between_apps`.
   These use small ASGI apps, not the full server lifecycle: they cover custom,
   header, OIDC, and no-provider contexts, plus concurrent app isolation.
-  Run the existing `tests/db/test_account_authority.py` and
-  `tests/server/test_account_revocation.py` alongside changes to shared account
+  Run the existing `packages/neutral/tests/db/test_account_authority.py` and
+  `packages/neutral/tests/server/test_account_revocation.py` alongside changes to shared account
   handling; revocation and saved-identity restrictions must still hold. Report backend
   skips separately. These are not browser or live identity-provider checks.
 
 - **`desktop-oidc-browser-sign-in` (desktop shell, own environment):** drive the
-  desktop app per `web/electron/README.md` ("OIDC sign-in through the system
+  desktop app per `apps/desktop/README.md` ("OIDC sign-in through the system
   browser", Manual verification) against an OIDC server. The verification
   instance is header mode, so it can't show this. Component tests:
-  `web/electron/test/oidc-auth.test.js`, `oidc-credentials.test.js`, and the
+  `apps/desktop/test/oidc-auth.test.js`, `oidc-credentials.test.js`, and the
   "OIDC system-browser sign-in wiring" suite in `main.test.js`; server flow:
-  `tests/server/integration/test_oidc_native_login.py`.
+  `packages/neutral/tests/server/integration/test_oidc_native_login.py`.
 - **`ios-oidc-browser-sign-in` (iOS app, own environment):** drive the iOS app
-  in the simulator per `web/ios/README.md` ("OIDC sign-in", Manual verification)
+  in the simulator per `apps/mobile/ios/README.md` ("OIDC sign-in", Manual verification)
   against an OIDC server whose manifest lists the app's redirect. The
   verification instance is header mode, so it can't show this. Component tests:
-  `web/ios/ZofNeutralTests/OidcWebSessionTests.swift`, `OidcCredentialsTests.swift`,
+  `apps/mobile/ios/ZofNeutralTests/OidcWebSessionTests.swift`, `OidcCredentialsTests.swift`,
   and `ServerManifestTests.swift`; server flow:
-  `tests/server/integration/test_oidc_native_login.py`.
+  `packages/neutral/tests/server/integration/test_oidc_native_login.py`.
 - **`android-oidc-browser-sign-in` (Android app, own environment):** drive the
-  Android app on an emulator per `web/android/README.md` ("OIDC sign-in", Manual
+  Android app on an emulator per `apps/mobile/android/README.md` ("OIDC sign-in", Manual
   verification) against an OIDC server whose manifest lists the app's redirect.
   The verification instance is header mode, so it can't show this. Component
   tests: `OidcSessionControllerTest.kt`, `OidcCredentialsTest.kt`, and
-  `ServerManifestTest.kt` in `web/android/app/src/test/java/ai/zof/neutral/android/`;
-  server flow: `tests/server/integration/test_oidc_native_login.py`.
+  `ServerManifestTest.kt` in `apps/mobile/android/app/src/test/java/ai/zof/neutral/android/`;
+  server flow: `packages/neutral/tests/server/integration/test_oidc_native_login.py`.
 - **Desktop sign-out (Server menu and sidebar picker):** connect the desktop to an
   OIDC server or a Databricks workspace, choose **Server → Sign Out of Server**,
   and confirm every window on it returns to the server selector without a message
@@ -322,8 +322,8 @@ Never run these commands against the real `~/.zof-neutral` or `~/.databrickscfg`
   The sidebar picker's **Sign out of <server>** needs a
   server serving this checkout's web build. Component tests: the
   "signs a workspace out…", "Server → Sign Out of Server…", and "holds a
-  connection that starts during sign-out…" cases in `web/electron/test/main.test.js`,
-  and `web/src/shell/SidebarServerPicker.test.tsx`.
+  connection that starts during sign-out…" cases in `apps/desktop/test/main.test.js`,
+  and `apps/web/src/shell/SidebarServerPicker.test.tsx`.
 
 ## Gotchas
 

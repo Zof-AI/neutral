@@ -5,16 +5,16 @@ wrapped harness (claude-sdk / codex / openai-agents). One harness per
 pytest invocation, selected by ``--harness`` with the model pinned by
 ``--model`` (nightly.yml runs one matrix leg per harness)::
 
-    pytest tests/integration/ --integration \\
+    pytest packages/neutral/tests/integration/ --integration \\
         --harness claude-sdk --model databricks-claude-sonnet-4-6 \\
         --profile <name> --llm-api-key $KEY -v
 
-Not to be confused with ``tests/server/integration/`` (mock-LLM server
+Not to be confused with ``packages/neutral/tests/server/integration/`` (mock-LLM server
 integration tests that run in the default CI suite). This directory is
-excluded from the default run via ``--ignore=tests/integration`` in
+excluded from the default run via ``--ignore=packages/neutral/tests/integration`` in
 pyproject.toml and additionally gated on the ``--integration`` flag.
 
-The live-server stack is reused from ``tests/e2e/conftest.py`` by
+The live-server stack is reused from ``packages/neutral/tests/e2e/conftest.py`` by
 importing its fixture functions; pytest treats them as local fixtures
 of this package.
 """
@@ -130,7 +130,7 @@ def harness_name(request: pytest.FixtureRequest) -> str:
         if _is_mock_mode(request.config):
             return "openai-agents"
         raise pytest.UsageError(
-            f"tests/integration/ requires an explicit --harness from "
+            f"packages/neutral/tests/integration/ requires an explicit --harness from "
             f"{sorted(_SUPPORTED_HARNESSES)}; got {harness!r}."
         )
     return harness
@@ -141,7 +141,7 @@ def model_name(request: pytest.FixtureRequest, harness_name: str) -> str:
     """Resolve the model: param > ``model`` marker > ``--model``.
 
     In mock mode, defaults to ``"mock-model"``. Mirrors
-    ``tests/inner/conftest.py``: explicit choices skip
+    ``packages/neutral/tests/inner/conftest.py``: explicit choices skip
     :mod:`tests._model_pools` spreading but still rotate on
     ``llm_flaky`` reruns. The workflow ``--model`` default is spread
     when ``ZOF_NEUTRAL_TEST_MODEL_SPREAD`` is on, except for Codex: that

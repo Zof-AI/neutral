@@ -1,9 +1,9 @@
-"""Tests for ``zof_neutral/onboarding/antigravity_auth.py`` — the Gemini key store.
+"""Tests for ``packages/neutral/src/zof_neutral/onboarding/antigravity_auth.py`` — the Gemini key store.
 
 Isolate config + secret store to a tmp dir (file backend) and assert the
 read/resolve/configured helpers — including the soft resolution that returns
 ``None`` on a dangling reference instead of raising.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

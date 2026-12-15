@@ -8,11 +8,11 @@ unary exec, AddFile, public egress, detach survival (setsid nohup), and
 terminate.
 
     export CWSANDBOX_API_KEY=...
-    python tests/e2e/integrations/deploy/cwsandbox/smoke_test.py [--image IMG] [--keep]
+    python packages/neutral/tests/e2e/integrations/deploy/cwsandbox/smoke_test.py [--image IMG] [--keep]
 
 Transport is curl (subprocess): the system Python's TLS may be too old
 to reach the API, while curl uses the OS's. Zero pip dependencies.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

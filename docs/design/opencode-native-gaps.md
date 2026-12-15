@@ -3,7 +3,7 @@
 > **Superseded.** This plan and its recon target OpenCode 1.17/1.18, which is no
 > longer supported. The current design is the OpenCode v2 spec,
 > [`designs/opencode-v2-native-harness.md`](opencode-v2-native-harness.md);
-> the user guide is [`docs/opencode-native.md`](../docs/opencode-native.md).
+> the user guide is [`docs/opencode-native.md`](../opencode-native.md).
 
 **Status:** implemented (single PR) · **Harness:** `opencode-native`
 

@@ -2,7 +2,7 @@
 Browser guard: after New Sandbox → repository URL → send, the "Sandbox launch
 failed" banner must appear within seconds of ``workspace-prep`` crash-looping and,
 expanded, show the init container's log tail (the clone error). The cluster is the
-stub replayed by ``tests/e2e/_k8s_crashloop_stub_sdk``; see that module for the
+stub replayed by ``packages/neutral/tests/e2e/_k8s_crashloop_stub_sdk``; see that module for the
 scenario. The server process, its config parsing, the managed-session create, the
 launcher's start wait, the failure-message builder and the SPA are real.
 """

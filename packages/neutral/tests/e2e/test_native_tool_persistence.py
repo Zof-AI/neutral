@@ -12,7 +12,7 @@ marker acknowledging the first turn's result.
 
 Usage::
 
-    pytest tests/e2e/test_native_tool_persistence.py -v
+    pytest packages/neutral/tests/e2e/test_native_tool_persistence.py -v
 """
 
 from __future__ import annotations

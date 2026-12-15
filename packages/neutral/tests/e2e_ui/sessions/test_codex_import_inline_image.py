@@ -2,8 +2,8 @@
 
 Codex rollout files can carry a user image block as
 ``{"type": "input_image", "image_url": "data:...", "detail": "auto"}`` — no
-``file_id``. The importer (`zof_neutral/session_import/local.py::_codex_message_data`)
-preserves that block verbatim, but ``UserBubble`` in ``web/src/pages/ChatPage.tsx``
+``file_id``. The importer (`packages/neutral/src/zof_neutral/session_import/local.py::_codex_message_data`)
+preserves that block verbatim, but ``UserBubble`` in ``apps/web/src/pages/ChatPage.tsx``
 unconditionally evaluates ``img.file_id.startsWith("pending:")``, so one such
 block throws ``TypeError: Cannot read properties of undefined (reading
 'startsWith')`` during render and the whole conversation page goes blank.
@@ -13,7 +13,7 @@ JSONL under a private ``CODEX_HOME``, imports it with the real
 ``zof-neutral import --harness codex`` CLI against the live server, then opens the
 imported conversation in the web UI and asserts the transcript renders — the
 user's text, the assistant's reply, and no uncaught ``file_id`` TypeError.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

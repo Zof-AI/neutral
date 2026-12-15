@@ -1,7 +1,7 @@
 """E2E: shell tool output renders terminal-style and soft-wraps long lines.
 
 The ToolCard expanded panel renders tool output through ``CodeBlock``
-(``web/src/components/ai-elements/code-block.tsx``). When its ``<pre>``
+(``apps/web/src/components/ai-elements/code-block.tsx``). When its ``<pre>``
 keeps ``white-space: pre`` inside an ``overflow-auto`` scroller, a long
 output line never wraps: it clips at the panel edge and can only be read
 by scrolling horizontally. Chat markdown code blocks soft-wrap by default

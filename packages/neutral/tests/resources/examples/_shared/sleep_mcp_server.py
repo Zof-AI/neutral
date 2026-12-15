@@ -4,7 +4,7 @@ Run as a stdio MCP server:
 
     python -m tests.resources.examples._shared.sleep_mcp_server
 
-Used by ``tests/resources/examples/agent_with_policies.yaml`` so the
+Used by ``packages/neutral/tests/resources/examples/agent_with_policies.yaml`` so the
 sleep tool travels through the Zof Neutral server's MCP proxy endpoint and is
 subject to TOOL_CALL policy evaluation (``block_long_sleep``).
 

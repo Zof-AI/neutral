@@ -8,7 +8,7 @@ conversation with full context preserved.
 
 Usage::
 
-    pytest tests/e2e/test_journey_resume_disconnect.py \\
+    pytest packages/neutral/tests/e2e/test_journey_resume_disconnect.py \\
         --llm-api-key $LLM_API_KEY -v
 """
 

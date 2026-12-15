@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import unittest
-from pathlib import Path
 from types import FunctionType
 from unittest.mock import patch
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.server.integration import test_kiro_permission_delivery as delivery
 
 
@@ -25,8 +25,8 @@ class TestKiroReadinessEvidence(unittest.TestCase):
             known = FunctionType(
                 pending.__code__.replace(
                     co_filename=str(
-                        Path(delivery.__file__).parents[3]
-                        / "zof_neutral/server/routes/sessions/routes_core.py"
+                        REPO_ROOT
+                        / "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py"
                     ),
                     co_name="get_session",
                     co_qualname=private,
@@ -57,7 +57,8 @@ class TestKiroReadinessEvidence(unittest.TestCase):
         self.assertEqual(len(evidence["phases"]), 1)
         self.assertEqual(evidence["phases"][0]["phase"], "session-snapshot-route")
         self.assertEqual(
-            evidence["phases"][0]["path"], "zof_neutral/server/routes/sessions/routes_core.py"
+            evidence["phases"][0]["path"],
+            "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py",
         )
         self.assertGreater(evidence["phases"][0]["line"], 0)
 
@@ -69,8 +70,8 @@ class TestKiroReadinessEvidence(unittest.TestCase):
             FunctionType(
                 pending.__code__.replace(
                     co_filename=str(
-                        Path(delivery.__file__).parents[3]
-                        / "zof_neutral/server/routes/sessions/routes_core.py"
+                        REPO_ROOT
+                        / "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py"
                     ),
                     co_name="get_session",
                     co_firstlineno=1000 + index,
@@ -118,8 +119,8 @@ class TestKiroReadinessTimeout(unittest.IsolatedAsyncioTestCase):
         inner = FunctionType(
             pending.__code__.replace(
                 co_filename=str(
-                    Path(delivery.__file__).parents[3]
-                    / "zof_neutral/server/routes/sessions/routes_core.py"
+                    REPO_ROOT
+                    / "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py"
                 ),
                 co_name="get_session",
             ),

@@ -19,7 +19,7 @@ server with the device grant enabled (see `_accounts_server.py`):
   consent screen names the identity → Approve → "Connected".
 
 Unit coverage for the client-side `?reauth=1` handling lives in
-`web/src/pages/LoginPage.test.tsx`; this is the browser-level end-to-end proof.
+`apps/web/src/pages/LoginPage.test.tsx`; this is the browser-level end-to-end proof.
 """
 
 from __future__ import annotations

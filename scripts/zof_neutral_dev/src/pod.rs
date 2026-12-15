@@ -107,7 +107,7 @@ impl Pod {
             self.profile
                 .as_ref()
                 .map(|profile| profile.web_dir.as_path())
-                .unwrap_or_else(|| Path::new("web")),
+                .unwrap_or_else(|| Path::new("apps/web")),
         )
     }
 
@@ -135,7 +135,7 @@ impl Pod {
             self.profile
                 .as_ref()
                 .map(|profile| profile.backend_dir.as_path())
-                .unwrap_or_else(|| Path::new("zof_neutral")),
+                .unwrap_or_else(|| Path::new("packages/neutral/src/zof_neutral")),
         )
     }
 
@@ -154,7 +154,7 @@ impl Pod {
     /// home — so concurrent pods don't share a database, pidfile, or
     /// `config.yaml`. The rest (real `HOME`, credentials, uv/pnpm caches) is
     /// inherited, since the agents zof-neutral runs need it. `ZOF_NEUTRAL_URL` is the
-    /// seam `web/vite.config.ts` reads to point its proxy at this pod's backend;
+    /// seam `apps/web/vite.config.ts` reads to point its proxy at this pod's backend;
     /// `ZOF_NEUTRAL_CONFIG_HOME` is where the server/host/runner read `config.yaml`.
     pub fn env(&self) -> Vec<(String, String)> {
         let d = |p: &str| self.dir.join(p).display().to_string();
@@ -199,11 +199,11 @@ impl Pod {
     }
 }
 
-/// The OSS checkout's web dependency manifests: the root lockfile and `web/package.json`.
+/// The OSS checkout's web dependency manifests: the root lockfile and `apps/web/package.json`.
 pub fn oss_web_manifests(repo_root: &Path) -> Vec<PathBuf> {
     vec![
         repo_root.join("pnpm-lock.yaml"),
-        repo_root.join("web").join("package.json"),
+        repo_root.join("apps/web").join("package.json"),
     ]
 }
 

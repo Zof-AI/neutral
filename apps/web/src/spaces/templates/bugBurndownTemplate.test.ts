@@ -1217,7 +1217,7 @@ describe("bug burndown revision", () => {
   });
   it("matches the guard integration test's actual rules", () => {
     const fixture = JSON.parse(
-      readFileSync("../tests/spaces/bug_burndown_guard_rules.json", "utf8"),
+      readFileSync("../../packages/neutral/tests/spaces/bug_burndown_guard_rules.json", "utf8"),
     );
     expect(BUG_BURNDOWN_REVISION.collections).toEqual(fixture.collections);
     expect(BUG_BURNDOWN_REVISION.constraints).toEqual(fixture.constraints);

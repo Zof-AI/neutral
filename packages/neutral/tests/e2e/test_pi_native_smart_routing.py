@@ -19,7 +19,7 @@ options (read from the snapshot), so its pick is always a real menu entry - the
 routing client clamps an unknown model to the cheapest candidate, which would
 otherwise mask the fix.
 
-Modelled on ``tests/e2e/test_pi_native_gateway_claude_misroute_e2e.py`` (a proven
+Modelled on ``packages/neutral/tests/e2e/test_pi_native_gateway_claude_misroute_e2e.py`` (a proven
 pexpect + fake ``HOME`` + mock-model-server CLI e2e).
 """
 

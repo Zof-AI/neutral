@@ -25,18 +25,18 @@ Two surfaces this file pins, neither covered before (only the SSE
 
    This is the sessions-layer cancel contract. The scaffold's own
    ``_build_terminal_event`` builds ``response.cancelled`` correctly
-   (proven by ``tests/runtime/harnesses/test_scaffold.py``); on the
+   (proven by ``packages/neutral/tests/runtime/harnesses/test_scaffold.py``); on the
    sessions surface that terminal is not relayed — the runner
    synthesizes the idle terminal + cancellation history instead, the
    shape ``session.interrupted`` and ``GET /v1/sessions/{id}`` expose
-   to clients (see ``tests/e2e/test_cancel_history.py``).
+   to clients (see ``packages/neutral/tests/e2e/test_cancel_history.py``).
 
 The mock LLM is scripted with a fixed tool-call sequence, so the
 agent prompt is irrelevant — the queued responses drive the turn.
 
 Runs in the default suite in mock mode (no ``--llm-api-key``); the
-``tests/integration`` package gate is lifted in mock mode by
-``tests/integration/conftest.py``.
+``packages/neutral/tests/integration`` package gate is lifted in mock mode by
+``packages/neutral/tests/integration/conftest.py``.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ _COMPUTE_TOOL: dict[str, Any] = {
 
 # The runner persists an interrupted turn as a synthetic user message
 # carrying this marker text. Mirrors
-# ``tests/e2e/test_cancel_history.py::_CANCELLATION_MARKER_TEXT``; kept
+# ``packages/neutral/tests/e2e/test_cancel_history.py::_CANCELLATION_MARKER_TEXT``; kept
 # centralized so a server wording change updates one place.
 _CANCELLATION_MARKER_TEXT = "interrupted"
 
@@ -260,7 +260,7 @@ def test_direct_cancel_parks_then_interrupts_cleanly(
 
     ``response.cancelled`` is NOT asserted: the scaffold builds that
     terminal (covered at the unit layer by
-    ``tests/runtime/harnesses/test_scaffold.py``), but on the
+    ``packages/neutral/tests/runtime/harnesses/test_scaffold.py``), but on the
     sessions surface the runner synthesizes the idle terminal +
     history instead, and that synthesized shape is what clients see.
     """

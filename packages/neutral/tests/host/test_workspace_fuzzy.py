@@ -19,12 +19,12 @@ def _ranked(paths: list[str], query: str, limit: int = 10) -> list[str]:
 
 def test_a_name_match_outranks_one_spread_over_folders() -> None:
     paths = [
-        "web/src/shell/fast/track.ts",
+        "apps/web/src/shell/fast/track.ts",
         "workspace/settings/fast/tools.ts",
-        "web/electron/workspaceFastTrack.ts",
+        "apps/desktop/workspaceFastTrack.ts",
     ]
 
-    assert _ranked(paths, "wsft")[0] == "web/electron/workspaceFastTrack.ts"
+    assert _ranked(paths, "wsft")[0] == "apps/desktop/workspaceFastTrack.ts"
 
 
 def test_every_word_must_match_and_case_matters_only_for_capitals() -> None:

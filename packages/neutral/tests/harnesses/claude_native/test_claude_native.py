@@ -1800,7 +1800,7 @@ def test_materialized_session_spec_is_valid_terminal_metadata(
     # observed (see ``zof_neutral.harnesses.claude_native.status``).
     assert raw["executor"] == {"harness": "claude-native", "context_window": 200_000}
     # os_env block is required for the runner's filesystem APIs not
-    # to 404 (see _require_os_env in zof_neutral/runner/app.py).
+    # to 404 (see _require_os_env in packages/neutral/src/zof_neutral/runner/app.py).
     assert raw["os_env"] == {
         "type": "caller_process",
         "cwd": ".",
@@ -4340,7 +4340,7 @@ async def test_create_claude_session_omits_title_for_generic_seed_path(
     user message. The sidebar fills the create-to-first-message gap
     by rendering a default label off the
     ``zof_neutral.wrapper = claude-code-native-ui`` label
-    (see ``web/src/shell/sidebarNav.ts::conversationDisplayLabel``).
+    (see ``apps/web/src/shell/sidebarNav.ts::conversationDisplayLabel``).
     The labels must still reach the server unchanged because that
     sidebar fallback keys off the wrapper label.
     """
@@ -7646,7 +7646,7 @@ def test_is_claude_native_conversation_returns_false_on_transport_error(
 #
 # These tests drive ``_align_working_directory_with_session``
 # directly. The state module's roundtrip / persistence is covered
-# in ``tests/harnesses/claude_native/test_claude_native_state.py``; here we exercise the
+# in ``packages/neutral/tests/harnesses/claude_native/test_claude_native_state.py``; here we exercise the  # noqa: E501
 # decision-table behavior: matching cwd → no-op, mismatched +
 # switch → chdir, mismatched + move → transcript move,
 # mismatched + missing path → ClickException, legacy session →
@@ -7654,7 +7654,7 @@ def test_is_claude_native_conversation_returns_false_on_transport_error(
 #
 # Each test writes the launch state for a specific conv id via the
 # real state module, then drives the helper. The autouse
-# ``_isolate_claude_native_state`` fixture in ``tests/conftest.py``
+# ``_isolate_claude_native_state`` fixture in ``packages/neutral/tests/conftest.py``
 # redirects the state root to a per-test tmp dir so writes never
 # touch the developer's real ``~/.zof-neutral/``.
 

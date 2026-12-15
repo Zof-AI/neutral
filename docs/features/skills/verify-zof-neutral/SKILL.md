@@ -17,7 +17,7 @@ not to reason about it from code. It has two parts:
   verified only when every entry point listed for its feature has proof.
 
 Run all commands from the repository root. Put `scripts/` on your path or call
-`feature-map/skills/verify-zof-neutral/scripts/verify-env` directly.
+`docs/features/skills/verify-zof-neutral/scripts/verify-env` directly.
 
 ## Launch
 
@@ -72,12 +72,12 @@ instance runs old code: stop it and start a new one.
 2. For each entry point, run the named test through the instance, recording on:
 
    ```sh
-   verify-env run -- python -m pytest <tests/...py::test_name> \
+   verify-env run -- python -m pytest <packages/neutral/tests/...py::test_name> \
      --ui-skip-build --video=on --screenshot=on \
      --output="$VERIFY_EVIDENCE/<feature>"
    ```
 
-   Tests under `tests/browser_ui/` need no instance:
+   Tests under `packages/neutral/tests/browser_ui/` need no instance:
    `uv run pytest <test> --browser-ui-skip-build --video=on --output=...`.
    Tests the feature file marks "own environment" also run with plain
    `uv run pytest`. Server/transport/component tests use plain pytest without

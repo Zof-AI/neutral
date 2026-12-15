@@ -17,7 +17,7 @@ its base/head and tested contents still match, all required checks passed, and
 rules; do not approve or call the PR fully verified.
 
 Check the final test diff against the coverage selection in `test_audit` and the product
-checkout's `tests/_helpers/README.md` (or nearby fixtures if absent). Settle
+checkout's `packages/neutral/tests/_helpers/README.md` (or nearby fixtures if absent). Settle
 avoidable copied setup; use `test_audit` to explain a helper mismatch or distinct
 E2E boundary. Preserve necessary coverage and the original reproduction evidence;
 do not request a second test layer merely because the first is small.
@@ -29,9 +29,9 @@ when one was recovered), and `recordings` in your handoff lists an `after` entry
 for **every** `web`/`mobile`/`terminal`/`cli`/`desktop` facet. Use a recording
 driver for the visible journey; it may be reused or restored temporarily from
 the retained investigation evidence. Permanent coverage may be unchanged or
-non-e2e; recording does not require committing a new e2e. For web/mobile,
+non-e2e; recording does not require committing a new e2e. For apps/web/mobile,
 build the SPA and record via `ZOF_NEUTRAL_E2E_RECORD_DIR` per
-`dev/recording-lanes.md`, then keep any temporary driver outside the final diff.
+`scripts/dev/recording-lanes.md`, then keep any temporary driver outside the final diff.
 Link the actual after-clip, not just the repro run and a manual "run it yourself"
 command. Omit the after-clip **only**
 for a genuine, named environmental blocker (recorder tooling missing, fixture

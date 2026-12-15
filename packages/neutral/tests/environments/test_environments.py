@@ -7,7 +7,7 @@ the ``OSEnvSpec`` / ``OSEnvSandboxSpec`` dataclasses from
 every name in ``__all__`` resolves on the wrapper module, and the
 re-exported objects are identity-equal to their inner counterparts.
 Behavioral coverage of ``OSEnvironment`` and the helper subprocess
-lives in ``tests/inner/`` and continues to exercise ``inner.os_env``
+lives in ``packages/neutral/tests/inner/`` and continues to exercise ``inner.os_env``
 directly.
 """
 

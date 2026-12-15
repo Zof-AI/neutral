@@ -64,7 +64,7 @@ to make it pass; the *code* must change to satisfy it.
 
 ### 2B.4 — Select permanent regression coverage
 
-Read `tests/README.md` and `tests/_helpers/README.md` in the product checkout
+Read `packages/neutral/tests/README.md` and `packages/neutral/tests/_helpers/README.md` in the product checkout
 before writing setup (or nearby fixtures when that repository has no catalog).
 Follow its API examples and the selection policy below. In `test_audit`, name
 the nearest test/helper considered, explain any new setup, and report permanent
@@ -188,10 +188,10 @@ than shipping a hollow green.
 
 **Record the result after the fix.** Use the recovered reproduction test and
 journey to prepare the recording, even if the earlier run left no video.
-See [`dev/recording-lanes.md`](../../../recording-lanes.md) for setup and recording
+See [`scripts/dev/recording-lanes.md`](../../../recording-lanes.md) for setup and recording
 steps, including `ZOF_NEUTRAL_E2E_RECORD_DIR` (`--video on` does not work here).
 Burn step-by-step timed captions into each new after-clip with
-`dev/caption_recording.py`, then inspect the rendered actions and final outcome
+`scripts/dev/caption_recording.py`, then inspect the rendered actions and final outcome
 before adding it to the handoff or PR Demo. Follow the shared guide's captioning
 fallback if rendering is blocked; keep any usable footage.
 
@@ -219,5 +219,5 @@ fallback if rendering is blocked; keep any usable footage.
 
 Build the SPA before starting the recorder. If you are inside a server-spawned
 runner (`ZOF_NEUTRAL_RUNNER_ID` is set), strip the inherited runner/host variables
-as described in `dev/recording-lanes.md`. If the recorder reports `online: false`,
+as described in `scripts/dev/recording-lanes.md`. If the recorder reports `online: false`,
 retry with those variables removed before reporting an environment blocker.

@@ -15,11 +15,11 @@ real LLM. The second drives the real CLI under a PTY against the mock LLM and
 reads the rendered toolbar, for the case the runner's own fan-out cannot
 cover: a child whose status changes without its parent's runner knowing.
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke::
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke::
 
-    pytest tests/e2e/test_repl_subagent_panel_events_e2e.py \\
+    pytest packages/neutral/tests/e2e/test_repl_subagent_panel_events_e2e.py \\
         --llm-api-key "$(cat /tmp/mykey)" -v
-    pytest tests/e2e/test_repl_subagent_panel_events_e2e.py -k toolbar -v
+    pytest packages/neutral/tests/e2e/test_repl_subagent_panel_events_e2e.py -k toolbar -v
 """
 
 from __future__ import annotations
@@ -245,8 +245,8 @@ def _attach_repl_env(tmp_home: Path) -> dict[str, str]:
         "auto_open_conversation: false\ntui:\n  theme: dark\n",
     )
     sdk_paths = [
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
     ]
     existing_pp = os.environ.get("PYTHONPATH", "")
     env = {

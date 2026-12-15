@@ -1,6 +1,6 @@
 """Tests for the native Antigravity (agy) executor bridge (web-turn injection).
 
-These pin the write path: a web/mobile turn is delivered to the running agy by
+These pin the write path: a apps/web/mobile turn is delivered to the running agy by
 TYPING IT INTO the agy TUI pane over tmux (``inject_user_message_via_tui``,
 mocked here), which agy records as a real ``USER_INPUT`` step on the cascade the
 TUI displays; agy's reply is mirrored back by the read driver — so the executor

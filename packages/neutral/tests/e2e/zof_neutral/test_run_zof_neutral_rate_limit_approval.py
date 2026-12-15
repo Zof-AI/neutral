@@ -52,7 +52,7 @@ from tests.e2e.zof_neutral._pexpect_harness import (
 )
 
 # The agent the user actually runs in their reproducer.
-_YAML_REL = "tests/resources/examples/rate_limited_search_agent.yaml"
+_YAML_REL = "packages/neutral/tests/resources/examples/rate_limited_search_agent.yaml"
 # Override the YAML's ``databricks-claude-sonnet-4`` model + auto-
 # picked claude-sdk harness with openai-agents + a Databricks
 # OpenAI-compatible model. The bug reproduces regardless of

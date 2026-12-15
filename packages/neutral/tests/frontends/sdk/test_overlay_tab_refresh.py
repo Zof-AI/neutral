@@ -26,7 +26,7 @@ The fix (``_host.py``):
    repaints as soon as the fetch completes.
 
 This test drives a minimal :class:`TerminalHost` with a static
-2-target overlay (``tests/frontends/sdk/_overlay_tab_driver.py``)
+2-target overlay (``packages/neutral/tests/frontends/sdk/_overlay_tab_driver.py``)
 and asserts that pressing Tab — and nothing else after it —
 reveals the sub target's sentinel content within a short window.
 Without the fix, the second ``expect`` would time out because

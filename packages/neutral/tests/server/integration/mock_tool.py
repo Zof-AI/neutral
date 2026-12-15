@@ -2,7 +2,7 @@
 Controllable mock tool for concurrency tests.
 
 Mirrors the ``ControllableMockClient`` (mock LLM) pattern in
-``tests/server/conftest.py``. A ``MockToolCall`` represents one
+``packages/neutral/tests/server/conftest.py``. A ``MockToolCall`` represents one
 expected tool invocation; the test queues calls via
 ``add_call(...)`` and the mock fires them in order.
 

@@ -227,7 +227,7 @@ def test_repl_run_routes_harness_through_new_harness_contract(
             "-m",
             "zof_neutral.cli",
             "run",
-            "tests/resources/examples/hello_world.yaml",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
             "--harness",
             harness,
             "--model",

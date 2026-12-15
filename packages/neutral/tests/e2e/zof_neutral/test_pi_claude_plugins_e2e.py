@@ -111,7 +111,15 @@ def test_pi_gateway_loads_enabled_claude_plugins(
     }
     env.pop("PI_CODING_AGENT_DIR", None)
     env.pop("CLAUDE_CONFIG_DIR", None)
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     if mode == "sdk":
         command = [
             str(zof_neutral_python), "-m", "zof_neutral", "run", str(yaml_path),

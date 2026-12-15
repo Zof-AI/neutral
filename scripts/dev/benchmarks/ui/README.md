@@ -14,7 +14,7 @@ opportunities.
 ## Run locally
 
 Use macOS or Linux (including WSL2), following the repository's
-[development setup](../../../CONTRIBUTING.md#development-setup).
+[development setup](../../../../CONTRIBUTING.md#development-setup).
 
 ```bash
 ZOF_NEUTRAL_SKIP_WEB_UI=true uv sync --locked --group test

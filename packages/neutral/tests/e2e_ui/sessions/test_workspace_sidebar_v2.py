@@ -8,7 +8,7 @@ phone, keeps the classic drawers with the flag on, as every client does with the
 there the tabs code never loads.
 
 The flag is turned on by answering ``/v1/info`` with it added to the server's own features;
-the server side of the flag is covered by ``tests/server/test_feature_flags.py``. Pull
+the server side of the flag is covered by ``packages/neutral/tests/server/test_feature_flags.py``. Pull
 requests come from the same stubs as ``test_github_tab.py``, so no ``gh`` runs. The Changes
 journey runs on its own server and host, with ``workspace_api_server_access`` on, so its Git
 reads go through the workspace API; there, Files shows a chain of only-child folders as one row
@@ -16,7 +16,7 @@ before any of them is opened. A reopened shell tab says it's connecting until th
 lists its shell, then shows its terminal.
 
 A tab's Switch app, from its menu or ⌘K, closes it and shows a New tab in its spot.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

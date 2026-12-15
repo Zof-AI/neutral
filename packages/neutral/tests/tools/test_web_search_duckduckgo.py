@@ -24,8 +24,8 @@ from zof_neutral.tools.builtins.web_search_duckduckgo import (
 )
 
 # A real captured html.duckduckgo.com/html/ body (query "wikipedia",
-# captured 2026-06). Re-capture with tests/tools/fixtures/refresh_ddg_fixture.py
-# when the live drift canary (tests/e2e_live/) goes red.
+# captured 2026-06). Re-capture with packages/neutral/tests/tools/fixtures/refresh_ddg_fixture.py
+# when the live drift canary (packages/neutral/tests/e2e_live/) goes red.
 _DDG_GOLDEN = (pathlib.Path(__file__).parent / "fixtures" / "ddg_html_2026-06.html").read_text(
     encoding="utf-8"
 )

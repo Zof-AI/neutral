@@ -48,7 +48,7 @@ _TRACKER = '[data-testid="tasks-preview"]'
 _IPHONE_VIEWPORT = {"width": 390, "height": 664}
 _IPHONE_SAFE_AREA = {"top": 47, "left": 0, "bottom": 34, "right": 0}
 
-# Minimal stand-in for the iOS WKWebView bridge (``web/ios``'s injected
+# Minimal stand-in for the iOS WKWebView bridge (``apps/mobile/ios``'s injected
 # ``window.zofNeutralNative``). Runs before any app script on every navigation
 # (``add_init_script``), so ``nativeApi()`` in ``nativeBridge.ts`` sees a
 # native iOS shell. ``kind`` is what ``isIOSShell()`` keys off; every other
@@ -69,7 +69,7 @@ window.zofNeutralNative = {
 };
 """
 
-# Minimal stand-in for the Android WebView bridge (``web/android``'s
+# Minimal stand-in for the Android WebView bridge (``apps/mobile/android``'s
 # ``NativeBridgeScript``), mirroring ``test_android_shell.py``: ``kind`` is
 # what ``isAndroidShell()`` keys off; the rest keep unrelated native calls
 # from throwing under the stub.

@@ -12,8 +12,8 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.server.feature_flags import FEATURE_DEFINITIONS, Feature
 
 _REPO_ROOT = REPO_ROOT
-_OVERRIDES_SOURCE = _REPO_ROOT / "web" / "src" / "lib" / "uiFeatureOverrides.ts"
-_SERVER_SOURCE = _REPO_ROOT / "zof_neutral"
+_OVERRIDES_SOURCE = _REPO_ROOT / "apps" / "web" / "src" / "lib" / "uiFeatureOverrides.ts"
+_SERVER_SOURCE = _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral"
 _DEFINITIONS_FILE = Path("server/feature_flags.py")
 # Mentions that name a feature without gating anything: (feature, file, line text).
 _NOT_GATES = {

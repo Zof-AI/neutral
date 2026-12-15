@@ -5,7 +5,7 @@ from pathlib import Path
 from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 
-_DEV = REPO_ROOT / "dev"
+_DEV = REPO_ROOT / "scripts" / "dev"
 _REPRO_AGENT = _DEV / "repro-agent"
 
 

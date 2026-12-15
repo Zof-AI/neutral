@@ -3,7 +3,7 @@
 Exercises the full MCP tool pipeline through a session with a mock LLM:
 
 1. Register an agent whose YAML declares a stdio MCP server
-   (the echo-test fixture from ``tests/tools/fixtures/``).
+   (the echo-test fixture from ``packages/neutral/tests/tools/fixtures/``).
 2. Create a runner-bound session.
 3. Mock LLM returns a tool call to the ``echo`` MCP tool.
 4. Verify the turn completes and the echoed probe string appears
@@ -16,7 +16,7 @@ result flows back through the session.
 
 Usage::
 
-    pytest tests/e2e/test_journey_mcp_tools.py -v
+    pytest packages/neutral/tests/e2e/test_journey_mcp_tools.py -v
 """
 
 from __future__ import annotations
@@ -50,7 +50,15 @@ _PROBE = "mcp-journey-probe-8192"
 _SUCCESS_MARKER = f"echo: {_PROBE}"
 
 # Echo MCP server path relative to the repo root.
-_ECHO_MCP_SERVER = _REPO_ROOT / "tests" / "tools" / "fixtures" / "echo_stdio_mcp_server.py"
+_ECHO_MCP_SERVER = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "echo_stdio_mcp_server.py"
+)
 
 
 # ── Helpers ────────────────────────────────────────────────

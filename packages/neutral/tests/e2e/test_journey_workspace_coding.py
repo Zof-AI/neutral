@@ -11,7 +11,7 @@ Skipped if tmux is not installed on the host.
 
 Usage::
 
-    pytest tests/e2e/test_journey_workspace_coding.py -v
+    pytest packages/neutral/tests/e2e/test_journey_workspace_coding.py -v
 """
 
 from __future__ import annotations

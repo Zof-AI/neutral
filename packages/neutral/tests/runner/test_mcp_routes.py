@@ -1,5 +1,5 @@
 """Route-level tests for the runner's ``/mcp/execute``, ``/v1/summarize`` and
-``/v1/elicitations`` endpoints (``zof_neutral/runner/mcp_routes.py``).
+``/v1/elicitations`` endpoints (``packages/neutral/src/zof_neutral/runner/mcp_routes.py``).
 
 The routes are registered on a bare FastAPI app with every collaborator
 replaced by a small fake, so each branch — MCP manager missing, spec missing,

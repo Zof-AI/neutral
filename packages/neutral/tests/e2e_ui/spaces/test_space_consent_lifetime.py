@@ -1,7 +1,7 @@
 """E2E: a space's consent to see the viewer's sessions is asked again after a refusal.
 
 The space asks the viewer once per page load before it reads their sessions
-(``web/src/spaces/host/SpaceFrame.tsx``). Only Allow lasts for that page load: after
+(``apps/web/src/spaces/host/SpaceFrame.tsx``). Only Allow lasts for that page load: after
 "Don't allow" or Escape the next call asks again, and a decision that takes longer
 than the call's deadline is still waiting for the viewer rather than failing.
 

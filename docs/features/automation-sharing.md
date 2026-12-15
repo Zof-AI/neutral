@@ -80,9 +80,9 @@ runs' sessions in their own Zof Neutral Automation folder.
   greyed, and Share stays available, as the header's button does. Delete stays on
   the row menu, which deletes without asking, and automations shared with you add
   no rows. With the flag off the page mounts none of it
-  (`web/src/components/scheduled/automationListPaletteCommands.test.tsx`,
-  `web/src/pages/TasksPage.test.tsx`,
-  `tests/e2e_ui/scheduled/test_quick_pick_automation_commands.py`).
+  (`apps/web/src/components/scheduled/automationListPaletteCommands.test.tsx`,
+  `apps/web/src/pages/TasksPage.test.tsx`,
+  `packages/neutral/tests/e2e_ui/scheduled/test_quick_pick_automation_commands.py`).
 - `read-only-view`: on those cards' ⋯ and right-click menus and on the
   automation's page, Run now, Edit, Share, Clone (menus only), Pause/Resume and Delete are visible
   but disabled, each with a tooltip such as Only the automation's owner can edit
@@ -115,13 +115,13 @@ runs' sessions in their own Zof Neutral Automation folder.
   available then, as its button does. A viewer of a shared automation sees them
   greyed with the owner-only reason, as the header's buttons are; the owner sees Share
   only where sharing applies. Delete stays on its button, which deletes without
-  asking (`web/src/components/scheduled/AutomationPaletteCommands.test.tsx`,
-  `tests/e2e_ui/scheduled/test_quick_pick_automation_commands.py`).
+  asking (`apps/web/src/components/scheduled/AutomationPaletteCommands.test.tsx`,
+  `packages/neutral/tests/e2e_ui/scheduled/test_quick_pick_automation_commands.py`).
   Factory Slack watchers are an exception: list actions for the current watcher
   or a displaced watcher awaiting cleanup open read-only details. Editing, sharing,
   deletion and state changes stay unavailable there; use Connections to manage
   the link. An ordinary or unbound task keeps its usual palette actions. The stored
-  watcher ownership journey in `web/src/projectHome/FactorySmokeJourneys.test.tsx`
+  watcher ownership journey in `apps/web/src/projectHome/FactorySmokeJourneys.test.tsx`
   covers this distinction.
 
 ## How to get to it (user POV)
@@ -158,27 +158,27 @@ which is the default, and a database permission store, so `/v1/info` reports
 in as two users with distinct IDs such as `alice@example.com` and
 `bob@example.com`. Browser drives need a server origin other than loopback, as
 the
-[multi-user collaboration helper](../tests/e2e_ui/collaboration/_multi_user_server.py)
+[multi-user collaboration helper](../../packages/neutral/tests/e2e_ui/collaboration/_multi_user_server.py)
 uses, because the session Share button is disabled on a local server.
 
 - **Every sub-feature (component tests):**
-  `web/src/components/PermissionsModal.test.tsx` (sharing an automation; a grants
+  `apps/web/src/components/PermissionsModal.test.tsx` (sharing an automation; a grants
   list that fails to load; a session an automation manages),
-  `web/src/pages/TaskDetailPage.test.tsx` (sharing),
-  `web/src/pages/TasksPage.test.tsx` (sharing from the row menu; cloning from the
+  `apps/web/src/pages/TaskDetailPage.test.tsx` (sharing),
+  `apps/web/src/pages/TasksPage.test.tsx` (sharing from the row menu; cloning from the
   row menu),
-  `web/src/components/scheduled/ScheduledTaskRow.test.tsx`,
-  `web/src/hooks/usePermissions.test.tsx`, `web/src/hooks/useScheduledTasks.test.tsx`
-  and `web/src/lib/permissionsApi.test.ts`. The recipient's side:
-  `web/src/pages/TasksPage.test.tsx` (automations shared with the viewer),
-  `web/src/pages/TaskDetailPage.test.tsx` (an automation shared with the viewer),
-  `web/src/components/scheduled/ScheduledTaskRow.test.tsx`,
-  `web/src/lib/scheduledTasksApi.test.ts`, `web/src/shell/sidebarNav.test.ts`
-  (automation runs shared with the viewer) and `web/src/shell/Sidebar.test.tsx`
+  `apps/web/src/components/scheduled/ScheduledTaskRow.test.tsx`,
+  `apps/web/src/hooks/usePermissions.test.tsx`, `apps/web/src/hooks/useScheduledTasks.test.tsx`
+  and `apps/web/src/lib/permissionsApi.test.ts`. The recipient's side:
+  `apps/web/src/pages/TasksPage.test.tsx` (automations shared with the viewer),
+  `apps/web/src/pages/TaskDetailPage.test.tsx` (an automation shared with the viewer),
+  `apps/web/src/components/scheduled/ScheduledTaskRow.test.tsx`,
+  `apps/web/src/lib/scheduledTasksApi.test.ts`, `apps/web/src/shell/sidebarNav.test.ts`
+  (automation runs shared with the viewer) and `apps/web/src/shell/Sidebar.test.tsx`
   (the Zof Neutral Automation folder tests). Run them with `pnpm exec vitest run`
-  from `web/`.
+  from `apps/web/`.
 - **Server contract:** in
-  `tests/server/integration/test_scheduled_tasks_routes.py`, the tests
+  `packages/neutral/tests/server/integration/test_scheduled_tasks_routes.py`, the tests
   `test_owner_shares_lists_and_revokes_an_automation`,
   `test_grant_refuses_what_an_automation_cannot_be_shared_with`,
   `test_sharing_is_advertised_and_served_together`,
@@ -191,8 +191,8 @@ uses, because the session Share button is disabled on a local server.
   `test_recipients_read_an_automation_its_runs_and_their_steps` to
   `test_a_shared_run_session_lists_with_its_run_labels` cover recipients' reads,
   refused changes, agents, the capability, the shared list and the run labels;
-  `tests/stores/test_permission_store.py` covers the shared list's paging, and
-  `tests/stores/test_scheduled_task_store.py::test_a_schedule_anchor_keeps_count_from_the_anchor`
+  `packages/neutral/tests/stores/test_permission_store.py` covers the shared list's paging, and
+  `packages/neutral/tests/stores/test_scheduled_task_store.py::test_a_schedule_anchor_keeps_count_from_the_anchor`
   the creation time a clone keeps. Run
   them with plain `uv run --no-sync pytest`.
 - **Detail page and row menu, manually:** as alice, open an automation you own

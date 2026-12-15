@@ -67,8 +67,8 @@ ARG NODE_VERSION=22
 # Builds the web SPA so `docker build` works from a clean checkout —
 # no separate `cd web && npm run build` step, no "SPA bundle missing"
 # hard-fail. vite.config emits to ../zof_neutral/server/static/web-ui
-# (relative to web/), so from /web/web the bundle lands at
-# /web/zof_neutral/server/static/web-ui, which the server builder overlays.
+# (relative to apps/web/), so from /web/web the bundle lands at
+# /web/packages/neutral/src/zof_neutral/server/static/web-ui, which the server builder overlays.
 # Server-only: the host target never reaches this stage.
 #
 # Pinned to the build host's platform: the bundle is arch-independent
@@ -89,13 +89,14 @@ WORKDIR /web
 # structurally complete, but we --filter web to avoid downloading Electron.
 COPY pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY patches/ ./patches/
-COPY web/package.json ./web/
-COPY web/electron/package.json ./web/electron/
+COPY apps/web/package.json ./apps/web/
+COPY apps/desktop/package.json ./apps/desktop/
 
 RUN npm install -g pnpm@11.15.1
 RUN pnpm install --frozen-lockfile --filter web
 
-COPY web/ ./web/
+COPY apps/web/ ./apps/web/
+COPY apps/desktop/src/ ./apps/desktop/src/
 ARG VITE_ZOF_NEUTRAL_HOST_ROUTING=false
 RUN pnpm --filter web run build
 
@@ -127,9 +128,10 @@ COPY pyproject.toml setup.py ./
 # and runtime targets COPY /build below), since the image redistributes the
 # dependency bytes baked in by the install step.
 COPY LICENSE NOTICE ./
-COPY sdks/ ./sdks/
-COPY zof_neutral/ ./zof_neutral/
-# The built-in polly agent's packaged bundle (zof_neutral/resources/examples/
+COPY packages/sdk-python/ ./packages/sdk-python/
+COPY packages/sdk-ui/ ./packages/sdk-ui/
+COPY packages/neutral/src/zof_neutral/ ./packages/neutral/src/zof_neutral/
+# The built-in polly agent's packaged bundle (packages/neutral/src/zof_neutral/resources/examples/
 # polly) is a symlink into the top-level examples/ tree. Ship examples/ so the
 # symlink resolves at boot; without it the new-session picker silently drops
 # polly (the seeder skips it when its bundle is absent). ~120K of YAML.
@@ -159,8 +161,8 @@ ARG PYPI_INDEX_URL=https://pypi.org/simple
 # Overlay the SPA bundle built in the web-builder stage, so a clean
 # checkout (with no prebuilt bundle on the host) still produces a
 # complete image. This replaces the old "prebuild or hard-fail" check.
-COPY --from=web-builder /web/zof_neutral/server/static/web-ui ./zof_neutral/server/static/web-ui
-RUN test -f ./zof_neutral/server/static/web-ui/index.html \
+COPY --from=web-builder /web/packages/neutral/src/zof_neutral/server/static/web-ui ./packages/neutral/src/zof_neutral/server/static/web-ui
+RUN test -f ./packages/neutral/src/zof_neutral/server/static/web-ui/index.html \
     || (echo "ERROR: SPA bundle missing after web-builder stage — check the web build." && exit 1)
 
 # psycopg[binary] is not a baseline dep — pulled in by the
@@ -214,7 +216,7 @@ ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 # IS_SANDBOX: devcontainer-convention flag consulted by Claude Code —
 # it refuses --dangerously-skip-permissions under root without it, and
 # sandbox containers run as root. The host forwards it to runners (see
-# _RUNNER_ENV_ALLOWLIST in zof_neutral/host/connect.py) so the
+# _RUNNER_ENV_ALLOWLIST in packages/neutral/src/zof_neutral/host/connect.py) so the
 # claude-sdk harness can start. Only this image sets it; laptops never
 # have it.
 ENV PYTHONUNBUFFERED=1 \
@@ -240,7 +242,7 @@ RUN groupadd -g 1000660000 sandbox \
 
 # Unprivileged account for user shells. A host that runs as root starts every
 # shell tab as this account when ZOF_NEUTRAL_SESSION_USER=zof-session is set
-# (zof_neutral/inner/session_user.py), so an editor's shell can't read the
+# (packages/neutral/src/zof_neutral/inner/session_user.py), so an editor's shell can't read the
 # runner's homes, keys or bridge files. Its group owns /workspace, which is
 # setgid so files the runner creates there stay editable from a shell when the
 # host runs with umask 0002. util-linux's setpriv, in the base image, does the drop.
@@ -276,7 +278,7 @@ COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-# The harness CLI set mirrors zof_neutral/onboarding/harness_install.py
+# The harness CLI set mirrors packages/neutral/src/zof_neutral/onboarding/harness_install.py
 # (the binary/package map `zof-neutral setup` installs from) — keep the
 # two in sync. Unpinned on purpose: the official image is rebuilt by
 # CI, so it tracks the same "latest" a laptop install would get.
@@ -340,7 +342,7 @@ RUN set -eu; \
       echo "ERROR: kiro-cli reports '${installed:-<none>}', expected '$KIRO_CLI_VERSION'." >&2; exit 1; }; \
     echo "kiro-cli ${KIRO_CLI_VERSION} pinned (sha256 verified)"
 # Antigravity CLI (`agy`) — the antigravity-native harness shells out to `agy`
-# on the host, launching it in a tmux pane (see zof_neutral/antigravity_native*.py),
+# on the host, launching it in a tmux pane (see packages/neutral/src/zof_neutral/antigravity_native*.py),
 # so a managed host image must carry it. It is NOT an npm package
 # (harness_install.py lists agy as a non-npm, installer-script harness), so it
 # can't join the `npm install -g` set above. The tarball holds a single
@@ -351,7 +353,7 @@ RUN set -eu; \
 # Version + integrity pin: the native harness is behaviorally coupled to a
 # specific agy build (out-of-order transcript writes, connect-RPC quirks, and TUI
 # injection are all verified against 1.1.16 — grep ``agy 1.1.16`` under
-# zof_neutral/antigravity_native*). The official ``install.sh`` bootstrapper has NO
+# packages/neutral/src/zof_neutral/antigravity_native*). The official ``install.sh`` bootstrapper has NO
 # version flag — it always fetches the LATEST build from an auto-updater manifest
 # and old builds are not retained at any stable, reconstructable URL — so it
 # cannot pin anything. Instead we fetch the exact, immutable per-arch release
@@ -391,7 +393,7 @@ RUN set -eu; \
     echo "agy ${AGY_VERSION} pinned (sha256 verified)"
 
 # GitHub CLI (`gh`) — the read-only "GitHub" side panel shells out to `gh` in the
-# runner (zof_neutral/runner/github_resource.py: `gh pr view` / `gh pr diff` /
+# runner (packages/neutral/src/zof_neutral/runner/github_resource.py: `gh pr view` / `gh pr diff` /
 # `gh api .../pulls/<n>/files`) to render the session branch's PR + file diffs, so
 # a managed host image must carry it or the panel degrades to a "gh not installed"
 # state. Pinned + SHA256-verified per arch, like agy above; to bump, update
@@ -427,7 +429,7 @@ RUN set -eu; \
 # bin is a placeholder its postinstall swaps for a per-platform package, so fetch
 # that tarball directly and verify its sha256, like gh above. OPENCODE_CLI_* names
 # stay clear of OpenCode's own OPENCODE_* env. Keep the version equal to
-# _OPENCODE_PACKAGE in zof_neutral/onboarding/harness_install.py; to bump, take
+# _OPENCODE_PACKAGE in packages/neutral/src/zof_neutral/onboarding/harness_install.py; to bump, take
 # both SHA256s of the `@opencode/cli-linux-{x64,arm64}` tarballs on npm.
 ARG OPENCODE_CLI_VERSION=2.0.32
 ARG OPENCODE_CLI_SHA256_AMD64=64a1f4b381c2d2efc18c8d76b2ce399141778b421b54c98b94be8e80803606dc
@@ -460,7 +462,7 @@ RUN set -eu; \
 # site-packages and imports no longer require /build at runtime.
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /build /build
-RUN pip install --no-cache-dir /build /build/sdks/python-client /build/sdks/ui \
+RUN pip install --no-cache-dir /build /build/packages/sdk-python /build/packages/sdk-ui \
  && ! grep -R --include='*.pth' --include='*.egg-link' -nE '/build(/|$)' /opt/venv/lib/python*/site-packages
 
 # Sandbox launchers exec commands through `bash -lc`, and Debian's

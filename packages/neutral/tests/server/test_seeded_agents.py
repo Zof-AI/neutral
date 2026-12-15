@@ -1,8 +1,8 @@
 """Tests for parsing the ``ZOF_NEUTRAL_SEEDED_AGENTS`` allowlist.
 
 The seeding gate and the suppressed set live with the other seeder tests in
-``tests/server/test_app.py``; the list-route filter in
-``tests/server/routes/test_builtin_agents.py``.
+``packages/neutral/tests/server/test_app.py``; the list-route filter in
+``packages/neutral/tests/server/routes/test_builtin_agents.py``.
 """
 
 from __future__ import annotations

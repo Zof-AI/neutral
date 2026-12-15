@@ -5,7 +5,7 @@ bare ``{"id": "<model>"}`` entry in ``models.json``, with no ``contextWindow``,
 ``maxTokens``, ``reasoning``, or cost metadata.  Pi then falls back to its own
 defaults (128k context / 16k output / reasoning disabled / zero cost).
 
-The defect is in ``_inline_family_pi_provider`` (zof_neutral/pi_native_credentials.py):
+The defect is in ``_inline_family_pi_provider`` (packages/neutral/src/zof_neutral/pi_native_credentials.py):
 it constructs a ``PiProviderConfig`` without ``extra_models``, so
 ``to_models_config`` appends only ``{"id": ...}`` instead of a full entry.
 
@@ -20,7 +20,7 @@ Steps to reproduce (adapted from the bug report):
 3. Call ``to_models_config()`` to render the ``models.json`` content.
 4. Observe that the entry under the ``zof-neutral`` provider is ``{"id": "glm-5.2"}``
    only -- no ``contextWindow``, ``maxTokens``, ``reasoning``, or cost.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

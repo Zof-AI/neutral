@@ -18,7 +18,7 @@ ever receiving ``Denied by policy: Exceeded N tool calls this session``.
 The control test (parent stricter than child) documents the valid behavior
 the fix must preserve: the inherited parent policy still fences the child.
 
-Topology mirrors tests/e2e/test_coder_subagent.py: real server + real runner,
+Topology mirrors packages/neutral/tests/e2e/test_coder_subagent.py: real server + real runner,
 mock LLM scripted per-agent (parent and child each route to their own mock
 model queue via a per-agent ``executor.auth.base_url``).
 """
@@ -54,7 +54,7 @@ _BUNDLE_DIR = Path(__file__).resolve().parents[1] / "resources" / "agents" / "su
 
 # Per-child mock-LLM routing (each agent on its own mock model + auth
 # base_url) requires a server >= 0.3.0 — same constraint as
-# tests/e2e/test_coder_subagent.py.
+# packages/neutral/tests/e2e/test_coder_subagent.py.
 pytestmark = [
     pytest.mark.min_server_version("0.3.0"),
     # Several serial mock turns (parent dispatch, four child tool rounds,

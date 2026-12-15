@@ -8,7 +8,7 @@ leaves the turn idle until the scaffold's idle watchdog (3600s by default).
 
 These tests drive the real ``CodexExecutor`` against a scripted app-server
 child that closes stdout mid-turn, mirroring the fake-``codex`` pattern of
-``tests/e2e/zof_neutral/test_codex_gateway_auth_error.py``. They fail by hanging
+``packages/neutral/tests/e2e/zof_neutral/test_codex_gateway_auth_error.py``. They fail by hanging
 past ``_WAKE_BOUND_S`` on a build without EOF wake-up, and pass when the turn
 surfaces the loss promptly -- as an ``ExecutorError`` event or as the typed
 transport error raised for the harness scaffold to recover from.

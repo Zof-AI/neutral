@@ -283,7 +283,7 @@ private val localScreenshotsDir =
         .asFile
 
 /** The web/ project (sibling of web/android/) — where Vite lives. */
-private val webDir = rootProject.projectDir.parentFile
+private val webDir = File(rootProject.projectDir, "../../web")
 
 /** The vite CLI entry launched directly via `node` (avoids spawning `npm`/
  *  `pnpm`, whose grandchild vite process is hard to kill reliably). */
@@ -347,7 +347,7 @@ private var seededSessionId: String? = null
 // (the repo's canonical manager per web/README.md + package-lock.json); skip
 // if node_modules already exists. Override with -PwebPackageManager=… .
 tasks.register<Exec>("installWebDeps") {
-    description = "Run npm install in web/ if node_modules is missing (prereq for the dev server)"
+    description = "Run npm install in apps/web/ if node_modules is missing (prereq for the dev server)"
     group = "verification"
     onlyIf { !File(webDir, "node_modules").exists() }
     val pm = (project.findProperty("webPackageManager") as? String) ?: "npm"
@@ -381,7 +381,7 @@ tasks.register("startWebDevServer") {
         }
         if (!viteEntry.exists()) {
             throw GradleException(
-                "Vite entry not found at ${viteEntry.absolutePath}. Run `npm install` in web/ first.",
+                "Vite entry not found at ${viteEntry.absolutePath}. Run `npm install` in apps/web/ first.",
             )
         }
         val pb =
@@ -471,7 +471,7 @@ tasks.register("startBackendServer") {
         val artifactsDir = backendTempDir!!.resolve("artifacts").toFile().apply { mkdirs() }
         val dbUri = "sqlite:///${dataDir.absolutePath}/chat.db"
         // Resolve the agent spec relative to the repo root (parent of web/).
-        val agentSpecFile = File(rootProject.projectDir.parentFile, screenshotAgentSpec)
+        val agentSpecFile = File(File(rootProject.projectDir, "../../.."), screenshotAgentSpec)
         val agentArg =
             if (agentSpecFile.exists()) {
                 listOf(
@@ -494,7 +494,7 @@ tasks.register("startBackendServer") {
                 "--artifact-location",
                 artifactsDir.absolutePath,
                 *agentArg.toTypedArray(),
-            ).directory(rootProject.projectDir.parentFile)
+            ).directory(webDir)
                 .redirectErrorStream(true)
         pb.environment()["ZOF_NEUTRAL_DATA_DIR"] = dataDir.absolutePath
         pb.environment()["ZOF_NEUTRAL_CONFIG_HOME"] = configDir.absolutePath

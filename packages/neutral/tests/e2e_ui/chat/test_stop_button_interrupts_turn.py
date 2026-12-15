@@ -2,10 +2,10 @@
 
 Reproduces the stop-button no-interrupt defect: the ``hermes`` and
 ``qwen`` SDK executors historically inherited the base no-op
-``interrupt_session`` (``zof_neutral/inner/executor.py``), so clicking the web
+``interrupt_session`` (``packages/neutral/src/zof_neutral/inner/executor.py``), so clicking the web
 Stop button while a turn was in flight cancelled nothing — the active harness
 CLI subprocess kept running to completion, unlike kimi
-(``zof_neutral/inner/kimi_executor.py``) which terminates it.
+(``packages/neutral/src/zof_neutral/inner/kimi_executor.py``) which terminates it.
 
 Journey per harness:
 
@@ -44,8 +44,8 @@ to it. Nothing is written to ``os.environ`` and nothing depends on when the
 shared ``live_server`` runner booted, so the test is order-independent
 under the sharded CI invocation and standalone runs alike::
 
-    pytest tests/e2e_ui/chat/test_stop_button_interrupts_turn.py -k hermes
-    pytest tests/e2e_ui/chat/test_stop_button_interrupts_turn.py -k qwen
+    pytest packages/neutral/tests/e2e_ui/chat/test_stop_button_interrupts_turn.py -k hermes
+    pytest packages/neutral/tests/e2e_ui/chat/test_stop_button_interrupts_turn.py -k qwen
 """
 
 from __future__ import annotations

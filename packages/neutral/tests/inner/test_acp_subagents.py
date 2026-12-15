@@ -2,7 +2,7 @@
 
 Vendor-free by design: this module must name no agent, so the fixtures here use
 invented dialects. Devin's real-frame coverage lives in
-``tests/inner/devin/test_devin_subagents.py``.
+``packages/neutral/tests/inner/devin/test_devin_subagents.py``.
 """
 
 from __future__ import annotations

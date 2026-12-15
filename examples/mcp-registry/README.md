@@ -9,9 +9,9 @@ authentication and allowed tools/users. The **gateway** executes requests throug
 a per-service `/v1/mcp/{service}` endpoint. A Zof Neutral policy adapter validates
 session context and applies request/response policies around the execution backend.
 
-See the [architecture overview](../../designs/MCP_REGISTRY_GATEWAY.md) for component
+See the [architecture overview](../../docs/design/MCP_REGISTRY_GATEWAY.md) for component
 ownership and the OAuth, launch, tool-call, refresh and credential-broker diagrams.
-The [API reference](../../designs/MCP_REGISTRY_API.md) covers HTTP requests,
+The [API reference](../../docs/design/MCP_REGISTRY_API.md) covers HTTP requests,
 existing Python hooks and bringing your own registry or gateway.
 
 ```mermaid
@@ -427,7 +427,7 @@ routing and credentials; it does not need to understand Zof Neutral sessions.
 
 For a proprietary gateway, implement `McpGatewayBackend` and pass it to
 `create_app(mcp_gateway_backend=...)`. The same `McpPolicyAdapter` protects both
-backends. See the [API extension contract](../../designs/MCP_REGISTRY_API.md#execution-extension-point).
+backends. See the [API extension contract](../../docs/design/MCP_REGISTRY_API.md#execution-extension-point).
 This does not replace catalog/account UI or implement enterprise token exchange.
 
 To inspect the gateway directly, use an authenticated client to POST to
@@ -440,7 +440,7 @@ For policy checks, attach a request policy that denies `tracker__read_ticket` an
 confirm no upstream call runs. Change it to ASK, approve in the existing approval
 UI, and inspect the returned tool result. A result policy can replace or suppress
 that output. Result-review ASK withholds it; interactive result review is not
-implemented. The [result-review design](../../designs/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
+implemented. The [result-review design](../../docs/design/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
 explains the retained-result continuation needed to add it. A separate ambient MCP
 configuration is outside this gateway path.
 

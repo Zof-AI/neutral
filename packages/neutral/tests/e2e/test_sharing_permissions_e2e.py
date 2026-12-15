@@ -1,7 +1,7 @@
 """Cross-user sharing/permission e2e tests against the real server.
 
 The e2e ``live_server`` runs header auth (``ZOF_NEUTRAL_AUTH_PROVIDER=header``
-pinned in tests/conftest.py) with a real permission store, so identity is
+pinned in packages/neutral/tests/conftest.py) with a real permission store, so identity is
 just the ``X-Forwarded-Email`` header. Only one test here makes an LLM
 call; the rest pin the HTTP semantics of the permission model:
 
@@ -14,8 +14,8 @@ policy ever changes, these tests are the tripwire.
 
 Run::
 
-    pytest tests/e2e/test_sharing_permissions_e2e.py --llm-api-key $KEY --profile <name> -v
-"""
+    pytest packages/neutral/tests/e2e/test_sharing_permissions_e2e.py --llm-api-key $KEY --profile <name> -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from tests.e2e.conftest import (
     send_user_message_to_session,
 )
 
-# Permission levels mirrored from zof_neutral/server/auth.py. Mirrored
+# Permission levels mirrored from packages/neutral/src/zof_neutral/server/auth.py. Mirrored
 # rather than imported so a server-side renumbering fails these tests
 # loudly instead of silently tracking the change.
 _LEVEL_READ = 1

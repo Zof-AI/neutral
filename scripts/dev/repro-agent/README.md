@@ -26,11 +26,11 @@ reproduction test into **this** checkout.
 
 ```bash
 # Against the server `zof-neutral run` spins up:
-zof-neutral run dev/repro-agent \
+zof-neutral run scripts/dev/repro-agent \
   -p '{"bug_url":"upstream #1234"}'
 
 # Against a server you already run:
-zof-neutral run dev/repro-agent --server http://localhost:6767 \
+zof-neutral run scripts/dev/repro-agent --server http://localhost:6767 \
   -p '{"bug_url":"https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234"}'
 ```
 
@@ -40,16 +40,16 @@ pass.
 
 ### Driver script (isolated worktree)
 
-`dev/repro.py` wraps the above: it prompts for the bug URL (or takes it as an
+`scripts/dev/repro.py` wraps the above: it prompts for the bug URL (or takes it as an
 argument), creates an **isolated git worktree** (`repro/<slug>` branch, off your
 current HEAD) so the authored test lands on its own branch without dirtying your
 checkout, and runs the agent from there.
 
 ```bash
-python dev/repro.py                     # prompts for the bug URL
-python dev/repro.py upstream #1234
-python dev/repro.py ZOF_NEUTRAL-1234 --server http://localhost:6767
-python dev/repro.py <bug_url> --public  # share the session public-read at start
+python scripts/dev/repro.py                     # prompts for the bug URL
+python scripts/dev/repro.py upstream #1234
+python scripts/dev/repro.py ZOF_NEUTRAL-1234 --server http://localhost:6767
+python scripts/dev/repro.py <bug_url> --public  # share the session public-read at start
 ```
 
 `--public` shares the session read-only (anyone who can reach the server) right
@@ -69,7 +69,7 @@ storage; an independent reviewer still judges the journey and evidence. Normal
 invocations below do not pause for registration or require those records.
 
 1. Reconstructs the user journey from the linked bug report.
-2. Drives the running app through that journey — Playwright `tests/e2e_ui/` for
+2. Drives the running app through that journey — Playwright `packages/neutral/tests/e2e_ui/` for
    headless web UI runs (including CI), embedded-browser tools for local sessions
    with a connected desktop, and `sys_session_*` / HTTP for backend bugs — until
    it observes the failure. Headless CI does not probe or use desktop browser
@@ -82,13 +82,13 @@ invocations below do not pause for registration or require those records.
    test files. Complete files remain in the Repro worktree or CI bundle; uploads
    are labeled pending until confirmed. Two new test layers are not required.
 4. Records each settled facet on its user-facing surface under `recordings/<slug>/`
-   — a suitable journey driver with `ZOF_NEUTRAL_E2E_RECORD_DIR` for web/terminal
+   — a suitable journey driver with `ZOF_NEUTRAL_E2E_RECORD_DIR` for apps/web/terminal
    facets, a rendered VHS tape for CLI facets. The driver may be temporary and
    separate from the selected regression test. A reproduced or likely-reproduced facet is
    filmed failing (before-fix footage the fix step pairs with its after-fix re-recording);
    an already-fixed facet is
    filmed passing (proof-it-works footage). Burns timed step-by-step captions
-   below each new clip with `dev/caption_recording.py` and reviews the render;
+   below each new clip with `scripts/dev/caption_recording.py` and reviews the render;
    the handoff also carries a short attachment description. Best-effort: skipped (and noted) when
    the recorders aren't installed.
 5. Checkpoints the machine-readable handoff to

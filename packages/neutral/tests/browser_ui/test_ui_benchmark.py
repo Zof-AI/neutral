@@ -12,13 +12,13 @@ from typing import Any, cast
 import pytest
 from playwright.async_api import Browser, BrowserContext, Route, async_playwright
 
-from dev.benchmarks.ui.run import (
+from scripts.dev.benchmarks.ui.run import (
     _MIN_ELEMENTS,
     _TRANSCRIPT_TURNS,
     measure_scenario,
     measure_typing,
 )
-from dev.benchmarks.zof_neutral.environment import BenchEnvironment
+from scripts.dev.benchmarks.zof_neutral.environment import BenchEnvironment
 from tests._helpers.async_thread import run_in_fresh_loop
 
 # Keep the synchronous suite's event loop alive even when this file runs alone.

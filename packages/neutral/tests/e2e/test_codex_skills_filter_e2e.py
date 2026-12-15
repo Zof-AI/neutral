@@ -20,7 +20,7 @@ output is unambiguous proof codex actually loaded that skill.
 
 Usage::
 
-    pytest tests/e2e/test_codex_skills_filter_e2e.py \
+    pytest packages/neutral/tests/e2e/test_codex_skills_filter_e2e.py \
         --llm-api-key $LLM_API_KEY -v
 """
 
@@ -129,7 +129,7 @@ def _materialize_with_profile(
     even consulted.
 
     :param src_dir: Path to the fixture under
-        ``tests/resources/agents/codex_skills_*/``.
+        ``packages/neutral/tests/resources/agents/codex_skills_*/``.
     :param dst_dir: Tmp directory to copy into.
     :param profile: Databricks profile name from
         ``--profile``, e.g. ``"test-profile"``.
@@ -246,7 +246,7 @@ def test_codex_skills_filter_e2e(
     :param http_client: The session-scoped ``httpx.Client`` from
         ``tests.e2e.conftest``, pointed at a live Zof Neutral server.
     :param fixture: Name of the fixture agent dir under
-        ``tests/resources/agents/`` whose ``skills:`` value
+        ``packages/neutral/tests/resources/agents/`` whose ``skills:`` value
         determines what the agent is allowed to see.
     :param expected_visible: Bundled skill names that MUST appear in
         the agent's output (string contains).

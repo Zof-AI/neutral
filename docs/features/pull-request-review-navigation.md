@@ -106,7 +106,7 @@ features, so drive them by hand with the steps given.
 
 ### path-filter, copy-path and open-revision
 
-`tests/e2e_ui/github/test_github_tab.py::test_changes_filter_copy_open` covers
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_changes_filter_copy_open` covers
 `rail` and `composer-mobile`. It filters, checks the empty state and Clear filter,
 checks Escape, copies a path through the icon (desktop) or the overflow menu
 (mobile), and checks that **Open in GitHub** links to the fork at the pinned head.
@@ -119,7 +119,7 @@ checks Escape, copies a path through the icon (desktop) or the overflow menu
 
 ### find
 
-`tests/e2e_ui/github/test_github_tab.py::test_changes_find_reveals_collapsed_and_filtered`
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_changes_find_reveals_collapsed_and_filtered`
 covers `rail` and `composer-mobile`. It collapses a file, opens **Find in changes**,
 types a query, checks `1 of 2`, Enter to step, a highlight on the matching row, the
 highlight surviving a switch between split and unified layouts, Escape, and
@@ -133,7 +133,7 @@ Ctrl/Cmd+F reopening the bar.
 
 ### viewed, progress, hide-viewed and head-reset
 
-`tests/e2e_ui/github/test_github_tab.py::test_changes_viewed_progress_persists_and_resets`
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_changes_viewed_progress_persists_and_resets`
 covers `rail` and `composer-mobile`. It marks both files (which collapses them),
 checks `2 / 2 files viewed`, reloads and checks the marks survive, then switches to a
 new head where only `main.py` changes. `README.md` keeps its mark, `main.py` shows
@@ -150,7 +150,7 @@ new head where only `main.py` changes. `README.md` keeps its mark, `main.py` sho
 
 ### commits
 
-`tests/e2e_ui/github/test_github_tab.py::test_changes_commits_view_lists_and_opens_a_commit`
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_changes_commits_view_lists_and_opens_a_commit`
 covers `rail`. It checks the viewed controls in Changes, switches to Commits, searches
 the list, opens a commit and checks that only its file is listed and the viewed
 controls are gone, steps with **Next commit**, and returns with **Back to commits**.
@@ -166,12 +166,12 @@ are listed from a read pinned to the head, and picks the PR base again.
   should leave only this PR's own changes.
 
 Component coverage for these helpers and views lives in
-`web/src/shell/PullRequestChangesTab.test.tsx`,
-`web/src/shell/PullRequestCommitsList.test.tsx`,
-`web/src/shell/PullRequestFileSection.test.tsx`,
-`web/src/shell/pullRequestReview.test.ts`,
-`web/src/shell/useChangesViewState.test.ts` and
-`web/src/lib/pullRequestViewed.test.ts`. Run one with
+`apps/web/src/shell/PullRequestChangesTab.test.tsx`,
+`apps/web/src/shell/PullRequestCommitsList.test.tsx`,
+`apps/web/src/shell/PullRequestFileSection.test.tsx`,
+`apps/web/src/shell/pullRequestReview.test.ts`,
+`apps/web/src/shell/useChangesViewState.test.ts` and
+`apps/web/src/lib/pullRequestViewed.test.ts`. Run one with
 `cd web && pnpm test -- src/shell/PullRequestChangesTab.test.tsx`.
 
 ## Gotchas

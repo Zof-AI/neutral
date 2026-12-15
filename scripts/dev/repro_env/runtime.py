@@ -209,7 +209,9 @@ def supervise(output: Path) -> None:
         )
         with httpx.Client(trust_env=False, timeout=2) as client:
             ready(client, f"{mock_url}/stats", lambda _: True, timeout=20)
-            models = json.loads((root / "tests/server/integration/repro_models.json").read_text())
+            models = json.loads(
+                (root / "packages/neutral/tests/server/integration/repro_models.json").read_text()
+            )
             write_model_config(
                 output / "config", mock_url, models["claude-native"], models["codex-native"]
             )
@@ -225,7 +227,9 @@ def supervise(output: Path) -> None:
             env.update(
                 OPENAI_BASE_URL=f"{mock_url}/v1",
                 OPENAI_API_KEY="mock-key",
-                ZOF_NEUTRAL_WEB_UI_DIST=str(root / "zof_neutral/server/static/web-ui"),
+                ZOF_NEUTRAL_WEB_UI_DIST=str(
+                    root / "packages/neutral/src/zof_neutral/server/static/web-ui"
+                ),
             )
             server_env = {**env, "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": token}
             spawn(
@@ -334,7 +338,7 @@ def serve(output: Path, lease_seconds: int) -> int:
         )
     if output.stat().st_mode & 0o077:
         raise ValueError("Reproduction output must be an owner-only directory (mode 0700)")
-    if not (root / "zof_neutral/server/static/web-ui/index.html").is_file():
+    if not (root / "packages/neutral/src/zof_neutral/server/static/web-ui/index.html").is_file():
         raise RuntimeError("Build the SPA before provisioning the reproduction environment")
     if not 60 <= lease_seconds <= 21600:
         raise ValueError("lease_seconds must be 60..21600")
@@ -349,7 +353,13 @@ def serve(output: Path, lease_seconds: int) -> int:
     )
     env = isolated_env(dict(os.environ), output)
     env["PYTHONPATH"] = os.pathsep.join(
-        (str(root), str(root / "sdks/python-client"), str(root / "sdks/ui"))
+        (
+            str(root),
+            str(root / "packages/neutral"),
+            str(root / "packages/neutral/src"),
+            str(root / "packages/sdk-python"),
+            str(root / "packages/sdk-ui"),
+        )
     )
     os.environ.clear()
     os.environ.update(env)

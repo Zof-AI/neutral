@@ -11,7 +11,7 @@ then ensure the terminal through the public API. No model turn is requested.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_codex_native_launch_config_timeout_recovers_e2e.py -v
+        packages/neutral/tests/e2e/test_codex_native_launch_config_timeout_recovers_e2e.py -v
 """
 
 from __future__ import annotations

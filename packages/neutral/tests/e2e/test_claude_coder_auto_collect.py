@@ -10,7 +10,7 @@ because it requires a real OpenAI key.
 
 Usage::
 
-    pytest tests/e2e/test_claude_coder_auto_collect.py -v --timeout=180
+    pytest packages/neutral/tests/e2e/test_claude_coder_auto_collect.py -v --timeout=180
 """
 
 from __future__ import annotations

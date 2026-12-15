@@ -1,11 +1,11 @@
-"""Tests for ``zof_neutral/inner/copilot_harness.py`` — the ``harness: copilot`` wrap.
+"""Tests for ``packages/neutral/src/zof_neutral/inner/copilot_harness.py`` — the ``harness: copilot`` wrap.
 
 The wrap reads ``HARNESS_COPILOT_*`` env vars and constructs a
 :class:`CopilotExecutor` lazily. Constructing the executor does NOT import the
 ``github-copilot-sdk`` package (that import is deferred to the first turn), so
 these tests run without the optional SDK installed. Mirrors
 ``test_cursor_harness.py``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

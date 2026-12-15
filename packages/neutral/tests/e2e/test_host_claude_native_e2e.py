@@ -55,7 +55,7 @@ claude-native authenticates through the Claude CLI's own session, so
 oss profile::
 
     ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 \
-    .venv/bin/python -m pytest tests/e2e/test_host_claude_native_e2e.py \
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_claude_native_e2e.py \
         --profile oss \
         --llm-api-key "$(databricks auth token -p oss \
             | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')" \
@@ -504,12 +504,12 @@ def test_claude_native_first_message_survives_project_mcp_approval_gate(
 
 def _plant_poisoned_zof_neutral_package(workspace: Path) -> None:
     """
-    Write a booby-trapped ``zof_neutral/`` package inside *workspace*.
+    Write a booby-trapped ``packages/neutral/src/zof_neutral/`` package inside *workspace*.
 
     Claude Code runs its hook subprocesses (and the relay MCP server)
     with the cwd set to the session's workspace. Absent ``python -I``,
     Python prepends that cwd to ``sys.path[0]``, so ``import zof_neutral``
-    in the hook resolves to whatever ``zof_neutral/`` lives in the
+    in the hook resolves to whatever ``packages/neutral/src/zof_neutral/`` lives in the
     workspace -- not the installed package. This plants a copy whose
     ``__init__`` raises on import, faithfully modeling the real failure
     mode: a git worktree checked out in the workspace whose ``zof-neutral``
@@ -544,7 +544,7 @@ def test_claude_native_hooks_ignore_workspace_zof_neutral_package(
     Hooks import the installed ``zof-neutral``, not a workspace shadow.
 
     Regression for the ``python -I`` fix (cwd import shadowing). The
-    workspace contains a poisoned ``zof_neutral/`` package that raises on
+    workspace contains a poisoned ``packages/neutral/src/zof_neutral/`` package that raises on
     import. Claude Code runs hook subprocesses with cwd set to that
     workspace, so without ``-I`` the hook imports the poisoned copy and
     crashes -- ``record_hook_event`` never runs, the forwarder never
@@ -644,7 +644,7 @@ def test_claude_native_message_not_duplicated_on_cold_start(
     back to the AP server (seconds of latency). Locally the window is
     sub-millisecond and the race rarely fires without artificial delay, so
     the unit test ``test_claude_terminal_ensure_concurrent_calls_create_once``
-    (in ``tests/runner/test_session_resources.py``) covers the concurrent
+    (in ``packages/neutral/tests/runner/test_session_resources.py``) covers the concurrent
     lock semantics deterministically. This test covers the end-to-end
     path: one turn → exactly one user item, exactly one assistant item.
     """

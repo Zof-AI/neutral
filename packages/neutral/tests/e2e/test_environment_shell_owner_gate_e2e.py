@@ -18,8 +18,8 @@ owner's runner (proven by the owner's own call returning real ``stdout``), so a
 
 Run::
 
-    pytest tests/e2e/test_environment_shell_owner_gate_e2e.py --llm-api-key mock -v
-"""
+    pytest packages/neutral/tests/e2e/test_environment_shell_owner_gate_e2e.py --llm-api-key mock -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from tests.e2e.conftest import (
     reset_mock_llm,
 )
 
-# Mirrored from zof_neutral/server/auth.py rather than imported, so a
+# Mirrored from packages/neutral/src/zof_neutral/server/auth.py rather than imported, so a
 # server-side renumbering trips these tests instead of tracking silently.
 _LEVEL_READ = 1
 _LEVEL_EDIT = 2

@@ -5,9 +5,9 @@ The four distributions in this repo release together at a single
 version:
 
 - ``zof-neutral``         — root ``pyproject.toml``
-- ``zof-neutral-client``  — ``sdks/python-client/pyproject.toml``
-- ``zof-neutral-ui-sdk``  — ``sdks/ui/pyproject.toml``
-- ``zof-neutral-slack``   — ``integrations/slack/pyproject.toml``
+- ``zof-neutral-client``  — ``packages/sdk-python/pyproject.toml``
+- ``zof-neutral-ui-sdk``  — ``packages/sdk-ui/pyproject.toml``
+- ``zof-neutral-slack``   — ``packages/slack/pyproject.toml``
 
 Each declares its own ``[project].version``. The first three ``==``-pin
 their siblings in ``[project].dependencies``; the root ``zof-neutral``
@@ -23,8 +23,8 @@ so unrelated version literals (host/runner wire-protocol versions,
 docstring examples, third-party dependency floors like
 ``databricks-mcp>=0.9.0``) are left untouched.
 
-The desktop app (``web/electron/package.json``) and private SPA
-(``web/package.json``) are intentionally OUT of scope: neither is part
+The desktop app (``apps/desktop/package.json``) and private SPA
+(``apps/web/package.json``) are intentionally OUT of scope: neither is part
 of the Python distributions' release-validated lockstep.
 
 After editing the ``pyproject.toml`` files, regenerate the lockfile so
@@ -69,7 +69,7 @@ class Package:
 
     :param name: Distribution name, e.g. ``"zof-neutral"``.
     :param pyproject: Path to the package's ``pyproject.toml``, e.g.
-        ``Path("sdks/python-client/pyproject.toml")``.
+        ``Path("packages/sdk-python/pyproject.toml")``.
     :param sibling_pins: Sibling distribution names this package
         ``==``-pins, e.g. ``("zof-neutral-client", "zof-neutral-ui-sdk")``.
         Empty for a package that pins no siblings.
@@ -95,12 +95,12 @@ def packages(root: Path) -> list[Package]:
         ),
         Package(
             "zof-neutral-client",
-            root / "sdks" / "python-client" / "pyproject.toml",
+            root / "packages" / "sdk-python" / "pyproject.toml",
             ("zof-neutral",),
         ),
         Package(
             "zof-neutral-ui-sdk",
-            root / "sdks" / "ui" / "pyproject.toml",
+            root / "packages" / "sdk-ui" / "pyproject.toml",
             ("zof-neutral-client",),
         ),
         # zof-neutral-slack is deliberately decoupled from zof_neutral core (it
@@ -111,7 +111,7 @@ def packages(root: Path) -> list[Package]:
         # so check() scans both sections for it.
         Package(
             "zof-neutral-slack",
-            root / "integrations" / "slack" / "pyproject.toml",
+            root / "packages" / "slack" / "pyproject.toml",
             (),
         ),
     ]
@@ -121,13 +121,13 @@ def packages(root: Path) -> list[Package]:
 _VERSION_LINE = re.compile(r'^version = "[^"]*"$', re.MULTILINE)
 
 # ``VERSION = "..."`` on its own line — the runtime constant in
-# ``zof_neutral/version.py`` that mirrors the canonical [project].version.
+# ``packages/neutral/src/zof_neutral/version.py`` that mirrors the canonical [project].version.
 _VERSION_CONSTANT = re.compile(r'^VERSION = "[^"]*"$', re.MULTILINE)
 
 
 def _version_py(root: Path) -> Path:
     """Return the path to the runtime version constant module."""
-    return root / "zof_neutral" / "version.py"
+    return root / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"
 
 
 def _pin_pattern(name: str) -> re.Pattern[str]:
@@ -181,7 +181,7 @@ def set_version(root: Path, new_version: str) -> list[Path]:
     """
     Rewrite every package's version + sibling pins to *new_version*.
 
-    Also rewrites the runtime ``VERSION`` constant in ``zof_neutral/version.py``
+    Also rewrites the runtime ``VERSION`` constant in ``packages/neutral/src/zof_neutral/version.py``
     so the value the runtime imports stays equal to ``[project].version`` —
     the automated bump path must keep both in lockstep (the ``sync-version-py``
     pre-commit fixer only fires in the local dev flow).
@@ -190,7 +190,7 @@ def set_version(root: Path, new_version: str) -> list[Path]:
     :param new_version: PEP 440 version to stamp, e.g. ``"0.1.2"``.
     :returns: The list of files changed (in edit order).
     :raises ValueError: If any expected line is missing or duplicated.
-    """
+    """  # noqa: E501
     changed: list[Path] = []
     for pkg in packages(root):
         text = pkg.pyproject.read_text()
@@ -242,7 +242,7 @@ def next_dev_version(released: str) -> str:
 
 def _read_version_constant(root: Path) -> str:
     """
-    Return the ``VERSION`` literal from ``zof_neutral/version.py``.
+    Return the ``VERSION`` literal from ``packages/neutral/src/zof_neutral/version.py``.
 
     :param root: Repo root.
     :returns: The quoted value of the ``VERSION`` assignment.
@@ -261,7 +261,7 @@ def check(root: Path, expect: str | None = None) -> str:
     """
     Verify every package agrees on the version and pins its siblings.
 
-    Also checks the runtime ``VERSION`` constant in ``zof_neutral/version.py``
+    Also checks the runtime ``VERSION`` constant in ``packages/neutral/src/zof_neutral/version.py``
     against the resolved version, so a bump that forgets it fails here rather
     than in the ``test_version_matches_pyproject`` backstop on the bot PR.
 
@@ -295,7 +295,7 @@ def check(root: Path, expect: str | None = None) -> str:
     constant = _read_version_constant(root)
     if Version(constant) != Version(resolved):
         raise ValueError(
-            f"zof_neutral/version.py VERSION {constant!r} != [project].version {resolved!r}"
+            f"packages/neutral/src/zof_neutral/version.py VERSION {constant!r} != [project].version {resolved!r}"  # noqa: E501
         )
     if expect is not None and Version(resolved) != Version(expect):
         raise ValueError(f"resolved version {resolved} != expected {expect}")

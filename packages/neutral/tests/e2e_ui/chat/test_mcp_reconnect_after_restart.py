@@ -3,7 +3,7 @@
 When a remote streamable-HTTP MCP server restarts (new
 process, session ids lost), the next ``tools/call`` on the stale
 ``Mcp-Session-Id`` fails with ``McpError: Session terminated``
-(code ``32600``). ``_is_connection_error`` in ``zof_neutral/tools/mcp.py``
+(code ``32600``). ``_is_connection_error`` in ``packages/neutral/src/zof_neutral/tools/mcp.py``
 only classifies ``CONNECTION_CLOSED`` (``-32000``) as a connection
 error, so ``_call_tool_with_reconnect`` re-raises immediately instead
 of reconnecting — every subsequent tool call in the conversation fails

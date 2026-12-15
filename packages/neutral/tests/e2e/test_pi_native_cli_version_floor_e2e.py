@@ -148,7 +148,7 @@ def test_real_pi_cli_version_floor(
         "head": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=_ROOT, text=True
         ).strip(),
-        "feature": "feature-map/native-harnesses.md",
+        "feature": "docs/features/native-harnesses.md",
         "entry_point": "launch-cli" if surface == "cli" else "launch-web/server-native-route",
     }
     with server_runner(tmp_path / "stack", base_env=clean_env, server_cwd=_ROOT) as stack:

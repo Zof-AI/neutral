@@ -20,8 +20,8 @@ The user journey the ticket describes:
 The mechanism, pinned deterministically here without a live LLM: the in-process
 Codex executor surfaces its internally-executed shell as an *observational*
 :class:`ToolCallRequest` named ``"shell"`` with ``internally_executed=True``
-(``zof_neutral/inner/codex_executor.py::_codex_builtin_tool_request``). ``"shell"``
-is **not** in ``zof_neutral/policies/builtins/_shell.py::SHELL_TOOLS`` (which is
+(``packages/neutral/src/zof_neutral/inner/codex_executor.py::_codex_builtin_tool_request``). ``"shell"``
+is **not** in ``packages/neutral/src/zof_neutral/policies/builtins/_shell.py::SHELL_TOOLS`` (which is
 ``{sys_os_shell, Bash, bash, Shell, terminal, developer__shell, shell}``), so when that
 observed name is run through the exact runner-side gate the runner builds from
 the spec (:class:`zof_neutral.runner.policy.RunnerToolPolicyGate`), ``blast_radius``
@@ -42,7 +42,7 @@ contrast that proves the gap is *harness-specific*, not a mis-authored command â
 an operator who verifies the policy on a Claude worker reasonably concludes it is
 active fleet-wide. This test needs no network or LLM, so it runs in CI as a
 durable guard.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

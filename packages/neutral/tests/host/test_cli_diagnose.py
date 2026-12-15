@@ -15,7 +15,7 @@ from zof_neutral.version import VERSION
 
 _BASE = "http://localhost:6767"
 
-# Shape mirrors the real GET /v1/info (zof_neutral/server/app.py): a local
+# Shape mirrors the real GET /v1/info (packages/neutral/src/zof_neutral/server/app.py): a local
 # single-user server reports accounts_enabled=false, single_user=true.
 _INFO = {
     "accounts_enabled": False,

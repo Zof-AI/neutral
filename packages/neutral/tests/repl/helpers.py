@@ -1,4 +1,4 @@
-"""Shared test helpers for ``tests/repl/``.
+"""Shared test helpers for ``packages/neutral/tests/repl/``.
 
 Utilities used by more than one command-test module live here so they
 don't get copy-pasted into every file.

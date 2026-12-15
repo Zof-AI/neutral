@@ -11,7 +11,7 @@ Verifies the realistic scenario where a policy monitors conversation state
 - Labels survive across multiple evaluation rounds (simulating multi-turn
   conversations).
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM) so the tests hit the real route-to-store
 pipeline without subprocesses or real LLM calls.
 """

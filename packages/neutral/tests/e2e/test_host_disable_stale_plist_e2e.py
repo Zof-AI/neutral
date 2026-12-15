@@ -26,7 +26,7 @@ and the ``&&`` chain short-circuits so the service is never re-pointed.
 
 Usage::
 
-    python -m pytest tests/e2e/test_host_disable_stale_plist_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_host_disable_stale_plist_e2e.py -v
 """
 
 from __future__ import annotations
@@ -141,8 +141,8 @@ def host_cli(tmp_path: Path) -> _HostCliHarness:
         for entry in (
             str(pysite),
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             os.environ.get("PYTHONPATH", ""),
         )
         if entry

@@ -4,7 +4,7 @@ Covers the client side of HOST_BY_DEFAULT: acquiring a daemon-spawned
 runner (reuse-online / launch / clear-stale) and the
 ``_prepare_claude_terminal_via_daemon`` orchestration that persists the
 user's pass-through args on the session so the runner applies them. See
-designs/NATIVE_RUNNER_SERVER_LAUNCH.md.
+docs/design/NATIVE_RUNNER_SERVER_LAUNCH.md.
 """
 
 from __future__ import annotations

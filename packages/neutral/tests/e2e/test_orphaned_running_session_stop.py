@@ -33,7 +33,7 @@ the orphan assertion waits boundedly for that production liveness window.
 Runs against the mock LLM server — no real credentials needed::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_orphaned_running_session_stop.py -v
+        packages/neutral/tests/e2e/test_orphaned_running_session_stop.py -v
 
 The assertions encode the CORRECT post-fix behavior, so the test fails on the
 buggy build (both facets) and passes once a fix reconciles the orphaned status

@@ -9,7 +9,7 @@ from email.message import Message
 import pytest
 import yaml
 
-from dev.ci_usage import chat_request, main, ocr_request_headers, probe
+from scripts.dev.ci_usage import chat_request, main, ocr_request_headers, probe
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import harness_model_base_url, model_base_url
 from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
@@ -67,7 +67,7 @@ def test_probe_sends_tags_and_reports_receipt_without_credentials(monkeypatch, c
         requests.append(request)
         return response
 
-    monkeypatch.setattr("dev.ci_usage.urllib.request.urlopen", send)
+    monkeypatch.setattr("scripts.dev.ci_usage.urllib.request.urlopen", send)
     probe(protocol, "test-model")
 
     assert len(requests) == 1

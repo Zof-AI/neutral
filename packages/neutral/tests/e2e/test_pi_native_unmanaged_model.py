@@ -13,7 +13,7 @@ Facet 1 (empty picker, surface ``web``):
     host's usable Pi models so the pre-launch model picker in the
     Configure-Pi dialog lists them. It currently returns ``{"models": []}``
     because ``pi_native_model_options()`` early-returns ``[]`` on a ``None``
-    provider (``zof_neutral/harnesses/pi_native/credentials.py``), so the picker shows
+    provider (``packages/neutral/src/zof_neutral/harnesses/pi_native/credentials.py``), so the picker shows
     only "Default".
 
 Facet 2 (dropped pick, surface ``cli``):
@@ -21,7 +21,7 @@ Facet 2 (dropped pick, surface ``cli``):
     real ``pi`` CLI with ``--model <resolved>``. The launched argv currently
     LACKS ``--model`` because ``_auto_create_pi_terminal`` only appends the
     resolved launch args inside the ``if provider is not None`` branch
-    (``zof_neutral/runner/native/orchestration.py``), so the pinned model is
+    (``packages/neutral/src/zof_neutral/runner/native/orchestration.py``), so the pinned model is
     silently dropped and Pi opens its own default.
 
 Facet 2 observes the launched argv through a test-owned Pi *user extension*
@@ -39,8 +39,8 @@ LLM (no real credentials), but launching the real Pi terminal needs
 ``pi`` / ``tmux`` / ``node`` on PATH; the module skips cleanly when any is
 absent.
 
-    .venv/bin/python -m pytest tests/e2e/test_pi_native_unmanaged_model.py -v
-"""
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_pi_native_unmanaged_model.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ _CUSTOM_PICKER_MODEL = f"{_CUSTOM_PROVIDER_ID}/{_CUSTOM_MODEL_ID}"
 _OBSERVER_EXTENSION_NAME = "zof-neutral-e2e-argv-observer.js"
 _OBSERVER_OUTPUT_FILE = "e2e-argv-observation.json"
 _OBSERVER_EXTENSION_SOURCE = """\
-// Seeded by tests/e2e/test_pi_native_unmanaged_model.py and loaded through
+// Seeded by packages/neutral/tests/e2e/test_pi_native_unmanaged_model.py and loaded through
 // Pi's user-extension auto-discovery (~/.pi/agent/extensions/).
 const fs = require("fs");
 const path = require("path");
@@ -405,16 +405,16 @@ def unmanaged_pi_host(
     }
     # Prepend ABSOLUTE worktree roots to PYTHONPATH. The runner the daemon
     # spawns runs with cwd=<workspace>, so any relative PYTHONPATH entry (the
-    # ambient one here is ``sdks/python-client:sdks/ui``, and it omits the
+    # ambient one here is ``packages/sdk-python:packages/sdk-ui``, and it omits the
     # worktree root) dangles and the runner fails with
     # ``ModuleNotFoundError: zof-neutral``. Absolute paths resolve from any cwd;
     # in CI, where the checkout is the worktree, this is redundant-but-harmless.
     _existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(
         [
-            str(_WORKTREE),
-            str(_WORKTREE / "sdks" / "python-client"),
-            str(_WORKTREE / "sdks" / "ui"),
+            str(_WORKTREE / "packages" / "neutral" / "src"),
+            str(_WORKTREE / "packages" / "sdk-python"),
+            str(_WORKTREE / "packages" / "sdk-ui"),
         ]
         + ([_existing] if _existing else [])
     )

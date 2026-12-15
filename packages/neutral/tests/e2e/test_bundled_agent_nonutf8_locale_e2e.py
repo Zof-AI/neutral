@@ -8,7 +8,7 @@ every bundled agent dies at launch::
     $ zof-neutral debby -p "hello"
     UnicodeDecodeError: 'gbk' codec can't decode byte 0x94 in position 10
 
-``_bundled_agent_brain_harness`` (``zof_neutral/cli.py``) reads the bundled
+``_bundled_agent_brain_harness`` (``packages/neutral/src/zof_neutral/cli.py``) reads the bundled
 agent's ``config.yaml`` with ``Path.read_text()`` and no ``encoding=``, so
 the read uses ``locale.getpreferredencoding()``. The file begins with a
 UTF-8 em-dash (``# Debby — ...``), and the ``except (OSError,
@@ -30,8 +30,8 @@ non-decode reason, e.g. no credential configured) — passes.
 
 Usage::
 
-    python -m pytest tests/e2e/test_bundled_agent_nonutf8_locale_e2e.py -v --timeout=180
-"""
+    python -m pytest packages/neutral/tests/e2e/test_bundled_agent_nonutf8_locale_e2e.py -v --timeout=180
+"""  # noqa: E501
 
 from __future__ import annotations
 

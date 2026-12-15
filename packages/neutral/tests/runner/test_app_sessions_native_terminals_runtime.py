@@ -2526,7 +2526,7 @@ async def test_claude_native_first_turn_not_blocked_by_cold_bridge_notify(
         monkeypatch.setattr(claude_native_bridge, "TOOLS_CHANGED_READY_TIMEOUT_S", budget(2))
     session_id = uuid.uuid4().hex
     # claude-native pins the bridge tree under /tmp (see _ensure_secure_dir);
-    # use the real per-user bridge dir like tests/runner/test_comment_relay.py
+    # use the real per-user bridge dir like packages/neutral/tests/runner/test_comment_relay.py
     # and rmtree it on teardown rather than redirecting _BRIDGE_ROOT.
     bridge_dir = bridge_dir_for_bridge_id(session_id)
     # start_tool_relay writes tool_relay.json INTO the bridge dir but does not
