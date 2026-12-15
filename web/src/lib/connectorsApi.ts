@@ -65,6 +65,16 @@ export interface ConnectorTemplate {
   tools: { name: string; risk: ToolRisk; default_rule: ToolRule }[];
 }
 
+/** What `POST /v1/connectors/check` found at a URL; nothing is saved. */
+export interface ConnectorCheck {
+  url: string;
+  transport: "streamable_http" | "sse" | null;
+  sign_in: SignIn;
+  server_name: string | null;
+  tools: { name: string; title: string | null; risk: ToolRisk | null; default_rule: ToolRule }[];
+  tool_count: number;
+}
+
 export interface RefreshSummary {
   listed: number;
   new: string[];
@@ -167,6 +177,12 @@ export function createFromUrl(input: {
   const body: Record<string, string> = { title: input.title.trim(), url: input.url.trim() };
   if (input.key) body.key = input.key;
   return connectorsRequest("", jsonInit("POST", body));
+}
+
+export function checkConnector(input: { url: string; key?: string }): Promise<ConnectorCheck> {
+  const body: Record<string, string> = { url: input.url.trim() };
+  if (input.key) body.key = input.key;
+  return connectorsRequest("/check", jsonInit("POST", body));
 }
 
 function toolPath(connectorId: string, tool: string, leaf: string): string {

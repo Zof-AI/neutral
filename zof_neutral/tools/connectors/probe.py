@@ -64,6 +64,8 @@ class ProbeResult:
     tools: list[Tool] | None = field(repr=False)
     refusal: str | None
     reason: str | None = None
+    # The server's self-reported name from ``initialize``; shown on Check, never trusted.
+    server_name: str | None = None
 
 
 def _refused(reason: str) -> ProbeResult:
@@ -136,6 +138,7 @@ class _Probe:
         self.verify = verify
         self.timeout = timeout
         self.transports: list[GuardedTransport] = []
+        self.server_name: str | None = None
 
     def client(
         self,
@@ -228,7 +231,8 @@ class _Probe:
 
     async def list_tools(self, transport: Transport, headers: dict[str, str]) -> list[Tool]:
         async with self.session(transport, headers) as session:
-            await session.initialize()
+            initialized = await session.initialize()
+            self.server_name = initialized.serverInfo.name or None
             tools: list[Tool] = []
             cursor = None
             for _ in range(_MAX_PAGES):
@@ -248,7 +252,9 @@ class _Probe:
                 return await self.authenticated(transport, response, key)
             if self.answers(transport, response):
                 tools = await self.list_tools(transport, {})
-                return ProbeResult(transport, SignIn.NONE, None, tools, None)
+                return ProbeResult(
+                    transport, SignIn.NONE, None, tools, None, server_name=self.server_name
+                )
         return _refused("unreachable" if last_status >= 500 else "not_mcp")
 
     @staticmethod
@@ -274,7 +280,9 @@ class _Probe:
         if not self.answers(transport, keyed):
             return _refused("key_rejected" if keyed.status_code in (401, 403) else "not_mcp")
         tools = await self.list_tools(transport, headers)
-        return ProbeResult(transport, SignIn.BEARER, None, tools, None)
+        return ProbeResult(
+            transport, SignIn.BEARER, None, tools, None, server_name=self.server_name
+        )
 
 
 def _failure_reason(exc: BaseException, key: str | None) -> str:

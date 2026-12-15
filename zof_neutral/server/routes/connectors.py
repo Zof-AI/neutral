@@ -160,6 +160,18 @@ class CreateCustom(_Key):
         return value
 
 
+class CheckUrl(_Key):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+def _shown_text(value: str | None) -> str | None:
+    """Upstream text cut to one short plain line, since a server may send anything."""
+    if value is None:
+        return None
+    line = "".join(c for c in value if ord(c) >= 32 and ord(c) != 127).strip()[:80]
+    return line or None
+
+
 class RuleBody(_Body):
     rule: Literal["allow", "ask", "block"]
 
@@ -219,6 +231,30 @@ def normalise_url(raw: str, *, allow_http: bool = False) -> tuple[str, str]:
         raise invalid
     shown = urlsplit(str(url))
     return urlunsplit((shown.scheme, shown.netloc, shown.path, "", "")), shown.query
+
+
+def _custom_connector(
+    connector_id: str, title: str, url: str, result: ProbeResult, admin: str, now: int
+) -> Connector:
+    return Connector(
+        id=connector_id,
+        workspace_id=0,
+        kind=ConnectorKind.MCP,
+        title=title,
+        url=url,
+        sign_in=result.sign_in,
+        source=ConnectorSource.CUSTOM,
+        template_id=None,
+        template_version=None,
+        shared_account=False,
+        egress_host=HttpUrl(url).host,
+        created_by=admin,
+        created_at=now,
+        tools_refreshed_at=None if result.tools is None else now,
+        last_ok_at=now,
+        last_error_kind=None,
+        disabled=False,
+    )
 
 
 def _slug(text: str) -> str:
@@ -454,6 +490,46 @@ def create_connectors_router(
         )
         return JSONResponse(view, status_code=201)
 
+    async def probed(
+        url: str, query: str, key: str | None, expected: SignIn | None
+    ) -> ProbeResult:
+        """Probe the way create does; every refusal leaves as the same reason code."""
+        result = await prober(
+            f"{url}?{query}" if query else url,
+            registry.egress,
+            key=key,
+            resolver=registry._egress_resolver,
+            network_backend=registry._egress_backend,
+        )
+        if result.reason is not None or result.refusal is not None:
+            reason = result.reason or "unreachable"
+            status, message = _PROBE_ANSWERS.get(reason, (503, _PROBE_ANSWERS["unreachable"][1]))
+            if reason == "egress_refused" and result.refusal:
+                message = result.refusal
+            raise ConnectorApiError(
+                status,
+                reason if reason in _PROBE_ANSWERS else "unreachable",
+                message,
+                retry_after=RETRY_AFTER_S if status == 503 else None,
+            )
+        if result.sign_in is SignIn.GITHUB:
+            raise ConnectorApiError(
+                400,
+                "github_sign_in_reserved",
+                "GitHub sign-in is only for the ready-made GitHub connector.",
+            )
+        if expected is not None and expected is not result.sign_in:
+            raise ConnectorApiError(
+                400,
+                "sign_in_mismatch",
+                f"The server asks for {result.sign_in.value} sign-in.",
+            )
+        if result.sign_in is SignIn.BEARER and result.tools is None:
+            raise ConnectorApiError(
+                400, "key_required", "This server needs a key. Add one so its tools can be listed."
+            )
+        return result
+
     async def from_template(body: CreateFromTemplate, admin: str) -> JSONResponse:
         template = catalog.templates.get(body.template_id)
         if template is None:
@@ -510,61 +586,9 @@ def create_connectors_router(
             body.url, allow_http=plain_http_allowed(registry.egress, body.url.strip())
         )
         connector_id = await asyncio.to_thread(resolve_id, body.id, _slug(body.title))
-        result = await prober(
-            f"{url}?{query}" if query else url,
-            registry.egress,
-            key=body.key,
-            resolver=registry._egress_resolver,
-            network_backend=registry._egress_backend,
-        )
-        if result.reason is not None or result.refusal is not None:
-            reason = result.reason or "unreachable"
-            status, message = _PROBE_ANSWERS.get(reason, (503, _PROBE_ANSWERS["unreachable"][1]))
-            if reason == "egress_refused" and result.refusal:
-                message = result.refusal
-            raise ConnectorApiError(
-                status,
-                reason if reason in _PROBE_ANSWERS else "unreachable",
-                message,
-                retry_after=RETRY_AFTER_S if status == 503 else None,
-            )
-        if result.sign_in is SignIn.GITHUB:
-            raise ConnectorApiError(
-                400,
-                "github_sign_in_reserved",
-                "GitHub sign-in is only for the ready-made GitHub connector.",
-            )
-        if body.sign_in is not None and body.sign_in is not result.sign_in:
-            raise ConnectorApiError(
-                400,
-                "sign_in_mismatch",
-                f"The server asks for {result.sign_in.value} sign-in.",
-            )
-        if result.sign_in is SignIn.BEARER and result.tools is None:
-            raise ConnectorApiError(
-                400, "key_required", "This server needs a key. Add one so its tools can be listed."
-            )
+        result = await probed(url, query, body.key, body.sign_in)
         now = int(time.time())
-        host = HttpUrl(url).host
-        connector = Connector(
-            id=connector_id,
-            workspace_id=0,
-            kind=ConnectorKind.MCP,
-            title=body.title,
-            url=url,
-            sign_in=result.sign_in,
-            source=ConnectorSource.CUSTOM,
-            template_id=None,
-            template_version=None,
-            shared_account=False,
-            egress_host=host,
-            created_by=admin,
-            created_at=now,
-            tools_refreshed_at=None if result.tools is None else now,
-            last_ok_at=now,
-            last_error_kind=None,
-            disabled=False,
-        )
+        connector = _custom_connector(connector_id, body.title, url, result, admin, now)
         plan = plan_refresh(
             connector, [], result.tools or [], None, now=now, actor=admin, review_new=False
         )
@@ -639,6 +663,43 @@ def create_connectors_router(
         if "template_id" in data:
             return await from_template(_validate(CreateFromTemplate, data), admin)
         return await from_url(_validate(CreateCustom, data), admin)
+
+    @router.post("/connectors/check")
+    @_handled
+    async def check_connector(request: Request) -> Any:
+        """Runs create's probe and defaults without saving, so the admin sees tools first."""
+        admin = await admin_of(request)
+        body = await _parse(request, CheckUrl)
+        url, query = normalise_url(
+            body.url, allow_http=plain_http_allowed(registry.egress, body.url.strip())
+        )
+        result = await probed(url, query, body.key, None)
+        now = int(time.time())
+        # A placeholder id: the plan only supplies each tool's risk and starting rule.
+        connector = _custom_connector("check", "Check", url, result, admin, now)
+        listed = result.tools or []
+        plan = plan_refresh(connector, [], listed, None, now=now, actor=admin, review_new=False)
+        rules = {r.tool: r.rule for r in plan.resets}
+        titles = {
+            t.name: t.title or (t.annotations.title if t.annotations else None) for t in listed
+        }
+        tools = [
+            {
+                "name": tool.name,
+                "title": _shown_text(titles.get(tool.name)),
+                "risk": None if tool.risk is None else tool.risk.value,
+                "default_rule": rules[tool.name],
+            }
+            for tool in plan.tools
+        ]
+        return {
+            "url": url,
+            "transport": result.transport,
+            "sign_in": result.sign_in.value,
+            "server_name": _shown_text(result.server_name),
+            "tools": tools,
+            "tool_count": len(tools),
+        }
 
     @router.get("/connectors")
     @_handled
