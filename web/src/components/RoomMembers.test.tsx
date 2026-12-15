@@ -62,9 +62,11 @@ function renderButton(props: { compact?: boolean } = {}, info = collaborationOn)
   return render(
     <QueryClientProvider client={client}>
       <CapabilitiesProvider info={info}>
-        <TooltipProvider>
-          <RoomMembersButton sessionId={ROOM} {...props} />
-        </TooltipProvider>
+        <MemoryRouter>
+          <TooltipProvider>
+            <RoomMembersButton sessionId={ROOM} {...props} />
+          </TooltipProvider>
+        </MemoryRouter>
       </CapabilitiesProvider>
     </QueryClientProvider>,
   );
