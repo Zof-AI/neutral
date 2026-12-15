@@ -1548,9 +1548,10 @@ async def test_a_closed_room_can_still_be_renamed(
     [
         ("PUT", "codex_goal", {"objective": "ship it"}),
         ("PATCH", "codex_goal/status", {"status": "active"}),
+        ("DELETE", "codex_goal", None),
     ],
 )
-async def test_a_goal_cannot_start_the_rooms_idle_agent(
+async def test_a_goal_change_cannot_start_the_rooms_idle_agent(
     collaboration, accounts_app, db_uri, monkeypatch, method, path, body
 ):
     sent, native_inputs = await _change_settings(

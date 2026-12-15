@@ -747,6 +747,10 @@ def register_codex_session_routes(
             conversation_store,
         )
         conv = await _require_codex_native_goal_session(session_id, conversation_store)
+        # Clearing starts the runner when none is live, so it would wake a stopped agent.
+        await refuse_closed_settings(
+            request.app.state, request.headers, conversation_store, session_id
+        )
         runner_payload = _require_codex_goal_runner_payload(
             session_id,
             action="clear",
