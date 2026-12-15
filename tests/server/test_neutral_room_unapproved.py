@@ -78,6 +78,10 @@ def test_a_copy_keeps_an_approved_message(store, cutoff):
     # The decision comes after the cutoff and still counts.
     fork = store.fork_conversation(_room(store, "approved"), up_to_response_id=cutoff)
     assert _texts(store, fork.id) == [KEPT[0], ASKED, KEPT[1]]
+    # It stays an ordinary message there: for Zof, and in a copy of the copy.
+    heard = [message["text"] for message in _room_transcript(store, fork.id, "question")]
+    assert heard == [KEPT[0], ASKED, KEPT[1]]
+    assert _texts(store, store.fork_conversation(fork.id).id) == [KEPT[0], ASKED, KEPT[1]]
 
 
 def test_a_copy_leaves_out_a_message_approved_only_in_part(store):

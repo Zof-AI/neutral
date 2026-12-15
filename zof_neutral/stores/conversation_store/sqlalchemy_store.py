@@ -195,7 +195,7 @@ from zof_neutral.stores.session_journal_store import (
     reserve_fork_journal,
 )
 from zof_neutral.util.session_lifecycle import title_without_closed_marker
-from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
+from zof_neutral.zof import ROOM_AGENT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX
 from zof_neutral.zof.room_requests import approved_request, decision_id, request_id
 
 _logger = logging.getLogger(__name__)
@@ -1230,6 +1230,16 @@ def _ranked_latest_message_items(conversation_ids: list[str]) -> Subquery:
         )
         .subquery()
     )
+
+
+def _copied_response_id(response_id: str) -> str:
+    """The turn id a copied item gets: an approved request is an ordinary room message there.
+
+    The copy holds no decision, so under its old id it would read as never approved.
+    """
+    if not response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX):
+        return response_id
+    return ROOM_AGENT_RESPONSE_PREFIX + response_id.removeprefix(ROOM_REQUEST_RESPONSE_PREFIX)
 
 
 class SqlAlchemyConversationStore(ConversationStore):
@@ -7993,7 +8003,7 @@ class SqlAlchemyConversationStore(ConversationStore):
                         # INSERTs (see _bulk_insert_conversation_items).
                         "workspace_id": src_item.workspace_id,
                         "conversation_id": new_conv_id,
-                        "response_id": src_item.response_id,
+                        "response_id": _copied_response_id(src_item.response_id),
                         "created_at": src_item.created_at,
                         "status": src_item.status,
                         "position": pos,
