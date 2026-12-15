@@ -67,8 +67,6 @@ be able to write resources without a separate Zof Neutral account.
   (refused, no browser), a window connected to a server on this computer
   (`localhost`; refused in the dialog before connecting), and failures, shown
   only in the app's own window.
-  Hidden where the managed cloud workspace option is offered (the managed-features flag on a
-  managed server).
 - `desktop-join-install-cli`: in desktop onboarding (the V2 server selector,
   the macOS default), a new user without the `zof-neutral` CLI who joins a server
   from the **Join your team** list, or from the managed-server landing when the

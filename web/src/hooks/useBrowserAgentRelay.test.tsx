@@ -22,7 +22,6 @@ vi.mock("@/lib/sessionsApi", () => ({
   getSessionSlim: (...args: unknown[]) => getSessionSlim(...args),
 }));
 import { setSessionHost, setSessionParent } from "@/lib/sessionHost";
-import { readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
 
 import { emitBrowserActionRequest, onBrowserActionSettled } from "@/lib/browserActionBus";
 import type { BrowserActionRequestEvent } from "@/lib/events";
@@ -111,7 +110,6 @@ function postedResult(): Record<string, unknown> {
 }
 
 beforeEach(() => {
-  writeArcaHostId(null);
   authenticatedFetch.mockReset();
   getSessionSlim.mockReset().mockImplementation(async (id: string) => ({
     id,
@@ -380,13 +378,12 @@ describe("useBrowserAgentRelay — action dispatch", () => {
   });
   it("derives inherited provenance from the source session, never model args or visible host", async () => {
     const bridge = installBridge();
-    writeArcaHostId("arca-host");
     setSessionHost(CONV, "local-host");
-    setSessionHost("parent", "arca-host");
+    setSessionHost("parent", "far-host");
     setSessionParent("conv_background_A", "parent");
     getSessionSlim.mockImplementation(async (id: string) => ({
       id,
-      hostId: id === "parent" ? "arca-host" : null,
+      hostId: id === "parent" ? "far-host" : null,
       parentSessionId: id === "parent" ? null : "parent",
     }));
     await runAction(
@@ -394,7 +391,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
         url: "http://localhost:5173",
         sourceHostId: "forged",
         sessionHostProtocol: 1,
-        isArca: true,
+        trusted: true,
       }),
       { source: "conv_background_A" },
     );
@@ -405,75 +402,16 @@ describe("useBrowserAgentRelay — action dispatch", () => {
       {
         force: true,
         agent: true,
-        sourceHostId: "arca-host",
+        sourceHostId: "far-host",
         sessionHostProtocol: 1,
-        rememberedArcaHostId: "arca-host",
       },
     );
     expect(getSessionSlim.mock.calls.map(([id]) => id)).toEqual(["conv_background_A", "parent"]);
   });
 
-  it.each([
-    { name: "recovery", response: { ok: true }, remembersHost: true },
-    { name: "SSH", response: { ok: true, sshPreviewHost: true }, remembersHost: false },
-    {
-      name: "trusted remote",
-      response: { ok: true, trustedRemotePreviewHost: true },
-      remembersHost: false,
-    },
-  ])("isolates preview identity: $name", async ({ response, remembersHost }) => {
-    const bridge = installBridge({
-      browserOpenOrNavigate: vi.fn().mockResolvedValue(response),
-    });
-    const client = new QueryClient();
-    client.setQueryData(
-      ["hosts", { includeSandbox: false }],
-      [
-        {
-          host_id: "actual-arca-host-b",
-          name: "Jackson's arca",
-          owner: "jackson",
-          status: "online",
-        },
-      ],
-    );
-    writeArcaHostId("remembered-host-a");
-    setSessionHost("conv_background_A", "actual-arca-host-b");
-    getSessionSlim.mockResolvedValue({
-      id: "conv_background_A",
-      hostId: "actual-arca-host-b",
-      parentSessionId: null,
-    });
-
-    const storageBefore = { ...localStorage };
-    await runAction(actionEvent("navigate", { url: "http://localhost:5173" }), {
-      client,
-      source: "conv_background_A",
-    });
-
-    expect(bridge.browserOpenOrNavigate).toHaveBeenCalledWith(
-      "conv_background_A",
-      "http://localhost:5173",
-      undefined,
-      {
-        force: true,
-        agent: true,
-        sourceHostId: "actual-arca-host-b",
-        sessionHostProtocol: 1,
-        rememberedArcaHostId: "remembered-host-a",
-        sourceIsArcaHost: true,
-      },
-    );
-    if (!remembersHost) {
-      expect({ ...localStorage }).toEqual(storageBefore);
-      return;
-    }
-    expect(readArcaHostId()).toBe("actual-arca-host-b");
-  });
-
   it("loads a child's own host before granting eligibility from a parent-list hint", async () => {
     const bridge = installBridge();
-    setSessionHost("parent", "arca-host");
+    setSessionHost("parent", "far-host");
     setSessionParent("conv_background_A", "parent");
     getSessionSlim.mockResolvedValue({
       id: "conv_background_A",
@@ -499,7 +437,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
       hostId: "local-host",
       parentSessionId: "parent",
     });
-    setSessionHost("parent", "arca-host");
+    setSessionHost("parent", "far-host");
     setSessionParent("conv_background_A", "parent");
     getSessionSlim.mockResolvedValue({
       id: "conv_background_A",
@@ -521,11 +459,11 @@ describe("useBrowserAgentRelay — action dispatch", () => {
     );
   });
 
-  it("reads an unloaded intermediate's own host instead of borrowing a distant Arca hint", async () => {
+  it("reads an unloaded intermediate's own host instead of borrowing a distant host hint", async () => {
     const bridge = installBridge();
     setSessionParent(CONV, "middle");
     setSessionParent("middle", "root");
-    setSessionHost("root", "arca-host");
+    setSessionHost("root", "far-host");
     getSessionSlim.mockImplementation(async (id: string) => ({
       id,
       hostId: id === "middle" ? "other-host" : null,
@@ -551,15 +489,15 @@ describe("useBrowserAgentRelay — action dispatch", () => {
     });
     client.setQueryData(["session", "root"], {
       id: "root",
-      hostId: "arca-host",
+      hostId: "far-host",
       parentSessionId: null,
     });
     setSessionParent(CONV, "middle");
     setSessionParent("middle", "root");
-    setSessionHost("root", "arca-host");
+    setSessionHost("root", "far-host");
     getSessionSlim.mockImplementation(async (id: string) => ({
       id,
-      hostId: id === "root" ? "arca-host" : null,
+      hostId: id === "root" ? "far-host" : null,
       parentSessionId: id === CONV ? "middle" : id === "middle" ? "root" : null,
     }));
     renderRelay(CONV, client);
@@ -570,7 +508,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
       CONV,
       "http://localhost:5173",
       undefined,
-      { force: true, agent: true, sourceHostId: "arca-host", sessionHostProtocol: 1 },
+      { force: true, agent: true, sourceHostId: "far-host", sessionHostProtocol: 1 },
     );
   });
 
@@ -581,12 +519,12 @@ describe("useBrowserAgentRelay — action dispatch", () => {
       const client = new QueryClient();
       client.setQueryData(["session", "root"], {
         id: "root",
-        hostId: "arca-host",
+        hostId: "far-host",
         parentSessionId: null,
       });
       setSessionParent(CONV, "middle");
       setSessionParent("middle", "root");
-      setSessionHost("root", "arca-host");
+      setSessionHost("root", "far-host");
       getSessionSlim.mockImplementation(async (id: string) => {
         if (id === "middle" && failure === "lookup failure") {
           throw new Error("ancestor unavailable");
@@ -610,7 +548,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
     "does not authorize an inherited hint after the source lookup fails (%s)",
     async (url) => {
       const bridge = installBridge();
-      setSessionHost("parent", "arca-host");
+      setSessionHost("parent", "far-host");
       setSessionParent("conv_background_A", "parent");
       getSessionSlim.mockRejectedValue(new Error("source unavailable"));
       await runAction(actionEvent("navigate", { url }), { source: "conv_background_A" });
@@ -627,7 +565,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
   it("fetches missing source metadata and leaves failed/unknown resolution unprivileged", async () => {
     const bridge = installBridge();
     getSessionSlim.mockRejectedValue(new Error("unknown session"));
-    await runAction(actionEvent("navigate", { url: "http://localhost:5173", isArca: true }));
+    await runAction(actionEvent("navigate", { url: "http://localhost:5173", trusted: true }));
     expect(getSessionSlim).toHaveBeenCalledWith(CONV);
     expect(bridge.browserOpenOrNavigate).toHaveBeenCalledWith(
       CONV,
@@ -657,7 +595,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
       await vi.waitFor(() => expect(getSessionSlim).toHaveBeenCalledWith(pendingId));
       hook.rerender({ id: "conv_visible_B" });
       setSessionHost("conv_visible_B", "local-host");
-      resolvePending({ id: pendingId, hostId: "arca-host", parentSessionId: null });
+      resolvePending({ id: pendingId, hostId: "far-host", parentSessionId: null });
       await vi.waitFor(() =>
         expect(postedResult().result).toEqual({
           ok: true,
@@ -671,7 +609,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
         sourceId,
         "http://localhost:5173",
         undefined,
-        { force: true, agent: true, sourceHostId: "arca-host", sessionHostProtocol: 1 },
+        { force: true, agent: true, sourceHostId: "far-host", sessionHostProtocol: 1 },
       );
       expect(authenticatedFetch.mock.calls[1][0]).toContain(
         "/v1/sessions/conv_background_A/browser/action_result/",
@@ -692,7 +630,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
     emitBrowserActionRequest(actionEvent("navigate", { url: "http://localhost:5173" }), CONV);
     await vi.waitFor(() => expect(getSessionSlim).toHaveBeenCalledWith(CONV));
     hook.unmount();
-    resolve({ id: CONV, hostId: "arca-host", parentSessionId: null });
+    resolve({ id: CONV, hostId: "far-host", parentSessionId: null });
     await vi.waitFor(() =>
       expect(postedResult().result).toEqual({
         ok: false,

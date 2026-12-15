@@ -519,7 +519,7 @@ def test_action_banner_follows_the_launch(
         workspace=None,
         sandbox_status={
             "stage": "action_required",
-            "provider": "arclet",
+            "provider": "wisp",
             "details": "Renew your certificate on your laptop.",
         },
     )
@@ -529,7 +529,7 @@ def test_action_banner_follows_the_launch(
     expect(banner).to_be_visible(timeout=20_000)
 
     # The credential arrives. Like the server, update the snapshot as well as the stream.
-    chat.update_session(sandbox_status={"stage": "provisioning", "provider": "arclet"})
+    chat.update_session(sandbox_status={"stage": "provisioning", "provider": "wisp"})
     chat.emit(
         {
             "event": "session.sandbox_status",
@@ -537,7 +537,7 @@ def test_action_banner_follows_the_launch(
                 "type": "session.sandbox_status",
                 "conversation_id": chat.session_id,
                 "stage": "provisioning",
-                "provider": "arclet",
+                "provider": "wisp",
             },
         }
     )
@@ -560,7 +560,7 @@ def test_sandbox_failure_stays_in_transcript_above_composer(
     chat.update_session(
         host_id=None,
         workspace=None,
-        sandbox_status={"stage": "provisioning", "provider": "arclet"},
+        sandbox_status={"stage": "provisioning", "provider": "wisp"},
     )
     page.goto(chat.url)
     chat.wait_for_stream()
@@ -568,7 +568,7 @@ def test_sandbox_failure_stays_in_transcript_above_composer(
 
     # A queued turn can still be marked running when sandbox startup fails.
     chat.emit_busy("launching-turn")
-    status = {"stage": "failed", "provider": "arclet", "error": "Sandbox allocation failed."}
+    status = {"stage": "failed", "provider": "wisp", "error": "Sandbox allocation failed."}
     chat.update_session(sandbox_status=status)
     chat.emit(
         {

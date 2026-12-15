@@ -752,10 +752,8 @@ export function ChatPage() {
   // eligible session's Smart Routing option lives in the gear modal — Claude
   // Code / Codex fold it into the Model dropdown (the server routes native
   // panes per turn via /model injection); other routable agents get a
-  // standalone Switch row. The session's host row feeds the per-family
-  // gateway check the external router requires.
+  // standalone Switch row.
   const serverInfo = useServerInfo();
-  const { data: hostRows } = useHosts();
   // During the temp window there is no server session, so fall back to the
   // seeded chosen host so routing's per-family gateway guard runs against the
   // real host (not the "unknown host reads as backed" default).
@@ -1017,26 +1015,14 @@ export function ChatPage() {
   );
   const reconnectHostId = activeSession?.hostId ?? activeConv?.host_id ?? null;
   const reconnectHostOnline = useSessionHostOnline(effectiveConvId ?? undefined);
-  const {
-    reconnect,
-    reconnectsArca,
-    sandboxStarting,
-    dialogOpen,
-    setDialogOpen,
-    localReconnect,
-    remoteHostReconnect,
-  } = useSessionReconnect({
-    sessionId: effectiveConvId ?? null,
-    hostId: reconnectHostId,
-    hostName: hostRows?.find((row) => row.host_id === reconnectHostId)?.name,
-    hostResumable: activeSession?.hostResumable ?? false,
-    hostOnline: reconnectHostOnline,
-    isOwner: isOwnerLevel(permissionLevel),
-  });
-  // A message to an offline cloud workspace host reconnects it from the desktop and waits
-  // in the queue until the host is back.
-  const sendReconnectsArca = isUnreachable && liveness.kind === "host_offline" && reconnectsArca;
-
+  const { reconnect, sandboxStarting, dialogOpen, setDialogOpen, localReconnect } =
+    useSessionReconnect({
+      sessionId: effectiveConvId ?? null,
+      hostId: reconnectHostId,
+      hostResumable: activeSession?.hostResumable ?? false,
+      hostOnline: reconnectHostOnline,
+      isOwner: isOwnerLevel(permissionLevel),
+    });
   const forwardSend = useCallback(
     (
       text: string,
@@ -1065,12 +1051,6 @@ export function ChatPage() {
       // Recover the unreachable host before dispatching another turn.
       if (effectiveConvId && isUnreachable) {
         void reconnect();
-        // Posting now could record a failed turn, so the message waits for the host.
-        if (sendReconnectsArca) {
-          useChatStore
-            .getState()
-            .enqueueMessage(text, files, replyDraft, effectiveConvId, { waitingForHost: true });
-        }
         return;
       }
       // Queue instead of POSTing now (see shouldQueueSend). enqueueMessage flushes
@@ -1116,7 +1096,6 @@ export function ChatPage() {
       runnerOnline,
       routesToResumePicker,
       isUnreachable,
-      sendReconnectsArca,
       reconnect,
       navigate,
     ],
@@ -1310,7 +1289,6 @@ export function ChatPage() {
       onSendSlashCommand={onSendSlashCommand}
       onStop={onStop}
       onShowReconnectHelp={onShowReconnectHelp}
-      sendReconnectsArca={sendReconnectsArca}
       sandboxStarting={sandboxStarting}
       agents={visibleAgents}
       selectedAgentId={agentId}
@@ -1380,7 +1358,6 @@ export function ChatPage() {
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           localReconnect={localReconnect}
-          remoteHostReconnect={remoteHostReconnect}
           conversationId={effectiveConvId}
           serverUrl={getCliServerUrl()}
           wrapper={activeConv?.labels?.["zof_neutral.wrapper"]}
@@ -1486,8 +1463,6 @@ interface MainAgentSurfaceProps {
   onSendSlashCommand?: (name: string, args: string) => void;
   onStop: () => void;
   onShowReconnectHelp: () => void;
-  /** Sending reconnects the offline cloud workspace host, so the composer stays enabled. */
-  sendReconnectsArca: boolean;
   /** Reconnect host is waking this session's sandbox; the composer host dot spins. */
   sandboxStarting: boolean;
   agents: Agent[] | undefined;
@@ -1667,7 +1642,6 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   onNewSession,
   onStop,
   onShowReconnectHelp,
-  sendReconnectsArca,
   sandboxStarting,
   agents,
   selectedAgentId,
@@ -2087,7 +2061,6 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
               !sandboxLaunching &&
               (liveness.kind === "host_offline" || liveness.kind === "local_stranded")
             }
-            sendReconnectsArca={sendReconnectsArca}
             sandboxStarting={sandboxStarting}
             onShowReconnectHelp={onShowReconnectHelp}
             costRoutingEligible={costRoutingEligible}
@@ -2306,11 +2279,6 @@ interface ComposerProps {
    * banner below is the only affordance.
    */
   unreachable?: boolean;
-  /**
-   * Sending reconnects the session's offline cloud workspace host: the textarea stays
-   * enabled while `unreachable`, and the placeholder says so.
-   */
-  sendReconnectsArca?: boolean;
   /** Reconnect host is waking this session's sandbox; the host badge's dot spins. */
   sandboxStarting?: boolean;
   /**
@@ -2644,7 +2612,6 @@ function ComposerImpl(
     showPollyCodexGoalControl = false,
     isNativeWrapper = false,
     unreachable = false,
-    sendReconnectsArca = false,
     sandboxStarting = false,
     onShowReconnectHelp,
     costRoutingEligible = false,
@@ -2816,9 +2783,7 @@ function ComposerImpl(
   const hasPendingElicitation = useChatStore((s) =>
     hasPendingOwnElicitation(s.blocks, s.conversationId),
   );
-  const readyPlaceholder = sendReconnectsArca
-    ? "Send a message to reconnect the cloud workspace…"
-    : "Send a message…";
+  const readyPlaceholder = "Send a message…";
 
   const codexPlanMode = useChatStore((s) => s.codexPlanMode);
   // Harness/agent identity shown in the status tray below the card, separate
@@ -3268,11 +3233,9 @@ function ComposerImpl(
   }, [rewindPrefill, conversationId, settledConversationId, replaceText]);
 
   // Locked for typing or for sending. An unreachable session only blocks sending, so
-  // its draft stays editable; a host that reconnects on send takes both.
+  // its draft stays editable.
   const composerLocked =
-    ((disabled || (unreachable && !sendReconnectsArca)) && sendDisabledReason === null) ||
-    isReadOnly ||
-    composerLockedByBtw;
+    ((disabled || unreachable) && sendDisabledReason === null) || isReadOnly || composerLockedByBtw;
   const inputDisabled =
     (disabled && sendDisabledReason === null) || isReadOnly || composerLockedByBtw;
   const sendBlockedOffline = composerLocked && !inputDisabled;
@@ -4136,12 +4099,6 @@ function ComposerImpl(
     dirtyRef.current = true;
   };
 
-  // Commands can't wait in the queue for the host, so they stay here while the cloud workspace reconnects.
-  const holdCommandForArca = () => {
-    onShowReconnectHelp?.();
-    setCommandError("Send this command again once the cloud workspace is back online.");
-  };
-
   // Skills insert at the caret; Enter/click executes standalone no-argument built-ins.
   const applyMenuSelection = (cmd: string) => {
     if (cmd === "/mcp" && !slashCompletion.inline) {
@@ -4151,9 +4108,6 @@ function ComposerImpl(
     }
     if (slashCompletion.inline || slashCommandsWithArgs.has(cmd)) {
       completeMenuSelection(cmd);
-    } else if (sendReconnectsArca) {
-      completeMenuSelection(cmd);
-      holdCommandForArca();
     } else if (sendBlockedOffline) {
       completeMenuSelection(cmd);
       toast.error(offlineSendReason);
@@ -4656,16 +4610,10 @@ function ComposerImpl(
         setValue("");
         setCommandError(null);
       };
-      // Commands that run here or as a `slash_command` event can't wait in the queue for
-      // the host; plain slash text below still goes through `onSend`, which queues it.
-      const runCommand = (run: () => void) => {
-        if (sendReconnectsArca) holdCommandForArca();
-        else run();
-      };
       // A multi-word catalog skill outranks a built-in that matches only its
       // first word: "/Help Desk summarize" invokes the skill, not /help.
       if (skill !== null && skill.command !== parts[0]) {
-        runCommand(() => sendSkill(skill));
+        sendSkill(skill);
         return;
       }
       if (cmd === "/goal" && showGoal && arg) {
@@ -4684,12 +4632,10 @@ function ComposerImpl(
       // a model-less modal. ("/model <name>" still routes to setModel there.)
       const canOpenModelPicker = codexModelOptions.length > 0;
       if (cmd === "/model" && !arg && showModels && canOpenModelPicker) {
-        runCommand(() => {
-          dirtyRef.current = true;
-          setValue("");
-          setCommandError(null);
-          openPicker("harness");
-        });
+        dirtyRef.current = true;
+        setValue("");
+        setCommandError(null);
+        openPicker("harness");
         return;
       }
       // /btw is a built-in for menu/autocomplete purposes only — it is NOT
@@ -4704,11 +4650,9 @@ function ComposerImpl(
           ? handlesLoopCommand(trimmed.slice(parts[0].length).trim())
           : cmd in offeredBuiltinCommands)
       ) {
-        runCommand(() =>
-          executeSlashCommand(
-            cmd,
-            cmd === "/compact" || cmd === "/loop" ? trimmed.slice(parts[0].length).trim() : arg,
-          ),
+        executeSlashCommand(
+          cmd,
+          cmd === "/compact" || cmd === "/loop" ? trimmed.slice(parts[0].length).trim() : arg,
         );
         return;
       }
@@ -4717,26 +4661,24 @@ function ComposerImpl(
         ? trimmed === "/side"
         : opensGenericSideChat && parts.length === 1;
       if (isBareSide && showSide) {
-        runCommand(() => {
-          const sourceId = useChatStore.getState().conversationId;
-          if (sourceId === null) return;
-          dirtyRef.current = true;
-          setValue("");
-          setCommandError(null);
-          openPendingSideChat(sourceId);
-        });
+        const sourceId = useChatStore.getState().conversationId;
+        if (sourceId === null) return;
+        dirtyRef.current = true;
+        setValue("");
+        setCommandError(null);
+        openPendingSideChat(sourceId);
         return;
       }
       // Codex questions fall through to its native fork; other harnesses fork server-side.
       if (opensGenericSideChat) {
-        runCommand(() => openGenericSideChat(trimmed.slice(cmd.length).trim()));
+        openGenericSideChat(trimmed.slice(cmd.length).trim());
         return;
       }
       // Known skill on an in-process session: send a `slash_command` event so
       // the server resolves it. Native-terminal sessions have no
       // `onSendSlashCommand`; their vendor TUI loads the skill from plaintext.
       if (skill !== null && !(cmd === "/goal" && showGoal)) {
-        runCommand(() => sendSkill(skill));
+        sendSkill(skill);
         return;
       }
     }

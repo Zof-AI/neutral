@@ -170,7 +170,6 @@ import {
 import { localTimezone } from "@/lib/timezones";
 import { describeSchedule } from "@/lib/scheduleText";
 import { Link } from "@/lib/routing";
-import { inferHostSshTarget } from "@/lib/editorLinks";
 import { useSession } from "@/hooks/useSession";
 import { claudePermissionModeFromSession } from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
@@ -2267,15 +2266,6 @@ function ScheduledTaskDialogContent({
                         fields={triggerFields}
                         onChange={setTriggerFields}
                         onSelectOpenChange={handleSelectOpenChange}
-                        // Managed sandboxes provide their agents' integration tools.
-                        toolsProvided={
-                          sandboxMode &&
-                          info !== "loading" &&
-                          inferHostSshTarget({
-                            name: "automation",
-                            sandbox_provider: info.sandbox_provider,
-                          }) !== null
-                        }
                         taskSessionMode={triggerTaskSessionMode}
                         workflowField={workflowField}
                         instructionsAreDetails={workflowChoice !== null}

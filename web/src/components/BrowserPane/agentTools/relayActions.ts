@@ -114,8 +114,6 @@ type Dispatch<D, R> = (
   args: Record<string, unknown>,
   desktop: D,
   sourceHostId: string | null,
-  rememberedHostId: string | null,
-  sourceIsManagedHost: boolean,
   readHostOptions?: BrowserHostOptions,
 ) => Promise<R>;
 
@@ -334,8 +332,6 @@ export async function dispatchAgentBrowserAction<D extends object, R extends Age
   args: Record<string, unknown>,
   desktop: D,
   sourceHostId: string | null,
-  rememberedHostId: string | null,
-  sourceIsManagedHost: boolean,
   {
     deadlineAt = Date.now() + AGENT_ACTION_BUDGET_MS,
     readHostOptions,
@@ -345,17 +341,8 @@ export async function dispatchAgentBrowserAction<D extends object, R extends Age
   let on = desktop;
   const run = (id: string, name: string, runArgs: Record<string, unknown>) =>
     readHostOptions
-      ? dispatch(
-          id,
-          name,
-          runArgs,
-          on,
-          sourceHostId,
-          rememberedHostId,
-          sourceIsManagedHost,
-          readHostOptions,
-        )
-      : dispatch(id, name, runArgs, on, sourceHostId, rememberedHostId, sourceIsManagedHost);
+      ? dispatch(id, name, runArgs, on, sourceHostId, readHostOptions)
+      : dispatch(id, name, runArgs, on, sourceHostId);
   try {
     if (!desktopSupportsBrowserAgentTools()) {
       const refusal = await olderDesktopError(sessionId, action, args, deadlineAt);

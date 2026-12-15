@@ -1266,7 +1266,7 @@ describe("agent picker readiness (needs-setup badges)", () => {
           info={{
             ...SERVER_INFO_OFFLINE_FALLBACK,
             managed_sandboxes_enabled: true,
-            sandbox_provider: "arclet",
+            sandbox_provider: "wisp",
             picker: {
               restrictToAgentNames: new Set(
                 empty ? ["not-installed"] : ["polly", "claude-native-ui", "pi-native-ui"],
@@ -1322,7 +1322,7 @@ describe("agent picker readiness (needs-setup badges)", () => {
         expect(picker).toHaveTextContent("No agents");
         fireEvent.change(screen.getByTestId("task-name-input"), { target: { value: "Nightly" } });
         fireEvent.change(screen.getByTestId("task-prompt-input"), { target: { value: "Do it" } });
-        expect(screen.getByTestId("task-host-trigger")).toHaveTextContent("Arclet Sandbox");
+        expect(screen.getByTestId("task-host-trigger")).toHaveTextContent("Wisp Sandbox");
         expect(screen.getByTestId("create-scheduled-task-submit")).toBeDisabled();
       } else {
         expect(picker).toHaveAttribute("data-effective", "ag_pi");
@@ -1921,9 +1921,9 @@ describe("CreateScheduledTaskDialog sandbox mode", () => {
             managed_sandboxes_enabled: true,
             scheduled_task_harness_settings: true,
             scheduled_task_sandbox_workspaces: true,
-            sandbox_provider: "arclet",
+            sandbox_provider: "wisp",
             sandbox_provider_capabilities: {
-              arclet: {
+              wisp: {
                 repo_catalog: [
                   { name: "universe", url: universe },
                   { name: "runtime", url: runtime },
@@ -2021,9 +2021,9 @@ describe("CreateScheduledTaskDialog sandbox mode", () => {
             ...SERVER_INFO_OFFLINE_FALLBACK,
             managed_sandboxes_enabled: true,
             scheduled_task_sandbox_workspaces: supported,
-            sandbox_provider: "arclet",
+            sandbox_provider: "wisp",
             sandbox_provider_capabilities: {
-              arclet: {
+              wisp: {
                 repo_catalog: [{ name: "runtime", url: "https://github.com/example/runtime" }],
               },
             },
@@ -4823,10 +4823,8 @@ describe("CreateScheduledTaskDialog trigger template", () => {
     expectWarningMessage("task-trigger-untrusted-note", "Links are posted with your Jira account.");
   });
 
-  it.each([
-    ["arclet", true],
-    ["modal", false],
-  ])("on a %s sandbox, hides the tools warning: %s", (provider, hidden) => {
+  it("keeps the tools warning on a connected host and on a sandbox", () => {
+    const provider = "modal";
     renderTrigger("jira", {
       managed_sandboxes_enabled: true,
       sandbox_provider: provider,
@@ -4842,12 +4840,7 @@ describe("CreateScheduledTaskDialog trigger template", () => {
     fireEvent.click(host);
     fireEvent.click(screen.getByTestId("task-host-sandbox-option"));
 
-    if (hidden) {
-      expect(screen.getByTestId("task-host-trigger")).toHaveTextContent("Arclet Sandbox");
-      expect(screen.queryByTestId("task-trigger-tools-note")).toBeNull();
-    } else {
-      expect(screen.getByTestId("task-trigger-tools-note")).toBeInTheDocument();
-    }
+    expect(screen.getByTestId("task-trigger-tools-note")).toBeInTheDocument();
     // The untrusted-source warning is about the source, not the tools, so it stays.
     expect(screen.getByTestId("task-trigger-untrusted-note")).toBeInTheDocument();
   });

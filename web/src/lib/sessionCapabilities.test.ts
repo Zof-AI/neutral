@@ -15,7 +15,7 @@ describe("session action restrictions", () => {
     });
   });
 
-  it.each(["arclet", "lakebox"])(
+  it.each(["wisp", "lakebox"])(
     "keeps host switching restricted for the %s provider when the session has no synthetic label",
     (provider) => {
       expect(sessionActionRestrictions({ labels: {} }, { sandbox_provider: provider })).toEqual({
@@ -96,9 +96,9 @@ describe("supportsEffortControl with a declared effort family", () => {
   });
 
   it("leaves the native wrapper-label gate exactly as before", () => {
-    expect(supportsEffortControl({ labels: { "zof_neutral.wrapper": "claude-code-native-ui" } })).toBe(
-      true,
-    );
+    expect(
+      supportsEffortControl({ labels: { "zof_neutral.wrapper": "claude-code-native-ui" } }),
+    ).toBe(true);
     expect(supportsEffortControl({ labels: { "zof_neutral.wrapper": "cursor-native-ui" } })).toBe(
       false,
     );

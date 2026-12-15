@@ -6411,13 +6411,13 @@ describe("AppShell clone/fork action", () => {
     expect(screen.queryByTestId("fork-session-unavailable")).not.toBeInTheDocument();
   });
 
-  it("offers directory recovery for an Arclet session onto a connected host", () => {
-    mockConversations([{ id: "conv_arclet", permission_level: 4 }]);
+  it("offers directory recovery for a Wisp session onto a connected host", () => {
+    mockConversations([{ id: "conv_wisp", permission_level: 4 }]);
     useSessionMock.mockReturnValue({
       session: sessionSnapshot({
-        id: "conv_arclet",
+        id: "conv_wisp",
         workspace: "/missing/repo",
-        hostId: "host_arclet",
+        hostId: "host_wisp",
         labels: { "zof_neutral.host_type": "managed" },
       }),
       isLoading: false,
@@ -6425,11 +6425,11 @@ describe("AppShell clone/fork action", () => {
     });
     const hosts = [
       {
-        host_id: "host_arclet",
-        name: "Arclet",
+        host_id: "host_wisp",
+        name: "Wisp",
         owner: "owner",
         status: "online",
-        sandbox_provider: "arclet",
+        sandbox_provider: "wisp",
       },
       { host_id: "host_laptop", name: "Laptop", owner: "owner", status: "online" },
     ];
@@ -6444,8 +6444,8 @@ describe("AppShell clone/fork action", () => {
     render(
       sessionShellTree(
         client,
-        "/c/conv_arclet",
-        <ConversationScopeContext.Provider value="conv_arclet">
+        "/c/conv_wisp",
+        <ConversationScopeContext.Provider value="conv_wisp">
           <ErrorBanner message="Missing directory" source="execution" code="workspace_missing" />
         </ConversationScopeContext.Provider>,
       ),
@@ -6461,7 +6461,7 @@ describe("AppShell clone/fork action", () => {
     fireEvent.click(hostSelect);
     // Recovery continues in an existing directory, so it offers connected hosts only.
     expect(screen.getByTestId("fork-session-host-option-host_laptop")).toBeInTheDocument();
-    expect(screen.queryByTestId("fork-session-host-option-host_arclet")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("fork-session-host-option-host_wisp")).not.toBeInTheDocument();
     expect(screen.queryByTestId("fork-session-sandbox-option")).not.toBeInTheDocument();
     expect(forkSessionMock).not.toHaveBeenCalled();
   });

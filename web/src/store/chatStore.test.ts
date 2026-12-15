@@ -11444,7 +11444,7 @@ describe("chatStore — startStreamPump reconnect loop", () => {
               pending_elicitations: [],
               pending_inputs: [],
               host_id: "host_b",
-              sandbox_status: { stage: "provisioning", error: null, provider: "arclet" },
+              sandbox_status: { stage: "provisioning", error: null, provider: "wisp" },
             }),
           );
         }

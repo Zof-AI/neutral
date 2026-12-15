@@ -92,20 +92,10 @@ function run(
   deadlineAt?: number,
   readHostOptions?: { sessionHostProtocol: number; sourceHostId: string | null },
 ): Promise<Result> {
-  return dispatchAgentBrowserAction(
-    relayDispatch,
-    id,
-    action,
-    args,
-    desktop,
-    "source-host",
-    null,
-    false,
-    {
-      ...(deadlineAt === undefined ? {} : { deadlineAt }),
-      ...(readHostOptions && { readHostOptions }),
-    },
-  );
+  return dispatchAgentBrowserAction(relayDispatch, id, action, args, desktop, "source-host", {
+    ...(deadlineAt === undefined ? {} : { deadlineAt }),
+    ...(readHostOptions && { readHostOptions }),
+  });
 }
 
 beforeEach(() => {
@@ -321,7 +311,7 @@ describe("what main gets", () => {
     );
     const deadlineAt = Date.now() + 10_000;
     const send = (action: string, args: Record<string, unknown> = {}) =>
-      dispatchAgentBrowserAction(viaBridge, id, action, args, desktop, null, null, false, {
+      dispatchAgentBrowserAction(viaBridge, id, action, args, desktop, null, {
         deadlineAt,
       });
     for (const [action, args] of [

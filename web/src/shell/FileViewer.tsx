@@ -11,12 +11,7 @@
 
 import { DEFAULT_FILES_PANEL_PREFERENCES } from "@/lib/filesPanelPreferences";
 import { FileViewerContext, useWorkspacePaths, type FilePosition } from "./FileViewerContext";
-import {
-  revealInFileManager,
-  revealLabel,
-  useRevealTarget,
-  useSessionHostId,
-} from "./RevealInFileManager";
+import { revealInFileManager, revealLabel, useRevealTarget } from "./RevealInFileManager";
 import { copyLinkWithToast } from "./copyLinkWithToast";
 import { useOpenInActions } from "./OpenInMenu";
 import {
@@ -104,7 +99,6 @@ import {
 } from "@/components/KeyboardShortcut";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { downloadWorkspaceFile, useFileContent } from "@/hooks/useFileContent";
-import { useHostSshTarget } from "@/hooks/useHostSshTarget";
 import { useRepositoryContext } from "@/hooks/useRepositoryContext";
 import { useSessionPullRequests } from "@/hooks/useSessionPullRequests";
 import { followLinkWithPopupFallback } from "@/lib/openLinkInApp";
@@ -112,7 +106,6 @@ import { SessionActionMenuItem } from "@/components/SessionActionMenuItem";
 import { workspaceFileLink } from "./fileCommands/codeHostFileLink";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { isFeatureEnabled } from "@/lib/capabilities";
-import { workspaceSocketBridge } from "@/lib/nativeBridge";
 import { isVideoFile } from "@/lib/video";
 import type { ComparisonFileDiff } from "@/hooks/useComparisonFileDiff";
 import { useFileDiff } from "@/hooks/useFileDiff";
@@ -590,19 +583,12 @@ function FileViewerBody({
     comparisonListing?.headIsWorkingCopy === true
       ? comparisonListing.deleted
       : (changedFiles.data?.data.some((f) => f.path === path && f.status === "deleted") ?? false);
-  const serverInfo = useServerInfo();
-  // The host's SSH alias lets the desktop read a host on another machine directly.
-  const directReads =
-    workspaceSocketBridge() !== null && isFeatureEnabled(serverInfo, "workspace_direct_access");
-  const sessionHostId = useSessionHostId(conversationId);
-  const sshTarget = useHostSshTarget(directReads ? sessionHostId : null, conversationId);
   // Video playback reads the complete binary on demand, never the capped JSON preview.
   const fileQuery = useFileContent(
     conversationId,
     isVideoFile(path) || isDeletedFile ? null : path,
     {
       visible: onScreen,
-      ...(sshTarget ? { sshTarget } : {}),
     },
   );
 

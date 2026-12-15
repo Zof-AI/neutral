@@ -363,10 +363,10 @@ afterEach(() => {
 describe("ForkSessionDialog", () => {
   it.each([
     ["managed snapshot", null, true],
-    ["Arclet host", "arclet", true],
+    ["Wisp host", "wisp", true],
     ["Databricks Sandbox host", "lakebox", true],
     ["managed snapshot", null, false],
-    ["Arclet host", "arclet", false],
+    ["Wisp host", "wisp", false],
     ["Databricks Sandbox host", "lakebox", false],
   ])("offers supported destinations to a %s source (%s, reuse: %s)", (source, provider, reuse) => {
     useSessionMock.mockReturnValue({
@@ -380,14 +380,14 @@ describe("ForkSessionDialog", () => {
     setHosts([
       host({ sandbox_provider: provider }),
       host({ host_id: "host_2", name: "laptop" }),
-      host({ host_id: "unrelated", sandbox_provider: "arclet" }),
+      host({ host_id: "unrelated", sandbox_provider: "wisp" }),
     ]);
     renderDialog({
       sourceHostId: "host_1",
       sourceWorkspace: "/Users/a/repo",
       info: {
         managed_sandboxes_enabled: true,
-        sandbox_providers: ["lakebox", "arclet"],
+        sandbox_providers: ["lakebox", "wisp"],
         sibling_sessions: reuse,
       },
     });
@@ -407,7 +407,7 @@ describe("ForkSessionDialog", () => {
       );
     }
     expect(screen.getByTestId("fork-session-sandbox-option")).toBeInTheDocument();
-    expect(screen.getByTestId("fork-session-sandbox-option-arclet")).toBeInTheDocument();
+    expect(screen.getByTestId("fork-session-sandbox-option-wisp")).toBeInTheDocument();
   });
 
   it("does not expose an actionable form before the source snapshot resolves", () => {
@@ -1402,7 +1402,7 @@ describe("ForkSessionDialog", () => {
       setHosts([host({ status: "offline" })]);
       renderDialog({
         ...RECOVERY,
-        info: { managed_sandboxes_enabled: true, sandbox_provider: "arclet" },
+        info: { managed_sandboxes_enabled: true, sandbox_provider: "wisp" },
       });
 
       expect(screen.getByTestId("fork-session-submit")).toHaveAttribute("aria-disabled", "true");
@@ -2324,89 +2324,83 @@ describe("ForkSessionDialog", () => {
 
     it.each([
       // The first provider row keeps the bare test id; later rows add the provider.
-      ["a fresh Arclet", "arclet", "fork-session-sandbox-option-arclet"],
+      ["a fresh Wisp", "wisp", "fork-session-sandbox-option-wisp"],
       ["another sandbox provider", "lakebox", "fork-session-sandbox-option"],
       ["the same sandbox", null, "fork-session-host-option-host_1"],
-    ])(
-      "forks an Arclet source onto %s beside the connected hosts",
-      async (_name, provider, row) => {
-        launchRunnerMock.mockResolvedValue({ runnerId: "fork-runner" });
-        useSessionMock.mockReturnValue({
-          session: {
-            hostId: "host_1",
-            labels: {
-              "zof_neutral.host_type": "managed",
-              [SANDBOX_REPO_LABEL_KEY]: "https://github.com/example-org/monorepo",
-            },
+    ])("forks a Wisp source onto %s beside the connected hosts", async (_name, provider, row) => {
+      launchRunnerMock.mockResolvedValue({ runnerId: "fork-runner" });
+      useSessionMock.mockReturnValue({
+        session: {
+          hostId: "host_1",
+          labels: {
+            "zof_neutral.host_type": "managed",
+            [SANDBOX_REPO_LABEL_KEY]: "https://github.com/example-org/monorepo",
           },
-          isLoading: false,
-          error: null,
-        } as unknown as ReturnType<typeof useSession>);
-        // The source cloud sandbox and another machine are both valid targets.
-        setHosts([
-          host({ sandbox_provider: "arclet" }),
-          host({ host_id: "host_2", name: "laptop" }),
-        ]);
-        forkSessionMock.mockResolvedValue({
-          id: "conv_fork",
-        } as unknown as Awaited<ReturnType<typeof forkSession>>);
-        renderDialog({
-          ...CODING,
-          info: {
-            managed_sandboxes_enabled: true,
-            request_managed_sandbox_host_id: true,
-            sandbox_providers: ["lakebox", "arclet"],
-            sibling_sessions: true,
-          },
-        });
+        },
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useSession>);
+      // The source cloud sandbox and another machine are both valid targets.
+      setHosts([host({ sandbox_provider: "wisp" }), host({ host_id: "host_2", name: "laptop" })]);
+      forkSessionMock.mockResolvedValue({
+        id: "conv_fork",
+      } as unknown as Awaited<ReturnType<typeof forkSession>>);
+      renderDialog({
+        ...CODING,
+        info: {
+          managed_sandboxes_enabled: true,
+          request_managed_sandbox_host_id: true,
+          sandbox_providers: ["lakebox", "wisp"],
+          sibling_sessions: true,
+        },
+      });
 
-        await act(async () => {});
-        expect(screen.queryByTestId("fork-session-unavailable")).not.toBeInTheDocument();
-        openHostSelect();
-        expect(screen.getByTestId("fork-session-host-option-host_2")).toBeInTheDocument();
-        expect(screen.getByTestId("fork-session-host-option-host_1")).toBeInTheDocument();
-        fireEvent.click(screen.getByTestId(row));
-        if (provider) {
-          expect(screen.getByTestId("fork-session-sandbox-repo-row")).toHaveTextContent("monorepo");
-        } else {
-          expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Same sandbox");
-          expect(screen.queryByTestId("fork-session-sandbox-repo-row")).not.toBeInTheDocument();
-        }
+      await act(async () => {});
+      expect(screen.queryByTestId("fork-session-unavailable")).not.toBeInTheDocument();
+      openHostSelect();
+      expect(screen.getByTestId("fork-session-host-option-host_2")).toBeInTheDocument();
+      expect(screen.getByTestId("fork-session-host-option-host_1")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId(row));
+      if (provider) {
+        expect(screen.getByTestId("fork-session-sandbox-repo-row")).toHaveTextContent("monorepo");
+      } else {
+        expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Same sandbox");
+        expect(screen.queryByTestId("fork-session-sandbox-repo-row")).not.toBeInTheDocument();
+      }
 
-        // Picking the sandbox starts a repository-branch lookup that disables Clone until it settles.
-        await waitFor(() => expect(screen.getByTestId("fork-session-submit")).not.toBeDisabled());
-        fireEvent.click(screen.getByTestId("fork-session-submit"));
-        await act(async () => {});
+      // Picking the sandbox starts a repository-branch lookup that disables Clone until it settles.
+      await waitFor(() => expect(screen.getByTestId("fork-session-submit")).not.toBeDisabled());
+      fireEvent.click(screen.getByTestId("fork-session-submit"));
+      await act(async () => {});
 
-        await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
-        expect(forkSessionMock).toHaveBeenCalledWith("conv_src", {
-          title: undefined,
-          agentId: undefined,
-          upToResponseId: undefined,
-          config: {},
-          sandbox: provider
-            ? {
-                provider,
-                hostId: expect.stringMatching(/^[0-9a-f]{32}$/),
-                workspaces: ["https://github.com/example-org/monorepo"],
-              }
-            : undefined,
-        });
-        if (provider) {
-          expect(launchRunnerMock).not.toHaveBeenCalled();
-          expect(checkHostDirectoryMock).not.toHaveBeenCalled();
-        } else {
-          expect(launchRunnerMock).toHaveBeenCalledWith(
-            "host_1",
-            "conv_fork",
-            CODING.sourceWorkspace,
-            undefined,
-          );
-          expect(checkHostDirectoryMock).toHaveBeenCalledWith("host_1", CODING.sourceWorkspace);
-        }
-        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/c/conv_fork"));
-      },
-    );
+      await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
+      expect(forkSessionMock).toHaveBeenCalledWith("conv_src", {
+        title: undefined,
+        agentId: undefined,
+        upToResponseId: undefined,
+        config: {},
+        sandbox: provider
+          ? {
+              provider,
+              hostId: expect.stringMatching(/^[0-9a-f]{32}$/),
+              workspaces: ["https://github.com/example-org/monorepo"],
+            }
+          : undefined,
+      });
+      if (provider) {
+        expect(launchRunnerMock).not.toHaveBeenCalled();
+        expect(checkHostDirectoryMock).not.toHaveBeenCalled();
+      } else {
+        expect(launchRunnerMock).toHaveBeenCalledWith(
+          "host_1",
+          "conv_fork",
+          CODING.sourceWorkspace,
+          undefined,
+        );
+        expect(checkHostDirectoryMock).toHaveBeenCalledWith("host_1", CODING.sourceWorkspace);
+      }
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/c/conv_fork"));
+    });
 
     it("forks a Databricks Sandbox source onto a connected host and starts it there", async () => {
       useSessionMock.mockReturnValue({
@@ -2451,8 +2445,8 @@ describe("ForkSessionDialog", () => {
     it.each([
       [
         "defaults a sandbox source to a fresh sandbox from its own provider",
-        "arclet",
-        "Arclet Sandbox",
+        "wisp",
+        "Wisp Sandbox",
       ],
       [
         "reuses the source sandbox when the server no longer offers that provider",
@@ -2473,7 +2467,7 @@ describe("ForkSessionDialog", () => {
         ...CODING,
         info: {
           managed_sandboxes_enabled: true,
-          sandbox_providers: ["lakebox", "arclet"],
+          sandbox_providers: ["lakebox", "wisp"],
           sibling_sessions: true,
         },
       });
@@ -2505,7 +2499,7 @@ describe("ForkSessionDialog", () => {
         isLoading: false,
         error: null,
       } as unknown as ReturnType<typeof useSession>);
-      const source = host({ sandbox_provider: "arclet" });
+      const source = host({ sandbox_provider: "wisp" });
       const laptop = host({ host_id: "host_2", name: "laptop" });
       let sourceLoaded = false;
       // The picker's connected hosts load first; the full list with the source sandbox later.
@@ -2519,7 +2513,7 @@ describe("ForkSessionDialog", () => {
       );
       const { refresh } = renderDialog({
         ...CODING,
-        info: { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox", "arclet"] },
+        info: { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox", "wisp"] },
       });
 
       await act(async () => {});
@@ -2528,7 +2522,7 @@ describe("ForkSessionDialog", () => {
       sourceLoaded = true;
       refresh();
       await act(async () => {});
-      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Arclet Sandbox");
+      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Wisp Sandbox");
     });
 
     it("keeps the same-provider default when server capabilities arrive after hosts", async () => {
@@ -2537,7 +2531,7 @@ describe("ForkSessionDialog", () => {
         isLoading: false,
         error: null,
       } as unknown as ReturnType<typeof useSession>);
-      setHosts([host({ sandbox_provider: "arclet" }), host({ host_id: "host_2", name: "laptop" })]);
+      setHosts([host({ sandbox_provider: "wisp" }), host({ host_id: "host_2", name: "laptop" })]);
       const props: Parameters<typeof renderDialog>[0] = { ...CODING, info: "loading" };
       const { refresh } = renderDialog(props);
 
@@ -2545,10 +2539,10 @@ describe("ForkSessionDialog", () => {
       // Hosts are known but the offered providers aren't, so nothing is chosen yet.
       expect(screen.getByTestId("fork-session-host-select")).not.toHaveTextContent("laptop");
 
-      props.info = { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox", "arclet"] };
+      props.info = { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox", "wisp"] };
       refresh();
       await act(async () => {});
-      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Arclet Sandbox");
+      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Wisp Sandbox");
     });
 
     it.each([true, false])(

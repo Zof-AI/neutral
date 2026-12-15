@@ -19,19 +19,13 @@ import {
   type BrowserHostOptions,
 } from "@/lib/nativeBridge";
 import { fetchSessionHostId } from "@/lib/fetchSessionHostId";
-import {
-  isLoopbackPreviewUrl,
-  previewHostOptions,
-  withPreviewHostRetry,
-} from "@/lib/previewHostOptions";
+import { previewHostOptions, withPreviewHostRetry } from "@/lib/previewHostOptions";
 import { browserViewOwnerId } from "@/lib/browserTabs";
 import { authenticatedFetch } from "@/lib/identity";
 import { useQueryClient } from "@tanstack/react-query";
 import { loadOnce } from "@/lib/loadOnce";
-import { isArcaHost, readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
 import { navigatesAgentBrowser } from "@/components/BrowserPane/agentTools/actionKinds";
 import { agentActionDeadlineBeforeClaim } from "@/components/BrowserPane/agentTools/deadline";
-import type { Host } from "@/hooks/useHosts";
 
 /** Subset of `window.zofNeutralDesktop` the relay calls (typed locally, not via
  *  nativeBridge). All optional — an older shell may predate the feature, so the
@@ -44,8 +38,6 @@ interface BrowserDesktopBridge {
     opts?: BrowserHostOptions & {
       force?: boolean;
       agent?: boolean;
-      rememberedArcaHostId?: string;
-      sourceIsArcaHost?: boolean;
     },
   ) => Promise<{
     ok: boolean;
@@ -139,8 +131,6 @@ async function dispatch(
   args: Record<string, unknown>,
   desktop: BrowserDesktopBridge,
   sourceHostId: string | null,
-  rememberedArcaHostId: string | null,
-  sourceIsArcaHost: boolean,
   readHostOptions?: BrowserHostOptions,
 ): Promise<ActionResult> {
   try {
@@ -157,8 +147,6 @@ async function dispatch(
           force: true,
           agent: true,
           ...(await previewHostOptions(sourceHostId, url)),
-          ...(rememberedArcaHostId ? { rememberedArcaHostId } : {}),
-          ...(sourceIsArcaHost ? { sourceIsArcaHost: true } : {}),
         };
         const r = await withPreviewHostRetry(
           browserViewOwnerId(conversationId),
@@ -170,17 +158,6 @@ async function dispatch(
             }),
         );
         if (!r?.ok) return { ok: false, error: r?.error ?? "navigate failed" };
-        if (
-          isLoopbackPreviewUrl(url) &&
-          r.sshPreviewHost !== true &&
-          r.trustedRemotePreviewHost !== true &&
-          sourceHostId &&
-          rememberedArcaHostId &&
-          sourceHostId !== rememberedArcaHostId
-        ) {
-          // Main only approves this after consent captures the source host.
-          writeArcaHostId(sourceHostId);
-        }
         return { ok: true, data: { final_url: url } };
       }
       case "screenshot": {
@@ -333,34 +310,17 @@ export function useBrowserAgentRelay(conversationId: string | null | undefined):
             sourceHostId,
           }
         : undefined;
-      const rememberedArcaHostId = evt.action === "navigate" ? readArcaHostId() : null;
-      const sourceIsArcaHost =
-        navigates && sourceHostId !== null
-          ? queryClient
-              .getQueriesData<Host[]>({ queryKey: ["hosts"] })
-              .flatMap(([, rows]) => rows ?? [])
-              .some(
-                (host) => host.host_id === sourceHostId && isArcaHost(host, rememberedArcaHostId),
-              )
-          : false;
       // The agent browser tools act on the session's current agent tab, within the deadline.
       const agentDispatch = (
         ...[id, action, args, bridge, ...rest]: Parameters<typeof dispatch>
       ) => {
-        const [hostId, rememberedHostId, sourceIsManagedHost, hostOptions] = rest;
+        const [hostId, hostOptions] = rest;
         return actions === null
           ? Promise.resolve({ ok: false, error: RELAY_LOAD_ERROR })
-          : actions.dispatchAgentBrowserAction(
-              dispatch,
-              id,
-              action,
-              args,
-              bridge,
-              hostId,
-              rememberedHostId,
-              sourceIsManagedHost,
-              { deadlineAt, readHostOptions: hostOptions },
-            );
+          : actions.dispatchAgentBrowserAction(dispatch, id, action, args, bridge, hostId, {
+              deadlineAt,
+              readHostOptions: hostOptions,
+            });
       };
       let result = cancelled
         ? { ok: false, error: "browser relay context changed" }
@@ -370,8 +330,6 @@ export function useBrowserAgentRelay(conversationId: string | null | undefined):
             evt.args,
             desktop,
             sourceHostId,
-            rememberedArcaHostId,
-            sourceIsArcaHost,
             readHostOptions,
           );
       if (
@@ -391,8 +349,6 @@ export function useBrowserAgentRelay(conversationId: string | null | undefined):
               evt.args,
               desktop,
               currentHostId,
-              rememberedArcaHostId,
-              sourceIsArcaHost,
               {
                 sessionHostProtocol: SESSION_HOST_PROTOCOL,
                 sshPreviewProtocol: SSH_PREVIEW_PROTOCOL,

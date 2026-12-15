@@ -155,10 +155,10 @@ function HostPickerProbe() {
 
 describe("ImportReviewGate", () => {
   it("never opens on its own for unreviewed online hosts", async () => {
-    serve([host("laptop"), host("box"), host("arca")], {
+    serve([host("laptop"), host("box"), host("devbox")], {
       laptop: ["from-laptop"],
       box: ["from-box"],
-      arca: ["from-arca"],
+      devbox: ["from-devbox"],
     });
     renderWithClient(<ImportReviewGate />);
 
@@ -194,20 +194,20 @@ describe("ImportReviewGate", () => {
 
   it.each([
     ["local", "laptop"],
-    ["remote", "arca"],
+    ["remote", "devbox"],
   ] as const)("opens for the %s host onboarding set up", async (runner, hostId) => {
     installShell(runner);
-    serve([host("laptop"), host("arca")], { laptop: ["from-laptop"], arca: ["from-arca"] });
+    serve([host("laptop"), host("devbox")], { laptop: ["from-laptop"], devbox: ["from-devbox"] });
     renderWithClient(<ImportReviewGate />);
 
     expect(await screen.findByText(`/from-${hostId}`)).toBeTruthy();
     expect(screen.getByText(new RegExp(`on ${hostId}-machine\\.`))).toBeTruthy();
-    expect(screen.queryByText(runner === "local" ? "/from-arca" : "/from-laptop")).toBeNull();
+    expect(screen.queryByText(runner === "local" ? "/from-devbox" : "/from-laptop")).toBeNull();
   });
 
   it("shares the handoff with the new-session picker", async () => {
     installShell("remote");
-    serve([host("laptop"), host("arca")], { arca: ["from-arca"] });
+    serve([host("laptop"), host("devbox")], { devbox: ["from-devbox"] });
     renderWithClient(
       <>
         <ImportReviewGate />
@@ -215,8 +215,8 @@ describe("ImportReviewGate", () => {
       </>,
     );
 
-    expect(await screen.findByText("/from-arca")).toBeTruthy();
-    await waitFor(() => expect(screen.getByTestId("picker-host").textContent).toBe("arca"));
+    expect(await screen.findByText("/from-devbox")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("picker-host").textContent).toBe("devbox"));
     expect(shellTake).toHaveBeenCalledOnce();
   });
 
@@ -235,7 +235,7 @@ describe("ImportReviewGate", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       installShell("remote");
-      serve([host("laptop")], { arca: ["from-arca"] });
+      serve([host("laptop")], { devbox: ["from-devbox"] });
       const { client } = renderWithClient(
         <>
           <ImportReviewGate />
@@ -250,9 +250,9 @@ describe("ImportReviewGate", () => {
       });
       expect(screen.getByText("Connecting to the cloud workspace…")).toBeTruthy();
 
-      serve([host("laptop"), host("arca")], { arca: ["from-arca"] });
+      serve([host("laptop"), host("devbox")], { devbox: ["from-devbox"] });
       await client.invalidateQueries({ queryKey: ["hosts"] });
-      expect(await screen.findByText("/from-arca")).toBeTruthy();
+      expect(await screen.findByText("/from-devbox")).toBeTruthy();
       // The picker's own preselect still gave up.
       expect(screen.getByTestId("picker-host").textContent).toBe("none");
     } finally {
@@ -262,13 +262,16 @@ describe("ImportReviewGate", () => {
 
   it("shows nothing when several hosts could be the remote runner", async () => {
     installShell("remote");
-    serve([host("laptop"), host("arca"), host("box")], { arca: ["from-arca"], box: ["from-box"] });
+    serve([host("laptop"), host("devbox"), host("box")], {
+      devbox: ["from-devbox"],
+      box: ["from-box"],
+    });
     renderWithClient(<ImportReviewGate />);
 
     await waitFor(() => expect(shellTake).toHaveBeenCalledOnce());
     await expectStaysClosed();
     expect(screen.queryByText("Connecting to the cloud workspace…")).toBeNull();
-    expect(skillRequestsFor("arca")).toHaveLength(0);
+    expect(skillRequestsFor("devbox")).toHaveLength(0);
     expect(skillRequestsFor("box")).toHaveLength(0);
   });
 
@@ -278,7 +281,7 @@ describe("ImportReviewGate", () => {
     const { client } = renderWithClient(<ImportReviewGate />);
     expect(await screen.findByText("Connecting to the cloud workspace…")).toBeTruthy();
 
-    serve([host("laptop"), host("arca"), host("box")], { arca: ["from-arca"] });
+    serve([host("laptop"), host("devbox"), host("box")], { devbox: ["from-devbox"] });
     await client.invalidateQueries({ queryKey: ["hosts"] });
     await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
     await expectStaysClosed();
@@ -286,24 +289,27 @@ describe("ImportReviewGate", () => {
 
   it("keeps an identified remote host when another host comes online or it drops", async () => {
     installShell("remote");
-    serve([host("laptop"), host("arca")], { arca: ["from-arca"] });
+    serve([host("laptop"), host("devbox")], { devbox: ["from-devbox"] });
     const { client } = renderWithClient(<ImportReviewGate />);
-    expect(await screen.findByText("/from-arca")).toBeTruthy();
+    expect(await screen.findByText("/from-devbox")).toBeTruthy();
 
-    serve([host("laptop"), host("arca"), host("box")], { arca: ["from-arca"], box: ["from-box"] });
+    serve([host("laptop"), host("devbox"), host("box")], {
+      devbox: ["from-devbox"],
+      box: ["from-box"],
+    });
     await client.invalidateQueries({ queryKey: ["hosts"] });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
-    expect(screen.getByText("/from-arca")).toBeTruthy();
+    expect(screen.getByText("/from-devbox")).toBeTruthy();
 
     // With the cloud workspace offline, the lone online candidate is box; the review still waits for the cloud workspace.
-    serve([host("laptop"), host("arca", { status: "offline" }), host("box")], {
-      arca: ["from-arca"],
+    serve([host("laptop"), host("devbox", { status: "offline" }), host("box")], {
+      devbox: ["from-devbox"],
       box: ["from-box"],
     });
     await client.invalidateQueries({ queryKey: ["hosts"] });
-    expect(await screen.findByText("Connecting to arca-machine…")).toBeTruthy();
+    expect(await screen.findByText("Connecting to devbox-machine…")).toBeTruthy();
     expect(screen.queryByText("/from-box")).toBeNull();
     expect(skillRequestsFor("box")).toHaveLength(0);
   });

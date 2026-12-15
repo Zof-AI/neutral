@@ -12,14 +12,7 @@ _ROOT = Path(__file__).resolve().parents[3]
 # Legal notices, release history and applied migrations are records: they keep their text.
 _RECORDS = ("LICENSE", "NOTICE", "CHANGELOG.md", "zof_neutral/db/migrations/versions/")
 # Parts of the tree still being cleaned.
-_PENDING = (
-    "web/",
-    "feature-map/",
-    "dev/lint/sleep_then_assert_baseline.json",
-    "tests/browser_ui/",
-    "tests/e2e_ui/",
-    "tests/server/test_managed_hosts.py",
-)
+_PENDING = ("web/electron/",)
 
 
 def _removed_names_in(text: str) -> bool:

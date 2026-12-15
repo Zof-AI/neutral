@@ -4,7 +4,10 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Sessions here were created with the advanced browser tools.
 vi.mock("@/lib/sessionsApi", () => ({
-  getSessionSlim: async (id: string) => ({ id, labels: { "zof_neutral.browser_agent_tools": "on" } }),
+  getSessionSlim: async (id: string) => ({
+    id,
+    labels: { "zof_neutral.browser_agent_tools": "on" },
+  }),
 }));
 import { emitBrowserActionRequest } from "@/lib/browserActionBus";
 import { writeOpenLinksInApp } from "@/lib/linkOpenPreferences";
@@ -69,8 +72,6 @@ function relay(
     args,
     desktop,
     null,
-    null,
-    false,
     deadlineAt === undefined ? {} : { deadlineAt },
   );
 }

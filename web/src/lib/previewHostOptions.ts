@@ -1,5 +1,5 @@
 import { fetchHosts } from "@/hooks/useHosts";
-import { inferHostSshTarget, normalizeSshTarget } from "./editorLinks";
+import { normalizeSshTarget } from "./editorLinks";
 import {
   getDesktopFeatures,
   navigationHostOptions,
@@ -44,8 +44,7 @@ export async function previewHostOptions(
     const hosts = await fetchHosts(true, undefined, AbortSignal.timeout(1_000));
     const host = hosts.find((candidate) => candidate.host_id === hostId);
     if (host?.status !== "online") return options;
-    let target = inferHostSshTarget(host);
-    if (!target && !host.sandbox_provider) target = normalizeSshTarget(host.name);
+    const target = host.sandbox_provider ? null : normalizeSshTarget(host.name);
     return target ? { ...options, sourceSshTarget: target } : options;
   } catch {
     return options;

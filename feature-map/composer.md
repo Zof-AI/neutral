@@ -712,13 +712,8 @@ and opens the composer with its prompt`).
 - Select a Codex host and workspace, then type `$<skill-name>` and select the
   namespaced plugin suggestion before starting the session; an unreadable
   plugin catalog shows the same warning and Retry here.
-- With a cloud workspace connected, choose its managed sandbox with a native terminal agent
-  and type `/` for Claude or `$` for Codex before the first send. The menu previews that workspace's home-level
-  catalog; selecting a skill completes the prompt while the launch stays on the sandbox.
-  Skill roots or plugins installed only on the connected host may be missing on
-  the sandbox. With no connected cloud workspace, host skills become available after the sandbox starts.
-  SDK agents continue using their bundled skills before the sandbox starts.
-  Browser coverage: `tests/browser_ui/chat/test_arclet_skills.py`.
+- On a managed sandbox, host skills become available after the sandbox starts. SDK
+  agents continue using their bundled skills before then.
 - Open **MCPs** in the workspace bar above the composer (the plug icon when space is tight), then turn
   services on or off in **Tools for this session** before launching on a host or
   sandbox. Turning a service off keeps its account connected. Explicit selections

@@ -102,7 +102,7 @@ function renderDialog(
   });
   client.setQueryData(
     ["detected-credentials", props.host.host_id],
-    [{ family: "databricks", source: "isaac CLI", env_var: null }],
+    [{ family: "databricks", source: "Databricks profile", env_var: null }],
   );
   configureClient?.(client);
   dialogQueryClient = client;
@@ -122,7 +122,7 @@ beforeEach(() => {
     if (url === "/v1/harnesses") return json(catalog);
     if (url.endsWith("/credentials/detected")) {
       return json({
-        credentials: [{ family: "databricks", source: "isaac CLI", env_var: null }],
+        credentials: [{ family: "databricks", source: "Databricks profile", env_var: null }],
       });
     }
     throw new Error(`Unexpected URL: ${String(input)}`);
@@ -167,7 +167,7 @@ describe("HarnessFixDialog", () => {
     },
   );
 
-  it("shows the Isaac setup fallback without calling the credential endpoint", async () => {
+  it("shows the Acme setup fallback without calling the credential endpoint", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === "/v1/harnesses") return json(catalog);
@@ -208,7 +208,7 @@ describe("HarnessFixDialog", () => {
     ).toBe(true);
   });
 
-  it("finishes Isaac setup when Check again reports gateway readiness", async () => {
+  it("finishes Acme setup when Check again reports gateway readiness", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === "/v1/harnesses") return json(catalog);
@@ -230,7 +230,7 @@ describe("HarnessFixDialog", () => {
     await waitFor(() =>
       expect(props.onFixed).toHaveBeenCalledWith({
         configuredHarnesses: { "codex-native": true },
-        credentialKind: "isaac",
+        credentialKind: "gateway",
         gatewayInference: { "codex-native": true },
       }),
     );
@@ -238,7 +238,7 @@ describe("HarnessFixDialog", () => {
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("keeps Isaac setup open when Check again is not ready", async () => {
+  it("keeps Acme setup open when Check again is not ready", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === "/v1/harnesses") return json(catalog);
@@ -1146,7 +1146,7 @@ describe("HarnessFixDialog", () => {
     );
   });
 
-  it("labels a gateway-backed refresh as Isaac even from the personal phase", async () => {
+  it("labels a gateway-backed refresh as Acme even from the personal phase", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === "/v1/harnesses") return json(catalog);
@@ -1168,7 +1168,7 @@ describe("HarnessFixDialog", () => {
     await waitFor(() =>
       expect(props.onFixed).toHaveBeenCalledWith({
         configuredHarnesses: { "claude-native": true },
-        credentialKind: "isaac",
+        credentialKind: "gateway",
         gatewayInference: { "claude-native": true },
       }),
     );
@@ -1235,7 +1235,7 @@ describe("HarnessFixDialog", () => {
     );
   });
 
-  it("installs without a body and then shows the selected Isaac setup", async () => {
+  it("installs without a body and then shows the selected Acme setup", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === "/v1/harnesses") return json(catalog);
@@ -1270,7 +1270,7 @@ describe("HarnessFixDialog", () => {
     await waitFor(() => expect(props.onFixed).toHaveBeenCalled());
     expect(props.onFixed).toHaveBeenCalledWith({
       configuredHarnesses: { "codex-native": true },
-      credentialKind: "isaac",
+      credentialKind: "gateway",
       gatewayInference: { "codex-native": true },
     });
   });
@@ -1279,7 +1279,7 @@ describe("HarnessFixDialog", () => {
     ["claude-native", "Claude Code"],
     ["codex-native", "Codex"],
     ["pi-native", "Pi"],
-  ])("offers and preselects Isaac for %s when Databricks is detected", (harness, harnessLabel) => {
+  ])("offers and preselects Acme for %s when Databricks is detected", (harness, harnessLabel) => {
     renderDialog({ harness, harnessLabel });
 
     expect(screen.getByRole("radio", { name: /Databricks gateway/ })).toHaveAttribute(
@@ -1295,7 +1295,7 @@ describe("HarnessFixDialog", () => {
     ["without a Databricks entry", [], "Personal subscription"],
     [
       "with a Databricks entry",
-      [{ family: "databricks", source: "isaac CLI", env_var: null }],
+      [{ family: "databricks", source: "Databricks profile", env_var: null }],
       "Databricks gateway",
     ],
   ])(
@@ -1381,7 +1381,7 @@ describe("HarnessFixDialog", () => {
     await act(async () =>
       resolveDetection?.(
         json({
-          credentials: [{ family: "databricks", source: "isaac CLI", env_var: null }],
+          credentials: [{ family: "databricks", source: "Databricks profile", env_var: null }],
         }),
       ),
     );
@@ -1422,7 +1422,7 @@ describe("HarnessFixDialog", () => {
     await act(async () => resolveCatalog?.(json(catalog)));
   });
 
-  it("does not flash an Isaac choice for Pi while detection is pending", async () => {
+  it("does not flash an Acme choice for Pi while detection is pending", async () => {
     let resolveDetection: ((response: Response) => void) | undefined;
     const detection = new Promise<Response>((resolve) => {
       resolveDetection = resolve;
@@ -1459,7 +1459,7 @@ describe("HarnessFixDialog", () => {
     expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).not.toBeInTheDocument();
   });
 
-  it("does not offer Isaac when detection is unavailable", async () => {
+  it("does not offer Acme when detection is unavailable", async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === "/v1/harnesses") return json(catalog);
@@ -1479,7 +1479,7 @@ describe("HarnessFixDialog", () => {
     expect(screen.queryByRole("radio", { name: /Databricks gateway/ })).not.toBeInTheDocument();
   });
 
-  it("does not offer Isaac on an older host without a detected Databricks credential", async () => {
+  it("does not offer Acme on an older host without a detected Databricks credential", async () => {
     const olderHost = { ...baseProps.host };
     delete olderHost.harness_accounts_supported;
 

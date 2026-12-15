@@ -620,7 +620,7 @@ describe("ServerSelectorV2", () => {
     expect(onInstallCli).not.toHaveBeenCalled();
   });
 
-  it("can retry Arca or Continue anyway after Arca startup fails", async () => {
+  it("can retry the remote host or Continue anyway after the remote host startup fails", async () => {
     const errorMessage = "Cloud workspace setup didn't complete.";
     const errorAction = "Finish browser sign-in and try again.";
     const onConnectRunner = vi.fn().mockResolvedValue({

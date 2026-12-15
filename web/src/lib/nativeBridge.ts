@@ -273,18 +273,10 @@ interface ElectronDesktopApi extends NativeShellApi, CodeHostDesktopApi {
     serverUrl: string,
     hostId: string,
   ) => Promise<TrustedRemoteHostsResult>;
-  /** Connect the user's cloud workspace to the window's server as a host. */
-  connectArcaHost?: () => Promise<ArcaConnectResult>;
   /** Connect a machine the user reaches over SSH; absent on Windows and older shells. */
-  connectSshHost?: (destination: string) => Promise<ArcaConnectResult>;
+  connectSshHost?: (destination: string) => Promise<RemoteHostConnectResult>;
   /** A workspace API call on a session host's local socket; absent on Windows and older shells. */
   workspaceSocketRequest?: (request: WorkspaceSocketRequest) => Promise<WorkspaceSocketResponse>;
-  /** Extend this machine's running cloud workspace with an approved mode. */
-  extendArca?: (mode: ArcaExtendMode) => Promise<ArcaExtendResult>;
-  /** Renew this machine's dbcert. */
-  refreshDbcert?: (options?: DbcertRefreshOptions) => Promise<DbcertRefreshResult>;
-  /** Check local credentials before a cloud sandbox launch without starting sign-in. */
-  checkDbcert?: () => Promise<DbcertStatusResult>;
 
   /** The local `zof-neutral` CLI status (installed, resolved path, version, source). */
   getCliStatus?: () => Promise<CliStatus | null>;
@@ -302,8 +294,6 @@ interface ElectronDesktopApi extends NativeShellApi, CodeHostDesktopApi {
     opts?: BrowserHostOptions & {
       force?: boolean;
       agent?: boolean;
-      rememberedArcaHostId?: string;
-      sourceIsArcaHost?: boolean;
     },
   ) => Promise<BrowserNavigationResult>;
   /**
@@ -572,18 +562,9 @@ export interface ChromeCookieImportResult {
 /** A lifecycle action for the host daemon. */
 export type HostControlAction = "start" | "stop" | "restart";
 
-export type ArcaExtendMode = "overnight" | "workweek";
-export type ArcaExtendResult =
-  { ok: true; shutdownAt: number | null } | { ok: false; error: string };
-export type DbcertRefreshResult = { ok: true } | { ok: false; error: string };
-export interface DbcertRefreshOptions {
-  skipArcaSync?: boolean;
-}
-export type DbcertStatusResult = { ok: true; valid: boolean } | { ok: false; error: string };
-
-/** Result of connecting the cloud workspace as a host, from the desktop shell. */
-export interface ArcaConnectResult extends HostActionResult {
-  /** Actual daemon identity captured on the cloud workspace for this selected server target. */
+/** Result of connecting a remote machine as a host, from the desktop shell. */
+export interface RemoteHostConnectResult extends HostActionResult {
+  /** Actual daemon identity captured on the remote machine for this selected server target. */
   identity?: { serverUrl: string; hostId: string };
   /**
    * The box's host daemon was already connected to this server (the command
@@ -638,18 +619,6 @@ export function workspaceSocketBridge():
  * optional: an older shell reports fewer.
  */
 export interface DesktopFeatures extends CodeHostDesktopFeatures {
-  /**
-   * Managed features (e.g. the cloud workspace host option) are enabled.
-   * Already scoped by the shell: true only when the flag is set AND the
-   * window's server is a managed server.
-   */
-  databricksInternalFeatures?: boolean;
-  /** This window may offer one-click cloud workspace extension. */
-  canExtendArca?: boolean;
-  /** This window may renew the laptop's dbcert. */
-  canRefreshDbcert?: boolean;
-  /** Shell can restore cloud workspace preview identity after a desktop restart. */
-  arcaPreviewRecovery?: boolean;
   /** This shell can import the current site's cookies from local Google Chrome. */
   chromeCookieImport?: boolean;
   /** Shell can ask to verify a remote host over SSH before allowing localhost previews. */
@@ -1799,29 +1768,6 @@ export function trustedRemoteHostsBridge(): {
   };
 }
 
-/** Whether this desktop shell can connect the user's cloud workspace as a host. */
-export function supportsArcaConnect(): boolean {
-  return typeof electronApi()?.connectArcaHost === "function";
-}
-
-/**
- * Connect the user's cloud workspace to the window's server as a host, via the
- * desktop shell. The shell asks for native consent first and resolves once the
- * remote host daemon starts or fails. A no-op `{ ok: false }` outside the shell.
- */
-export async function connectArcaHost(): Promise<ArcaConnectResult> {
-  const electron = electronApi();
-  if (!electron?.connectArcaHost) {
-    return { ok: false, error: "not running under the desktop shell" };
-  }
-  try {
-    return await electron.connectArcaHost();
-  } catch (err) {
-    console.warn("[nativeBridge] electron connectArcaHost failed:", err);
-    return { ok: false, error: String(err) };
-  }
-}
-
 /** Whether this desktop shell can connect a machine the user reaches over SSH. */
 export function supportsSshConnect(): boolean {
   return typeof electronApi()?.connectSshHost === "function";
@@ -1832,7 +1778,7 @@ export function supportsSshConnect(): boolean {
  * server as a host. The shell asks consent and handles ssh prompts and the
  * browser sign-in in its own window. A no-op `{ ok: false }` outside the shell.
  */
-export async function connectSshHost(destination: string): Promise<ArcaConnectResult> {
+export async function connectSshHost(destination: string): Promise<RemoteHostConnectResult> {
   const electron = electronApi();
   if (!electron?.connectSshHost) {
     return { ok: false, error: "not running under the desktop shell" };
@@ -1842,58 +1788,6 @@ export async function connectSshHost(destination: string): Promise<ArcaConnectRe
   } catch (err) {
     console.warn("[nativeBridge] electron connectSshHost failed:", err);
     return { ok: false, error: String(err) };
-  }
-}
-
-/** Present only in desktop shells that can extend a running cloud workspace. */
-export function hasArcaExtendBridge(): boolean {
-  return typeof electronApi()?.extendArca === "function";
-}
-
-export async function extendArca(mode: ArcaExtendMode): Promise<ArcaExtendResult> {
-  const bridge = electronApi()?.extendArca;
-  if (!bridge) return { ok: false, error: "Cloud workspace extend is unavailable in this app." };
-  try {
-    return await bridge(mode);
-  } catch (error) {
-    console.warn("[nativeBridge] electron extendArca failed:", error);
-    return {
-      ok: false,
-      error: "Could not extend the cloud workspace from this app.",
-    };
-  }
-}
-
-/** Present only in desktop shells that can renew this machine's dbcert. */
-export function hasDbcertRefreshBridge(): boolean {
-  return typeof electronApi()?.refreshDbcert === "function";
-}
-
-export function hasDbcertPreflightBridge(): boolean {
-  return typeof electronApi()?.checkDbcert === "function" && hasDbcertRefreshBridge();
-}
-
-/** Check the laptop's credentials without opening a browser or renewing them. */
-export async function checkDbcert(): Promise<DbcertStatusResult> {
-  const bridge = electronApi()?.checkDbcert;
-  if (!bridge) return { ok: false, error: "Laptop credential checks are unavailable in this app." };
-  try {
-    return await bridge();
-  } catch (error) {
-    console.warn("[nativeBridge] electron checkDbcert failed:", error);
-    return { ok: false, error: "Couldn't check your laptop's dbcert. Try again." };
-  }
-}
-
-/** Renew the laptop's dbcert through the desktop shell. */
-export async function refreshDbcert(options?: DbcertRefreshOptions): Promise<DbcertRefreshResult> {
-  const bridge = electronApi()?.refreshDbcert;
-  if (!bridge) return { ok: false, error: "dbcert refresh is unavailable in this app." };
-  try {
-    return await (options ? bridge(options) : bridge());
-  } catch (error) {
-    console.warn("[nativeBridge] electron refreshDbcert failed:", error);
-    return { ok: false, error: "Could not run dbcert from this app." };
   }
 }
 

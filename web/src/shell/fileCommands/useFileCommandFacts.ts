@@ -5,7 +5,6 @@
 
 import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
 import { useContext, useMemo } from "react";
-import { useHostSshTarget } from "@/hooks/useHostSshTarget";
 import { isSingleUserMode } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { CODE_EDITORS, editorLink, type CodeEditor } from "@/lib/editorLinks";
@@ -22,8 +21,6 @@ import type { FileCommandTarget } from "./target";
 export interface FileCommandEnvironment {
   /** The session's host is this machine. */
   local: boolean;
-  /** The SSH alias that reaches the session's remote host, if any. */
-  sshTarget: string | null;
   /** The files belong to a session, so a link can point into it. */
   linkable: boolean;
   /** The desktop app can show files in the file manager. */
@@ -37,15 +34,10 @@ export interface FileCommandEnvironment {
 export function fileEditorLink(
   editor: CodeEditor,
   target: FileCommandTarget,
-  environment: Pick<FileCommandEnvironment, "local" | "sshTarget">,
+  environment: Pick<FileCommandEnvironment, "local">,
 ): string | null {
-  if (!target.absolutePath || (!environment.local && !environment.sshTarget)) return null;
-  return editorLink(
-    editor,
-    target.absolutePath,
-    environment.local ? null : environment.sshTarget,
-    target.directory,
-  );
+  if (!target.absolutePath || !environment.local) return null;
+  return editorLink(editor, target.absolutePath, null, target.directory);
 }
 
 /** How the asking surface can open files, which only it knows. */
@@ -88,8 +80,8 @@ export function fileCommandFacts(
 }
 
 /**
- * The environment for session `conversationId`'s files on `hostId`. Editors open this
- * machine's files directly and a remote host's over SSH; a phone opens neither.
+ * The environment for session `conversationId`'s files on `hostId`. Editors open only
+ * this machine's files; a phone opens none.
  */
 export function useFileCommandEnvironment(
   hostId: string | null,
@@ -98,21 +90,16 @@ export function useFileCommandEnvironment(
   const desktopHostId = useDesktopHostId();
   const mobile = isAndroidShell() || isIOSShell();
   const local = !mobile && hostId !== null && hostId === desktopHostId;
-  const sshTarget = useHostSshTarget(
-    !mobile && !local ? hostId : null,
-    conversationId ?? undefined,
-  );
   const share = useFileShareAvailability(conversationId);
   return useMemo(
     () => ({
       local,
-      sshTarget,
       linkable: conversationId !== null,
       revealSupported: supportsFileReveal(),
       fileManager: fileManagerName(),
       share,
     }),
-    [local, sshTarget, conversationId, share],
+    [local, conversationId, share],
   );
 }
 

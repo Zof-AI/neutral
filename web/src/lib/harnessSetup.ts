@@ -60,10 +60,10 @@ export interface HarnessReadinessExplanation {
   description: string;
 }
 
-export type HarnessCredentialKind = "isaac" | "personal";
+export type HarnessCredentialKind = "gateway" | "personal";
 
 export const HARNESS_CREDENTIAL_COPY: Record<HarnessCredentialKind, HarnessReadinessExplanation> = {
-  isaac: {
+  gateway: {
     label: "Databricks gateway",
     description: "Databricks-managed credential via the Unity Gateway",
   },

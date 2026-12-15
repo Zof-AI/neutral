@@ -126,8 +126,8 @@ describe("RunnerStartingIndicator", () => {
         sandboxStatus: {
           stage: "action_required",
           error: null,
-          provider: "arclet",
-          details: "Refresh your dbcert on your laptop.",
+          provider: "wisp",
+          details: "Refresh your certificate on your laptop.",
         },
       });
       renderWithContext(variant, makeCtx({ isTerminalFirst: false, terminalStartingUp: false }));

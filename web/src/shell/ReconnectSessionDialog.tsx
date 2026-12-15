@@ -25,9 +25,6 @@ const HOST_OWNER_DESCRIPTION =
 const HOST_OWNER_THIS_MACHINE_DESCRIPTION =
   "This session's host is this machine. Reconnect it below, or run the command from a terminal.";
 
-const HOST_OWNER_ARCA_DESCRIPTION =
-  "This session's cloud workspace host is offline. Reconnect it below, or run the command from a terminal.";
-
 const HOST_VIEWER_DESCRIPTION =
   "This session's host machine is offline and only its owner can reconnect it.";
 
@@ -159,7 +156,6 @@ export function ReconnectSessionDialog({
   sourceHostId,
   sourceGitBranch,
   localReconnect,
-  remoteHostReconnect,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -174,11 +170,6 @@ export function ReconnectSessionDialog({
   sourceHostId?: string | null;
   sourceGitBranch?: string | null;
   localReconnect?: {
-    reconnecting: boolean;
-    error: string | null;
-    onReconnect: () => void;
-  };
-  remoteHostReconnect?: {
     reconnecting: boolean;
     error: string | null;
     onReconnect: () => void;
@@ -203,7 +194,6 @@ export function ReconnectSessionDialog({
     switchHostDisabledReason === SESSION_ACTIONS_LOADING ? undefined : switchHostDisabledReason;
   const isHostReconnect = state === "host_offline";
   const canReconnectThisMachine = isHostReconnect && isOwner && localReconnect != null;
-  const canReconnectRemoteHost = isHostReconnect && isOwner && remoteHostReconnect != null;
 
   // A non-owner can't reach the host machine to reconnect it, so the
   // CLI command is useless to them. Owners of both states, and anyone
@@ -217,11 +207,9 @@ export function ReconnectSessionDialog({
   const title = isHostReconnect ? "Host is offline" : LOCAL_RECONNECT_TITLE;
   const description = isHostReconnect
     ? isOwner
-      ? canReconnectRemoteHost
-        ? HOST_OWNER_ARCA_DESCRIPTION
-        : canReconnectThisMachine
-          ? HOST_OWNER_THIS_MACHINE_DESCRIPTION
-          : HOST_OWNER_DESCRIPTION
+      ? canReconnectThisMachine
+        ? HOST_OWNER_THIS_MACHINE_DESCRIPTION
+        : HOST_OWNER_DESCRIPTION
       : `${HOST_VIEWER_DESCRIPTION} ${forkRestriction ?? "Clone the session to continue in a copy you own."}`
     : LOCAL_RECONNECT_DESCRIPTION;
   return (
@@ -288,30 +276,6 @@ export function ReconnectSessionDialog({
                       data-testid="reconnect-session-reconnect-error"
                     >
                       {localReconnect.error}
-                    </p>
-                  )}
-                </div>
-              )}
-              {canReconnectRemoteHost && remoteHostReconnect && (
-                <div className="flex flex-col gap-2">
-                  <Button
-                    className="self-start"
-                    data-testid="reconnect-session-arca"
-                    disabled={remoteHostReconnect.reconnecting}
-                    aria-busy={remoteHostReconnect.reconnecting}
-                    onClick={remoteHostReconnect.onReconnect}
-                  >
-                    {remoteHostReconnect.reconnecting
-                      ? "Reconnecting remote host…"
-                      : "Reconnect remote host"}
-                  </Button>
-                  {remoteHostReconnect.error && (
-                    <p
-                      className="text-sm text-destructive select-text"
-                      role="alert"
-                      data-testid="reconnect-session-arca-error"
-                    >
-                      {remoteHostReconnect.error}
                     </p>
                   )}
                 </div>

@@ -341,13 +341,7 @@ import {
   DEVIN_NATIVE_PERMISSION_MODES,
 } from "@/lib/nativeHarnessModes";
 import { CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY } from "@/lib/codexPlanMode";
-import {
-  fetchHostsNow,
-  useHostModelOptions,
-  useHosts,
-  withoutSandboxHosts,
-  type Host,
-} from "@/hooks/useHosts";
+import { useHostModelOptions, useHosts, type Host } from "@/hooks/useHosts";
 import {
   sandboxModelOptionsKey,
   useSandboxUnsupportedAgents,
@@ -360,17 +354,15 @@ import {
 import { markSandboxLaunch } from "@/hooks/useSandboxLaunchSelectionCheck";
 import { useSkills } from "@/hooks/useSkills";
 import { useOnboardingRunnerHost } from "@/hooks/useOnboardingRunnerHost";
-import { findConnectedArcaHost, readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
 import {
-  connectArcaHost,
   controlHost,
-  getDesktopFeatures,
   getHostIdentity,
   isElectronShell,
   onHostStatusChanged,
+  supportsSshConnect,
   type HostIdentity,
 } from "@/lib/nativeBridge";
-import { SshConnectForm, useSshConnectAvailable } from "./SshConnectForm";
+import { SshConnectForm } from "./SshConnectForm";
 import {
   fetchUserAgents,
   USER_AGENTS_QUERY_KEY,
@@ -573,13 +565,11 @@ export function resolveThisMachineHostId(
 function HostOption({
   host,
   displayName = host.name,
-  subtitle,
   action,
   cloud = false,
 }: {
   host: Host;
   displayName?: string;
-  subtitle?: string;
   action?: ReactNode;
   cloud?: boolean;
 }) {
@@ -604,7 +594,6 @@ function HostOption({
         {displayName !== host.name && (
           <span className="text-xs text-muted-foreground"> • {host.name}</span>
         )}
-        {subtitle && <span className="text-xs text-muted-foreground"> • {subtitle}</span>}
       </span>
       {action}
       <span className="sr-only">{host.status}</span>
@@ -637,7 +626,6 @@ export function ConnectHostInstructions({
   // Lakebox option never flashes in.
   const databricksFeatures = info !== "loading" && info.databricks_features;
   const quotedServerUrl = quoteShellArgument(serverUrl);
-  const sshConnectAvailable = useSshConnectAvailable();
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-dashed border-border p-4">
       {label && <p className="text-sm text-muted-foreground">{label}</p>}
@@ -674,7 +662,7 @@ export function ConnectHostInstructions({
           testIdPrefix="connect-host"
         />
       )}
-      {sshConnectAvailable && <SshConnectForm onConnected={onSshConnected} />}
+      {supportsSshConnect() && <SshConnectForm onConnected={onSshConnected} />}
     </div>
   );
 }
@@ -3090,14 +3078,6 @@ function NewChatLandingContent({
   // consumed in the menu's onOpenChange) — connecting while the menu is open
   // looks janky. A ref so the close handler sees it synchronously.
   const pendingConnectRef = useRef(false);
-  // The desktop shell reports whether the cloud workspace is enabled. When it is, the picker
-  // offers connecting the user's cloud workspace as a host.
-  const [arcaEnabled, setArcaEnabled] = useState(false);
-  const [arcaPreviewRecovery, setArcaPreviewRecovery] = useState(false);
-  const [connectingWorkspace, setConnectingWorkspace] = useState(false);
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  // Mirrors pendingConnectRef for the cloud workspace row: connect after the menu closes.
-  const pendingArcaConnectRef = useRef(false);
   // Sandbox repository inputs — composed into the managed create's
   // `workspace` string (`<url>[#<branch>]`); both blank = empty
   // server-created workspace.
@@ -3455,22 +3435,6 @@ function NewChatLandingContent({
     return () => {
       cancelled = true;
       unsubscribe();
-    };
-  }, []);
-
-  // Desktop feature gates. Read once per mount, so reopening the composer
-  // picks up a change.
-  useEffect(() => {
-    if (!isElectronShell()) return;
-    let cancelled = false;
-    void getDesktopFeatures().then((features) => {
-      if (!cancelled) {
-        setArcaEnabled(features?.databricksInternalFeatures === true);
-        setArcaPreviewRecovery(features?.arcaPreviewRecovery === true);
-      }
-    });
-    return () => {
-      cancelled = true;
     };
   }, []);
 
@@ -5615,33 +5579,19 @@ function NewChatLandingContent({
     ? null
     : (selectedNativeHarness ?? pickedHarness ?? selectedAgent?.harness ?? null);
   // Native prompts stay plain text; SDK skill invocations require the sandbox's catalog.
-  const arcletSkills =
-    sandboxSelected && effectiveSandboxProvider === "arclet" && isNativeTerminalAgent;
-  function getSkillsHost() {
-    if (!sandboxSelected) return selectedHost;
-    if (arcletSkills) return findConnectedArcaHost(allHosts, readArcaHostId());
-    return undefined;
-  }
-  const skillsHost = getSkillsHost();
-  const skillsHostId = sandboxSelected ? skillsHost?.host_id : selectedHostId;
-  const skillsPath = sandboxSelected ? "~" : workspaceTrimmed;
+  const skillsHostId = sandboxSelected ? undefined : selectedHostId;
   function getSkillsUnavailableMessage() {
-    if (sandboxSelected && !arcletSkills) {
+    if (sandboxSelected) {
       return "Host skills will be available after the sandbox starts.";
     }
     if (selectedAgent?.id === PENDING_AGENT_ID) {
       return "Skills will be available after this session starts.";
     }
-    if (!skillsHostId) {
-      // Other sandboxes returned above, so a sandbox here can preview the workspace's skills.
-      if (sandboxSelected)
-        return "Connect your cloud workspace to discover skills before the sandbox starts.";
-      return "Choose a host to discover skills.";
-    }
-    if (!sandboxSelected && skillsHost?.status !== "online") {
+    if (!skillsHostId) return "Choose a host to discover skills.";
+    if (selectedHost?.status !== "online") {
       return "Skills unavailable while the host is offline.";
     }
-    if (!sandboxSelected && !workspaceValid) {
+    if (!workspaceValid) {
       return "Choose a working directory to discover skills.";
     }
     if (!skillsHarness) return "Choose a harness to discover host skills.";
@@ -5656,16 +5606,16 @@ function NewChatLandingContent({
     refetch: refreshSkills,
   } = useSkills({
     target:
-      skillsHostId && skillsHarness && skillsPath
+      skillsHostId && skillsHarness && workspaceTrimmed
         ? {
             hostId: skillsHostId,
             harness: skillsHarness,
-            path: skillsPath,
+            path: workspaceTrimmed,
             agentId: selectedAgent?.id,
           }
         : null,
     enabled: canDiscoverHostSkills,
-    starting: (!sandboxSelected || arcletSkills) && (hostsLoading || agentsLoading),
+    starting: !sandboxSelected && (hostsLoading || agentsLoading),
   });
   const workflowsEnabled = isFeatureEnabled(info, "workflows");
   const availableSkills = useMemo(
@@ -6096,50 +6046,35 @@ function NewChatLandingContent({
   const selectedHostDisplayName = selectedHost
     ? displayNameForHost(selectedHost, thisMachineLabelHostId, navigator.userAgent)
     : null;
-  // The cloud workspace row is remembered by host ID, never inferred from its machine hostname.
-  // A recovery-capable desktop restores preview identity on demand. Older
-  // shells keep the cloud workspace option visible because reconnecting is their only recovery.
-  const arcaHostId = arcaEnabled ? readArcaHostId() : null;
-  const arcaHostOnline = arcaHostId !== null && onlineHosts.some((h) => h.host_id === arcaHostId);
-  const showArcaOption =
-    !floating &&
-    arcaEnabled &&
-    (siblingMayUseOtherHosts || arcaHostId === siblingSource?.hostId) &&
-    (!arcaPreviewRecovery || !arcaHostOnline);
   const hostLabel = connectingThisMachine
     ? "Connecting…"
-    : connectingWorkspace
-      ? "Connecting to the cloud workspace…"
-      : sandboxSelected
-        ? selectedSandboxLabel
-        : (selectedHostDisplayName ?? "No host selected");
-  const hostTooltipRows =
-    connectingThisMachine || connectingWorkspace
+    : sandboxSelected
+      ? selectedSandboxLabel
+      : (selectedHostDisplayName ?? "No host selected");
+  const hostTooltipRows = connectingThisMachine
+    ? [
+        {
+          label: "Host",
+          value: localMachineLabel(navigator.userAgent),
+        },
+        { label: "Status", value: "Connecting…" },
+      ]
+    : sandboxSelected
       ? [
-          {
-            label: "Host",
-            value: connectingWorkspace ? "Cloud workspace" : localMachineLabel(navigator.userAgent),
-          },
-          { label: "Status", value: "Connecting…" },
+          { label: "Host", value: selectedSandboxLabel },
+          { label: "Status", value: "Starts when you send" },
         ]
-      : sandboxSelected
+      : selectedHostDisplayName !== null
         ? [
-            { label: "Host", value: selectedSandboxLabel },
-            { label: "Status", value: "Starts when you send" },
+            { label: "Host", value: selectedHostDisplayName },
+            {
+              label: "Status",
+              value: selectedHost?.status === "online" ? "Connected" : "Disconnected",
+            },
           ]
-        : selectedHostDisplayName !== null
-          ? [
-              { label: "Host", value: selectedHostDisplayName },
-              {
-                label: "Status",
-                value: selectedHost?.status === "online" ? "Connected" : "Disconnected",
-              },
-            ]
-          : [{ label: "Host", value: "None" }];
+        : [{ label: "Host", value: "None" }];
   const hostChipStatus =
-    sandboxSelected || connectingThisMachine || connectingWorkspace
-      ? undefined
-      : selectedHost?.status;
+    sandboxSelected || connectingThisMachine ? undefined : selectedHost?.status;
   const hostChipLabel = hostChipStatus
     ? `Host: ${hostLabel}, ${hostChipStatus === "online" ? "Online" : "Offline"}`
     : `Host: ${hostLabel}`;
@@ -6330,72 +6265,6 @@ function NewChatLandingContent({
       if (identity?.hostId) selectHost(identity.hostId);
     } finally {
       setConnectingThisMachine(false);
-    }
-  }
-
-  // Connect the user's cloud workspace as a host, then select it. The bridge
-  // resolves once the remote daemon starts. The daemon registers a moment
-  // later, so poll the host list briefly for the host that came online.
-  async function connectArca() {
-    if (connectingWorkspace) return;
-    setConnectingWorkspace(true);
-    setWorkspaceError(null);
-    const onlineBefore = new Set(
-      allHosts.filter((h) => h.status === "online").map((h) => h.host_id),
-    );
-    try {
-      const res = await connectArcaHost();
-      if (!res.ok) {
-        // Deliberate dismissals are not failures, and failures the connect
-        // console already displayed must not be echoed as a second error —
-        // this strip is only for gate failures with no other surface (e.g.
-        // the feature being unavailable to this window).
-        if (!res.canceled && !res.shownInConsole) {
-          setWorkspaceError(res.error ?? "Couldn't connect to the cloud workspace.");
-        }
-        return;
-      }
-      if (res.identity) {
-        writeArcaHostId(res.identity.hostId);
-        await queryClient.invalidateQueries({ queryKey: ["hosts"] });
-        selectHost(res.identity.hostId);
-        return;
-      }
-      // The box's daemon was already connected — its host has been in the
-      // list all along (just not recognized as the cloud workspace, e.g. enrolled before
-      // this app remembered ids), so waiting for a NEW online host would
-      // hang out the full grace window and then mislead.
-      if (res.alreadyRunning) {
-        await queryClient.invalidateQueries({ queryKey: ["hosts"] });
-        showToast(
-          "The cloud workspace is already connected to this server — pick its host from the list.",
-        );
-        return;
-      }
-      // Sequential by design: each poll must see the previous one's result.
-      /* oxlint-disable no-await-in-loop */
-      const deadline = Date.now() + 30_000;
-      while (Date.now() < deadline) {
-        const hostList = withoutSandboxHosts(await fetchHostsNow(queryClient));
-        const fresh = hostList.find((h) => h.status === "online" && !onlineBefore.has(h.host_id));
-        if (fresh) {
-          // Remember which host is the cloud workspace so the picker can tag it.
-          writeArcaHostId(fresh.host_id);
-          selectHost(fresh.host_id);
-          return;
-        }
-        await new Promise((resolve) => {
-          setTimeout(resolve, 1500);
-        });
-      }
-      /* oxlint-enable no-await-in-loop */
-      // The daemon started but its registration hasn't landed — soft-fail so
-      // the user knows to look at the host list rather than re-running.
-      setWorkspaceError(
-        "The cloud workspace started, but the host hasn't appeared yet — it should show up in the host list shortly.",
-      );
-    } finally {
-      setConnectingWorkspace(false);
     }
   }
 
@@ -7260,10 +7129,7 @@ function NewChatLandingContent({
     myMachinesEmptyText = "No hosts online.";
   }
   const hasCloudOptions =
-    managedSandboxesEnabled ||
-    showDisabledSandboxWithDocs ||
-    cloudHosts.length > 0 ||
-    showArcaOption;
+    managedSandboxesEnabled || showDisabledSandboxWithDocs || cloudHosts.length > 0;
   const renderHostMenuItem = (host: Host) => {
     const reconnect = isReconnectRow(host);
     return (
@@ -7287,7 +7153,6 @@ function NewChatLandingContent({
           host={host}
           cloud={isCloudHostEntry(host)}
           displayName={displayNameForHost(host, thisMachineLabelHostId, navigator.userAgent)}
-          subtitle={host.host_id === arcaHostId ? "Arca instance" : undefined}
           action={
             reconnect ? (
               <span
@@ -8111,10 +7976,6 @@ function NewChatLandingContent({
                             pendingConnectRef.current = false;
                             void connectThisMachine();
                           }
-                          if (!open && pendingArcaConnectRef.current) {
-                            pendingArcaConnectRef.current = false;
-                            void connectArca();
-                          }
                         }}
                       >
                         <ComposerMenuTooltip
@@ -8222,25 +8083,6 @@ function NewChatLandingContent({
                               </DropdownMenuItem>
                             ))}
                           {cloudHosts.map(renderHostMenuItem)}
-                          {showArcaOption && (
-                            <DropdownMenuItem
-                              className="mobile-touch-target"
-                              onSelect={() => {
-                                pendingArcaConnectRef.current = true;
-                              }}
-                              disabled={connectingWorkspace}
-                              data-testid="new-chat-landing-run-on-arca"
-                            >
-                              <span className="flex size-4 shrink-0 items-center justify-center">
-                                <MonitorCloudIcon className="size-3.5 text-muted-foreground" />
-                              </span>
-                              <span>
-                                {connectingWorkspace
-                                  ? "Connecting to the cloud workspace…"
-                                  : "Run on a cloud workspace"}
-                              </span>
-                            </DropdownMenuItem>
-                          )}
                           {hasCloudOptions && <DropdownMenuSeparator />}
                           <div className="px-2 py-1 text-xs leading-[18px] text-muted-foreground/75">
                             My machines
@@ -8794,24 +8636,6 @@ function NewChatLandingContent({
                 onClick={() => void connectThisMachine()}
                 disabled={connectingThisMachine}
                 data-testid="new-chat-landing-connect-error-retry"
-              >
-                Try again
-              </button>
-            </p>
-          )}
-
-          {workspaceError && (
-            <p
-              className="flex flex-wrap items-center gap-x-1.5 text-sm text-destructive"
-              data-testid="new-chat-landing-arca-error"
-            >
-              <span>{workspaceError}</span>
-              <button
-                type="button"
-                className="underline underline-offset-2 hover:no-underline disabled:opacity-60"
-                onClick={() => void connectArca()}
-                disabled={connectingWorkspace}
-                data-testid="new-chat-landing-arca-error-retry"
               >
                 Try again
               </button>

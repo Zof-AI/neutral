@@ -80,7 +80,7 @@ type Phase =
   | "choose"
   | "confirm"
   | "progress"
-  | "isaac"
+  | "gateway"
   | "personal"
   | "device-error"
   | "credentials"
@@ -90,7 +90,7 @@ type Phase =
 
 // Phases that each work on the harness's credentials; moving between them on
 // Check again would discard the sign-in the user is in the middle of.
-const AUTH_PHASES: ReadonlySet<Phase> = new Set(["choose", "personal", "isaac", "credentials"]);
+const AUTH_PHASES: ReadonlySet<Phase> = new Set(["choose", "personal", "gateway", "credentials"]);
 
 // A sign-in on a host without a usable tmux succeeds but leaves tmux as the
 // blocker, so it continues to the tmux step instead of announcing "ready".
@@ -140,13 +140,13 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
     return configuredCommand ?? null;
   }, [accountKey, canonicalHarness, setupSteps]);
   // Databricks is no longer offered; only a host that already has one keeps the choice.
-  const isaacSupported =
+  const gatewaySupported =
     credentialFamily !== null &&
     detectedCredentials.data?.some((credential) => credential.family === "databricks") === true;
   const credentialDecisionPending = credentialFamily !== null && detectedCredentials.isPending;
   const personalSupported =
     loginCommand !== null && (accountKey === "codex" || accountKey === "claude");
-  const hasCredentialCards = isaacSupported || personalSupported;
+  const hasCredentialCards = gatewaySupported || personalSupported;
   const canUseCredentialForm = harnessAuthableOnHost(info, harness, host);
   const credentialChoicePhase: Phase =
     credentialDecisionPending || hasCredentialCards
@@ -390,13 +390,13 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
       return;
     }
     credentialDefaultSettled.current = true;
-    setChoice(isaacSupported ? "isaac" : "personal");
+    setChoice(gatewaySupported ? "gateway" : "personal");
     if (!hasCredentialCards) setPhase(canUseCredentialForm ? "credentials" : "setup");
   }, [
     canUseCredentialForm,
     credentialDecisionPending,
     hasCredentialCards,
-    isaacSupported,
+    gatewaySupported,
     open,
     phase,
   ]);
@@ -457,7 +457,7 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
         const credentialKind: HarnessCredentialKind | undefined = result.gateway_inference?.[
           harness
         ]
-          ? "isaac"
+          ? "gateway"
           : phase === "personal"
             ? "personal"
             : undefined;
@@ -656,7 +656,7 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
               onChoice={setChoice}
               hostName={hostName}
               harnessLabel={harnessLabel}
-              isaacSupported={isaacSupported}
+              gatewaySupported={gatewaySupported}
               personalSupported={personalSupported}
               canUseCredentialForm={mode !== "install" && canUseCredentialForm}
               onUseCredentialForm={() => setPhase("credentials")}
@@ -680,8 +680,8 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
               hostName={hostName}
               stillNotReady={stillNotReady}
             />
-          ) : phase === "isaac" ? (
-            <IsaacCommand
+          ) : phase === "gateway" ? (
+            <GatewayCommand
               harnessLabel={harnessLabel}
               hostName={hostName}
               stillNotReady={stillNotReady}
@@ -825,7 +825,10 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
                 Try again
               </Button>
             </>
-          ) : phase === "personal" || phase === "isaac" || phase === "setup" || phase === "tmux" ? (
+          ) : phase === "personal" ||
+            phase === "gateway" ||
+            phase === "setup" ||
+            phase === "tmux" ? (
             <>
               <Button
                 variant="outline"
@@ -1056,7 +1059,7 @@ function ChooseCredential({
   onChoice,
   hostName,
   harnessLabel,
-  isaacSupported,
+  gatewaySupported,
   personalSupported,
   canUseCredentialForm,
   onUseCredentialForm,
@@ -1065,7 +1068,7 @@ function ChooseCredential({
   onChoice: (choice: HarnessCredentialKind) => void;
   hostName: string;
   harnessLabel: string;
-  isaacSupported: boolean;
+  gatewaySupported: boolean;
   personalSupported: boolean;
   canUseCredentialForm: boolean;
   onUseCredentialForm: () => void;
@@ -1084,12 +1087,12 @@ function ChooseCredential({
         })}
         className="flex flex-col gap-2"
       >
-        {isaacSupported && (
+        {gatewaySupported && (
           <CredentialCard
-            selected={choice === "isaac"}
-            title={HARNESS_CREDENTIAL_COPY.isaac.label}
-            description={HARNESS_CREDENTIAL_COPY.isaac.description}
-            onClick={() => onChoice("isaac")}
+            selected={choice === "gateway"}
+            title={HARNESS_CREDENTIAL_COPY.gateway.label}
+            description={HARNESS_CREDENTIAL_COPY.gateway.description}
+            onClick={() => onChoice("gateway")}
           />
         )}
         {personalSupported && (
@@ -1236,7 +1239,7 @@ function PersonalCommand({
   );
 }
 
-function IsaacCommand({
+function GatewayCommand({
   harnessLabel,
   hostName,
   stillNotReady,

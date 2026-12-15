@@ -19,23 +19,11 @@ seeded_session = seeded_session_fixture
 
 
 @pytest.mark.parametrize(
-    ("width", "host_id", "host_name", "sandbox_provider", "ssh_host", "desktop", "available"),
+    ("width", "host_id", "host_name", "desktop", "available"),
     [
-        (360, "local", "laptop", None, None, True, True),
-        (950, "local", "laptop", None, None, True, True),
-        (950, "arca", "my-arca", "databricks-arca", "arca.ssh", True, True),
-        (950, "personal-arca", "ip-10-92-23-179", None, "arca.ssh", False, True),
-        (950, "personal-arclet", "custom name", None, "arclet_conversant-crane.ssh", False, True),
-        (
-            360,
-            "arclet",
-            "conversant-crane",
-            "arclet",
-            "arclet_conversant-crane.ssh",
-            False,
-            True,
-        ),
-        (950, "unknown", "custom-alias", None, None, False, False),
+        (360, "local", "laptop", True, True),
+        (950, "local", "laptop", True, True),
+        (950, "unknown", "custom-alias", False, False),
     ],
 )
 def test_open_folder_and_file_in_app(
@@ -44,8 +32,6 @@ def test_open_folder_and_file_in_app(
     width: int,
     host_id: str,
     host_name: str,
-    sandbox_provider: str | None,
-    ssh_host: str | None,
     desktop: bool,
     available: bool,
     tmp_path: Path,
@@ -83,28 +69,6 @@ def test_open_folder_and_file_in_app(
     )
     session.contract.json(f"/v1/hosts/{host_id}/worktrees", {"data": []})
     session.contract.json(
-        f"/v1/sessions/{sid}/resources/environments/default/filesystem/etc/metric_proxy/labels/default?base=host",
-        {"detail": "File not found"},
-        status=404,
-    )
-    if sandbox_provider is None and ssh_host is not None:
-        machine_type = "arca" if ssh_host == "arca.ssh" else "arclet"
-        metadata_files = {"etc/metric_proxy/labels/default": f"arca_type {machine_type}\n"}
-        if machine_type == "arclet":
-            metadata_files["opt/arclet/arclet-name"] = "conversant-crane\n"
-        for metadata_path, content in metadata_files.items():
-            session.contract.json(
-                f"/v1/sessions/{sid}/resources/environments/default/filesystem/{metadata_path}?base=host",
-                {
-                    "object": "session.environment.filesystem.file_content",
-                    "path": f"/{metadata_path}",
-                    "content_type": "text/plain",
-                    "encoding": "utf-8",
-                    "content": content,
-                    "bytes": len(content),
-                },
-            )
-    session.contract.json(
         "/v1/hosts",
         {
             "hosts": [
@@ -113,7 +77,7 @@ def test_open_folder_and_file_in_app(
                     "name": host_name,
                     "owner": "local",
                     "status": "online",
-                    "sandbox_provider": sandbox_provider,
+                    "sandbox_provider": None,
                 }
             ]
         },
@@ -178,8 +142,7 @@ def test_open_folder_and_file_in_app(
     )
     page.screenshot(path=str(tmp_path / "folder-split-button.png"), animations="disabled")
     default_folder.click()
-    location = "file" if host_id == "local" else f"vscode-remote/ssh-remote+{ssh_host}"
-    expected_folder = f"vscode://{location}/workspace"
+    expected_folder = "vscode://file/workspace"
     page.wait_for_function(
         "window.__openInCalls.length === 1 || window.__openInCspViolations.length > 0"
     )
@@ -206,13 +169,12 @@ def test_open_folder_and_file_in_app(
     page.screenshot(path=str(tmp_path / "file-menu.png"), animations="disabled")
     page.get_by_role("menuitem", name="Open in Cursor", exact=True).click()
     page.wait_for_function("window.__openInCalls.length === 3")
-    selection = "" if host_id == "local" else ":1:1"
-    expected_file = f"cursor://{location}/workspace/{quote(path, safe='/')}{selection}"
+    expected_file = f"cursor://file/workspace/{quote(path, safe='/')}"
     assert page.evaluate("window.__openInCalls")[2] == expected_file
     viewer.get_by_role("button", name=menu_name, exact=True).click()
     page.get_by_role("menuitem", name="Open in VS Code", exact=True).click()
     page.wait_for_function("window.__openInCalls.length === 4")
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expected_file = f"vscode://{location}/workspace/{quote(path, safe='/')}{selection}"
+    expected_file = f"vscode://file/workspace/{quote(path, safe='/')}"
     assert page.evaluate("window.__openInCalls")[3] == expected_file
     assert page.evaluate("window.__openInCspViolations") == []

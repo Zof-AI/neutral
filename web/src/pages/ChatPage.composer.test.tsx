@@ -2994,111 +2994,6 @@ describe("Composer slash-command submit routing", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it("keeps a skill in the composer while an offline Arca reconnects, then sends it", () => {
-    const onSend = vi.fn();
-    const onSendSlashCommand = vi.fn();
-    const onShowReconnectHelp = vi.fn();
-    const handlers = { onSend, onSendSlashCommand, onShowReconnectHelp };
-    const { rerender } = render(
-      <Composer {...composerProps({ ...handlers, unreachable: true, sendReconnectsArca: true })} />,
-    );
-    fireEvent.change(textarea(), { target: { value: "/deslop fix the bug" } });
-    fireEvent.keyDown(textarea(), { key: "Enter" });
-
-    expect(onSendSlashCommand).not.toHaveBeenCalled();
-    expect(onSend).not.toHaveBeenCalled();
-    expect(onShowReconnectHelp).toHaveBeenCalledOnce();
-    expect(textarea().value).toBe("/deslop fix the bug");
-    expect(
-      screen.getByText("Send this command again once the cloud workspace is back online."),
-    ).toBeTruthy();
-
-    // The cloud workspace is back: the same command now runs.
-    rerender(<Composer {...composerProps(handlers)} />);
-    fireEvent.keyDown(textarea(), { key: "Enter" });
-    expect(onSendSlashCommand).toHaveBeenCalledExactlyOnceWith("deslop", "fix the bug");
-  });
-
-  it.each([
-    ["a skill in a native session", "/deslop fix the bug"],
-    ["unknown slash text", "/foo bar"],
-  ])("sends %s as a message while an offline Arca reconnects", (_kind, text) => {
-    const onSend = vi.fn();
-    const onShowReconnectHelp = vi.fn();
-    render(
-      <Composer
-        {...composerProps({
-          onSend,
-          onShowReconnectHelp,
-          unreachable: true,
-          sendReconnectsArca: true,
-        })}
-      />,
-    );
-    fireEvent.change(textarea(), { target: { value: text } });
-    fireEvent.keyDown(textarea(), { key: "Enter" });
-
-    // ChatPage's onSend queues it for the host, like any other message.
-    expect(onSend).toHaveBeenCalledExactlyOnceWith(text, undefined);
-    expect(onShowReconnectHelp).not.toHaveBeenCalled();
-    expect(
-      screen.queryByText("Send this command again once the cloud workspace is back online."),
-    ).toBeNull();
-  });
-
-  it("doesn't steer the queue with Mod+Enter while an offline Arca reconnects", () => {
-    const realSteerAll = useChatStore.getState().steerAllQueuedMessages;
-    const steerAll = vi.fn();
-    useChatStore.setState({ steerAllQueuedMessages: steerAll });
-    try {
-      const onSend = vi.fn();
-      render(
-        <Composer {...composerProps({ onSend, unreachable: true, sendReconnectsArca: true })} />,
-      );
-      fireEvent.change(textarea(), { target: { value: "hi" } });
-      fireEvent.keyDown(textarea(), { key: "Enter", metaKey: true });
-
-      expect(onSend).toHaveBeenCalledExactlyOnceWith("hi", undefined);
-      expect(steerAll).not.toHaveBeenCalled();
-    } finally {
-      useChatStore.setState({ steerAllQueuedMessages: realSteerAll });
-    }
-  });
-
-  it("keeps /clear in the composer while an offline Arca reconnects, then runs it", () => {
-    const realClearContext = useChatStore.getState().clearContext;
-    const clearContext = vi.fn().mockResolvedValue(undefined);
-    useChatStore.setState({ sessionHarness: "claude-native", clearContext });
-    try {
-      const onShowReconnectHelp = vi.fn();
-      const info = { ...FALLBACK_SERVER_INFO, session_event_types: ["clear"] };
-      const { rerender } = render(
-        <CapabilitiesProvider info={info}>
-          <Composer
-            {...composerProps({ onShowReconnectHelp, unreachable: true, sendReconnectsArca: true })}
-          />
-        </CapabilitiesProvider>,
-      );
-      fireEvent.change(textarea(), { target: { value: "/clear" } });
-      fireEvent.keyDown(textarea(), { key: "Enter" });
-
-      expect(clearContext).not.toHaveBeenCalled();
-      expect(onShowReconnectHelp).toHaveBeenCalledOnce();
-      // The menu completes the command, so it stays ready to send.
-      expect(textarea().value.trim()).toBe("/clear");
-
-      rerender(
-        <CapabilitiesProvider info={info}>
-          <Composer {...composerProps({ onShowReconnectHelp })} />
-        </CapabilitiesProvider>,
-      );
-      fireEvent.keyDown(textarea(), { key: "Enter" });
-      expect(clearContext).toHaveBeenCalledOnce();
-    } finally {
-      useChatStore.setState({ clearContext: realClearContext });
-    }
-  });
-
   it("routes a skill whose name contains spaces, with and without args", () => {
     // SKILL.md frontmatter names may carry spaces and parentheses; the
     // catalog's full name must match, not just the first token.
@@ -7429,20 +7324,6 @@ describe("Composer placeholder", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(textarea()).toHaveValue("/clear");
   });
-
-  it.each([
-    ["ready", false, "Send a message to reconnect the cloud workspace…"],
-    ["still loading agents", true, "Waiting for agents…"],
-  ])(
-    "lets an offline Arca session type and says sending reconnects it: %s",
-    (_state, disabled, placeholder) => {
-      render(
-        <Composer {...composerProps({ unreachable: true, sendReconnectsArca: true, disabled })} />,
-      );
-      expect(textarea().disabled).toBe(disabled);
-      expect(textarea().placeholder).toBe(placeholder);
-    },
-  );
 });
 
 // A pending elicitation parks the agent's turn server-side on the verdict
@@ -7741,16 +7622,6 @@ describe("Composer reply quotes", () => {
       taken = ref.current?.appendReplyQuote("Quoted from a space");
     });
     expect(taken).toBe(false);
-  });
-
-  it("inserts into an unreachable composer whose send reconnects Arca", () => {
-    const ref = createRef<ComponentRef<typeof Composer>>();
-    render(
-      <Composer {...composerProps({ unreachable: true, sendReconnectsArca: true })} ref={ref} />,
-    );
-    act(() => ref.current?.appendReplyQuote("Quoted while offline"));
-    expect(screen.getByTestId("composer-reply-quote")).toHaveTextContent("Quoted while offline");
-    expect(hasSessionDraft("conv_test")).toBe(true);
   });
 
   it("inserts a quote into the draft while the session is offline", () => {
@@ -10007,13 +9878,9 @@ describe("Composer — queued-message flush gating", () => {
 
   // A queued follow-up waits through an unreachable terminal settlement and
   // drains once the runner is reachable again.
-  it.each([
-    [false, "idle"],
-    [false, "failed"],
-    [true, "failed"],
-  ] as const)(
-    "holds the queue while unreachable (sending reconnects Arca: %s, session %s), then flushes when reachable",
-    async (sendReconnectsArca, sessionStatus) => {
+  it.each(["idle", "failed"] as const)(
+    "holds the queue while unreachable (session %s), then flushes when reachable",
+    async (sessionStatus) => {
       const sendSpy = vi.fn().mockResolvedValue(undefined);
       useChatStore.setState({
         conversationId: "conv_test",
@@ -10029,7 +9896,7 @@ describe("Composer — queued-message flush gating", () => {
       expect(useChatStore.getState().queuedMessages).toHaveLength(1);
 
       const { rerender } = renderWithTooltips(
-        <Composer {...composerProps({ unreachable: true, sendReconnectsArca })} />,
+        <Composer {...composerProps({ unreachable: true })} />,
       );
       await act(async () => useChatStore.setState({ sessionStatus }));
       expect(sendSpy).not.toHaveBeenCalled();

@@ -112,7 +112,6 @@ export function TriggerTemplateFields({
   fields,
   onChange,
   onSelectOpenChange,
-  toolsProvided = false,
   mcpService,
   taskSessionMode = "new",
   workflowField = null,
@@ -128,8 +127,6 @@ export function TriggerTemplateFields({
   taskSessionMode?: TriggerTaskSessionMode;
   /** Forwarded to each Select so the dialog's dismiss guard knows one is open. */
   onSelectOpenChange: (open: boolean) => void;
-  /** Where the task runs already gives the agent the service's tools, so skip that warning. */
-  toolsProvided?: boolean;
   /** The dialog's Workflow field, shown above the instructions. */
   workflowField?: ReactNode;
   /** A workflow was chosen, so the instructions are optional details for its runs. */
@@ -331,13 +328,11 @@ export function TriggerTemplateFields({
                         : `Add ${mcpService.title} MCP`}
                     </Button>
                   ) : (
-                    !toolsProvided && (
-                      <WarningTag
-                        label="MCP required"
-                        message={toolsWarning}
-                        testId="task-trigger-tools-note"
-                      />
-                    )
+                    <WarningTag
+                      label="MCP required"
+                      message={toolsWarning}
+                      testId="task-trigger-tools-note"
+                    />
                   )}
                   <WarningTag
                     label="Untrusted source"
