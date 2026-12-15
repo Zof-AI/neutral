@@ -20,7 +20,9 @@ from zof_neutral.inner.session_user import (
     SessionUser,
     SessionUserError,
     configured_session_user,
+    session_user_for_terminal,
     tmux_client_argv,
+    user_commands_run_as_runner,
 )
 from zof_neutral.terminals import registry as registry_mod
 from zof_neutral.terminals.file_staging import StagingRefused
@@ -59,15 +61,81 @@ def _own_socket_dirs_by(
     monkeypatch.setattr(session_user_mod.os, "stat", fake_stat)
 
 
-def test_unset_or_unprivileged_runner_keeps_its_own_user(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(SESSION_USER_ENV_VAR, raising=False)
-    monkeypatch.setattr(session_user_mod.os, "geteuid", lambda: 0)
-    assert configured_session_user() is None
-
-    # A runner that is not root can't switch and is already unprivileged.
-    monkeypatch.setenv(SESSION_USER_ENV_VAR, "zof-session")
+def test_unprivileged_runner_keeps_its_own_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A runner that is not root (a laptop) can't switch and is already unprivileged.
     monkeypatch.setattr(session_user_mod.os, "geteuid", lambda: 1000)
+    for value in (None, "zof-session"):
+        if value is None:
+            monkeypatch.delenv(SESSION_USER_ENV_VAR, raising=False)
+        else:
+            monkeypatch.setenv(SESSION_USER_ENV_VAR, value)
+        assert configured_session_user() is None
+        assert session_user_for_terminal("bash", [], agent_cli=False) is None
+        assert user_commands_run_as_runner()
+
+
+@pytest.mark.parametrize("value", [None, "", "  "], ids=["unset", "empty", "blank"])
+def test_root_runner_with_the_setting_unset_refuses_every_shell(
+    monkeypatch: pytest.MonkeyPatch, as_root: None, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv(SESSION_USER_ENV_VAR, raising=False)
+    else:
+        monkeypatch.setenv(SESSION_USER_ENV_VAR, value)
+    with pytest.raises(SessionUserError, match="unset"):
+        configured_session_user()
+    with pytest.raises(SessionUserError):
+        session_user_for_terminal("bash", ["-l"], agent_cli=False)
+    with pytest.raises(SessionUserError):
+        session_user_for_terminal(None, [], agent_cli=True)
+    assert not user_commands_run_as_runner()
+    # Agent CLIs that runner code starts are not shells, so they still start.
+    assert session_user_for_terminal("codex", ["--remote"], agent_cli=True) is None
+
+
+def test_root_opt_out_runs_shells_as_root_on_purpose(
+    monkeypatch: pytest.MonkeyPatch, as_root: None
+) -> None:
+    monkeypatch.setenv(SESSION_USER_ENV_VAR, "root")
     assert configured_session_user() is None
+    assert session_user_for_terminal("bash", [], agent_cli=False) is None
+    assert user_commands_run_as_runner()
+
+
+@pytest.mark.parametrize(
+    ("command", "args", "agent_cli", "drops"),
+    [
+        ("bash", [], False, True),
+        # A request that carries the bridge-inject marker is still a user command.
+        ("claude", [], False, True),
+        ("codex", ["--remote", "ws://x"], True, False),
+        ("/usr/local/bin/claude", [], True, False),
+        ("env", ["-u", "TOKEN", "A=1", "claude", "--model", "x"], True, False),
+        ("/venv/bin/python3", ["-m", "zof_neutral", "attach", "conv_x"], True, False),
+        # An interactive shell is a shell even under a framework role.
+        ("bash", [], True, True),
+        ("/bin/zsh", ["-l"], True, True),
+        ("env", ["-u", "TOKEN", "CLAUDE_X=1", "bash", "-l"], True, True),
+        ("env", ["-i", "--", "sh", "-c", "claude"], True, True),
+        ("env", ["-S", "bash -l"], True, True),
+        (None, [], True, True),
+    ],
+)
+def test_one_decision_drops_shells_and_user_commands_but_not_agent_clis(
+    monkeypatch: pytest.MonkeyPatch,
+    as_root: None,
+    command: str | None,
+    args: list[str],
+    agent_cli: bool,
+    drops: bool,
+) -> None:
+    monkeypatch.setenv(SESSION_USER_ENV_VAR, "zof-session")
+    monkeypatch.setattr(
+        session_user_mod.pwd, "getpwnam", lambda name: _passwd(name, _USER.uid, _USER.gid)
+    )
+    expected = _USER if drops else None
+    assert session_user_for_terminal(command, args, agent_cli=agent_cli) == expected
+    assert not user_commands_run_as_runner()
 
 
 def test_root_runner_resolves_the_named_account(
@@ -224,8 +292,8 @@ def test_session_user_launch_runs_tmux_and_the_pane_as_that_user(
     assert list(probe_argv[: len(_DROP) + 2]) == [*_DROP, "--reset-env", "--"]
 
 
-def test_registry_runs_shells_as_the_session_user_but_not_framework_roles(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_registry_asks_the_one_decision_with_the_spec_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, as_root: None
 ) -> None:
     seen: list[SessionUser | None] = []
 
@@ -236,15 +304,35 @@ def test_registry_runs_shells_as_the_session_user_but_not_framework_roles(
         seen.append(session_user)
         raise _Stop
 
-    monkeypatch.setattr(registry_mod, "configured_session_user", lambda: _USER)
+    monkeypatch.setenv(SESSION_USER_ENV_VAR, "zof-session")
+    monkeypatch.setattr(
+        session_user_mod.pwd, "getpwnam", lambda name: _passwd(name, _USER.uid, _USER.gid)
+    )
     monkeypatch.setattr(registry_mod, "create_terminal_instance", fake_create)
     registry = registry_mod.TerminalRegistry()
-    spec = TerminalEnvSpec(os_env=OSEnvSpec(type="caller_process", cwd=str(tmp_path)))
-    for run_as_session_user in (True, False):
+    os_env = OSEnvSpec(type="caller_process", cwd=str(tmp_path))
+    launches = [
+        (TerminalEnvSpec(os_env=os_env, command="bash"), False),
+        (TerminalEnvSpec(os_env=os_env, command="codex"), True),
+        (TerminalEnvSpec(os_env=os_env, command="bash"), True),
+    ]
+    for spec, agent_cli in launches:
         with pytest.raises(_Stop):
-            asyncio.run(
-                registry.launch(
-                    "conv_x", "bash", "s1", spec, run_as_session_user=run_as_session_user
-                )
-            )
-    assert seen == [_USER, None]
+            asyncio.run(registry.launch("conv_x", "t", "s1", spec, agent_cli=agent_cli))
+    assert seen == [_USER, None, _USER]
+
+
+def test_registry_refuses_a_shell_on_a_root_runner_with_the_setting_unset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, as_root: None
+) -> None:
+    def fake_create(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("no terminal may be created")
+
+    monkeypatch.delenv(SESSION_USER_ENV_VAR, raising=False)
+    monkeypatch.setattr(registry_mod, "create_terminal_instance", fake_create)
+    registry = registry_mod.TerminalRegistry()
+    spec = TerminalEnvSpec(
+        os_env=OSEnvSpec(type="caller_process", cwd=str(tmp_path)), command="bash"
+    )
+    with pytest.raises(SessionUserError):
+        asyncio.run(registry.launch("conv_x", "bash", "s1", spec))

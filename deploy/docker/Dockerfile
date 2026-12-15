@@ -244,9 +244,13 @@ RUN groupadd -g 1000660000 sandbox \
 # runner's homes, keys or bridge files. Its group owns /workspace, which is
 # setgid so files the runner creates there stay editable from a shell when the
 # host runs with umask 0002. util-linux's setpriv, in the base image, does the drop.
+# git trusts repositories the runner owns for this account only, so git works in
+# a shell over a clone the agent made.
 RUN groupadd -g 1000670000 zof-session \
  && useradd -l -m -d /home/zof-session -s /bin/bash -u 1000670000 -g zof-session zof-session \
  && install -d -m 2775 -o root -g zof-session /workspace \
+ && git config --file /home/zof-session/.gitconfig --add safe.directory '*' \
+ && chown zof-session:zof-session /home/zof-session/.gitconfig \
  && command -v setpriv >/dev/null
 
 # Git credential helper for private repositories over HTTPS: answers

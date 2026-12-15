@@ -521,8 +521,19 @@ docker run ... -e ZOF_NEUTRAL_SESSION_USER=zof-session -w /workspace \
   zof-neutral-host:latest sh -c 'umask 0002; exec zof-neutral host --server "$URL"'
 ```
 
-A missing account, or one with uid or gid 0, stops the shell from starting
-rather than run it as root. A host that does not run as root ignores the setting.
+The host passes the setting to every runner it starts. A root host fails closed:
+with the setting unset, a missing account, or one with uid or gid 0, no shell
+tab or declared terminal starts, and the owner-only
+`POST .../environments/{id}/shell` route answers `403 shell_unavailable`. That
+route runs commands as the runner itself, so it stays refused while shells run
+as `zof-session` too. Set `ZOF_NEUTRAL_SESSION_USER=root` only to allow root
+shells on purpose; the runner logs a warning. A host that does not run as root
+ignores the setting, so laptops are unchanged.
+
+A terminal launched through the API is a user command even when it carries the
+`bridge_inject_dir` marker, so it drops too. Only agent CLIs that runner code
+starts keep the host's user, and a command that is an interactive shell (`bash`,
+`zsh`, `sh` and others) drops even then.
 
 ### Baking in extra harness CLIs
 

@@ -689,6 +689,9 @@ def register_resource_routes(
                 sandbox_override=sandbox_override,
                 parent_os_env=agent_os_env,
                 resource_role=(CLAUDE_NATIVE_TERMINAL_ROLE if bridge_inject else None),
+                # The command came from this request or a declared terminal, so
+                # the bridge-inject marker never lets it keep the runner's user.
+                user_command=True,
                 **({"prepare_terminal": prepare_settings} if prepare_settings is not None else {}),
             )
         except RuntimeError as exc:

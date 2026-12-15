@@ -52,7 +52,7 @@ from zof_neutral.inner.claude_model_access import ClaudeModelAccess
 from zof_neutral.inner.datamodel import OSEnvSpec, TerminalEnvSpec
 from zof_neutral.inner.os_env import OSEnvironment
 from zof_neutral.inner.sandbox import _default_sandbox_for_platform
-from zof_neutral.inner.session_user import configured_session_user
+from zof_neutral.inner.session_user import session_user_for_terminal
 from zof_neutral.inner.terminal import (
     TerminalInstance,
     build_terminal_os_env_spec,
@@ -270,7 +270,7 @@ class TerminalRegistry:
         program_status_app: str | None = None,
         prepare_terminal: Callable[[TerminalInstance], Awaitable[None]] | None = None,
         model_access_factory: Callable[[], ClaudeModelAccess | None] | None = None,
-        run_as_session_user: bool = True,
+        agent_cli: bool = False,
     ) -> TerminalInstance:
         """Launch a terminal session, or return the existing one.
 
@@ -305,10 +305,10 @@ class TerminalRegistry:
             ``allow_cwd_override`` flag.
         :param sandbox_override: Optional sandbox override, already
             vetted against ``allow_sandbox_override``.
-        :param run_as_session_user: Run the pane as the configured session
-            user when the runner is root (see
-            :mod:`zof_neutral.inner.session_user`). ``False`` only for a
-            terminal that runs a framework role, such as an agent CLI.
+        :param agent_cli: Runner code built *spec*'s command to run a native
+            agent CLI, which keeps the runner's user. Every other terminal runs
+            as the configured session user on a root runner; see
+            :func:`zof_neutral.inner.session_user.session_user_for_terminal`.
         :returns: The (possibly newly created) :class:`TerminalInstance`.
         :raises RuntimeError: If tmux isn't on PATH or the launch
             fails. Inner code surfaces a clear error; the caller
@@ -330,7 +330,7 @@ class TerminalRegistry:
         # terminal spawns globally. Instead we re-check after the
         # spawn completes.
         timings = StageTimings()
-        session_user = configured_session_user() if run_as_session_user else None
+        session_user = session_user_for_terminal(spec.command, spec.args, agent_cli=agent_cli)
         environment_spec = build_terminal_os_env_spec(
             spec,
             parent_os_env_spec=parent_os_env,

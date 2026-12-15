@@ -10129,10 +10129,26 @@ def create_runner_app(
         environment_id: str,
         request: Request,
     ) -> JSONResponse:
+        from zof_neutral.inner.session_user import user_commands_run_as_runner
         from zof_neutral.runner.environment_filesystem import (
             _run_os_env_async,
         )
 
+        if not user_commands_run_as_runner():
+            # This route runs the command as the runner itself, and a root runner
+            # must not run a user's command as root.
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error": {
+                        "code": "shell_unavailable",
+                        "message": (
+                            "Commands can't run on this host from this route. "
+                            "Use a shell tab instead."
+                        ),
+                    }
+                },
+            )
         agent_spec = await _require_os_env(session_id)
         env = resource_registry.resolve_environment(
             session_id,

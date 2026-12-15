@@ -14,7 +14,8 @@ that directory's owner first (:func:`tmux_client_argv`). The drop is
 ``no_new_privs`` so a setuid program inside the shell can't regain root.
 
 A runner that is not root can't switch users and is already unprivileged, so it
-ignores the setting. Laptops are unchanged.
+ignores the setting. Laptops are unchanged. A root runner with the setting unset
+starts no shell at all; ``root`` allows root shells on purpose.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import logging
 import os
 import pwd
 import shutil
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,19 +64,49 @@ class SessionUser:
         return {"HOME": self.home, "USER": self.name, "LOGNAME": self.name}
 
 
+ROOT_OPT_OUT = "root"
+"""Setting value that lets a root runner start shells as root on purpose."""
+
+# Executables that make a terminal an interactive shell even when a caller
+# marks it as an agent CLI. Basenames, compared after unwrapping ``env``.
+_SHELL_EXECUTABLES = frozenset(
+    {"bash", "zsh", "fish", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "pwsh", "busybox"}
+)
+
+_warned_root_opt_out = False
+
+
 def configured_session_user() -> SessionUser | None:
     """The account shells must run as, or ``None`` to keep the runner's own.
 
     Read at each launch so a change applies to the next shell without a restart.
+    Fails closed: a root runner without a usable account starts no shell.
 
     :returns: The session user when the runner is root and
-        ``ZOF_NEUTRAL_SESSION_USER`` names an account; ``None`` when the setting
-        is empty or the runner is not root.
-    :raises SessionUserError: When the setting names no account or names root.
-        The shell must fail to start rather than run as root.
+        ``ZOF_NEUTRAL_SESSION_USER`` names an account; ``None`` when the runner
+        is not root, or when the setting is ``root`` (a deliberate opt-out).
+    :raises SessionUserError: When the runner is root and the setting is
+        unset, names no account, or names an account with uid or gid 0.
     """
+    global _warned_root_opt_out
+    if not IS_POSIX or os.geteuid() != 0:
+        return None
     name = os.environ.get(SESSION_USER_ENV_VAR, "").strip()
-    if not name or not IS_POSIX or os.geteuid() != 0:
+    if not name:
+        raise SessionUserError(
+            f"The runner is root and {SESSION_USER_ENV_VAR} is unset, so shells would run "
+            f"as root. Set it to an unprivileged account (the host image has "
+            f"zof-session), or to {ROOT_OPT_OUT!r} to allow root shells on purpose"
+        )
+    if name == ROOT_OPT_OUT:
+        if not _warned_root_opt_out:
+            _warned_root_opt_out = True
+            logger.warning(
+                "%s=%s: shells and user commands run as root; anyone with edit access "
+                "to a session can read this host's keys and bridge files",
+                SESSION_USER_ENV_VAR,
+                ROOT_OPT_OUT,
+            )
         return None
     try:
         entry = pwd.getpwnam(name)
@@ -85,6 +117,70 @@ def configured_session_user() -> SessionUser | None:
     if entry.pw_uid == 0 or entry.pw_gid == 0:
         raise SessionUserError(f"{SESSION_USER_ENV_VAR} must name an unprivileged account")
     return SessionUser(name=name, uid=entry.pw_uid, gid=entry.pw_gid, home=entry.pw_dir)
+
+
+def user_commands_run_as_runner() -> bool:
+    """Whether a user command may run as the runner's own user right now.
+
+    For routes that run a command without a terminal, which can't drop.
+
+    :returns: ``True`` when the runner is not root or the setting is ``root``;
+        ``False`` when commands must run as a session user or can't run at all.
+    """
+    try:
+        return configured_session_user() is None
+    except SessionUserError:
+        return False
+
+
+def command_executable(command: str, args: Sequence[str]) -> str:
+    """The program a terminal command runs, looking through ``env``.
+
+    :param command: The terminal's command, e.g. ``"env"``.
+    :param args: Its arguments, e.g. ``["-u", "TOKEN", "A=1", "bash", "-l"]``.
+    :returns: The executable's basename, e.g. ``"bash"``; ``"env"`` when
+        ``env`` runs nothing.
+    """
+    if os.path.basename(command) != "env":
+        return os.path.basename(command)
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            return os.path.basename(next(words, "env"))
+        if word in ("-S", "--split-string"):
+            split = next(words, "").split()
+            return os.path.basename(split[0]) if split else "env"
+        if word in ("-u", "--unset", "-C", "--chdir"):
+            next(words, None)
+            continue
+        if word.startswith("-") or "=" in word:
+            continue
+        return os.path.basename(word)
+    return "env"
+
+
+def session_user_for_terminal(
+    command: str | None, args: Sequence[str], *, agent_cli: bool
+) -> SessionUser | None:
+    """Who a new terminal runs as: the one decision every terminal launch makes.
+
+    Every terminal is a shell for this purpose unless runner code launched it
+    as a native agent CLI (Codex, Claude, the Zof Neutral TUI and others),
+    which keeps the runner's user until agents get their own. A command that is
+    an interactive shell is a shell even then.
+
+    :param command: The terminal's command, e.g. ``"bash"`` or ``"codex"``;
+        ``None`` runs the login shell.
+    :param args: Its arguments, e.g. ``["-l"]``.
+    :param agent_cli: Runner code built this command to run an agent CLI. A
+        command that came from a request or a declared terminal is never one.
+    :returns: The account to run as, or ``None`` for the runner's own user.
+    :raises SessionUserError: When the terminal must not start (see
+        :func:`configured_session_user`).
+    """
+    if agent_cli and command and command_executable(command, args) not in _SHELL_EXECUTABLES:
+        return None
+    return configured_session_user()
 
 
 def privilege_drop_argv(uid: int, gid: int, *, keep_env: bool) -> list[str]:
