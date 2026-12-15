@@ -25,7 +25,9 @@ from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
 # packages/neutral/tests/e2e/zof_neutral/test_example_swe_org.py -> repo root is 3 parents up.
-_SWE_ORG_YAML = REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "swe_org.yaml"
+_SWE_ORG_YAML = (
+    REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "swe_org.yaml"
+)
 
 
 @pytest.fixture(scope="module")

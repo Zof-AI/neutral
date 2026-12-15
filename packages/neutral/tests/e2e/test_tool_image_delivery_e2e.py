@@ -52,7 +52,15 @@ from tests.tools.fixtures.image_stdio_mcp_server import (
 )
 
 _REPO_ROOT = REPO_ROOT
-_IMAGE_MCP_SERVER = _REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures" / "image_stdio_mcp_server.py"
+_IMAGE_MCP_SERVER = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "image_stdio_mcp_server.py"
+)
 
 _TURN_TIMEOUT_S = 240
 

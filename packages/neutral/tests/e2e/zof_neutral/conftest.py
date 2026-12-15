@@ -187,7 +187,15 @@ def mock_llm_server_url(
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(_ZOF_NEUTRAL_REPO / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"),
+            str(
+                _ZOF_NEUTRAL_REPO
+                / "packages"
+                / "neutral"
+                / "tests"
+                / "server"
+                / "integration"
+                / "mock_llm_server.py"
+            ),
             "0",
         ],
         env={**os.environ, "PYTHONPATH": str(_ZOF_NEUTRAL_REPO)},

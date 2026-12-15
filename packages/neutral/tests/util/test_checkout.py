@@ -258,4 +258,6 @@ def test_package_root_matches_import() -> None:
     import zof_neutral
 
     assert Path(zof_neutral.__file__).resolve().parent.parent == PACKAGE_ROOT
-    assert os.path.samefile(checkout.__file__, PACKAGE_ROOT / "zof_neutral" / "util" / "checkout.py")
+    assert os.path.samefile(
+        checkout.__file__, PACKAGE_ROOT / "zof_neutral" / "util" / "checkout.py"
+    )

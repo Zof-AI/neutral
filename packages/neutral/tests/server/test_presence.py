@@ -19,7 +19,7 @@ Databricks Apps ingress drops every stream ~5 minutes, and the grace
 window is what keeps avatars from flickering on each reconnect);
 tests shrink ``_LEAVE_GRACE_S`` via monkeypatch the same way
 ``test_session_updates_ws.py`` shrinks its rescan cadence.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

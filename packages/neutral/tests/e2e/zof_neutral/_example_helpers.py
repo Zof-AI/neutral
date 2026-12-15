@@ -105,7 +105,9 @@ def example_yaml_path(repo_root: Path, name: str) -> Path:
     if top_level.is_file():
         return top_level
     # Test-resource single-YAML demos (2).
-    res_top = repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / f"{name}.yaml"
+    res_top = (
+        repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / f"{name}.yaml"
+    )
     if res_top.is_file():
         return res_top
     # Dir-shaped demos + test fixtures (3, 4).
@@ -124,7 +126,7 @@ def example_yaml_path(repo_root: Path, name: str) -> Path:
         f"No YAML for agent {name!r} — checked "
         f"examples/{name}.yaml, "
         f"packages/neutral/tests/resources/examples/{name}.yaml, "
-        f"packages/neutral/tests/resources/examples/{name}/ and packages/neutral/tests/resources/agents/{name}/ "
+        f"packages/neutral/tests/resources/examples/{name}/ and packages/neutral/tests/resources/agents/{name}/ "  # noqa: E501
         f"for both LEGACY ({name}.yaml) and AGENTSPEC (config.yaml) "
         f"layouts."
     )

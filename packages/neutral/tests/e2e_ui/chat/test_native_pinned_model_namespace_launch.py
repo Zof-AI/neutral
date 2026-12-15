@@ -39,7 +39,7 @@ server + runner pair with isolated ``HOME`` / ``ZOF_NEUTRAL_CONFIG_HOME`` so no
 ambient provider config or credential leaks in. No LLM traffic is needed —
 the failure under test happens before any CLI process starts, and on the
 fixed path the terminal resource registers even without a usable login.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

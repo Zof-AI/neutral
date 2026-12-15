@@ -55,7 +55,7 @@ Zof Neutral tool.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_pi_native_html_signin_tool_call_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

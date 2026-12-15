@@ -482,7 +482,7 @@ async def test_auto_create_pi_terminal_cold_resume_keeps_persisted_pi_login_pick
 ) -> None:
     """Cold resume keeps a persisted Pi own-login pick on Pi's login: with an
     OpenRouter ``default: pi`` provider, ``--model openai-codex/gpt-5.6-sol`` passes
-    through with no managed config dir instead of ``packages/neutral/src/zof_neutral/...`` on the gateway."""
+    through with no managed config dir instead of ``packages/neutral/src/zof_neutral/...`` on the gateway."""  # noqa: E501
     import zof_neutral.harnesses.pi_native.bridge as pi_bridge
     import zof_neutral.harnesses.pi_native.credentials as creds
 

@@ -41,7 +41,7 @@ way the reporter inspected the conversation row::
 While the bug is live, ``test_top_level_custom_bundle_derives_codex_full_bypass``
 fails (launch args stay NULL); the other two pin the already-working behavior
 so a fix cannot regress the effort seeding or named-worker parity.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

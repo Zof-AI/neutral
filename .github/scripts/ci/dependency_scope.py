@@ -54,8 +54,8 @@ TOOLING_GROUP = "ci-tooling"
 TOOLING_PREFIXES = (".github/", "scripts/", "scripts/dev/", "packages/neutral/tests/scripts/")
 TOOLING_FILES = {"packages/neutral/tests/conftest.py"}
 TOOLING_FILE_NAMES = {Path(path).name for path in DEPENDENCY_SCOPES}
-# Dialect lanes rerun packages/neutral/tests/stores and packages/neutral/tests/db. Match store implementations
-# (including ones outside packages/neutral/src/zof_neutral/stores), migrations, models, those tests,
+# Dialect lanes rerun packages/neutral/tests/stores and packages/neutral/tests/db. Match store implementations  # noqa: E501
+# (including ones outside packages/neutral/src/zof_neutral/stores), migrations, models, those tests,  # noqa: E501
 # and the CI that runs the lanes.
 DATABASE_PREFIXES = (
     "packages/neutral/src/zof_neutral/stores/",
@@ -95,7 +95,10 @@ DATABASE_FILES = {
 }
 
 # The beta store's tests run only in the PostgreSQL and MySQL jobs.
-BETA_DATABASE_PREFIXES = ("packages/neutral/src/zof_neutral/factory/beta/", "packages/neutral/tests/factory/test_beta_")
+BETA_DATABASE_PREFIXES = (
+    "packages/neutral/src/zof_neutral/factory/beta/",
+    "packages/neutral/tests/factory/test_beta_",
+)
 BETA_DATABASE_FILES = {
     "packages/neutral/tests/factory/conftest.py",
     "packages/neutral/tests/factory/_beta_helpers.py",
@@ -235,7 +238,7 @@ def select_scope(files: list[dict], *, read=None, reason: str = "") -> dict[str,
             backend, tooling=bool(reason) or not files or touches_tooling(paths)
         ),
         # Unscoped runs always run the dialect lanes. A PR runs them only when a
-        # changed path can affect packages/neutral/tests/stores or packages/neutral/tests/db on another backend.
+        # changed path can affect packages/neutral/tests/stores or packages/neutral/tests/db on another backend.  # noqa: E501
         "database": str(bool(reason) or not files or touches_database(paths)).lower(),
         "beta_database": str(bool(reason) or not files or touches_beta_database(paths)).lower(),
         "integration": str(backend).lower(),

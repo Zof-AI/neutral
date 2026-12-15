@@ -5,7 +5,7 @@ The wrap reads ``HARNESS_COPILOT_*`` env vars and constructs a
 ``github-copilot-sdk`` package (that import is deferred to the first turn), so
 these tests run without the optional SDK installed. Mirrors
 ``test_cursor_harness.py``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

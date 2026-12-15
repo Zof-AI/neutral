@@ -609,7 +609,7 @@ def test_pi_mixed_shortlist_registers_each_models_wire() -> None:
 def test_pi_bound_accepts_managed_picker_selection(
     selection: str | None, model: str, api: str
 ) -> None:
-    """A persisted picker value (``packages/neutral/src/zof_neutral/<model>``) resumes against the allowlist."""
+    """A persisted picker value (``packages/neutral/src/zof_neutral/<model>``) resumes against the allowlist."""  # noqa: E501
     with inference_config_scope(_pi_mixed_shortlist_profile()):
         provider = resolve_pi_native_provider(model=selection)
     assert provider is not None

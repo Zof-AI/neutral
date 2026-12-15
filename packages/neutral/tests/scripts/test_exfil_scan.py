@@ -59,7 +59,8 @@ def test_benign_diff_is_clean(tmp_path: Path) -> None:
     no error annotation for an unremarkable new test file.
     """
     proc = _run(
-        tmp_path, _diff("packages/neutral/tests/test_math.py", ["def test_add():", "    assert 1 + 1 == 2"])
+        tmp_path,
+        _diff("packages/neutral/tests/test_math.py", ["def test_add():", "    assert 1 + 1 == 2"]),
     )
     assert proc.returncode == 0, proc.stdout
     assert "::error" not in proc.stdout
@@ -151,7 +152,9 @@ def test_ci_file_touch_is_info_not_blocking(tmp_path: Path) -> None:
     Editing conftest.py / .github without an exfil pattern should surface a
     warning for the reviewer but not block. Asserts exit 0 with a warning.
     """
-    proc = _run(tmp_path, _diff("packages/neutral/tests/conftest.py", ["# add a harmless fixture comment"]))
+    proc = _run(
+        tmp_path, _diff("packages/neutral/tests/conftest.py", ["# add a harmless fixture comment"])
+    )
     assert proc.returncode == 0, proc.stdout
     assert "::warning file=packages/neutral/tests/conftest.py" in proc.stdout
 
@@ -163,7 +166,10 @@ def test_passing_environ_around_not_blocked(tmp_path: Path) -> None:
     blocked. Only a wholesale dump (``json.dumps(os.environ)`` etc.) should
     block. Asserts exit 0.
     """
-    proc = _run(tmp_path, _diff("packages/neutral/tests/conftest.py", ["import os", "configure_app(os.environ)"]))
+    proc = _run(
+        tmp_path,
+        _diff("packages/neutral/tests/conftest.py", ["import os", "configure_app(os.environ)"]),
+    )
     assert proc.returncode == 0, proc.stdout
 
 

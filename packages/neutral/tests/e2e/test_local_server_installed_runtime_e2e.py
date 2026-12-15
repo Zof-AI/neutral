@@ -165,7 +165,10 @@ def test_local_server_child_ignores_conflicting_workspace_checkout(tmp_path: Pat
     marker = tmp_path / "workspace-imports.jsonl"
     _write_conflicting_checkout(
         workspace,
-        _DELEGATING_CHECKOUT.format(marker=str(marker), real_pkg=str(_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral")),
+        _DELEGATING_CHECKOUT.format(
+            marker=str(marker),
+            real_pkg=str(_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral"),
+        ),
     )
 
     try:

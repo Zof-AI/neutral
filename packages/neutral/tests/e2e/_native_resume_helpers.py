@@ -71,7 +71,7 @@ _REPO_ROOT = REPO_ROOT
 _PTY_ROWS = 60
 _PTY_COLS = 220
 
-# Env vars that, leaked from a parent packages/neutral/src/zof_neutral/Claude/Codex process into the
+# Env vars that, leaked from a parent packages/neutral/src/zof_neutral/Claude/Codex process into the  # noqa: E501
 # code under test, would mis-route the runner or shadow the harness's own auth.
 # Stripped from every CLI subprocess env.
 _STALE_ENV_VARS = (

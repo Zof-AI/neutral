@@ -230,7 +230,7 @@ def test_the_example_page_has_one_status_source_while_following_a_request(tmp_pa
     assert observed["snapshot after a rejected request"]["status"] == "Could not request it: boom"
 
 
-# -- Design kit parity with apps/web/src/spaces/sdk/spaceDesignKit.ts --------------------------------
+# -- Design kit parity with apps/web/src/spaces/sdk/spaceDesignKit.ts --------------------------------  # noqa: E501
 
 DESIGN_REFERENCE = SKILL_DIR / "references" / "design.md"
 DESIGN_KIT = REPO_ROOT / "apps" / "web" / "src" / "spaces" / "sdk" / "spaceDesignKit.ts"
@@ -290,7 +290,7 @@ def test_the_tool_schemas_stay_small_and_point_to_the_skill() -> None:
         assert "Load the space skill" in schemas[name]["function"]["description"], name
 
 
-# -- SDK reference parity with apps/web/src/spaces/sdk/zofNeutralSdkTypes.ts ---------------------------
+# -- SDK reference parity with apps/web/src/spaces/sdk/zofNeutralSdkTypes.ts ---------------------------  # noqa: E501
 
 _DECLARATION = re.compile(r"^(export )?(interface|type|const) (\w+)", re.MULTILINE)
 # A string literal or a comment, whichever starts first; string contents are never comments.

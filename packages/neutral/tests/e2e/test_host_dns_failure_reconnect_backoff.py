@@ -23,7 +23,7 @@ grows past the 0.5s base.
 Run with::
 
     python -m pytest packages/neutral/tests/e2e/test_host_dns_failure_reconnect_backoff.py -v --timeout=180
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

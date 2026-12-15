@@ -12,7 +12,7 @@ with ``ZOF_NEUTRAL_E2E_KIMI=1 uv run --group test pytest packages/neutral/tests/
 
 Mirrors ``packages/neutral/tests/e2e/test_cursor_executor_e2e.py`` / ``test_pi_executor_e2e.py``
 in shape.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

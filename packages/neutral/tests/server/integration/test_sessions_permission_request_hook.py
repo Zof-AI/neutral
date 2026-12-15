@@ -3198,7 +3198,9 @@ async def test_codex_command_approval_hook_remembers_offered_rule(
             "startedAtMs": 1,
             "approvalId": None,
             "reason": "test command approval",
-            "command": (".venv/bin/python -m pytest packages/neutral/tests/harnesses/codex_native/session/ -q"),
+            "command": (
+                ".venv/bin/python -m pytest packages/neutral/tests/harnesses/codex_native/session/ -q"  # noqa: E501
+            ),
             "cwd": "/tmp/workspace",
             "commandActions": [],
             "availableDecisions": [
@@ -3269,7 +3271,9 @@ async def test_codex_command_approval_hook_rejects_client_supplied_execpolicy_am
             "startedAtMs": 1,
             "approvalId": None,
             "reason": "test command approval",
-            "command": (".venv/bin/python -m pytest packages/neutral/tests/harnesses/codex_native/session/ -q"),
+            "command": (
+                ".venv/bin/python -m pytest packages/neutral/tests/harnesses/codex_native/session/ -q"  # noqa: E501
+            ),
             "cwd": "/tmp/workspace",
             "commandActions": [],
             "availableDecisions": [

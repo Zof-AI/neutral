@@ -65,7 +65,13 @@ _REPO_ROOT = REPO_ROOT
 
 # The elicitation fixture server.
 _ELICITATION_MCP_SERVER = (
-    _REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures" / "elicitation_enum_mcp_server.py"
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "elicitation_enum_mcp_server.py"
 )
 
 # Enum values in the fixture schema — must match the server.

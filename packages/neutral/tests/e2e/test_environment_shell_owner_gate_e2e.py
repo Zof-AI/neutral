@@ -19,7 +19,7 @@ owner's runner (proven by the owner's own call returning real ``stdout``), so a
 Run::
 
     pytest packages/neutral/tests/e2e/test_environment_shell_owner_gate_e2e.py --llm-api-key mock -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

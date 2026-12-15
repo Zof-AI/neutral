@@ -6,7 +6,7 @@ its tool via real MCP stdio, and invokes the tool over the live subprocess.
 
 Post docs/design/RUNNER_MCP.md the runner owns MCP lifecycle, so this is
 the runner-side version of what used to be a ToolManager test.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

@@ -129,7 +129,15 @@ def _argv_run_zof_neutral(
     :param extra_flags: Optional extra flags (e.g. ``["--no-session"]``).
     :returns: The full argv list.
     """
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     return [
         str(zof_neutral_python),
         "-m",
@@ -166,7 +174,15 @@ def _argv_run_zof_neutral_interactive(
         (``["--continue"]`` or ``["--resume", "<id>"]``).
     :returns: The full argv list (no ``-p``).
     """
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     return [
         str(zof_neutral_python),
         "-m",
@@ -484,7 +500,15 @@ def test_run_zof_neutral_continue_works_across_oneshot_and_interactive_paths(
         "-m",
         "zof_neutral",
         "run",
-        str(zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"),
+        str(
+            zof_neutral_repo_root
+            / "packages"
+            / "neutral"
+            / "tests"
+            / "resources"
+            / "examples"
+            / "hello_world.yaml"
+        ),
         "--model",
         _MODEL,
         "--harness",

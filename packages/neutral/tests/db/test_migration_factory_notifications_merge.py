@@ -56,7 +56,10 @@ def database(tmp_path: Path) -> Iterator[tuple[str, sa.Engine]]:
 
 def test_the_migrations_have_one_head() -> None:
     config = Config()
-    config.set_main_option("script_location", os.path.join("packages", "neutral", "src", "zof_neutral", "db", "migrations"))
+    config.set_main_option(
+        "script_location",
+        os.path.join("packages", "neutral", "src", "zof_neutral", "db", "migrations"),
+    )
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
     assert len(heads) == 1

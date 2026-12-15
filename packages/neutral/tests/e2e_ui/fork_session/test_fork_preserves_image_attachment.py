@@ -14,7 +14,7 @@ of that image loads. Same-agent (no native-CLI switch) is enough to prove the
 file-copy behavior; the native-harness half of the same journey is covered at
 the API level in ``packages/neutral/tests/e2e/test_cross_family_fork_image_attachment_e2e.py``
 (needs a real host + logged-in CLI, which this harness doesn't spawn).
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

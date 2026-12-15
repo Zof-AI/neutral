@@ -124,7 +124,11 @@ def rig(tmp_path: Path) -> Iterator[dict[str, Any]]:
         env = {
             **os.environ,
             "PYTHONPATH": os.pathsep.join(
-                [str(REPO), str(REPO / "packages" / "sdk-python"), str(REPO / "packages" / "sdk-ui")]
+                [
+                    str(REPO),
+                    str(REPO / "packages" / "sdk-python"),
+                    str(REPO / "packages" / "sdk-ui"),
+                ]
             ),
             "OPENAI_API_KEY": "mock-key",
             "OPENAI_BASE_URL": f"{mock_url}/v1",

@@ -26,7 +26,9 @@ from tests._helpers.repo_paths import REPO_ROOT
 from tests.helpers.ui_configuration import isolate_playwright_output
 
 _REPO_ROOT = REPO_ROOT
-_BUILD_OUTPUT = _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+_BUILD_OUTPUT = (
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+)
 _API_PATH = re.compile(r"^/(?:v1(?:/|$)|health(?:\?|$))")
 _NETWORK_RESOURCE_TYPES = {"fetch", "xhr", "eventsource"}
 

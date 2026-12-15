@@ -28,7 +28,7 @@ correct fix must judge record identity by process start time / command line
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_host_recycled_pid_record_e2e.py -v --timeout=180
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

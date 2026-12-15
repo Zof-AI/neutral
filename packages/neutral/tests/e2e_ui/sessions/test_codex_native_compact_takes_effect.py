@@ -28,7 +28,7 @@ uses for the Codex parity sidecar, but against the plain mock LLM so no cargo
 sidecar or gateway credential is required. (The shared ``live_server`` runner
 inherits a read-only, gateway-only ``ZOF_NEUTRAL_CONFIG_HOME`` that parks Codex on
 its sign-in screen, hence the dedicated server here.)
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

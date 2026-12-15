@@ -117,7 +117,15 @@ def test_run_with_claude_alias_produces_output(
 
     python = _resolve_python()
     repo_root = REPO_ROOT
-    yaml_path = repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

@@ -21,7 +21,7 @@ A failure here means one of:
 - The composer stopped applying interim/final updates, or stopped inserting
   them at the caret (``ComposerMicButton.tsx`` / ``useDictationInsert.ts`` /
   ``ChatPage.tsx``).
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

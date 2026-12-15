@@ -286,7 +286,7 @@ def test_only_policy_definition_is_exempt(repository: Path, prohibited_name: str
     git(repository, "add", ".")
     assert check(repository) == [
         "docs/policy.md:1: prohibited reference in added text",
-        "packages/neutral/tests/dev/lint/test_lint_reference_policy.py:1: prohibited reference in added text",
+        "packages/neutral/tests/dev/lint/test_lint_reference_policy.py:1: prohibited reference in added text",  # noqa: E501
         "packages/neutral/tests/other.py:1: prohibited reference in added text",
     ]
     git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "changes")
@@ -419,7 +419,9 @@ def test_hook_and_ci_enforce_policy(repository: Path, prohibited_name: str, base
         git(repository, "-c", "core.hooksPath=/dev/null", "merge", "--no-ff", "-m", "merge", head)
     script = repository / "scripts/dev/lint/lint_reference_policy.py"
     script.parent.mkdir(parents=True)
-    script.write_text((root / "scripts/dev/lint/lint_reference_policy.py").read_text(), encoding="utf-8")
+    script.write_text(
+        (root / "scripts/dev/lint/lint_reference_policy.py").read_text(), encoding="utf-8"
+    )
     result = subprocess.run(
         ["bash", "-e", "-c", step["run"]],
         cwd=repository,

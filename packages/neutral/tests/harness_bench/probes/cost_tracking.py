@@ -19,7 +19,7 @@ Verdicts:
   policy fail to ASK/DENY rather than silently allow.
 - **SKIPPED** — the transport surfaced no usage at all (e.g. the wrap path when
   the harness forwards none), with the reason; never a false UNSUPPORTED.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

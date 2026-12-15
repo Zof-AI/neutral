@@ -20,7 +20,7 @@ Steps to reproduce (adapted from the bug report):
 3. Call ``to_models_config()`` to render the ``models.json`` content.
 4. Observe that the entry under the ``zof-neutral`` provider is ``{"id": "glm-5.2"}``
    only -- no ``contextWindow``, ``maxTokens``, ``reasoning``, or cost.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

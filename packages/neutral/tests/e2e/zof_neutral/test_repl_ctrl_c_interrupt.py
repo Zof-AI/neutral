@@ -52,7 +52,15 @@ def test_repl_cancel_re_arms_for_next_turn(
         key=_MODEL,
     )
 
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,
         yaml_path=yaml_path,

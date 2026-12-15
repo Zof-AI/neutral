@@ -28,7 +28,7 @@ The journey it drives is exactly the user's:
 Run::
 
     .venv/bin/python -m pytest packages/neutral/tests/e2e/test_cursor_native_hooks_merge_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

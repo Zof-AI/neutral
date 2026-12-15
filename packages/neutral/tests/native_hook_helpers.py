@@ -3,7 +3,7 @@
 Used by both ``packages/neutral/tests/harnesses/claude_native/test_claude_native_hook.py`` and
 ``packages/neutral/tests/harnesses/codex_native/test_codex_native_hook.py`` so the policy-server stubs
 live in one place and can't drift if new modes are added.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

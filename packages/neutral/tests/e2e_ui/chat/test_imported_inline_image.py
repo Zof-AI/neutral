@@ -11,7 +11,7 @@ A component test can prove the bubble renders, but not that the page survives:
 the throw happened inside React's render, so what actually regressed is the
 whole conversation route. This drives the real SPA and asserts both halves —
 the inline image paints, and the messages around it are still there.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

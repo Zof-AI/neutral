@@ -29,7 +29,9 @@ from zof_neutral.stores.conversation_store import RUNNER_LIVENESS_TTL_S
 FULL = os.environ.get("ZOF_NEUTRAL_E2E_RESILIENCE_FULL") == "1"
 #: ``1`` or ``chat`` records the chat view, ``both`` also the terminal view.
 VIDEO_ENV = "ZOF_NEUTRAL_RESILIENCE_VIDEO"
-_WEB_UI = REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+_WEB_UI = (
+    REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+)
 GRACE_S = float(RUNNER_LIVENESS_TTL_S)
 #: Time after recovery for reconnects and retried deliveries to settle.
 SETTLE_S = 15.0

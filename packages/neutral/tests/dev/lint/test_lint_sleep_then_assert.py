@@ -73,7 +73,11 @@ def test_flags_fixed_sleeps_that_an_instant_presence_assert_relies_on() -> None:
 
 
 def test_baseline_rejects_new_cases_and_asks_to_lower_fixed_ones() -> None:
-    found = {"packages/neutral/tests/new_case.py": [3], "packages/neutral/tests/kept.py": [5, 9], "packages/neutral/tests/fixed.py": [2]}
+    found = {
+        "packages/neutral/tests/new_case.py": [3],
+        "packages/neutral/tests/kept.py": [5, 9],
+        "packages/neutral/tests/fixed.py": [2],
+    }
     baseline = {"packages/neutral/tests/kept.py": 2, "packages/neutral/tests/fixed.py": 3}
     violations = lint.compare_with_baseline(found, baseline)
     assert [message.split(":", 1)[0] for message in violations] == [

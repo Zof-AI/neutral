@@ -25,7 +25,7 @@ Usage::
 
     python scripts/gen_protobuf.py            # (re)generate in place
     python scripts/gen_protobuf.py --check     # verify freshness (CI / hook)
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

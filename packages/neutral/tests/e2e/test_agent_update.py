@@ -34,7 +34,9 @@ from tests.e2e.conftest import (
 from tests.e2e.helpers import final_assistant_text
 
 _REPO_ROOT = REPO_ROOT
-_TEST_AGENT_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "compaction-test"
+_TEST_AGENT_DIR = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "compaction-test"
+)
 _TEST_AGENT_NAME = "compaction-test"
 
 # Marker phrase injected into v2 instructions so we can verify

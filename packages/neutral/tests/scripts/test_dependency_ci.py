@@ -95,7 +95,10 @@ ECOSYSTEM_CHANGES = {
             )
         },
     ),
-    "bundler": ("ios", {"apps/mobile/ios/Gemfile.lock": ("old fastlane lock", "new fastlane lock")}),
+    "bundler": (
+        "ios",
+        {"apps/mobile/ios/Gemfile.lock": ("old fastlane lock", "new fastlane lock")},
+    ),
     "docker": (
         "docker",
         {
@@ -323,7 +326,10 @@ def test_database_path_among_unrelated_changes_runs_dialect_lanes(scope_module):
     selection = scope_module.select_scope(
         [
             {"filename": "packages/neutral/src/zof_neutral/server/app.py", "status": "modified"},
-            {"filename": "packages/neutral/src/zof_neutral/stores/host_store.py", "status": "modified"},
+            {
+                "filename": "packages/neutral/src/zof_neutral/stores/host_store.py",
+                "status": "modified",
+            },
         ]
     )
     assert selection["database"] == "true"
@@ -425,7 +431,10 @@ def test_each_test_path_belongs_to_one_pytest_group(scope_module):
             assert rel not in owner, f"{rel} is in {owner[rel]} and {row['group']}"
             owner[rel] = row["group"]
 
-    for directory in ("packages/neutral/tests/server/integration", "packages/neutral/tests/stores"):
+    for directory in (
+        "packages/neutral/tests/server/integration",
+        "packages/neutral/tests/stores",
+    ):
         files = {
             path.relative_to(ROOT).as_posix()
             for path in (ROOT / directory).rglob("*.py")
@@ -454,7 +463,12 @@ def test_each_test_path_belongs_to_one_pytest_group(scope_module):
     assert by_name["stores-core"]["dist"] == by_name["stores"]["dist"]
 
     selection = scope_module.select_scope(
-        [{"filename": "packages/neutral/src/zof_neutral/stores/host_store.py", "status": "modified"}]
+        [
+            {
+                "filename": "packages/neutral/src/zof_neutral/stores/host_store.py",
+                "status": "modified",
+            }
+        ]
     )
     selected = {row["group"] for row in json.loads(selection["python_matrix"])["include"]}
     assert {
@@ -610,7 +624,14 @@ def merged_repo(tmp_path):
     git("config", "user.name", "Test")
     git("config", "commit.gpgsign", "false")
     git("config", "core.hooksPath", "/dev/null")
-    for name in (ZOF_NEUTRAL_DEV, SIDECAR, HOOKS, "pnpm-lock.yaml", "apps/web/package.json", "uv.lock"):
+    for name in (
+        ZOF_NEUTRAL_DEV,
+        SIDECAR,
+        HOOKS,
+        "pnpm-lock.yaml",
+        "apps/web/package.json",
+        "uv.lock",
+    ):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
@@ -865,7 +886,10 @@ def test_workflows_connect_selection_to_jobs():
             if "pytest" in step.get("run", "")
         ]
         assert len(commands) == 1
-        for path in ("packages/neutral/tests/factory/test_beta_*.py", "packages/neutral/tests/factory/test_mysql_index_hints.py"):
+        for path in (
+            "packages/neutral/tests/factory/test_beta_*.py",
+            "packages/neutral/tests/factory/test_mysql_index_hints.py",
+        ):
             assert path in commands[0].split(), (name, path)
     assert workflows["ci"]["jobs"]["scope"]["name"] == "CI coverage scope"
     assert workflows["e2e"]["jobs"]["setup"]["name"] == "E2E coverage scope"

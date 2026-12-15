@@ -195,16 +195,32 @@ _DATABRICKS_MODEL_MAP: dict[str, str] = {
 # solely to exercise specific code paths in e2e tests (sub-agent
 # spawning, terminal hierarchies, etc.) and have no docs pointing
 # at them from elsewhere in the repo.
-_CLAUDE_CODER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "claude-coder"
-_OPENAI_CODER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "openai-coder"
-_SANDBOX_DEPS_OS_ENV_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sandbox-deps-os-env"
-_SYS_TERMINAL_TEST_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sys-terminal-test"
+_CLAUDE_CODER_DIR = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "claude-coder"
+)
+_OPENAI_CODER_DIR = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "openai-coder"
+)
+_SANDBOX_DEPS_OS_ENV_DIR = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sandbox-deps-os-env"
+)
+_SYS_TERMINAL_TEST_DIR = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sys-terminal-test"
+)
 # A plain claude-sdk chat agent seeded as a BUILT-IN (via the server's
 # ZOF_NEUTRAL_BUILTIN_AGENT_DIRS hook) so fork-switch e2e tests have a
 # deterministic SDK target to switch INTO — built-in because the fork route
 # only binds built-in agents, and plain (not the polly supervisor) so a
 # recall assertion isn't flaky.
-_SDK_CHAT_BUILTIN_SPEC = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sdk-chat-builtin.yaml"
+_SDK_CHAT_BUILTIN_SPEC = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "sdk-chat-builtin.yaml"
+)
 
 
 def wait_for_server(base_url: str, timeout: float = 20.0) -> None:
@@ -268,7 +284,7 @@ def llm_api_key(request: pytest.FixtureRequest) -> str:
 
     :param request: Pytest request object.
     :returns: The API key string, or ``"mock-key"`` when unset.
-    """
+    """  # noqa: E501
     key: str | None = request.config.getoption("--llm-api-key")
     if key is None:
         return "mock-key"
@@ -301,7 +317,15 @@ def _mock_llm_server_process(log_dir: Path) -> Iterator[str]:
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(_REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"),
+            str(
+                _REPO_ROOT
+                / "packages"
+                / "neutral"
+                / "tests"
+                / "server"
+                / "integration"
+                / "mock_llm_server.py"
+            ),
             "0",
         ],
         env={**os.environ, "PYTHONPATH": str(_REPO_ROOT)},

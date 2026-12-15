@@ -128,7 +128,15 @@ def test_per_harness_openai_agents_sdk_one_shot(
         key=model,
     )
 
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

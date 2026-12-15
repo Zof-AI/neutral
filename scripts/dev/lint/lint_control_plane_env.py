@@ -7,7 +7,7 @@ them. Code elsewhere that reads them from the environment gets nothing in the se
 that sets them puts them back where every child inherits them. Only
 ``packages/neutral/src/zof_neutral/util/env_credentials.py`` (the names and the scrub rule) and
 ``packages/neutral/src/zof_neutral/server/zof_instance_credential.py`` (the one reader) may name them.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -28,7 +28,10 @@ CONSTANT_NAMES = frozenset(
     {"CONTROL_PLANE_TOKEN_ENV", "INSTANCE_CREDENTIAL_ENV", "SERVER_ONLY_CREDENTIAL_ENV_VARS"}
 )
 OWNERS = frozenset(
-    {"packages/neutral/src/zof_neutral/util/env_credentials.py", "packages/neutral/src/zof_neutral/server/zof_instance_credential.py"}
+    {
+        "packages/neutral/src/zof_neutral/util/env_credentials.py",
+        "packages/neutral/src/zof_neutral/server/zof_instance_credential.py",
+    }
 )
 SCANNED_ROOTS = ("packages/neutral/src/zof_neutral/", "deploy/")
 

@@ -57,7 +57,8 @@ class TestKiroReadinessEvidence(unittest.TestCase):
         self.assertEqual(len(evidence["phases"]), 1)
         self.assertEqual(evidence["phases"][0]["phase"], "session-snapshot-route")
         self.assertEqual(
-            evidence["phases"][0]["path"], "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py"
+            evidence["phases"][0]["path"],
+            "packages/neutral/src/zof_neutral/server/routes/sessions/routes_core.py",
         )
         self.assertGreater(evidence["phases"][0]["line"], 0)
 

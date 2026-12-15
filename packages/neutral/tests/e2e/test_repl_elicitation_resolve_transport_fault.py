@@ -19,7 +19,7 @@ time, exactly like the reported transient interruption.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_repl_elicitation_resolve_transport_fault.py -v --timeout=300
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -44,7 +44,16 @@ from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 pexpect = pytest.importorskip("pexpect")
 
 _REPO_ROOT = REPO_ROOT
-_ASK_DEMO_YAML = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "ask-demo" / "ask-demo.yaml"
+_ASK_DEMO_YAML = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "ask-demo"
+    / "ask-demo.yaml"
+)
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 _REPLY_MARKER = "ELICIT_RETRY_OK_MARKER"

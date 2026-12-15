@@ -20,7 +20,7 @@ must NOT trigger a warning, so the fix can't over-warn.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_setup_tmux_version_warning_e2e.py -v --timeout=300
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

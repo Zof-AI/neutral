@@ -98,10 +98,14 @@ def test_referenced_test_exists(feature: str, test_path: str, test_name: str | N
 def test_native_harness_matrix_lists_every_harness() -> None:
     harnesses = sorted(
         p.name.removesuffix("_native")
-        for p in (_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "harnesses").glob("*_native")
+        for p in (_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "harnesses").glob(
+            "*_native"
+        )
         if p.is_dir()
     )
-    assert harnesses, "expected native harness packages under packages/neutral/src/zof_neutral/harnesses"
+    assert harnesses, (
+        "expected native harness packages under packages/neutral/src/zof_neutral/harnesses"
+    )
     matrix = (_FEATURES / "native-harnesses.md").read_text()
     rows = set(re.findall(r"^\|\s*`([\w-]+)-native`\s*\|", matrix, re.M))
     missing = [name for name in harnesses if name not in rows]
@@ -144,10 +148,14 @@ def _ui_test_areas() -> set[tuple[str, str]]:
 
 def test_every_ui_test_area_is_mapped_or_listed() -> None:
     areas = _ui_test_areas()
-    assert areas, "expected UI test areas under packages/neutral/tests/e2e_ui and packages/neutral/tests/browser_ui"
+    assert areas, (
+        "expected UI test areas under packages/neutral/tests/e2e_ui and packages/neutral/tests/browser_ui"  # noqa: E501
+    )
     mapped = set(_UI_AREA_REF.findall(_feature_text()))
     listed = set(_UI_AREA_REF.findall(_index_section("Not yet mapped")))
-    missing = sorted(f"packages/neutral/tests/{lane}/{area}/" for lane, area in areas - mapped - listed)
+    missing = sorted(
+        f"packages/neutral/tests/{lane}/{area}/" for lane, area in areas - mapped - listed
+    )
     assert not missing, (
         f"UI test areas with no feature file: {missing}. Map them, or list them under "
         "'Not yet mapped' in docs/features/README.md"

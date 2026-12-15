@@ -61,7 +61,7 @@ with ``deliverAs: "steer"`` -- never left sitting in the follow-up queue.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_pi_native_send_now_steer_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -79,7 +79,14 @@ from zof_neutral.harnesses.pi_native.bridge import enqueue_user_message
 _REPO_ROOT = REPO_ROOT
 
 _EXTENSION_PATH = (
-    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "resources" / "pi_native" / "zof_neutral_pi_native_extension.js"
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "src"
+    / "zof_neutral"
+    / "resources"
+    / "pi_native"
+    / "zof_neutral_pi_native_extension.js"
 )
 
 # The distinctive "Send now" message content, asserted through the queues.

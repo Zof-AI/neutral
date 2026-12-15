@@ -175,7 +175,13 @@ def test_yaml_agent_with_tools(
 
     env = _build_harness_env(harness, mock_credentials_env, mock_llm_server_url)
     yaml_path = (
-        zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "agent_with_tools.yaml"
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "agent_with_tools.yaml"
     )
 
     result = subprocess.run(

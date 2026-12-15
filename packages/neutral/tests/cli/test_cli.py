@@ -5029,7 +5029,12 @@ def test_run_with_agent_unsupported_harness_fails_before_dispatch(
 
     result = CliRunner().invoke(
         cli,
-        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--harness", "unknown"],
+        [
+            "run",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
+            "--harness",
+            "unknown",
+        ],
     )
 
     assert result.exit_code != 0
@@ -5051,7 +5056,12 @@ def test_run_with_agent_accepts_openai_agents_sdk_alias(
 
     result = CliRunner().invoke(
         cli,
-        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--harness", "openai-agents-sdk"],
+        [
+            "run",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
+            "--harness",
+            "openai-agents-sdk",
+        ],
     )
 
     assert result.exit_code == 0, result.output
@@ -5063,7 +5073,9 @@ def test_run_with_agent_accepts_openai_agents_sdk_alias(
 @pytest.mark.parametrize("flag", ["--zof-neutral", "--no-sessions-api"])
 def test_removed_runner_flow_flags_are_rejected(flag: str) -> None:
     """Removed runner-flow escape hatches are no longer accepted by click."""
-    result = CliRunner().invoke(cli, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", flag])
+    result = CliRunner().invoke(
+        cli, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", flag]
+    )
 
     assert result.exit_code != 0
     # click 8.2 reworded this from "No such option: --x" to "No such option
@@ -5101,7 +5113,14 @@ def test_run_with_agent_still_dispatches_existing_path(monkeypatch: pytest.Monke
 
     result = CliRunner().invoke(
         cli,
-        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--harness", "codex", "--model", "m"],
+        [
+            "run",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
+            "--harness",
+            "codex",
+            "--model",
+            "m",
+        ],
     )
 
     assert result.exit_code == 0, result.output
@@ -5282,7 +5301,13 @@ def test_resume_flags_with_prompt_dispatch_to_session_path(
 
     result = CliRunner().invoke(
         cli,
-        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "-p", "hi", "--resume"],
+        [
+            "run",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
+            "-p",
+            "hi",
+            "--resume",
+        ],
     )
 
     assert result.exit_code == 0, result.output
@@ -5536,7 +5561,8 @@ def test_run_local_server_alias_beats_configured_remote(
     monkeypatch.setattr("zof_neutral.chat.run_chat", run_chat)
 
     result = CliRunner().invoke(
-        cli, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--server", alias]
+        cli,
+        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--server", alias],
     )
 
     assert result.exit_code == 0, result.output
@@ -5558,7 +5584,12 @@ def test_run_localhost_server_is_still_remote(monkeypatch: pytest.MonkeyPatch) -
 
     result = CliRunner().invoke(
         cli,
-        ["run", "packages/neutral/tests/resources/examples/hello_world.yaml", "--server", "localhost:8000"],
+        [
+            "run",
+            "packages/neutral/tests/resources/examples/hello_world.yaml",
+            "--server",
+            "localhost:8000",
+        ],
     )
 
     assert result.exit_code == 0, result.output

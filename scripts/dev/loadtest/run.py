@@ -91,7 +91,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out-dir",
         default=None,
-        help="Result directory. Default: scripts/dev/loadtest/results/zof_neutral_load_test-<timestamp>.",
+        help="Result directory. Default: scripts/dev/loadtest/results/zof_neutral_load_test-<timestamp>.",  # noqa: E501
     )
     return parser
 

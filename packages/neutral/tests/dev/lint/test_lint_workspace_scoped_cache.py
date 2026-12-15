@@ -4,7 +4,7 @@ The hook requires module-level caches under packages/neutral/src/zof_neutral/ser
 packages/neutral/src/zof_neutral/runtime to be WorkspaceScopedCache / WorkspaceScopedSet so keys can't
 leak across tenants. Detection is over ``cachetools`` caches and EMPTY mutable
 collections; constant lookup tables and wrapped caches pass.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -88,10 +88,10 @@ def test_ignores_cache_inside_function_body() -> None:
 
 
 def test_scan_skips_files_outside_scanned_roots(tmp_path: Path) -> None:
-    """A cache-like global outside packages/neutral/src/zof_neutral/server|runtime is not scanned."""
+    """A cache-like global outside packages/neutral/src/zof_neutral/server|runtime is not scanned."""  # noqa: E501
     f = tmp_path / "outside.py"
     f.write_text("_c = {}\n")
-    # Default roots are packages/neutral/src/zof_neutral/server|runtime; a tmp file matches neither.
+    # Default roots are packages/neutral/src/zof_neutral/server|runtime; a tmp file matches neither.  # noqa: E501
     assert lint.scan(f) == []
 
 

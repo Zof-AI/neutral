@@ -367,7 +367,7 @@ def start_live_server(
             str(artifact_dir),
         ],
         env=env,
-        # Compat mode: neutral CWD so the worktree's packages/neutral/src/zof_neutral/ on sys.path[0]
+        # Compat mode: neutral CWD so the worktree's packages/neutral/src/zof_neutral/ on sys.path[0]  # noqa: E501
         # doesn't shadow the pinned old install. None (inherit) otherwise.
         cwd=compat_server_cwd(),
         stdout=log_handle,

@@ -79,7 +79,7 @@ _NESTED_SESSION_ENV = "CLAUDECODE"
 # first-run onboarding/trust gates are version- and environment-dependent and
 # block headless startup in CI (the MCP bridge never initializes). The relay
 # wiring is covered deterministically by packages/neutral/tests/runner/test_comment_relay.py and
-# packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py; this test is the full round-trip, run
+# packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py; this test is the full round-trip, run  # noqa: E501
 # on demand where an authenticated claude is available.
 _RUN_GATE_ENV = "ZOF_NEUTRAL_E2E_CLAUDE_NATIVE_COMMENTS"
 

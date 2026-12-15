@@ -50,7 +50,15 @@ def test_repl_effort_command_show_set_reset(
         [{"text": "ok"}],
         key=_MODEL,
     )
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,
         yaml_path=yaml_path,

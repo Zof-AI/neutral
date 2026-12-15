@@ -154,7 +154,17 @@ class _GenerateBuildInfo(build_py):
 
         root = Path(__file__).resolve().parent
         web_src = root / "apps" / "web"
-        bundle = root / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui" / "index.html"
+        bundle = (
+            root
+            / "packages"
+            / "neutral"
+            / "src"
+            / "zof_neutral"
+            / "server"
+            / "static"
+            / "web-ui"
+            / "index.html"
+        )
 
         if not (web_src / "package.json").is_file():
             return
@@ -247,8 +257,15 @@ class _GenerateBuildInfo(build_py):
         any later non-build code path that does ``from zof_neutral
         import _build_info`` works without re-running the build.
         """
-        # Keep generated names and types aligned with packages/neutral/src/zof_neutral/_build_info.pyi.
-        target = Path(__file__).resolve().parent / "packages" / "neutral" / "src" / "zof_neutral" / "_build_info.py"
+        # Keep generated names and types aligned with packages/neutral/src/zof_neutral/_build_info.pyi.  # noqa: E501
+        target = (
+            Path(__file__).resolve().parent
+            / "packages"
+            / "neutral"
+            / "src"
+            / "zof_neutral"
+            / "_build_info.py"
+        )
         commit = _git_sha()
         # Use repr() for the SHA so quoting is always correct, even
         # for an empty fallback. The format is deliberately minimal

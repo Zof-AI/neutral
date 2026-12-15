@@ -21,7 +21,7 @@ Usage::
 
     python scripts/sync_version_py.py            # fix
     python scripts/sync_version_py.py --check     # verify
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

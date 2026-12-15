@@ -277,10 +277,15 @@ def test_record_falls_back_to_sidecar_when_no_inprocess_nodeid(
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
     # _CURRENT_NODEID is None (autouse reset fixture); the sidecar
     # below simulates the parent test process having published one.
-    (tmp_path / "tokens-current-test-main.txt").write_text("packages/neutral/tests/e2e/test_x.py::test_y")
+    (tmp_path / "tokens-current-test-main.txt").write_text(
+        "packages/neutral/tests/e2e/test_x.py::test_y"
+    )
     _usage_observer.notify(model="m", input_tokens=10, output_tokens=5, total_tokens=15)
     assert "<no-test>" not in _usage_observer._RECORDS
-    assert _usage_observer._RECORDS["packages/neutral/tests/e2e/test_x.py::test_y"]["total_tokens"] == 15
+    assert (
+        _usage_observer._RECORDS["packages/neutral/tests/e2e/test_x.py::test_y"]["total_tokens"]
+        == 15
+    )
 
 
 def test_subprocess_attributes_usage_to_parent_test_via_sidecar(tmp_path: Path) -> None:
@@ -293,7 +298,9 @@ def test_subprocess_attributes_usage_to_parent_test_via_sidecar(tmp_path: Path) 
     by it.
     """
     target = tmp_path / "tokens.json"
-    (tmp_path / "tokens-current-test-main.txt").write_text("packages/neutral/tests/e2e/test_x.py::test_y")
+    (tmp_path / "tokens-current-test-main.txt").write_text(
+        "packages/neutral/tests/e2e/test_x.py::test_y"
+    )
     script = (
         "from zof_neutral.llms import _usage_observer\n"
         "_usage_observer.notify(model='m', input_tokens=7, output_tokens=3, total_tokens=10)\n"

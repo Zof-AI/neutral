@@ -10,7 +10,7 @@ that setting applies the same 30 s/90 s budget to every WebSocket route
 the protocol PING/PONG is the only half-open detector, so the only effect is a
 slightly later half-open-socket reap (~120 s vs ~40 s), bounded and not a
 correctness change. See the comment on ``uvicorn.Config`` in ``packages/neutral/src/zof_neutral/cli.py``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

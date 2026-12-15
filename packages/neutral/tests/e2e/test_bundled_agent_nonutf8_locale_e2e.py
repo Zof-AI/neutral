@@ -31,7 +31,7 @@ non-decode reason, e.g. no credential configured) — passes.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_bundled_agent_nonutf8_locale_e2e.py -v --timeout=180
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

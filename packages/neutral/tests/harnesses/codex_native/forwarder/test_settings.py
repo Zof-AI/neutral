@@ -119,7 +119,7 @@ def test_refresh_model_from_config_updates_state(tmp_path: Path) -> None:
     ``_sync_model_change`` mirrors it to AP. The config.toml parsing itself
     is covered in ``packages/neutral/tests/harnesses/codex_native/test_codex_native_bridge.py``; this asserts the
     forwarder wires the read into its state.
-    """
+    """  # noqa: E501
     _write_codex_config(tmp_path, 'model = "gpt-5.4"\n')
     state = _state(model="gpt-5.5", posted_model="gpt-5.5")
 

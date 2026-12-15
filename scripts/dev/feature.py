@@ -57,7 +57,7 @@ def build_payload(feature_url: str, *, skip_push: bool = False, public: bool = F
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="scripts/dev/feature.py",
-        description="Run scripts/dev/feature-agent against a Linear feature ticket, in a worktree.",
+        description="Run scripts/dev/feature-agent against a Linear feature ticket, in a worktree.",  # noqa: E501
     )
     p.add_argument("feature_url", help="Linear feature ticket URL.")
     p.add_argument("--server", default=None, help="Zof Neutral server URL to run against.")

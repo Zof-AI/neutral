@@ -1103,7 +1103,7 @@ def test_zygote_boots_from_inside_an_zof_neutral_checkout(monkeypatch, tmp_path)
 
     :param monkeypatch: Fixture used to run from the poisoned directory.
     :param tmp_path: Temp dir holding the poisoned package and the zygote log.
-    """
+    """  # noqa: E501
     package = tmp_path / "zof_neutral"
     package.mkdir()
     (package / "__init__.py").write_text('raise ImportError("poisoned zof-neutral")\n')

@@ -241,7 +241,9 @@ _server_state: dict[str, object] = ServerState()
 
 
 _WEB_DIR = _REPO_ROOT / "apps" / "web"
-_BUILD_OUTPUT = _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+_BUILD_OUTPUT = (
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+)
 
 # ``zof-neutral server --agent`` runs the spec through the strict
 # validator at registration time (no shim defaults applied), so the
@@ -600,7 +602,15 @@ def mock_llm_server_url(
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(_REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"),
+            str(
+                _REPO_ROOT
+                / "packages"
+                / "neutral"
+                / "tests"
+                / "server"
+                / "integration"
+                / "mock_llm_server.py"
+            ),
             "0",
         ],
         env={**os.environ, "PYTHONPATH": str(_REPO_ROOT)},
@@ -2728,7 +2738,7 @@ def _create_native_claude_session(
         Claude boots into plan mode and reaches for ``ExitPlanMode``. ``None``
         launches with the production defaults.
     :returns: The new session/conversation id.
-    """
+    """  # noqa: E501
     metadata: dict[str, object] = {}
     if terminal_launch_args:
         metadata["terminal_launch_args"] = terminal_launch_args
@@ -2939,7 +2949,7 @@ def native_claude_mock_session_context(
     with _temp_zof_neutral_mock_config(
         mock_llm_server_url, "claude", workflow_owned=bool(_server_state.get("workflow_owned"))
     ):
-        # Keep the default create call unchanged; packages/neutral/tests/test_ui_fixture_wiring.py pins it.
+        # Keep the default create call unchanged; packages/neutral/tests/test_ui_fixture_wiring.py pins it.  # noqa: E501
         launch_args = (
             {} if terminal_launch_args is None else {"terminal_launch_args": terminal_launch_args}
         )

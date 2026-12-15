@@ -99,7 +99,7 @@ _ALT_COVERED: frozenset[str] = frozenset(
         # Covered by packages/neutral/tests/e2e/test_coder_subagent.py +
         # packages/neutral/tests/e2e/test_chat_e2e.py.
         "coder",
-        # Covered by packages/neutral/tests/e2e/zof_neutral/test_run_zof_neutral_coding_supervisor.py
+        # Covered by packages/neutral/tests/e2e/zof_neutral/test_run_zof_neutral_coding_supervisor.py  # noqa: E501
         # (seven test functions).
         "coding_supervisor",
         # Covered by packages/neutral/tests/e2e/test_openai_coder_*.py.
@@ -109,7 +109,7 @@ _ALT_COVERED: frozenset[str] = frozenset(
         # Python test-module name), so it can't use the
         # ``test_example_<name>.py`` convention — same as ``openai-coder``.
         "deep-research",
-        # Covered by packages/neutral/tests/e2e/zof_neutral/test_repl_overview_terminal_visibility.py.
+        # Covered by packages/neutral/tests/e2e/zof_neutral/test_repl_overview_terminal_visibility.py.  # noqa: E501
         "terminal_workers",
         # Covered by packages/neutral/tests/e2e/test_subagent_tool_limit_e2e.py. Hyphenated
         # name, so it can't use the ``test_example_<name>.py`` convention.
@@ -139,7 +139,7 @@ _ALT_COVERED: frozenset[str] = frozenset(
         # - sys-terminal-test → packages/neutral/tests/e2e/test_sys_terminal_e2e.py
         #   via the sys_terminal_test_agent fixture in
         #   packages/neutral/tests/e2e/conftest.py.
-        # - supervisor-terminal-test → packages/neutral/tests/e2e/test_repl_terminal_overview_e2e.py
+        # - supervisor-terminal-test → packages/neutral/tests/e2e/test_repl_terminal_overview_e2e.py  # noqa: E501
         #   for the parametrized parent+sub-agent terminal sidebar
         #   test.
         "supervisor-terminal-test",
@@ -247,13 +247,17 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
     on_disk: set[str] = set()
     on_disk |= _scan_agent_root(repo_root / "examples", require_config_yaml=True)
     on_disk |= (
-        _scan_agent_root(repo_root / "packages" / "neutral" / "tests" / "resources" / "examples", require_config_yaml=True)
+        _scan_agent_root(
+            repo_root / "packages" / "neutral" / "tests" / "resources" / "examples",
+            require_config_yaml=True,
+        )
         - _FIXTURE_ONLY_EXAMPLES
     )
     # Test-only fixture agents under ``packages/neutral/tests/resources/agents/`` —
     # any directory counts (single-file bundles are valid here).
     on_disk |= _scan_agent_root(
-        repo_root / "packages" / "neutral" / "tests" / "resources" / "agents", require_config_yaml=False
+        repo_root / "packages" / "neutral" / "tests" / "resources" / "agents",
+        require_config_yaml=False,
     )
 
     # Pick up existing tests by file-name convention.
@@ -278,7 +282,7 @@ def test_every_agent_has_a_dedicated_test_file() -> None:
     # agent is pending restoration.
     _ORPHAN_ALLOWED: frozenset[str] = frozenset(
         {
-            # test_example_zof_neutral.py exists but packages/neutral/tests/resources/agents/zof-neutral
+            # test_example_zof_neutral.py exists but packages/neutral/tests/resources/agents/zof-neutral  # noqa: E501
             # was never committed. The test itself also fails
             # (FileNotFoundError). Allowlisted until the resource is
             # created or the test is deleted.

@@ -127,7 +127,15 @@ def test_pi_gateway_run_loads_global_extensions(
     if explicit_root:
         env["PI_CODING_AGENT_DIR"] = "../custom-agent"
 
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     command = [
         str(zof_neutral_python),
         "-m",

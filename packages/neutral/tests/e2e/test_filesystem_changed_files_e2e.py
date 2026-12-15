@@ -66,7 +66,15 @@ from tests.e2e.conftest import (
 from tests.e2e.helpers import HEALTH_TIMEOUT_S, POLL_INTERVAL_S
 
 _REPO_ROOT = REPO_ROOT
-_WORKSPACE_WRITER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "workspace-file-writer"
+_WORKSPACE_WRITER_DIR = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "workspace-file-writer"
+)
 
 # The default environment ID used by all runner resource endpoints.
 _DEFAULT_ENV = "default"
@@ -205,7 +213,7 @@ def _build_mock_workspace_writer_bundle(mock_llm_server_url: str) -> bytes:
 # registry (so ``GET .../changes`` is always empty) AND resolves the agent's
 # ``sys_os_write`` cwd to a throwaway ``/tmp`` dir (so writes never land where a
 # watcher could see them) — see ``_effective_runner_os_env_spec`` and
-# ``_resolve_session_fs_registry`` in ``packages/neutral/src/zof_neutral/runner/app.py``. The agent-write
+# ``_resolve_session_fs_registry`` in ``packages/neutral/src/zof_neutral/runner/app.py``. The agent-write  # noqa: E501
 # tests below need both pointed at a real workspace, so they use a dedicated
 # server+runner pair rooted at an isolated, throwaway **git** workspace (a git
 # tree so the diff test's ``git show HEAD`` baseline works and new files surface

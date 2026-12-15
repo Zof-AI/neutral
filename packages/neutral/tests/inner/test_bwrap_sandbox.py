@@ -254,7 +254,7 @@ def _repo_root() -> Path:
 
     :returns: The directory containing the ``zof-neutral`` package.
     """
-    # packages/neutral/tests/inner/test_bwrap_sandbox.py → packages/neutral/tests/inner/ → packages/neutral/tests/ → repo root
+    # packages/neutral/tests/inner/test_bwrap_sandbox.py → packages/neutral/tests/inner/ → packages/neutral/tests/ → repo root  # noqa: E501
     return REPO_ROOT
 
 

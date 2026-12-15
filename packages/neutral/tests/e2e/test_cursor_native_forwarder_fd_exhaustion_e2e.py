@@ -42,7 +42,7 @@ No ``--llm-api-key``, ``--profile``, or cursor login needed — no LLM is
 invoked, and the chat store is seeded in cursor's real on-disk format (a
 WAL-live SQLite ``blobs`` table, the layout ``packages/neutral/tests/test_cursor_native_forwarder.py``
 verifies against the real TUI).
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

@@ -39,7 +39,7 @@ Usage (from the repo root):
       --target-root ../zof-neutral-internal
   python scripts/dev/resolve.py <session> --yes                        # skip the confirm
   python scripts/dev/resolve.py <session> --skip-push                  # author: commit locally, no push/PR
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

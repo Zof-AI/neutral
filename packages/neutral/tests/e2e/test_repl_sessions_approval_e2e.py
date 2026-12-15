@@ -33,7 +33,16 @@ from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 pexpect = pytest.importorskip("pexpect")
 
 _REPO_ROOT = REPO_ROOT
-_ASK_DEMO_YAML = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "ask-demo" / "ask-demo.yaml"
+_ASK_DEMO_YAML = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "ask-demo"
+    / "ask-demo.yaml"
+)
 _FIXTURES_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "_fixtures" / "agents"
 _TOOL_GATE_DIR = _FIXTURES_DIR / "e2e-tool-gate"
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")

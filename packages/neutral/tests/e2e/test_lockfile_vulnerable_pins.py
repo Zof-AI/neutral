@@ -156,4 +156,6 @@ _GEM_FINDINGS = [
     ids=[name for name, _, _ in _GEM_FINDINGS],
 )
 def test_ios_gemfile_lock_has_no_vulnerable_pin(name: str, fixed: str, advisory: str) -> None:
-    _assert_no_vulnerable_pin("apps/mobile/ios/Gemfile.lock", name, _gem_versions(name), fixed, advisory)
+    _assert_no_vulnerable_pin(
+        "apps/mobile/ios/Gemfile.lock", name, _gem_versions(name), fixed, advisory
+    )

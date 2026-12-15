@@ -50,7 +50,7 @@ from tests.e2e.conftest import (
 )
 
 # Per-agent mock-LLM routing (parent and worker each on their own model queue)
-# requires a server >= 0.3.0, matching packages/neutral/tests/e2e/test_spawn_bounds_subagent_dispatch_e2e.py.
+# requires a server >= 0.3.0, matching packages/neutral/tests/e2e/test_spawn_bounds_subagent_dispatch_e2e.py.  # noqa: E501
 pytestmark = [
     pytest.mark.min_server_version("0.3.0"),
     pytest.mark.timeout(300, method="signal"),

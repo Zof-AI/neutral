@@ -129,7 +129,15 @@ def test_repl_ctrl_r_reverse_search(
         ],
         key=_MODEL,
     )
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

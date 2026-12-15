@@ -16,7 +16,7 @@ observer only ever sees the command string and its output) — and assert the
 ``auth-switch`` shapes fail on the affected build; the control shape
 passes, isolating the failure to the mixed-operation guard rather than the
 tracking pipeline.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

@@ -16761,7 +16761,7 @@ async def test_policy_hook_command_answers_inside_no_policy_allow_window(
     The relay records the window from its own upstream call, and the first
     hook after the agent adds a policy reaches the relay again. Which events
     the shell may answer is covered in ``packages/neutral/tests/native/test_policy_allow_cache.py``.
-    """
+    """  # noqa: E501
     client = _ScriptedPolicyClient(_NO_POLICY_ALLOW)
     relay, bridge_dir = _hook_relay(tmp_path, monkeypatch, client)
     try:

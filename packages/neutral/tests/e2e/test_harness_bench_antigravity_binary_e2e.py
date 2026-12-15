@@ -18,7 +18,7 @@ are fast and need no credentials, gateway, or real Antigravity install.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_harness_bench_antigravity_binary_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

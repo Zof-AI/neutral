@@ -48,7 +48,7 @@ async def test_trailing_idle_must_not_launder_failed_child_status() -> None:
     unconditionally, so the trailing ``idle`` republishes the parent-visible
     child record as ``completed`` and the session tree shows a green child for
     a turn that died.
-    """
+    """  # noqa: E501
     from zof_neutral.runner import app as runner_app
 
     parent_id = uuid.uuid4().hex

@@ -99,7 +99,7 @@ def test_server_redirect_active_with_env(monkeypatch: pytest.MonkeyPatch) -> Non
     compat.apply_server_env(env, "/repo/root")
     assert "PYTHONPATH" not in env
     # Compat mode runs the server from a neutral dir that does NOT contain an
-    # packages/neutral/src/zof_neutral/ package (else CWD on sys.path[0] would shadow the old install).
+    # packages/neutral/src/zof_neutral/ package (else CWD on sys.path[0] would shadow the old install).  # noqa: E501
     cwd = compat.compat_server_cwd()
     assert cwd is not None
     assert os.path.isdir(cwd)

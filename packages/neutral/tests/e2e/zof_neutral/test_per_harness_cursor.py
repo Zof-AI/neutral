@@ -81,7 +81,15 @@ def test_per_harness_cursor_one_shot(
             "live gate is skipped rather than failed when the key is absent."
         )
 
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     env = dict(os.environ)
     # Regression coverage for F103: this live gate runs the real

@@ -216,8 +216,8 @@ def test_build_sh_archives_the_spa_and_opts_out_when_run_for_real(tmp_path: Path
         'printf "pnpm|%s\\n" "$*" >> "$COMMAND_LOG"\n'
         'if [[ "$*" == *"run build"* ]]; then\n'
         "  mkdir -p packages/neutral/src/zof_neutral/server/static/web-ui/assets\n"
-        '  echo "<html></html>" > packages/neutral/src/zof_neutral/server/static/web-ui/index.html\n'
-        '  echo "chunk" > packages/neutral/src/zof_neutral/server/static/web-ui/assets/index-abc.js\n'
+        '  echo "<html></html>" > packages/neutral/src/zof_neutral/server/static/web-ui/index.html\n'  # noqa: E501
+        '  echo "chunk" > packages/neutral/src/zof_neutral/server/static/web-ui/assets/index-abc.js\n'  # noqa: E501
         "fi\n",
     )
     _write_executable(
@@ -247,7 +247,9 @@ def test_build_sh_archives_the_spa_and_opts_out_when_run_for_real(tmp_path: Path
     with tarfile.open(archive, "r:gz") as tar:
         names = {name.lstrip("./") for name in tar.getnames()}
         assert {"assets/index-abc.js", "index.html"} <= names
-    assert not (repo / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui").exists()
+    assert not (
+        repo / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+    ).exists()
 
     # And every wheel build saw the opt-out, so setup.py cannot rebuild it back in.
     uv_calls = [line for line in command_log.read_text().splitlines() if line.startswith("uv|")]
@@ -282,7 +284,7 @@ def test_build_sh_leaves_the_spa_in_the_wheel_without_externalize(tmp_path: Path
         "#!/usr/bin/env bash\n"
         'if [[ "$*" == *"run build"* ]]; then\n'
         "  mkdir -p packages/neutral/src/zof_neutral/server/static/web-ui\n"
-        '  echo "<html></html>" > packages/neutral/src/zof_neutral/server/static/web-ui/index.html\n'
+        '  echo "<html></html>" > packages/neutral/src/zof_neutral/server/static/web-ui/index.html\n'  # noqa: E501
         "fi\n",
     )
     _write_executable(
@@ -301,7 +303,17 @@ def test_build_sh_leaves_the_spa_in_the_wheel_without_externalize(tmp_path: Path
 
     subprocess.run(["bash", str(script)], cwd=repo, env=env, check=True)
 
-    assert (repo / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui" / "index.html").is_file()
+    assert (
+        repo
+        / "packages"
+        / "neutral"
+        / "src"
+        / "zof_neutral"
+        / "server"
+        / "static"
+        / "web-ui"
+        / "index.html"
+    ).is_file()
     uv_calls = [line for line in command_log.read_text().splitlines() if line.startswith("uv|")]
     assert uv_calls == ["uv|<unset>"] * 3, uv_calls
 

@@ -111,7 +111,13 @@ def _spawn_server(
         _CAPTURE_ENV_VAR: str(capture_path),
         "OPENAI_API_KEY": "unused-no-turn-runs",
         "ZOF_NEUTRAL_BUILTIN_AGENT_DIRS": str(
-            _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "sdk-chat-builtin.yaml"
+            _REPO_ROOT
+            / "packages"
+            / "neutral"
+            / "tests"
+            / "resources"
+            / "agents"
+            / "sdk-chat-builtin.yaml"
         ),
     }
     log_path = tmp_path / "server.log"

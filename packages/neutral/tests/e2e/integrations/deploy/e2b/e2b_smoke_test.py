@@ -20,7 +20,7 @@ build``; see deploy/e2b/README.md) to smoke the real host template too.
     python packages/neutral/tests/e2e/integrations/deploy/e2b/e2b_smoke_test.py [--template NAME] [--keep]
 
 Exit code 0 = every primitive worked; 1 = a check failed; 2 = setup error.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

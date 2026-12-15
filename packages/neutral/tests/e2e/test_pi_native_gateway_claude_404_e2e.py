@@ -51,7 +51,7 @@ runner's launch-render boundary. The live journey test drives the real
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_pi_native_gateway_claude_404_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

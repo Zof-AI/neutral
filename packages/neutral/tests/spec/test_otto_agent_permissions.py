@@ -15,4 +15,6 @@ def _executor_config(relative_path: str) -> dict[str, object]:
 
 @pytest.mark.parametrize("agent", ["repro-agent", "resolve-agent", "feature-agent"])
 def test_otto_agent_fully_bypasses_sdk_permission_prompts(agent: str) -> None:
-    assert _executor_config(f"scripts/dev/{agent}/config.yaml")["permission_mode"] == ("bypassPermissions")
+    assert _executor_config(f"scripts/dev/{agent}/config.yaml")["permission_mode"] == (
+        "bypassPermissions"
+    )

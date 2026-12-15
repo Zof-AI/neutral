@@ -28,7 +28,7 @@ bubbles).
 
 The native CLI harnesses (claude-native, codex-native) are not covered here yet
 — see the note after ``test_custom_agent_message_render_parity``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

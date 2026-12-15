@@ -97,7 +97,7 @@ def test_find_repo_root_requires_checkout_markers(
     Defense in depth against a directory tree like ``some_repo/zof_neutral/``
     that is not this repo: ``NOTICE`` and ``pnpm-workspace.yaml`` confirm we
     found OUR checkout, not just any directory holding a ``packages/neutral/src/zof_neutral/``.
-    """
+    """  # noqa: E501
     repo_like = tmp_path
     (repo_like / ".git").mkdir()
     (repo_like / "pyproject.toml").write_text('[project]\nname = "x"\n')
@@ -115,7 +115,7 @@ def test_find_repo_root_requires_checkout_markers(
 def test_find_repo_root_accepts_checkout_markers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``.git``, ``NOTICE`` and ``pnpm-workspace.yaml`` above ``packages/neutral/src/zof_neutral/`` → repo root."""
+    """``.git``, ``NOTICE`` and ``pnpm-workspace.yaml`` above ``packages/neutral/src/zof_neutral/`` → repo root."""  # noqa: E501
     repo = tmp_path / "zof-neutral"
     repo.mkdir()
     (repo / ".git").mkdir()

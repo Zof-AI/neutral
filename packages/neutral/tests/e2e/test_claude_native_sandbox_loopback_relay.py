@@ -57,7 +57,7 @@ Run::
 
     .venv/bin/python -m pytest \
         packages/neutral/tests/e2e/test_claude_native_sandbox_loopback_relay.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

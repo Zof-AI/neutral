@@ -1107,6 +1107,6 @@ def test_antigravity_native_profile_probes_agy() -> None:
 
     Antigravity installs no `antigravity` binary; the launcher runs `agy`
     (see packages/neutral/src/zof_neutral/antigravity_native_launch.py), so the bench must probe that.
-    """
+    """  # noqa: E501
     profile = resolve_profile("antigravity-native")
     assert profile.cli_binary == "agy"

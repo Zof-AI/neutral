@@ -5,7 +5,7 @@ on a module's ``asyncio`` attribute) clobbers the process-wide singleton
 and leaks the mock across pytest-xdist workers. The guard exempts paths
 with 2+ segments after ``.asyncio.`` (e.g. ``websockets.asyncio.client``,
 a subpackage, not the stdlib module).
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

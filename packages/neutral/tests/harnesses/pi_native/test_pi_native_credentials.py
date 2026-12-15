@@ -4092,7 +4092,7 @@ def test_pi_own_login_model_arg_refuses_slash_bearing_managed_model() -> None:
     reads as a *provider* — silently routing the launch to a built-in
     ``moonshotai`` provider. Such a pick is unresolvable without the managed
     provider, so the own-login path must refuse it (Pi keeps its default).
-    """
+    """  # noqa: E501
     assert creds.pi_own_login_model_arg("zof-neutral/moonshotai/kimi-k2.5") is None
 
 

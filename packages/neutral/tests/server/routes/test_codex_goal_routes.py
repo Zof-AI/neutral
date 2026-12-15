@@ -6,7 +6,7 @@ fail: no runner, a runner that must be woken first, structured vs malformed
 runner errors, and payloads the response model rejects. The helpers are
 exercised directly with fakes; the four HTTP routes run on the real server
 app with the forward step staged.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

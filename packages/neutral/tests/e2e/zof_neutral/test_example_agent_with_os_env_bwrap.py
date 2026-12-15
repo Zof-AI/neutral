@@ -24,7 +24,15 @@ from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
 # packages/neutral/tests/e2e/zof_neutral/test_example_agent_with_os_env_bwrap.py -> repo root 3 up.
-_BWRAP_YAML = REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "examples" / "agent_with_os_env_bwrap.yaml"
+_BWRAP_YAML = (
+    REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "examples"
+    / "agent_with_os_env_bwrap.yaml"
+)
 
 
 @pytest.fixture(scope="module")

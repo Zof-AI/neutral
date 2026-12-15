@@ -45,7 +45,7 @@ in tmux to kill. Launching the real Pi terminal needs ``pi`` / ``tmux`` /
 ``node`` on PATH; the module skips cleanly when any is absent.
 
     .venv/bin/python -m pytest packages/neutral/tests/e2e/test_pi_main_terminal_tmux_disappears_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

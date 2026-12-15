@@ -538,7 +538,9 @@ def test_transitive_compatibility_overrides_remain_manual(
 def test_only_complete_web_graph_updates_qualify(evaluate_fixture, policy_module, fault):
     api, evaluate = evaluate_fixture
     before, after = graph_update(api)
-    old_manifest, new_manifest = (json.loads(text) for text in api["files"]["apps/web/package.json"])
+    old_manifest, new_manifest = (
+        json.loads(text) for text in api["files"]["apps/web/package.json"]
+    )
     if fault == "direct_add":
         new_manifest["dependencies"]["picocolors"] = "^1.1.0"
         after["importers"]["web"]["dependencies"]["picocolors"] = {
@@ -554,7 +556,9 @@ def test_only_complete_web_graph_updates_qualify(evaluate_fixture, policy_module
         add_package(api, after, "nanoid", "5.0.0")
     else:
         del after["snapshots"]["picocolors@1.1.0"]
-    api["files"]["apps/web/package.json"] = tuple(json.dumps(m) for m in (old_manifest, new_manifest))
+    api["files"]["apps/web/package.json"] = tuple(
+        json.dumps(m) for m in (old_manifest, new_manifest)
+    )
     save_locks(api, before, after)
     with pytest.raises(policy_module.NeedsReview):
         evaluate()

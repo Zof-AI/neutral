@@ -17,7 +17,7 @@ Excluded from default ``pytest`` runs. Invoke with::
 
 Record the journey by setting ``ZOF_NEUTRAL_E2E_RECORD_DIR`` (the test drives
 Playwright manually and injects ``record_video_dir`` itself).
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

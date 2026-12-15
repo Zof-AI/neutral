@@ -50,7 +50,15 @@ _REPO_ROOT = REPO_ROOT
 # pointer already sits on the panel, so the panel can't close during it. Mirrors
 # ``_ANIM_SETTLE_MS`` in ``sessions/test_agent_info_hover.py``.
 _PANEL_SETTLE_MS = 250
-_ECHO_MCP_SERVER = _REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures" / "echo_stdio_mcp_server.py"
+_ECHO_MCP_SERVER = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "echo_stdio_mcp_server.py"
+)
 
 
 @pytest.fixture(scope="module")

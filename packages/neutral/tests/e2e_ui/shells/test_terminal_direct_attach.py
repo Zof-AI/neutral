@@ -20,7 +20,7 @@ halves of the contract are therefore observable here:
 Relay and direct sockets share the loopback host in this harness, so they
 are told apart by port (the listener picks its own ephemeral port, never the
 server's) plus the direct URL's mandatory ``token``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

@@ -80,7 +80,9 @@ _REPO_ROOT = next(
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-_MOCK_SERVER = _REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"
+_MOCK_SERVER = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"
+)
 
 _HEALTH_TIMEOUT_S = 90.0
 _MOCK_TIMEOUT_S = 15.0

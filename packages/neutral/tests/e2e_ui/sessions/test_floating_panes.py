@@ -6,7 +6,7 @@ until a deployment names it, is covered by ``packages/neutral/tests/server/test_
 read as painted: rows run from inside the sidebar across its edge to the chat's card, and one
 surface has no step along them. Set ``ZOF_NEUTRAL_E2E_CAPTURES`` to a directory to keep the
 screenshots.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

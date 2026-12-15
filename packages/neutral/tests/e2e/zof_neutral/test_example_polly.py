@@ -443,7 +443,7 @@ def test_function_policies_have_nonempty_arguments(polly_spec: AgentSpec) -> Non
     (packages/neutral/src/zof_neutral/policies/function.py). With empty ``arguments: {}`` the factory
     object itself is used as the evaluator, so the first gated tool call fails
     closed. Our policies are factories, so each must pass at least one argument.
-    """
+    """  # noqa: E501
     specs = [polly_spec, *polly_spec.sub_agents]
     checked = 0
     for spec in specs:

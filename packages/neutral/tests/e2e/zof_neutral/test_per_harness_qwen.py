@@ -74,7 +74,15 @@ def test_per_harness_qwen_one_shot(
         ``DATABRICKS_CONFIG_PROFILE`` populated from
         ``--llm-api-key``.
     """
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

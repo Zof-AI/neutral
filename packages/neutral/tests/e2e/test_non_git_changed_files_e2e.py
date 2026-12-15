@@ -61,7 +61,15 @@ from tests.e2e.conftest import (
 from tests.e2e.helpers import HEALTH_TIMEOUT_S, POLL_INTERVAL_S
 
 _REPO_ROOT = REPO_ROOT
-_WORKSPACE_WRITER_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "workspace-file-writer"
+_WORKSPACE_WRITER_DIR = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "workspace-file-writer"
+)
 
 # The default environment ID used by all runner resource endpoints.
 _DEFAULT_ENV = "default"

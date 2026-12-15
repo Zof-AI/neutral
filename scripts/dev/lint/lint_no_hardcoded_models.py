@@ -251,7 +251,7 @@ def main() -> int:
         )
     sys.stdout.write(
         "\nAvoid adding hardcoded model names outside tests. Unavoidable static aliases "
-        "belong in complete StaticModelFallback records in packages/neutral/src/zof_neutral/model_fallbacks.py.\n"
+        "belong in complete StaticModelFallback records in packages/neutral/src/zof_neutral/model_fallbacks.py.\n"  # noqa: E501
     )
     return 1
 

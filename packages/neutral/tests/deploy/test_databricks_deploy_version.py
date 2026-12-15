@@ -6,7 +6,7 @@ debug-log ``app_version`` column, the runner hello and ``zof-neutral --version``
 read — then restores the files after the wheel build. A generated version must
 also pass the explicit ``--version`` validator so already-built wheels can be
 redeployed with ``--skip-build --version <generated>``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

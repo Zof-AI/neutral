@@ -6,7 +6,7 @@ no-policy check and policy-engine build all make synchronous store reads, so run
 on the event loop stalls every other request the server is handling.
 
 Uses the shared ``auth_client`` / ``db_uri`` fixtures from ``packages/neutral/tests/server/conftest.py``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

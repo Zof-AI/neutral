@@ -11,7 +11,7 @@ enforces two protections that trusted spec loading does not:
   ``type: function`` policy naming an unregistered handler (e.g.
   ``subprocess.Popen``) is refused before the inner loader resolves and
   calls it at parse time.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

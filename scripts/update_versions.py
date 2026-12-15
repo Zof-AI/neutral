@@ -190,7 +190,7 @@ def set_version(root: Path, new_version: str) -> list[Path]:
     :param new_version: PEP 440 version to stamp, e.g. ``"0.1.2"``.
     :returns: The list of files changed (in edit order).
     :raises ValueError: If any expected line is missing or duplicated.
-    """
+    """  # noqa: E501
     changed: list[Path] = []
     for pkg in packages(root):
         text = pkg.pyproject.read_text()
@@ -295,7 +295,7 @@ def check(root: Path, expect: str | None = None) -> str:
     constant = _read_version_constant(root)
     if Version(constant) != Version(resolved):
         raise ValueError(
-            f"packages/neutral/src/zof_neutral/version.py VERSION {constant!r} != [project].version {resolved!r}"
+            f"packages/neutral/src/zof_neutral/version.py VERSION {constant!r} != [project].version {resolved!r}"  # noqa: E501
         )
     if expect is not None and Version(resolved) != Version(expect):
         raise ValueError(f"resolved version {resolved} != expected {expect}")

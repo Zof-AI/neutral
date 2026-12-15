@@ -15,7 +15,7 @@ policy ever changes, these tests are the tripwire.
 Run::
 
     pytest packages/neutral/tests/e2e/test_sharing_permissions_e2e.py --llm-api-key $KEY --profile <name> -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

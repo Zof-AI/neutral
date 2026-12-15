@@ -16,7 +16,7 @@ Messages API that scripts only model replies and enforces the context window;
 Claude's token accounting, compaction and refusal run live.
 
 Run with: uv run --no-sync pytest packages/neutral/tests/e2e/test_claude_native_auto_compact_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

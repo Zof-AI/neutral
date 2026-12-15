@@ -78,7 +78,13 @@ def spawn_server(
             ),
             "OPENAI_API_KEY": "unused-no-turn-runs",
             "ZOF_NEUTRAL_BUILTIN_AGENT_DIRS": str(
-                REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / f"{AGENT_NAME}.yaml"
+                REPO_ROOT
+                / "packages"
+                / "neutral"
+                / "tests"
+                / "resources"
+                / "agents"
+                / f"{AGENT_NAME}.yaml"
             ),
         }
     )

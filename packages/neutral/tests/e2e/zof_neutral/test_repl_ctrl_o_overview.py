@@ -79,7 +79,15 @@ def test_repl_ctrl_o_overview_toggle(
         response queues.
     """
     configure_mock_llm(mock_llm_server_url, [{"text": "ok"}])
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

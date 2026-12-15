@@ -217,6 +217,6 @@ def test_kimi_custom_provider_reports_configured(
             "Kimi harness reported unconfigured despite an installed kimi CLI "
             "and a config.toml whose configured default provider (OpenRouter, "
             f'type="openai") carries a valid API key: {wrongly_unconfigured!r}. '
-            "The readiness check (packages/neutral/src/zof_neutral/onboarding/kimi_auth.py) rejects "
+            "The readiness check (packages/neutral/src/zof_neutral/onboarding/kimi_auth.py) rejects "  # noqa: E501
             "custom OpenAI-compatible providers that Kimi Code itself supports."
         )

@@ -476,7 +476,9 @@ def kiro_shim_session(
         **shared_env,
         "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": binding_token,
         "PYTHONPATH": str(server_root),
-        "ZOF_NEUTRAL_WEB_UI_DIST": str(_REPO_ROOT / "packages/neutral/src/zof_neutral/server/static/web-ui"),
+        "ZOF_NEUTRAL_WEB_UI_DIST": str(
+            _REPO_ROOT / "packages/neutral/src/zof_neutral/server/static/web-ui"
+        ),
     }
     runner_env = {
         **shared_env,

@@ -13,7 +13,7 @@ Needs the ``claude`` CLI on ``PATH``; set ``ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1`` to
     ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 \\
     .venv/bin/python -m pytest packages/neutral/tests/e2e/test_fork_claude_launch_args_cross_host_e2e.py \\
         --llm-api-key "mock-key" -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

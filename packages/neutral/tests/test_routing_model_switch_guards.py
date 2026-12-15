@@ -11,7 +11,7 @@ trade-off, since the alternative (driving the interactive picker over tmux)
 cost ~530 lines of fragile screen-scraping automation. What still has to hold
 is that Zof Neutral itself never writes that file, and that the switch path polls
 the TUI rather than guessing at its render latency.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

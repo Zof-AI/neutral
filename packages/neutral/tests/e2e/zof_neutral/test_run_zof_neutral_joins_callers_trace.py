@@ -120,7 +120,15 @@ def _run_with_caller_traceparent(
     if extra_env:
         env.update(extra_env)
 
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     result = subprocess.run(
         [
             str(zof_neutral_python),

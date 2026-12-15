@@ -209,7 +209,9 @@ def supervise(output: Path) -> None:
         )
         with httpx.Client(trust_env=False, timeout=2) as client:
             ready(client, f"{mock_url}/stats", lambda _: True, timeout=20)
-            models = json.loads((root / "packages/neutral/tests/server/integration/repro_models.json").read_text())
+            models = json.loads(
+                (root / "packages/neutral/tests/server/integration/repro_models.json").read_text()
+            )
             write_model_config(
                 output / "config", mock_url, models["claude-native"], models["codex-native"]
             )
@@ -225,7 +227,9 @@ def supervise(output: Path) -> None:
             env.update(
                 OPENAI_BASE_URL=f"{mock_url}/v1",
                 OPENAI_API_KEY="mock-key",
-                ZOF_NEUTRAL_WEB_UI_DIST=str(root / "packages/neutral/src/zof_neutral/server/static/web-ui"),
+                ZOF_NEUTRAL_WEB_UI_DIST=str(
+                    root / "packages/neutral/src/zof_neutral/server/static/web-ui"
+                ),
             )
             server_env = {**env, "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": token}
             spawn(

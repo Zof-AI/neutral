@@ -23,7 +23,7 @@ cache, or an EMPTY mutable collection (``{}`` / ``dict()`` / ``set()`` /
 ``defaultdict(...)`` / ``weakref.Weak{Value,Key}Dictionary()``). Empty at
 module load == populated at runtime == a cache/registry; non-empty literals
 are constant lookup tables and are not flagged.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -37,7 +37,10 @@ from scripts.dev.lint._framework import disabled_rules_by_line
 
 # Roots whose module-level caches must be workspace-scoped. These are the
 # request-handling surfaces where a cross-tenant read is possible.
-SCANNED_ROOTS = ("packages/neutral/src/zof_neutral/server/", "packages/neutral/src/zof_neutral/runtime/")
+SCANNED_ROOTS = (
+    "packages/neutral/src/zof_neutral/server/",
+    "packages/neutral/src/zof_neutral/runtime/",
+)
 
 # cachetools cache classes (all runtime-populated caches).
 _CACHETOOLS_CACHES = frozenset(
@@ -199,7 +202,7 @@ def _iter_scannable_paths() -> list[Path]:
 # Rule identity + fix guidance, consumed by the scripts/dev/lint/custom_lint.py runner.
 RULE_NAME = "workspace-scoped-cache"
 HINT = (
-    "Module-level caches under packages/neutral/src/zof_neutral/server and packages/neutral/src/zof_neutral/runtime must be "
+    "Module-level caches under packages/neutral/src/zof_neutral/server and packages/neutral/src/zof_neutral/runtime must be "  # noqa: E501
     "WorkspaceScopedCache / WorkspaceScopedSet (zof_neutral.db.workspace_cache) so keys are "
     "namespaced by workspace and cannot leak across tenants. If the key is already "
     "globally unique (call_id, runner_id, elicitation_id, task objects) or already "

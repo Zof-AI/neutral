@@ -67,7 +67,14 @@ _RISK_SCORE = _EXAMPLES_DIR / "risk_score_agent.yaml"
 # the unification refactor (it didn't survive the examples
 # curation cut). Path reflects that move.
 _SECURE_RESEARCH_OS_ENV = (
-    REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "agents" / "secure_research_agent_os_env" / "secure_research_agent_os_env.yaml"
+    REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "secure_research_agent_os_env"
+    / "secure_research_agent_os_env.yaml"
 )
 
 

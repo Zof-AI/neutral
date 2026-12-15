@@ -26,7 +26,7 @@ and passes once the connect blip is counted against the same budget.
 Runs entirely against the mock LLM server — no real credentials needed::
 
     .venv/bin/python -m pytest packages/neutral/tests/e2e/test_slack_stream_reconnect_connect_blip.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

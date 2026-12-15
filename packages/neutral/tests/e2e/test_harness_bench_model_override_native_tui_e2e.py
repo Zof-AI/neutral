@@ -29,7 +29,9 @@ from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.harness_bench.manifest import OFFICIAL_PROFILES
 
 _REPO_ROOT = REPO_ROOT
-_MOCK_SERVER = _REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"
+_MOCK_SERVER = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"
+)
 
 _HARNESS = "pi-native"
 _PROFILE = OFFICIAL_PROFILES[_HARNESS]

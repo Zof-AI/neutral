@@ -22,7 +22,16 @@ from zof_neutral.spec.types import DatabricksAuth
 
 _REPO_ROOT = REPO_ROOT
 _DEBBY_DIR = _REPO_ROOT / "examples" / "debby"
-_PACKAGED_DEBBY_DIR = _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "resources" / "examples" / "debby"
+_PACKAGED_DEBBY_DIR = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "src"
+    / "zof_neutral"
+    / "resources"
+    / "examples"
+    / "debby"
+)
 
 
 def test_debby_gpt_head_uses_codex_not_openai_agents() -> None:

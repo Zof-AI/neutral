@@ -28,7 +28,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
-# packages/neutral/tests/e2e/zof_neutral/test_deep_research_example.py -> repo root is 3 parents up.
+# packages/neutral/tests/e2e/zof_neutral/test_deep_research_example.py -> repo root is 3 parents up.  # noqa: E501
 _DEEP_RESEARCH_BUNDLE = REPO_ROOT / "examples" / "deep-research"
 
 

@@ -7,7 +7,7 @@ transitively by the agents' e2e suites; a packaging regression (a dropped
 ``config.yaml``, a spec that no longer materializes) would surface late and
 slow. These unit tests build each bundle directly and assert it is a valid,
 reproducible tarball containing the expected spec entry.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

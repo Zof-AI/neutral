@@ -42,7 +42,7 @@ contrast that proves the gap is *harness-specific*, not a mis-authored command â
 an operator who verifies the policy on a Claude worker reasonably concludes it is
 active fleet-wide. This test needs no network or LLM, so it runs in CI as a
 durable guard.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

@@ -39,7 +39,12 @@ from scripts.dev.benchmarks.zof_neutral.environment import (
     _stop_process_group,
     bench_child_environ,
 )
-from scripts.dev.benchmarks.zof_neutral.journeys import ALL_JOURNEYS, Journey, run_latency, run_throughput
+from scripts.dev.benchmarks.zof_neutral.journeys import (
+    ALL_JOURNEYS,
+    Journey,
+    run_latency,
+    run_throughput,
+)
 from scripts.dev.benchmarks.zof_neutral.measure import RunResult, aggregate, check_thresholds
 from scripts.dev.benchmarks.zof_neutral.schema import SCHEMA_VERSION, build_report
 from tests._helpers.repo_paths import REPO_ROOT

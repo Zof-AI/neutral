@@ -13,7 +13,7 @@ JSONL under a private ``CODEX_HOME``, imports it with the real
 ``zof-neutral import --harness codex`` CLI against the live server, then opens the
 imported conversation in the web UI and asserts the transcript renders — the
 user's text, the assistant's reply, and no uncaught ``file_id`` TypeError.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

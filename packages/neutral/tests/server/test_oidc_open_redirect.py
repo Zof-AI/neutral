@@ -19,7 +19,7 @@ These tests pin both halves of the fix in ``packages/neutral/src/zof_neutral/ser
 
 The callback path drives the real route; the external IdP token exchange
 and id_token→email resolution are the only mocked boundaries.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

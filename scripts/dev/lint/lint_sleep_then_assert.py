@@ -31,7 +31,7 @@ from scripts.dev.lint._framework import disabled_rules_by_line
 RULE_NAME = "sleep-then-assert"
 HINT = (
     "Wait for the condition instead of a fixed time, e.g.\n"
-    "`await poll_until_async(lambda: <condition>, timeout_s=5)` from packages/neutral/tests/_helpers/polling.py.\n"
+    "`await poll_until_async(lambda: <condition>, timeout_s=5)` from packages/neutral/tests/_helpers/polling.py.\n"  # noqa: E501
     "If the fixed window is intentional, add\n"
     "`# custom-lint: disable=sleep-then-assert -- <reason>` on the sleep line.\n"
     "After fixing grandfathered cases, lower that file's count in\n"

@@ -25,7 +25,9 @@ from tests.e2e.resilience.scenarios import _contract as contract
 
 sync_api = pytest.importorskip("playwright.sync_api")
 
-_WEB_UI = REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+_WEB_UI = (
+    REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+)
 _COMPOSER = "Send a message…"
 _UI_TIMEOUT_MS = 30_000
 _CONNECTION_HINT = re.compile(r"reconnect|offline|connection|disconnected", re.IGNORECASE)

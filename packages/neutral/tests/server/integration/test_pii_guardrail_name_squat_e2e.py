@@ -37,7 +37,7 @@ must still be DENIED on the child. On the buggy build it is ALLOWED. The fix
 by rejecting the squatting create or by never dropping a protected name in the
 inheritance merge -- either way the child verdict returns to DENY and this
 test passes.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

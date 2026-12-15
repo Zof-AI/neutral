@@ -30,7 +30,7 @@ first on ``PATH``.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_kimi_needs_upgrade_and_config_path_e2e.py -v --timeout=180
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

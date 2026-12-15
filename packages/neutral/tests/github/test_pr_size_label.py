@@ -44,7 +44,11 @@ def test_lock_files_are_generated(filename: str) -> None:
 
 @pytest.mark.parametrize(
     "filename",
-    ["packages/neutral/src/zof_neutral/runtime/workflow.py", "docs/uv.lock.md", "src/package-lock.json.bak"],
+    [
+        "packages/neutral/src/zof_neutral/runtime/workflow.py",
+        "docs/uv.lock.md",
+        "src/package-lock.json.bak",
+    ],
 )
 def test_source_files_are_not_generated(filename: str) -> None:
     assert not module.is_generated(filename)

@@ -205,7 +205,15 @@ def test_global_config_default_agent_drives_bare_zof_neutral(
     env = dict(mock_credentials_env)
     env["HOME"] = str(home)
 
-    yaml_path = zof_neutral_repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     write = _run_zof_neutral(
         zof_neutral_python=zof_neutral_python,
         zof_neutral_repo_root=zof_neutral_repo_root,

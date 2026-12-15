@@ -193,7 +193,7 @@ async def _serve_agent_sandbox_host(
 
     :returns: The live tunnel communicator; the caller must keep it referenced
         so the ASGI task (and the online host row) stay alive.
-    """
+    """  # noqa: E501
     scope = _websocket_scope(f"/v1/hosts/{host_id}/tunnel")
     scope["headers"] = [(b"x-zof-neutral-host-token", token.encode("ascii"))]
     comm = ApplicationCommunicator(app, scope)

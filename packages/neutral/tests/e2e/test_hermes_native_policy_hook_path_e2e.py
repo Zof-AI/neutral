@@ -29,7 +29,7 @@ at the real hook:
   transcript, and the tool's side effect is observed).
 
 Skips (never fails) when the ``hermes`` CLI is not installed.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

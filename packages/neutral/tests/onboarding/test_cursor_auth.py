@@ -7,7 +7,7 @@ tests isolate the config + secret store to a tmp dir (file backend, no OS
 keychain) and assert the read/resolve/configured helpers behave — including the
 **soft** resolution that returns ``None`` on a dangling reference instead of
 raising, so a run / setup readout falls back rather than crashing.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

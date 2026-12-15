@@ -19,7 +19,7 @@ once ``select()`` accepts application-cursor-key arrows.
 Usage::
 
     python -m pytest packages/neutral/tests/e2e/test_setup_menu_application_cursor_arrows.py -v --timeout=180
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

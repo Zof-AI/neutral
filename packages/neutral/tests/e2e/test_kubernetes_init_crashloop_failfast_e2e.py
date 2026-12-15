@@ -6,7 +6,7 @@ events only. The cluster is the stub replayed by ``packages/neutral/tests/e2e/_k
 see that module for the scenario. The server process, its config parsing, the
 managed-session HTTP journey, the launcher's start wait and the failure-message
 builder are real.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

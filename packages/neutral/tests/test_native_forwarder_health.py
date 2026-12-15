@@ -7,7 +7,7 @@ writer (forwarder retry loops) and reader (watchdog) integrations are tested in
 ``packages/neutral/tests/test_native_post_delivery.py``,
 ``packages/neutral/tests/harnesses/codex_native/forwarder/``,
 and ``packages/neutral/tests/runtime/harnesses/test_scaffold.py``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

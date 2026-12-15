@@ -4,7 +4,7 @@ Every refusal must come before any search or Git process starts, so each case
 runs with a guard that fails the test if one does. The server route's own
 gates (owner, confinement, the content-search flag) are in
 ``test_workspace_service.py`` and ``packages/neutral/tests/server/routes/test_shell_permission_gate.py``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

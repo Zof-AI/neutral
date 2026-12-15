@@ -61,7 +61,13 @@ from tests.e2e_ui.conftest import (
 # The two-tool stdio MCP fixture: a SAFE ``echo`` and a forbidden
 # ``danger`` that returns a distinctive marker when it runs.
 _ALLOWLIST_MCP_SERVER = (
-    REPO_ROOT / "packages" / "neutral" / "tests" / "tools" / "fixtures" / "allowlist_stdio_mcp_server.py"
+    REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "allowlist_stdio_mcp_server.py"
 )
 
 _PROBE = "sidecar-allowlist-probe"

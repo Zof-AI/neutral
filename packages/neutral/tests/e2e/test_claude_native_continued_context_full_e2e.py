@@ -16,7 +16,7 @@ against a local Messages API that only scripts model replies; Claude's token
 estimate and refusal run live.
 
 Run with: uv run --no-sync pytest packages/neutral/tests/e2e/test_claude_native_continued_context_full_e2e.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

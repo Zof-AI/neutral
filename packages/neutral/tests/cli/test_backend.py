@@ -3173,7 +3173,9 @@ def test_run_reads_server_from_config(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     captured = _capture_run_chat(monkeypatch)
 
-    result = CliRunner().invoke(cli_group, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml"])
+    result = CliRunner().invoke(
+        cli_group, ["run", "packages/neutral/tests/resources/examples/hello_world.yaml"]
+    )
 
     assert result.exit_code == 0, result.output
     assert captured["server_url"] == "https://config-default.example.com"

@@ -88,7 +88,7 @@ def _compat_cwd(env_var: str, label: str) -> str | None:
         ``"server"`` or ``"runner"``.
     :returns: A stable empty directory path in compat mode; ``None`` otherwise
         (inherit the parent's CWD — today's behavior).
-    """
+    """  # noqa: E501
     if _compat_python(env_var) is None:
         return None
     if label not in _compat_cwds:
@@ -152,7 +152,7 @@ def compat_server_cwd() -> str | None:
 
     :returns: A stable empty directory path in compat mode; ``None`` outside
         compat mode (inherit the parent's CWD — today's behavior).
-    """
+    """  # noqa: E501
     return _compat_cwd(COMPAT_SERVER_PYTHON_ENV, "server")
 
 

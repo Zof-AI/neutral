@@ -17,7 +17,7 @@ project (which triggers a web-UI build that fails in a worktree)::
 
 The JSON is the contract consumed by the workspace Databricks ETL notebook —
 see ``README.md``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

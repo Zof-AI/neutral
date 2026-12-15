@@ -16,7 +16,7 @@ is sent as a Zof Neutral server Bearer token when present.
     ZOF_NEUTRAL_E2E_GENSEE_SERVER_TOKEN=... \
     GENSEE_CONTROLLER_API_TOKEN=... \
     .venv/bin/python -m pytest packages/neutral/tests/e2e/integrations/deploy/gensee/test_managed_lifecycle.py -v
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

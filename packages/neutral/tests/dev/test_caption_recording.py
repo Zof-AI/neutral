@@ -216,7 +216,8 @@ def test_failed_render_leaves_raw_footage_and_no_partial_output(tmp_path, monkey
     cues = tmp_path / "cues.json"
     cues.write_text('[{"start": 0, "end": 2, "text": "Open"}]')
     monkeypatch.setattr(
-        "scripts.dev.caption_recording.probe", lambda _: {"width": 640, "height": 360, "duration": 3}
+        "scripts.dev.caption_recording.probe",
+        lambda _: {"width": 640, "height": 360, "duration": 3},
     )
 
     render_directories = []
@@ -276,7 +277,8 @@ def test_concurrent_output_is_never_overwritten(tmp_path, monkeypatch):
     cues.write_text('[{"start": 0, "end": 2, "text": "Open"}]')
     output = tmp_path / "after.mp4"
     monkeypatch.setattr(
-        "scripts.dev.caption_recording.probe", lambda _: {"width": 640, "height": 360, "duration": 3}
+        "scripts.dev.caption_recording.probe",
+        lambda _: {"width": 640, "height": 360, "duration": 3},
     )
 
     render_directories = []
@@ -342,8 +344,12 @@ def test_publish_without_hardlinks_preserves_files_on_failure(tmp_path, monkeypa
 def test_font_lookup_rejects_silent_font_substitution(tmp_path, monkeypatch, family):
     font = tmp_path / "font.ttf"
     font.write_bytes(b"font fixture")
-    monkeypatch.setattr("scripts.dev.caption_recording.DEFAULT_FONT", tmp_path / "not-installed.ttf")
-    monkeypatch.setattr("scripts.dev.caption_recording.shutil.which", lambda _: "/usr/bin/fc-match")
+    monkeypatch.setattr(
+        "scripts.dev.caption_recording.DEFAULT_FONT", tmp_path / "not-installed.ttf"
+    )
+    monkeypatch.setattr(
+        "scripts.dev.caption_recording.shutil.which", lambda _: "/usr/bin/fc-match"
+    )
     monkeypatch.setattr("scripts.dev.caption_recording.run", lambda *a, **kw: f"{family}\n{font}")
     if family == "DejaVu Sans Mono":
         assert caption_font() == font
