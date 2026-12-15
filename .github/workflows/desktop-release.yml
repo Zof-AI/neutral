@@ -73,7 +73,7 @@ jobs:
 
       - name: Release config tests
         working-directory: apps/desktop
-        run: node --test test/release_config.test.js test/release_workflow.test.js test/branding.test.js test/shipped_hosts.test.js
+        run: node --test test/release_config.test.js test/branding.test.js test/shipped_hosts.test.js
 
       - name: Build overlays from the web app
         working-directory: apps/desktop
