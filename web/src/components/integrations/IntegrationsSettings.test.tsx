@@ -93,6 +93,15 @@ afterEach(() => {
 });
 
 describe("Settings > Integrations tabs", () => {
+  it("mentions sandbox accounts only when there is an Accounts tab", () => {
+    serve({});
+    const { unmount } = renderPage("/settings/integrations");
+    expect(screen.getByText("Apps and MCP servers your agents can use.")).toBeInTheDocument();
+    unmount();
+    renderPage("/settings/integrations", { providers: ["github"] });
+    expect(screen.getByText(/the accounts your sandboxes sign in with/)).toBeInTheDocument();
+  });
+
   it("opens the tab the URL names, and keeps a switch in the URL", async () => {
     serve({});
     renderPage("/settings/integrations?tab=mcp", { providers: ["github"] });
