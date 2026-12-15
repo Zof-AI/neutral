@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Agent } from "@/hooks/useAgents";
 import type { Conversation } from "@/hooks/useConversations";
 import type * as NativeBridgeModule from "@/lib/nativeBridge";
+import * as identity from "@/lib/identity";
 import { setZofNeutralHostConfig } from "@/lib/host";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
@@ -403,6 +404,24 @@ describe("ChatHeader — open-sidebar toggle visibility", () => {
   });
 });
 
+describe("ChatHeader — room members", () => {
+  it.each([false, true])("keeps the member list reachable (mobile=%s)", async (mobile) => {
+    isMobileMock.mockReturnValue(mobile);
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+      String(path).endsWith("/members")
+        ? Response.json({
+            people: [{ id: "u1", name: "Leila Arden", role: "owner" }],
+            agents: [{ key: "codex", name: "Codex", harness: "codex-native", status: "idle" }],
+          })
+        : new Response(null, { status: 404 }),
+    );
+    renderHeader({ sidebarOpen: true, conversationId: "conv-1" });
+    expect(
+      await screen.findAllByRole("button", { name: "Room members: 1 person · 1 agent" }),
+    ).toHaveLength(1);
+  });
+});
+
 describe("ChatHeader — conversation breadcrumb", () => {
   it("renders nothing in the breadcrumb without a resolved title", () => {
     // Landing composer (no conversationId) / snapshot still loading.
@@ -767,7 +786,9 @@ describe("ChatHeader — floating mobile controls", () => {
       expect(surface).toHaveClass("[&>.glass-surface\\_\\_sheen]:opacity-0");
       expect(surface.querySelector(".glass-surface__sheen")).not.toBeNull();
       expect(surface.style.getPropertyValue("--glass-frost")).toBe("0");
-      expect(surface.style.background).toBe("var(--zof-neutral-glass-background, hsl(0 0% 100% / 0%))");
+      expect(surface.style.background).toBe(
+        "var(--zof-neutral-glass-background, hsl(0 0% 100% / 0%))",
+      );
       expect(surface.style.backdropFilter).toBe(
         "blur(var(--zof-neutral-glass-blur, 8px)) saturate(calc(var(--glass-saturation, 1) * 1.4)) brightness(var(--zof-neutral-glass-brightness, 1.04))",
       );
@@ -903,9 +924,9 @@ describe("ChatHeader — floating mobile controls", () => {
       "max-md:bg-background/70",
       "max-md:backdrop-blur-xl",
     );
-    expect(screen.getByLabelText("Working directory: /Users/ajay/projects/zof-neutral")).toHaveTextContent(
-      "zof-neutral",
-    );
+    expect(
+      screen.getByLabelText("Working directory: /Users/ajay/projects/zof-neutral"),
+    ).toHaveTextContent("zof-neutral");
   });
 
   it("keeps the page touchable while the fallback menu is open on mobile", () => {
