@@ -72,6 +72,7 @@ import {
 } from "@/components/composer/engine/composerInput";
 import { useRequestedComposerEngine } from "@/components/composer/engine/composerEnginePolicy";
 import { ComposerAddMenu } from "@/components/composer/ComposerAddMenu";
+import { ComposerConnectorsMenu } from "@/components/composer/ComposerConnectorsMenu";
 import { BackgroundTaskIndicator } from "@/components/composer/BackgroundTaskIndicator";
 import { SubagentTaskIndicator } from "@/components/composer/SubagentTaskIndicator";
 import { subAgentComposerLabel } from "@/shell/subagentLabel";
@@ -5540,6 +5541,12 @@ function ComposerImpl(
                     openNonce={permissionPickerOpenNonce}
                   />
                 </SessionControlPortal>
+              )}
+              {composerSessionId && !subAgentLabel && (
+                <ComposerConnectorsMenu
+                  sessionId={composerSessionId}
+                  canEdit={isOwnerLevel(permissionLevel) && !isReadOnly}
+                />
               )}
             </>
           ),
