@@ -450,6 +450,24 @@ request enforces this, so unsigned commits will block merging.
   section. The complete changelog still credits the PR using its title. This
   records your recommendation; maintainers curate the release notes.
 
+### Moving a branch onto the new layout
+
+The code now lives under `apps/`, `packages/` and `scripts/dev/`; `scripts/restructure/rules.toml`
+lists every move.
+
+- **Existing clones:** after `git pull`, run `uv sync --extra all --group dev` (or `pip install -e .`
+  again if you installed with pip). Until then `zof-neutral` fails with
+  `ModuleNotFoundError: No module named 'zof_neutral'`.
+- **A branch cut before the move:** from an up-to-date `dev` checkout with `.venv` active, run
+  `bash scripts/restructure/rebase_onto_new_layout.sh <branch>`. It works on a new branch,
+  `<branch>-relayout`, and leaves yours alone.
+- If it stops on a conflict with the old layout, resolve it, commit, and run the two commands it
+  prints to continue.
+- Once it prints "Next:", resolve any conflicts it lists, fix the old paths, commit, then run the
+  tests.
+- If modules your branch imports have moved inside `zof_neutral` since, update them with
+  `scripts/restructure/move_map.py codemod`.
+
 ### CI freshness
 
 Passing CI is valid for 24 hours from each workflow's original creation time.

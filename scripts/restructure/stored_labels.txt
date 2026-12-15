@@ -47,6 +47,7 @@ zof_neutral.codex_native.side_chat_resume
 zof_neutral.codex_native.subagent_thread_id
 zof_neutral.comment_store
 zof_neutral.composer_context.v1.0
+zof_neutral.connector_store
 zof_neutral.conversation_store
 zof_neutral.conversation_store.clear_model_override_if_matches
 zof_neutral.conversation_store.insert_conversation
@@ -164,6 +165,7 @@ zof_neutral.project_store.inspect_ticket_number_schema
 zof_neutral.py
 zof_neutral.recovery.attempts
 zof_neutral.recovery.expired_automatic
+zof_neutral.recovery.intent
 zof_neutral.recovery.phase
 zof_neutral.response_id
 zof_neutral.role_approval_required
@@ -223,6 +225,7 @@ zof_neutral.transaction_wrote
 zof_neutral.turn_actor
 zof_neutral.turn_level_cap
 zof_neutral.ui
+zof_neutral.untrusted_turn
 zof_neutral.user_settings_store
 zof_neutral.warning
 zof_neutral.workflows

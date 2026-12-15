@@ -443,6 +443,25 @@ def test_refs_each_edit_must_match(repo: Path) -> None:
     assert "../../../desktop/x.mjs" in (repo / "apps/web/src/hooks/a.ts").read_text()
 
 
+def test_refs_apply_twice_changes_nothing(repo: Path) -> None:
+    refs = textwrap.dedent(
+        """
+        [[edit]]
+        file = "README.md"
+        old = "tests/visual"
+        new = "packages/neutral/tests/visual"
+        """
+    )
+    (repo / "README.md").write_text("tests/visual\n")
+    assert _run(repo, "refs", "--apply", refs=refs).returncode == 0
+    (repo / "README.md").write_text((repo / "README.md").read_text() + "branch: tests/visual\n")
+    for _ in range(2):
+        assert _run(repo, "refs", "--apply", refs=refs).returncode == 0
+        assert (repo / "README.md").read_text() == (
+            "packages/neutral/tests/visual\nbranch: packages/neutral/tests/visual\n"
+        )
+
+
 def test_refs_rewrite_maps_root_paths(repo: Path) -> None:
     (repo / "justfile").write_text(
         "web:\n    cd web/electron && pnpm --filter ./web build\n    pytest tests/ zof_neutral/x\n"
