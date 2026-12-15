@@ -434,7 +434,7 @@ import {
   parseMentionToken,
   rankMentionEntries,
 } from "@/lib/composerMentions";
-import { BrandLogo } from "@/components/BrandLogo";
+import { NewChatMascot } from "@/components/zip/NewChatMascot";
 import { SkillPills } from "@/components/SkillPills";
 import { ComposerMicButton } from "@/components/ComposerMicButton";
 import type { CostControlMode } from "@/components/CostRoutingControl";
@@ -7814,7 +7814,7 @@ function NewChatLandingContent({
                 }
               />
             ) : (
-              <BrandLogo variant="eyes" className="h-14 w-auto shrink-0" />
+              <NewChatMascot />
             )}
             {siblingSourceId || selectedProject || heading ? (
               <h1 className="min-w-0 break-words text-center text-[28px] md:text-[2.15em] font-normal tracking-[-0.05em] text-foreground line-clamp-2 sm:text-left">

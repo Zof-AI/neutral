@@ -3,7 +3,7 @@ import { appConfig } from "./appConfig";
 import { IdentityAwareSidebarDataProvider } from "./hooks/useSidebarData";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { APP_QUERY_DEFAULTS } from "./lib/queryRetry";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.tsx";
@@ -26,6 +26,7 @@ import { applyDesktopAppAttribute } from "./lib/desktopAppLayout";
 import { applyMacElectronShellAttribute } from "./lib/nativeBridge";
 import { applyMobileAppTargetAttribute } from "./lib/mobileAppTargets";
 import { initNativeInsets } from "./lib/nativeInsets";
+import { releaseBootOpeningScreen, rememberOpeningColors } from "./lib/openingScreen";
 import { initBrowserTelemetry } from "./lib/telemetry";
 import {
   applyStoredUiFontSize,
@@ -124,6 +125,7 @@ applyCustomTheme(readCustomTheme());
 applyThemePalette(readThemePalette());
 // The floating panel is a second window on this origin; it follows a palette changed in another.
 followThemePaletteChanges();
+rememberOpeningColors();
 
 // Probe /v1/info BEFORE the first render so the route table knows
 // whether to mount accounts routes. The probe is unauthed and the
@@ -140,6 +142,7 @@ const bootIdentityGate = withBootTimeout<string | null>(bootIdentity, null);
 
 function RootApp({ initialInfo }: { initialInfo: ServerInfo | "loading" }) {
   const [info, setInfo] = useState<ServerInfo | "loading">(initialInfo);
+  useLayoutEffect(releaseBootOpeningScreen, []);
   useEffect(() => {
     let alive = true;
     void bootServerInfo.settled.then((resolved) => {
@@ -209,5 +212,5 @@ root.render(
 // session mid-redirect. Header mode never lands here (no login page), so
 // a proxy-less deploy is unaffected.
 void bootIdentityGate.then(() => {
-  if (isLoginRedirectPending()) root.render(<PageLoading label="Opening sign-in…" />);
+  if (isLoginRedirectPending()) root.render(<PageLoading />);
 });

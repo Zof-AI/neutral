@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="opening">
   <head>
     <!--
       Root-absolute fallback base URI so the build's relative asset refs
@@ -25,73 +25,409 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Zof Neutral</title>
     <style>
-      #boot-loading {
+      /* Everything here uses px and its own colors, so nothing moves when the app's CSS arrives. */
+      :root {
+        --opening-background: #fff;
+        --opening-foreground: #0f0f0f;
+      }
+      html.dark {
+        --opening-background: #141414;
+        --opening-foreground: #f7f7f7;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not(.light, .dark) {
+          --opening-background: #141414;
+          --opening-foreground: #f7f7f7;
+        }
+      }
+      html.opening,
+      html.opening body {
+        background: var(--opening-background);
+      }
+      #opening {
         position: fixed;
         inset: 0;
+        z-index: 2147483647;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 12px;
-        background: #fff;
-        color: #6f6f6f;
+        background: var(--opening-background);
+        color: var(--opening-foreground);
         font:
-          14px system-ui,
+          600 16px/24px system-ui,
           sans-serif;
+        text-align: center;
       }
-      #boot-loading span {
-        width: 18px;
-        height: 18px;
-        border: 2px solid #8884;
-        border-top-color: currentColor;
-        border-radius: 50%;
-        animation: boot-spin 0.8s linear infinite;
+      #opening.leaving {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.16s ease-out;
       }
-      @keyframes boot-spin {
-        to {
-          transform: rotate(360deg);
+      /* An app that is ready within 200 ms never shows the character. */
+      .opening-content {
+        position: relative;
+        animation: opening-appear 0.2s 0.2s ease-out backwards;
+      }
+      .opening-content p {
+        margin: 0;
+      }
+      /* Out of the flow, so a late message doesn't move the character. */
+      .opening-more {
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        width: 288px;
+        margin-left: -144px;
+        padding-top: 8px;
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 400;
+      }
+      .opening-more button {
+        margin-top: 16px;
+        padding: 8px 16px;
+        border: 1px solid;
+        border-radius: 8px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .opening-more button[hidden] {
+        display: none;
+      }
+      .opening-unseen {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      /* Zip, as in src/components/zip/zip.css. Each part is its own layer, so it keeps moving
+         while the app's script runs. */
+      .opening-zip {
+        position: relative;
+        width: 140px;
+        height: 140px;
+        margin: 0 auto 4px;
+        animation: opening-float 4s ease-in-out infinite;
+      }
+      .opening-zip * {
+        position: absolute;
+        display: block;
+      }
+      .opening-zip div {
+        inset: 0;
+      }
+      .opening-zip-body {
+        left: 36.94%;
+        top: 58.83%;
+        width: 29.64%;
+        height: 34.95%;
+      }
+      .opening-zip-head {
+        left: 2.61%;
+        top: 4.05%;
+        width: 94.77%;
+        height: 65.14%;
+      }
+      .opening-zip-hand-left {
+        left: 22.7%;
+        top: 77.21%;
+        width: 15.14%;
+        height: 18.47%;
+      }
+      .opening-zip-hand-right {
+        left: 68.11%;
+        top: 63.06%;
+        width: 18.83%;
+        height: 18.2%;
+      }
+      .opening-zip-slot {
+        clip-path: polygon(
+          28.7% 35.4%,
+          44% 32.9%,
+          59.5% 31%,
+          89.6% 28.3%,
+          70.5% 42%,
+          48.2% 44.6%,
+          19% 47.1%
+        );
+      }
+      .opening-zip-turn {
+        transform-origin: 51% 65%;
+        animation: opening-turn 6s ease-in-out infinite;
+      }
+      .opening-zip-gaze {
+        animation: opening-gaze 6s ease-in-out infinite;
+      }
+      .opening-zip-eyes {
+        transform-origin: 50% 38.2%;
+        animation: opening-blink 4.6s infinite;
+      }
+      .opening-zip-eyes i {
+        left: 40.81%;
+        top: 34.05%;
+        width: 5.59%;
+        height: 10.45%;
+        border-radius: 99px;
+        background: radial-gradient(72% 76% at 50% 82%, #ffe132, #ff9300 60%, #ff5200);
+        box-shadow: 0 0 14px 3px rgb(255 81 0 / 0.45);
+      }
+      .opening-zip-eyes i + i {
+        left: 60%;
+        top: 31.98%;
+      }
+      .opening-zip-beam {
+        opacity: 0;
+      }
+      .opening-zip-beam i {
+        left: 53%;
+        top: 25%;
+        width: 1px;
+        height: 25%;
+        background: #ffca65;
+        box-shadow: 0 0 6px 2px rgb(255 160 60 / 0.55);
+      }
+      [data-state="slow"] .opening-zip-gaze {
+        animation: opening-scan-gaze 2.4s ease-in-out infinite;
+      }
+      [data-state="slow"] .opening-zip-eyes {
+        transform: scaleY(0.58);
+        animation: none;
+      }
+      [data-state="slow"] .opening-zip-beam {
+        opacity: 0.9;
+        animation: opening-scan 2.4s ease-in-out infinite;
+      }
+      [data-state="failed"] .opening-zip-turn,
+      [data-state="failed"] .opening-zip-gaze {
+        animation: none;
+      }
+      [data-state="failed"] .opening-zip-hand-left {
+        transform-origin: 70% 13%;
+        animation: opening-shrug-left 1.8s ease-in-out;
+      }
+      [data-state="failed"] .opening-zip-hand-right {
+        transform-origin: 28% 82%;
+        animation: opening-shrug-right 1.8s ease-in-out;
+      }
+      @keyframes opening-appear {
+        from {
+          opacity: 0;
         }
       }
-      @media (prefers-color-scheme: dark) {
-        /* The canvas matches the splash until the theme provider sets .light or .dark. */
-        html:not(.light, .dark),
-        html:not(.light, .dark) body {
-          background: #0a0a0a;
+      @keyframes opening-float {
+        50% {
+          transform: translateY(-2.2%);
         }
-        #boot-loading {
-          background: #0a0a0a;
-          color: #a3a3a3;
+      }
+      @keyframes opening-turn {
+        0%,
+        8%,
+        70%,
+        100% {
+          transform: none;
+        }
+        18%,
+        32% {
+          transform: rotate(-3deg);
+        }
+        46%,
+        62% {
+          transform: rotate(3deg);
+        }
+      }
+      @keyframes opening-gaze {
+        0%,
+        6%,
+        70%,
+        100% {
+          transform: none;
+        }
+        14%,
+        32% {
+          transform: translate(-7%, 0.8%);
+        }
+        42%,
+        62% {
+          transform: translate(7%, -0.8%);
+        }
+      }
+      @keyframes opening-blink {
+        0%,
+        93%,
+        100% {
+          transform: none;
+        }
+        96% {
+          transform: scaleY(0.08);
+        }
+      }
+      @keyframes opening-scan {
+        0%,
+        100% {
+          transform: translateX(-25%);
+        }
+        50% {
+          transform: translateX(25%);
+        }
+      }
+      @keyframes opening-scan-gaze {
+        0%,
+        100% {
+          transform: translate(-8%, 0.9%);
+        }
+        50% {
+          transform: translate(8%, -0.9%);
+        }
+      }
+      @keyframes opening-shrug-left {
+        30%,
+        70% {
+          transform: translate(-50%, -35%) rotate(84deg);
+        }
+      }
+      @keyframes opening-shrug-right {
+        30%,
+        70% {
+          transform: translate(40%, -5%) rotate(40deg);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        #boot-loading span {
-          animation: none;
+        .opening-content {
+          animation-duration: 1ms;
+        }
+        .opening-zip,
+        .opening-zip * {
+          animation: none !important;
+        }
+        #opening.leaving {
+          transition: none;
         }
       }
-      /* The desktop's New Agent panel boots out of sight: only its background, no splash. */
-      html.quiet-boot #boot-loading {
-        color: transparent;
-      }
-      html.quiet-boot #boot-loading span {
-        display: none;
+      /* The desktop's New Agent panel boots out of sight: only its background. */
+      html.quiet-boot #opening > * {
+        visibility: hidden;
       }
     </style>
     <script>
-      // Only the desktop app's panel; the path must match FLOATING_COMPOSER_PATH in
-      // src/lib/floatingComposer/floatingComposerRoute.ts.
-      if (
-        window.zofNeutralDesktop?.kind === "electron" &&
-        /\/compose\/floating\/?$/.test(location.pathname)
-      ) {
-        document.documentElement.classList.add("quiet-boot");
-      }
+      // The saved theme, before anything paints. Keys match ThemeProvider and openingScreen.ts.
+      (() => {
+        const root = document.documentElement;
+        let mode;
+        let colors;
+        try {
+          mode = localStorage.getItem("web-theme");
+          colors = JSON.parse(localStorage.getItem("zof-neutral:opening-colors"));
+        } catch {}
+        if (mode !== "light" && mode !== "dark") {
+          mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        root.classList.add(mode);
+        root.style.colorScheme = mode;
+        if (colors?.[mode]) {
+          root.style.setProperty("--opening-background", colors[mode][0]);
+          root.style.setProperty("--opening-foreground", colors[mode][1]);
+        }
+        // Only the desktop app's panel; the path must match FLOATING_COMPOSER_PATH in
+        // src/lib/floatingComposer/floatingComposerRoute.ts.
+        if (
+          window.zofNeutralDesktop?.kind === "electron" &&
+          /\/compose\/floating\/?$/.test(location.pathname)
+        ) {
+          root.classList.add("quiet-boot");
+        }
+      })();
     </script>
   </head>
   <body>
-    <div id="root">
-      <div id="boot-loading" role="status" aria-busy="true">
-        <span aria-hidden="true"></span>Loading Zof…
+    <!-- Outside #root, so the app takes over the same screen instead of drawing its own. -->
+    <div id="opening">
+      <div class="opening-content">
+        <p class="opening-unseen" role="status">Loading</p>
+        <!-- vite.config.ts puts the pictures in, so they need no request. -->
+        <div class="opening-zip" aria-hidden="true">
+          <img class="opening-zip-body" src="%ZIP_BODY%" alt="" />
+          <div class="opening-zip-turn">
+            <img class="opening-zip-head" src="%ZIP_HEAD%" alt="" />
+            <div class="opening-zip-slot">
+              <div class="opening-zip-gaze">
+                <div class="opening-zip-eyes"><i></i><i></i></div>
+              </div>
+              <div class="opening-zip-beam"><i></i></div>
+            </div>
+          </div>
+          <img class="opening-zip-hand-left" src="%ZIP_HAND_LEFT%" alt="" />
+          <img class="opening-zip-hand-right" src="%ZIP_HAND_RIGHT%" alt="" />
+        </div>
+        <p>Neutral</p>
+        <div class="opening-more">
+          <p id="opening-message" role="status"></p>
+          <button type="button" hidden>Try again</button>
+        </div>
       </div>
     </div>
+    <script>
+      // src/lib/openingScreen.ts calls show and hide; this part must work before the app's script.
+      (() => {
+        const root = document.documentElement;
+        const screen = document.getElementById("opening");
+        const message = document.getElementById("opening-message");
+        const retry = screen.querySelector("button");
+        let appStarted = false;
+        let slowTimer;
+        let removeTimer;
+        const say = (state, text) => {
+          clearTimeout(slowTimer);
+          screen.dataset.state = state;
+          message.textContent = text;
+          retry.hidden = state !== "failed";
+        };
+        const waitForSlow = () => {
+          slowTimer = setTimeout(() => say("slow", "Still connecting…"), 8000);
+        };
+        retry.onclick = () => location.reload();
+        window.zofNeutralOpening = {
+          show() {
+            clearTimeout(removeTimer);
+            say("", "");
+            screen.classList.remove("leaving");
+            root.classList.add("opening");
+            if (!screen.isConnected) document.body.prepend(screen);
+            waitForSlow();
+          },
+          hide() {
+            appStarted = true;
+            clearTimeout(slowTimer);
+            root.classList.remove("opening");
+            // Nothing to fade while the character hasn't appeared yet.
+            if (getComputedStyle(screen.firstElementChild).opacity === "0") {
+              screen.remove();
+              return;
+            }
+            screen.classList.add("leaving");
+            removeTimer = setTimeout(() => screen.remove(), 160);
+          },
+        };
+        // The app's own script didn't load, or stopped before showing anything.
+        addEventListener(
+          "error",
+          ({ target, filename }) => {
+            const ours = filename
+              ? filename.startsWith(location.origin)
+              : target.tagName === "SCRIPT" && target.type === "module";
+            if (ours && !appStarted) {
+              say("failed", "Neutral couldn’t load. Check your connection, then try again.");
+            }
+          },
+          true,
+        );
+        waitForSlow();
+      })();
+    </script>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
