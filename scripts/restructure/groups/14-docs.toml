@@ -25,13 +25,13 @@ before.
 
 | Package | What is in it |
 | --- | --- |
-| `cli/` | Every `zof-neutral` command. `cli/app.py` holds the command group, `cli/repl/` the terminal chat |
+| `cli.py`, `repl/` | Every `zof-neutral` command, and the terminal chat |
 | `server/` | The HTTP server and its routes |
 | `host/` | The process that connects a computer to a server |
-| `runner/` | Runs a session's agent. `runner/runtime/` holds the agent runtime |
-| `harnesses/` | What Neutral knows about each coding agent. `harnesses/native/` is shared by the ones with their own terminal |
+| `runner/`, `runtime/` | Runs a session's agent, and the agent runtime |
+| `harnesses/`, `native/` | What Neutral knows about each coding agent, and what the ones with their own terminal share |
 | `inner/` | The executor for each coding agent |
-| `sandbox/` | The sandbox on this computer. `sandbox/providers/` starts hosts in cloud sandboxes |
+| `sandbox/`, `onboarding/sandboxes/` | The sandbox on this computer, and hosts in cloud sandboxes |
 | `models/` | Model catalogue, routing and gateways. `models/llms/` holds the clients |
 | `stores/`, `db/` | Saved data, and the database schema with its migrations |
 | `tools/` | Tools an agent can call |
@@ -39,6 +39,7 @@ before.
 | `zof/` | The connection to Zof |
 | `telemetry/`, `util/` | Logs and crash reports, and small helpers |
 
+Some modules still sit directly in `zof_neutral/`; they move into these folders later.
 Tests mirror these folders where they can. Some older test folders keep their earlier names.
 
 ## Old import paths
@@ -76,25 +77,12 @@ new = """
 """
 [[edit]]
 file = "CONTRIBUTING.md"
-old = "| `runtime/` | `runtime/` |"
-new = "| `runner/runtime/` | `runtime/` |"
-[[edit]]
-file = "CONTRIBUTING.md"
 old = "| `llms/` | `llms/` |"
 new = "| `models/llms/` | `llms/` |"
 [[edit]]
 file = "CONTRIBUTING.md"
-old = "| `repl/` | `repl/` |"
-new = "| `cli/` | `cli/`, `repl/` |"
-[[edit]]
-file = "CONTRIBUTING.md"
 old = "| `entities/` | `entities/` |"
 new = "| `stores/entities/` | `entities/` |"
-
-[[edit]]
-file = "docs/extending/sandbox_providers.md"
-old = "the `zof_neutral.sandbox_providers` entrypoint group.\n"
-new = "the `zof_neutral.sandbox_providers` entrypoint group.\n\nThe modules below used to live under `zof_neutral.onboarding.sandboxes`. That path still works until\n1.0, with a deprecation warning.\n"
 
 [[edit]]
 file = "packages/README.md"

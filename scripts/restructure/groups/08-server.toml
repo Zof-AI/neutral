@@ -1,6 +1,0 @@
-[modules]
-server_listener = "server.listener"
-automations_availability = "server.automations_availability"
-memory_availability = "server.memory_availability"
-# server/session_level_cap.py already exists, so the shared contract takes its own name.
-session_level_cap = "server.session_level_cap_contract"
