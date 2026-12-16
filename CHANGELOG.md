@@ -86,8 +86,8 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
   the command line.
 
   A token can still decline, remove or lower access, make rules stricter, and
-  switch a session to its strictest mode. Agents can never share, land, hand off,
-  add agents or change a room's settings. Scripted servers set their policies in
+  switch a session to its strictest mode. On every server, a person is required
+  for sharing, adding agents, hand-off, Land and room settings. Scripted servers set their policies in
   the config file before the first start; see
   [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies). Servers
   without sign-in work as before.
