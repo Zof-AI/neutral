@@ -13,6 +13,7 @@ REPL pexpect suite — "Multi-line input".
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -111,7 +112,10 @@ def test_repl_multiline_ctrl_j_insert(
         # text labels: the user prompt echoes under "❯" and the assistant
         # reply under "◆" (e.g. "❯ line-one-alpha" / "◆ <reply>").
         "user_banner_present": "You" in combined_stripped,
-        "agent_banner_present": "Neutral" in combined_stripped,
+        "agent_banner_present": re.search(
+            r"^  (?!You )\S[^\n]*  \d{2}:\d{2}$", combined_stripped, re.M
+        )
+        is not None,
     }
     diffs = compare_snapshot("test_repl_multiline", observed)
     assert diffs == [], (

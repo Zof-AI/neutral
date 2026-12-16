@@ -263,10 +263,10 @@ def _attach_repl_env(tmp_home: Path) -> dict[str, str]:
     return ensure_repl_test_theme_env(env)
 
 
-# The settled frame lists the seeded child (``↓ agents``) with the badge
-# asleep on the same toolbar line; the lit frame is the running badge.
-_SETTLED_TOOLBAR = re.compile(r"↓ sub-agents|○ ready")
-_RUNNING_TOOLBAR = re.compile(r"state: 1 agent running")
+# The settled frame says ready with the ``↓ sub-agents`` key on the same status line;
+# the lit frame is the working count.
+_SETTLED_TOOLBAR = re.compile(r"○ ready.*↓ sub-agents")
+_RUNNING_TOOLBAR = re.compile(r"1 sub-agent working")
 
 
 def _wait_for_toolbar(repl: Any, pattern: re.Pattern[str], timeout: float) -> str:

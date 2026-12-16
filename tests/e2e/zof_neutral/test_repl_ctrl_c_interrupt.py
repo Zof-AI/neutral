@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from pathlib import Path
 from typing import Any
 
@@ -91,7 +92,10 @@ def test_repl_cancel_re_arms_for_next_turn(
 
     observed: dict[str, Any] = {
         "exit_code": exit_code,
-        "follow_up_assistant_response_rendered": "○ ready" in followup_output
+        "follow_up_assistant_response_rendered": re.search(
+            r"^  (?!You )\S[^\n]*  \d{2}:\d{2}$", followup_output, re.M
+        )
+        is not None
         and _FOLLOW_UP_REPLY in followup_output,
         "follow_up_user_prompt_echoed": "You" in followup_output
         and _FOLLOW_UP_PROMPT in followup_output,

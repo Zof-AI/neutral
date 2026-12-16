@@ -633,6 +633,11 @@ def _display_width(text: str) -> int:
     return w if w >= 0 else len(text)
 
 
+def _prompt_prefix(marker: str) -> str:
+    """The marker before typed text: ``›`` in column 3, text from column 5."""
+    return " " * _look.GUTTER + marker + " "
+
+
 def _prompt_input_visual_line_count(text: str, *, columns: int, marker: str) -> int:
     """
     Estimate how many terminal rows the prompt buffer needs.
@@ -649,7 +654,7 @@ def _prompt_input_visual_line_count(text: str, *, columns: int, marker: str) -> 
         e.g. ``"❯"``.
     :returns: Required visual row count, clamped to at least ``1``.
     """
-    prefix_width = _display_width(f" {marker} ")
+    prefix_width = _display_width(_prompt_prefix(marker))
     input_width = max(1, columns - prefix_width)
     visual_lines = 0
     for line in text.split("\n"):
@@ -1081,7 +1086,10 @@ class TerminalHost:
 
         @self._kb.add(
             "?",
-            filter=Condition(lambda: not self._prompt.default_buffer.text) & ~is_searching,
+            filter=Condition(
+                lambda: not self._prompt.default_buffer.text and not self._needs_you()
+            )
+            & ~is_searching,
         )
         def _on_question_mark(event: KeyPressEvent) -> None:
             # A lone ? on an empty line opens help; inside text it types a ?.
@@ -3776,7 +3784,7 @@ class TerminalHost:
             rel = _look.clean(os.path.relpath(att.path, cwd))
             kind = f"Image {i + 1}" if att.is_image else "File"
             parts.append(("class:muted", f"    {kind}  {rel}\n"))
-        parts.append(("class:prompt-marker", f"  {self._marker} "))
+        parts.append(("class:prompt-marker", _prompt_prefix(self._marker)))
         return FormattedText(parts)
 
     def _recipient_class(self) -> str:
@@ -3815,7 +3823,8 @@ class TerminalHost:
             keys.append(("↓", "sub-agents"))
         if self.is_busy or self._stream_start is not None:
             keys.append(("Esc", "stop"))
-        keys.append(("?", "keys"))
+        if not self._needs_you():
+            keys.append(("?", "keys"))
         return keys[-2:]
 
     def build_toolbar(self) -> FormattedText:
