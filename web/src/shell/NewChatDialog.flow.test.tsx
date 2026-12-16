@@ -1768,8 +1768,10 @@ describe("NewChatLandingScreen create flow", () => {
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
     vi.mocked(registryRequest).mockResolvedValue({ data: [{ ...service, connected: true }] });
     await act(async () => finish());
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Tracker" })).toBeChecked());
     fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      await screen.findByRole("button", { name: "MCP services: 1 selected" }),
+    ).toHaveTextContent("Tracker");
     expect(screen.getByTestId("new-chat-landing-submit")).not.toBeDisabled();
     cleanup();
     renderLanding([], { managed_sandboxes_enabled: true, enabled_connections: ["mcp"] });
