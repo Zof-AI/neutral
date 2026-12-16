@@ -1735,6 +1735,14 @@ describe("NewChatLandingScreen create flow", () => {
     await waitFor(() => expect(screen.getByRole("switch", { name: "Tracker" })).not.toBeChecked());
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByRole("button", { name: "MCP services: 0 selected" })).toBeVisible();
+    // The same draft comes back with the app still off.
+    cleanup();
+    renderLanding([], { enabled_connections: ["mcp"] });
+    await waitForWorkspaceSeed();
+    fireEvent.click(screen.getByRole("button", { name: "MCP services: 0 selected" }));
+    expect(await screen.findByRole("switch", { name: "Tracker" })).not.toBeChecked();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "MCP services: 0 selected" })).toBeVisible();
     typeMessage("no tracker here");
     fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
     await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledOnce());
