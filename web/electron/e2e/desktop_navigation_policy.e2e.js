@@ -71,13 +71,16 @@ function writeResponseObserver(scratch) {
 
 /** POST the request the agent's browser_navigate tool makes, relayed to the desktop. */
 async function requestAgentNavigation(serverUrl, sessionId, url) {
+  const started = Date.now();
   const response = await fetch(`${serverUrl}/v1/sessions/${sessionId}/browser/action_request`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "navigate", args: { url } }),
     signal: AbortSignal.timeout(30_000),
+  }).catch((e) => {
+    throw new Error(`action_request ${url} for ${sessionId} failed after ${Date.now() - started}ms: ${e?.name} ${e?.message} ${e?.cause?.code ?? ""} ${e?.cause?.message ?? ""}`);
   });
-  assert.equal(response.ok, true);
+  assert.equal(response.ok, true, `${response.status} ${await response.clone().text()}`);
   return response.json();
 }
 

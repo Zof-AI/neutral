@@ -265,6 +265,12 @@ async function spawnServer(tmpDir, { env: extraEnv } = {}) {
     } catch {
       /* already closed */
     }
+    const keep = process.env.ZOF_NEUTRAL_DESKTOP_RECORD_DIR;
+    if (keep) {
+      try {
+        fs.copyFileSync(serverLog, path.join(keep, `server-${serverPort}.log`));
+      } catch {}
+    }
   };
 
   try {
