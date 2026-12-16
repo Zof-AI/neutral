@@ -3530,8 +3530,9 @@ async def run_repl(
     # normal prompt_toolkit input path avoids the stdin /
     # patch_stdout fight that a direct input() call produced.
     approval_state = _ApprovalState()
-    host.needs_you_getter = lambda: approval_state.pending
     field_input_state = _FieldInputState()
+    # Approvals and form fields both take the next line as an answer, never a message.
+    host.needs_you_getter = lambda: approval_state.pending or field_input_state.pending
     hooks = StreamHooks(
         on_elicitation_request=_make_elicitation_prompt(
             host, fmt, approval_state, server_url=server_url

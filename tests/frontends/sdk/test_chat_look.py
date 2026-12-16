@@ -168,3 +168,47 @@ def test_you_stays_pink_and_people_neutral() -> None:
     fmt = RichBlockFormatter(theme="dark")
     assert fmt.accent in str(fmt.user_message("hi").renderables[1].spans[0].style)
     assert str(fmt.name_line("Sam").spans[0].style) == "bold"
+
+
+def _press_question_mark(host: TerminalHost, text: str) -> list[str]:
+    """Run the ``?`` binding the way prompt_toolkit would; return what got submitted."""
+    from prompt_toolkit.key_binding.key_processor import KeyPress
+
+    buf = host._prompt.default_buffer
+    buf.text = text
+    buf.cursor_position = len(text)
+    submitted: list[str] = []
+    buf.validate_and_handle = lambda: submitted.append(buf.text)  # type: ignore[method-assign]
+    for binding in host._kb.get_bindings_for_keys(("?",)):
+        if binding.filter():
+            event = type(
+                "E", (), {"current_buffer": buf, "app": None, "key_sequence": [KeyPress("?")]}
+            )()
+            binding.handler(event)  # type: ignore[arg-type]
+            return submitted
+    buf.insert_text("?")
+    return submitted
+
+
+def test_question_mark_opens_help_only_on_an_empty_line() -> None:
+    host = TerminalHost(model_name="Claude Code")
+    assert _press_question_mark(host, "") == ["/help"]
+    assert _press_question_mark(host, "why") == []
+    assert host._prompt.default_buffer.text == "why?"
+
+
+def test_question_mark_never_answers_a_waiting_question(cols) -> None:  # type: ignore[no-untyped-def]
+    cols(80)
+    host = TerminalHost(model_name="Claude Code")
+    host.needs_you_getter = lambda: True
+    assert _press_question_mark(host, "") == []
+    assert host._prompt.default_buffer.text == "?"
+    assert "? keys" not in to_plain_text(host.build_toolbar())
+
+
+def test_line_count_matches_the_drawn_prefix() -> None:
+    from zof_neutral_ui_sdk.terminal._host import _prompt_input_visual_line_count
+
+    # "  › " takes four columns, so 77 characters at 80 columns need two rows.
+    assert _prompt_input_visual_line_count("x" * 76, columns=80, marker="›") == 1
+    assert _prompt_input_visual_line_count("x" * 77, columns=80, marker="›") == 2
