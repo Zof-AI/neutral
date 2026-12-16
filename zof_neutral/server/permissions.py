@@ -88,9 +88,10 @@ def session_shared_with_other_writers(
         room_id = conversation.labels.get(MEMBER_ROOM_LABEL) or root.labels.get(MEMBER_ROOM_LABEL)
         if room_id and room_id != root.id:
             room = conversation_store.get_conversation(room_id)
-            return room is None or session_shared_with_other_writers(
+            if room is None or session_shared_with_other_writers(
                 conversation_store, permission_store, room
-            )
+            ):
+                return True
         if project_shares_input(owner, root):
             return True
         cursor: str | None = None

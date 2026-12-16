@@ -2812,6 +2812,17 @@ def register_core_routes(
             enforce_handler_allowlist=True,
             validate_policy_params=True,
         )
+        if parsed_metadata.terminal_launch_args is None and parent_conv is None:
+            # The mode the uploaded agent asks for counts as asked for here.
+            from zof_neutral.server.routes._sessions.helpers import (
+                _derive_terminal_launch_args_from_spec,
+            )
+
+            try:
+                spec_args = _derive_terminal_launch_args_from_spec(spec, headless_defaults=False)
+            except ValueError:
+                spec_args = None  # Refused as invalid when the session is made.
+            _require_person_to_loosen_new_session(request, auth_provider, launch_args=spec_args)
 
         if parsed_metadata.mcp_registry_services:
             from zof_neutral.mcp_selection import registry_selection_labels, selected_mcp_spec
@@ -6456,11 +6467,20 @@ def register_core_routes(
                     f"invalid terminal_launch_args: {exc}",
                     code=ErrorCode.INVALID_INPUT,
                 ) from exc
+        from zof_neutral.server.permissions import is_session_owner
+
+        # A copy of someone else's chat starts from the default mode, not theirs.
+        own_source = permission_store is None or await asyncio.to_thread(
+            is_session_owner, conversation_store, permission_store, source, user_id
+        )
         _require_person_to_loosen_new_session(
             request,
             auth_provider,
-            launch_args=override_launch_args,
-            source=source,
+            launch_args=override_launch_args
+            if launch_args_set or own_source
+            else list(source.terminal_launch_args or []),
+            labels=None if own_source else source.labels,
+            source=source if own_source else None,
             bypass_sandbox=body.codex_bypass_sandbox,
             page=session_page(source.id),
         )

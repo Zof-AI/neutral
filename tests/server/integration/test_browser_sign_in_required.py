@@ -491,6 +491,8 @@ async def test_a_token_may_copy_a_session_as_it_is(person, token):
         {"terminal_launch_args": ["--model", "m", "--permission-mode", "acceptEdits"]},
         {"terminal_launch_args": ["--sandbox", "danger-full-access"]},
         {"terminal_launch_args": ["-c", "approval_policy=never"]},
+        {"terminal_launch_args": ["--force"]},
+        {"terminal_launch_args": ["--approve-for-me"]},
         {"permission_mode": "bypassPermissions"},
         {"labels": {**CLAUDE, CLAUDE_MODE: "auto"}},
         {"labels": {**CODEX, "zof_neutral.codex_native.bypass_sandbox": "1"}},

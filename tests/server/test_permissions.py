@@ -1158,3 +1158,13 @@ def test_a_room_agent_session_is_shared_when_its_room_is():
     assert shared(convs, perms, member) is False
     perms.add_grant("guest@example.com", "root1", LEVEL_EDIT)
     assert shared(convs, perms, member) is True
+
+
+def test_a_room_agent_session_shared_on_its_own_is_shared():
+    perms, convs, _, shared = _shared_setup()
+    member = _make_conversation("member1")
+    member.labels["neutral.room"] = "root1"
+    convs.add(member)
+    convs._owners["member1"] = "owner@example.com"
+    perms.add_grant("guest@example.com", "member1", LEVEL_EDIT)
+    assert shared(convs, perms, member) is True

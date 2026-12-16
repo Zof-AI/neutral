@@ -74,28 +74,9 @@ _NO_LOOSER_LAUNCH_ARGS: tuple[tuple[str, ...], ...] = tuple(
         ("devin-native", "normal"),
     )
 )
-# Options that choose what a native agent may do without asking, in any harness.
-_PERMISSION_OPTIONS = frozenset(
-    {
-        "--permission-mode",
-        "--permission-prompt-tool",
-        "--allowedTools",
-        "--allowed-tools",
-        "--add-dir",
-        "--settings",
-        "--sandbox",
-        "-s",
-        "--ask-for-approval",
-        "-a",
-        "-c",
-        "--config",
-        "--full-auto",
-        "--yolo",
-        "--auto",
-        "--auto-review",
-        "--mode",
-    }
-)
+# Options a new session may start with that only pick a model or effort; with no source to
+# compare against, any other option might change what the agent may do, so it counts.
+_NEUTRAL_VALUE_OPTIONS = frozenset({"--model", "--effort"})
 
 
 def _without(args: list[str], part: tuple[str, ...]) -> list[str]:
@@ -119,11 +100,12 @@ def launch_args_loosen(args: Sequence[str], baseline: Sequence[str] | None) -> b
         return True
     for allowed in _NO_LOOSER_LAUNCH_ARGS:
         wanted = _without(wanted, allowed)
-    return any(
-        arg.partition("=")[0] in _PERMISSION_OPTIONS
-        or arg.startswith(("--dangerously", "--allow-dangerously"))
-        for arg in wanted
-    )
+    rest = iter(wanted)
+    for arg in rest:
+        name, has_value, _ = arg.partition("=")
+        if name not in _NEUTRAL_VALUE_OPTIONS or (not has_value and next(rest, None) is None):
+            return True
+    return False
 
 
 def mode_loosens_default(mode: str | None) -> bool:
