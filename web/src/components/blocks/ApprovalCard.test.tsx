@@ -26,8 +26,15 @@ import type { AnyBlock } from "@/lib/blocks";
 import { BlockStream } from "@/lib/blockStream";
 import { buildBubbles, type RenderItem } from "@/lib/renderItems";
 import { parseEventLines } from "@/lib/sse";
+import type * as Identity from "@/lib/identity";
 import { useChatStore } from "@/store/chatStore";
 import { ApprovalCard, ApprovalOwnerContext, ElicitationCard } from "./ApprovalCard";
+
+const viewer = vi.hoisted(() => ({ id: null as string | null }));
+vi.mock("@/lib/identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof Identity>()),
+  getCurrentAuthorId: () => viewer.id,
+}));
 
 // jsdom has no layout or media queries, so check the classes that set the button's
 // shape: one line with the prefix shrinking first, wrapping in the narrow layout.
@@ -588,6 +595,57 @@ describe("ApprovalCard — answers only the owner may give", () => {
     );
     expect(screen.queryByRole("button", { name: button })).toBeNull();
     expect(screen.getByRole("button", { name: /^approve$|manually approve/i })).toBeEnabled();
+  });
+
+  it("shows someone else's connected-app prompt as waiting for its owner, with no buttons", () => {
+    viewer.id = "rt.bea@example.com";
+    try {
+      const props = { ...base, policyName: "connector", answeredBy: "ann.lee@example.com" };
+      const other = render(<ApprovalCard {...props} />);
+      expect(screen.getByText("Waiting for Ann Lee.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+      expect(screen.queryByRole("button", { name: /reject/i })).toBeNull();
+      other.unmount();
+
+      viewer.id = "ann.lee@example.com";
+      render(<ApprovalCard {...props} />);
+      expect(screen.getByRole("button", { name: /^approve$/i })).toBeEnabled();
+      expect(screen.queryByText(/Waiting for/)).toBeNull();
+    } finally {
+      viewer.id = null;
+    }
+  });
+
+  it("carries who may accept from the stream to the card", () => {
+    viewer.id = "rt.bea@example.com";
+    try {
+      const events = parseEventLines([
+        JSON.stringify({
+          event: "response.elicitation_request",
+          data: {
+            type: "response.elicitation_request",
+            elicitation_id: "elic_app",
+            params: {
+              mode: "form",
+              message: "Shared chat: connected apps need the owner's OK here",
+              phase: "tool_call",
+              policy_name: "connector",
+              requestedSchema: {},
+              answered_by: "ann.lee@example.com",
+            },
+          },
+        }),
+      ]);
+      const bubble = buildBubbles(new BlockStream().reduceSync(events), null)[0];
+      if (bubble.kind !== "assistant") throw new Error("Expected an assistant bubble");
+      const item = bubble.items[0];
+      if (item.kind !== "elicitation") throw new Error("Expected an elicitation card");
+      render(<ElicitationCard item={item} />);
+      expect(screen.getByText("Waiting for Ann Lee.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    } finally {
+      viewer.id = null;
+    }
   });
 
   it("keeps plain approval open after the server refuses a wider grant", () => {
