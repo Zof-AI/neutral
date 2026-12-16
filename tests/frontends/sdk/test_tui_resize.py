@@ -199,20 +199,15 @@ def test_resize_mid_stream_changes_ceiling(
 def test_resize_build_prompt_bar_width(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Prompt bar width tracks ``_term_width()``: 50 → 50 chars, 100 → 100 chars."""
+    """The recipient line spans the window minus the 2-column gutter and margin."""
+    from prompt_toolkit.formatted_text import to_plain_text
+
     host = TerminalHost(model_name="test")
-
-    monkeypatch.setattr("zof_neutral_ui_sdk.terminal._host._term_width", lambda: 50)
-    prompt_50 = host.build_prompt()
-    # The prompt contains a bar of "─" * width. Extract the bar segment.
-    bar_50 = _extract_bar_from_prompt(prompt_50)
-
-    monkeypatch.setattr("zof_neutral_ui_sdk.terminal._host._term_width", lambda: 100)
-    prompt_100 = host.build_prompt()
-    bar_100 = _extract_bar_from_prompt(prompt_100)
-
-    assert len(bar_50) == 50, f"Expected bar of 50 '─' chars for width 50, got {len(bar_50)}."
-    assert len(bar_100) == 100, f"Expected bar of 100 '─' chars for width 100, got {len(bar_100)}."
+    for width in (50, 100):
+        monkeypatch.setattr("zof_neutral_ui_sdk.terminal._host._term_width", lambda w=width: w)
+        line = to_plain_text(host.build_prompt()).split("\n")[1]
+        assert len(line) == width - 2, (width, line)
+        assert line.startswith("  ─ To test ─")
 
 
 def _extract_bar_from_prompt(prompt: object) -> str:
@@ -234,24 +229,17 @@ def _extract_bar_from_prompt(prompt: object) -> str:
 def test_resize_build_toolbar_right_padding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Wider terminal → longer right-padding bar segment in toolbar."""
+    """The keys stay at the right edge, so a wider window pads more between state and keys."""
+    from prompt_toolkit.formatted_text import to_plain_text
+
     host = TerminalHost(model_name="test")
-
-    monkeypatch.setattr("zof_neutral_ui_sdk.terminal._host._term_width", lambda: 60)
-    toolbar_60 = host.build_toolbar()
-    bar_60 = _extract_toolbar_bar(toolbar_60)
-
-    monkeypatch.setattr("zof_neutral_ui_sdk.terminal._host._term_width", lambda: 120)
-    toolbar_120 = host.build_toolbar()
-    bar_120 = _extract_toolbar_bar(toolbar_120)
-
-    # The right-padding bar segment should be longer at 120 cols than
-    # at 60 cols. The padding formula is:
-    # max(0, width - 2 - len(parts) - len(hints) - len(state_segment))
-    assert len(bar_120) > len(bar_60), (
-        f"Expected wider terminal (120) to have longer toolbar padding "
-        f"than narrow (60). bar_120={len(bar_120)}, bar_60={len(bar_60)}."
-    )
+    widths = {}
+    for width in (60, 120):
+        monkeypatch.setattr("zof_neutral_ui_sdk.terminal._host._term_width", lambda w=width: w)
+        bar = to_plain_text(host.build_toolbar())
+        assert len(bar) == width - 2 and bar.endswith("? keys"), (width, bar)
+        widths[width] = len(bar) - len(bar.lstrip()) + bar.count(" ")
+    assert widths[120] > widths[60]
 
 
 def _extract_toolbar_bar(toolbar: object) -> str:

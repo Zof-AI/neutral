@@ -266,7 +266,7 @@ def test_render_history_item_assistant_message_does_not_truncate_long_text() -> 
         f"symptom."
     )
     # Header marker present so we know the assistant branch fired.
-    assert "claude-sonnet-4-6" in plain, f"Assistant model header missing. Got: {plain!r}."
+    assert "claude sonnet 4 6" in plain, f"Assistant name line missing. Got: {plain!r}."
 
 
 def test_render_history_item_assistant_message_renders_body_as_markdown_paragraphs() -> None:
