@@ -2,7 +2,7 @@
 
 <img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
 
-# Neutral
+# Meet Neutral
 
 ### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
 
@@ -13,7 +13,7 @@
 
 </div>
 
-Meet Neutral. It is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
@@ -115,7 +115,7 @@ Use two terminals, both in the `zof-neutral` folder.
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://127.0.0.1:6767`. If that port is taken, it prints `port 6767 is busy — using <port> instead`; use that URL everywhere below. A restart keeps the same port when it is free. Always open the address the server printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed one.
+The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints `port 6767 is busy — using <port> instead`; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
@@ -125,13 +125,15 @@ uv run zof-neutral login http://127.0.0.1:6767
 uv run zof-neutral host --server http://127.0.0.1:6767
 ```
 
-A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
+`zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
 To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
-In the web app, start a new chat. Pick your host, a folder on it, and an agent such as Claude Code, Codex or Cursor. The agent runs on your machine with its own sign-in. That chat is your room.
+In the web app, choose **New session**. Around the message box, check the host (your computer), pick a folder on it, and pick an agent such as Claude Code, Codex or Cursor. Type a task and press **Start session**. The agent runs on your machine with its own sign-in. That session is your room.
+
+New sessions start in **Manual**, so the agent asks before its first edit or command. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
 
 A room starts with one coding agent. To put several to work and pass work between them, see [Agents working together](#agents-working-together). Tag an agent that isn't there, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
 
@@ -190,7 +192,7 @@ Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick s
 
 **A room's agents run on the room's computer**: the one you picked when you started the chat. They use its files and the sign-ins of the agents installed there. So only the person whose computer it is can add agents.
 
-Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Neutral doesn't ask you first yet. While the room has only its first agent, they can also answer its permission questions, like whether to run a command. Share a room only with people you trust with that.
+Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Once a room has added agents, a teammate's message to an agent you added waits for your OK: you see the exact text and approve or decline it, and an approval runs it once. While the room has only its first agent, teammates with **Can edit** can still give it work without asking you, and approve its requests one at a time. Only you, the owner, can let it do more than one request, and in a shared chat each call to a connected app waits for your OK. Share a room only with people you trust with that.
 
 ### What you can do
 
@@ -206,7 +208,7 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 ### What isn't there yet
 
 - Agents that run on each person's own computer.
-- Asking you before a teammate's request runs on your account.
+- Asking you before a teammate's message reaches the room's first agent, while it is the only agent.
 - Switching a room's main agent to another kind, or adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
 
 ## Connectors on your machine
