@@ -67,7 +67,10 @@ def upstream(app, monkeypatch) -> list[tuple[str, str]]:
 
     async def execute(service_id, user_id, app_state, *, tool=None, arguments=None):
         if tool is None:
-            return [Tool(name=name, inputSchema={"type": "object"}) for name in ["search", "write_note"]]
+            return [
+                Tool(name=name, inputSchema={"type": "object"})
+                for name in ["search", "write_note"]
+            ]
         calls.append((service_id, tool))
         return CallToolResult(content=[TextContent(type="text", text=f"{tool} ran")])
 
@@ -101,7 +104,10 @@ def _add_notes(store: ConnectorStore) -> None:
             ConnectorTool("notes", "search", ToolRisk.READ, "a" * 64, now, False, False),
             ConnectorTool("notes", "write_note", ToolRisk.WRITE, "b" * 64, now, False, False),
         ],
-        [RuleRow("notes", tool, "workspace", None, "allow", OWNER, now) for tool in ("search", "write_note")],
+        [
+            RuleRow("notes", tool, "workspace", None, "allow", OWNER, now)
+            for tool in ("search", "write_note")
+        ],
         actor=OWNER,
     )
 
