@@ -196,3 +196,31 @@ def inherited_permission_mode(
         if mode_concept == concept and mode != "default"
     ]
     return matches[0] if len(matches) == 1 else None
+
+
+# Each harness's modes from the one that lets the agent do least. Claude Code's ``dontAsk``
+# follows rules the server can't see, so it has no place here.
+_MODES_STRICTEST_FIRST: dict[str, tuple[str, ...]] = {
+    "claude-native": ("plan", "default", "acceptEdits", "auto", "bypassPermissions"),
+    "codex-native": ("read-only", "ask-for-approval", "approve-for-me", "full-access", "bypass"),
+    "devin-native": ("normal", "accept-edits", "smart", "dangerous"),
+    OPENCODE_NATIVE_HARNESS: ("default", "skip"),
+}
+
+
+def loosens_permission_mode(harness: str, current: str | None, requested: str) -> bool:
+    """Whether *requested* lets the agent do more than *current*, or that can't be told."""
+    modes = _MODES_STRICTEST_FIRST.get(harness, ())
+    if current not in modes or requested not in modes:
+        return True
+    return modes.index(requested) > modes.index(current)
+
+
+def strictest_permission_mode(harness: str) -> str | None:
+    """The mode that lets *harness*'s agent do least, if it has modes."""
+    return next(iter(_MODES_STRICTEST_FIRST.get(harness, ())), None)
+
+
+def asks_for_everything(harness: str, mode: str) -> bool:
+    """Whether *mode* is *harness*'s ordinary mode, where a person is asked."""
+    return PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode) == "manual"

@@ -81,6 +81,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import require_browser_session, session_page
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
 )
@@ -481,6 +482,13 @@ def register_agent_routes(
                 "Built-in agents are read-only through this endpoint.",
                 code=ErrorCode.INVALID_INPUT,
             )
+
+        require_browser_session(
+            request,
+            auth_provider,
+            "run this session with another agent by forking it",
+            session_page(session_id),
+        )
 
         # Owner-only: a session-scoped agent's bundle runs with runner
         # authority, so a LEVEL_EDIT grant on the session (shared editors,

@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from zof_neutral.entities import Policy
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.policies.registry import (
+    RESTRICT_ONLY_HANDLERS,
     get_entry,
     is_registered_handler,
     validate_factory_params,
@@ -30,6 +31,7 @@ from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.policies.builder import invalidate_session_policy_specs_cache
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
+from zof_neutral.server.routes._browser_session import require_browser_session, session_page
 from zof_neutral.server.routes._errors import session_not_found
 from zof_neutral.server.schemas import (
     _DOTTED_PATH_RE,
@@ -183,6 +185,13 @@ def create_session_policies_router(
                 user_id, session_id, LEVEL_EDIT, permission_store, conversation_store
             )
         _require_session_exists(session_id)
+        if body.type != "python" or body.handler not in RESTRICT_ONLY_HANDLERS:
+            require_browser_session(
+                request,
+                auth_provider,
+                "add a policy that can change what other policies decide",
+                session_page(session_id),
+            )
         if body.type == "python":
             # Restrict handlers to the registry allowlist.
             # An arbitrary dotted path is imported and called by the
@@ -340,6 +349,9 @@ def create_session_policies_router(
             await require_access(
                 user_id, session_id, LEVEL_EDIT, permission_store, conversation_store
             )
+        require_browser_session(
+            request, auth_provider, "change this session's policies", session_page(session_id)
+        )
         # Validate handler against the existing policy's type.
         if body.handler is not None:
             existing = store.get(policy_id, session_id)
@@ -417,6 +429,9 @@ def create_session_policies_router(
             await require_access(
                 user_id, session_id, LEVEL_EDIT, permission_store, conversation_store
             )
+        require_browser_session(
+            request, auth_provider, "remove this session's policies", session_page(session_id)
+        )
         store.delete(policy_id, session_id)
         invalidate_session_policy_specs_cache(session_id)
         _logger.info(

@@ -49,6 +49,12 @@ def _parse_rule(raw: str) -> ToolRule | None:
         return None
 
 
+def rule_would_loosen(current: str, new: str) -> bool:
+    """Whether *new* allows more than *current*; a rule that can't be read counts as looser."""
+    before, after = _parse_rule(current), _parse_rule(new)
+    return before is None or after is None or _STRICTNESS[after] < _STRICTNESS[before]
+
+
 def _block(reason: str) -> PolicyDecision:
     return PolicyDecision(ToolRule.BLOCK, reason)
 

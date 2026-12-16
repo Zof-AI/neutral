@@ -55,6 +55,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _apply_pending_policy_ask_writes,
     _record_approval_answer,
     _require_answerable,
+    note_browser_answer,
 )
 from zof_neutral.server.routes._sessions.orchestration import (
     _resolve_elicitation,
@@ -172,6 +173,7 @@ def register_elicitations_routes(
         _resolve_data = await _require_answerable(
             request, user_id, auth_provider, conv, conversation_store, _resolve_data
         )
+        note_browser_answer(request, auth_provider, session_id, _resolve_data)
         _record_approval_answer(session_id, _resolve_data, user_id)
         await _resolve_elicitation(session_id, _resolve_data, runner_router, conversation_store)
         # Apply any policy writes deferred by the relay tool-call ASK gate

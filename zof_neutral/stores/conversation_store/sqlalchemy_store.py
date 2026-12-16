@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import asdict, fields, replace
 from itertools import batched
@@ -105,6 +105,7 @@ from zof_neutral.errors import ErrorCode, StaleCursorError, ZofNeutralError
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
 from zof_neutral.native.session_todos import validate_session_todos
 from zof_neutral.session_import.models import IMPORT_SOURCE_LABEL_KEY
+from zof_neutral.session_level_cap import UNTRUSTED_SOURCE_MARK, UNTRUSTED_TURN_LABEL
 from zof_neutral.session_recovery import (
     RECOVERY_LABEL_PREFIX,
     RECOVERY_NOTICE,
@@ -650,6 +651,15 @@ def _upsert_labels(
         _prepare_label_updates(updates),
         updated_at,
     )
+
+
+def _untrusted_source_label(session: Session, source_ids: Iterable[str | None]) -> dict[str, str]:
+    """The mark a new session gets when one it was started from holds untrusted content."""
+    for source_id in source_ids:
+        key = (current_workspace_id(), source_id, UNTRUSTED_TURN_LABEL)
+        if source_id is not None and session.get(SqlConversationLabel, key) is not None:
+            return {UNTRUSTED_TURN_LABEL: UNTRUSTED_SOURCE_MARK}
+    return {}
 
 
 def _upsert_prepared_labels(
@@ -1563,12 +1573,14 @@ class SqlAlchemyConversationStore(ConversationStore):
                 # their parent later returns to an interactive turn. The creator
                 # label holds the id callers see, so look its labels up by the stored id.
                 creator_id = prepared_labels.get(CREATED_BY_SESSION_LABEL_KEY)
-                for source_id in dict.fromkeys(
+                source_ids = dict.fromkeys(
                     (
                         self._conversation_storage_id(creator_id) if creator_id else None,
                         parent_conversation_id,
                     )
-                ):
+                )
+                creation_labels.update(_untrusted_source_label(ap_sess, source_ids))
+                for source_id in source_ids:
                     if source_id is None:
                         continue
                     inherited = {}
@@ -7271,6 +7283,16 @@ class SqlAlchemyConversationStore(ConversationStore):
                 session_overrides=encoded_overrides,
             )
             ap_sess.add(conversation_row)
+            creator_id = prepared_labels.get(CREATED_BY_SESSION_LABEL_KEY)
+            prepared_labels.update(
+                _untrusted_source_label(
+                    ap_sess,
+                    (
+                        self._conversation_storage_id(creator_id) if creator_id else None,
+                        parent_conversation_id,
+                    ),
+                )
+            )
             if prepared_labels:
                 _upsert_prepared_labels(ap_sess, conversation_id, prepared_labels, now)
             return conversation_row

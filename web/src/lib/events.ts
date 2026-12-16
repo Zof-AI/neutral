@@ -681,6 +681,8 @@ export interface SessionCollaborationModeEvent {
   type: "session_collaboration_mode";
   conversationId: string;
   mode: string;
+  /** Codex's terminal reported it; nobody chose it here. */
+  reported?: boolean;
 }
 
 /**
@@ -693,6 +695,8 @@ export interface SessionPermissionModeEvent {
   type: "session_permission_mode";
   conversationId: string;
   permissionMode: string;
+  /** The harness's terminal reported it; nobody chose it here. */
+  reported?: boolean;
 }
 
 /**
@@ -705,6 +709,8 @@ export interface SessionCodexApprovalModeEvent {
   type: "session_codex_approval_mode";
   conversationId: string;
   approvalMode: string;
+  /** The harness's terminal reported it; nobody chose it here. */
+  reported?: boolean;
 }
 
 /**

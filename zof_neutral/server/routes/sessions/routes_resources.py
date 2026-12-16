@@ -109,6 +109,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_workspace_files as _require_workspace_files,
 )
+from zof_neutral.server.routes._browser_session import (
+    has_sign_in,
+    needs_browser_session,
+    require_browser_session,
+    session_page,
+)
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
     require_octet_stream_content_type,
@@ -117,6 +123,10 @@ from zof_neutral.server.routes._errors import session_not_found as _session_not_
 from zof_neutral.server.routes._gzip_route import GZipFileContentRoute, skip_gzip
 from zof_neutral.server.routes._host_launch import host_absent_error, resolve_host_owner
 from zof_neutral.server.routes._origin import require_trusted_origin
+from zof_neutral.server.routes._session_loosening import (
+    carry_session_policies,
+    moving_may_loosen,
+)
 from zof_neutral.server.routes._sessions.common import (
     _logger,
     get_server_runner_router,
@@ -2154,6 +2164,23 @@ def register_resources_routes(
                 host_id=source_host_id,
                 host_store=host_store,
             )
+
+        if has_sign_in(auth_provider):
+            # The harness goes on in the target, and removing a policy takes a person.
+            if needs_browser_session(request, auth_provider) and await asyncio.to_thread(
+                moving_may_loosen,
+                conv,
+                target,
+                conversation_store=conversation_store,
+                agent_store=agent_store,
+            ):
+                require_browser_session(
+                    request,
+                    auth_provider,
+                    "move this terminal to a session with other policies",
+                    session_page(target_session_id),
+                )
+            await asyncio.to_thread(carry_session_policies, conv, target)
 
         path = f"/v1/sessions/{session_id}/resources/terminals/{terminal_id}/transfer"
         status, payload = await _proxy_post_to_runner(

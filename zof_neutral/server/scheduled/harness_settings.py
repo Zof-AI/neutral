@@ -18,6 +18,7 @@ from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
+    loosens_permission_mode,
     opencode_mode_labels,
 )
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
@@ -26,7 +27,9 @@ from zof_neutral.server.routes._sessions.common import (
     _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store import (
+    CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
     CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
     CREATED_BY_SESSION_LABEL_KEY,
     SCHEDULED_TASK_LAUNCH_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
@@ -41,6 +44,13 @@ _REPORTED_PERMISSION_MODE_LABEL_KEYS: dict[str, str] = {
     "claude-native": _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
     "codex-native": _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
     OPENCODE_NATIVE_HARNESS: OPENCODE_NATIVE_MODE_LABEL_KEY,
+}
+
+# Where a server with sign-in keeps a report it can't tell from a program's word. It is there
+# only while it differs from the mode above, and can only make a decision stricter.
+_UNVERIFIED_MODE_LABEL_KEYS: dict[str, str] = {
+    "claude-native": CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+    "codex-native": CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
 }
 
 # Native harnesses with no tool approval of their own: they never ask a person.
@@ -274,6 +284,29 @@ def _launch_permission_mode(session: Conversation, harness: str) -> str | None:
     )
 
 
+def confirmed_permission_mode(session: Conversation, harness: str) -> str | None:
+    """The mode last set through the server, else the launch one; never a later report."""
+    # Devin's switches are recorded under Claude Code's key.
+    key = _REPORTED_PERMISSION_MODE_LABEL_KEYS.get(
+        harness, _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY
+    )
+    return session.labels.get(key) or _launch_permission_mode(session, harness)
+
+
+def unverified_permission_mode(session: Conversation, harness: str) -> str | None:
+    """The mode *session*'s own terminal reported, when it isn't the confirmed one."""
+    reported = session.labels.get(_UNVERIFIED_MODE_LABEL_KEYS.get(harness, ""))
+    return None if reported == confirmed_permission_mode(session, harness) else reported
+
+
+def stricter_reported_mode(session: Conversation, harness: str, mode: str | None) -> str | None:
+    """*mode*, or the unverified report when that one lets the agent do less."""
+    unverified = unverified_permission_mode(session, harness)
+    if unverified is None or mode is None or loosens_permission_mode(harness, mode, unverified):
+        return mode
+    return unverified
+
+
 def session_permission_mode(session: Conversation, harness: str) -> str | None:
     """The permission mode *session* runs in, in *harness*'s vocabulary, or ``None``.
 
@@ -291,8 +324,8 @@ def session_permission_mode(session: Conversation, harness: str) -> str | None:
         reported in PERMISSION_LAUNCH_ARGS.get(harness, {})
         and reported not in APPROVAL_SKIPPING_PERMISSION_MODES
     ):
-        return reported
-    return _launch_permission_mode(session, harness)
+        return stricter_reported_mode(session, harness, reported)
+    return stricter_reported_mode(session, harness, _launch_permission_mode(session, harness))
 
 
 def session_skips_scheduled_task_review(session: Conversation, harness: str | None) -> bool:
@@ -327,6 +360,8 @@ def session_skips_scheduled_task_review(session: Conversation, harness: str | No
         return True
     mode = _launch_permission_mode(session, harness)
     if mode is None or session_permission_mode(session, harness) != mode:
+        return False
+    if unverified_permission_mode(session, harness) is not None:
         return False
     return (
         mode in APPROVAL_SKIPPING_PERMISSION_MODES

@@ -2547,6 +2547,17 @@ describe("chatStore — handleSessionEvent (session.* events)", () => {
       expect(useChatStore.getState().codexApprovalMode).toBe("approve-for-me");
     });
 
+    it("keeps a reported mode beside the chosen one until a switch is confirmed", () => {
+      useChatStore.setState({ conversationId: "conv_abc", codexApprovalMode: "read-only" });
+      const event = { type: "session_codex_approval_mode", conversationId: "conv_abc" } as const;
+      handleSessionEvent({ ...event, approvalMode: "full-access", reported: true });
+      expect(useChatStore.getState().codexApprovalMode).toBe("read-only");
+      expect(useChatStore.getState().reportedPermissionMode).toBe("full-access");
+      handleSessionEvent({ ...event, approvalMode: "ask-for-approval" });
+      expect(useChatStore.getState().codexApprovalMode).toBe("ask-for-approval");
+      expect(useChatStore.getState().reportedPermissionMode).toBe("");
+    });
+
     it("ignores an approval-mode event from a different session", () => {
       useChatStore.setState({ conversationId: "conv_open", codexApprovalMode: "ask-for-approval" });
       handleSessionEvent({

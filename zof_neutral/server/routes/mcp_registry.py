@@ -14,6 +14,7 @@ from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.mcp_registry import McpOAuthHooks, McpRegistry, McpUpstreamError
 from zof_neutral.server.registry_gateway import connector_tool_policy
 from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import INTEGRATIONS_PAGE, require_browser_session
 from zof_neutral.server.routes.connections_base import ConnectionError, create_connection_router
 from zof_neutral.stores.connector_store import MEMBER_CONNECTED, ConnectorNotFoundError
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
@@ -36,6 +37,11 @@ def create_mcp_registry_router(
             return await registry.aservice(service_id, user(request))
         except ConnectionError as exc:
             raise HTTPException(404, str(exc)) from exc
+
+    def require_person_to_connect(request: Request) -> None:
+        require_browser_session(
+            request, auth_provider, "connect an account to a connector", INTEGRATIONS_PAGE
+        )
 
     @router.get("/mcp-registry/services")
     async def catalog(
@@ -91,6 +97,7 @@ def create_mcp_registry_router(
         request: Request, service_id: str, body: ConnectMcpToken
     ) -> dict[str, bool]:
         entry = await service(request, service_id)
+        require_person_to_connect(request)
         if entry.auth not in {"bearer", "api_key"} or registry.store is None:
             raise HTTPException(400, "This service does not accept a personal token or key")
         if any(c.isspace() for c in body.token):
@@ -149,7 +156,9 @@ def create_mcp_registry_router(
         if entry.oauth:
             router.include_router(
                 create_connection_router(
-                    McpOAuthHooks(registry, entry), auth_provider=auth_provider
+                    McpOAuthHooks(registry, entry),
+                    auth_provider=auth_provider,
+                    before_connect=require_person_to_connect,
                 )
             )
     return router

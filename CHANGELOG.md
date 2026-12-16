@@ -54,6 +54,35 @@ Unreleased until it ships to `main`.
   A script that does either with a token now gets a 403: "sign in to the web app
   with your password to do this". Use **Settings → Members** instead.
   `zof-neutral login` works as before.
+- On servers with sign-in (accounts or OIDC), anything that lets agents do more
+  now needs a person signed in to the web app. With a bearer token these answer
+  403 and say which page to open:
+  - looser connector tool rules, for the workspace or for yourself; adding,
+    refreshing or disabling a connector, and setting its shared account, its
+    sign-in app or your own account; turning on an MCP server on a computer
+    (**Settings → Integrations**);
+  - changing server policies (**Settings → Policies**), or changing or removing a
+    session's policies;
+  - invites on OIDC servers, now on **Settings → Members**, and approving another
+    device or command line;
+  - switching a running session to a looser permission mode, changing its launch
+    options (also when you resume it from the command line with other options; start
+    a new session instead), replacing its agent, or changing an agent that sessions
+    are using.
+
+  The desktop app on OIDC servers and the iOS app sign in with a token, so make
+  these changes in a browser for now. A token can still make rules stricter, switch
+  a session to its strictest mode, and add built-in session policies that only
+  block or ask. Scripted servers set their policies in the config file before
+  the first start; see [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies).
+  Servers without sign-in work as before.
+- On those servers, a mode you switch to inside Claude Code's or Codex's own
+  terminal shows as "(reported)" and isn't kept when the session restarts. Choose
+  it in the web app to keep it.
+- On servers with sign-in, a session keeps its policies through `/clear` and
+  `/rewind`, also when you type `/clear` in the harness's own terminal.
+- A session started from one that has read outside content asks before connector
+  writes too.
 - With accounts or OIDC sign-in, some decisions now need a person signed in to
   the web app: changing the server's sharing settings; sharing a session,
   automation, workflow, space or project, or raising someone's level; letting

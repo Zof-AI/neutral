@@ -176,6 +176,9 @@ from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
 from zof_neutral.server.routes._browser_session import (
+    has_sign_in,
+    needs_browser_session,
+    require_browser_session,
     require_person,
     require_person_to_move_into,
     require_person_to_share_into,
@@ -250,6 +253,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _publish_sandbox_status,
     _publish_session_superseded,
     _publish_terminal_pending,
+    _record_unverified_mode,
     _reject_reserved_cost_control_label_seed,
     _reject_server_reserved_label_seed,
     _remove_session_worktree_best_effort,
@@ -267,6 +271,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _set_read_state,
     _start_managed_launch_task,
     _stop_superseded_loops,
+    _store_codex_launch_mode,
     _surface_model_change_forward_failure,
     _title_content_from_item,
     _validate_terminal_launch_args,
@@ -346,9 +351,9 @@ from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.comment_store import CommentStore
 from zof_neutral.stores.conversation_store import (
-    CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY as _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
-)
-from zof_neutral.stores.conversation_store import (
+    CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
     MUTED_LABEL_KEY,
     PINNED_LABEL_KEY,
     PROJECT_IDENTITY_LABEL_KEY,
@@ -362,6 +367,9 @@ from zof_neutral.stores.conversation_store import (
     muted_label_key,
     pinned_label_key,
     runner_seen_is_fresh,
+)
+from zof_neutral.stores.conversation_store import (
+    CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY as _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
 )
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.host_store import host_is_live
@@ -4537,6 +4545,11 @@ def register_core_routes(
             live_change = _live_settings_change(session_id)
             async with live_change.lock:
                 return await _update_session(request, session_id, body, include_usage, live_change)
+        if {"permission_mode", "approval_mode"} & body.model_fields_set:
+            # Judged against the mode it replaces, so no other switch may land in between.
+            mode_change = _live_settings_change(session_id)
+            async with mode_change.lock:
+                return await _update_session(request, session_id, body, include_usage)
         return await _update_session(request, session_id, body, include_usage)
 
     async def _set_session_archived(
@@ -4721,6 +4734,17 @@ def register_core_routes(
                 agent_store=agent_store,
                 agent_cache=agent_cache,
             )
+        if needs_browser_session(request, auth_provider):
+            from zof_neutral.server.routes._session_loosening import loosening_edit
+
+            edited = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if edited is None:
+                raise _session_not_found()
+            loosening = await asyncio.to_thread(
+                loosening_edit, edited, body, agent_store=agent_store, agent_cache=agent_cache
+            )
+            if loosening is not None:
+                require_browser_session(request, auth_provider, *loosening)
         # A session shared with edit access must not let collaborators refile,
         # rename, pin or archive the owner's other sessions through agent tools.
         # Only those tools name a calling session, so other PATCHes are unaffected.
@@ -4810,6 +4834,7 @@ def register_core_routes(
             requested_codex_collaboration_mode = body.collaboration_mode
         permission_mode_requested = "permission_mode" in body.model_fields_set
         requested_permission_mode: str | None = None
+        wrapper_for_permission_mode: str | None = None
         if permission_mode_requested:
             if body.permission_mode is None:
                 raise ZofNeutralError(
@@ -5760,6 +5785,8 @@ def register_core_routes(
                 _codex_plan_enabled,
                 _runner_result,
             )
+        _confirmed_permission_mode: str | None = None
+        landed_elsewhere: str | None = None
         if requested_permission_mode is not None and live_forward:
             _mode_result = await _forward_session_change_to_runner(
                 session_id,
@@ -5776,6 +5803,13 @@ def register_core_routes(
                 requested_permission_mode,
                 _mode_result,
             )
+            if _confirmed_permission_mode != requested_permission_mode and has_sign_in(
+                auth_provider
+            ):
+                # Nobody chose the mode the runner landed in, so it is only a report.
+                landed_elsewhere = _confirmed_permission_mode
+                _confirmed_permission_mode = None
+        if _confirmed_permission_mode is not None:
             labels_to_set[_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY] = _confirmed_permission_mode
             # The launcher restores the mode from terminal_launch_args, not the
             # label above, so pin the confirmed mode there too — otherwise a
@@ -5817,6 +5851,15 @@ def register_core_routes(
                 _approval_result,
             )
             labels_to_set[_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY] = requested_codex_approval_mode
+            if has_sign_in(auth_provider):
+                # Codex's report of the switch can't change the launch args here, so a
+                # relaunch keeps the confirmed mode only if it is stored now.
+                await asyncio.to_thread(
+                    _store_codex_launch_mode,
+                    conversation_store,
+                    updated,
+                    requested_codex_approval_mode,
+                )
         if requested_opencode_mode is not None:
             # The server asks for each call, so the next one follows this without a runner.
             labels_to_set[OPENCODE_NATIVE_MODE_LABEL_KEY] = requested_opencode_mode
@@ -5847,6 +5890,23 @@ def register_core_routes(
                 await asyncio.to_thread(conversation_store.delete_label, session_id, _clear_key)
         if labels_to_set:
             await asyncio.to_thread(conversation_store.set_labels, session_id, labels_to_set)
+        for _mode_key, _reported_key in (
+            (_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY, CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY),
+            (_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY, CODEX_NATIVE_REPORTED_MODE_LABEL_KEY),
+            (_CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY, CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY),
+        ):
+            # A switch made here replaces whatever the terminal had reported.
+            if _mode_key in labels_to_set and has_sign_in(auth_provider):
+                await asyncio.to_thread(conversation_store.delete_label, session_id, _reported_key)
+        if landed_elsewhere is not None:
+            if wrapper_for_permission_mode != _CLAUDE_NATIVE_WRAPPER_LABEL_VALUE:
+                raise ZofNeutralError(
+                    f"The session is in {landed_elsewhere} mode, not {requested_permission_mode}.",
+                    code=ErrorCode.CONFLICT,
+                )
+            await _record_unverified_mode(
+                session_id, updated, "claude-native", landed_elsewhere, conversation_store
+            )
         # Only when the switch was forwarded: a silent PATCH writes no label,
         # and an unconfirmed mode must not reach the picker.
         if _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY in labels_to_set:
@@ -7394,6 +7454,13 @@ def register_core_routes(
                     # of the source is redirected to it, so it shares exactly as
                     # the source does (no creation default was applied).
                     await _copy_session_grants(source.id, fork.id)
+                    if has_sign_in(auth_provider):
+                        from zof_neutral.server.routes._session_loosening import (
+                            carry_session_policies,
+                        )
+
+                        # Removing a policy takes a person, so a continuation keeps them.
+                        await asyncio.to_thread(carry_session_policies, source, fork)
                     # Created with no grants of its own, the fork is the caller's
                     # only through the copy: a source deleted meanwhile had none.
                     try:
