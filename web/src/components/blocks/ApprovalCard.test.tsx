@@ -27,7 +27,7 @@ import { BlockStream } from "@/lib/blockStream";
 import { buildBubbles, type RenderItem } from "@/lib/renderItems";
 import { parseEventLines } from "@/lib/sse";
 import { useChatStore } from "@/store/chatStore";
-import { ApprovalCard, ElicitationCard } from "./ApprovalCard";
+import { ApprovalCard, ApprovalOwnerContext, ElicitationCard } from "./ApprovalCard";
 
 // jsdom has no layout or media queries, so check the classes that set the button's
 // shape: one line with the prefix shrinking first, wrapping in the narrow layout.
@@ -551,6 +551,63 @@ describe("ApprovalCard — approve & switch to auto mode", () => {
     );
     expect(screen.getByText(label)).toBeDefined();
     expect(screen.queryByRole("button", { name: /switch to auto mode/i })).toBeNull();
+  });
+});
+
+describe("ApprovalCard — answers only the owner may give", () => {
+  const base: ComponentProps<typeof ApprovalCard> = {
+    elicitationId: "elic_owner",
+    message: "Claude wants to call **Write**",
+    phase: "pre_tool_use",
+    policyName: "claude_native_permission",
+    contentPreview: 'Write({"file_path":"a.txt"})',
+    requestedSchema: {},
+    status: "pending",
+    response: null,
+  };
+  const wider: [string, Partial<ComponentProps<typeof ApprovalCard>>, RegExp][] = [
+    ["auto mode", { allowAutoMode: true }, /switch to auto mode/i],
+    ["every edit", { allowAllEdits: true }, /allow all edits/i],
+    ["a tool for the session", { rememberScope: { tool: "Bash" } }, /don't ask again/i],
+    [
+      "auto mode from a plan",
+      { allowAllEdits: true, exitPlanMode: { plan: "# Plan" } },
+      /use auto mode/i,
+    ],
+  ];
+
+  it.each(wider)("offers %s to the owner only", (_name, props, button) => {
+    const owner = render(<ApprovalCard {...base} {...props} />);
+    expect(screen.getByRole("button", { name: button })).toBeVisible();
+    owner.unmount();
+
+    render(
+      <ApprovalOwnerContext.Provider value={false}>
+        <ApprovalCard {...base} {...props} />
+      </ApprovalOwnerContext.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: button })).toBeNull();
+    expect(screen.getByRole("button", { name: /^approve$|manually approve/i })).toBeEnabled();
+  });
+
+  it("keeps plain approval open after the server refuses a wider grant", () => {
+    const onSubmit = vi.fn();
+    render(
+      <ApprovalCard
+        {...base}
+        allowAllEdits
+        onSubmit={onSubmit}
+        sendFailure={{ reason: "owner", action: "accept", content: { allow_all_edits: true } }}
+      />,
+    );
+
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. Only the owner can allow more than this one request.",
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /allow all edits/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(onSubmit).toHaveBeenCalledWith("elic_owner", "accept");
   });
 });
 

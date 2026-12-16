@@ -4311,7 +4311,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       // reopen an unrelated chat's card while leaving this one wrongly
       // answered.
       const sendFailure: ApprovalSendFailure = {
-        ...describeApprovalFailure(error),
+        ...describeApprovalFailure(error, content, meta),
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { meta }),
