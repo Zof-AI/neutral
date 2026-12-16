@@ -1,6 +1,6 @@
 """What changed in a chat: the changed files, and one file's change with line numbers.
 
-Rendering is pure; the two fetches are the only I/O. The data is the same the web's Changes tab reads.
+Rendering is pure; the two fetches are the only I/O, reading what the web's Changes tab reads.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def parse_changes(body: Any) -> list[ChangedFile]:
 
 
 def file_label(f: ChangedFile) -> str:
-    """A sidebar row: ``api/payments.ts  +4 -2``, or ``new`` / ``deleted`` when counts are unknown."""
+    """A sidebar row: ``api/payments.ts  +4 -2``, or ``new``/``deleted`` without counts."""
     name = visible_controls(f.path, one_line=True)
     if f.added is not None and f.removed is not None:
         return f"{name}  +{f.added} -{f.removed}"
@@ -121,7 +121,10 @@ async def fetch_changes(client: Any, session_id: str) -> list[ChangedFile] | str
     """The changed files, or a sentence saying why they can't be shown."""
     import httpx
 
-    url = f"{client._base_url}/v1/sessions/{quote(session_id)}/resources/environments/{ENVIRONMENT}/changes"
+    url = (
+        f"{client._base_url}/v1/sessions/{quote(session_id)}"
+        f"/resources/environments/{ENVIRONMENT}/changes"
+    )
     try:
         resp = await client._http.get(url, timeout=httpx.Timeout(15.0))
     except Exception:  # noqa: BLE001 — the view says what happened instead of crashing the chat
