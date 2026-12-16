@@ -878,7 +878,7 @@ it(
 
       // Opt in to opening chat links in the in-app browser, then return to the session.
       mark("settings");
-      await window.getByTestId("settings-button").first().click();
+      await window.getByRole("link", { name: "Settings", exact: true }).first().click();
       const toggle = window.getByTestId("open-links-in-app-toggle");
       await toggle.scrollIntoViewIfNeeded();
       await hold(1000);

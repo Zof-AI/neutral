@@ -80,6 +80,12 @@ for (const trustSource of trustSources) {
         fs.copyFileSync(path.join(__dirname, "fixtures/previewSsh.cjs"), path.join(binDir, "ssh"));
         fs.chmodSync(path.join(binDir, "ssh"), 0o755);
       }
+      // The app puts the login shell's PATH first, so the stand-in ssh must lead there too.
+      const home = path.join(scratch, "home");
+      fs.mkdirSync(home);
+      for (const profile of [".profile", ".bash_profile", ".bashrc", ".zprofile", ".zshrc"]) {
+        fs.writeFileSync(path.join(home, profile), `export PATH="${binDir}:$PATH"\n`);
+      }
       let backend;
       let desktop;
       let stopCapture = async () => {};
@@ -111,6 +117,7 @@ for (const trustSource of trustSources) {
             recordDir,
             preload: [path.join(__dirname, "fixtures/previewDialogs.cjs")],
             env: {
+              HOME: home,
               PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
               ZOF_NEUTRAL_TEST_SSH_LOG: sshLog,
               ZOF_NEUTRAL_TEST_SSH_SERVER: backend.serverUrl,
