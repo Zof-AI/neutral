@@ -115,7 +115,7 @@ Use two terminals, both in the `neutral` folder.
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints `port 6767 is busy — using <port> instead`; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
+The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints a warning that port 6767 is busy and which port it uses instead; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
@@ -133,7 +133,7 @@ To change the web app itself, run its dev server with hot reload: `pnpm install 
 
 In the web app, choose **New session**. Around the message box, check the host (your computer), pick a folder on it, and pick an agent such as Claude Code, Codex or Cursor. Type a task and press **Start session**. The agent runs on your machine with its own sign-in. That session is your room.
 
-New sessions start in **Manual**, so the agent asks before its first edit or command. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
+A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
 
 <p align="center">
   <img src="docs/images/neutral-chat.png" alt="A session with Claude Code: the agent added a function to tip.py and explains what it checked" width="880" />

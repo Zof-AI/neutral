@@ -162,8 +162,8 @@ export function LoginPage() {
             required
           />
           <p className="text-sm text-muted-foreground">
-            Use the username you chose when you created the admin account, or the one you picked
-            when you accepted an invite.
+            Use the username you chose when you created the admin account or accepted an invite. If
+            the server created the admin from its settings, ask whoever set it up.
           </p>
         </div>
 

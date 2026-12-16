@@ -28,7 +28,8 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
   They see the exact text and approve or decline it, and an approval runs it
   once on their account. Turning rooms off expires every request still waiting.
 - Once a room has added agents, its first agent starts no turn by itself, typing
-  into its terminals is refused, and its sub-agents stop.
+  into its terminals is refused, its sub-agents stop, and only Land can write to
+  the room's own folder.
 - Admins can turn rooms off in **Settings > Sharing**, without a restart. Each
   room becomes an ordinary chat with its own agent; the other agents keep their
   chats, copies and branches. `ZOF_NEUTRAL_FEATURES=-room_collaboration` turns
@@ -53,7 +54,8 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 - Codex, OpenCode and Pi no longer ask before every connector write. They ask
   once a tool from outside Neutral has returned something; a tool server that
   copies Neutral's name counts as outside. After that, connector writes keep
-  asking until you send new messages from the web app.
+  asking until you send new messages from the web app. Without sign-in, or behind
+  a proxy header or custom sign-in, they keep asking for the rest of that session.
 - Only a session's owner can allow more than one request: switch to auto mode,
   allow all edits or folders, or answer "always allow". Everyone else can still
   approve each request once.
@@ -72,8 +74,16 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
     device or command line;
   - a looser permission mode, new launch options, or a different agent for a
     running session;
-  - sharing settings, sharing anything or raising someone's access, and, in a
-    room, adding an agent, handing off, landing and changing the room's settings.
+  - sharing settings, sharing anything or raising someone's access, letting
+    viewers browse a session's files, moving work into a shared project, changing
+    where a shared automation runs, turning Factory on or letting other projects
+    read a board, and, in a room, adding an agent, handing off, landing and
+    changing the room's settings.
+
+  This includes client-credentials tokens, and resuming a session from the
+  command line with other launch options (start a new session instead). Claude
+  Code's ordinary prompts about commands and files can still be approved from
+  the command line.
 
   A token can still decline, remove or lower access, make rules stricter, and
   switch a session to its strictest mode. Agents can never share, land, hand off,
@@ -87,7 +97,8 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 - An answer to an approval names the exact request it was given for. If the
   request changed, the answer is refused with "This request changed. Reload to
   see the current request." Scripts that answer approvals must send back the
-  card's `params.request_digest` as `request_digest`.
+  card's `params.request_digest` as `request_digest`. A long request shows only
+  its start, and can be approved once its full text is opened.
 - Zof's test cards say **Learn more** and explain the test in a window, with one
   next step.
 - The README calls the product Neutral, and its quick start matches what a fresh
