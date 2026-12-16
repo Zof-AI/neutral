@@ -37,6 +37,7 @@ import {
   DEFAULT_PUBLIC_SCOPES,
   DEFAULT_PUBLIC_SESSIONS_ENTRY,
   PEER_SESSION_MESSAGING_ENTRY,
+  ROOMS_ENTRY,
   PUBLIC_ACCESS_ENTRY,
   PUBLIC_MAX_PERMISSION_ENTRY,
   SHARING_MODE_ENTRY,
@@ -463,6 +464,43 @@ export function SharingPage() {
                       }}
                       disabled={!state.peer_session_messaging_editable || setMode.isPending}
                       componentId="settings.sharing.peer_session_messaging"
+                    />
+                  </SettingsItem>
+                </SettingsGroup>
+              )}
+              {state?.rooms_enabled !== undefined && (
+                <SettingsGroup title="Rooms" testId="settings-group-rooms">
+                  <SettingsItem
+                    entry={ROOMS_ENTRY}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <SettingsEntryLabel
+                      entry={ROOMS_ENTRY}
+                      descriptionClassName="max-md:block"
+                      className="flex-1"
+                      description={
+                        <>
+                          {ROOMS_ENTRY.description}
+                          {!state.rooms_editable && (
+                            <span className="mt-1 block">
+                              Disabled by this deployment and can&apos;t be changed here.
+                            </span>
+                          )}
+                        </>
+                      }
+                    />
+                    <Switch
+                      {...settingsControlProps(ROOMS_ENTRY)}
+                      checked={state.rooms_enabled}
+                      onCheckedChange={(enabled) => {
+                        setError(null);
+                        setMode.mutate(
+                          { rooms: enabled },
+                          { onError: (err) => setError(err.message) },
+                        );
+                      }}
+                      disabled={!state.rooms_editable || setMode.isPending}
+                      componentId="settings.sharing.rooms"
                     />
                   </SettingsItem>
                 </SettingsGroup>

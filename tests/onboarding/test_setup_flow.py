@@ -500,7 +500,7 @@ def test_maybe_run_aliases_silently_without_prompting(
     maybe_run_onboarding()
 
     assert aliased == [("mine", "oss")]
-    assert "aliased 1 existing profile(s) to Zof Neutral names: oss" in capsys.readouterr().out
+    assert "aliased 1 existing profile(s) to Neutral names: oss" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("answer", ["", "y", "YES"])
@@ -519,7 +519,7 @@ def test_maybe_run_delegates_to_onboarding_on_consent(
     maybe_run_onboarding()
 
     assert ran == [True]
-    assert "Zof Neutral needs Databricks profiles: oss, jira" in capsys.readouterr().out
+    assert "Neutral needs Databricks profiles: oss, jira" in capsys.readouterr().out
 
 
 def test_maybe_run_lists_wrong_host_profiles_and_prints_hint_on_decline(

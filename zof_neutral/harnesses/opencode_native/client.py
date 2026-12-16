@@ -356,6 +356,18 @@ class OpenCodeClient:
             return None
         return OpenCodeSession.from_payload(data)
 
+    async def set_permissions(self, session_id: str, permissions: list[_JsonObject]) -> None:
+        """
+        Replace a session's rules (``PATCH /api/session/{id}``); its subagents inherit them.
+
+        :param session_id: OpenCode session id.
+        :param permissions: Session rules, as :meth:`create_session` takes them.
+        :raises OpenCodeClientError: On a non-2xx status.
+        """
+        await self._request_json(
+            "PATCH", f"/api/session/{session_id}", json_body={"permissions": permissions}
+        )
+
     async def list_messages(
         self, session_id: str, *, after_id: str | None = None
     ) -> list[_JsonObject]:

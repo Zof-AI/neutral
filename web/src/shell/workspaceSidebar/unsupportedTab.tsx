@@ -9,7 +9,7 @@ import type { TabTitle } from "../workspaceTabs/WorkspaceStripTab";
 
 export const UNSUPPORTED_TAB_TITLE: TabTitle = {
   label: "Unsupported tab",
-  tooltip: "This tab needs a newer version of Zof Neutral.",
+  tooltip: "This tab needs a newer version of Neutral.",
   icon: FileIcon,
   connecting: false,
 };
@@ -18,7 +18,7 @@ export const UNSUPPORTED_TAB_TITLE: TabTitle = {
 export function UnsupportedTabContent({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-      <p className="text-sm text-muted-foreground">This tab needs a newer version of Zof Neutral.</p>
+      <p className="text-sm text-muted-foreground">This tab needs a newer version of Neutral.</p>
       <Button type="button" variant="outline" size="sm" onClick={onClose}>
         Close tab
       </Button>

@@ -74,6 +74,7 @@ from zof_neutral.server.schemas import (
     ReasoningSummaryTextDeltaEvent,
     ReasoningTextDeltaEvent,
 )
+from zof_neutral.server.shown_requests import plan_asks_for_more
 
 _logger = logging.getLogger(__name__)
 
@@ -1034,6 +1035,7 @@ class ExecutorAdapter(HarnessApp):
         *,
         requested_schema: dict[str, Any] | None = None,
         ask_user_question: dict[str, Any] | None = None,
+        one_time_choices: Sequence[str] | None = None,
         phase: str = "tool_call",
     ) -> ElicitationRequestParams:
         """Build the approval-card params for a tool-permission elicitation.
@@ -1042,22 +1044,31 @@ class ExecutorAdapter(HarnessApp):
         Approve/Reject; with *ask_user_question* it renders that question form;
         without either, the usual binary card.
         """
-        # Build a concise preview: truncate long args so the UI widget
-        # stays readable. 300 chars matches AP's policy-engine preview.
+        # Sent whole: the server shortens what the card shows and keeps the rest to open.
         try:
             preview = json.dumps(tool_input, ensure_ascii=False)
         except (TypeError, ValueError):
             preview = repr(tool_input)
-        preview = preview[:300]
 
         label = self._harness_label
         # Extra field, stamped only when present so other cards serialize unchanged.
         extras: dict[str, Any] = (
             {"ask_user_question": ask_user_question} if ask_user_question else {}
         )
+        if one_time_choices is not None:
+            extras["one_time_choices"] = list(one_time_choices)
+        if label == "Claude" and not (
+            tool_name == "ExitPlanMode" and plan_asks_for_more(tool_input)
+        ):
+            # Lets the server tell a prompt about this computer from one it can't place.
+            extras["own_computer"] = {
+                "tool_name": tool_name,
+                "leaves_sandbox": bool(tool_input.get("dangerouslyDisableSandbox")),
+            }
         return ElicitationRequestParams(
             mode="form",
-            message=f"{label} wants to use **{tool_name}**",
+            message=f"{label} wants to use **{tool_name}**"
+            + (" outside its sandbox" if tool_input.get("dangerouslyDisableSandbox") else ""),
             requestedSchema=requested_schema,
             url=None,
             phase=phase,
@@ -1071,6 +1082,7 @@ class ExecutorAdapter(HarnessApp):
         tool_name: str,
         tool_input: dict[str, Any],
         options: Sequence[str],
+        one_time: Sequence[str],
     ) -> str | None:
         """Stable bridge for a multiple-choice tool-permission elicitation.
 
@@ -1079,6 +1091,7 @@ class ExecutorAdapter(HarnessApp):
         so the user can grant the scope the agent already supports instead of
         re-approving the same action every time.
 
+        :param one_time: The options that allow nothing beyond this call.
         :returns: The chosen label, or ``None`` when declined, cancelled, or the
             reply carried no readable answer.
         """
@@ -1103,6 +1116,7 @@ class ExecutorAdapter(HarnessApp):
                 "properties": {"answer": {"type": "string", "enum": list(options)}},
                 "required": ["answer"],
             },
+            one_time_choices=one_time,
         )
         result = await ctx.elicit(elicitation_id, params)
         if result.action != "accept":

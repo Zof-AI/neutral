@@ -16,7 +16,7 @@ from typing import Protocol
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from zof_neutral.entities import Conversation, ResolvedAccess
-from zof_neutral.server.auth import LEVEL_MANAGE, LEVEL_OWNER, effective_admin
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, effective_admin
 from zof_neutral.server.sharing_settings import effective_public_level
 from zof_neutral.stores.conversation_store import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -32,6 +32,33 @@ def session_owner_id(
     if permission_store is None:
         return None
     return conversation_store.get_session_owner(conversation.root_conversation_id, owner_only=True)
+
+
+def session_shared_with_other_writers(
+    conversation_store: ConversationStore,
+    permission_store: PermissionStore | None,
+    conversation: Conversation,
+) -> bool:
+    """Whether anyone besides the owner may write in this session (or its root).
+
+    Unreadable grants count as shared: the caller then asks the owner, which is
+    the safe answer. A server without permissions has one person, so never shared.
+    """
+    owner = session_owner_id(conversation_store, permission_store, conversation)
+    if owner is None or permission_store is None:
+        return False
+    try:
+        cursor: str | None = None
+        while True:
+            grants, cursor = permission_store.list_for_session(
+                conversation.root_conversation_id, after_user_id=cursor
+            )
+            if any(g.user_id != owner and g.level >= LEVEL_EDIT for g in grants):
+                return True
+            if cursor is None:
+                return False
+    except Exception:  # noqa: BLE001 — unreadable sharing state must not open the gate
+        return True
 
 
 class ProjectSessionAccess(Protocol):

@@ -105,8 +105,8 @@ describe("settings rows", () => {
     );
     expect(automatic.label).toBe("Open pull requests in");
     expect(listedChoices(automatic).map((choice) => choice.label)).toEqual([
-      "Automatic (Zof Neutral)",
-      "Zof Neutral",
+      "Automatic (Neutral)",
+      "Neutral",
       "GitHub",
     ]);
     const chosen = pullRequestOpenDestinationSetting({

@@ -453,7 +453,7 @@ def test_login_rejects_workspace_mismatch_without_changing_login(
     assert "Requested workspace 123," in result.output
     assert "reports workspace 123456." in result.output
     assert "truncated" in result.output
-    assert "Saved Zof Neutral login details were not changed" in result.output
+    assert "Saved Neutral login details were not changed" in result.output
     assert "zof-neutral stop" not in result.output
     assert fake.requests[-1]["params"] == {"o": "123"}
     assert auth_file.read_bytes() == original_auth

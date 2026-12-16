@@ -919,6 +919,7 @@ function pendingApproval(mac: boolean) {
   });
   function Approvals() {
     useApproveHotkey(mac);
+    useApprovalPromptOnScreen("review-e1", true, { approvable: true });
     return null;
   }
   const hotkey = render(<Approvals />);
@@ -2421,7 +2422,7 @@ describe("PullRequestPanel", () => {
     expect(screen.getByText("Checks couldn’t be loaded")).toBeInTheDocument();
     expect(screen.queryByText("No checks reported")).toBeNull();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Comments" }));
-    expect(screen.getByText(/more comments than Zof Neutral shows/)).toBeInTheDocument();
+    expect(screen.getByText(/more comments than Neutral shows/)).toBeInTheDocument();
     expect(screen.queryByText("No comments yet")).not.toBeInTheDocument();
   });
 
@@ -2599,7 +2600,7 @@ describe("PullRequestPanel", () => {
 
     expect(screen.getByRole("tab", { name: "Comments 1+" })).toBeInTheDocument();
     expect(screen.getByText("Loaded comment")).toBeInTheDocument();
-    expect(screen.getByText(/more comments than Zof Neutral shows/)).toBeInTheDocument();
+    expect(screen.getByText(/more comments than Neutral shows/)).toBeInTheDocument();
   });
 
   it("expands a session-free PR's unchanged lines through the session that links it", async () => {
@@ -2749,7 +2750,7 @@ describe("PullRequestPanel", () => {
       onTestFinished(() => invalidate.mockRestore());
       renderPanel();
       expect(screen.getByText("Sign in to GitHub on the host")).toBeInTheDocument();
-      expect(screen.getByText(/or Zof Neutral couldn’t check it/)).toBeInTheDocument();
+      expect(screen.getByText(/or Neutral couldn’t check it/)).toBeInTheDocument();
       expect(screen.getByText("gh auth login")).toHaveClass("font-mono");
       await userEvent.click(screen.getByRole("button", { name: "Check again" }));
       expect(invalidatedKey(invalidate, ["pr-page-github-info", "conv_1"])).toBe(true);
@@ -6477,7 +6478,7 @@ describe("pull request list", () => {
         linkThree();
         const page = renderOverviewBesideApproval(mac);
         function VisiblePrompt() {
-          useApprovalPromptOnScreen("review-e1", true);
+          useApprovalPromptOnScreen("review-e1", true, { approvable: true });
           return null;
         }
         const prompt = render(<VisiblePrompt />);

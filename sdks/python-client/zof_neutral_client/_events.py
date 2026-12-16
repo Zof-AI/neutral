@@ -207,6 +207,10 @@ class ElicitationRequest:
     content_preview: str
     url: str | None = None
     target_session_id: str | None = None
+    # Names exactly this request; an answer without it is refused.
+    request_digest: str | None = None
+    # The preview is cut short: fetch the whole request before accepting.
+    request_shortened: bool = False
 
 
 @dataclass

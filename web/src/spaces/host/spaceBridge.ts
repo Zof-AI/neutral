@@ -748,7 +748,7 @@ export function toWireError(error: unknown, options: { mutating?: boolean } = {}
   if (error instanceof TypeError) {
     return {
       code: "UNAVAILABLE",
-      message: "Zof Neutral could not reach the server.",
+      message: "Neutral could not reach the server.",
       ...(outcomeUnknown ? { mayHaveApplied: true } : {}),
     };
   }
@@ -929,7 +929,7 @@ export function startSpaceBridge(options: StartSpaceBridgeOptions): SpaceBridge 
         if (!openPage?.(request)) {
           throw new BridgeError(
             "PERMISSION_DENIED",
-            "Zof Neutral opens a page only right after a click in the app.",
+            "Neutral opens a page only right after a click in the app.",
           );
         }
         respond({

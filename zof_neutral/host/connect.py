@@ -1322,7 +1322,7 @@ def _with_model_configuration_source(
 _HOST_MODEL_OPTIONS_BUDGET_S = 12.0
 
 _RELAY_MODEL_OPTIONS_ERROR = (
-    "Zof Neutral couldn't read this harness's model binding; check the model_relay block and "
+    "Neutral couldn't read this harness's model binding; check the model_relay block and "
     "inference binding in config.yaml, then retry."
 )
 
@@ -1891,7 +1891,7 @@ class HostProcess:
             `zof-neutral login http://localhost:6767` to authenticate."``.
         """
         return (
-            "If this server uses Zof Neutral accounts or OIDC login, run "
+            "If this server uses Neutral accounts or OIDC login, run "
             f"`{cli_invocation()} login {self._login_hint_url()}` to authenticate."
         )
 

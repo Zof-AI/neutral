@@ -162,3 +162,24 @@ def test_fork_of_a_side_chat_uses_the_host_the_side_chat_runs_on(db_uri: str) ->
     bound = store.get_conversation(fork.id)
     assert bound is not None
     assert bound.terminal_launch_args == []
+
+
+def test_a_copy_moved_to_another_host_does_not_launch_in_bypass(db_uri: str) -> None:
+    """The label outlives the dropped args, so the launch must not read bypass from it."""
+    from zof_neutral.runner.native.orchestration import _factory_launch_args
+
+    store = SqlAlchemyConversationStore(db_uri)
+    fork_id = _fork(
+        store,
+        labels={**_CLAUDE_WRAPPER, _MODE_LABEL: "bypassPermissions"},
+        launch_args=[*_OPENUI_ARGS, "--permission-mode", "bypassPermissions"],
+    )
+    _drop_claude_launch_args_from_another_host(store, _bind(store, fork_id, _OTHER_HOST))
+    moved = store.get_conversation(fork_id)
+
+    launched = _factory_launch_args(
+        {"labels": moved.labels, "terminal_launch_args": moved.terminal_launch_args},
+        "claude-native",
+    )
+
+    assert "bypassPermissions" not in (launched or [])

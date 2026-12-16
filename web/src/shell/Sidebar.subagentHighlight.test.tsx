@@ -115,12 +115,12 @@ function rowFor(id: string): HTMLElement {
 }
 
 describe("sidebar highlight while viewing a sub-agent", () => {
-  it("names the product Zof Neutral when no operator branding is set", () => {
+  it("names the product Neutral when no operator branding is set", () => {
     mockConversations([]);
     renderAt("/");
 
     const brand = screen.getByTestId("sidebar-brand");
-    expect(brand).toHaveTextContent("Zof Neutral");
+    expect(brand).toHaveTextContent("Neutral");
     expect(brand.querySelector("img")).toBeNull();
   });
 

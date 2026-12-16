@@ -266,6 +266,7 @@ class ElicitationRequestCtx:
     response_id: str
     url: str | None = None
     target_session_id: str | None = None
+    request_digest: str | None = None
 
 
 @dataclass
