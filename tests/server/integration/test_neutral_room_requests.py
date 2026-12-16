@@ -61,6 +61,13 @@ class _Room:
         )
 
 
+@pytest.fixture(autouse=True)
+def _typing_closes(monkeypatch):
+    # Joining closes the room's terminals on its runner, which these tests don't have.
+    if hasattr(RoomService, "_close_room_typing"):
+        monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
+
+
 @pytest.fixture
 async def room(accounts_app, db_uri, monkeypatch):
     runs, made = [], []
@@ -616,8 +623,18 @@ async def test_turning_rooms_off_and_on_live_expires_a_waiting_request(collabora
     write_rooms_override(True)
     answer = await room.decide(asked["adder"], asked["id"])
     assert answer.status_code == 409, answer.text
-    assert answer.json()["detail"] == neutral_room_requests.ROOMS_WERE_OFF
+    assert "Rooms were turned off" in answer.text
     assert room.runs == []
+
+
+async def test_a_first_save_of_rooms_on_keeps_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    # Rooms are on by default; saving "on" for the first time changes nothing.
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    write_rooms_override(True)
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
 
 
 async def test_rooms_saved_on_again_keep_a_waiting_request(collaboration, room):
