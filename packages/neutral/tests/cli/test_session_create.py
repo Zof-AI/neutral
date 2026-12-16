@@ -108,7 +108,7 @@ def test_creates_a_native_session_on_this_host_and_queues_the_task(
             "--message-file",
             "-",
         ],
-        input="Fix tests/test_x.py\n",
+        input="Fix packages/neutral/tests/test_x.py\n",
     )
 
     assert result.exit_code == 0, result.output
@@ -127,7 +127,7 @@ def test_creates_a_native_session_on_this_host_and_queues_the_task(
         "type": "message",
         "data": {
             "role": "user",
-            "content": [{"type": "input_text", "text": "Fix tests/test_x.py\n"}],
+            "content": [{"type": "input_text", "text": "Fix packages/neutral/tests/test_x.py\n"}],
         },
     }
     # Every call reaches the replica holding this host's tunnel.

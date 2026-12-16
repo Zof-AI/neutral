@@ -14,7 +14,7 @@ import sys
 import pytest
 import yaml
 
-import dev.lint.lint_young_dependency_floor as lint
+import scripts.dev.lint.lint_young_dependency_floor as lint
 from tests._helpers.repo_paths import REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -175,7 +175,7 @@ def test_rule_name_matches_the_lint_and_runs_in_the_required_check(approval) -> 
     for source in [
         "dependency_floor_approval.py",
         "maintainer_approval.py",
-        "dev/lint/_framework.py",
+        "scripts/dev/lint/_framework.py",
     ]:
         assert source in checkout["with"]["sparse-checkout"]
     step = next(s for s in job["steps"] if s.get("name") == "Require dependency floor approval")

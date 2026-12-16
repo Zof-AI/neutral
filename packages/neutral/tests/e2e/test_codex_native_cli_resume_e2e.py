@@ -13,7 +13,7 @@ host-spawned sessions (the gate Claude was missing), so this test is a
 guard/confirmation rather than a fix — it pins that ``zof-neutral codex
 --resume`` keeps restoring history, parallel to the Claude regression test.
 The shared flow lives in :func:`assert_native_cli_resume_restores_history`
-(see ``tests/e2e/_native_resume_helpers.py``).
+(see ``packages/neutral/tests/e2e/_native_resume_helpers.py``).
 
 Environment requirements (why this is opt-in, not pure-CI)
 ----------------------------------------------------------
@@ -24,7 +24,7 @@ Environment requirements (why this is opt-in, not pure-CI)
 * Run it like the host codex-native test::
 
     ZOF_NEUTRAL_E2E_CODEX_NATIVE=1 \
-    .venv/bin/python -m pytest tests/e2e/test_codex_native_cli_resume_e2e.py \
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_cli_resume_e2e.py \
         --profile oss \
         --llm-api-key "$(databricks auth token -p oss \
             | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')" \
@@ -41,7 +41,7 @@ import pytest
 
 from tests.e2e._native_resume_helpers import assert_native_cli_resume_restores_history
 
-# ``resume_test_server`` is provided by tests/e2e/conftest.py (shared with the
+# ``resume_test_server`` is provided by packages/neutral/tests/e2e/conftest.py (shared with the
 # claude resume test) and resolved by pytest fixture discovery.
 
 # Opt-in only — see module docstring. Binary presence is not a sufficient gate

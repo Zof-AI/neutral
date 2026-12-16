@@ -11,7 +11,7 @@ This drives the real stack (server subprocess, host daemon, real
 ``zof_neutral.runner._entry`` subprocesses) through one relaunch and
 counts the runner processes the host is left holding::
 
-    .venv/bin/python -m pytest tests/e2e/test_host_runner_leak_5182.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_runner_leak_5182.py -v
 
 Relaunch is triggered the way #5182's own repro sketch does: ``SIGSTOP``
 the bound runner so its process stays alive while its tunnel goes

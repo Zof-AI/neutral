@@ -278,7 +278,7 @@ describe("startDesktopOpenServer", () => {
 
   it("listens on the ports the web page probes", () => {
     const page = fs.readFileSync(
-      path.join(__dirname, "../../src/lib/desktopAppHandoff.ts"),
+      path.join(__dirname, "../../web/src/lib/desktopAppHandoff.ts"),
       "utf8",
     );
     const probed = page

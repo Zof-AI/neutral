@@ -48,8 +48,9 @@ _REPO_ROOT = next(
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+for _import_root in (_REPO_ROOT / "packages" / "neutral", _REPO_ROOT):
+    if str(_import_root) not in sys.path:
+        sys.path.insert(0, str(_import_root))
 
 _LOCUSTFILE = Path(__file__).with_name("zof_neutral_load_test.py")
 _RESULTS_ROOT = Path(__file__).with_name("results")
@@ -90,7 +91,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out-dir",
         default=None,
-        help="Result directory. Default: dev/loadtest/results/zof_neutral_load_test-<timestamp>.",
+        help="Result directory. Default: scripts/dev/loadtest/results/zof_neutral_load_test-<timestamp>.",  # noqa: E501
     )
     return parser
 
@@ -300,7 +301,7 @@ def _write_summary(
 
 async def _boot_and_run(args: argparse.Namespace, out_dir: Path) -> int:
     """Boot the stack, register the agent + mock reply, run locust, write results."""
-    from dev.benchmarks.zof_neutral.environment import BenchEnvironment
+    from scripts.dev.benchmarks.zof_neutral.environment import BenchEnvironment
 
     print(
         f"Booting local stack (server + mock LLM) for {args.users} hosts × "

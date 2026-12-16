@@ -229,7 +229,7 @@ def _assistant_text_from_items(http_client: httpx.Client, session_id: str) -> st
     actually streamed and stored. The items endpoint returns the flat
     Responses-style item shape — assistant text lives in ``message`` items with
     ``role == "assistant"`` whose ``content`` carries ``output_text`` blocks
-    (see ``zof_neutral/server/API.md`` § List Conversation Items).
+    (see ``packages/neutral/src/zof_neutral/server/API.md`` § List Conversation Items).
 
     :param http_client: HTTP client pointed at the live server.
     :param session_id: The session/conversation id to read.

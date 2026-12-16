@@ -13,7 +13,7 @@ Skipped if tmux is not installed on the host.
 
 Usage::
 
-    pytest tests/e2e/test_journey_terminal_driven_dev.py -v
+    pytest packages/neutral/tests/e2e/test_journey_terminal_driven_dev.py -v
 """
 
 from __future__ import annotations

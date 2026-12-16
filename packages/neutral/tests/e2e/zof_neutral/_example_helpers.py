@@ -33,7 +33,7 @@ from tests.e2e._run_with_group_timeout import run_with_group_timeout
 #   args: [-m, zof_neutral.inner.databricks_mcps.<X>, --profile,
 #          <profile-name>]
 # in their YAMLs. The Databricks MCP subprocess has three auth
-# modes (see zof_neutral/inner/databricks_mcps/common/workspace.py):
+# modes (see packages/neutral/src/zof_neutral/inner/databricks_mcps/common/workspace.py):
 #   1. ``--host <url> --token <PAT>``  (explicit PAT)
 #   2. ``--profile <name>``            (look up host+token in .databrickscfg)
 #   3. no args                         (fall through to env vars)
@@ -84,17 +84,17 @@ def example_yaml_path(repo_root: Path, name: str) -> Path:
 
     1. ``examples/<name>.yaml`` — shipped examples that remain in
        the top-level ``examples/`` directory.
-    2. ``tests/resources/examples/<name>.yaml`` — single-YAML demos
+    2. ``packages/neutral/tests/resources/examples/<name>.yaml`` — single-YAML demos
        moved to the test-resources tree.
-    3. ``tests/resources/examples/<name>/`` — multi-file AGENTSPEC
+    3. ``packages/neutral/tests/resources/examples/<name>/`` — multi-file AGENTSPEC
        demos (``archer``, ``coder``, ``openai-coder``).
-    4. ``tests/resources/agents/<name>/`` — test-only fixtures
+    4. ``packages/neutral/tests/resources/agents/<name>/`` — test-only fixtures
        (aspirational specs, incremental-feature variants).
 
     :param repo_root: Unified repo root; typically the
         ``zof_neutral_repo_root`` fixture value.
     :param name: Agent name. For top-level YAMLs, the filename
-        stem (``"hello_world"`` → ``tests/resources/examples/hello_world.yaml``);
+        stem (``"hello_world"`` → ``packages/neutral/tests/resources/examples/hello_world.yaml``);
         for dir-shaped agents, the directory name (``"archer"``).
     :returns: Absolute :class:`Path` to the YAML / config file.
     :raises FileNotFoundError: When none of the layouts match in
@@ -105,13 +105,15 @@ def example_yaml_path(repo_root: Path, name: str) -> Path:
     if top_level.is_file():
         return top_level
     # Test-resource single-YAML demos (2).
-    res_top = repo_root / "tests" / "resources" / "examples" / f"{name}.yaml"
+    res_top = (
+        repo_root / "packages" / "neutral" / "tests" / "resources" / "examples" / f"{name}.yaml"
+    )
     if res_top.is_file():
         return res_top
     # Dir-shaped demos + test fixtures (3, 4).
     for root in (
-        repo_root / "tests" / "resources" / "examples",
-        repo_root / "tests" / "resources" / "agents",
+        repo_root / "packages" / "neutral" / "tests" / "resources" / "examples",
+        repo_root / "packages" / "neutral" / "tests" / "resources" / "agents",
     ):
         agent_dir = root / name
         legacy = agent_dir / f"{name}.yaml"
@@ -123,8 +125,8 @@ def example_yaml_path(repo_root: Path, name: str) -> Path:
     raise FileNotFoundError(
         f"No YAML for agent {name!r} — checked "
         f"examples/{name}.yaml, "
-        f"tests/resources/examples/{name}.yaml, "
-        f"tests/resources/examples/{name}/ and tests/resources/agents/{name}/ "
+        f"packages/neutral/tests/resources/examples/{name}.yaml, "
+        f"packages/neutral/tests/resources/examples/{name}/ and packages/neutral/tests/resources/agents/{name}/ "  # noqa: E501
         f"for both LEGACY ({name}.yaml) and AGENTSPEC (config.yaml) "
         f"layouts."
     )
@@ -154,7 +156,7 @@ def run_one_shot(
     :param example_name: Agent name; see :func:`example_yaml_path`
         for resolution order (top-level YAML, AGENTSPEC dir under
         ``examples/``, or test fixture under
-        ``tests/resources/agents/``).
+        ``packages/neutral/tests/resources/agents/``).
     :param prompt: User message; default ``DEFAULT_PROMPT``.
     :param harness: ``--harness`` value, or ``None`` to let the
         YAML's ``executor.type`` win (used when the YAML pins a

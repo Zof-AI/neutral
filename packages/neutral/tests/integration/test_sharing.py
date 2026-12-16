@@ -6,7 +6,7 @@ owner's context AND complete under Bob's identity. (The owner must be
 ``local``: the runner-ownership rule forbids binding a session to
 another user's runner, and the fixture runner is registered
 headerless.) HTTP-level permission semantics live in
-``tests/e2e/test_sharing_permissions_e2e.py``; this journey pins the
+``packages/neutral/tests/e2e/test_sharing_permissions_e2e.py``; this journey pins the
 per-harness behavior of a shared multi-user conversation.
 """
 
@@ -24,7 +24,7 @@ from tests.e2e.conftest import (
 )
 from tests.integration.helpers import all_message_text, failure_detail, run_turn
 
-# EDIT level mirrored from zof_neutral/server/auth.py (see the sharing
+# EDIT level mirrored from packages/neutral/src/zof_neutral/server/auth.py (see the sharing
 # e2e suite for the full level semantics).
 _LEVEL_EDIT = 2
 

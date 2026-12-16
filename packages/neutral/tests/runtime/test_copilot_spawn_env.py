@@ -1,5 +1,5 @@
 """
-Tests for ``_build_copilot_spawn_env`` in ``zof_neutral/runtime/workflow.py``.
+Tests for ``_build_copilot_spawn_env`` in ``packages/neutral/src/zof_neutral/runtime/workflow.py``.
 
 The spawn-env builder maps ``spec`` fields to the ``HARNESS_COPILOT_*`` env
 vars the copilot harness wrap reads at first-turn time. An explicit ``api_key``

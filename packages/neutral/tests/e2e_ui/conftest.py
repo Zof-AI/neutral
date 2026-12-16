@@ -4,7 +4,7 @@ The suite spawns a real ``zof-neutral server --agent`` subprocess against
 ``examples/hello_world.yaml`` and drives the rendered SPA with
 Playwright. The server is wired to a mock LLM server so the suite
 runs deterministically without real credentials. The suite is excluded
-from the default ``pytest`` run via ``--ignore=tests/e2e_ui`` in
+from the default ``pytest`` run via ``--ignore=packages/neutral/tests/e2e_ui`` in
 ``pyproject.toml`` and gated to ``workflow_dispatch`` in CI for now.
 
 Local usage::
@@ -14,15 +14,15 @@ Local usage::
     uv run --no-sync playwright install --with-deps chromium
 
     # run against a freshly built SPA + spawned server
-    uv run --no-sync pytest tests/e2e_ui -v
+    uv run --no-sync pytest packages/neutral/tests/e2e_ui -v
 
     # iterate against an already-running server (dev hosts/ports need opt-in)
     cd web && npm run dev &
     zof-neutral server --agent examples/hello_world.yaml &
     ZOF_NEUTRAL_E2E_ALLOW_DEV_BASE_URL=1 \
-      uv run --no-sync pytest tests/e2e_ui --ui-base-url http://127.0.0.1:5173
+      uv run --no-sync pytest packages/neutral/tests/e2e_ui --ui-base-url http://127.0.0.1:5173
 
-``zof-neutral server`` is documented at ``zof_neutral/cli.py:server``:
+``zof-neutral server`` is documented at ``packages/neutral/src/zof_neutral/cli.py:server``:
 it spins up uvicorn with the Zof Neutral app and spawns an out-of-process
 runner that reconnects over the WebSocket tunnel. The fixture passes
 ``--database-uri`` and ``--artifact-location`` pointing at the
@@ -240,8 +240,10 @@ def open_previewable_files_in_preview(page: Page) -> None:
 _server_state: dict[str, object] = ServerState()
 
 
-_WEB_DIR = _REPO_ROOT / "web"
-_BUILD_OUTPUT = _REPO_ROOT / "zof_neutral" / "server" / "static" / "web-ui"
+_WEB_DIR = _REPO_ROOT / "apps" / "web"
+_BUILD_OUTPUT = (
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"
+)
 
 # ``zof-neutral server --agent`` runs the spec through the strict
 # validator at registration time (no shim defaults applied), so the
@@ -253,7 +255,7 @@ _BUILD_OUTPUT = _REPO_ROOT / "zof_neutral" / "server" / "static" / "web-ui"
 # in-process mock) rather than routing to the Databricks gateway, which
 # would need real credentials CI does not have. A ``databricks-``-prefixed
 # model forces Databricks DEFAULT-profile auth (see
-# zof_neutral/runtime/workflow.py) and fails with DatabricksAuthError in CI.
+# packages/neutral/src/zof_neutral/runtime/workflow.py) and fails with DatabricksAuthError in CI.
 _TEST_AGENT_YAML = """\
 name: hello_world
 prompt: You are a friendly assistant. Say hello and answer questions.
@@ -383,7 +385,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         action="store_true",
         default=False,
         help=(
-            "Reuse whatever's already in zof_neutral/server/static/web-ui/ "
+            "Reuse whatever's already in packages/neutral/src/zof_neutral/server/static/web-ui/ "
             "instead of rebuilding. Fails if no build is present."
         ),
     )
@@ -600,7 +602,15 @@ def mock_llm_server_url(
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(_REPO_ROOT / "tests" / "server" / "integration" / "mock_llm_server.py"),
+            str(
+                _REPO_ROOT
+                / "packages"
+                / "neutral"
+                / "tests"
+                / "server"
+                / "integration"
+                / "mock_llm_server.py"
+            ),
             "0",
         ],
         env={**os.environ, "PYTHONPATH": str(_REPO_ROOT)},
@@ -662,7 +672,7 @@ def configure_mock_llm(
     :param key: Queue key — typically the model name baked into the
         agent spec. Omitting it allocates an independent content queue when
         ``match`` is supplied, otherwise uses ``"default"``. Explicit keys replace
-        existing queues. The helper in ``tests/e2e/conftest.py`` instead uses
+        existing queues. The helper in ``packages/neutral/tests/e2e/conftest.py`` instead uses
         the match token as its explicit key.
     :param match: Optional substring to match against the user text for
         content-based routing (in addition to model-name routing).
@@ -863,12 +873,12 @@ def _write_codex_unknown_version_shim(directory: Path, codex_path: str) -> Path:
 @pytest.fixture(scope="session")
 def built_spa(request: pytest.FixtureRequest) -> None:
     """
-    Build the web SPA into ``zof_neutral/server/static/web-ui/``.
+    Build the web SPA into ``packages/neutral/src/zof_neutral/server/static/web-ui/``.
 
-    Vite's ``emptyOutDir: true`` (see ``web/vite.config.ts``)
+    Vite's ``emptyOutDir: true`` (see ``apps/web/vite.config.ts``)
     nukes the output directory before writing, so concurrent
     pytest sessions or worktrees would clobber each other. A
-    cross-process file lock at ``web/.build.lock`` serializes
+    cross-process file lock at ``apps/web/.build.lock`` serializes
     builds; the second caller waits for the first to finish and
     then no-ops past its own build.
 
@@ -1095,7 +1105,7 @@ def live_server(
     # the worktree, not whatever's pip-installed in .venv —
     # otherwise a branch with code changes would silently run
     # against stale code. Same trick the existing live_server
-    # helper uses (tests/_helpers/live_server.py:160-167).
+    # helper uses (packages/neutral/tests/_helpers/live_server.py:160-167).
     # ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN lets the server accept
     # exactly the sibling runner's WebSocket tunnel.
     mock_url = mock_llm_server_url
@@ -1160,7 +1170,7 @@ def live_server(
         # presence-leave assertion in test_collab_realtime clears in ~1s
         # instead of the prod 15s dwell (which only exists to absorb the
         # ingress' ~5-min stream recycle a test server never hits).
-        # Mirrors ``python -m zof_neutral`` (zof_neutral/__main__.py).
+        # Mirrors ``python -m zof_neutral`` (packages/neutral/src/zof_neutral/__main__.py).
         "-c",
         "import zof_neutral.server.presence as _p; _p._LEAVE_GRACE_S = 1.0; "
         + "from zof_neutral.cli import main; main()",
@@ -1816,7 +1826,7 @@ def _two_agent_chat_yaml(verification_code: str, question_code: str) -> str:
 
     A parent agent (Arthur) with an inline ``type: agent`` sub-agent
     (Deep Thought) — the zof-neutral-flavored shape parsed by
-    ``zof_neutral/inner/loader.py:_parse_tool``, same as the
+    ``packages/neutral/src/zof_neutral/inner/loader.py:_parse_tool``, same as the
     ``named-sub-agent-test`` e2e fixture. The parent is forbidden from
     answering the Ultimate Question itself, and both nonces appear ONLY
     in the sub-agent's prompt: if either code shows up in the parent's
@@ -2729,12 +2739,12 @@ def _create_native_claude_session(
     :param terminal_launch_args: Pass-through ``claude`` CLI args persisted on
         the session (``conversations.terminal_launch_args``); the runner threads
         them into the terminal launch before its own bridge/MCP/hook wiring (see
-        ``_build_claude_native_base_args`` in ``zof_neutral/runner/app.py``). Used
+        ``_build_claude_native_base_args`` in ``packages/neutral/src/zof_neutral/runner/app.py``). Used
         by the plan-mode fixture to pass ``["--permission-mode", "plan"]`` so
         Claude boots into plan mode and reaches for ``ExitPlanMode``. ``None``
         launches with the production defaults.
     :returns: The new session/conversation id.
-    """
+    """  # noqa: E501
     metadata: dict[str, object] = {}
     if terminal_launch_args:
         metadata["terminal_launch_args"] = terminal_launch_args
@@ -2945,7 +2955,7 @@ def native_claude_mock_session_context(
     with _temp_zof_neutral_mock_config(
         mock_llm_server_url, "claude", workflow_owned=bool(_server_state.get("workflow_owned"))
     ):
-        # Keep the default create call unchanged; tests/test_ui_fixture_wiring.py pins it.
+        # Keep the default create call unchanged; packages/neutral/tests/test_ui_fixture_wiring.py pins it.  # noqa: E501
         launch_args = (
             {} if terminal_launch_args is None else {"terminal_launch_args": terminal_launch_args}
         )
@@ -3292,7 +3302,7 @@ def mocked_native_codex_session(
 # session — the same terminal-first spec ``zof-neutral cursor`` ships — and yields
 # ``(base_url, session_id)``. The runner auto-launches ``cursor-agent`` in the
 # session terminal on bind (``_auto_create_cursor_terminal`` in
-# ``zof_neutral/runner/app.py``), exactly like the claude/codex fixtures.
+# ``packages/neutral/src/zof_neutral/runner/app.py``), exactly like the claude/codex fixtures.
 #
 # Two things differ from claude/codex, both stemming from cursor-agent owning
 # its own auth/approval:

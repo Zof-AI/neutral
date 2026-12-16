@@ -20,7 +20,7 @@ content carries base64 inside plain text and no image block.
 
 Usage::
 
-    pytest tests/e2e/test_tool_image_delivery_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_tool_image_delivery_e2e.py -v
 """
 
 from __future__ import annotations
@@ -52,7 +52,15 @@ from tests.tools.fixtures.image_stdio_mcp_server import (
 )
 
 _REPO_ROOT = REPO_ROOT
-_IMAGE_MCP_SERVER = _REPO_ROOT / "tests" / "tools" / "fixtures" / "image_stdio_mcp_server.py"
+_IMAGE_MCP_SERVER = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "image_stdio_mcp_server.py"
+)
 
 _TURN_TIMEOUT_S = 240
 

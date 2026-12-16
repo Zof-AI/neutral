@@ -20,10 +20,10 @@ Requires a runnable ``qwen`` CLI (skipped otherwise). Point
 ``ZOF_NEUTRAL_QWEN_PATH`` at a raw qwen binary if the PATH one wraps/overrides
 ``OPENAI_BASE_URL`` (the child must reach this test's mock LLM).
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke
 with::
 
-    pytest tests/e2e/test_qwen_native_subagent_wake_e2e.py -v --timeout=900
+    pytest packages/neutral/tests/e2e/test_qwen_native_subagent_wake_e2e.py -v --timeout=900
 """
 
 from __future__ import annotations
@@ -185,7 +185,7 @@ def qwen_wake_rig(
     # PYTHONPATH must also resolve the workspace SDKs (zof_neutral_client) for the
     # runner's tunnel bootstrap; extend rather than replace what apply_server_env
     # composed for the server.
-    sdk_path = str(_REPO_ROOT / "sdks" / "python-client")
+    sdk_path = str(_REPO_ROOT / "packages" / "sdk-python")
     existing_pp = runner_env.get("PYTHONPATH") or server_env.get("PYTHONPATH", "")
     runner_env["PYTHONPATH"] = os.pathsep.join(
         p for p in (str(_REPO_ROOT), sdk_path, existing_pp) if p

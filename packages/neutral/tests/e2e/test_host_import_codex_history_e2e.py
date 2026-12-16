@@ -1,7 +1,7 @@
 """E2E: a real host daemon imports a whole compacted, archived Codex thread.
 
 Fork and revert lineage, the item cap, and transcripts above 2 MiB are covered by the
-loader tests in tests/test_session_import.py.
+loader tests in packages/neutral/tests/test_session_import.py.
 """
 
 from __future__ import annotations

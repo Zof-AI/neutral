@@ -215,8 +215,8 @@ def cli_env(home: Path) -> dict[str, str]:
             str(p)
             for p in (
                 _REPO_ROOT,
-                _REPO_ROOT / "sdks" / "python-client",
-                _REPO_ROOT / "sdks" / "ui",
+                _REPO_ROOT / "packages" / "sdk-python",
+                _REPO_ROOT / "packages" / "sdk-ui",
             )
         ),
         "TERM": "xterm-256color",

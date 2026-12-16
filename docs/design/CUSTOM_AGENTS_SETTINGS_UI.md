@@ -125,4 +125,4 @@ dirty drafts; browser refresh warns, but global history/settings navigation can 
 run counts and global sorting require separate server support.
 
 Verification entry points and steps are in
-[the feature map](../feature-map/custom-agents.md).
+[the feature map](../features/custom-agents.md).

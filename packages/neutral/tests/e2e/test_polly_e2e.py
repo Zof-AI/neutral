@@ -31,7 +31,7 @@ cost-advisor and subagent-model tests can re-use them directly:
 Run it manually after touching the polly bundle, its skills, or the
 openai-agents auth paths::
 
-    pytest tests/e2e/test_polly_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_polly_e2e.py -v
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ import yaml
 from tests._helpers.live_server import find_free_port
 from tests._helpers.repo_paths import REPO_ROOT
 
-# tests/e2e/test_polly_e2e.py -> repo root is 2 parents up.
+# packages/neutral/tests/e2e/test_polly_e2e.py -> repo root is 2 parents up.
 _REPO = REPO_ROOT
 _POLLY = _REPO / "examples" / "polly"
 _RUN_TIMEOUT_SEC = 180

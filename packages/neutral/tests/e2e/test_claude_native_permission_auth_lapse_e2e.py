@@ -297,7 +297,7 @@ def test_permission_prompt_returns_to_web_after_bearer_lapse(
     runner_env.update(
         HOME=str(runner_home),
         PYTHONPATH=os.pathsep.join(
-            str(path) for path in (_REPO, _REPO / "sdks/python-client", _REPO / "sdks/ui")
+            str(path) for path in (_REPO, _REPO / "packages/sdk-python", _REPO / "packages/sdk-ui")
         ),
         ZOF_NEUTRAL_CONFIG_HOME=str(tmp_path / "runner-config"),
         ZOF_NEUTRAL_DATA_DIR=str(runner_data),

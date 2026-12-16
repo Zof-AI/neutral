@@ -8,7 +8,7 @@ different model on each ``@pytest.mark.llm_flaky`` rerun.
 overridable via ``ZOF_NEUTRAL_TEST_MODEL_POOL_<KEY>`` (comma-separated).
 
 The current-test context (nodeid, attempt, pinned) is stamped by the
-``pytest_runtest_setup`` hook in ``tests/conftest.py``, so helpers deep
+``pytest_runtest_setup`` hook in ``packages/neutral/tests/conftest.py``, so helpers deep
 inside fixtures can resolve without a ``request`` object.
 """
 
@@ -56,7 +56,7 @@ class _TestContext:
     """The currently-running test, as stamped by the conftest hook.
 
     :param nodeid: Hash key for spreading, e.g.
-        ``"tests/e2e/test_foo.py::test_bar[codex]"``.
+        ``"packages/neutral/tests/e2e/test_foo.py::test_bar[codex]"``.
     :param attempt: Zero-based rerun attempt (``0`` = first run).
     :param pinned: ``@pytest.mark.model_pinned`` present; disables
         spreading and rotation.

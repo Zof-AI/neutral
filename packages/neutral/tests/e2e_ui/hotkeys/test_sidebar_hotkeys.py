@@ -19,7 +19,7 @@ import json
 
 from playwright.sync_api import Page, expect
 
-# Mirrors PINNED_CONVERSATION_IDS_STORAGE_KEY in web/src/shell/sidebarNav.ts —
+# Mirrors PINNED_CONVERSATION_IDS_STORAGE_KEY in apps/web/src/shell/sidebarNav.ts —
 # pins are client-side state, so the test seeds them where the app reads them.
 _PINNED_KEY = "zof-neutral:pinned-conversation-ids"
 

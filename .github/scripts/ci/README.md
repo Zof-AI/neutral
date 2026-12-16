@@ -7,9 +7,9 @@ do not determine test coverage.
 
 | Modified files | Tests retained in these workflows |
 | --- | --- |
-| `dev/zof_neutral_dev/Cargo.lock` | Locked `zof-neutral-dev` build and Rust tests |
-| `tests/codex_parity/sidecar/Cargo.lock` | Locked sidecar build, Codex parity, two UI shards containing every sidecar fixture consumer |
-| `pnpm-lock.yaml`, `web/package.json` | Full server E2E (including lockfile pin guards), browser-contract and UI E2E suites; web tests and other existing workflows still run |
+| `scripts/zof_neutral_dev/Cargo.lock` | Locked `zof-neutral-dev` build and Rust tests |
+| `packages/neutral/tests/codex_parity/sidecar/Cargo.lock` | Locked sidecar build, Codex parity, two UI shards containing every sidecar fixture consumer |
+| `pnpm-lock.yaml`, `apps/web/package.json` | Full server E2E (including lockfile pin guards), browser-contract and UI E2E suites; web tests and other existing workflows still run |
 | `.pre-commit-config.yaml` | Existing full pre-commit checks; no runtime tests |
 | Any other file, added/deleted/renamed file, or unknown checkout | Full existing suites plus `zof-neutral-dev` |
 
@@ -66,15 +66,15 @@ when the dependency parser is unavailable.
 To inspect the current selected browser cases without starting a server:
 
 ```sh
-uv run --no-sync pytest tests/e2e_ui --collect-only \
+uv run --no-sync pytest packages/neutral/tests/e2e_ui --collect-only \
   --ui-codex-sidecar-only -m 'not visual and not nightly' -q
 ```
 
 To verify the selector and merge policy:
 
 ```sh
-uv run --no-sync pytest tests/scripts/test_dependency_ci.py \
-  tests/scripts/test_ci_results.py \
-  tests/scripts/test_dependency_ui_selection.py \
-  tests/scripts/test_dependabot_automerge.py --reruns 0 -q
+uv run --no-sync pytest packages/neutral/tests/scripts/test_dependency_ci.py \
+  packages/neutral/tests/scripts/test_ci_results.py \
+  packages/neutral/tests/scripts/test_dependency_ui_selection.py \
+  packages/neutral/tests/scripts/test_dependabot_automerge.py --reruns 0 -q
 ```

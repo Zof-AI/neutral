@@ -9,7 +9,7 @@ Root-cause lead (a hypothesis; this test only reproduces the observable
 failure, it does not fix it):
 
     The Pi ``main`` terminal is launched by ``_auto_create_pi_terminal``
-    (``zof_neutral/runner/native/orchestration.py``) WITHOUT
+    (``packages/neutral/src/zof_neutral/runner/native/orchestration.py``) WITHOUT
     ``keep_alive_after_exit``. Its ``TerminalEnvSpec`` therefore leaves tmux on
     its defaults (``exit-empty on`` + ``remain-on-exit off``), so the instant
     the runner-owned ``pi`` CLI process exits -- a crash, ``/exit``, or any
@@ -44,8 +44,8 @@ needed; the journey never sends a turn -- it only needs a live ``pi`` process
 in tmux to kill. Launching the real Pi terminal needs ``pi`` / ``tmux`` /
 ``node`` on PATH; the module skips cleanly when any is absent.
 
-    .venv/bin/python -m pytest tests/e2e/test_pi_main_terminal_tmux_disappears_e2e.py -v
-"""
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_pi_main_terminal_tmux_disappears_e2e.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -346,9 +346,9 @@ def pi_host(
     _existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(
         [
-            str(_WORKTREE),
-            str(_WORKTREE / "sdks" / "python-client"),
-            str(_WORKTREE / "sdks" / "ui"),
+            str(_WORKTREE / "packages" / "neutral" / "src"),
+            str(_WORKTREE / "packages" / "sdk-python"),
+            str(_WORKTREE / "packages" / "sdk-ui"),
         ]
         + ([_existing] if _existing else [])
     )

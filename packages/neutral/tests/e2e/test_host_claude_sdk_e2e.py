@@ -5,7 +5,7 @@ of claude-native's terminal prerequisites, so they have their own opt-in.
 Shared host and session helpers live in ``_claude_host_support``::
 
     ZOF_NEUTRAL_E2E_CLAUDE_SDK=1 \\
-    .venv/bin/python -m pytest tests/e2e/test_host_claude_sdk_e2e.py \\
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_claude_sdk_e2e.py \\
         --llm-api-key "mock-key" -v
 """
 

@@ -14,7 +14,7 @@ Databricks-specific one.
 Observed today (the bug)
 ------------------------
 ``postMcpToolsCall`` in
-``zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.js`` checks only
+``packages/neutral/src/zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.js`` checks only
 ``resp.ok`` and then calls ``resp.json()``. A ``200 text/html`` satisfies
 ``resp.ok``, so ``resp.json()`` throws a ``SyntaxError`` whose message quotes a
 prefix of the response body. The throw is caught by the enclosing ``catch``,
@@ -54,8 +54,8 @@ Zof Neutral tool.
 
 Usage::
 
-    python -m pytest tests/e2e/test_pi_native_html_signin_tool_call_e2e.py -v
-"""
+    python -m pytest packages/neutral/tests/e2e/test_pi_native_html_signin_tool_call_e2e.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ pytestmark = pytest.mark.skipif(
     reason="node is required to execute the pi-native extension",
 )
 
-# tests/e2e/<this file> -> parents[2] is the worktree root; the Node subprocess
+# packages/neutral/tests/e2e/<this file> -> parents[2] is the worktree root; the Node subprocess
 # runs from there so it resolves the same checkout's extension file.
 _REPO_ROOT = REPO_ROOT
 

@@ -28,7 +28,7 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 
-# repo-root/scripts/install_oss.sh, from tests/scripts/test_install_oss.py
+# repo-root/scripts/install_oss.sh, from packages/neutral/tests/scripts/test_install_oss.py
 INSTALLER = REPO_ROOT / "scripts" / "install_oss.sh"
 
 # Resolve sh up front: some tests override PATH to probe package-manager

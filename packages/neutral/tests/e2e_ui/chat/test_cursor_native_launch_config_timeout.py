@@ -5,7 +5,7 @@ Regression test for the cursor-native terminal auto-create failure signature
 ``zof_neutral.runner.app`` / ``_launch_native_terminal``): on bind, the
 runner's cursor launch path
 reads the session snapshot exactly once --
-``_pi_native_launch_config`` in ``zof_neutral/runner/native/orchestration.py``
+``_pi_native_launch_config`` in ``packages/neutral/src/zof_neutral/runner/native/orchestration.py``
 issues a single ``GET /v1/sessions/{id}`` with a hard 10s read budget and no
 retry -- so one slow response (a genuine ``httpx.ReadTimeout``: a saturated
 uplink, a briefly stalled server, a laptop waking from sleep) permanently
@@ -387,8 +387,8 @@ def cursor_launch_rig(
     pythonpath = os.pathsep.join(
         [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             os.environ.get("PYTHONPATH", ""),
         ]
     )

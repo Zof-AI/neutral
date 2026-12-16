@@ -1,6 +1,6 @@
 """Tests for the ``zof_neutral_conversation_metadata.runner_id`` column.
 
-Per ``designs/RUNNER.md`` Phase 0: the column is nullable, no FK
+Per ``docs/design/RUNNER.md`` Phase 0: the column is nullable, no FK
 (runner records aren't persisted in v1), and is the load-bearing
 column for hard conversation affinity.
 

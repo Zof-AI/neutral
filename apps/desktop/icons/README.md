@@ -1,11 +1,11 @@
 # App icons
 
-Every file here is generated from the Zof mark in `web/public/favicon.svg`
+Every file here is generated from the Zof mark in `apps/web/public/favicon.svg`
 (its `class="mark"` polygons; the eyes belong to the mascot, not the icon) by
 `scripts/build-icons.js`, a pure-Node script with no image tools or downloads:
 
 ```bash
-cd web/electron
+cd apps/desktop
 node scripts/build-icons.js          # rewrite the icons
 node scripts/build-icons.js --check  # fail if any icon is stale
 ```

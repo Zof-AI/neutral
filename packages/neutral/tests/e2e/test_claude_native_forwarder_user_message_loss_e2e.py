@@ -52,7 +52,7 @@ contains it.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_claude_native_forwarder_user_message_loss_e2e.py -v
+        packages/neutral/tests/e2e/test_claude_native_forwarder_user_message_loss_e2e.py -v
 
 No ``--llm-api-key`` / ``--profile`` needed -- no LLM is invoked.
 """

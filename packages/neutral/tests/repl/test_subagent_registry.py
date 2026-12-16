@@ -13,7 +13,7 @@ Covers the two testable seams of the ``↓`` sub-agents feature:
 The live triggers live in the ``_render_session_event`` closure inside
 ``run_repl`` (not callable in isolation), so a source-inspection guard
 catches the wiring being dropped — mirroring
-``tests/repl/test_agent_switch_refresh.py``.
+``packages/neutral/tests/repl/test_agent_switch_refresh.py``.
 """
 
 from __future__ import annotations

@@ -25,7 +25,7 @@ fanning out per-item encodes (batch encode, or a copy that never re-encodes).
 
 Usage::
 
-    pytest tests/e2e/test_fork_encode_batch_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_fork_encode_batch_e2e.py -v
 """
 
 from __future__ import annotations
@@ -51,8 +51,8 @@ _http = httpx.Client(trust_env=False)
 _PYTHONPATH = os.pathsep.join(
     [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
         os.environ.get("PYTHONPATH", ""),
     ]
 )
@@ -162,7 +162,7 @@ def _seed_history(database_uri: str, session_id: str, n_items: int) -> None:
 
     Runs in the TEST process (unpatched store), so seeding pays none of the
     spawned server's simulated encode cost. Direct store writes are the same
-    seeding pattern the ``tests/e2e_ui`` suite uses -- there is no REST
+    seeding pattern the ``packages/neutral/tests/e2e_ui`` suite uses -- there is no REST
     bulk-append.
 
     :param database_uri: The spawned server's SQLite URI.

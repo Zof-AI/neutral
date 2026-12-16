@@ -3,7 +3,7 @@
 A committed baseline of the chat surface for a fixed, fully-mocked transcript of
 *several* user turns and assistant replies -- enough that the desktop TurnRail
 (the left-edge tick minimap) renders. That rail only mounts for a conversation
-with two or more turns (``web/src/pages/TurnRail.tsx`` returns null below that),
+with two or more turns (``apps/web/src/pages/TurnRail.tsx`` returns null below that),
 so the single-turn ``test_chat_snapshot.py`` baseline never captures it. This
 baseline guards the spacing between the transcript column and the rail: a
 regression that drops the left inset crowds the prose against the ticks. It

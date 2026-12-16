@@ -3,7 +3,7 @@
 The server sends the authorized session and its vouch from the PRs it stores; the
 host reads only what that allows. Each case counts the calls that reach the host and
 the PR reads that get past the host's scope check. The callers' gates are in
-``tests/server/routes/test_shell_permission_gate.py``.
+``packages/neutral/tests/server/routes/test_shell_permission_gate.py``.
 """
 
 from __future__ import annotations

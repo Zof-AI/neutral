@@ -2,7 +2,7 @@
 Minimal harness fixture for the process-manager / runner tests.
 
 Exports ``create_app() -> FastAPI`` matching the contract from
-``designs/SERVER_HARNESS_CONTRACT.md`` §Required harness package
+``docs/design/SERVER_HARNESS_CONTRACT.md`` §Required harness package
 shape, so the runner can import + serve it the same way it would
 serve a real harness wrap.
 
@@ -32,7 +32,7 @@ verify spawn / health / round-trip behavior:
 - ``POST /v1/sessions/{conversation_id}/events`` accepts
   interrupt events. Used by cancel-forwarding tests.
 
-Lives under ``tests/`` so it doesn't ship as production code; the
+Lives under ``packages/neutral/tests/`` so it doesn't ship as production code; the
 test process registers the module path
 (``"tests.runtime.harnesses._test_harness"``) in
 :data:`zof_neutral.runtime.harnesses._HARNESS_MODULES` per test.

@@ -5,7 +5,7 @@ styles links with ``wrap-anywhere``, which also drops the element's min-content
 width to a single character. Its table is ``table-layout: auto``, so a column
 holding only a link reported ~1ch and got squeezed to ~2ch — a short link like
 ``#3090`` stacked one or two characters per line while the prose columns took
-the width. ``web/src/index.css`` narrows links inside table cells back to
+the width. ``apps/web/src/index.css`` narrows links inside table cells back to
 ``overflow-wrap: break-word``, which still wraps overlong URLs but keeps
 min-content at the longest unbreakable run.
 

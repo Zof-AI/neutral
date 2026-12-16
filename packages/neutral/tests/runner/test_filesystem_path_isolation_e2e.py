@@ -138,7 +138,7 @@ async def test_absolute_path_refused_when_the_environment_is_confined(
     is refused whatever the caller's identity. (The unconfined case is the
     next test -- there the runner defers, and the SERVER decides, gating
     absolute paths on session ownership. See
-    ``tests/server/routes/test_shell_permission_gate.py``.)
+    ``packages/neutral/tests/server/routes/test_shell_permission_gate.py``.)
     """
     workspace = planted / "workspace"
     os_env = create_os_environment(

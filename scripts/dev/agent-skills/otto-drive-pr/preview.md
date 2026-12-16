@@ -91,11 +91,11 @@ zof-neutral, not your branch. So which side your diff runs on decides whether th
 preview attach actually exercises the fix. Set a `validation_surface` in your
 handoff:
 
-- **`server`** — the fix lives in server/web/UI code (`zof_neutral/server/**`, `web/**`,
+- **`server`** — the fix lives in server/web/UI code (`packages/neutral/src/zof_neutral/server/**`, `web/**`,
   routing, schemas). The preview build *is* the fix; `--server <preview>` validates
   it end-to-end. This is the default.
 - **`runner`** — the fix lives in **runner** code that runs in the host/runner
-  process (`zof_neutral/runner/**`, `zof_neutral/host/**`, the runner half of a transport
+  process (`packages/neutral/src/zof_neutral/runner/**`, `packages/neutral/src/zof_neutral/host/**`, the runner half of a transport
   like `ws_tunnel/serve.py`). Attaching a local runner to the preview runs your
   **fixed server against an unfixed runner** — the fix half never executes, so the
   preview attach proves nothing. The reviewer must run the **PR build on the runner

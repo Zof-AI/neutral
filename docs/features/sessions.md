@@ -107,9 +107,9 @@ the header menu), and each place is a separate entry point.
   opens the session visited before it. In the desktop app the flag also
   replaces Ctrl+Tab's recent sessions switcher with Next and Previous session.
   On macOS, ⌃] / ⌃[ open the held recent-session switcher, from ⌘K too
-  (`web/src/shell/QuickPickCommandPalette.sessionActions.test.tsx`,
-  `web/src/shell/sessionCommands/SessionActionHost.test.tsx`,
-  `tests/e2e_ui/sessions/test_quick_pick_palette.py`).
+  (`apps/web/src/shell/QuickPickCommandPalette.sessionActions.test.tsx`,
+  `apps/web/src/shell/sessionCommands/SessionActionHost.test.tsx`,
+  `packages/neutral/tests/e2e_ui/sessions/test_quick_pick_palette.py`).
 - `palette-screen-commands`: with `quick_pick_palette` on (off by default), ⌘K
   also lists the open screen's own actions, each run by its button's handler.
   Under **Conversation**: Copy latest response, Copy link to latest response,
@@ -126,33 +126,33 @@ the header menu), and each place is a separate entry point.
   conversation pane. The open grid's sidebar row adds Rename grid…, which edits
   the row's name in place (opening a collapsed sidebar first), and Delete grid,
   each naming the grid; other grids add none
-  (`web/src/components/chat/TranscriptPaletteCommands.test.tsx`,
-  `web/src/canvas/useCanvasHeaderPaletteCommands.test.tsx`,
-  `web/src/grid/useGridPaletteCommands.test.tsx`).
+  (`apps/web/src/components/chat/TranscriptPaletteCommands.test.tsx`,
+  `apps/web/src/canvas/useCanvasHeaderPaletteCommands.test.tsx`,
+  `apps/web/src/grid/useGridPaletteCommands.test.tsx`).
   On the Inbox, ⌘K lists under **Inbox** the **Inbox filter** setting (the tabs)
   and, for each card, what the card itself offers: Open, Open to respond, Mark
   as read, Reply…, which expands the card and focuses its reply field where the
   viewer can reply, and an automation's Open or Mark failed as read. Under
   **Sessions**, Mark all as read clears every loaded unread session, and the
   open session's **Conversation** group adds Resume sandbox while its sandbox
-  sleeps or failed to wake (`web/src/pages/InboxPage.test.tsx`,
-  `web/src/shell/markAllReadPaletteCommand.test.tsx`,
-  `web/src/shell/resumeSandboxCommand.test.tsx`).
+  sleeps or failed to wake (`apps/web/src/pages/InboxPage.test.tsx`,
+  `apps/web/src/shell/markAllReadPaletteCommand.test.tsx`,
+  `apps/web/src/shell/resumeSandboxCommand.test.tsx`).
 - `palette-pane-corners`: where floating panes can show (`workspace_sidebar_v2` or
   `floating_panes` on, and not a touch device), the QuickPick palette lists the
   **Pane corners** setting. **Automatic** follows the server's `floating_panes`
   policy and names what it gives now; **Floating panes** and **Sharp corners**
   override it on this device, and a reload keeps the choice. Settings →
-  Appearance offers the same choice (`web/src/shell/settingsCommands.test.ts`,
-  `tests/e2e_ui/sessions/test_floating_panes.py`).
+  Appearance offers the same choice (`apps/web/src/shell/settingsCommands.test.ts`,
+  `packages/neutral/tests/e2e_ui/sessions/test_floating_panes.py`).
 - `workspace-full-screen`: with the tabs sidebar (`workspace_sidebar_v2`), ⇧⌘F
   (Ctrl+Shift+F off the Mac) and the ⌘K row **Make the workspace full screen** /
   **Exit workspace full screen** toggle the workspace sidebar's full screen. From
   a closed sidebar, both open it straight into full screen; a focused browser page
   hands the chord over.
   The classic layout, a phone and a grid route don't offer them
-  (`web/src/shell/AppShell.workspaceSidebarV2.test.tsx`,
-  `tests/e2e_ui/sessions/test_workspace_sidebar_v2.py`).
+  (`apps/web/src/shell/AppShell.workspaceSidebarV2.test.tsx`,
+  `packages/neutral/tests/e2e_ui/sessions/test_workspace_sidebar_v2.py`).
 - `workspace-tab-switch-app`: with the tabs sidebar (`workspace_sidebar_v2`), a
   tab's right-click menu offers **Switch app**, and ⌘K offers **Switch app in
   workspace tab** for the selected tab. It closes the tab as Close does and shows
@@ -160,10 +160,10 @@ the header menu), and each place is a separate entry point.
   index, as after any close, with the New tab beside it. Pinned tabs, tabs bound
   to a shell, web page, side chat, agent or space, New tabs, and every tab of a sidebar
   that holds as many tabs as it can have no menu row; ⌘K shows them disabled with
-  why (`web/src/shell/workspaceCommands/model.test.ts`,
-  `web/src/shell/workspaceTabs/workspaceTabsStore.test.ts`,
-  `web/src/shell/workspaceSidebar/WorkspaceSidebarFrame.test.tsx`,
-  `tests/e2e_ui/sessions/test_workspace_sidebar_v2.py`).
+  why (`apps/web/src/shell/workspaceCommands/model.test.ts`,
+  `apps/web/src/shell/workspaceTabs/workspaceTabsStore.test.ts`,
+  `apps/web/src/shell/workspaceSidebar/WorkspaceSidebarFrame.test.tsx`,
+  `packages/neutral/tests/e2e_ui/sessions/test_workspace_sidebar_v2.py`).
 - `palette-project-commands`: with `quick_pick_palette` on, ⌘K lists the project
   in view's folder actions under **Project**, each naming it: New session in it,
   Project settings, Rename project and Delete project. The project in view is the
@@ -178,8 +178,8 @@ the header menu), and each place is a separate entry point.
   keeps owner commands available during a refresh.
   **New project…**
   opens the Projects header's dialog while the sidebar lists projects
-  (`web/src/shell/projectCommands/ProjectActionHost.test.tsx`,
-  `web/src/shell/NewProjectButton.test.tsx`).
+  (`apps/web/src/shell/projectCommands/ProjectActionHost.test.tsx`,
+  `apps/web/src/shell/NewProjectButton.test.tsx`).
 - `factory-project-home`: when the server advertises `factory_available` and
   the project has opted in, project home shows stage lanes and ticket search in
   place of session Kanban. With beta availability, **Summary → KPIs** lets
@@ -187,12 +187,12 @@ the header menu), and each place is a separate entry point.
   last 7 or 30 completed UTC days. Unavailable or unmeasured values stay distinct
   from zero; collection limits are shown and permission refusals hide cached
   values. A lifetime-history limit has its own visible refusal and hides cached
-  metrics (`web/src/projectHome/FactoryProjectKpiValues.test.tsx`).
+  metrics (`apps/web/src/projectHome/FactoryProjectKpiValues.test.tsx`).
   With beta availability, **Summary → Pull requests** lets
   Viewers read recorded merged PRs and separate commit line counts; Editors can
   rebuild the PR list. A changed or unproven snapshot requires an explicit reload,
   and permission refusals hide cached content
-  (`web/src/projectHome/FactoryProjectPrMetrics.test.tsx`).
+  (`apps/web/src/projectHome/FactoryProjectPrMetrics.test.tsx`).
   Selecting a card opens ticket details, comments and
   linked sessions. Details render the description as Markdown and show labels,
   the assignee, the open question (one-click answers for the person it waits on,
@@ -227,8 +227,8 @@ the header menu), and each place is a separate entry point.
   eighth start collapsed and load when
   expanded; folded end stages show as one Finished column there too, reading none
   of their cells. Older servers without ticket-service availability retain the
-  sessions board (`web/src/projectHome/FactoryTicketBoard.test.tsx`,
-  `web/src/projectHome/FactorySmokeJourneys.test.tsx` for the main board,
+  sessions board (`apps/web/src/projectHome/FactoryTicketBoard.test.tsx`,
+  `apps/web/src/projectHome/FactorySmokeJourneys.test.tsx` for the main board,
   detail, activity and mention flows).
   When beta is available, the spend control in the project title row on desktop
   and the board controls row on phones is marked **Beta** and shows the last seven
@@ -281,8 +281,8 @@ the header menu), and each place is a separate entry point.
   See [Factory Summary](factory-summary.md) for section navigation and retained state.
   With the `factory` feature on, New project offers a **Factory** switch, on by
   default. The owner can also enable or disable the board in Project settings
-  (`web/src/shell/NewProjectButton.test.tsx`,
-  `web/src/projectHome/FactoryTeamDialog.test.tsx`).
+  (`apps/web/src/shell/NewProjectButton.test.tsx`,
+  `apps/web/src/projectHome/FactoryTeamDialog.test.tsx`).
   For every automatic review project, the Board shows a separate **Agent review**
   status. Before another surface loads role details (for example Team, Project
   settings or an open ticket), it points to **Reviewer details in Team** without
@@ -313,15 +313,15 @@ the header menu), and each place is a separate entry point.
   normally; turning Factory back on after it was deleted, or its prompt, schedule or
   session changed, shows Needs repair.
   Start the Lead to receive requests.
-  `web/src/projectHome/FactorySmokeJourneys.test.tsx` covers pasted links, the link lifecycle,
+  `apps/web/src/projectHome/FactorySmokeJourneys.test.tsx` covers pasted links, the link lifecycle,
   manager status and repair, and keeps the section unmounted without Slack requests
   when project Factory or beta storage is off. The server's ownership, channel
   uniqueness and route gating contracts are covered by
-  `tests/server/test_factory_beta_slack_link.py`.
+  `packages/neutral/tests/server/test_factory_beta_slack_link.py`.
   Managers, the owner included, also get **Share** in the project's ⋯ menu to
   list, grant and revoke Viewer, Editor and Manager access. The smoke journey covers an owner granting
   and revoking Editor access. The server refuses levels its sharing mode
-  disallows (`tests/server/routes/test_factory_routes.py`).
+  disallows (`packages/neutral/tests/server/routes/test_factory_routes.py`).
   **Files**, on the same rail (`?tool=files`), opens a closable panel beside the
   board, with a loaded-file count, Upload, a New menu (Folder… and Link…) and
   folder navigation. Old `?view=files` links open it in place, keeping their
@@ -341,7 +341,7 @@ the header menu), and each place is a separate entry point.
   of allocating a browser preview.
   Older ticket servers without file routes keep usable tickets and show a
   Files-unavailable state; Factory-off links show no files or attachments
-  and make no Factory requests (`web/src/projectHome/ProjectFilesView.test.tsx`).
+  and make no Factory requests (`apps/web/src/projectHome/ProjectFilesView.test.tsx`).
   Editors choose **New → Link…** in Files or **Add link** in Ticket →
   Attachments. The compact **Add a link** dialog focuses URL first, followed by
   Name (optional); Add link stays disabled until the HTTP(S) destination is valid.
@@ -359,7 +359,7 @@ the header menu), and each place is a separate entry point.
   older server, link-create 405/501 disables only Link… and Add link across the
   two surfaces; Folder… and uploads remain available. The same component suite
   covers these states; destination safety is covered by
-  `web/src/lib/projectLinkUrl.test.ts`.
+  `apps/web/src/lib/projectLinkUrl.test.ts`.
 - `factory-project-automations`: the board's **Automations** tool, on the rail
   (`?tool=automations`) and in the phone ⋯ menu, lists the automations filed under
   this project. It appears only when automations are on and the server files them
@@ -372,17 +372,17 @@ the header menu), and each place is a separate entry point.
   reads **Shared by** the owner and has no menu. A failed last run shows a red ⚠.
   Loading, empty and error states apply, the owner's empty state offers
   **New automation**, and no cost or spend is shown
-  (`web/src/projectHome/FactoryProjectAutomations.test.tsx`).
+  (`apps/web/src/projectHome/FactoryProjectAutomations.test.tsx`).
 - `factory-ticket-pull-requests`: a ticket lists the pull requests its comments
   and edits added as outputs. Editors can choose **Attach PR** in this section's
   header, even when it is empty, enter a URL, then **Attach** or **Cancel**.
   Enter attaches the PR; comment drafts and posting stay independent. A failed
   attachment keeps its URL, including after reopening. PR activity entries open
-  readable repository/number links. `web/src/projectHome/FactorySmokeJourneys.test.tsx`
+  readable repository/number links. `apps/web/src/projectHome/FactorySmokeJourneys.test.tsx`
   covers attaching a PR, reopening the ticket and rendering its links.
-  Viewer credential access is covered by `tests/factory/test_ticket_journeys.py`.
+  Viewer credential access is covered by `packages/neutral/tests/factory/test_ticket_journeys.py`.
   Server status payloads for draft, open, closed and merged PRs, merge conflicts
-  and CI reads are covered by `tests/server/test_github_pr_status.py`.
+  and CI reads are covered by `packages/neutral/tests/server/test_github_pr_status.py`.
 - `archive`: archived sessions leave the main list and appear in the archived
   view (Settings › Archived), which can be searched by title or message text,
   filtered by project, and paged. A search with no match names the query;
@@ -459,7 +459,7 @@ the header menu), and each place is a separate entry point.
   creating the project. If setup cannot be confirmed, it keeps the created project
   for retry, including when the open dialog is reopened from ⌘K. Turning the switch
   off creates the project without a Factory request
-  (`web/src/shell/NewProjectButton.test.tsx`).
+  (`apps/web/src/shell/NewProjectButton.test.tsx`).
 - `project-rename`: the project menu opens a dialog with the name selected;
   typing replaces it without losing characters as the menu closes.
   Double-clicking the folder's name renames it inline instead, like a session
@@ -594,8 +594,8 @@ the header menu), and each place is a separate entry point.
   projects** after a failed request. Owner choices follow the backend's sharing
   configuration, including when the frontend runs on localhost.
   Without the grouping flag only Owner and Archived are offered
-  (`web/src/shell/Sidebar.paletteCommands.test.tsx`,
-  `tests/e2e_ui/sessions/test_quick_pick_palette.py::test_quick_pick_switches_the_session_lists_display`).
+  (`apps/web/src/shell/Sidebar.paletteCommands.test.tsx`,
+  `packages/neutral/tests/e2e_ui/sessions/test_quick_pick_palette.py::test_quick_pick_switches_the_session_lists_display`).
   Created ordering keeps sessions newest-created first as messages
   arrive;
   requests, pagination, and project folders use that order too. Switching order
@@ -694,7 +694,7 @@ the header menu), and each place is a separate entry point.
   a check without waiting for the next scheduled pass. A copied running queue
   offers **Resume** to adopt it locally without controlling the original; a
   finished queue offers **Resume queue** to continue work.
-  `web/src/spaces/templates/bugBurndownTemplate.test.ts` covers these controls.
+  `apps/web/src/spaces/templates/bugBurndownTemplate.test.ts` covers these controls.
   With `workspace_sidebar_v2` on (desktop, not a touch client), each space shown
   beside the session is a tab of the tabs sidebar: a space link, a pinned space or
   a request opens or selects its tab and fills the window as here, closing the tab
@@ -829,7 +829,7 @@ the header menu), and each place is a separate entry point.
   mandate (not while edits are unsaved) or **Dismiss** it, and others only read
   them. If the proposals fail to load, the alert's **Try again** reads them again
   and lists them. Proposals still listed after an Accept are marked as predating
-  it and can't be accepted (`web/src/projectHome/FactoryMandateDialog.test.tsx`). Lane
+  it and can't be accepted (`apps/web/src/projectHome/FactoryMandateDialog.test.tsx`). Lane
   headers show each stage's color, icon and, on hover, its instructions. Editors
   drag a card to another lane to move it (the ticket's Stage picker stays the
   keyboard way). **Collapse** shrinks a lane to a strip, remembered per project;
@@ -839,7 +839,7 @@ the header menu), and each place is a separate entry point.
   Managers, the owner included, choose **Share** in the project's ⋯ menu, or
   **Edit access** in Rules, to see who has access and grant, change or remove
   it. Losing Manager closes the dialog for good
-  (`web/src/projectHome/FactoryTicketBoard.test.tsx`).
+  (`apps/web/src/projectHome/FactoryTicketBoard.test.tsx`).
   Choose **Files** to create folders, upload and open a document, download it,
   move it by folder path, or confirm permanent deletion. Select text or PDF
   text to comment; resolve, reopen or reply beside the preview. Removing a
@@ -881,7 +881,7 @@ the header menu), and each place is a separate entry point.
   popover closes once the server records it, or when it's answered in the session or Inbox.
   Its **Close** button, Escape, a click outside it, or going back into the space also close it,
   leaving the prompt waiting. Browser coverage:
-  `tests/e2e_ui/spaces/test_space_pending_input.py` answers a question and an approval from
+  `packages/neutral/tests/e2e_ui/spaces/test_space_pending_input.py` answers a question and an approval from
   the space and checks the Inbox and the waiting hook, then the reverse from the Inbox.
 - For ⌘K session actions, open a session you own and press Cmd/Ctrl+K, then
   type an action such as "rename session" and press Enter. With
@@ -1100,8 +1100,8 @@ automations run from names those automations and deletes them first.
 With `quick_pick_palette` on, ⌘K offers Select all sessions and Deselect all sessions while
 selecting, and the selection bar's actions greyed as its buttons are; archiving
 the open session from the bar lands where ⌘K's Archive does
-(`web/src/shell/Sidebar.selectionPaletteCommands.test.tsx`,
-`web/src/shell/Sidebar.archive.test.tsx`).
+(`apps/web/src/shell/Sidebar.selectionPaletteCommands.test.tsx`,
+`apps/web/src/shell/Sidebar.archive.test.tsx`).
 
 **Session header menu:** open a session and use the menu next to its title for
 pin, fork, export, rename, mark as unread, create automation, add to project,
@@ -1391,14 +1391,14 @@ reveals the panel; ancestors still open full screen. The tab's **Open full
 screen** link opens the sub-agent's own page. Claude Code sub-agents and closed
 sub-agents other than Codex side chats are read-only there too. Closing a
 sub-agent tab only hides it; the sub-agent keeps running. Covered by
-`tests/e2e_ui/agents/test_subagent_side_panel.py`.
+`packages/neutral/tests/e2e_ui/agents/test_subagent_side_panel.py`.
 In the desktop app, Settings → General → Desktop app → **Widen window when
 opening the right sidebar** (off by default) widens the window by the sidebar's
 width when the session's Workspace panel opens, so the chat keeps its width, and
 shrinks it back on close. It moves left or caps at the screen edge, leaves
 maximized and full-screen windows alone (closing there shrinks once restored),
 and does not apply to the grid's shared panel. Covered by
-`web/electron/e2e/desktop_right_sidebar_widens_window.e2e.js`.
+`apps/desktop/e2e/desktop_right_sidebar_widens_window.e2e.js`.
 While a side chat works, typing a follow-up turns Interrupt into Send, which
 queues or steers it as the main composer does; Escape still interrupts. Its queue
 strip offers edit, steer, reorder and delete. Mod+Enter steers them all, or
@@ -1490,7 +1490,7 @@ feature overrides cannot enable unavailable ticket routes.
   "Run triggered". A shared row reads **Shared by** and has no ⋯ menu.
 
 - **`session-grid` (browser contract):**
-  `tests/browser_ui/chat/test_session_grid.py` drives sidebar drops, previews,
+  `packages/neutral/tests/browser_ui/chat/test_session_grid.py` drives sidebar drops, previews,
   the four-pane limit, independent sends, rejected-send recovery and live updates, reloads, pane closure,
   per-cell terminal input, switching without reattaching, active-cell shortcuts,
   keyboard cell cycling and workspace toggling,
@@ -1502,163 +1502,163 @@ feature overrides cannot enable unavailable ticket routes.
   ordinary session routes retain native link dragging and expose no grid menus,
   drop targets, or saved-grid sidebar entries. Run with `--browser-ui-skip-build --video=on` after building.
   Layout combinations and malformed local storage have unit coverage in
-  `web/src/grid/gridLayout.test.ts`. For a real-server drive, the
+  `apps/web/src/grid/gridLayout.test.ts`. For a real-server drive, the
   isolated server enables `grid_sessions_display_ui` by default. Also check a collapsed sidebar manually.
   Per-view render recovery, preserved neighboring drafts, usable cell controls
   and independent chat/terminal retry have component coverage in
-  `web/src/grid/GridSessionPane.test.tsx`. To check manually, inject a render
+  `apps/web/src/grid/GridSessionPane.test.tsx`. To check manually, inject a render
   exception into one chat or terminal, confirm the other views stay usable,
   clear the fault, and choose **Try again** in the failed view.
 
 - **`pin`:**
-  `tests/e2e_ui/sessions/test_sidebar_pin_unpin.py::test_unpin_moves_session_back_to_recent`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_pin_unpin.py::test_unpin_moves_session_back_to_recent`
 - **`pin-undo`, sidebar row:**
-  `tests/e2e_ui/sessions/test_sidebar_pin_unpin.py::test_undo_unpin_restores_pinned_slot`.
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_pin_unpin.py::test_undo_unpin_restores_pinned_slot`.
   The row menu (mobile) and header menu Unpin have web unit coverage only:
   unpin a pinned session, click Undo on the toast, and expect it back in the
   same Pinned position.
 - **`pin-reorder`:**
-  `tests/e2e_ui/sessions/test_sidebar_pin_unpin.py::test_drag_reorders_pinned_sessions`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_pin_unpin.py::test_drag_reorders_pinned_sessions`
   also pins an unpinned row by releasing it just below the last pin. Dropping
   an unpinned row onto either half of a pinned row has web unit coverage only.
 - **`custom-order`:**
-  `tests/browser_ui/test_sessions_appearance.py::test_custom_order_keeps_the_list_and_commits_on_drop`
+  `packages/neutral/tests/browser_ui/test_sessions_appearance.py::test_custom_order_keeps_the_list_and_commits_on_drop`
   (built SPA, mocked backend) covers the menu, the insertion line,
   committing on drop, reload, new sessions above, per-tab state and the flag-off
   fallback.
-  `tests/e2e_ui/sessions/test_sidebar_projects.py::test_move_session_into_new_project`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_projects.py::test_move_session_into_new_project`
   files a session dropped on another project's row and releases a row over
   itself without navigating. Group limits, both Move menus and the click after a
-  drag have web unit coverage in `web/src/shell/Sidebar.pinReorder.test.tsx`. No
+  drag have web unit coverage in `apps/web/src/shell/Sidebar.pinReorder.test.tsx`. No
   test drives a touch drag: in a narrow window open the drawer, press and hold a
   row, drop it on another row of its list, and expect the new order without the
   session opening. A fork's slot below its source has web unit coverage only:
-  `web/src/shell/sidebarNav.test.ts` (lists, groups and nests) and
-  `web/src/shell/Sidebar.test.tsx` (a Custom-order folder, including a fork
+  `apps/web/src/shell/sidebarNav.test.ts` (lists, groups and nests) and
+  `apps/web/src/shell/Sidebar.test.tsx` (a Custom-order folder, including a fork
   listed before its source is remembered and one listed with a cutoff-second
   session, and Updated left unchanged).
 - **`title-instructions`:**
-  `tests/e2e_ui/sessions/test_session_title_instructions_setting.py` saves and
+  `packages/neutral/tests/e2e_ui/sessions/test_session_title_instructions_setting.py` saves and
   clears the field in the browser, then checks the next Claude SDK session's
   title request against a scripted mock model. The field appears only when
   `/v1/info` reports `session_title_instructions`. Per-user isolation, limits
-  and invalid stored values are covered in `tests/stores/test_user_settings_store.py`
-  and `tests/server/routes/test_user_settings_routes.py`.
+  and invalid stored values are covered in `packages/neutral/tests/stores/test_user_settings_store.py`
+  and `packages/neutral/tests/server/routes/test_user_settings_routes.py`.
 - **`rename`:**
-  `tests/e2e_ui/sessions/test_sidebar_rename.py::test_rename_session_enforces_user_title_limit`,
-  `tests/e2e_ui/sessions/test_header_session_menu.py::test_header_session_menu_renames_owner_and_hides_for_subagent`.
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_rename.py::test_rename_session_enforces_user_title_limit`,
+  `packages/neutral/tests/e2e_ui/sessions/test_header_session_menu.py::test_header_session_menu_renames_owner_and_hides_for_subagent`.
   The desktop shortcut, including draft preservation, cancellation, and reload:
-  `tests/e2e_ui/sessions/test_sidebar_rename.py::test_rename_hotkey_edits_sidebar_rows_in_sequence`,
-  `tests/e2e_ui/sessions/test_header_session_menu.py::test_rename_hotkey_from_composer_persists_and_cancels`.
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_rename.py::test_rename_hotkey_edits_sidebar_rows_in_sequence`,
+  `packages/neutral/tests/e2e_ui/sessions/test_header_session_menu.py::test_rename_hotkey_from_composer_persists_and_cancels`.
   The iOS drawer rename under the soft keyboard:
-  `tests/e2e_ui/mobile/test_rename_keeps_sidebar_sessions_reachable.py::test_rename_keeps_sidebar_sessions_reachable`,
-  `tests/e2e_ui/mobile/test_rename_keeps_sidebar_sessions_reachable.py::test_rename_scrolls_edit_row_into_view_above_keyboard`
+  `packages/neutral/tests/e2e_ui/mobile/test_rename_keeps_sidebar_sessions_reachable.py::test_rename_keeps_sidebar_sessions_reachable`,
+  `packages/neutral/tests/e2e_ui/mobile/test_rename_keeps_sidebar_sessions_reachable.py::test_rename_scrolls_edit_row_into_view_above_keyboard`
 - **`mobile-drawer-swipe`:**
-  `tests/browser_ui/chat/test_mobile_sidebar_swipe_to_close.py::test_swipe_left_closes_open_drawer`,
-  `tests/browser_ui/chat/test_mobile_sidebar_swipe_to_close.py::test_drawer_stays_open_for_scroll_and_short_drag`.
+  `packages/neutral/tests/browser_ui/chat/test_mobile_sidebar_swipe_to_close.py::test_swipe_left_closes_open_drawer`,
+  `packages/neutral/tests/browser_ui/chat/test_mobile_sidebar_swipe_to_close.py::test_drawer_stays_open_for_scroll_and_short_drag`.
   These touch-drive the built SPA in desktop Chromium at a phone viewport with
   mocked APIs and a stubbed iOS bridge. Thresholds, multi-touch and long-press
-  hand-off are covered in `web/src/hooks/useSidebarSwipeToClose.test.tsx`.
+  hand-off are covered in `apps/web/src/hooks/useSidebarSwipeToClose.test.tsx`.
   In landscape and other wide mobile viewports, the same gestures resize the
   docked sidebar under the finger before settling it open or closed, and a close
   swipe may begin within 24px on the content side of its divider. Component
-  coverage lives in `web/src/shell/Sidebar.mobileDrawer.test.tsx`.
+  coverage lives in `apps/web/src/shell/Sidebar.mobileDrawer.test.tsx`.
 - **`archive`:**
-  `tests/e2e_ui/sessions/test_sidebar_bulk_actions.py::test_bulk_archive_moves_session_to_archived`,
-  `tests/e2e_ui/sessions/test_archived_project_filter.py::test_archived_project_filter_narrows_and_resets`,
-  `tests/e2e_ui/sessions/test_archived_project_filter.py::test_archived_project_filter_load_more_pages_through`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_bulk_actions.py::test_bulk_archive_moves_session_to_archived`,
+  `packages/neutral/tests/e2e_ui/sessions/test_archived_project_filter.py::test_archived_project_filter_narrows_and_resets`,
+  `packages/neutral/tests/e2e_ui/sessions/test_archived_project_filter.py::test_archived_project_filter_load_more_pages_through`
 - **`archive`, running-session prompt:** component coverage in
-  `web/src/shell/Sidebar.archive.test.tsx` (quick button, row menu, bulk
+  `apps/web/src/shell/Sidebar.archive.test.tsx` (quick button, row menu, bulk
   selection, chaining into the worktree prompt) and
-  `web/src/shell/HeaderConversationMenu.test.tsx` (header menu and desktop
-  Session → Archive); `web/src/shell/AppShell.test.tsx` covers a session opened
+  `apps/web/src/shell/HeaderConversationMenu.test.tsx` (header menu and desktop
+  Session → Archive); `apps/web/src/shell/AppShell.test.tsx` covers a session opened
   outside the loaded sidebar pages. Manually: send a message that keeps the agent busy, hover
   its row, click Archive, and expect the dialog; Cancel leaves the row.
 - **`row-quick-actions`:** component coverage in
-  `web/src/shell/Sidebar.archive.test.tsx` and `web/src/pages/SettingsPage.test.tsx`
-  (Reset to defaults); export and import in `web/src/lib/settingsPortability.test.ts`.
+  `apps/web/src/shell/Sidebar.archive.test.tsx` and `apps/web/src/pages/SettingsPage.test.tsx`
+  (Reset to defaults); export and import in `apps/web/src/lib/settingsPortability.test.ts`.
   Manually: turn the switch off and hover a row; only the "…" button appears,
   and its menu lists Pin and Archive.
 - **`archive`, worktree prompt:**
-  `tests/server/integration/test_sessions_archive.py::test_archive_stop_removes_worktree_when_requested`
+  `packages/neutral/tests/server/integration/test_sessions_archive.py::test_archive_stop_removes_worktree_when_requested`
   and
-  `tests/server/integration/test_sessions_archive.py::test_delete_worktree_requires_archive`
+  `packages/neutral/tests/server/integration/test_sessions_archive.py::test_delete_worktree_requires_archive`
   (plain `uv run pytest`) cover the opt-in teardown that keeps the branch and
   the rejected request without archive. The prompt, remembered choice, and the
   archive-only fallback on a server without cleanup have component coverage in
-  `web/src/shell/Sidebar.archive.test.tsx` and
-  `web/src/shell/HeaderConversationMenu.test.tsx`. Manually: archive a
+  `apps/web/src/shell/Sidebar.archive.test.tsx` and
+  `apps/web/src/shell/HeaderConversationMenu.test.tsx`. Manually: archive a
   worktree session from the row menu, bulk selection, and header menu, and
   expect the dialog each time; an idle session without a worktree archives
   silently.
 - **`palette-ui-feature-overrides`:** component coverage in
-  `web/src/shell/FeatureFlagsPicker.test.tsx`, `web/src/shell/CommandPalette.test.tsx`,
-  and `web/src/shell/ChatHeader.test.tsx`; storage and server gating are covered
-  in `web/src/lib/uiFeatureOverrides.test.ts` and `tests/server/test_ui_feature_overrides.py`.
+  `apps/web/src/shell/FeatureFlagsPicker.test.tsx`, `apps/web/src/shell/CommandPalette.test.tsx`,
+  and `apps/web/src/shell/ChatHeader.test.tsx`; storage and server gating are covered
+  in `apps/web/src/lib/uiFeatureOverrides.test.ts` and `packages/neutral/tests/server/test_ui_feature_overrides.py`.
   **Terminal theme colors**, on and off:
-  `tests/e2e_ui/sessions/test_terminal_theme.py` (`test_terminal_follows_a_custom_theme_and_changes_with_it`,
+  `packages/neutral/tests/e2e_ui/sessions/test_terminal_theme.py` (`test_terminal_follows_a_custom_theme_and_changes_with_it`,
   `test_terminal_keeps_its_fixed_colors_with_terminal_theme_colors_off`), with unit coverage in
-  `web/src/components/theme/useTerminalIsDark.test.ts` and `web/src/lib/terminalPalette.test.ts`.
+  `apps/web/src/components/theme/useTerminalIsDark.test.ts` and `apps/web/src/lib/terminalPalette.test.ts`.
   Manually: enable the preview from the old palette, choose an override in
   QuickPick, then use the amber header flag to restore Automatic. Each changed
   choice reloads; selecting the current choice returns without reloading.
 - **`palette-session-commands`:**
-  `tests/e2e_ui/sessions/test_quick_pick_palette.py::test_quick_pick_on_an_open_session`
+  `packages/neutral/tests/e2e_ui/sessions/test_quick_pick_palette.py::test_quick_pick_on_an_open_session`
   runs with `quick_pick_palette` on: Rename session from ⌘K opens its dialog
   with focus in the name field, and Go to Session… moves focus to the switcher
   and back on Escape. Each action's gates and handlers have unit coverage in
-  `web/src/shell/HeaderConversationMenu.test.tsx` and
-  `web/src/shell/openSessionCommands.test.ts`.
+  `apps/web/src/shell/HeaderConversationMenu.test.tsx` and
+  `apps/web/src/shell/openSessionCommands.test.ts`.
 - **`unarchive`, header menu:**
-  `tests/e2e_ui/sessions/test_archived_session_header_menu.py::test_archived_session_header_menu_offers_unarchive`.
+  `packages/neutral/tests/e2e_ui/sessions/test_archived_session_header_menu.py::test_archived_session_header_menu_offers_unarchive`.
 - **`unarchive`, open archived session's sidebar row:**
-  `tests/e2e_ui/sessions/test_open_session_sidebar_reveal.py::test_archived_session_opened_from_search_shows_unarchive_in_sidebar`
+  `packages/neutral/tests/e2e_ui/sessions/test_open_session_sidebar_reveal.py::test_archived_session_opened_from_search_shows_unarchive_in_sidebar`
   opens an archived session from ⌘K and unarchives it from its revealed row.
   Placement, shared sessions, older live sessions and the display cap are
-  covered in `web/src/shell/Sidebar.openSession.test.tsx`. Direct link,
+  covered in `apps/web/src/shell/Sidebar.openSession.test.tsx`. Direct link,
   manually: archive one of your sessions, paste its `/c/<id>` URL into a new
   tab, and expect its row in the sidebar with Unarchive on hover.
 - **`archive`, Archived view search, and `unarchive` from its row:**
-  `tests/e2e_ui/sessions/test_archived_search.py::test_search_finds_an_archived_session_and_unarchives_it`
+  `packages/neutral/tests/e2e_ui/sessions/test_archived_search.py::test_search_finds_an_archived_session_and_unarchives_it`
   searches Settings › Archived (no match, clear, combined with a project), then
   unarchives a match and lands in the restored session.
 - **`unarchive`, Archived view bulk selection:** web unit coverage only.
   Manually: archive two sessions, open the archived view, choose Select, pick
   both, and choose Unarchive; expect both back in the main list.
 - **`unarchive`, Undo toast:**
-  `tests/e2e_ui/sessions/test_sidebar_lifecycle.py::test_sidebar_session_organization_round_trip`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_lifecycle.py::test_sidebar_session_organization_round_trip`
   archives two sessions and restores both to Mine through Undo, including after
   a reload.
 - **`delete`:**
-  `tests/e2e_ui/sessions/test_sidebar_delete.py::test_delete_session_removes_row_and_from_store`,
-  `tests/e2e_ui/sessions/test_sidebar_bulk_actions.py::test_bulk_delete_removes_sessions`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_delete.py::test_delete_session_removes_row_and_from_store`,
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_bulk_actions.py::test_bulk_delete_removes_sessions`
 - **`export`, header menu (own environment):**
-  `tests/e2e_ui/sessions/test_export_chat_menu.py::test_header_session_menu_offers_export`,
-  `tests/e2e_ui/sessions/test_export_chat_menu.py::test_header_export_downloads_transcript`
+  `packages/neutral/tests/e2e_ui/sessions/test_export_chat_menu.py::test_header_session_menu_offers_export`,
+  `packages/neutral/tests/e2e_ui/sessions/test_export_chat_menu.py::test_header_export_downloads_transcript`
   seed the transcript into the spawned server's database; run them with plain
   `uv run pytest`, outside `verify-env run`.
 - **`unread`, sidebar row menu:**
-  `tests/e2e_ui/sessions/test_sidebar_mark_unread.py::test_mark_unread_lights_the_dot_and_persists_across_reload`,
-  `tests/e2e_ui/sessions/test_sidebar_mark_unread.py::test_unread_dot_survives_reload_from_localStorage_when_server_seed_is_empty`.
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_mark_unread.py::test_mark_unread_lights_the_dot_and_persists_across_reload`,
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_mark_unread.py::test_unread_dot_survives_reload_from_localStorage_when_server_seed_is_empty`.
   The header-menu rename test above lists Mark as unread; manually choose it
   and expect the row's dot. The row dropdown's Mark as read action has coverage
-  in `web/src/shell/Sidebar.readStateActions.test.tsx`. Right-click read-state
+  in `apps/web/src/shell/Sidebar.readStateActions.test.tsx`. Right-click read-state
   actions need a manual check: mark an idle row unread, expect its dot, then
   choose Mark as read and expect it cleared.
 - **`background-work-notifications`:**
-  `tests/e2e_ui/sessions/test_background_work_notifications.py::test_turn_end_waits_for_background_work`
+  `packages/neutral/tests/e2e_ui/sessions/test_background_work_notifications.py::test_turn_end_waits_for_background_work`
   posts `external_background_work` reports for the session, the way a native
-  runner does. The setting's persistence is in `web/src/pages/SettingsPage.test.tsx`;
-  release, drop and prompt cases are in `web/src/hooks/useIdleNotifications.test.tsx`.
+  runner does. The setting's persistence is in `apps/web/src/pages/SettingsPage.test.tsx`;
+  release, drop and prompt cases are in `apps/web/src/hooks/useIdleNotifications.test.tsx`.
 - **`unread`, bulk selection:** coverage in
-  `web/src/shell/Sidebar.readStateActions.test.tsx`, without a browser test. Select
+  `apps/web/src/shell/Sidebar.readStateActions.test.tsx`, without a browser test. Select
   idle sessions with at least one unread row, choose Mark as read, and expect
   their dots to clear and selection mode to close. Select only read sessions,
   choose Mark as unread, and expect their dots to appear and selection to close.
 - **`project`, sidebar row and header folder tag:**
-  `tests/e2e_ui/sessions/test_move_to_project.py::test_move_session_into_project_regroups_sidebar_row`
+  `packages/neutral/tests/e2e_ui/sessions/test_move_to_project.py::test_move_session_into_project_regroups_sidebar_row`
   and, seeding its own environment,
-  `tests/e2e_ui/sessions/test_header_move_to_project.py::test_header_folder_tag_moves_session_into_existing_project`.
+  `packages/neutral/tests/e2e_ui/sessions/test_header_move_to_project.py::test_header_folder_tag_moves_session_into_existing_project`.
   Repeat from the header menu's Add to project by hand and expect the row to
   regroup under that project.
 - **`siblings`, moving existing sessions:** use an owned active session and nest.
@@ -1666,34 +1666,34 @@ feature overrides cannot enable unavailable ticket routes.
   the sidebar kebab and right-click **Move session → Nests**, search by a nest or
   member title, and reload to confirm membership. **Projects** retains its own search.
 - **`siblings`, collapsed project folder:** component coverage at phone and
-  desktop widths in `web/src/shell/Sidebar.heldFamily.test.tsx`. Open a nested
+  desktop widths in `apps/web/src/shell/Sidebar.heldFamily.test.tsx`. Open a nested
   session's parent while its project folder is collapsed and expect its nested
   rows under the folder header, on a phone and on desktop.
 - **Right-click menu:**
-  `tests/e2e_ui/sessions/test_sidebar_context_menu.py::test_right_click_opens_session_actions_menu`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_context_menu.py::test_right_click_opens_session_actions_menu`
 - **`project-rename`, project header right-click and three-dot menus:**
-  `tests/e2e_ui/sessions/test_project_rename_dialog_focus.py::test_rename_dialog_preselects_name_so_typing_replaces`
+  `packages/neutral/tests/e2e_ui/sessions/test_project_rename_dialog_focus.py::test_rename_dialog_preselects_name_so_typing_replaces`
   covers typing across the menu's exit animation from both menus.
 - **`project-rename`, double-click the folder name:**
-  `tests/e2e_ui/sessions/test_project_inline_rename.py` saves with Enter and
+  `packages/neutral/tests/e2e_ui/sessions/test_project_inline_rename.py` saves with Enter and
   checks the server, cancels with Escape, and shows a duplicate name's toast.
 - **`fork`, message cutoff:**
-  `tests/e2e_ui/fork_session/test_fork_from_middle.py::test_fork_from_middle_truncates_history`,
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_from_middle.py::test_fork_from_middle_truncates_history`,
   plus agent switching (own environment):
-  `tests/e2e_ui/fork_session/test_fork_switch_agent.py::test_fork_switch_agent_carries_history`.
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_switch_agent.py::test_fork_switch_agent_carries_history`.
   Its SDK-to-SDK target is a built-in agent that only the test's own server
   loads; run it with plain `uv run pytest` so that target is available.
 - **`fork`, models on a new sandbox:**
-  `tests/e2e_ui/fork_session/test_fork_sandbox_gateway_models.py::test_fork_onto_new_sandbox_lists_its_gateway_models`
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_sandbox_gateway_models.py::test_fork_onto_new_sandbox_lists_its_gateway_models`
   forks a hostless Claude Code session from a message onto a new sandbox whose
   gateway lists the models, keeping Claude Code and switching to Codex. The
   server and its model discovery are real; nothing is provisioned.
 - **`fork`, sidebar row while the session list lags:**
-  `tests/e2e_ui/fork_session/test_fork_appears_in_sidebar.py::test_fork_row_while_list_lags_and_push_misses_fork`
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_appears_in_sidebar.py::test_fork_row_while_list_lags_and_push_misses_fork`
   hides the fork from list reads and pushes; the row must appear after Clone and
   stay after the user returns to the source session.
 - **`fork-sandbox-repositories`, header, message, sidebar row, right-click, and phone header:**
-  `tests/browser_ui/chat/test_fork_sandbox_repositories.py::test_sandbox_fork_edits_multiple_repositories_and_branches`
+  `packages/neutral/tests/browser_ui/chat/test_fork_sandbox_repositories.py::test_sandbox_fork_edits_multiple_repositories_and_branches`
   runs without a repro instance using `uv run pytest <test>
 --browser-ui-skip-build --video=on --output=<evidence-directory>`.
   Each entry checks current-branch prefilling and the unpushed-branch fallback.
@@ -1706,7 +1706,7 @@ feature overrides cannot enable unavailable ticket routes.
   sandbox and GitHub responses and advertises support for editable fork workspaces;
   this proves browser behavior and the submitted payload, not sandbox provisioning.
 - **`workspace-recovery`, desktop and mobile conversation, Canvas, and side-chat cards:**
-  `tests/browser_ui/chat/test_workspace_missing_recovery.py::test_continue_missing_workspace_in_another_directory`
+  `packages/neutral/tests/browser_ui/chat/test_workspace_missing_recovery.py::test_continue_missing_workspace_in_another_directory`
   runs without a repro instance using `uv run pytest <test>
 --browser-ui-skip-build --video=on --output=<evidence-directory>`.
   The browser contract covers the error action, visible explanation, blank
@@ -1719,30 +1719,30 @@ feature overrides cannot enable unavailable ticket routes.
   Host filesystem and fork/launch responses are mocked; this does not prove a
   native CLI received history or started in that directory.
 - **`compaction-model-recovery`:**
-  `tests/harnesses/codex_native/forwarder/test_turn_errors.py::test_error_during_compaction_reports_the_previous_model_it_ran_on`
+  `packages/neutral/tests/harnesses/codex_native/forwarder/test_turn_errors.py::test_error_during_compaction_reports_the_previous_model_it_ran_on`
   covers detection;
-  `tests/server/integration/test_sessions_endpoints.py::test_native_failures_are_coded_live_and_after_reload`
+  `packages/neutral/tests/server/integration/test_sessions_endpoints.py::test_native_failures_are_coded_live_and_after_reload`
   (plain `uv run pytest`) covers the card live and after reload, including
   retryable and expired-login failures that keep their own codes;
-  `tests/runner/test_codex_model_pick_fallback.py::test_fork_onto_another_model_rebuilds_history_instead_of_cloning`
+  `packages/neutral/tests/runner/test_codex_model_pick_fallback.py::test_fork_onto_another_model_rebuilds_history_instead_of_cloning`
   covers the rebuilt fork, and
-  `tests/runner/test_codex_model_pick_fallback.py::test_fork_onto_another_model_fails_when_its_history_cannot_be_rebuilt`
+  `packages/neutral/tests/runner/test_codex_model_pick_fallback.py::test_fork_onto_another_model_fails_when_its_history_cannot_be_rebuilt`
   its failed rebuild. The card's hint and **Fork session…** action have
-  component coverage in `web/src/components/blocks/StatusBlocks.test.tsx`.
+  component coverage in `apps/web/src/components/blocks/StatusBlocks.test.tsx`.
   No browser test drives the card into the fork dialog.
 - **`fork`, whole session and resources:**
-  `tests/e2e_ui/fork_session/test_fork_preserves_image_attachment.py::test_fork_carries_image_reference_and_its_resource`.
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_preserves_image_attachment.py::test_fork_carries_image_reference_and_its_resource`.
   This uses the header menu and checks that the fork's image URL loads.
   The dialog's permission-mode picker for native targets has component
-  coverage in `web/src/shell/ForkSessionDialog.test.tsx`; drive the model and
+  coverage in `apps/web/src/shell/ForkSessionDialog.test.tsx`; drive the model and
   effort pickers by hand: fork a Codex session, pick another effort, and expect
   the new session's pill to show it.
   Duration coverage:
-  `tests/e2e_ui/fork_session/test_fork_retains_worked_for.py::test_fork_retains_worked_for_duration`,
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_retains_worked_for.py::test_fork_retains_worked_for_duration`,
   and transcript-copy integration coverage (plain `uv run pytest`):
-  `tests/server/integration/test_sessions_fork.py::test_fork_copies_transcript_content_with_fresh_ids`
+  `packages/neutral/tests/server/integration/test_sessions_fork.py::test_fork_copies_transcript_content_with_fresh_ids`
 - **`fork-custom-agent`, message action:**
-  `tests/e2e_ui/fork_session/test_fork_session_scoped_custom_agent.py::test_fork_switches_onto_session_scoped_custom_agent`
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_session_scoped_custom_agent.py::test_fork_switches_onto_session_scoped_custom_agent`
   creates a custom-agent session, selects it as the target, and checks the
   copied transcript and bound agent. The header/custom-agent combination needs
   a manual drive: choose that target from the header's Fork dialog and check
@@ -1751,43 +1751,43 @@ feature overrides cannot enable unavailable ticket routes.
   the target agent returned by the session API. Repeat from a message with a
   later turn present to distinguish message cutoff from the whole-session fork.
 - **`fork-access` (server integration, plain `uv run pytest`):**
-  `tests/server/integration/test_sessions_permissions.py::test_fork_session_requires_read_access`,
-  `tests/server/integration/test_sessions_permissions.py::test_fork_switch_binds_session_scoped_target_with_access`,
-  `tests/server/integration/test_sessions_permissions.py::test_fork_switch_denies_session_scoped_target_without_access`.
+  `packages/neutral/tests/server/integration/test_sessions_permissions.py::test_fork_session_requires_read_access`,
+  `packages/neutral/tests/server/integration/test_sessions_permissions.py::test_fork_switch_binds_session_scoped_target_with_access`,
+  `packages/neutral/tests/server/integration/test_sessions_permissions.py::test_fork_switch_denies_session_scoped_target_without_access`.
   These exercise authenticated routes and stores; the single-user browser
   recipe cannot prove cross-user access rules.
 - **`clone`:**
-  `tests/e2e_ui/sessions/test_clone_session.py::test_clone_session_copies_transcript_and_navigates`,
-  `tests/e2e_ui/fork_session/test_typed_workspace_enables_clone.py::test_typed_tilde_workspace_enables_clone`
-  Closing mid-clone has component coverage in `web/src/shell/ForkSessionDialog.test.tsx`
+  `packages/neutral/tests/e2e_ui/sessions/test_clone_session.py::test_clone_session_copies_transcript_and_navigates`,
+  `packages/neutral/tests/e2e_ui/fork_session/test_typed_workspace_enables_clone.py::test_typed_tilde_workspace_enables_clone`
+  Closing mid-clone has component coverage in `apps/web/src/shell/ForkSessionDialog.test.tsx`
   (`clone outliving its form`). To drive it by hand, delay `POST …/fork` in the
   browser, close the dialog after Clone, and expect a toast whose **Open** opens the clone.
 - **`unsupported-sandbox-actions`:**
-  `tests/e2e_ui/fork_session/test_sandbox_disabled_controls.py::test_sandbox_fork_enabled_and_switch_host_disabled`
+  `packages/neutral/tests/e2e_ui/fork_session/test_sandbox_disabled_controls.py::test_sandbox_fork_enabled_and_switch_host_disabled`
   checks that the header, sidebar context menu, and message action offer Fork, and
   that the composer host menu's Switch host stays disabled, at desktop and phone
   widths. It checks hover, keyboard focus, and ignored activation for Switch host.
   A managed sandbox session forks to connected hosts and a new sandbox:
-  `tests/e2e_ui/fork_session/test_sandbox_disabled_controls.py::test_arclet_session_forks_onto_connected_hosts_and_a_new_arclet`.
+  `packages/neutral/tests/e2e_ui/fork_session/test_sandbox_disabled_controls.py::test_arclet_session_forks_onto_connected_hosts_and_a_new_arclet`.
   The server and transcript are real; sandbox metadata is
   patched at the browser boundary, and no live sandbox is provisioned. Direct form
-  and reconnect guards have component coverage in `web/src/shell/ForkSessionDialog.test.tsx`,
-  `web/src/shell/SwitchHostDialog.test.tsx`, and
-  `web/src/shell/ReconnectSessionDialog.test.tsx`. Header fallbacks, including
-  mobile, are covered by `web/src/shell/ChatHeader.test.tsx`.
+  and reconnect guards have component coverage in `apps/web/src/shell/ForkSessionDialog.test.tsx`,
+  `apps/web/src/shell/SwitchHostDialog.test.tsx`, and
+  `apps/web/src/shell/ReconnectSessionDialog.test.tsx`. Header fallbacks, including
+  mobile, are covered by `apps/web/src/shell/ChatHeader.test.tsx`.
   Failed lookups, recovery, hostless sessions, and shared sessions with unlisted
-  hosts are covered by `web/src/hooks/useSessionActionRestrictions.test.tsx`.
+  hosts are covered by `apps/web/src/hooks/useSessionActionRestrictions.test.tsx`.
   Host-menu loading/error explanations and the default status badge's disabled
-  action have component coverage in `web/src/components/HostBadge.test.tsx`.
+  action have component coverage in `apps/web/src/components/HostBadge.test.tsx`.
   Loading-to-enabled keyboard focus is covered there and in
-  `web/src/components/DisabledActionTooltip.test.tsx`. The fork and switch-host
+  `apps/web/src/components/DisabledActionTooltip.test.tsx`. The fork and switch-host
   dialog suites also cover loading-to-form focus; the tooltip suite checks that a
   cleared explanation does not reopen without interaction.
   Supported host-switch UI coverage:
-  `tests/e2e_ui/sessions/test_host_badge.py::test_host_badge_switches_the_session_to_another_host`
+  `packages/neutral/tests/e2e_ui/sessions/test_host_badge.py::test_host_badge_switches_the_session_to_another_host`
   checks the release/launch requests with stubbed host APIs.
 - **`switch-host-sandbox` (server integration, plain `uv run pytest`):**
-  `tests/server/integration/test_host_session_binding.py::test_session_moves_from_its_host_onto_a_new_managed_sandbox`
+  `packages/neutral/tests/server/integration/test_host_session_binding.py::test_session_moves_from_its_host_onto_a_new_managed_sandbox`
   moves a session from a connected host onto a fake-launched sandbox host that
   registers over the real tunnel;
   `test_message_sent_while_a_moved_session_provisions_waits_for_the_sandbox`,
@@ -1798,18 +1798,18 @@ feature overrides cannot enable unavailable ticket routes.
   `test_sandbox_move_refuses_without_touching_the_session` in the same file cover
   the held message, racing moves and runner binds, refused or interrupted moves,
   and the guards;
-  `tests/server/integration/test_sessions_permissions.py::test_move_to_managed_sandbox_requires_owner_access`
+  `packages/neutral/tests/server/integration/test_sessions_permissions.py::test_move_to_managed_sandbox_requires_owner_access`
   covers the owner-only gate. The dialog's sandbox rows (hidden on servers without
   `move_to_managed_sandbox`), repository validation, and refused-launch
-  recovery have component coverage in `web/src/shell/SwitchHostDialog.test.tsx`;
+  recovery have component coverage in `apps/web/src/shell/SwitchHostDialog.test.tsx`;
   routing the move by the new sandbox's host id is covered in
-  `web/src/lib/identity.test.ts`. No browser test drives the dialog into a live
+  `apps/web/src/lib/identity.test.ts`. No browser test drives the dialog into a live
   sandbox launch.
 - **`reconnect`, spinner (own environment):**
-  `tests/e2e_ui/chat/test_reconnecting_spinner.py::test_reconnecting_state_shows_spinner`
+  `packages/neutral/tests/e2e_ui/chat/test_reconnecting_spinner.py::test_reconnecting_state_shows_spinner`
   seeds an error item directly into the spawned server's database.
 - **`reconnect`, offline-host cause (own environment):**
-  `tests/e2e_ui/sessions/test_session_host_offline.py::test_offline_native_host_refuses_input_and_keeps_reconnect_action`
+  `packages/neutral/tests/e2e_ui/sessions/test_session_host_offline.py::test_offline_native_host_refuses_input_and_keeps_reconnect_action`
   creates Claude/Codex native-wrapper sessions on a real disposable host, stops
   the host and its runners, and checks that both client retry contracts refuse
   without transcript input, failed status, or pending work. It covers missing
@@ -1817,22 +1817,22 @@ feature overrides cannot enable unavailable ticket routes.
   refused retry with no extra items. Repeat with `--device='iPhone 13'` for
   the mobile entry point; keep browser evidence outside the checkout.
 - **`reconnect`, stopped session (own environment):**
-  `tests/e2e_ui/sessions/test_sidebar_stop.py::test_stopped_session_shows_reconnect_affordance`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_stop.py::test_stopped_session_shows_reconnect_affordance`
 - **`reconnect`, completed turn after host handoff (own environment):**
-  `tests/e2e/test_runner_exit_replica_handoff_e2e.py::test_host_report_after_handoff_preserves_only_completed_turns`
+  `packages/neutral/tests/e2e/test_runner_exit_replica_handoff_e2e.py::test_host_report_after_handoff_preserves_only_completed_turns`
   moves a real host tunnel to a different server replica while its runner
   stays on the original replica, then kills that owned runner. Reloaded API
   snapshots keep completed work idle; interrupted work and runners that never
   connected still fail. The OpenAI Agents harness uses local scripted replies.
 - **`reconnect`, idle replica handoff (own environment):**
-  `tests/e2e_ui/sessions/test_idle_runner_handoff.py::test_idle_session_stays_healthy_after_unreadable_replica_handoff`
+  `packages/neutral/tests/e2e_ui/sessions/test_idle_runner_handoff.py::test_idle_session_stays_healthy_after_unreadable_replica_handoff`
   moves a real runner between two servers sharing storage, then makes the old
   server's session and liveness reads unavailable through its production grace
   period. A completed legacy transcript without saved lifecycle state must
   remain readable without a disconnect error, including when the browser
   returns to the old server after its reads recover.
 - **`reconnect`, completed Claude Task child (own environment):**
-  `tests/e2e_ui/sessions/test_claude_native_idle_handoff.py::test_completed_claude_child_survives_stale_status_handoff`
+  `packages/neutral/tests/e2e_ui/sessions/test_claude_native_idle_handoff.py::test_completed_claude_child_survives_stale_status_handoff`
   drives a real Claude-native parent and its Agent tool through child completion,
   then stages stale saved `running` state and moves the runner to a fresh server.
   After a real tunnel loss and the production disconnect grace, the child's
@@ -1841,7 +1841,7 @@ feature overrides cannot enable unavailable ticket routes.
   Requires Claude Code and tmux; machine-managed Claude credentials need an
   isolated container for the local model endpoint.
 - **`stop`, `archive`, active sub-agents (own environment):**
-  `tests/e2e/test_parent_stop_subagents_e2e.py::test_native_parent_teardown_preserves_child_outcome`
+  `packages/neutral/tests/e2e/test_parent_stop_subagents_e2e.py::test_native_parent_teardown_preserves_child_outcome`
   drives real Claude and Codex parents, native children, a host daemon, and its
   dedicated runner through the public Stop/Archive APIs. Only model replies are
   scripted. It waits through the production disconnect grace and includes a
@@ -1849,14 +1849,14 @@ feature overrides cannot enable unavailable ticket routes.
   CLIs and tmux; Claude's machine-managed credentials require an isolated
   container for the local model endpoint.
 - **`stop`, `archive`, host-bound sub-agent children:**
-  `tests/server/integration/test_session_host_launch.py` (`-k shared_runner`)
+  `packages/neutral/tests/server/integration/test_session_host_launch.py` (`-k shared_runner`)
   creates a child through `POST /v1/sessions` with `host_id` and
   `parent_session_id`, so it rides its parent's runner over a real host tunnel.
   Archiving, stopping, or relaunching the child leaves that runner up for the
   parent and its siblings, including a grandchild still bound to the root's
   runner; a child bound to a runner of its own still tears it down.
 - **`stop`, `side-chat-lifecycle`, hosted side chats (own environment):**
-  `tests/e2e_ui/sessions/test_stop_side_chats.py::test_stop_session_stops_hosted_side_chats`
+  `packages/neutral/tests/e2e_ui/sessions/test_stop_side_chats.py::test_stop_session_stops_hosted_side_chats`
   drives both desktop sidebar menus and the mobile long-press menu with a real
   host. Side chats share their parent's runner. Closing one leaves its parent
   and sibling working; stopping the parent stops that shared runner and keeps
@@ -1864,69 +1864,69 @@ feature overrides cannot enable unavailable ticket routes.
   relaunches its parent before both share the replacement runner.
   Only model replies are scripted.
 - **`side-chat-lifecycle`, shared-runner recovery (server integration, plain `uv run pytest`):**
-  `tests/server/integration/test_session_host_launch.py::test_side_chat_message_relaunches_exited_source_runner`,
-  `tests/server/integration/test_session_host_launch.py::test_side_chat_retry_relaunches_exited_source_runner`,
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_side_chat_message_relaunches_exited_source_runner`,
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_side_chat_retry_relaunches_exited_source_runner`,
   and
-  `tests/server/integration/test_session_host_launch.py::test_side_chat_message_rebinds_to_already_relaunched_source_runner`
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_side_chat_message_rebinds_to_already_relaunched_source_runner`
   use a mock host. After the parent's runner exits, a side-chat message or
   Resume relaunches the parent on its host and initializes the side chat on the
   replacement runner. A parent that already has a replacement is reused
   without another launch.
 - **`side-chat-lifecycle`, shared-runner recovery (real host, plain `uv run pytest`):**
-  `tests/e2e/test_host_e2e.py::test_host_side_chat_recovers_after_shared_runner_exits`
+  `packages/neutral/tests/e2e/test_host_e2e.py::test_host_side_chat_recovers_after_shared_runner_exits`
   kills the shared runner while the host stays connected. The side chat's next
   message relaunches the parent's runner and both continue on it; after a
   second kill, Resume on the side chat does the same. Only model replies are
   scripted.
 - **`side-chat-lifecycle`, creation entry points:**
-  `tests/e2e_ui/chat/test_side_chat_entrypoints.py` covers `/side`, the Workspace
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_entrypoints.py` covers `/side`, the Workspace
   menu, the composer add tray, selected text's Ask in side chat action, and the
   mobile side-chat drawer. Its stale-branch scenarios simulate a stopped parent
   runner and verify parent recovery before binding; the hosted lifecycle test
   above proves live-parent reuse with actual runner processes.
 - **`side-chat-settings`, desktop panel and mobile drawer:**
-  `tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_sends_with_stale_branch_metadata`
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_sends_with_stale_branch_metadata`
   checks that a legacy harness without advertised picker capabilities hides the
   control after slash and Workspace creation;
-  `tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_opens_in_a_drawer_on_mobile`
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_opens_in_a_drawer_on_mobile`
   checks the same gate in the mobile drawer.
-  `tests/browser_ui/chat/test_model_catalog.py::test_side_chat_model_settings_before_and_after_first_message`
+  `packages/neutral/tests/browser_ui/chat/test_model_catalog.py::test_side_chat_model_settings_before_and_after_first_message`
   checks the add tray and Workspace entry points on desktop and mobile with mocked
   session APIs, including fork-time draft settings and later child-only updates.
-  `web/src/components/chat/SideChatSettings.test.tsx`
+  `apps/web/src/components/chat/SideChatSettings.test.tsx`
   covers explicit child targeting, compatible effort choices, rejected updates,
   harness capabilities, parent-runner reconnect recovery, and viewer/closed states.
-  `tests/server/integration/test_sessions_child_sessions.py::test_codex_side_settings_are_saved_and_forwarded_only_to_child_turn`
+  `packages/neutral/tests/server/integration/test_sessions_child_sessions.py::test_codex_side_settings_are_saved_and_forwarded_only_to_child_turn`
   covers a parent whose live reported model differs from its saved web selection:
   an untouched child follow-up retains the live model. It also checks that model
   reset aliases fail without changing the saved model or effort.
 - **`side-chat-quotes`, desktop Ask in side chat and Reply:**
-  `tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_ask_in_side_chat_opens_a_quoted_side_chat_tab`
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_ask_in_side_chat_opens_a_quoted_side_chat_tab`
   checks pending/live tab reuse, interleaved comments, pasted images, and replies
   sent only to the child. Hide Workspace and repeat Ask in side chat to verify
   a new tab opens instead of changing the hidden draft.
-  `tests/e2e_ui/collaboration/test_sharing_journey.py::test_share_grant_downgrade_revoke_journey`
+  `packages/neutral/tests/e2e_ui/collaboration/test_sharing_journey.py::test_share_grant_downgrade_revoke_journey`
   checks that an Edit collaborator is offered Reply on selected text and a
   Read viewer is not.
 - **`side-chat-quotes`, mobile drawer Reply:**
-  `tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_opens_in_a_drawer_on_mobile`
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_opens_in_a_drawer_on_mobile`
   checks that Reply stays on screen and interleaved comments with a pasted image
-  reach only the side chat. Component coverage in `web/src/components/chat/SideChatPane.test.tsx`
+  reach only the side chat. Component coverage in `apps/web/src/components/chat/SideChatPane.test.tsx`
   checks side-chat and grid composers, quote removal, preserved text/files, read-only chats, and starting-tab
-  eligibility; `web/src/pages/ChatPage.composer.test.tsx` checks target routing
+  eligibility; `apps/web/src/pages/ChatPage.composer.test.tsx` checks target routing
   and parent isolation. In an embedded app, repeat text selection in both the
   parent and side chat and check the popup's theme and button styling.
 - **`side-chat-lifecycle`, another device:**
-  `tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_follows_the_user_to_another_device`
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_entrypoints.py::test_side_chat_follows_the_user_to_another_device`
   starts a side chat in the desktop rail, opens it from a phone-sized browser
   context with its own storage using the automatically restored tab, sends a follow-up,
   closes it there, and checks that only the phone tab stays closed after reload.
 - **`side-chat-lifecycle`, direct chat-only URL (browser contract):**
-  `tests/browser_ui/chat/test_side_chat_resume.py::test_runnerless_side_chat_sends_from_its_direct_url`
+  `packages/neutral/tests/browser_ui/chat/test_side_chat_resume.py::test_runnerless_side_chat_sends_from_its_direct_url`
   opens a runnerless child directly and sends a message without a directory
   picker. Session metadata and message dispatch are mocked.
 - **`side-chat-lifecycle`, `side-chat-settings`, native Codex:**
-  `tests/e2e_ui/chat/test_native_codex_side_chat.py::test_native_codex_side_chat_inherits_context_and_closes_independently`
+  `packages/neutral/tests/e2e_ui/chat/test_native_codex_side_chat.py::test_native_codex_side_chat_inherits_context_and_closes_independently`
   drives a real Codex CLI and app-server with scripted model replies. It checks
   inherited context in the model request, discovery and a follow-up from an
   independent browser context, isolated follow-ups, and a parent
@@ -1935,18 +1935,18 @@ feature overrides cannot enable unavailable ticket routes.
   effort before a follow-up. Scripted provider requests verify the actual model
   switch, inherited context, effort reset and unchanged parent settings.
 - **`reconnect`, desktop app (own environment):**
-  `tests/e2e_ui/sessions/test_reconnect_local_host_from_app.py::test_desktop_reconnect_performs_local_host_reconnect`,
-  `tests/e2e_ui/sessions/test_reconnect_local_host_from_app.py::test_desktop_reconnect_failure_offers_retry`,
-  `tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_reconnects_arca_from_current_chat`,
-  `tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_arca_reconnect_failure_offers_retry`,
-  `tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_send_reconnects_offline_arca_then_sends`
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_local_host_from_app.py::test_desktop_reconnect_performs_local_host_reconnect`,
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_local_host_from_app.py::test_desktop_reconnect_failure_offers_retry`,
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_reconnects_arca_from_current_chat`,
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_arca_reconnect_failure_offers_retry`,
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_send_reconnects_offline_arca_then_sends`
   drive the real SPA and server with an injected desktop bridge and offline host
   responses. The reconnect journeys cover a remembered host and a host that was not
   saved; they check one-action start, progress, failure and retry,
   and a message that waits for the host, not live SSH or the desktop's consent
   console.
 - **`reconnect`, asleep sandbox:**
-  `tests/e2e_ui/sessions/test_host_asleep_composer.py::test_opening_asleep_session_wakes_sandbox_in_status_dot`
+  `packages/neutral/tests/e2e_ui/sessions/test_host_asleep_composer.py::test_opening_asleep_session_wakes_sandbox_in_status_dot`
   drives the real SPA and server with the session patched to an asleep sandbox
   host. It checks that opening the session sends `retry_session` on its own,
   spins the chip and menu dots with no toast, and turns them green once
@@ -1954,17 +1954,17 @@ feature overrides cannot enable unavailable ticket routes.
   toast and Reconnect host retry, a session opened mid-wake, and a wake whose
   stage outlasts its limit. The open dwell, Files/Changes/Pull Requests picks, and the
   one-wake-per-session sharing are covered by
-  `web/src/hooks/useSandboxAutoWake.test.ts` and
-  `web/src/hooks/useSessionReconnect.test.ts`. None
+  `apps/web/src/hooks/useSandboxAutoWake.test.ts` and
+  `apps/web/src/hooks/useSessionReconnect.test.ts`. None
   of them resume a live sandbox.
 - **`host-recovery`, host request, store ordering, and runner initialization:**
-  `tests/server/test_host_session_recovery.py`,
-  `tests/server/integration/test_host_tunnel_route.py::test_host_requests_recovery_without_blocking_tunnel`,
-  `tests/stores/test_conversation_store_split_db.py::test_recovery_state_shares_input_transaction_and_workspace_scope`,
-  `tests/host/test_connect.py::test_recovery_launch_requires_restored_workspace`,
-  `tests/runner/test_suppress_recovery_turn.py`.
+  `packages/neutral/tests/server/test_host_session_recovery.py`,
+  `packages/neutral/tests/server/integration/test_host_tunnel_route.py::test_host_requests_recovery_without_blocking_tunnel`,
+  `packages/neutral/tests/stores/test_conversation_store_split_db.py::test_recovery_state_shares_input_transaction_and_workspace_scope`,
+  `packages/neutral/tests/host/test_connect.py::test_recovery_launch_requires_restored_workspace`,
+  `packages/neutral/tests/runner/test_suppress_recovery_turn.py`.
   Run with plain `uv run pytest`. The UI marker is covered by
-  `web/src/components/blocks/SystemMessage.test.tsx`.
+  `apps/web/src/components/blocks/SystemMessage.test.tsx`.
   Live proof uses an ordinary host or provider host with restored files and the
   host opt-in enabled: restart it during an active task, then confirm completion
   in the same chat without another message. Completed and stopped sessions must
@@ -1972,12 +1972,12 @@ feature overrides cannot enable unavailable ticket routes.
   Keep native harness and provider lifecycle evidence separate from these tests.
 
 - **`message-recovery`, native binding races (own environment):**
-  `tests/e2e/test_native_runner_binding_races_e2e.py::test_native_send_rechecks_binding_after_runner_miss`
+  `packages/neutral/tests/e2e/test_native_runner_binding_races_e2e.py::test_native_send_rechecks_binding_after_runner_miss`
   drives real servers, runners, and Claude/Codex CLIs with a mock model. It
   covers first binding on a sibling replica and local runner replacement,
   including explicit retry on the owner and exactly-once prompt/reply checks.
 - **`message-recovery`, native host crash (own environment, live model):**
-  `tests/e2e/test_native_host_reconnect_e2e.py::test_native_message_survives_host_restart`
+  `packages/neutral/tests/e2e/test_native_host_reconnect_e2e.py::test_native_message_survives_host_restart`
   uses a real server, host daemon, host-launched runners, and Codex CLI. After
   a successful tool-using turn it kills the daemon, sends one follow-up, and
   restarts the same host beyond the ten-second runner grace. The original
@@ -1986,44 +1986,44 @@ feature overrides cannot enable unavailable ticket routes.
   `ZOF_NEUTRAL_E2E_CODEX_NATIVE=1`, and live `--llm-api-key` credentials (optionally
   `--profile`). Logs and timing evidence remain in pytest's temporary directory.
 - **`message-recovery`, host relaunch (server integration, plain `uv run pytest`):**
-  `tests/server/integration/test_session_host_launch.py::test_message_relaunch_classifies_replacement_runner_liveness`
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_message_relaunch_classifies_replacement_runner_liveness`
   distinguishes a replacement live on another replica from a failed launch
   with an old heartbeat or a local heartbeat. This controls liveness evidence;
   it does not drive an actual cross-replica host migration.
 - **`message-recovery`, already-connected native runner (server integration):**
-  `tests/server/integration/test_session_host_launch.py::test_relaunch_posts_session_init_before_forwarding_message`
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_relaunch_posts_session_init_before_forwarding_message`
   checks Claude and Codex first-input initialization, suppression of replaying
   persisted input, and reuse on the next message without repeating child recovery.
 - **`message-recovery`, rotated Codex session (own environment):**
-  `tests/e2e/test_codex_rotated_bridge_relaunch_e2e.py::test_rotated_codex_session_relaunches_into_its_bridge_directory`
+  `packages/neutral/tests/e2e/test_codex_rotated_bridge_relaunch_e2e.py::test_rotated_codex_session_relaunches_into_its_bridge_directory`
   drives `/new` in real Codex, stops that session's host-launched runner, then
   sends a chat message to relaunch it. Chat and terminal replies must both
   reach the rotated conversation with retained or missing bridge state. Only
   model replies are scripted; no browser interaction is claimed.
 - **`message-recovery`, SDK sub-agent (server integration, plain `uv run pytest`):**
-  `tests/server/integration/test_sessions_child_sessions.py::test_sdk_subagent_recovery_skips_session_init`
+  `packages/neutral/tests/server/integration/test_sessions_child_sessions.py::test_sdk_subagent_recovery_skips_session_init`
   covers recovery during ancestor healing and during the final binding refresh,
   without initializing the SDK child's already-loaded session again.
 - **`import-progress`:** run
-  `tests/e2e_ui/sessions/test_import_sessions.py` for Settings recent imports,
+  `packages/neutral/tests/e2e_ui/sessions/test_import_sessions.py` for Settings recent imports,
   exact-ID imports, and the empty-landing entry point (mocked import responses).
-  Run `tests/e2e_ui/sessions/test_import_progress_in_session_list.py` for a real
+  Run `packages/neutral/tests/e2e_ui/sessions/test_import_progress_in_session_list.py` for a real
   isolated host reading transcripts, streaming to the server, leaving Settings,
   progress beside the sidebar heading, and clearing it on completion. Desktop
   and mobile cases follow the indicator back to the panel and verify that the
   content can receive clicks, including behind the mobile drawer boundary.
-  `tests/e2e_ui/sessions/test_import_oversized_session.py` verifies recent and
+  `packages/neutral/tests/e2e_ui/sessions/test_import_oversized_session.py` verifies recent and
   exact-ID imports through a real host when a transcript exceeds the tunnel's
   message cap; the batch summary links to all three sessions in the sidebar.
   Component coverage checks compact large batches, failure expansion, retry
-  after navigation, and collapsed headings. `web/src/shell/NewChatDialog.test.tsx`
+  after navigation, and collapsed headings. `apps/web/src/shell/NewChatDialog.test.tsx`
   covers the landing import link and dismissal, including persistence after
   remount and unavailable storage.
 
 - **`resume-imported` (own environment):**
-  `tests/e2e_ui/sessions/test_imported_session_resume.py::test_imported_session_resumes_onto_chosen_local_host`
+  `packages/neutral/tests/e2e_ui/sessions/test_imported_session_resume.py::test_imported_session_resumes_onto_chosen_local_host`
   covers the shared host picker with Claude. For Pi checkpoint conversion, run
-  `tests/test_session_import.py::test_pi_import_retains_compaction_for_resume`
+  `packages/neutral/tests/test_session_import.py::test_pi_import_retains_compaction_for_resume`
   with retries disabled; it covers legacy/current formats, retained tool pairs,
   images and missing boundaries. Imported images remain in readable history;
   resume snapshots use the same text-only representation as live Pi checkpoints.
@@ -2040,7 +2040,7 @@ feature overrides cannot enable unavailable ticket routes.
   Control and press Tab to show the five most recent, cycle with Tab and
   Shift+Tab, release Control to switch, then reopen and press Escape to cancel.
 - **`browser-storage` (real Electron, own environment):**
-  `web/electron/e2e/desktop_cookie_isolation.e2e.js`. Sign into a site in one
+  `apps/desktop/e2e/desktop_cookie_isolation.e2e.js`. Sign into a site in one
   tab, open it in another tab and the agent browser, and confirm both are signed
   in. Another session should be signed out. Log out and refresh the same-session
   tabs; all should be signed out. Chrome cookie import needs a real Keychain and
@@ -2050,104 +2050,104 @@ feature overrides cannot enable unavailable ticket routes.
   as Site scope instead, and check the page is signed in while the unrelated
   site is not.
 - **`canvas-workspace` (sidebar entry, project cards, chat, focus, and history):**
-  `tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_keeps_board_drafts_and_sidebar_while_switching_sessions`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_keeps_board_drafts_and_sidebar_while_switching_sessions`.
   Workspace open/close, independent focus, maximizing, and pane sizing on wide
   and smaller desktops:
-  `tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_stays_visible_when_workspace_opens`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_stays_visible_when_workspace_opens`.
   Ownership filtering on desktop/mobile, grouping, feature gating, drag persistence,
   and live updates also run in
-  `tests/e2e_ui/sessions/test_canvas_page.py`, with selection churn in
-  `tests/e2e_ui/sessions/test_canvas_selected_highlight_persists.py::test_clicked_card_keeps_selected_highlight_across_live_updates`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_page.py`, with selection churn in
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_selected_highlight_persists.py::test_clicked_card_keeps_selected_highlight_across_live_updates`.
   The selection journey covers duplicate titles and a long list whose nodes
   move outside the rendered viewport after a live update.
-  Unit tests in `web/src/canvas/canvasNavigation.test.ts` distinguish Canvas
+  Unit tests in `apps/web/src/canvas/canvasNavigation.test.ts` distinguish Canvas
   from similarly named routes under standalone and embedded mount paths.
-  `web/src/canvas/CanvasWorkspace.test.tsx` verifies that dismissing a nested
+  `apps/web/src/canvas/CanvasWorkspace.test.tsx` verifies that dismissing a nested
   dialog with Escape preserves conversation focus and that resizing respects
   both panes' minimum widths; double-click restores and saves the default split.
   It also checks that the sidebar menu stays usable while the board is loading.
-  `web/src/pages/CanvasPage.test.tsx` checks viewport
+  `apps/web/src/pages/CanvasPage.test.tsx` checks viewport
   translation across successive resizes, hiding, and restoring the pane,
   refitting untouched boards after card changes, and preserving queued viewports
-  during rapid project switches and resizes. `web/src/shell/AppShell.test.tsx`
+  during rapid project switches and resizes. `apps/web/src/shell/AppShell.test.tsx`
   verifies Workspace's saved open/closed choice across card changes.
-  `web/src/hooks/useConversationRedirect.test.tsx` delivers session replacement
+  `apps/web/src/hooks/useConversationRedirect.test.tsx` delivers session replacement
   events and checks the same board, query parameters, and replaced history under
   standalone and embedded routes.
 - **`canvas-session-health` (card selection and direct session links):** component
-  tests in `web/src/hooks/useActiveConversationId.test.tsx` cover standalone and
+  tests in `apps/web/src/hooks/useActiveConversationId.test.tsx` cover standalone and
   embedded session routes, switching cards, and returning to the board.
-  `web/src/hooks/RunnerHealthProvider.test.tsx` and
-  `web/src/hooks/SessionUpdatesProvider.test.tsx` verify that a Canvas session
+  `apps/web/src/hooks/RunnerHealthProvider.test.tsx` and
+  `apps/web/src/hooks/SessionUpdatesProvider.test.tsx` verify that a Canvas session
   outside the loaded sidebar pages enters health polling and the live watch
   set; changing cards updates the watched session and encoded temporary ids
   are excluded.
 - **`canvas-mobile` (deep link, back button, and reload):**
-  `tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_deep_link_and_mobile_return_keep_the_project`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_deep_link_and_mobile_return_keep_the_project`.
   At phone width and just below the desktop breakpoint, the journey compares the
   hamburger with an ordinary session, opens navigation from both Canvas views,
   and returns to the selected project.
 - **`canvas-navigation` (collapsed/expanded, Usage enabled/disabled):**
-  `tests/e2e_ui/sessions/test_canvas_creation.py::test_canvas_uses_standard_sidebar_navigation`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_creation.py::test_canvas_uses_standard_sidebar_navigation`.
   The journey compares the toggle's icon, position, and size with an ordinary
   session, previews and opens navigation, and checks that split and focused
   conversations retain one toggle. It compares destinations and returns through
   Canvas, then reloads to confirm the selected project remains remembered.
   macOS title-bar clearance, sidebar opening from the titlebar toggle or mobile
   hamburger, and conversation focus/return at wide and narrow widths run in
-  `tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_controls_clear_the_macos_titlebar`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_workspace.py::test_canvas_controls_clear_the_macos_titlebar`.
   This Chromium journey emulates the macOS preload bridge and user agent; it
   verifies the app's layout around the title bar, not native traffic-light rendering.
-  `web/src/embed.test.tsx` checks that the compiled Canvas clearance selector
+  `apps/web/src/embed.test.tsx` checks that the compiled Canvas clearance selector
   matches the embedded app's Mac scope root. For an embedded desktop build,
   enable Canvas only in the isolated test host, enter through the sidebar and a
   Canvas deep link, then collapse/preview/reopen navigation and focus/restore a
   session. Check that the Canvas heading and restore control stay below the
   native title bar at 14px/16px host roots and 80%, 100%, 110%, and 125% page zoom.
-  `web/src/shell/ChatHeader.test.tsx` checks the shared toggle's desktop/mobile
+  `apps/web/src/shell/ChatHeader.test.tsx` checks the shared toggle's desktop/mobile
   icons, peek cancellation, and hover/keyboard tooltip behavior.
 - **`canvas-create` (Main/project plus button, desktop/mobile):**
-  `tests/e2e_ui/sessions/test_canvas_creation.py::test_canvas_plus_creates_session_on_the_selected_board`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_creation.py::test_canvas_plus_creates_session_on_the_selected_board`.
   The composer uses a fixture host; session creation, binding to the isolated
   runner, and the mock-backed first reply use the real server. Temporary-id
   replacement, server-first creation, feature gating, and failed-create draft
-  recovery also run in `web/src/shell/NewChatDialog.flow.test.tsx`.
+  recovery also run in `apps/web/src/shell/NewChatDialog.flow.test.tsx`.
   Stale temporary routes return to their board in
-  `tests/e2e_ui/sessions/test_canvas_creation.py::test_stale_canvas_creation_url_returns_to_its_board`;
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_creation.py::test_stale_canvas_creation_url_returns_to_its_board`;
   ordinary sessions still return to the new-session page in
-  `tests/e2e_ui/sessions/test_canvas_creation.py::test_stale_regular_creation_url_returns_to_new_session`.
+  `packages/neutral/tests/e2e_ui/sessions/test_canvas_creation.py::test_stale_regular_creation_url_returns_to_new_session`.
 - **`view-options`:**
-  `tests/e2e_ui/sessions/test_sidebar_view_options.py::test_harness_grouping_persists_across_reload`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_view_options.py::test_harness_grouping_persists_across_reload`
   (desktop and narrow-browser navigation, with every Grouping option inside the viewport),
-  `tests/e2e_ui/sessions/test_sidebar_view_options.py::test_grouping_and_show_toggles_persist_across_reload`,
-  `tests/e2e_ui/sessions/test_sidebar_view_options.py::test_tooltip_fetches_repo_and_pr_only_when_opened`,
-  `tests/e2e_ui/sessions/test_sidebar_view_options.py::test_created_ordering_persists_and_flag_off_uses_updated`
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_view_options.py::test_grouping_and_show_toggles_persist_across_reload`,
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_view_options.py::test_tooltip_fetches_repo_and_pr_only_when_opened`,
+  `packages/neutral/tests/e2e_ui/sessions/test_sidebar_view_options.py::test_created_ordering_persists_and_flag_off_uses_updated`
   (the flag-off case disables it by patching `GET /v1/info`). Unit tests in
-  `web/src/shell/Sidebar.test.tsx` ("sidebar_grouping_ui release flag") check
+  `apps/web/src/shell/Sidebar.test.tsx` ("sidebar_grouping_ui release flag") check
   that the flag-off sidebar ignores stored view options; "Sidebar view options"
   covers the phone-layout submenus opening in place with their back row.
 - **`project-show-more`, folder load errors:** component tests in
-  `web/src/shell/Sidebar.test.tsx` ("offers a retry instead of the empty state
+  `apps/web/src/shell/Sidebar.test.tsx` ("offers a retry instead of the empty state
   when a folder's fetch fails", "keeps a folder's listed sessions alongside the
   retry when its fetch fails"). By hand, block the folder's
   `GET /v1/sessions?project=` request in browser devtools and expand the folder:
   expect "Couldn't load sessions." with Retry. Unblock it, click Retry, and
   expect the folder's sessions to replace the error.
 - **`project-show-more`:** no browser test drives it. Component tests in
-  `web/src/shell/Sidebar.test.tsx` ("Sidebar project Show more") cover paging,
+  `apps/web/src/shell/Sidebar.test.tsx` ("Sidebar project Show more") cover paging,
   the next server page, the slide and its reduced-motion skip, the open-session
   reveal, row-menu filing leaving the listed rows as they are, the
   hidden-session badge, and the ⌘[ / ⌘] hotkey;
-  `web/src/shell/Sidebar.shiftSelect.test.tsx` covers shift ranges, bulk
+  `apps/web/src/shell/Sidebar.shiftSelect.test.tsx` covers shift ranges, bulk
   actions, and bulk filing. The Settings → Appearance → Sidebar controls are
   covered by the Sidebar tests "lists the configured number of sessions per
   Show more click", "lists every session and auto-loads more pages when
   folders list all sessions" and "lists and reorders every member of a
-  Custom-order folder listing all sessions", `web/src/pages/SettingsPage.test.tsx`
+  Custom-order folder listing all sessions", `apps/web/src/pages/SettingsPage.test.tsx`
   (defaults, invalid counts, reload, reset),
-  `web/src/lib/projectFolderPaginationPreferences.test.ts` (storage and the
+  `apps/web/src/lib/projectFolderPaginationPreferences.test.ts` (storage and the
   legacy `zof-neutral:project-folder-pagination` migration), and
-  `web/src/lib/settingsPortability.test.ts` (export/import). By hand: create a
+  `apps/web/src/lib/settingsPortability.test.ts` (export/import). By hand: create a
   project (`POST /v1/projects`), file six or more sessions into it with
   `PATCH /v1/sessions/{id}` and `project_id`, one second apart so `updated_at`
   orders them, then expand the folder and click Show more. In Settings →
@@ -2169,7 +2169,7 @@ Native accelerator delivery requires an Electron run; component tests cover
 selection, visibility, and stop failure.
 
 Own-environment sibling CUJs: `uv run --no-sync pytest
- tests/e2e_ui/sessions/test_sibling_sessions.py --ui-skip-build --reruns 0`.
+ packages/neutral/tests/e2e_ui/sessions/test_sibling_sessions.py --ui-skip-build --reruns 0`.
 This uses real replicas/hosts/runners with local sandbox allocation and a scripted
 model. It covers desktop kebab/right-click/header and mobile long-press/header
 composer navigation, shared/fresh compute, pin/project/fork actions, archive/undo,
@@ -2177,11 +2177,11 @@ and survivor messaging after representative deletion. It also checks that expand
 family rows hide actions when not hovered, deletion keeps peers nested before the
 server responds, and only the representative offers family-wide pin actions. Set `ZOF_NEUTRAL_DEMO_DIR`
 outside the checkout to retain recordings.
-The component tests in `web/src/shell/HeaderConversationMenu.test.tsx` and
-`web/src/components/KeyboardShortcutsDialog.test.tsx` cover Cmd/Ctrl+Alt+A and
+The component tests in `apps/web/src/shell/HeaderConversationMenu.test.tsx` and
+`apps/web/src/components/KeyboardShortcutsDialog.test.tsx` cover Cmd/Ctrl+Alt+A and
 its discoverability.
 
-- **Pending input from a space:** `web/src/spaces/host/SpacePendingInputPopover.test.tsx`
+- **Pending input from a space:** `apps/web/src/spaces/host/SpacePendingInputPopover.test.tsx`
   (the arming rule and answering), `SpaceFrame.test.tsx` ("the viewer's sessions waiting for
   input": consent, show after a click, confirmed close, mirrored prompts, cancelled calls) and
   `whereWasITemplate.test.ts` (status from the poll, Answer from the report). By hand: with
@@ -2189,21 +2189,21 @@ its discoverability.
   question or an approval, answer it from **Answer**, and check the session and the Inbox;
   then answer another from the session and check **Answer** goes from the space.
 - **Stopped evaluations in the space templates:** `hillClimberTemplate.test.ts`, `bugBurndownTemplate.test.ts` and `kpiKeeperTemplate.test.ts` (recovery shown only after a finished evaluation) and `templateKit.test.ts` (`latest action`). By hand: with `ZOF_NEUTRAL_FEATURES=spaces`, make a Hill climber and name a target; reload while its evaluation runs, and **Evaluate again** and **Pick a different target** stay unavailable. Then end the evaluation before its verdict and reload: its failure text and **Evaluate again** appear.
-- **`spaces`:** `tests/e2e_ui/spaces/` drives Where was I, pending input, and unbuilt
-  drafts (Build, leave, reload, Discard). `web/src/shell/AppShell.test.tsx`
+- **`spaces`:** `packages/neutral/tests/e2e_ui/spaces/` drives Where was I, pending input, and unbuilt
+  drafts (Build, leave, reload, Discard). `apps/web/src/shell/AppShell.test.tsx`
   ("space full screen contract") renders the real shell: an in-app open keeps the
-  sidebar as it was, a fresh link collapses it. `web/src/spaces/host/spaceSession.test.ts`
+  sidebar as it was, a fresh link collapses it. `apps/web/src/spaces/host/spaceSession.test.ts`
   (same name) covers actions staying full screen and the Create session menu;
-  `web/src/spaces/ui/SpaceRailTabs.test.tsx` covers the tabs, New → Space and
-  full screen, and `web/src/spaces/ui/SpaceOpenSessionButton.test.tsx` the menu.
+  `apps/web/src/spaces/ui/SpaceRailTabs.test.tsx` covers the tabs, New → Space and
+  full screen, and `apps/web/src/spaces/ui/SpaceOpenSessionButton.test.tsx` the menu.
   By hand: start a local server with `ZOF_NEUTRAL_FEATURES=spaces`, create a space
   from the Spaces page, open it from the sidebar pin (sidebar stays) and from its
   copied link in a new tab (sidebar collapses). With
   `ZOF_NEUTRAL_FEATURES=spaces,workspace_sidebar_v2` the same steps show the space as a
   tab of the tabs sidebar (`WorkspaceTabsPanel.spaces.test.tsx`,
-  `tests/e2e_ui/spaces/test_space_tabs_sidebar.py`). The templates' own buttons send
+  `packages/neutral/tests/e2e_ui/spaces/test_space_tabs_sidebar.py`). The templates' own buttons send
   actions to the space's session the same way: Data story's **Find stories in my
-  work** (before a story exists) and **Refresh data**; `web/src/spaces/templates/*.test.ts`
+  work** (before a story exists) and **Refresh data**; `apps/web/src/spaces/templates/*.test.ts`
   drive them. Hill climber's preview shows an example with controls off; **Use
   template** creates a space where a person picks a target, reviews the plan,
   starts the climb with **Go**, and answers approvals, questions or blocked tasks
@@ -2234,7 +2234,7 @@ its discoverability.
   story nor Where was I has a way back to an earlier look on the page; the space session restores one
   when asked or when a design fails to draw. Their scheduled refreshes (Data story weekly
   on Monday, Where was I daily) come from the space's **⋯** → **Create automation**;
-  `web/src/spaces/ui/SpaceToolbar.test.tsx` covers it.
+  `apps/web/src/spaces/ui/SpaceToolbar.test.tsx` covers it.
 
 ## Gotchas
 
@@ -2296,7 +2296,7 @@ its discoverability.
 - Databricks Sandbox and other managed sources fork to connected hosts and
   every offered sandbox provider, including shared sessions. Workspace
   recovery offers connected hosts only. Verify a managed sandbox fork with
-  `tests/e2e_ui/fork_session/test_fork_managed_sandbox.py::test_fork_onto_managed_sandbox_with_no_host_online`.
+  `packages/neutral/tests/e2e_ui/fork_session/test_fork_managed_sandbox.py::test_fork_onto_managed_sandbox_with_no_host_online`.
 - A custom agent outlives its sessions: forks of your own sessions share it,
   and forking someone else's session gives you your own copy. Appearing in the
   picker does not prove the fork API accepts it; check the bound agent after

@@ -14,7 +14,7 @@ Two user-visible failure modes on a Codex-harness session's reasoning stream:
 
 Both stem from the same missing boundary: Codex's app-server emits each
 reasoning paragraph as a distinct item (``item/reasoning/textDelta`` with a
-new ``itemId``), but ``zof_neutral/inner/codex_executor.py``'s handler ignores
+new ``itemId``), but ``packages/neutral/src/zof_neutral/inner/codex_executor.py``'s handler ignores
 ``itemId`` and emits every delta as a bare ``reasoning_text`` chunk — it
 never emits a ``ReasoningChunk(event_type="reasoning_started")`` marker
 when a new reasoning item begins. Downstream (the workflow's
@@ -23,7 +23,7 @@ block-stream folder) already handles that marker correctly: it flushes the
 previous paragraph's buffered tail and inserts a ``\\n\\n`` separator.
 
 These tests drive the REAL Codex executor session (with the app-server
-subprocess boundary stubbed, exactly like ``tests/inner/test_codex_executor``)
+subprocess boundary stubbed, exactly like ``packages/neutral/tests/inner/test_codex_executor``)
 with the two-paragraph reasoning stream from the bug report, then fold the
 executor's output through the REAL ``ExecutorAdapter._translate_event``
 mapping, the REAL client SSE parser, and the REAL client ``BlockStream``.

@@ -1,7 +1,7 @@
 """Shared mirror of the working-indicator verb pool.
 
 Mirror of ``WORKING_MESSAGES`` in
-``web/src/components/chat/chatBubbleParts.tsx``. Which verb shows depends on the
+``apps/web/src/components/chat/chatBubbleParts.tsx``. Which verb shows depends on the
 wall-clock bucket the turn lands on, so tests accept any of them. Kept in one
 place so the pool can't drift between the tests that assert on it.
 """

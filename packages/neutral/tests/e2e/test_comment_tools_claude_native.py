@@ -23,7 +23,7 @@ cleanly when either binary is missing rather than failing mid-run.
 
 Usage::
 
-    pytest tests/e2e/test_comment_tools_claude_native.py \\
+    pytest packages/neutral/tests/e2e/test_comment_tools_claude_native.py \\
         --llm-api-key $LLM_API_KEY -v
 """
 
@@ -78,8 +78,8 @@ _NESTED_SESSION_ENV = "CLAUDECODE"
 # Opt-in gate. This test drives the real interactive ``claude`` TUI, whose
 # first-run onboarding/trust gates are version- and environment-dependent and
 # block headless startup in CI (the MCP bridge never initializes). The relay
-# wiring is covered deterministically by tests/runner/test_comment_relay.py and
-# tests/harnesses/claude_native/test_claude_native_bridge.py; this test is the full round-trip, run
+# wiring is covered deterministically by packages/neutral/tests/runner/test_comment_relay.py and
+# packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py; this test is the full round-trip, run  # noqa: E501
 # on demand where an authenticated claude is available.
 _RUN_GATE_ENV = "ZOF_NEUTRAL_E2E_CLAUDE_NATIVE_COMMENTS"
 
@@ -377,8 +377,8 @@ def test_claude_native_agent_addresses_comments_without_tool_guidance(
             f"Set {_RUN_GATE_ENV}=1 to run. The interactive claude TUI's "
             "first-run onboarding/trust gates are version- and "
             "environment-dependent and block headless startup in CI; the relay "
-            "wiring is covered by tests/runner/test_comment_relay.py and "
-            "tests/harnesses/claude_native/test_claude_native_bridge.py. "
+            "wiring is covered by packages/neutral/tests/runner/test_comment_relay.py and "
+            "packages/neutral/tests/harnesses/claude_native/test_claude_native_bridge.py. "
             "Verified end-to-end locally via --profile oss with this gate set."
         )
     if shutil.which("claude") is None:

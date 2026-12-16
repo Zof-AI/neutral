@@ -28,7 +28,7 @@ an ungranted route, and broker revocation without requiring a model provider:
 
 ```sh
 PYTHONPATH="$PWD:$PWD/sdks/python-client:$PWD/sdks/ui" \
-  uv run --no-sync pytest tests/inner/sandbox/test_tcp_egress.py \
+  uv run --no-sync pytest packages/neutral/tests/inner/sandbox/test_tcp_egress.py \
   -k test_tcp_connector_round_trip_and_revocation --reruns 0 -q
 ```
 

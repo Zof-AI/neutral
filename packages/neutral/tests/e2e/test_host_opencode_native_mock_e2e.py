@@ -11,7 +11,7 @@ Needs ``@opencode/cli`` in the supported range and ``tmux`` on ``PATH``; runs in
 mock mode only (no ``--llm-api-key``)::
 
     npm install -g @opencode/cli@2.0.32
-    uv run pytest tests/e2e/test_host_opencode_native_mock_e2e.py --reruns 0 -v
+    uv run pytest packages/neutral/tests/e2e/test_host_opencode_native_mock_e2e.py --reruns 0 -v
 
 Set ``ZOF_NEUTRAL_E2E_OPENCODE_REQUIRED=1`` to fail instead of skip when the CLI
 is missing or unsupported, as CI's ``E2E Harness (opencode)`` job does.

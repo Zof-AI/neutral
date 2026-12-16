@@ -5,7 +5,7 @@ Grok Build (``grok agent stdio``) advertises ACP ``authMethods`` on
 valid token — and marks it as ``_meta.defaultAuthMethodId``. The agent then
 rejects ``session/new`` with ``Authentication required`` until the client sends
 ``authenticate``. Zof Neutral's generic ACP executor
-(``zof_neutral/inner/acp_executor.py``) goes ``initialize`` -> ``session/new``
+(``packages/neutral/src/zof_neutral/inner/acp_executor.py``) goes ``initialize`` -> ``session/new``
 without ever sending ``authenticate``, so every turn on such an agent dies
 with ``inner executor error: ACP session/new failed: Authentication required``
 even though the cached credentials are valid and ready to use.

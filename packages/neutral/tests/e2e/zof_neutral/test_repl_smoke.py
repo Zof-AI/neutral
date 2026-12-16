@@ -30,7 +30,7 @@ banners were removed in the prompt-toolkit rewrite.
 - Ctrl+D stops terminating the REPL cleanly (either hangs the
   subprocess or crashes on shutdown).
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 REPL pexpect suite; smoke tier only for v1.
 """
 
@@ -105,7 +105,15 @@ def test_repl_smoke_single_prompt(
         mock_llm_server_url,
         [{"text": "Hello there, how are you today?"}],
     )
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

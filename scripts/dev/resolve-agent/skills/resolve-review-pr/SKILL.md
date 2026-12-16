@@ -32,8 +32,8 @@ of the test. A passing repro alone does not prove the PR fixes the bug.
    carrying footage — you have the test and the journey, which is all the recorder
    needs, so produce the after-clip whether or not any before-clip was recovered.
    Burn timed step-by-step captions into each new clip and inspect the render
-   using `dev/caption_recording.py`; the attachment description alone is not
-   an on-screen caption. Use the same lanes as 2B.5 — see [`dev/recording-lanes.md`](../../../recording-lanes.md)
+   using `scripts/dev/caption_recording.py`; the attachment description alone is not
+   an on-screen caption. Use the same lanes as 2B.5 — see [`scripts/dev/recording-lanes.md`](../../../recording-lanes.md)
    (build the SPA first, record via `ZOF_NEUTRAL_E2E_RECORD_DIR`, per-surface `web` /
    `mobile` / `terminal` / `cli` / `desktop` mechanics). Save the raw capture to
    `recordings/<slug>/raw/after-<facet>.<ext>`, render to
@@ -50,7 +50,7 @@ of the test. A passing repro alone does not prove the PR fixes the bug.
    explicitly in your review comment and in `evidence`, naming the blocker. An
    `online: false` seen while `ZOF_NEUTRAL_RUNNER_ID` is still set is your own
    un-stripped env, not a blocker: re-run with the `env -u` prefix from
-   `dev/recording-lanes.md` first. A missing upstream before-clip is never that
+   `scripts/dev/recording-lanes.md` first. A missing upstream before-clip is never that
    blocker. Never drop it silently.
 4. **Review the diff** for quality, not just green. Decide whether this is the
    **best practical approach** for the repository, not merely an approach that

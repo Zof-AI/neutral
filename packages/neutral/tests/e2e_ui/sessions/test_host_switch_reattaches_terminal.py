@@ -2,7 +2,7 @@
 
 The switch releases the old runner and launches one on the new host, but the
 terminals query caches with ``staleTime: Infinity`` and unions fetched rows
-with the cache (``web/src/hooks/useTerminals.ts``), so unless the switch path
+with the cache (``apps/web/src/hooks/useTerminals.ts``), so unless the switch path
 explicitly resets ``terminalsQueryKey`` the tab strip keeps showing the
 *previous* host's shell.
 

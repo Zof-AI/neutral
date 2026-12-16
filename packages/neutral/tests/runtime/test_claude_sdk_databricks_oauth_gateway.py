@@ -126,7 +126,7 @@ def _resolve_gateway_env_from_spawn_env(env: dict[str, str]) -> dict[str, str]:
     """Resolve gateway credentials exactly as the claude-sdk harness does.
 
     Mirrors ``_build_claude_sdk_executor`` in
-    ``zof_neutral/inner/claude_sdk_harness.py``: the spawn env's gateway
+    ``packages/neutral/src/zof_neutral/inner/claude_sdk_harness.py``: the spawn env's gateway
     values (any of which may be absent) are threaded into
     :func:`~zof_neutral.inner.claude_sdk_executor._resolve_gateway_env`.
 

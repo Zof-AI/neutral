@@ -27,7 +27,7 @@ persisted child row.
 
 Run::
 
-    pytest tests/e2e/test_polly_subagent_model_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_polly_subagent_model_e2e.py -v
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ from tests.e2e.test_polly_e2e import (
     _wait_for_health,
 )
 
-# tests/e2e/test_polly_subagent_model_e2e.py -> repo root is 2 parents up.
+# packages/neutral/tests/e2e/test_polly_subagent_model_e2e.py -> repo root is 2 parents up.
 _POLLY = _REPO / "examples" / "polly"
 # Mock runs are fast (no real model inference) so a short timeout is enough.
 _RUN_TIMEOUT_SEC = 300

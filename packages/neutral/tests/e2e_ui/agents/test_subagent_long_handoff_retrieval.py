@@ -9,15 +9,15 @@ marker) becomes visible in the parent transcript's "Get session history" card.
 
 This driver asserts the fixed rendering and records the after-fix footage;
 the durable regression guard is
-``tests/e2e/test_subagent_long_handoff_reachable_e2e.py``.
+``packages/neutral/tests/e2e/test_subagent_long_handoff_reachable_e2e.py``.
 
 Excluded from default ``pytest`` runs. Invoke with::
 
-    pytest tests/e2e_ui/agents/test_subagent_long_handoff_retrieval.py -v --timeout=600
+    pytest packages/neutral/tests/e2e_ui/agents/test_subagent_long_handoff_retrieval.py -v --timeout=600
 
 Record the journey by setting ``ZOF_NEUTRAL_E2E_RECORD_DIR`` (the test drives
 Playwright manually and injects ``record_video_dir`` itself).
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

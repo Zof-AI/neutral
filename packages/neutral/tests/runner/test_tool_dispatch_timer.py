@@ -57,7 +57,7 @@ async def test_timer_firing_posts_hidden_meta_message() -> None:
 
     The timer POST must remain a ``role="user"`` message so the
     sessions event path starts or steers the next turn. Marking it
-    ``is_meta=True`` is what makes existing web/TUI transcript
+    ``is_meta=True`` is what makes existing apps/web/TUI transcript
     rendering skip the synthetic ``[System: timer ... fired]`` row.
     """
     recorder = _TimerPostRecorder()

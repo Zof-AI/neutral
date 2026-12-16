@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.repo_paths import TESTS_PARENT
 from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.claude_native import bridge
 
@@ -172,7 +172,7 @@ def test_first_message_survives_slow_terminal_startup(
                 str(gate_started),
                 str(delivered),
                 startup,
-                str(REPO_ROOT),
+                str(TESTS_PARENT),
             ]
         )
         try:

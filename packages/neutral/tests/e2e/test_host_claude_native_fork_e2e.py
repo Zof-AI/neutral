@@ -1,7 +1,7 @@
 """End-to-end regression tests for claude-native fork-resume history.
 
 Covers the two flows verified by hand when implementing the
-clone-transcript fork path (see designs/FORK_SESSION_UX.md): a forked
+clone-transcript fork path (see docs/design/FORK_SESSION_UX.md): a forked
 claude-native session, resumed on the same host, must carry the
 source's Claude history into the clone's own session so the agent can
 recall it. Both resume shapes are exercised:
@@ -31,7 +31,7 @@ real ``$HOME`` — it cannot be relocated into CI. Set
 in) to run::
 
     ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 \\
-    .venv/bin/python -m pytest tests/e2e/test_host_claude_native_fork_e2e.py \\
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_claude_native_fork_e2e.py \\
         --llm-api-key "mock-key" \\
         -v
 """

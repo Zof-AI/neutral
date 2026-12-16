@@ -18,7 +18,7 @@ reused across all tests to keep overhead low.
 
 Usage::
 
-    pytest tests/e2e/test_comments_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_comments_e2e.py -v
 """
 
 from __future__ import annotations

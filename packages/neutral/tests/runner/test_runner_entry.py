@@ -4618,7 +4618,7 @@ async def test_resolve_agent_spec_loads_operator_bundle_handler_without_module_l
 
 async def test_resolve_agent_spec_loads_operator_callable_tools(tmp_path: Path) -> None:
     """Operator bundles may declare server-side callable tools, as the shipped examples do."""
-    example = Path("tests/resources/examples/agent_with_tools.yaml").read_bytes()
+    example = Path("packages/neutral/tests/resources/examples/agent_with_tools.yaml").read_bytes()
     bundle = bundle_files({"agent.yaml": example})
 
     async with httpx.AsyncClient(

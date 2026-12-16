@@ -10,7 +10,7 @@ reaching the server — can't be stood up from the test process, so this driver
 talks to a server that already has them, mirroring the kubernetes and cwsandbox
 managed drivers in this directory.
 
-    python tests/e2e/integrations/deploy/lambda_microvm/e2e_managed.py \
+    python packages/neutral/tests/e2e/integrations/deploy/lambda_microvm/e2e_managed.py \
         --server http://my-zof-neutral:6767
 
 The flow (each step asserts, exits non-zero on failure):
@@ -43,13 +43,13 @@ connector needs a non-loopback bind:
 
     ZOF_NEUTRAL_E2E_TOKEN=$(curl -sX POST $SRV/auth/login -H 'Content-Type: application/json' \
       -d '{"username":"...","password":"..."}' | jq -r .token) \
-      python tests/e2e/integrations/deploy/lambda_microvm/e2e_managed.py --server $SRV
+      python packages/neutral/tests/e2e/integrations/deploy/lambda_microvm/e2e_managed.py --server $SRV
 
 This is a manual driver, not a pytest-collected test (filename is ``e2e_*`` not
 ``test_*``): it needs live AWS + a configured server, so it never runs on the
 unit/e2e CI lanes. It satisfies the CONTRIBUTING happy-path e2e requirement for
 the new provider the same way the sibling provider drivers do.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ import httpx
 _TOKEN = os.environ.get("ZOF_NEUTRAL_E2E_TOKEN", "")
 _HEADERS: dict[str, str] = {"Authorization": f"Bearer {_TOKEN}"} if _TOKEN else {}
 
-# Fixed by the lambda_microvm launcher (zof_neutral/onboarding/sandboxes/lambda_microvm.py).
+# Fixed by the lambda_microvm launcher (packages/neutral/src/zof_neutral/onboarding/sandboxes/lambda_microvm.py).  # noqa: E501
 PROVIDER = "lambda_microvm"
 PROMPT = "What is 2+2? Reply with ONLY the number, nothing else."
 

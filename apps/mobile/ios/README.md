@@ -147,7 +147,7 @@ a DerivedData path — there are usually several, and installing a stale one loo
 exactly like the feature not working:
 
 ````sh
-cd web/ios
+cd apps/mobile/ios
 DEVICE='platform=iOS Simulator,name=iPhone 17,OS=26.5'
 xcodebuild build -project ZofNeutral.xcodeproj -scheme Zof Neutral -destination "$DEVICE" -quiet
 APP="$(xcodebuild -project ZofNeutral.xcodeproj -scheme Zof Neutral -destination "$DEVICE" \

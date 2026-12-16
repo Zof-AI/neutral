@@ -1,4 +1,4 @@
-"""Tests for SQLAlchemy ORM models (zof_neutral/db/db_models.py).
+"""Tests for SQLAlchemy ORM models (packages/neutral/src/zof_neutral/db/db_models.py).
 
 Verifies that each ORM model can be instantiated, persisted, read back,
 and that relationships, defaults, nullable columns, and constraints
@@ -904,7 +904,7 @@ class TestSqlPolicy:
         The ``(session_id, name_cksum)`` unique key was dropped
         (migration d4c1b9e6f3a2), so the raw table accepts two session
         policies that share a name. ``SqlAlchemyPolicyStore.create`` is
-        the guard (see ``tests/stores/test_session_policy_store.py``).
+        the guard (see ``packages/neutral/tests/stores/test_session_policy_store.py``).
         """
         import sqlalchemy as sa
 

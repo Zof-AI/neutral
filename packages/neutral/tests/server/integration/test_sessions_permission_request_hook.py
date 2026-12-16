@@ -18,7 +18,7 @@ Tests cover three round-trips:
   ``200`` with empty body so Claude defers to its TUI prompt
   (fail-ask).
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM) so the tests exercise the real route →
 ``_harness_elicitation_registry`` → SSE-publish pipeline.
 """
@@ -617,7 +617,7 @@ async def test_top_level_elicitations_route_is_not_mounted(
     - HTTP (``client`` fixture, same app): the live response is
       ``404`` *or* ``405``. The status varies by environment because
       ``create_app`` mounts a catch-all SPA at ``/`` only when a local
-      web-ui build exists at ``zof_neutral/server/static/web-ui/index.html``
+      web-ui build exists at ``packages/neutral/src/zof_neutral/server/static/web-ui/index.html``
       (a gitignored dev artifact, absent on main/CI/fresh clones).
       With no build the unmatched POST is a plain ``404``; with the
       build present Starlette's ``StaticFiles`` matches the path but
@@ -3198,7 +3198,9 @@ async def test_codex_command_approval_hook_remembers_offered_rule(
             "startedAtMs": 1,
             "approvalId": None,
             "reason": "test command approval",
-            "command": (".venv/bin/python -m pytest tests/harnesses/codex_native/session/ -q"),
+            "command": (
+                ".venv/bin/python -m pytest packages/neutral/tests/harnesses/codex_native/session/ -q"  # noqa: E501
+            ),
             "cwd": "/tmp/workspace",
             "commandActions": [],
             "availableDecisions": [
@@ -3269,7 +3271,9 @@ async def test_codex_command_approval_hook_rejects_client_supplied_execpolicy_am
             "startedAtMs": 1,
             "approvalId": None,
             "reason": "test command approval",
-            "command": (".venv/bin/python -m pytest tests/harnesses/codex_native/session/ -q"),
+            "command": (
+                ".venv/bin/python -m pytest packages/neutral/tests/harnesses/codex_native/session/ -q"  # noqa: E501
+            ),
             "cwd": "/tmp/workspace",
             "commandActions": [],
             "availableDecisions": [

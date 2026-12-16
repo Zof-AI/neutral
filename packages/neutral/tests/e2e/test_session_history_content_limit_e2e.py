@@ -2,7 +2,7 @@
 
 Uses the mock LLM with a live server and runner. Invoke with::
 
-    pytest tests/e2e/test_session_history_content_limit_e2e.py -v --timeout=600
+    pytest packages/neutral/tests/e2e/test_session_history_content_limit_e2e.py -v --timeout=600
 """
 
 from __future__ import annotations

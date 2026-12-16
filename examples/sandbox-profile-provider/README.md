@@ -292,7 +292,7 @@ explicit choice for a fresh fork.
 For automated proof of server recovery after deleting the last session:
 
 ```bash
-uv run --no-sync pytest tests/server/integration/test_sandbox_profile_controller.py -q
+uv run --no-sync pytest packages/neutral/tests/server/integration/test_sandbox_profile_controller.py -q
 uv run --no-sync pytest examples/sandbox-profile-provider/tests -q
 ```
 

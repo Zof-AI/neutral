@@ -50,7 +50,7 @@ and the recording protocol for comparing revisions.
 - `tool-row`: click the path on an agent's Read, Write, or Edit row for a
   Markdown file, including one the agent just created; absolute paths open too.
 - `agent-api`: ask the agent to use `ui_open_file` with a workspace-relative
-  Markdown path, or call the [file-opening endpoint](../docs/agent-ui-api.md).
+  Markdown path, or call the [file-opening endpoint](../agent-ui-api.md).
   Only current session viewers (the selected pane in grids) open the file;
   background requests are not replayed.
 - `document-link`: click a web or relative file link directly in the editor;
@@ -75,7 +75,7 @@ journeys require an isolated verification instance.
 
 ### Standard comparison journey
 
-`tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_editor_review_journey`
+`packages/neutral/tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_editor_review_journey`
 starts at `direct-link` and performs these actions in order:
 
 1. Read the heading, ordered list, table, and original code block.
@@ -91,7 +91,7 @@ starts at `direct-link` and performs these actions in order:
    that word, and start an unsubmitted comment; end with its text focused.
 
 The fixture is
-[markdown_editor_journey.md](../tests/browser_ui/files/markdown_editor_journey.md).
+[markdown_editor_journey.md](../../packages/neutral/tests/browser_ui/files/markdown_editor_journey.md).
 The test fixes Chromium's viewport and recording size at 1600 x 1000, scale 1,
 light color scheme, en-US, and UTC. Phone width is 390. Use the same test and
 fixture revision on both builds. These actions exercise saved-content resizing;
@@ -109,16 +109,16 @@ CUJ_EVIDENCE=/tmp/markdown-editor-cuj/before
 mkdir -p "$CUJ_EVIDENCE"
 git rev-parse HEAD > "$CUJ_EVIDENCE/revision.txt"
 git diff --binary > "$CUJ_EVIDENCE/working-tree.patch"
-sha256sum pnpm-lock.yaml tests/browser_ui/files/markdown_editor_journey.md \
-  tests/browser_ui/files/test_markdown_editor_journey.py \
+sha256sum pnpm-lock.yaml packages/neutral/tests/browser_ui/files/markdown_editor_journey.md \
+  packages/neutral/tests/browser_ui/files/test_markdown_editor_journey.py \
   > "$CUJ_EVIDENCE/inputs.sha256"
 pnpm --filter web run build
 uv run --no-sync pytest \
-  tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_editor_review_journey \
+  packages/neutral/tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_editor_review_journey \
   --browser-ui-skip-build --browser=chromium --video=on --slowmo=250 \
   --screenshot=on --tracing=on --reruns=0 --output="$CUJ_EVIDENCE/review"
 uv run --no-sync pytest \
-  tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_editor_load_journey \
+  packages/neutral/tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_editor_load_journey \
   --browser-ui-skip-build --browser=chromium --video=on \
   --screenshot=on --reruns=0 --output="$CUJ_EVIDENCE/load"
 ```
@@ -144,29 +144,29 @@ These runs do not cover every Markdown shape or establish the limits for every m
 ### Complementary correctness journeys
 
 - `files`, `read`, and `modes`:
-  `tests/e2e_ui/files/test_markdown_rich_rendering.py::test_markdown_renders_rich_constructs_and_source_toggle`
+  `packages/neutral/tests/e2e_ui/files/test_markdown_rich_rendering.py::test_markdown_renders_rich_constructs_and_source_toggle`
   opens from Files and checks rich constructs, reflow, copying, and Source.
 - `files`, oversized read-only content:
-  `tests/e2e_ui/files/test_right_panel.py::test_file_viewer_download_saves_the_complete_file`
+  `packages/neutral/tests/e2e_ui/files/test_right_panel.py::test_file_viewer_download_saves_the_complete_file`
   includes a single-line Markdown file beyond the server read cap. Its loaded
   prefix must render read-only, and downloading must preserve the entire file.
 - `direct-link`, `large-files`, `edit-save`:
-  `tests/e2e_ui/files/test_file_autosave.py::test_large_markdown_source_autosaves`
+  `packages/neutral/tests/e2e_ui/files/test_file_autosave.py::test_large_markdown_source_autosaves`
   opens a 512 KiB file in Preview, chooses Edit, edits it in source, verifies
   every saved byte through the real server, finds its final line, and shrinks it
   below the limit. Source stays mounted until reload, which then restores the
   rich editor.
 - `chat-link`, `large-files`, `mobile`:
-  `tests/browser_ui/files/test_file_line_navigation.py::test_large_markdown_citation_and_unsaved_resize`
+  `packages/neutral/tests/browser_ui/files/test_file_line_navigation.py::test_large_markdown_citation_and_unsaved_resize`
   opens in Preview, follows a final-line citation into source, rejects saves, and
   preserves the unsaved source editor through phone/desktop resizing and the
   mobile close guard.
 - `direct-link`, `edit-save`:
-  `tests/e2e_ui/files/test_file_autosave.py::test_markdown_edit_autosaves`
+  `packages/neutral/tests/e2e_ui/files/test_file_autosave.py::test_markdown_edit_autosaves`
   confirms the edit, undo, and redo through fresh filesystem API reads from
   the real server, then reloads the saved edit.
 - `direct-link`, `live-refresh`:
-  `tests/e2e_ui/files/test_file_autosave.py::test_open_markdown_follows_other_writers`
+  `packages/neutral/tests/e2e_ui/files/test_file_autosave.py::test_open_markdown_follows_other_writers`
   leaves an idle session's editor open while another process replaces the file
   and another session saves it. Both edits appear without a reload, and typing
   at the parked caret saves beside them. With saves failing, a later external
@@ -176,21 +176,21 @@ These runs do not cover every Markdown shape or establish the limits for every m
   (`MarkdownRichTextViewer.integration.test.tsx`,
   `MonacoCodeEditor.autosave.test.tsx`, `TipTapEditorHelpers.test.ts`).
 - `files`, `review`:
-  `tests/e2e_ui/comments/test_markdown_editor_comments.py::test_markdown_rich_text_editor_add_comment`
+  `packages/neutral/tests/e2e_ui/comments/test_markdown_editor_comments.py::test_markdown_rich_text_editor_add_comment`
   submits a comment and checks its stored anchor. The heading variant is
-  `tests/e2e_ui/comments/test_markdown_editor_comments.py::test_heading_text_anchor_content_excludes_prefix`.
-  `tests/e2e_ui/comments/test_markdown_editor_comments.py::test_repeated_word_keeps_selected_occurrence_after_reopen`
+  `packages/neutral/tests/e2e_ui/comments/test_markdown_editor_comments.py::test_heading_text_anchor_content_excludes_prefix`.
+  `packages/neutral/tests/e2e_ui/comments/test_markdown_editor_comments.py::test_repeated_word_keeps_selected_occurrence_after_reopen`
   checks exact raw endpoints and the highlighted occurrence after save/reopen,
   including a word split across formatting beside a hidden URL and a plain copy,
   a bold word in an ordered-list parent followed by a nested ordered list,
   and a repeated bold word outside a table containing an escaped pipe.
-  `tests/e2e_ui/comments/test_markdown_editor_comments.py::test_mixed_structures_accumulated_comments_after_autosave`
+  `packages/neutral/tests/e2e_ui/comments/test_markdown_editor_comments.py::test_mixed_structures_accumulated_comments_after_autosave`
   edits the mixed fixture, waits for real autosave, then comments on every
   duplicate through the UI, selecting the nested-list parent last. It checks
   persisted raw endpoints and every highlight again after a full page reload.
   This covers accumulated decorations and serialization, unlike single-comment
   tests or parser-only input matrices.
-  `tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_comment_boundary_save_reload`
+  `packages/neutral/tests/browser_ui/files/test_markdown_editor_journey.py::test_markdown_comment_boundary_save_reload`
   checks raw endpoints and highlights after saving/reloading selections ending
   on a CRLF soft break, hard break, or image next to duplicate text.
   `test_markdown_existing_comment_after_autosave` checks an existing highlight
@@ -200,27 +200,27 @@ These runs do not cover every Markdown shape or establish the limits for every m
   These browser-contract cases reuse the file journey's mock backend; they do
   not establish server persistence. Parser input matrices remain in unit tests.
 - `agent-api`, desktop and phone-sized browser:
-  `tests/e2e_ui/files/test_right_panel.py::test_agent_opens_workspace_file`
+  `packages/neutral/tests/e2e_ui/files/test_right_panel.py::test_agent_opens_workspace_file`
   drives a scripted agent tool call through the runner, server and stream into
   the real file viewer. Grid targeting and dirty-navigation guards are covered
-  by `web/src/grid/GridSessionPane.test.tsx`; native app/device runs remain manual.
+  by `apps/web/src/grid/GridSessionPane.test.tsx`; native app/device runs remain manual.
 - `document-link`:
-  `tests/e2e_ui/files/test_markdown_editor_link_popup.py::test_editor_links_open_with_one_click`
+  `packages/neutral/tests/e2e_ui/files/test_markdown_editor_link_popup.py::test_editor_links_open_with_one_click`
   opens a table's web link and a relative file link with one desktop click or
   phone-width tap, preserves drag selection, and checks the source is unchanged.
-  `tests/e2e_ui/files/test_markdown_editor_link_popup.py::test_editor_link_popup_opens_relative_link_from_keyboard`
+  `packages/neutral/tests/e2e_ui/files/test_markdown_editor_link_popup.py::test_editor_link_popup_opens_relative_link_from_keyboard`
   uses Alt-click to place the caret, then opens a relative file from the
   keyboard-accessible link popup.
 - `chat-link`, `offline`:
-  `tests/browser_ui/files/test_file_line_navigation.py::test_citation_preserves_offline_markdown_draft_with_diff_preference`
+  `packages/neutral/tests/browser_ui/files/test_file_line_navigation.py::test_citation_preserves_offline_markdown_draft_with_diff_preference`
   exercises a citation, offline editing, and the dirty-navigation guard. Its
   health polling uses simulated time; it is not a performance sample.
-- `chat-link` menu: in `web/src/components/blocks/ChatMarkdown.fileLinks.test.tsx`,
+- `chat-link` menu: in `apps/web/src/components/blocks/ChatMarkdown.fileLinks.test.tsx`,
   the "copying a file link's path" tests cover the classic Copy path for
   openable, missing, and unverified links. The "a file link's menu with the tabs
   sidebar" tests cover the hosted actions, including a confirmed-missing link
   with no Open file, rejected paths, and the no-host fallback.
-  `tests/e2e_ui/chat/test_citation_link_reveals_cited_line.py::test_chat_file_link_menu_opens_the_cited_line_and_copies_paths`
+  `packages/neutral/tests/e2e_ui/chat/test_citation_link_reveals_cited_line.py::test_chat_file_link_menu_opens_the_cited_line_and_copies_paths`
   copies both paths and opens the cited line with the tabs sidebar on. Manually
   long-press a link in the mobile apps and right-click one in the desktop app;
   copying shouldn't open the file.
@@ -271,7 +271,7 @@ instead of treating one comparison clip as complete feature verification.
 - File editing uses TipTap. Chat Markdown, read-only Preview, and Source use
   different rendering paths; speeding up one does not validate the others.
 - Task-list tokenization and table-start detection bound the source passed to
-  TipTap 3.31.4. `web/src/shell/tiptapBoundedTokenizers.test.ts` checks upstream
+  TipTap 3.31.4. `apps/web/src/shell/tiptapBoundedTokenizers.test.ts` checks upstream
   token compatibility and line-splitting volume using the CUJ fixture. Remove
   these bounds when upstream avoids the repeated whole-remainder scans.
 - Footnote references (`[^1]`) render as superscripts when the file defines
@@ -289,7 +289,7 @@ instead of treating one comparison clip as complete feature verification.
   block that would read differently beside its new neighbour (indented code
   after a list, an unclosed fence), re-serialize the whole file, so an unrelated
   block's syntax can still change after a deletion. An edited block is separated from
-  its neighbours by exactly one blank line. `web/src/shell/markdownSourceBlocks.ts`.
+  its neighbours by exactly one blank line. `apps/web/src/shell/markdownSourceBlocks.ts`.
 - Load measurements do not establish typing latency. Dirty detection compares
   immutable editor documents; autosave writes edited blocks only.
   Changes that serialize identically become clean when autosave checks them.

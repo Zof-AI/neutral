@@ -12,7 +12,7 @@ Covers:
   (identified by ``spec_version``) use the existing parser.
 
 These are the phase 2 translation unit tests + fail-loud tests
-called out in ``designs/ZOF_NEUTRAL_INTEGRATION.md`` under the
+called out in ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` under the
 phase 2 test scope.
 
 Round-trip tests live in ``test_zof_neutral_roundtrip.py`` since
@@ -761,7 +761,7 @@ def test_mcp_stdio_yaml_reverse_trip_recovers_mcp_tool(mcp_tool_yaml: Path) -> N
     ``unsupported concept``) or silently drops the MCP tool
     (LLM sees no MCP tool, never calls it, agent returns
     "I don't have that tool"). Covers the exact regression
-    the live E2E test under tests/e2e/zof_neutral/ guards
+    the live E2E test under packages/neutral/tests/e2e/zof_neutral/ guards
     against.
     """
     from zof_neutral.inner.tools import MCPTool
@@ -1314,7 +1314,7 @@ def test_instructions_field_resolved_path_wins_over_prompt() -> None:
     When a zof-neutral YAML declares both ``prompt:`` and
     ``instructions: <path>``, the resolved instructions content
     wins on the AgentSpec. Translator precedence rule from
-    zof_neutral/spec/zof_neutral.py.
+    packages/neutral/src/zof_neutral/spec/zof_neutral.py.
 
     What breaks if this fails: a user who writes
     ``instructions: AGENTS.md`` to point at a long external
@@ -1381,7 +1381,7 @@ def test_terminals_thread_through_translator() -> None:
     ``AgentSpec.terminals``. This is the load-bearing path that
     makes ``terminals:`` declarations in zof_neutral YAML reach the
     AP-side ``sys_terminal_*`` tools — the whole feature from
-    ``designs/ZOF_NEUTRAL_TERMINAL_BRIDGE.md`` collapses if this breaks.
+    ``docs/design/ZOF_NEUTRAL_TERMINAL_BRIDGE.md`` collapses if this breaks.
 
     What breaks if this fails: zof-neutral YAMLs that declare
     ``terminals:`` boot under Zof Neutral mode with
@@ -1501,7 +1501,7 @@ def test_inline_agent_tool_inherits_parent_terminals() -> None:
     What breaks if this regresses: same as before — the
     sub-agent's ``ToolManager`` short-circuits the
     ``sys_terminal_*`` registration (see
-    ``zof_neutral/tools/manager.py:426``) and the sub-agent has
+    ``packages/neutral/src/zof_neutral/tools/manager.py:426``) and the sub-agent has
     no way to launch a terminal even though the parent has one
     configured. The supervisor pattern stops working again.
     """

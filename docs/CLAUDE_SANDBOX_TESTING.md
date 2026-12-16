@@ -43,7 +43,7 @@ checks that supporting files remain usable while those root files stay hidden.
 
 ```sh
 ZOF_NEUTRAL_CLAUDE_CLI_E2E=1 uv run --no-sync pytest -q -rs \
-  tests/inner/test_claude_worker_containment.py \
+  packages/neutral/tests/inner/test_claude_worker_containment.py \
   --junitxml=/tmp/claude-cli.xml
 ```
 
@@ -130,13 +130,13 @@ Run the supporting policy and relay regressions with:
 
 ```sh
 uv run --no-sync pytest -q \
-  tests/inner/test_sandbox.py \
-  tests/inner/test_bwrap_sandbox.py \
-  tests/inner/test_claude_model_access.py \
-  tests/inner/test_claude_managed_sandbox.py \
-  tests/inner/test_claude_sdk_executor.py \
-  tests/inner/test_claude_gateway_shim.py \
-  tests/inner/egress/test_proxy.py
+  packages/neutral/tests/inner/test_sandbox.py \
+  packages/neutral/tests/inner/test_bwrap_sandbox.py \
+  packages/neutral/tests/inner/test_claude_model_access.py \
+  packages/neutral/tests/inner/test_claude_managed_sandbox.py \
+  packages/neutral/tests/inner/test_claude_sdk_executor.py \
+  packages/neutral/tests/inner/test_claude_gateway_shim.py \
+  packages/neutral/tests/inner/egress/test_proxy.py
 ```
 
 Managed-policy tests use temporary JSON and XML/binary plist files. They check

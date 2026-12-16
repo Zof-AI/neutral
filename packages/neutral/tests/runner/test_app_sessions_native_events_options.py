@@ -979,7 +979,7 @@ async def test_events_compact_on_cursor_native_pastes_summarize_and_raises_spinn
        submit, so completing here would flash "Conversation compacted" while
        the TUI is still summarizing.  The ``completed`` edge is emitted later by
        the cursor forwarder when it observes the summary blob (covered by
-       ``tests/test_cursor_native_forwarder.py``).
+       ``packages/neutral/tests/test_cursor_native_forwarder.py``).
     """
     from zof_neutral.runner.app import _session_event_queues_ref
 

@@ -7,6 +7,13 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Changed
+
+- The repository layout changed. If you run from a git clone, run `uv sync
+  --extra all --group dev` after `git pull` (or `pip install -e .` again if you
+  installed with pip). Until then `zof-neutral` fails with
+  `ModuleNotFoundError: No module named 'zof_neutral'`.
+
 ### Added
 
 - Connectors work on a fresh local install with nothing to configure. The

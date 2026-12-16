@@ -119,7 +119,7 @@ first deploy is a two-pass step.
 **First deploy** (creates the app; enrollment link not yet wired):
 
 ```bash
-uv run python integrations/slack/deploy/databricks/deploy.py \
+uv run python packages/slack/deploy/databricks/deploy.py \
     --app-name zof-neutral-slack \
     --profile <your-profile> \
     --secret-scope zof-neutral-slack \
@@ -132,7 +132,7 @@ Read the app's URL, then **re-deploy** with it:
 ```bash
 APP_URL="$(databricks apps get zof-neutral-slack -o json | jq -r .url)"
 
-uv run python integrations/slack/deploy/databricks/deploy.py \
+uv run python packages/slack/deploy/databricks/deploy.py \
     --app-name zof-neutral-slack \
     --profile <your-profile> \
     --secret-scope zof-neutral-slack \

@@ -25,8 +25,8 @@ the cancelled RPC — an expected upstream condition — is not logged through
 
 Run::
 
-    .venv/bin/python -m pytest tests/e2e/test_grpc_peer_cancelled_not_unhandled.py -v
-"""
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_grpc_peer_cancelled_not_unhandled.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 

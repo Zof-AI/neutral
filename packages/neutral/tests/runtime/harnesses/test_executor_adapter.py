@@ -233,7 +233,7 @@ async def manager(
 #
 # Each fixture below sets the ``MOCK_EXECUTOR_SCRIPT`` env var
 # the runner subprocess reads in
-# ``tests/runtime/harnesses/_test_executor_adapter_harness.py:create_app``
+# ``packages/neutral/tests/runtime/harnesses/_test_executor_adapter_harness.py:create_app``
 # to populate the MockExecutor with a particular script.
 
 
@@ -1504,7 +1504,7 @@ def test_classify_inner_exception_dispatches_across_sdks(
     point fans out across all per-SDK classifiers and returns
     the first match.
 
-    Pin: Phase 3 of ``designs/RETRY_ACROSS_HARNESSES.md`` —
+    Pin: Phase 3 of ``docs/design/RETRY_ACROSS_HARNESSES.md`` —
     callers (``ExecutorAdapter._build_error_detail``) used to
     inline three separate classifier calls; this test ensures
     the consolidated function preserves that semantics
@@ -1963,7 +1963,7 @@ def test_translate_event_mcp_tool_call_request_emits_observed_with_bare_name() -
     What this proves: the user sees ``⏵ sys_terminal_launch`` in
     the REPL, not ``⏵ mcp__zof-neutral__sys_terminal_launch`` — the
     Zof Neutral wire shape and persisted store items carry the bare name
-    (per ``zof_neutral/runtime/workflow.py``'s
+    (per ``packages/neutral/src/zof_neutral/runtime/workflow.py``'s
     ``_observed_tool_call_sse_dicts``); a regression that
     surfaced the MCP-prefixed name in the SSE event would
     cause the REPL's `⏵` line to display the noisy prefix.
@@ -4238,7 +4238,7 @@ async def test_elicitation_choice_handler_asks_for_one_button_per_option() -> No
 
     The ``answer`` enum shape is a contract with the web approval card, which
     renders one button per enum value and replies ``content={"answer": <label>}``
-    (see ``web/src/components/blocks/ApprovalCard.test.tsx``). A change to either
+    (see ``apps/web/src/components/blocks/ApprovalCard.test.tsx``). A change to either
     half silently collapses the card back to Approve/Reject, so it is asserted
     exactly here.
     """

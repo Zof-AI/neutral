@@ -5,7 +5,7 @@ only). Test 3 uses ``zof-neutral run`` with a mock model so no real
 credentials are needed.
 
 Unit-level coverage of the config command lives in
-``tests/cli/test_cli.py``. These tests close the subprocess boundary
+``packages/neutral/tests/cli/test_cli.py``. These tests close the subprocess boundary
 gap: does one ``zof-neutral config`` invocation write a file that the
 next invocation reads back correctly?
 """
@@ -84,7 +84,7 @@ def test_global_config_write_then_list_roundtrips(
             "config",
             "set",
             "--global",
-            "default_agent=tests/resources/examples/hello_world.yaml",
+            "default_agent=packages/neutral/tests/resources/examples/hello_world.yaml",
             "model=databricks-claude-sonnet-4-6",
             "server=https://example.databricks.com",
         ],
@@ -205,7 +205,15 @@ def test_global_config_default_agent_drives_bare_zof_neutral(
     env = dict(mock_credentials_env)
     env["HOME"] = str(home)
 
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     write = _run_zof_neutral(
         zof_neutral_python=zof_neutral_python,
         zof_neutral_repo_root=zof_neutral_repo_root,

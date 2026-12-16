@@ -105,7 +105,7 @@ This works for **same-repo branches only** — Actions tokens can't push to a fo
 ### Anywhere with Docker — regenerate locally (works for forks)
 
 ```bash
-tests/e2e_ui/visual/regen_baseline_docker.sh
+packages/neutral/tests/e2e_ui/visual/regen_baseline_docker.sh
 ```
 
 This renders inside the exact pinned image CI uses, so the PNGs it writes match
@@ -122,14 +122,14 @@ because it runs under GitHub Actions the plugin rewrote each drifting baseline
 **in place** under `snapshots/`. Pull that tree in:
 
 ```bash
-tests/e2e_ui/visual/update_baseline_from_pr.sh <pr-number>
+packages/neutral/tests/e2e_ui/visual/update_baseline_from_pr.sh <pr-number>
 ```
 
 It finds the PR's UI Snapshot run, downloads the artifact, and restores its
 runner-rendered `snapshots/` tree over the committed baselines — only the
 drifting ones differ. **Review the image(s)**, then commit and push. (Manual
 equivalent: download the `ui-snapshot-<run_id>` artifact and commit its
-`snapshots/` tree over `tests/e2e_ui/visual/snapshots/`.)
+`snapshots/` tree over `packages/neutral/tests/e2e_ui/visual/snapshots/`.)
 
 ### Workflow dispatch (non-PR branches)
 
@@ -201,5 +201,5 @@ pnpm install --frozen-lockfile --filter web
 pnpm --filter web run build
 pnpm --filter web run build:storybook
 # First run with no baseline creates one (and fails); subsequent runs compare:
-uv run --no-sync pytest tests/e2e_ui/visual -m visual --ui-skip-build
+uv run --no-sync pytest packages/neutral/tests/e2e_ui/visual -m visual --ui-skip-build
 ```

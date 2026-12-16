@@ -16,7 +16,7 @@ stderr cleanliness, assistant text length).
 - ``zof_neutral.cli._run_agent`` for the ``-p`` one-shot path
   stops printing the assistant text on turn complete.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 per-harness suite.
 
 **Serial execution note:** These tests are designed for serial
@@ -128,7 +128,15 @@ def test_per_harness_openai_agents_sdk_one_shot(
         key=model,
     )
 
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

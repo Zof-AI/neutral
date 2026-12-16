@@ -20,8 +20,8 @@ Tests intentionally check **observable** properties (exit codes,
 stdout/stderr text, host filesystem state) and never reach into
 backend internals (``--bind`` argv tokens, SBPL profile shape).
 Backend-specific emit assertions live in the per-backend modules
-(``tests/inner/test_bwrap_sandbox.py``,
-``tests/inner/test_seatbelt_sandbox.py``).
+(``packages/neutral/tests/inner/test_bwrap_sandbox.py``,
+``packages/neutral/tests/inner/test_seatbelt_sandbox.py``).
 """
 
 from __future__ import annotations
@@ -260,8 +260,8 @@ def test_sandbox_empty_write_paths_blocks_cwd_writes_but_allows_tmpdir(
 # attempt the read so a regression where the profile says "deny" but the
 # kernel doesn't enforce it (wrong SBPL syntax, wrong path
 # canonicalisation, wrong bwrap mount shape) fails here. The
-# profile-shape unit tests in ``tests/inner/test_seatbelt_sandbox.py`` /
-# ``tests/inner/test_bwrap_sandbox.py`` catch profile-generation bugs;
+# profile-shape unit tests in ``packages/neutral/tests/inner/test_seatbelt_sandbox.py`` /
+# ``packages/neutral/tests/inner/test_bwrap_sandbox.py`` catch profile-generation bugs;
 # these catch kernel-enforcement bugs.
 # ---------------------------------------------------------------------------
 

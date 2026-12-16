@@ -39,7 +39,7 @@ async function afterPack(context) {
   if (missing.length > 0) {
     throw new Error(
       `The packed app has no ${missing.join(" or ")}. Install both macOS bindings first: ` +
-        "pnpm install --frozen-lockfile --filter ./web --filter ./web/electron --cpu x64 --cpu arm64",
+        "pnpm install --frozen-lockfile --filter ./apps/web --filter ./apps/desktop --cpu x64 --cpu arm64",
     );
   }
 }

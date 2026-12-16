@@ -157,8 +157,8 @@ def _render_failure(info: pytest.ExceptionInfo, directory: Path) -> dict[str, st
     xml = LogXML(str(xml_path), prefix=None)
     xml.pytest_sessionstart()
     common = {
-        "nodeid": "tests/synthetic.py::test_failure",
-        "location": ("tests/synthetic.py", 0, "test_failure"),
+        "nodeid": "packages/neutral/tests/synthetic.py::test_failure",
+        "location": ("packages/neutral/tests/synthetic.py", 0, "test_failure"),
         "keywords": {},
     }
     xml.pytest_runtest_logreport(

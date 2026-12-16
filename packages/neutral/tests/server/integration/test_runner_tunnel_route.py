@@ -2097,7 +2097,7 @@ class _MintingAuthProvider(_CredentialHeaderAuthProvider):
     bearer. The real ``UnifiedAuthProvider`` signs a JWT; here a
     deterministic sentinel exercises the route without JWT machinery —
     the token round-trip itself is covered in
-    ``tests/server/test_accounts.py``.
+    ``packages/neutral/tests/server/test_accounts.py``.
     """
 
     def mint_runner_token(self, user_id: str, ttl_seconds: int) -> str | None:

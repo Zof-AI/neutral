@@ -22,7 +22,7 @@ still picks up openai-agents without needing the ``claude`` / ``codex``
   to stdout — see #783 — so the tool is verified via the sentinel,
   not those markers.)
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 YAML→agent characterization.
 """
 
@@ -175,7 +175,13 @@ def test_yaml_agent_with_tools(
 
     env = _build_harness_env(harness, mock_credentials_env, mock_llm_server_url)
     yaml_path = (
-        zof_neutral_repo_root / "tests" / "resources" / "examples" / "agent_with_tools.yaml"
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "agent_with_tools.yaml"
     )
 
     result = subprocess.run(

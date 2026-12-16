@@ -73,9 +73,9 @@ def _resolve_repo_root(repo_root: Path | None) -> Path:
     if repo_root is None:
         return _zof_neutral_repo_root()
     resolved = repo_root.resolve()
-    if not (resolved / "sdks" / "python-client").is_dir():
+    if not (resolved / "packages" / "sdk-python").is_dir():
         raise click.ClickException(
-            f"--repo-root {resolved} doesn't contain sdks/python-client; "
+            f"--repo-root {resolved} doesn't contain packages/sdk-python; "
             "point it at a zof-neutral checkout."
         )
     return resolved

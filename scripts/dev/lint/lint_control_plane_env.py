@@ -5,9 +5,9 @@ The Neutral server moves ``ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL`` and
 (``zof_instance_credential.take_env_credentials``), so no child process it starts can inherit
 them. Code elsewhere that reads them from the environment gets nothing in the server, and code
 that sets them puts them back where every child inherits them. Only
-``zof_neutral/util/env_credentials.py`` (the names and the scrub rule) and
-``zof_neutral/server/zof_instance_credential.py`` (the one reader) may name them.
-"""
+``packages/neutral/src/zof_neutral/util/env_credentials.py`` (the names and the scrub rule) and
+``packages/neutral/src/zof_neutral/server/zof_instance_credential.py`` (the one reader) may name them.
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -29,9 +29,12 @@ CONSTANT_NAMES = frozenset(
     {"CONTROL_PLANE_TOKEN_ENV", "INSTANCE_CREDENTIAL_ENV", "SERVER_ONLY_CREDENTIAL_ENV_VARS"}
 )
 OWNERS = frozenset(
-    {"zof_neutral/util/env_credentials.py", "zof_neutral/server/zof_instance_credential.py"}
+    {
+        "packages/neutral/src/zof_neutral/util/env_credentials.py",
+        "packages/neutral/src/zof_neutral/server/zof_instance_credential.py",
+    }
 )
-SCANNED_ROOTS = ("zof_neutral/", "deploy/")
+SCANNED_ROOTS = ("packages/neutral/src/zof_neutral/", "deploy/")
 
 
 # A name built at run time can't be matched exactly. Flag it when its fixed text could still

@@ -11,7 +11,7 @@ needs no external services or credentials.
 
 Usage:
 
-    python tests/tools/fixtures/env_probe_stdio_mcp_server.py
+    python packages/neutral/tests/tools/fixtures/env_probe_stdio_mcp_server.py
 
 ``FastMCP.run()`` defaults to stdio transport.
 """

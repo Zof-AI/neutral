@@ -61,7 +61,7 @@ _FAST_LIFECYCLE_POLL_S = "1"
 _SELF_TERMINATE_TIMEOUT = 30.0
 _PROMPT_TIMEOUT = 30.0
 
-# Logged by the lifecycle monitor loop (zof_neutral/host/connect.py) the first
+# Logged by the lifecycle monitor loop (packages/neutral/src/zof_neutral/host/connect.py) the first
 # time it confirms record ownership — the earliest point a mutation can
 # trigger self-termination. Waiting on this instead of a fixed sleep avoids
 # racing the monitor's own poll cadence on a loaded box.

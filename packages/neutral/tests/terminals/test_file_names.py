@@ -24,7 +24,7 @@ from zof_neutral.util.tunnel_limits import (
 )
 
 _REPO = REPO_ROOT
-_ENCODER = _REPO / "web" / "src" / "lib" / "terminalPathWord.ts"
+_ENCODER = _REPO / "apps" / "web" / "src" / "lib" / "terminalPathWord.ts"
 
 # One of each refused class: C0, DEL, C1, a format control, bidi controls, an interlinear
 # annotation, line and paragraph separators, and non-format default-ignorables.

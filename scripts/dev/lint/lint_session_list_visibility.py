@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from dev.lint._framework import disabled_rules_by_line
-from dev.lint._session_list_visibility_python import scan as scan_python
+from scripts.dev.lint._framework import disabled_rules_by_line
+from scripts.dev.lint._session_list_visibility_python import scan as scan_python
 
 RULE_NAME = "session-list-visibility"
 HINT = (
@@ -28,11 +28,11 @@ HINT = (
 )
 SOURCE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts", ".sh"}
 _LIVE_TEST_ROOTS = (
-    "tests/e2e/",
-    "tests/e2e_ui/",
-    "tests/integration/",
-    "tests/_helpers/",
-    "tests/harness_bench/",
+    "packages/neutral/tests/e2e/",
+    "packages/neutral/tests/e2e_ui/",
+    "packages/neutral/tests/integration/",
+    "packages/neutral/tests/_helpers/",
+    "packages/neutral/tests/harness_bench/",
 )
 _EXCLUDED_PARTS = {
     ".git",
@@ -53,7 +53,7 @@ def is_scannable_path(path: Path) -> bool:
     if path.suffix not in SOURCE_EXTENSIONS or _EXCLUDED_PARTS.intersection(path.parts):
         return False
     name = path.as_posix()
-    if name.startswith(("zof_neutral/server/static/", "dev/lint/")):
+    if name.startswith(("packages/neutral/src/zof_neutral/server/static/", "scripts/dev/lint/")):
         return False
     if name.startswith(_LIVE_TEST_ROOTS):
         return True

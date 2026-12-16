@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Drive the repro-agent (dev/repro-agent) against a bug, in an isolated worktree.
+"""Drive the repro-agent (scripts/dev/repro-agent) against a bug, in an isolated worktree.
 
-Maintainer-only convenience wrapper — it lives under ``dev/`` (not shipped in the
+Maintainer-only convenience wrapper — it lives under ``scripts/dev/`` (not shipped in the
 wheel) because it depends on a source checkout: the repro-agent authors its test
-into ``tests/e2e_ui/`` / ``tests/e2e/``, which only exist here.
+into ``packages/neutral/tests/e2e_ui/`` / ``packages/neutral/tests/e2e/``, which only exist here.
 
 What it does:
   1. Prompts for the bug URL (or takes it as an argument).
   2. Creates an isolated git worktree off this repo (branch ``repro/<slug>``,
      a sibling ``<repo>-worktrees/repro-<slug>`` dir), so the authored test lands
      on its own branch with a clean diff and never dirties your checkout.
-  3. Runs ``zof-neutral run dev/repro-agent`` FROM that worktree (so the worktree is
+  3. Runs ``zof-neutral run scripts/dev/repro-agent`` FROM that worktree (so the worktree is
      the agent's workspace), passing the bug as the ``-p`` input contract and
      forwarding ``--server`` when you give one.
   4. Prints the worktree path + branch at the end so you (or the fix step) can
@@ -18,10 +18,10 @@ What it does:
      ``git worktree remove`` when done.
 
 Usage (from the repo root):
-  python dev/repro.py                     # prompts for the bug URL
-  python dev/repro.py https://github.com/Zof-AI/zof-neutral/issues/1234
-  python dev/repro.py ZOF_NEUTRAL-1234 --server http://localhost:6767
-  python dev/repro.py <bug_url> --public  # share the session public-read at start
+  python scripts/dev/repro.py                     # prompts for the bug URL
+  python scripts/dev/repro.py https://github.com/Zof-AI/zof-neutral/issues/1234
+  python scripts/dev/repro.py ZOF_NEUTRAL-1234 --server http://localhost:6767
+  python scripts/dev/repro.py <bug_url> --public  # share the session public-read at start
 
 Reproducing runs against whatever server ``zof-neutral run`` uses (the local server
 it spins up by default, or the one you pass with ``--server``).
@@ -44,7 +44,7 @@ _REPO_ROOT = next(
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-_AGENT_REL = "dev/repro-agent"
+_AGENT_REL = "scripts/dev/repro-agent"
 
 
 def _die(msg: str) -> NoReturn:
@@ -134,8 +134,8 @@ def _unique_branch(slug: str) -> str:
 
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        prog="dev/repro.py",
-        description="Run dev/repro-agent against a bug in an isolated worktree.",
+        prog="scripts/dev/repro.py",
+        description="Run scripts/dev/repro-agent against a bug in an isolated worktree.",
     )
     p.add_argument(
         "bug_url",
@@ -162,7 +162,7 @@ def _parse_args() -> argparse.Namespace:
 def main() -> None:
     args = _parse_args()
 
-    # Source-checkout guard: dev/repro-agent must exist next to this script.
+    # Source-checkout guard: scripts/dev/repro-agent must exist next to this script.
     agent_dir = _REPO_ROOT / _AGENT_REL
     if not (agent_dir / "config.yaml").is_file():
         _die(
@@ -186,7 +186,7 @@ def main() -> None:
     # HEAD to a concrete commit and pass it as the base, because create_worktree
     # otherwise branches from the MAIN work tree's HEAD — which, when this script
     # runs from a linked worktree (a feature branch), would miss the very commit
-    # that adds dev/repro-agent. Pinning the base to our own HEAD makes the new
+    # that adds scripts/dev/repro-agent. Pinning the base to our own HEAD makes the new
     # worktree a faithful copy of what we're running from.
     from zof_neutral.host.git_worktree import WorktreeError, create_worktree
 

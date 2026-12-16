@@ -12,7 +12,7 @@ and that the agent can reference prior context in follow-up responses.
 
 Usage::
 
-    pytest tests/e2e/test_journey_cancel_recover.py -v
+    pytest packages/neutral/tests/e2e/test_journey_cancel_recover.py -v
 """
 
 from __future__ import annotations

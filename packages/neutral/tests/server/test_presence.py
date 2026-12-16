@@ -1,4 +1,4 @@
-"""Tests for the session presence registry (``zof_neutral/server/presence.py``).
+"""Tests for the session presence registry (``packages/neutral/src/zof_neutral/server/presence.py``).
 
 Broadcasts are observed through a real ``session_stream.subscribe``
 collector — the same pub/sub path the SSE route consumes — so every
@@ -19,7 +19,7 @@ Databricks Apps ingress drops every stream ~5 minutes, and the grace
 window is what keeps avatars from flickering on each reconnect);
 tests shrink ``_LEAVE_GRACE_S`` via monkeypatch the same way
 ``test_session_updates_ws.py`` shrinks its rescan cadence.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

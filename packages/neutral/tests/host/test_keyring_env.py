@@ -44,7 +44,12 @@ def test_pinned_keyring_secret_resolves_in_runner(
 ) -> None:
     (tmp_path / "test_keyring_backend.py").write_text(_BACKEND_SOURCE)
     project = REPO_ROOT
-    source_paths = (tmp_path, project, project / "sdks/python-client", project / "sdks/ui")
+    source_paths = (
+        tmp_path,
+        project,
+        project / "packages/sdk-python",
+        project / "packages/sdk-ui",
+    )
     env = {
         "PATH": os.defpath,
         "HOME": str(tmp_path),
@@ -117,7 +122,7 @@ def test_session_user_setting_reaches_the_runner(
     env = {
         "PATH": os.defpath,
         "HOME": str(tmp_path),
-        "PYTHONPATH": os.pathsep.join(map(str, (project, project / "sdks/python-client"))),
+        "PYTHONPATH": os.pathsep.join(map(str, (project, project / "packages/sdk-python"))),
         "ZOF_NEUTRAL_SESSION_USER": "zof-session",
     }
     monkeypatch.setattr(os, "environ", env)

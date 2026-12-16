@@ -7,7 +7,7 @@ that model with HTTP 404 (standing in for a live provider rejection). The
 error card must keep the original provider message and add a concise next
 step (model picker / ``/model``), live and after reload.
 
-The unit matrix in ``tests/runner/test_launch_failure.py`` pins what the
+The unit matrix in ``packages/neutral/tests/runner/test_launch_failure.py`` pins what the
 diagnosis matches; these journeys cover the harness → runner → server → SPA
 boundaries it cannot reach: the claude-sdk adapter's turn error and Pi's
 forwarded error item. Claude Code appends its own ``/model`` hint and needs

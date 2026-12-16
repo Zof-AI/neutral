@@ -18,7 +18,7 @@ Databricks App in **header/proxy mode**, where:
   `X-Forwarded-Email` (the app trusts it verbatim; the proxy is the only
   reachable path — see the Zof Neutral server deploy's `deploy/databricks/README.md`),
 - the Zof Neutral server cannot mint its own tokens (`mint_runner_token` returns `None` in
-  header mode, `zof_neutral/server/auth.py`),
+  header mode, `packages/neutral/src/zof_neutral/server/auth.py`),
 - Slack events arrive over a Socket-Mode websocket with **no** authenticated
   HTTP request, so there is no `x-forwarded-access-token` to relay and no
   unauthenticated Zof Neutral endpoint to run the existing device flow against.

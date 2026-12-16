@@ -30,7 +30,7 @@ _MARKERS = (
 )
 
 # A checkout-wide grant masks its .venv; grant only the Python runtime and source.
-_RUNTIME_READ_PATHS = [str(REPO_ROOT / "zof_neutral"), sys.prefix]
+_RUNTIME_READ_PATHS = [str(REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral"), sys.prefix]
 
 
 @pytest.mark.skipif(

@@ -16,7 +16,7 @@ Requirements
 Usage::
 
     ZOF_NEUTRAL_E2E_CLAUDE_NATIVE_SESSION_TOOLS=1 \\
-        pytest tests/e2e/test_session_tools_claude_native.py \\
+        pytest packages/neutral/tests/e2e/test_session_tools_claude_native.py \\
             --llm-api-key $LLM_API_KEY -v
 """
 

@@ -1,1 +1,1 @@
-"""Tests for the dev load-test harness (``dev/loadtest/``)."""
+"""Tests for the dev load-test harness (``scripts/dev/loadtest/``)."""

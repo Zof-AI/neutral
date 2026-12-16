@@ -2,7 +2,7 @@
 Fixtures for runtime policy tests.
 
 Re-imports the `conversation_store` fixture (and its
-underlying `db_uri`) from `tests/stores/conftest.py` so tests
+underlying `db_uri`) from `packages/neutral/tests/stores/conftest.py` so tests
 here can exercise the real persistence layer without
 duplicating setup.
 """
@@ -26,7 +26,7 @@ def conversation_store(db_uri: str) -> SqlAlchemyConversationStore:
     """
     Conversation store backed by a per-test SQLite DB.
 
-    Mirrors the fixture in `tests/stores/conftest.py` — kept
+    Mirrors the fixture in `packages/neutral/tests/stores/conftest.py` — kept
     local so runtime policy tests can evolve their dependency
     surface without coupling to store-test internals.
     """

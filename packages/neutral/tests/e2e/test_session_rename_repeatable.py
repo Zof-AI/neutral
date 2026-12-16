@@ -22,7 +22,7 @@ Journey exercised (all through the live server + runner + mock LLM):
 
 Runs against the mock LLM server — no real API key needed::
 
-    pytest tests/e2e/test_session_rename_repeatable.py -v
+    pytest packages/neutral/tests/e2e/test_session_rename_repeatable.py -v
 """
 
 from __future__ import annotations

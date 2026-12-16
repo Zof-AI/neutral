@@ -37,7 +37,7 @@ runner's delay -- the assertions pass.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_session_snapshot_runner_probe_timeout_e2e.py -v
+        packages/neutral/tests/e2e/test_session_snapshot_runner_probe_timeout_e2e.py -v
 """
 
 from __future__ import annotations

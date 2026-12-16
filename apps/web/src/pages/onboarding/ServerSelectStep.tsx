@@ -42,7 +42,7 @@ import {
 } from "@/pages/onboarding/primitives";
 import { cn } from "@/lib/utils";
 import { ownServerName } from "@/lib/serverNames";
-import "../../../electron/src/url.js";
+import "../../../../desktop/src/url.js";
 
 const DEFAULT_LOCAL = "http://localhost:6767";
 const CREATE_SERVER_URL = "https://github.com/Zof-AI/zof-neutral#readme";

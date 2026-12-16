@@ -1,7 +1,7 @@
 """Unit tests for the grant policy in :mod:`zof_neutral.server.session_sharing`.
 
 The share route's HTTP behaviour is covered by
-``tests/server/routes/test_sessions_sharing_mode.py``. These tests pin each check
+``packages/neutral/tests/server/routes/test_sessions_sharing_mode.py``. These tests pin each check
 at the helper layer, using plain ``app.state`` stand-ins.
 """
 

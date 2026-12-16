@@ -1,6 +1,6 @@
 """Helper: spawn a dedicated Zof Neutral server behind a configured base path.
 
-Mirrors the shared ``live_server`` spawn (``tests/e2e_ui/conftest.py``) but
+Mirrors the shared ``live_server`` spawn (``packages/neutral/tests/e2e_ui/conftest.py``) but
 sets ``ZOF_NEUTRAL_WEB_BASE_PATH`` and needs no mock-LLM-backed runner — the
 routing/asset/WebSocket-resolution behavior under test needs no agent turn.
 """

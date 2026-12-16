@@ -4107,7 +4107,7 @@ def test_cascade_delete_removes_descendants(
     )
 
 
-# ── Runner pinning (designs/RUNNER.md §5) ─────────────
+# ── Runner pinning (docs/design/RUNNER.md §5) ─────────────
 
 
 def test_runner_id_default_null(
@@ -5275,7 +5275,7 @@ def test_update_conversation_replaces_terminal_launch_args(
     unchanged.
 
     This pins the resume semantics from
-    designs/NATIVE_RUNNER_SERVER_LAUNCH.md: a cold resume with new
+    docs/design/NATIVE_RUNNER_SERVER_LAUNCH.md: a cold resume with new
     flags overwrites the prior set rather than appending to it. If the
     store appended instead of replacing, the second assertion would
     see the concatenation and fail — which is exactly the bug that
@@ -5442,7 +5442,7 @@ def test_workspace_persists_for_cli_session_without_host_id(
     """
     A CLI session can record its starting cwd without a host_id.
 
-    Pairs with the schema-level test in ``tests/db/test_migration_workspace.py``
+    Pairs with the schema-level test in ``packages/neutral/tests/db/test_migration_workspace.py``
     that proves the check constraint is one-way (host_id requires
     workspace, not the reverse). This test exercises the same path
     through the store interface to catch regressions where the store

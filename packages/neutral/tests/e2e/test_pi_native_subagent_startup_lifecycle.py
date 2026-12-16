@@ -197,7 +197,8 @@ def pi_startup_rig(tmp_path: Path) -> Iterator[PiRig]:
             "TERM": "xterm-256color",
             "NO_PROXY": "localhost,127.0.0.1",
             "PYTHONPATH": os.pathsep.join(
-                str(path) for path in (_ROOT, _ROOT / "sdks/python-client", _ROOT / "sdks/ui")
+                str(path)
+                for path in (_ROOT, _ROOT / "packages/sdk-python", _ROOT / "packages/sdk-ui")
             ),
         }
     )

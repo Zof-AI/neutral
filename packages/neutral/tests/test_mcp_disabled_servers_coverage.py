@@ -27,7 +27,7 @@ def test_every_supported_executor_has_exactly_one_launch_hook():
     assert listed == supported
     calls = Counter()
     settings_reapplications = 0
-    root = REPO_ROOT / "zof_neutral"
+    root = REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral"
     for path in root.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if not isinstance(node, ast.Call):

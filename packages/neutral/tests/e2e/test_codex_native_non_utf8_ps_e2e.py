@@ -14,7 +14,7 @@ the codex terminal must still register.
 Run::
 
     ZOF_NEUTRAL_E2E_CODEX_NATIVE=1 \\
-    .venv/bin/python -m pytest tests/e2e/test_codex_native_non_utf8_ps_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_non_utf8_ps_e2e.py -v
 """
 
 from __future__ import annotations
@@ -92,12 +92,12 @@ def _spawn_host_daemon(
     env["HOME"] = str(home_dir)
     env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
     # Absolute sdks paths: the daemon-spawned runner (zygote) runs from the
-    # session workspace, where a relative ``sdks/python-client`` would not
+    # session workspace, where a relative ``packages/sdk-python`` would not
     # resolve ``zof_neutral_client``.
     py_paths = [
         str(repo_root),
-        str(repo_root / "sdks" / "python-client"),
-        str(repo_root / "sdks" / "ui"),
+        str(repo_root / "packages" / "sdk-python"),
+        str(repo_root / "packages" / "sdk-ui"),
     ]
     if env.get("PYTHONPATH"):
         py_paths.append(env["PYTHONPATH"])

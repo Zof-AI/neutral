@@ -16,7 +16,7 @@ native-claude, plus a twin for native-codex.
 
 Usage::
 
-    python -m pytest tests/e2e/test_host_tokenless_profile_console_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_host_tokenless_profile_console_e2e.py -v
 """
 
 from __future__ import annotations
@@ -105,8 +105,8 @@ def _host_env(home: Path) -> dict[str, str]:
     env["ZOF_NEUTRAL_CONFIG_HOME"] = str(home / ".zof-neutral")
     pythonpath = [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
     ]
     if env.get("PYTHONPATH"):
         pythonpath.append(env["PYTHONPATH"])

@@ -212,10 +212,10 @@ def test_message_display_hook_many_appends_stay_line_clean(
 #
 # Claude Code blocks its TUI on command hooks, so every module on a hook's
 # import path is paid per streamed chunk / statusline tick / tool call.
-# ``zof_neutral/__init__`` re-exports lazily (PEP 562) precisely to keep these
+# ``packages/neutral/src/zof_neutral/__init__`` re-exports lazily (PEP 562) precisely to keep these
 # subprocesses cheap. The guards below pin the import graph in a fresh
 # interpreter — the deterministic form of the latency claim; the wall-clock
-# form is the ``native_hook_spawn`` benchmark journey (dev/benchmarks).
+# form is the ``native_hook_spawn`` benchmark journey (scripts/dev/benchmarks).
 
 _HEAVY_IMPORTS = (
     "fastapi",

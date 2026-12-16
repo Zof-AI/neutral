@@ -17,7 +17,7 @@
 #      download).
 #
 # Usage:
-#   tests/e2e_ui/visual/regen_baseline_docker.sh [--skip-build]
+#   packages/neutral/tests/e2e_ui/visual/regen_baseline_docker.sh [--skip-build]
 #
 #   --skip-build  Reuse existing SPA and Storybook builds instead of building
 #                 in a container. The bundles are platform-independent, so host
@@ -34,9 +34,9 @@ NODE_IMAGE="node:20-bookworm"
 PLATFORM="linux/amd64"
 # Match the workspace package-manager pin used by CI.
 PNPM_VERSION="11.15.1"
-BUILD_OUTPUT="zof_neutral/server/static/web-ui"
-STORYBOOK_OUTPUT="web/storybook-static"
-SNAP_ROOT="tests/e2e_ui/visual/snapshots"
+BUILD_OUTPUT="packages/neutral/src/zof_neutral/server/static/web-ui"
+STORYBOOK_OUTPUT="apps/web/storybook-static"
+SNAP_ROOT="packages/neutral/tests/e2e_ui/visual/snapshots"
 
 SKIP_BUILD=false
 while [ $# -gt 0 ]; do
@@ -83,9 +83,9 @@ if ! "$CONTAINER_RUNTIME" run --rm --platform "$PLATFORM" -v "$PWD":/work -w /wo
   "$PW_IMAGE" bash -c '
     pip install --quiet uv &&
     uv sync --extra all --group test &&
-    (uv run pytest tests/e2e_ui/visual -m visual \
+    (uv run pytest packages/neutral/tests/e2e_ui/visual -m visual \
       -p no:rerunfailures --ui-skip-build --ignore-size-diff || true) &&
-    uv run pytest tests/e2e_ui/visual -m visual \
+    uv run pytest packages/neutral/tests/e2e_ui/visual -m visual \
       -p no:rerunfailures --ui-skip-build
   '; then
   RENDER_FAILED=true
@@ -94,7 +94,7 @@ fi
 # Files the container wrote are root-owned; hand them back so git add works unprivileged.
 # Includes web (node_modules + build intermediates the Node container wrote).
 "$CONTAINER_RUNTIME" run --rm --platform "$PLATFORM" -v "$PWD":/work "$PW_IMAGE" \
-  chown -R "$(id -u):$(id -g)" /work/tests/e2e_ui/visual /work/"$BUILD_OUTPUT" /work/web 2>/dev/null || true
+  chown -R "$(id -u):$(id -g)" /work/packages/neutral/tests/e2e_ui/visual /work/"$BUILD_OUTPUT" /work/apps/web 2>/dev/null || true
 
 echo
 if [ "$RENDER_FAILED" = true ]; then

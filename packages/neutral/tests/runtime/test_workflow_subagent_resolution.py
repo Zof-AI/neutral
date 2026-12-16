@@ -45,7 +45,7 @@ def _default_sandbox_binary_present(monkeypatch: pytest.MonkeyPatch) -> None:
     PATH for a no-``os_env`` parent (``_ensure_default_sandbox_runnable``).
     These tests exercise resolution, not the probe, so default it to
     "binary present" (same fixture as
-    ``tests/tools/builtins/test_web_fetch.py``, which owns the
+    ``packages/neutral/tests/tools/builtins/test_web_fetch.py``, which owns the
     probe-specific coverage).
     """
     monkeypatch.setattr(shutil, "which", lambda cmd: f"/usr/bin/{cmd}")

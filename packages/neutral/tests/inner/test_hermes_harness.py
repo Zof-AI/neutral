@@ -1,7 +1,7 @@
 """
 Tests for the ``harness: hermes`` wrap shape.
 
-Mirror of ``tests/inner/test_pi_harness.py`` — verifies the wrap
+Mirror of ``packages/neutral/tests/inner/test_pi_harness.py`` — verifies the wrap
 module has the same shape (registry entry, FastAPI app routes,
 env-var-driven lazy executor construction). Does NOT exercise
 the real Hermes CLI; the inner ``HermesExecutor.__init__`` is

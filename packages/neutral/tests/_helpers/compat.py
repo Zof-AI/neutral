@@ -78,7 +78,7 @@ def _compat_cwd(env_var: str, label: str) -> str | None:
     A neutral working directory for a redirected subprocess, or ``None``.
 
     ``python -m zof_neutral...`` puts the CWD on ``sys.path[0]``, so a subprocess
-    launched from the repo checkout would import the worktree's ``zof_neutral/``
+    launched from the repo checkout would import the worktree's ``packages/neutral/src/zof_neutral/``
     package — shadowing the pinned older install exactly like a ``PYTHONPATH``
     prepend would. A stable empty directory forces the pinned venv's installed
     ``zof-neutral`` to resolve.
@@ -88,7 +88,7 @@ def _compat_cwd(env_var: str, label: str) -> str | None:
         ``"server"`` or ``"runner"``.
     :returns: A stable empty directory path in compat mode; ``None`` otherwise
         (inherit the parent's CWD — today's behavior).
-    """
+    """  # noqa: E501
     if _compat_python(env_var) is None:
         return None
     if label not in _compat_cwds:
@@ -147,12 +147,12 @@ def compat_server_cwd() -> str | None:
     Working directory for the server subprocess, or ``None`` to inherit.
 
     See :func:`_compat_cwd`. In compat mode the server runs from a stable
-    empty directory so the worktree's ``zof_neutral/`` doesn't shadow the pinned
+    empty directory so the worktree's ``packages/neutral/src/zof_neutral/`` doesn't shadow the pinned
     older install via ``sys.path[0]``.
 
     :returns: A stable empty directory path in compat mode; ``None`` outside
         compat mode (inherit the parent's CWD — today's behavior).
-    """
+    """  # noqa: E501
     return _compat_cwd(COMPAT_SERVER_PYTHON_ENV, "server")
 
 

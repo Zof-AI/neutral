@@ -270,7 +270,7 @@ encrypted at rest; without it tokens are kept in memory only and lost on restart
 all your saved settings (agent, host, workspace, and thread→session mappings).
 Run `/zof-neutral` afterwards to set up again.
 
-See `designs/DEVICE_AUTH.md` in the main repo for the full design and
+See `docs/design/DEVICE_AUTH.md` in the main repo for the full design and
 threat model.
 
 ### Databricks Apps web-auth

@@ -1,7 +1,7 @@
 # Zof Neutral load test
 
 A load test where **each simulated user is a real Zof Neutral host**. Sibling to
-`dev/benchmarks/`: benchmarks measure single-request latency in isolation; this
+`scripts/dev/benchmarks/`: benchmarks measure single-request latency in isolation; this
 drives **concurrent, end-to-end load** — hosts → sessions → real multi-turn
 conversations.
 
@@ -42,7 +42,7 @@ agent, then runs Locust against it. There is **no `--server` to pass** — mocki
 the LLM requires a stack the test controls.
 
 ```bash
-python dev/loadtest/run.py --users 8 --sessions-per-user 2 --turns-per-session 4
+python scripts/dev/loadtest/run.py --users 8 --sessions-per-user 2 --turns-per-session 4
 ```
 
 | Flag | Default | Meaning |

@@ -26,11 +26,11 @@ _REPO_ROOT = REPO_ROOT
 # Deliberately not repo-wide: runner tool/transport clients talk to harnesses
 # and MCP endpoints, where the environment's proxy is the right thing to use.
 _SERVER_CLIENT_MODULES: list[Path] = [
-    *sorted((_REPO_ROOT / "zof_neutral").glob("*_native.py")),
-    _REPO_ROOT / "zof_neutral" / "chat.py",
-    _REPO_ROOT / "zof_neutral" / "cli.py",
-    _REPO_ROOT / "zof_neutral" / "runner" / "_entry.py",
-    _REPO_ROOT / "zof_neutral" / "runner" / "app.py",
+    *sorted((_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral").glob("*_native.py")),
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "chat.py",
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "cli.py",
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "runner" / "_entry.py",
+    _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "runner" / "app.py",
 ]
 
 
@@ -42,7 +42,7 @@ def _clients_missing_trust_env(path: Path) -> list[int]:
     URL is not pinned to the Zof Neutral server, so the proxy question is the
     caller's to answer at the request site.
 
-    :param path: Module to scan, e.g. ``zof_neutral/claude_native.py``.
+    :param path: Module to scan, e.g. ``packages/neutral/src/zof_neutral/claude_native.py``.
     :returns: Line numbers of offending ``httpx.Client``/``AsyncClient`` calls.
     """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

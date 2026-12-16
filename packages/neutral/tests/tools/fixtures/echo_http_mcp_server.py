@@ -9,7 +9,7 @@ TCP proxy between client and server to simulate network faults.
 
 Usage:
 
-    python tests/tools/fixtures/echo_http_mcp_server.py <port>
+    python packages/neutral/tests/tools/fixtures/echo_http_mcp_server.py <port>
 
 Binds ``127.0.0.1:<port>`` and serves MCP at ``/mcp``.
 """

@@ -194,5 +194,5 @@ It reads no real usage data and creates no persistent objects. Run it explicitly
 CI_MODEL_USAGE_SQL_PROFILE=<profile> CI_MODEL_USAGE_SQL_WAREHOUSE=<warehouse-id> \
   uv run --no-project --python 3.12 --with pytest --with databricks-sdk \
   --with databricks-sql-connector python -m pytest \
-  --confcutdir=tests/scripts -o addopts= tests/scripts/test_ci_model_usage_sql.py
+  --confcutdir=packages/neutral/tests/scripts -o addopts= packages/neutral/tests/scripts/test_ci_model_usage_sql.py
 ```

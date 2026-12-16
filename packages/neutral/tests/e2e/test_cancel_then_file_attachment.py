@@ -15,7 +15,7 @@ mock queue key after reset_mock_llm.
 
 Usage::
 
-    pytest tests/e2e/test_cancel_then_file_attachment.py -v
+    pytest packages/neutral/tests/e2e/test_cancel_then_file_attachment.py -v
 """
 
 from __future__ import annotations

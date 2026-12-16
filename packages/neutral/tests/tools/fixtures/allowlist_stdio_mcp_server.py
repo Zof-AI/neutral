@@ -12,7 +12,7 @@ needs no external services, credentials, or network access.
 
 Usage::
 
-    python tests/tools/fixtures/allowlist_stdio_mcp_server.py
+    python packages/neutral/tests/tools/fixtures/allowlist_stdio_mcp_server.py
 
 ``FastMCP.run()`` defaults to stdio transport, so the process
 reads/writes MCP protocol frames on stdin/stdout.

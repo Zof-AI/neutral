@@ -21,7 +21,7 @@ verifies:
 
 Usage::
 
-    pytest tests/e2e/test_policies_e2e.py \\
+    pytest packages/neutral/tests/e2e/test_policies_e2e.py \\
         --llm-api-key $LLM_API_KEY -v
 """
 

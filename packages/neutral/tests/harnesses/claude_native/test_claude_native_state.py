@@ -7,7 +7,7 @@ path can detect cwd mismatches that would otherwise make
 ``claude --resume`` exit immediately on launch.
 
 The test session's :func:`_isolate_claude_native_state` autouse
-fixture (defined in ``tests/conftest.py``) redirects the state
+fixture (defined in ``packages/neutral/tests/conftest.py``) redirects the state
 root to a per-session ``tmp_path`` via
 :data:`ZOF_NEUTRAL_CLAUDE_NATIVE_STATE_DIR`, so these tests never
 touch the developer's real ``~/.zof-neutral``.
@@ -288,7 +288,7 @@ def test_state_root_env_var_redirects_state(
     tree.
 
     Tests rely on this for isolation (the autouse
-    ``_isolate_claude_native_state`` fixture in ``tests/conftest.py``).
+    ``_isolate_claude_native_state`` fixture in ``packages/neutral/tests/conftest.py``).
     If the override stopped working, every test that drives the
     wrapper would silently write to the developer's real
     ``~/.zof-neutral/``.

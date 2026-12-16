@@ -7,7 +7,7 @@ answers in its own TUI. The reply must still be mirrored into the chat. Run
 without credentials using the local mock Gemini server::
 
     ZOF_NEUTRAL_E2E_ANTIGRAVITY=mock uv run --no-sync pytest --ui-skip-build -v \
-        tests/e2e_ui/shells/test_antigravity_native_cold_start_mirror.py
+        packages/neutral/tests/e2e_ui/shells/test_antigravity_native_cold_start_mirror.py
 """
 
 from __future__ import annotations

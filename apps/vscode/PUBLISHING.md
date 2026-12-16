@@ -6,9 +6,9 @@ a `.vsix` and attaches it to a GitHub release.
 
 ## Release a build
 
-1. Open a pull request that bumps `version` in `editors/vscode/package.json` and
-   adds a section to `editors/vscode/CHANGELOG.md`. Merge it.
-2. Build the package from the merged commit, in `editors/vscode`:
+1. Open a pull request that bumps `version` in `apps/vscode/package.json` and
+   adds a section to `apps/vscode/CHANGELOG.md`. Merge it.
+2. Build the package from the merged commit, in `apps/vscode`:
 
    ```bash
    pnpm install --frozen-lockfile

@@ -189,7 +189,7 @@ def test_agents_allow_duplicate_template_names_at_db_layer(
 
     Uniqueness moved from a partial unique index to the store layer (MySQL
     has no partial indexes), so a raw double-insert succeeds; the guard lives
-    in ``SqlAlchemyAgentStore.create`` (see tests/stores/test_agent_store.py).
+    in ``SqlAlchemyAgentStore.create`` (see packages/neutral/tests/stores/test_agent_store.py).
     """
     with db_engine.begin() as conn:
         conn.execute(

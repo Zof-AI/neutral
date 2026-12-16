@@ -27,7 +27,7 @@ from tests._helpers.session import post_session_bundle
 from tests.e2e_ui.conftest import _build_hello_world_bundle
 
 # Reserved label key that stores project membership (see
-# ``sqlalchemy_store.list_projects`` and ``web/src/lib/sessionListCache.ts``).
+# ``sqlalchemy_store.list_projects`` and ``apps/web/src/lib/sessionListCache.ts``).
 _PROJECT_LABEL_KEY = "zof_neutral_project"
 
 # Server page size for ``GET /v1/sessions`` (see ``fetchConversationsPage``).

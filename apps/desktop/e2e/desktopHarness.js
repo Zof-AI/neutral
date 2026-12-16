@@ -35,10 +35,12 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 /** The Electron app package root (its package.json `main` is src/main.js). */
 const APP_ROOT = path.resolve(__dirname, "..");
 /** The SPA the server serves; the Python suite builds it into here too. */
-const WEB_UI_DIST = path.join(REPO_ROOT, "zof_neutral", "server", "static", "web-ui");
+const WEB_UI_DIST = path.join(REPO_ROOT, "packages", "neutral", "src", "zof_neutral", "server", "static", "web-ui");
 /** The mock LLM server the Python suite drives, reused verbatim. */
 const MOCK_LLM_SERVER = path.join(
   REPO_ROOT,
+  "packages",
+  "neutral",
   "tests",
   "server",
   "integration",
@@ -178,7 +180,7 @@ async function spawnServer(tmpDir, { env: extraEnv } = {}) {
 
   const mockOut = fs.openSync(mockLog, "w");
   const mockProc = spawn(PYTHON, [MOCK_LLM_SERVER, String(mockPort)], {
-    env: { ...process.env, PYTHONPATH: REPO_ROOT },
+    env: { ...process.env, PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src") },
     stdio: ["ignore", mockOut, mockOut],
   });
   // A bad PYTHON (ENOENT) fires 'error' async; surface it as a rejection rather
@@ -232,7 +234,7 @@ async function spawnServer(tmpDir, { env: extraEnv } = {}) {
     {
       env: {
         ...cleanEnv,
-        PYTHONPATH: REPO_ROOT,
+        PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src"),
         OPENAI_BASE_URL: `${mockUrl}/v1`,
         OPENAI_API_KEY: "mock-key",
         ANTHROPIC_API_KEY: "",

@@ -19,7 +19,7 @@ use crate::supervisor::Cmd;
 /// single `Cmd::Reload(n)` on `cmd_tx`. The returned debouncer must be kept
 /// alive for the watch to persist.
 ///
-/// Gitignored files (e.g. the build-time `zof_neutral/_build_info.py`) are skipped
+/// Gitignored files (e.g. the build-time `packages/neutral/src/zof_neutral/_build_info.py`) are skipped
 /// so churn from generated files doesn't trigger reloads. With `debug` on, every
 /// observed change is logged with whether it triggered a reload or why it was
 /// skipped.
@@ -87,7 +87,7 @@ fn is_mutating(kind: &EventKind) -> bool {
 
 /// Build a gitignore matcher from the repo's root `.gitignore` and
 /// `.git/info/exclude`. Both are best-effort — a missing or malformed file just
-/// contributes no rules. Nested `.gitignore` files under `zof_neutral/` are not
+/// contributes no rules. Nested `.gitignore` files under `packages/neutral/src/zof_neutral/` are not
 /// consulted (the repo has none today); add them here if that changes.
 fn build_ignore(repo_root: &Path) -> Gitignore {
     let mut b = GitignoreBuilder::new(repo_root);
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn plain_python_file_triggers_reload() {
-        let ig = ignore_with("zof_neutral/_build_info.py");
+        let ig = ignore_with("packages/neutral/src/zof_neutral/_build_info.py");
         assert_eq!(classify(Path::new("/repo/zof_neutral/cli.py"), &ig), Ok(()));
     }
 
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn gitignored_python_file_is_skipped() {
-        let ig = ignore_with("zof_neutral/_build_info.py");
+        let ig = ignore_with("packages/neutral/src/zof_neutral/_build_info.py");
         assert_eq!(
             classify(Path::new("/repo/zof_neutral/_build_info.py"), &ig),
             Err("gitignored")
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn non_python_file_is_skipped() {
-        let ig = ignore_with("zof_neutral/_build_info.py");
+        let ig = ignore_with("packages/neutral/src/zof_neutral/_build_info.py");
         assert_eq!(
             classify(Path::new("/repo/zof_neutral/notes.txt"), &ig),
             Err("non-.py")
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn pycache_file_is_skipped() {
-        let ig = ignore_with("zof_neutral/_build_info.py");
+        let ig = ignore_with("packages/neutral/src/zof_neutral/_build_info.py");
         assert_eq!(
             classify(Path::new("/repo/zof_neutral/__pycache__/cli.py"), &ig),
             Err("__pycache__")

@@ -19,7 +19,7 @@ credentials, and complete. This drives the real journey: a real
 
 Usage::
 
-    python -m pytest tests/e2e/test_login_accounts_proxy_env.py -v --timeout=300
+    python -m pytest packages/neutral/tests/e2e/test_login_accounts_proxy_env.py -v --timeout=300
 """
 
 from __future__ import annotations

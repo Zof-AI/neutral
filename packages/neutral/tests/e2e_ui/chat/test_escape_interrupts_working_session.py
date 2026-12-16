@@ -3,7 +3,7 @@
 Reproduces the escape-no-interrupt defect: pressing Escape in the chat composer
 does not interrupt the agent, while clicking the Interrupt (Stop) button does.
 
-The two affordances gate on different signals in ``web/src/pages/ChatPage.tsx``:
+The two affordances gate on different signals in ``apps/web/src/pages/ChatPage.tsx``:
 
 * the Interrupt button (``showInterruptButton = isWorking && !hasDraft``) keys off
   ``isWorking = computeIsWorking(sessionStatus)`` -- the **server** session
@@ -41,7 +41,7 @@ activity. The trailing control confirms the Interrupt button interrupts the same
 state (the correct, session-activity-gated behavior Escape must match), so a
 failure is specifically "Escape is broken", not "interrupt is broken"::
 
-    pytest tests/e2e_ui/chat/test_escape_interrupts_working_session.py
+    pytest packages/neutral/tests/e2e_ui/chat/test_escape_interrupts_working_session.py
 """
 
 from __future__ import annotations

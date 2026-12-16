@@ -22,7 +22,7 @@ observable deterministically, with no dependence on external-network shape
 (the suite's real leaking tests point at ``https://example.com``, whose
 orphan lifetime varies with how fast that host answers).
 
-The nested pytest loads ``tests/conftest.py`` as a plugin, so it exercises
+The nested pytest loads ``packages/neutral/tests/conftest.py`` as a plugin, so it exercises
 the session-level spawn/teardown wiring under test: the conftest points
 ``ZOF_NEUTRAL_DATA_DIR`` at a fresh ``mkdtemp(prefix="zof-neutral-pytest-")``
 (honoring ``TMPDIR``), and its ``pytest_unconfigure`` owns reaping.
@@ -33,7 +33,7 @@ processes.
 No LLM is needed — this is pure process-lifecycle wiring — so it runs
 without ``--llm-api-key``::
 
-    .venv/bin/python -m pytest tests/e2e/test_pytest_process_leak_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_pytest_process_leak_e2e.py -v
 """
 
 from __future__ import annotations
@@ -222,7 +222,7 @@ def test_pytest_run_leaves_no_zof_neutral_processes(tmp_path: Path) -> None:
             "-p",
             "no:cacheprovider",
             # The probe file lives outside the repo tree, so pytest would
-            # not discover tests/conftest.py for it. Load it explicitly:
+            # not discover packages/neutral/tests/conftest.py for it. Load it explicitly:
             # it is the session-level spawn/teardown wiring under test
             # (ZOF_NEUTRAL_DATA_DIR isolation + unconfigure cleanup).
             "-p",

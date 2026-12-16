@@ -2,7 +2,7 @@
 
 The server builds the routing backends. A runner attached from another process
 must still offer the advisor whenever its server reports
-``smart_routing_enabled: true``. ``tests/e2e/test_advise_models_remote_runner.py``
+``smart_routing_enabled: true``. ``packages/neutral/tests/e2e/test_advise_models_remote_runner.py``
 covers both attachment topologies at the API layer; this is the visible journey.
 """
 

@@ -32,7 +32,7 @@ from zof_neutral.spec.zof_neutral import (
     agent_def_to_agent_spec,
     # NOTE: imported from the same module as the reverse
     # direction — both functions ship in
-    # ``zof_neutral/spec/zof_neutral.py`` per the design. Phase 1
+    # ``packages/neutral/src/zof_neutral/spec/zof_neutral.py`` per the design. Phase 1
     # adds this symbol; phase 2 consumes it here.
     agent_spec_to_agent_def,
 )

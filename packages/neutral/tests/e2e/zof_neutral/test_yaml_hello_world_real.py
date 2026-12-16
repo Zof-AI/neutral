@@ -103,7 +103,15 @@ def test_yaml_hello_world_real(
     )
 
     env = _build_harness_env(harness, mock_credentials_env, mock_llm_server_url)
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     result = subprocess.run(
         [

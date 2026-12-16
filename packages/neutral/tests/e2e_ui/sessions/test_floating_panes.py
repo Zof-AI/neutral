@@ -2,11 +2,11 @@
 
 The flag is turned on by answering ``/v1/info`` with it added to the server's own features,
 alongside ``workspace_sidebar_v2``; the server side, where it follows ``workspace_sidebar_v2``
-until a deployment names it, is covered by ``tests/server/test_feature_flags.py``. Pixels are
+until a deployment names it, is covered by ``packages/neutral/tests/server/test_feature_flags.py``. Pixels are
 read as painted: rows run from inside the sidebar across its edge to the chat's card, and one
 surface has no step along them. Set ``ZOF_NEUTRAL_E2E_CAPTURES`` to a directory to keep the
 screenshots.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

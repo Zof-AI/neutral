@@ -1,10 +1,10 @@
 packages:
-  - 'web'
-  - 'web/electron'
+  - 'apps/web'
+  - 'apps/desktop'
   - '.github/ci-deps'
-  - 'editors/vscode'
+  - 'apps/vscode'
   - 'deploy/cloudflare'
-  - 'sdks/web-extension'
+  - 'packages/web-extension'
   - 'examples/extensions/hello-page/web'
 
 # 7-day dependency cooldown, mirroring the Python-side exclude-newer = "P7D" in uv.toml.
@@ -137,11 +137,11 @@ allowBuilds:
   '@google/genai': true
   '@vscode/vsce-sign': true
   canvas: true
-  # electron + playwright: the desktop recording lane (web/electron/e2e/) needs
+  # electron + playwright: the desktop recording lane (apps/desktop/e2e/) needs
   # their postinstall scripts to run — electron downloads its ~100MB runtime
   # binary and playwright its driver. Without these, `pnpm install` in the
   # electron package "succeeds" but leaves the binaries absent, so the lane
-  # can't launch. Dev/test only (both are web/electron devDependencies; not
+  # can't launch. Dev/test only (both are apps/desktop devDependencies; not
   # bundled into the shipped app).
   electron: true
   electron-winstaller: true

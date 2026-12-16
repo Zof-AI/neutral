@@ -21,8 +21,8 @@ from tests.scripts.test_dependabot_automerge import (
     policy_module as policy_module,
 )
 
-SIDECAR = "tests/codex_parity/sidecar/Cargo.lock"
-ZOF_NEUTRAL_DEV = "dev/zof_neutral_dev/Cargo.lock"
+SIDECAR = "packages/neutral/tests/codex_parity/sidecar/Cargo.lock"
+ZOF_NEUTRAL_DEV = "scripts/zof_neutral_dev/Cargo.lock"
 SOURCE = "registry+https://github.com/rust-lang/crates.io-index"
 TARGETS = {
     SIDECAR: {"workflows": ["ci.yml", "e2e-ui.yml"], "checks": ["Pytest (codex-parity)"]},
@@ -594,7 +594,7 @@ def test_cargo_manifest_preserves_workspace_and_settings(cargo_update, policy_mo
 
 @pytest.mark.parametrize(
     "extra_path",
-    [ZOF_NEUTRAL_DEV, "other/Cargo.lock", "dev/zof_neutral_dev/Cargo.toml", "README.md"],
+    [ZOF_NEUTRAL_DEV, "other/Cargo.lock", "scripts/zof_neutral_dev/Cargo.toml", "README.md"],
 )
 def test_cargo_rejects_multiple_or_untested_targets(cargo_update, policy_module, extra_path):
     state, evaluate = cargo_update

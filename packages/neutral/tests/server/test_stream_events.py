@@ -115,12 +115,12 @@ def test_emit_sites_referenced_by_grep_are_all_in_the_union() -> None:
     # routes/sessions.py.
     repo_root = REPO_ROOT
     paths = [
-        repo_root / "zof_neutral/runtime/workflow.py",
-        repo_root / "zof_neutral/runtime/compaction.py",
-        repo_root / "zof_neutral/runtime/policies/approval.py",
-        repo_root / "zof_neutral/runtime/llm_retry.py",
-        repo_root / "zof_neutral/runtime/tool_retry.py",
-        repo_root / "zof_neutral/server/routes/sessions.py",
+        repo_root / "packages/neutral/src/zof_neutral/runtime/workflow.py",
+        repo_root / "packages/neutral/src/zof_neutral/runtime/compaction.py",
+        repo_root / "packages/neutral/src/zof_neutral/runtime/policies/approval.py",
+        repo_root / "packages/neutral/src/zof_neutral/runtime/llm_retry.py",
+        repo_root / "packages/neutral/src/zof_neutral/runtime/tool_retry.py",
+        repo_root / "packages/neutral/src/zof_neutral/server/routes/sessions.py",
     ]
     pattern = re.compile(r'"type":\s*"(response\.[^"]+|session\.[^"]+)"')
     found: set[str] = set()
@@ -520,7 +520,7 @@ def test_session_created_event_payload_shape() -> None:
     The DBOS-removal cutover folded the standalone
     ``_publish_session_created_on_parent`` helper from
     ``spawn.py`` into the runner's sub-agent dispatch (see
-    ``zof_neutral/runner/tool_dispatch.py::_execute_subagent_tool``).
+    ``packages/neutral/src/zof_neutral/runner/tool_dispatch.py::_execute_subagent_tool``).
     The wire-level invariants the helper used to encode are still
     enforced by the model itself — that the event identifies a
     parent-side ``conversation_id``, a ``child_session_id``, the

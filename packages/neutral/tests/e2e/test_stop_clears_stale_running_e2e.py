@@ -10,9 +10,9 @@ Journey: run one in-process turn to completion, persist ``running`` on the row, 
 server so its status cache is cold, then send ``interrupt`` or ``stop_session`` and expect the
 snapshot, session list, and stored row to report ``idle``.
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke with::
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke with::
 
-    pytest tests/e2e/test_stop_clears_stale_running_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_stop_clears_stale_running_e2e.py -v
 """
 
 from __future__ import annotations

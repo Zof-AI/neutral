@@ -18,7 +18,7 @@ Ctrl+G debug overview). Driving it from tests requires:
 The helpers here encapsulate that ceremony so individual tests
 stay focused on the behavior they exercise.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 shared infrastructure.
 """
 

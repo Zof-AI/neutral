@@ -44,7 +44,7 @@ def _result(decision: dict[str, Any]) -> str:
     [
         # Local / read-only work is always allowed.
         ("git status", "ALLOW"),
-        ("pytest tests/ -q", "ALLOW"),
+        ("pytest packages/neutral/tests/ -q", "ALLOW"),
         ("git commit -m wip", "ALLOW"),
         ("git merge --no-ff nessie/t1", "ALLOW"),
         ("git worktree add .worktrees/t1 -b nessie/t1", "ALLOW"),
@@ -397,7 +397,7 @@ def test_headless_subagent_purpose_guard_ignores_non_session_tools() -> None:
     "path,expected",
     [
         ("src/app.py", "ALLOW"),
-        ("web/src/store/chatStore.ts", "ALLOW"),
+        ("apps/web/src/store/chatStore.ts", "ALLOW"),
         # normpath collapses safe ..-then-back traversals — these stay in tree.
         ("subdir/../file.py", "ALLOW"),
         ("/etc/passwd", "DENY"),

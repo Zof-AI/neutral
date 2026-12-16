@@ -5,9 +5,9 @@ shell** — the main process, not the SPA. Examples: the dead-end 401 fallback
 to the setup page, in-window IdP rendering (RFC 8252), the session-expiry
 reload, window-open / OAuth-popup policy, the native host-enrollment dialog.
 
-## Why this isn't a `tests/e2e_ui/` pytest lane
+## Why this isn't a `packages/neutral/tests/e2e_ui/` pytest lane
 
-Every other recording lane is a pytest-playwright test under `tests/e2e_ui/`,
+Every other recording lane is a pytest-playwright test under `packages/neutral/tests/e2e_ui/`,
 because the bug is in the SPA and pytest-playwright's `--video` films the
 browser page. The desktop shell is different on two counts:
 
@@ -15,12 +15,12 @@ browser page. The desktop shell is different on two counts:
    never exercises — you have to drive the real packaged app.
 2. **Python Playwright has no Electron API.** `_electron.launch()` exists only
    in the JavaScript Playwright. So this lane is a small **JS** harness in the
-   `web/electron` package, run with `node --test` (the same runner as the rest
-   of `web/electron/test/`), not pytest.
+   `apps/desktop` package, run with `node --test` (the same runner as the rest
+   of `apps/desktop/test/`), not pytest.
 
 The harness still spawns the **same** mock-LLM + `zof-neutral server` pair the
 Python suite spawns (`desktopHarness.js` mirrors the env + argv of
-`tests/e2e_ui/conftest.py`), so the shell talks to the same deterministic fake
+`packages/neutral/tests/e2e_ui/conftest.py`), so the shell talks to the same deterministic fake
 backend — no real provider creds.
 
 ## Files
@@ -43,14 +43,14 @@ backend — no real provider creds.
 
 ## Prerequisites
 
-`electron` and `playwright` are `web/electron` devDependencies (Playwright is
+`electron` and `playwright` are `apps/desktop` devDependencies (Playwright is
 the one with the `_electron` API). The fast `web-test` CI job installs with
-`--filter web`, so it never pulls them — only a `web/electron` install does:
+`--filter web`, so it never pulls them — only a `apps/desktop` install does:
 
 ```bash
 # From the repo root, once:
 pnpm --filter web run build          # build the SPA the server serves
-cd web/electron && pnpm install      # brings in electron + playwright
+cd apps/desktop && pnpm install      # brings in electron + playwright
 ```
 
 On a headless CI box, wrap the run in `xvfb-run` so Electron has a display.
@@ -60,7 +60,7 @@ are absent (e.g. a `--filter web`-only checkout), so those runs stay green.
 ## Running
 
 ```bash
-cd web/electron
+cd apps/desktop
 # after building the SPA (see above):
 node --test e2e/desktop_connect.e2e.js
 # headless CI (needs a virtual display; set ZOF_NEUTRAL_PW_NO_SANDBOX so Electron's
@@ -101,14 +101,14 @@ normal chat submission, and returning to form editing after Design mode exits.
 The Radix fixture is a transformed, scrollable form; the test also checks popup
 positioning, clipping, scrolling, resizing, zooming, and accidental form submission.
 The same picker and fixtures run in headless Chromium in the regular UI CI suite:
-`uv run --no-sync pytest tests/e2e_ui/desktop/test_design_mode_dialog_focus.py`.
+`uv run --no-sync pytest packages/neutral/tests/e2e_ui/desktop/test_design_mode_dialog_focus.py`.
 
 ```bash
 # From the repository root after installing dependencies:
 pnpm --filter web run build
 pnpm --filter zof-neutral-desktop-electron run build:overlay
 ZOF_NEUTRAL_PYTHON="$PWD/.venv/bin/python" \
-  node --test --test-concurrency=1 web/electron/e2e/desktop_design_prompt.e2e.js
+  node --test --test-concurrency=1 apps/desktop/e2e/desktop_design_prompt.e2e.js
 ```
 
 Run on an interactive desktop and keep the test app foregrounded for its native
@@ -143,7 +143,7 @@ localhost permission lasts only until the desktop app restarts.
 pnpm --filter web run build
 pnpm --filter zof-neutral-desktop-electron run build:overlay
 ZOF_NEUTRAL_PYTHON="$PWD/.venv/bin/python" \
-  node --test web/electron/e2e/desktop_ssh_preview.e2e.js
+  node --test apps/desktop/e2e/desktop_ssh_preview.e2e.js
 ```
 
 The full UI CI lane runs this on shard 0 under Xvfb and uploads recordings.
@@ -163,7 +163,7 @@ browser tools must remain blocked without repeated prompts.
 ## Authoring a desktop reproduction
 
 For macOS titlebar clearance, build the SPA and run
-`ZOF_NEUTRAL_PYTHON="$PWD/.venv/bin/python" node --test web/electron/e2e/desktop_titlebar_zoom.e2e.js`
+`ZOF_NEUTRAL_PYTHON="$PWD/.venv/bin/python" node --test apps/desktop/e2e/desktop_titlebar_zoom.e2e.js`
 from the repository root. This checks real Electron zoom from 50% to 150%,
 14px/16px roots, sidebar toggling, and reloading at 80%. Set
 `ZOF_NEUTRAL_DESKTOP_RECORD_DIR` outside the checkout to retain the recording.
@@ -175,7 +175,7 @@ find with Ctrl+F (bar closed and open, and inside the bar) and Edit → Find…,
 checking the bar's query and match count. It needs Linux, an X display with
 XTEST, and a built SPA:
 `ZOF_NEUTRAL_PW_NO_SANDBOX=1 xvfb-run -a node --test e2e/desktop_find_selection_prefill.e2e.js`
-from `web/electron`.
+from `apps/desktop`.
 
 1. Copy `desktop_connect.e2e.js` to `e2e/desktop_<slug>.e2e.js`.
 2. If the bug's failure is **past** connect, pass `serverUrl` to
@@ -191,7 +191,7 @@ from `web/electron`.
    `try/finally` it never runs on the very path that produces the before-fix
    footage. Use `saveRecording(RECORD_DIR, "before-<facet>")` (or
    `fixed-<facet>`), then write the journey `caption` for the handoff exactly as
-   the other lanes do (see `dev/repro-agent/AGENTS.md`, Step 4).
+   the other lanes do (see `scripts/dev/repro-agent/AGENTS.md`, Step 4).
 
 ## Security-key notice
 

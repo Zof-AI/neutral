@@ -6,7 +6,7 @@ declared **inline** under ``tools:`` in ``config.yaml``, but was
 **silently ignored** when the same server is declared in a **sidecar**
 ``tools/mcp/*.yaml`` file. The inline parser reads and validates the
 key; both sidecar parsers (``_parse_stdio_mcp_server`` /
-``_parse_http_mcp_server`` in ``zof_neutral/spec/parser.py``) build the
+``_parse_http_mcp_server`` in ``packages/neutral/src/zof_neutral/spec/parser.py``) build the
 ``MCPServerConfig`` without ``tools=``, so the allow-list disappears
 before it reaches the enforcement seam. The failure is *open*: the
 agent gets MORE tools than the spec asked for, with no warning.
@@ -61,7 +61,13 @@ from tests.e2e_ui.conftest import (
 # The two-tool stdio MCP fixture: a SAFE ``echo`` and a forbidden
 # ``danger`` that returns a distinctive marker when it runs.
 _ALLOWLIST_MCP_SERVER = (
-    REPO_ROOT / "tests" / "tools" / "fixtures" / "allowlist_stdio_mcp_server.py"
+    REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "tools"
+    / "fixtures"
+    / "allowlist_stdio_mcp_server.py"
 )
 
 _PROBE = "sidecar-allowlist-probe"

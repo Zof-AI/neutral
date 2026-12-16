@@ -26,7 +26,7 @@ across PyPI releases. Three pieces ship together:
   process memory — which is what makes cycling a server safe.
 - PR #172 removed an earlier startup check that nagged on *install age* (it
   fired even when you were already on the latest version) and did a synchronous
-  `git fetch` on the hot path. The module (`zof_neutral/update_check.py`) stayed in
+  `git fetch` on the hot path. The module (`packages/neutral/src/zof_neutral/update_check.py`) stayed in
   the tree, dormant. This work rewires it correctly.
 
 ## Key constraint
@@ -41,7 +41,7 @@ servers/daemons/runners gracefully" really means **cycle them**:
 
 ## 1. Version-aware server signature
 
-`server_config_signature()` (`zof_neutral/host/local_server.py`) now folds the
+`server_config_signature()` (`packages/neutral/src/zof_neutral/host/local_server.py`) now folds the
 installed package version into the signature alongside the resolved auth source:
 
 ```python
@@ -57,7 +57,7 @@ no registered distribution contributes an empty version and is unaffected.)
 
 ## 2. `zof-neutral upgrade`
 
-`zof_neutral/cli.py`, command `upgrade`. Flow:
+`packages/neutral/src/zof_neutral/cli.py`, command `upgrade`. Flow:
 
 1. Bail on a source checkout / editable install (`_find_repo_root()` /
    `is_editable`) → tell the user to `git pull`.
@@ -81,7 +81,7 @@ Most of steps 2/5 reuse helpers that already existed in `update_check.py`.
 
 ## 3. "Release available" notice (the PR #172 redo)
 
-`zof_neutral/update_check.py`, installed-wheel path; wired into `main()` behind
+`packages/neutral/src/zof_neutral/update_check.py`, installed-wheel path; wired into `main()` behind
 `_should_skip_update_check(argv)` and a `sys.stderr.isatty()` gate.
 
 - **Only when newer**: compares installed vs. the cached latest version;

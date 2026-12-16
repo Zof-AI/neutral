@@ -187,7 +187,7 @@ def test_run_harness_live_matrix_covers_registered_coding_harnesses() -> None:
     GitHub's Copilot backend (no Databricks gateway path), so ``_build_copilot_spawn_env``
     emits none of the shared ``HARNESS_<H>_GATEWAY`` / profile probe vars this
     matrix drives. Its live round-trip is covered by the gated
-    ``tests/e2e/test_polly_copilot_e2e.py`` and the ``copilot-sdk-e2e-dev`` skill.
+    ``packages/neutral/tests/e2e/test_polly_copilot_e2e.py`` and the ``copilot-sdk-e2e-dev`` skill.
 
     ``cursor-native`` is excluded for the union of both reasons above.
 
@@ -264,8 +264,8 @@ def test_run_harness_live_matrix_covers_registered_coding_harnesses() -> None:
     Builtin ACP CLI harnesses (every row of ``ACP_CLI_HARNESSES``) are excluded
     for the same reason as ``goose``: each wraps an own-auth vendor CLI, so its
     spawn env carries no gateway/profile probe vars for this matrix to drive.
-    Their shared wiring is covered by ``tests/test_acp_cli_harnesses.py`` and
-    the ``tests/inner/test_acp_executor.py`` suite.
+    Their shared wiring is covered by ``packages/neutral/tests/test_acp_cli_harnesses.py`` and
+    the ``packages/neutral/tests/inner/test_acp_executor.py`` suite.
     """
     expected_live_harnesses = set(ZOF_NEUTRAL_HARNESSES).intersection(_HARNESS_MODULES) - {
         "acp",

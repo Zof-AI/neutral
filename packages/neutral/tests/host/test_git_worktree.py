@@ -880,7 +880,7 @@ def timed_git(monkeypatch: pytest.MonkeyPatch) -> _TimedGit:
 
 
 def _subdirectory_repo_with_unfetched_base(repo: Path) -> Path:
-    """Add ``web/`` and an ``origin`` whose ``main`` must be fetched first.
+    """Add ``apps/web/`` and an ``origin`` whose ``main`` must be fetched first.
 
     :returns: The ``web`` directory, so create pins and checks out a commit.
     """

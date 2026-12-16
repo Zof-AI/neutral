@@ -19,7 +19,7 @@ they actually live — rather than through a full workflow:
 
 The wire-up between :func:`zof_neutral.runtime.session_stream.publish`
 and this index, plus the snapshot/live-tail partition guarantee, is
-tested in :file:`tests/runtime/test_session_stream.py`.
+tested in :file:`packages/neutral/tests/runtime/test_session_stream.py`.
 """
 
 from __future__ import annotations

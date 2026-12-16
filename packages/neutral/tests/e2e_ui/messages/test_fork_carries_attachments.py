@@ -56,7 +56,7 @@ from zof_neutral.process_logging import process_log_dir
 
 _REPO_ROOT = REPO_ROOT
 # Checked-in 100x100 red square with a blue center.
-_TEST_IMAGE_PATH = _REPO_ROOT / "tests" / "resources" / "test_image.png"
+_TEST_IMAGE_PATH = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "test_image.png"
 
 # Runner-log lines that mean the attachment did NOT survive the fork: the
 # native executor received the raw file_id (resolver never inlined it), or
@@ -215,7 +215,7 @@ def _read_runner_logs() -> str:
     """Concatenate the runner's structured log files.
 
     The runner writes to ``<ZOF_NEUTRAL_DATA_DIR>/logs/runner/runner-*.log``
-    (``tests/conftest.py`` points ``ZOF_NEUTRAL_DATA_DIR`` at an isolated temp
+    (``packages/neutral/tests/conftest.py`` points ``ZOF_NEUTRAL_DATA_DIR`` at an isolated temp
     dir for the whole test session, and the runner subprocess inherits it).
     Read every runner log so a respawn cannot hide a line.
     """

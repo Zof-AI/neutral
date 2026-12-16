@@ -7,7 +7,7 @@ Exercises:
 
 Usage::
 
-    pytest tests/e2e/test_cancel_history.py -v
+    pytest packages/neutral/tests/e2e/test_cancel_history.py -v
 """
 
 from __future__ import annotations

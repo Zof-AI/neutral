@@ -2,10 +2,10 @@
 
 The endpoint is the read-only successor to the removed
 ``GET /api/agents`` list and the source the new-session picker uses to
-discover bindable built-in agents (designs/BUILTIN_AGENTS.md). The
+discover bindable built-in agents (docs/design/BUILTIN_AGENTS.md). The
 ``session_id IS NULL`` exclusion of session-scoped agents lives in
 ``agent_store.list()`` and is covered by
-``tests/stores/test_agent_store.py``; these tests cover the endpoint
+``packages/neutral/tests/stores/test_agent_store.py``; these tests cover the endpoint
 wiring and response envelope.
 """
 

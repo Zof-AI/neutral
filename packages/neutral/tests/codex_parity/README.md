@@ -22,7 +22,7 @@ pytest
   |
   | starts
   v
-Rust sidecar: tests/codex_parity/sidecar
+Rust sidecar: packages/neutral/tests/codex_parity/sidecar
   |
   | uses upstream Codex test helper crate
   v
@@ -50,7 +50,7 @@ That keeps the fake Responses wire format aligned with Codex upstream. Pytest
 still owns the test scenarios and assertions; the sidecar only starts WireMock,
 serves queued SSE fixtures, and reports captured requests.
 
-The revision is pinned in `tests/codex_parity/sidecar/Cargo.toml` so the parity
+The revision is pinned in `packages/neutral/tests/codex_parity/sidecar/Cargo.toml` so the parity
 harness is reproducible without requiring a checked-in Codex submodule. Updating
 the upstream fixture implementation is a normal Cargo dependency bump: change the
 Codex `rev`, refresh `Cargo.lock`, and run the parity tests.
@@ -139,7 +139,7 @@ before they can be one-for-one parity tests.
 ## Updating From Codex Upstream
 
 The upstream Codex fixture dependency is pinned in
-`tests/codex_parity/sidecar/Cargo.toml`:
+`packages/neutral/tests/codex_parity/sidecar/Cargo.toml`:
 
 ```toml
 core_test_support = { git = "https://github.com/openai/codex.git", rev = "..." }
@@ -148,7 +148,7 @@ core_test_support = { git = "https://github.com/openai/codex.git", rev = "..." }
 To refresh the harness:
 
 1. Update that `rev` to the Codex commit you want to validate against.
-2. Refresh `tests/codex_parity/sidecar/Cargo.lock` by building or testing the
+2. Refresh `packages/neutral/tests/codex_parity/sidecar/Cargo.lock` by building or testing the
    sidecar.
 3. Inspect the pinned Codex checkout under Cargo's git cache, usually
    `~/.cargo/git/checkouts/codex-*/<rev>/`.
@@ -161,17 +161,17 @@ To refresh the harness:
    - `codex-rs/ext/goal/tests/goal_extension_backend.rs`
    - `codex-rs/prompts/src/goals_tests.rs`
 5. Port new app-server public-contract goal cases into
-   `tests/codex_parity/test_codex_goal.py`. Keep TUI-only cases classified as
+   `packages/neutral/tests/codex_parity/test_codex_goal.py`. Keep TUI-only cases classified as
    intentionally excluded unless Zof Neutral starts exposing that path.
 6. Run the focused goal file, then the full parity suite:
 
 ```bash
-pytest tests/codex_parity/test_codex_goal.py \
+pytest packages/neutral/tests/codex_parity/test_codex_goal.py \
   --codex-parity \
   --codex-bin "$(which codex)" \
   -q
 
-pytest tests/codex_parity \
+pytest packages/neutral/tests/codex_parity \
   --codex-parity \
   --codex-bin "$(which codex)" \
   -q
@@ -182,19 +182,19 @@ pytest tests/codex_parity \
 Run against the Codex CLI on `PATH`:
 
 ```bash
-pytest tests/codex_parity --codex-parity -v
+pytest packages/neutral/tests/codex_parity --codex-parity -v
 ```
 
 Run against one explicit binary:
 
 ```bash
-pytest tests/codex_parity --codex-parity --codex-bin "$(which codex)" -v
+pytest packages/neutral/tests/codex_parity --codex-parity --codex-bin "$(which codex)" -v
 ```
 
 Compare multiple Codex versions:
 
 ```bash
-pytest tests/codex_parity \
+pytest packages/neutral/tests/codex_parity \
   --codex-parity \
   --codex-bin /path/to/codex-old \
   --codex-bin /path/to/codex-new \
@@ -210,7 +210,7 @@ environment:
 uv --no-config run --frozen \
   --default-index https://pypi-proxy.cloud.databricks.com/simple/ \
   --group test \
-  pytest tests/codex_parity --codex-parity --codex-bin "$(which codex)" -q
+  pytest packages/neutral/tests/codex_parity --codex-parity --codex-bin "$(which codex)" -q
 ```
 
 ## Why This Shape

@@ -7,7 +7,7 @@ removed) at the mock-LLM sessions-API layer, the same path
 :mod:`tests.integration.test_client_tools` prove works in mock mode:
 
 1. ``test_client_side_tool_inline_sse_carries_action_required`` —
-   re-homes ``tests/e2e/test_client_tool_sse_status_e2e.py``. A
+   re-homes ``packages/neutral/tests/e2e/test_client_tool_sse_status_e2e.py``. A
    request-supplied (client-side) tool call surfaces on the live
    stream's ``response.output_item.done`` event with
    ``status="action_required"`` — the ``ToolCallInProgress.is_client_side``
@@ -17,7 +17,7 @@ removed) at the mock-LLM sessions-API layer, the same path
    round-trips into the text deltas and the turn completes cleanly.
 
 2. ``test_request_supplied_client_tool_result_reaches_model`` —
-   re-homes ``tests/e2e/test_tool_dispatch_workflow_client_side_e2e.py``.
+   re-homes ``packages/neutral/tests/e2e/test_tool_dispatch_workflow_client_side_e2e.py``.
    A request-supplied client-side tool routes through the
    client-side dispatch branch (not the ``unknown server-side tool``
    error envelope): the posted sentinel reaches the model verbatim
@@ -28,8 +28,8 @@ The mock LLM is scripted with a fixed tool-call sequence, so the
 agent prompt is irrelevant — the queued responses drive the turn.
 
 Runs in the default suite in mock mode (no ``--llm-api-key``); the
-``tests/integration`` package gate is lifted in mock mode by
-``tests/integration/conftest.py``.
+``packages/neutral/tests/integration`` package gate is lifted in mock mode by
+``packages/neutral/tests/integration/conftest.py``.
 """
 
 from __future__ import annotations

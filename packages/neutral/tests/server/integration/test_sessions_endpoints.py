@@ -5,7 +5,7 @@ Exercises every sessions-API surface added in the migration:
 ``GET /v1/sessions/{id}/items``, title/labels on create, and
 function_call_output routing.
 
-Uses the shared ``client`` fixture from ``tests/server/conftest.py``
+Uses the shared ``client`` fixture from ``packages/neutral/tests/server/conftest.py``
 (real stores + mock LLM) so the tests hit the real route → store
 pipeline without subprocesses.
 """
@@ -4319,7 +4319,7 @@ async def test_patch_session_replaces_terminal_launch_args(
     """
     A second PATCH replaces terminal_launch_args wholesale rather than
     appending — the resume last-write-wins contract
-    (designs/NATIVE_RUNNER_SERVER_LAUNCH.md).
+    (docs/design/NATIVE_RUNNER_SERVER_LAUNCH.md).
 
     If the route/store appended, the final value would be
     ``["--model", "opus", "--verbose"]`` and this would fail — which
@@ -9143,7 +9143,7 @@ async def test_external_session_usage_rejects_malformed_cumulative(
 
 
 # Cost-budget policy. Enforcement moved to the ``tool_call`` gate (the
-# PreToolUse hook) — see zof_neutral/policies/builtins/cost.py. The old
+# PreToolUse hook) — see packages/neutral/src/zof_neutral/policies/builtins/cost.py. The old
 # post-hoc ``output_logged`` path that stopped the whole session is gone:
 # an over-budget tool call is DENYed (prompting a /model downgrade), while
 # logged usage on its own never stops the session.
@@ -10376,7 +10376,7 @@ async def test_patch_model_override_records_system_note_for_inprocess_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    A web/REPL ``/model`` PATCH on a non-native session appends a durable
+    A apps/web/REPL ``/model`` PATCH on a non-native session appends a durable
     ``[System: model changed to X]`` transcript note.
 
     This is the visible record the composer no longer shows inline: it

@@ -25,7 +25,7 @@ renders, and the fork's labels route the runner correctly —
 The full "the native clone actually recalls source history" recall path
 needs a host + a logged-in ``claude``/``codex`` CLI, which the e2e_ui
 harness doesn't spawn; that is covered at the API level by
-``tests/e2e/test_host_cross_family_fork_e2e.py``. Directions where the
+``packages/neutral/tests/e2e/test_host_cross_family_fork_e2e.py``. Directions where the
 SOURCE is native (``claude code → *``, ``codex → *``) can't run here at all
 — producing the assistant bubble the fork action anchors on would require
 the native CLI to take a turn.

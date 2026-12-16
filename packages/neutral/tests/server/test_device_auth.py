@@ -10,7 +10,7 @@ Two layers:
    revoke, plus the scope and revocation enforcement on the issued
    delegated access token.
 
-See ``designs/DEVICE_AUTH.md``.
+See ``docs/design/DEVICE_AUTH.md``.
 """
 
 from __future__ import annotations

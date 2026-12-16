@@ -14,7 +14,7 @@ the follow-up to reach Claude's actual transcript.
 Run in the background (PROFILE is an explicitly selected Databricks profile)::
 
     ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 uv run --no-sync pytest \\
-        tests/e2e/test_claude_question_message_repl_e2e.py \\
+        packages/neutral/tests/e2e/test_claude_question_message_repl_e2e.py \\
         --profile "$PROFILE" --llm-api-key "$TOKEN" \\
         --basetemp /tmp/question-message-e2e -v -s > /tmp/question-message-e2e.log 2>&1 &
 

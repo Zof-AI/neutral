@@ -18,7 +18,7 @@ scaling defect and passes once the ACL filter is pushed down into the query.
 
 Run it directly (no LLM key needed)::
 
-    uv run --no-sync pytest tests/e2e/test_sessions_page_latency_scaling.py -v
+    uv run --no-sync pytest packages/neutral/tests/e2e/test_sessions_page_latency_scaling.py -v
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
-from dev.benchmarks.zof_neutral.environment import BenchEnvironment
-from dev.benchmarks.zof_neutral.seed import seed
+from scripts.dev.benchmarks.zof_neutral.environment import BenchEnvironment
+from scripts.dev.benchmarks.zof_neutral.seed import seed
 
 # The sidebar's page read: first 20 sessions, newest first (the route's
 # defaults for order/sort/kind match what the SPA requests).

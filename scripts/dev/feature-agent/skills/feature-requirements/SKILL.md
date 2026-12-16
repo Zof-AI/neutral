@@ -5,7 +5,7 @@ description: Turn the ticket into requirements and CUJs, and stop with a split p
 
 # Requirements and CUJs
 
-1. **Find the entry points.** Read `feature-map/README.md` in the checkout, then
+1. **Find the entry points.** Read `docs/features/README.md` in the checkout, then
    the maps for every surface the feature touches. They describe how users reach
    each feature and how to drive it.
 2. **Write the requirements.** List the user-visible requirements the ticket asks

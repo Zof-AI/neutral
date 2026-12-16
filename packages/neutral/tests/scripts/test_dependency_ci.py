@@ -24,8 +24,8 @@ from tests.scripts.test_merge_ready_compute_gate import (
 
 ROOT = REPO_ROOT
 CI = ROOT / ".github/scripts/ci"
-ZOF_NEUTRAL_DEV = "dev/zof_neutral_dev/Cargo.lock"
-SIDECAR = "tests/codex_parity/sidecar/Cargo.lock"
+ZOF_NEUTRAL_DEV = "scripts/zof_neutral_dev/Cargo.lock"
+SIDECAR = "packages/neutral/tests/codex_parity/sidecar/Cargo.lock"
 HOOKS = ".pre-commit-config.yaml"
 
 
@@ -60,7 +60,7 @@ ECOSYSTEM_CHANGES = {
     "npm": (
         "javascript",
         {
-            "web/package.json": (
+            "apps/web/package.json": (
                 '{"dependencies":{"pkg":"^1.0.0"}}',
                 '{"dependencies":{"pkg":"^1.0.1"}}',
             ),
@@ -79,7 +79,7 @@ ECOSYSTEM_CHANGES = {
     "cargo": (
         "zof-neutral-dev",
         {
-            "dev/zof_neutral_dev/Cargo.toml": (
+            "scripts/zof_neutral_dev/Cargo.toml": (
                 '[dependencies]\ntokio = "1.0.0"\n',
                 '[dependencies]\ntokio = "1.0.1"\n',
             ),
@@ -89,13 +89,16 @@ ECOSYSTEM_CHANGES = {
     "gradle": (
         "android",
         {
-            "web/android/gradle/libs.versions.toml": (
+            "apps/mobile/android/gradle/libs.versions.toml": (
                 '[versions]\nagp = "9.1.1"',
                 '[versions]\nagp = "9.4.1"',
             )
         },
     ),
-    "bundler": ("ios", {"web/ios/Gemfile.lock": ("old fastlane lock", "new fastlane lock")}),
+    "bundler": (
+        "ios",
+        {"apps/mobile/ios/Gemfile.lock": ("old fastlane lock", "new fastlane lock")},
+    ),
     "docker": (
         "docker",
         {
@@ -167,7 +170,7 @@ def test_each_ecosystem_selects_focused_coverage_from_a_real_merge(
     "path,before,after",
     [
         (
-            "web/package.json",
+            "apps/web/package.json",
             '{"dependencies":{"pkg":"1"},"scripts":{"build":"vite"}}',
             '{"dependencies":{"pkg":"2"},"scripts":{"build":"vite build"}}',
         ),
@@ -177,7 +180,7 @@ def test_each_ecosystem_selects_focused_coverage_from_a_real_merge(
             '[project]\ndependencies=["pkg>=2"]\n[project.scripts]\nzof-neutral="pkg:other"',
         ),
         (
-            "dev/zof_neutral_dev/Cargo.toml",
+            "scripts/zof_neutral_dev/Cargo.toml",
             '[dependencies]\ntokio={version="1",features=["fs"]}',
             '[dependencies]\ntokio={version="2",features=["process"]}',
         ),
@@ -216,27 +219,27 @@ def test_configuration_changes_keep_full_coverage(scope_module, path, before, af
 @pytest.mark.parametrize(
     "path",
     [
-        "zof_neutral/stores/host_store.py",
-        "zof_neutral/connections/github/__init__.py",
-        "zof_neutral/server/accounts_store.py",
-        "zof_neutral/server/device_grant_store.py",
-        "zof_neutral/factory/file_folders.py",
-        "zof_neutral/factory/file_lifecycle.py",
-        "tests/_helpers/factory_files.py",
-        "zof_neutral/server/host_session_recovery.py",
-        "zof_neutral/server/journal_markers.py",
-        "zof_neutral/server/routes/_sessions/helpers.py",
-        "zof_neutral/server/session_families.py",
-        "zof_neutral/server/session_live_state.py",
-        "zof_neutral/util/uuid.py",
-        "zof_neutral/entities/comment.py",
-        "zof_neutral/db/db_models.py",
-        "zof_neutral/db/migrations/versions/new_migration.py",
-        "zof_neutral/db/alembic.ini",
-        "zof_neutral/db/utils.py",
-        "tests/stores/test_host_store.py",
-        "tests/db/test_utils.py",
-        "tests/conftest.py",
+        "packages/neutral/src/zof_neutral/stores/host_store.py",
+        "packages/neutral/src/zof_neutral/connections/github/__init__.py",
+        "packages/neutral/src/zof_neutral/server/accounts_store.py",
+        "packages/neutral/src/zof_neutral/server/device_grant_store.py",
+        "packages/neutral/src/zof_neutral/factory/file_folders.py",
+        "packages/neutral/src/zof_neutral/factory/file_lifecycle.py",
+        "packages/neutral/tests/_helpers/factory_files.py",
+        "packages/neutral/src/zof_neutral/server/host_session_recovery.py",
+        "packages/neutral/src/zof_neutral/server/journal_markers.py",
+        "packages/neutral/src/zof_neutral/server/routes/_sessions/helpers.py",
+        "packages/neutral/src/zof_neutral/server/session_families.py",
+        "packages/neutral/src/zof_neutral/server/session_live_state.py",
+        "packages/neutral/src/zof_neutral/util/uuid.py",
+        "packages/neutral/src/zof_neutral/entities/comment.py",
+        "packages/neutral/src/zof_neutral/db/db_models.py",
+        "packages/neutral/src/zof_neutral/db/migrations/versions/new_migration.py",
+        "packages/neutral/src/zof_neutral/db/alembic.ini",
+        "packages/neutral/src/zof_neutral/db/utils.py",
+        "packages/neutral/tests/stores/test_host_store.py",
+        "packages/neutral/tests/db/test_utils.py",
+        "packages/neutral/tests/conftest.py",
         "deploy/cockroachdb/docker-compose.yml",
         ".github/workflows/ci.yml",
         ".github/scripts/ci/dependency_scope.py",
@@ -256,12 +259,12 @@ def test_database_paths_run_dialect_lanes(scope_module, path):
 @pytest.mark.parametrize(
     "path",
     [
-        "zof_neutral/factory/beta/store.py",
-        "tests/factory/test_beta_store.py",
-        "tests/factory/test_beta_kpis.py",
-        "tests/factory/conftest.py",
-        "tests/factory/_beta_helpers.py",
-        "tests/factory/test_mysql_index_hints.py",
+        "packages/neutral/src/zof_neutral/factory/beta/store.py",
+        "packages/neutral/tests/factory/test_beta_store.py",
+        "packages/neutral/tests/factory/test_beta_kpis.py",
+        "packages/neutral/tests/factory/conftest.py",
+        "packages/neutral/tests/factory/_beta_helpers.py",
+        "packages/neutral/tests/factory/test_mysql_index_hints.py",
     ],
 )
 def test_beta_paths_run_only_postgres_and_mysql(scope_module, path):
@@ -286,14 +289,14 @@ def test_full_runs_include_beta_database(scope_module, files, reason):
 @pytest.mark.parametrize(
     "path",
     [
-        "zof_neutral/server/app.py",
-        "tests/factory/test_ticket_store.py",
-        "zof_neutral/server/auth.py",
-        "zof_neutral/server/scheduled/schedule.py",
-        "zof_neutral/entities/agent.py",
-        "zof_neutral/runtime/policies/engine.py",
-        "zof_neutral/repl/app.py",
-        "web/src/App.tsx",
+        "packages/neutral/src/zof_neutral/server/app.py",
+        "packages/neutral/tests/factory/test_ticket_store.py",
+        "packages/neutral/src/zof_neutral/server/auth.py",
+        "packages/neutral/src/zof_neutral/server/scheduled/schedule.py",
+        "packages/neutral/src/zof_neutral/entities/agent.py",
+        "packages/neutral/src/zof_neutral/runtime/policies/engine.py",
+        "packages/neutral/src/zof_neutral/repl/app.py",
+        "apps/web/src/App.tsx",
         "README.md",
         "deploy/docker/Dockerfile",
     ],
@@ -306,14 +309,14 @@ def test_unrelated_changes_skip_dialect_lanes(scope_module, path):
 
 def test_added_store_file_runs_dialect_lanes(scope_module):
     selection = scope_module.select_scope(
-        [{"filename": "zof_neutral/stores/new_store.py", "status": "A"}]
+        [{"filename": "packages/neutral/src/zof_neutral/stores/new_store.py", "status": "A"}]
     )
     assert selection["database"] == "true"
 
 
 def test_added_unrelated_file_skips_dialect_lanes(scope_module):
     selection = scope_module.select_scope(
-        [{"filename": "zof_neutral/server/new_route.py", "status": "A"}]
+        [{"filename": "packages/neutral/src/zof_neutral/server/new_route.py", "status": "A"}]
     )
     assert selection["database"] == selection["beta_database"] == "false"
     assert selection["backend"] == "true"
@@ -322,8 +325,11 @@ def test_added_unrelated_file_skips_dialect_lanes(scope_module):
 def test_database_path_among_unrelated_changes_runs_dialect_lanes(scope_module):
     selection = scope_module.select_scope(
         [
-            {"filename": "zof_neutral/server/app.py", "status": "modified"},
-            {"filename": "zof_neutral/stores/host_store.py", "status": "modified"},
+            {"filename": "packages/neutral/src/zof_neutral/server/app.py", "status": "modified"},
+            {
+                "filename": "packages/neutral/src/zof_neutral/stores/host_store.py",
+                "status": "modified",
+            },
         ]
     )
     assert selection["database"] == "true"
@@ -332,15 +338,15 @@ def test_database_path_among_unrelated_changes_runs_dialect_lanes(scope_module):
 @pytest.mark.parametrize(
     "path,status,runs_tooling",
     [
-        ("zof_neutral/server/app.py", "modified", False),
-        ("web/src/App.tsx", "modified", False),
-        ("tests/server/test_app.py", "A", False),
+        ("packages/neutral/src/zof_neutral/server/app.py", "modified", False),
+        ("apps/web/src/App.tsx", "modified", False),
+        ("packages/neutral/tests/server/test_app.py", "A", False),
         (".github/workflows/merge-ready.yml", "modified", True),
         (".github/scripts/merge-ready/required.sh", "modified", True),
         ("scripts/install_oss.sh", "modified", True),
-        ("dev/lint/custom_lint.py", "modified", True),
-        ("tests/scripts/test_dependency_ci.py", "modified", True),
-        ("tests/conftest.py", "modified", True),
+        ("scripts/dev/lint/custom_lint.py", "modified", True),
+        ("packages/neutral/tests/scripts/test_dependency_ci.py", "modified", True),
+        ("packages/neutral/tests/conftest.py", "modified", True),
         ("uv.lock", "modified", True),
         ("deploy/docker/Dockerfile.alpine", "A", True),
         ("examples/new-extension/web/package.json", "D", True),
@@ -368,8 +374,8 @@ def test_ci_tooling_tests_leave_the_catch_all_shard():
         row["group"]: row["paths"].split()
         for row in json.loads((CI / "python-matrix.json").read_text())
     }
-    assert groups["ci-tooling"] == ["tests/scripts"]
-    assert "--ignore=tests/scripts" in groups["misc"]
+    assert groups["ci-tooling"] == ["packages/neutral/tests/scripts"]
+    assert "--ignore=packages/neutral/tests/scripts" in groups["misc"]
 
 
 def _pytest_matrix() -> list[dict[str, Any]]:
@@ -425,7 +431,10 @@ def test_each_test_path_belongs_to_one_pytest_group(scope_module):
             assert rel not in owner, f"{rel} is in {owner[rel]} and {row['group']}"
             owner[rel] = row["group"]
 
-    for directory in ("tests/server/integration", "tests/stores"):
+    for directory in (
+        "packages/neutral/tests/server/integration",
+        "packages/neutral/tests/stores",
+    ):
         files = {
             path.relative_to(ROOT).as_posix()
             for path in (ROOT / directory).rglob("*.py")
@@ -454,7 +463,12 @@ def test_each_test_path_belongs_to_one_pytest_group(scope_module):
     assert by_name["stores-core"]["dist"] == by_name["stores"]["dist"]
 
     selection = scope_module.select_scope(
-        [{"filename": "zof_neutral/stores/host_store.py", "status": "modified"}]
+        [
+            {
+                "filename": "packages/neutral/src/zof_neutral/stores/host_store.py",
+                "status": "modified",
+            }
+        ]
     )
     selected = {row["group"] for row in json.loads(selection["python_matrix"])["include"]}
     assert {
@@ -478,10 +492,10 @@ def test_each_test_path_belongs_to_one_pytest_group(scope_module):
 
 def test_gradle_wrapper_bundle_keeps_the_android_profile(scope_module):
     paths = [
-        "web/android/gradlew",
-        "web/android/gradlew.bat",
-        "web/android/gradle/wrapper/gradle-wrapper.jar",
-        "web/android/gradle/wrapper/gradle-wrapper.properties",
+        "apps/mobile/android/gradlew",
+        "apps/mobile/android/gradlew.bat",
+        "apps/mobile/android/gradle/wrapper/gradle-wrapper.jar",
+        "apps/mobile/android/gradle/wrapper/gradle-wrapper.properties",
     ]
     selection = scope_module.select_scope(
         [{"filename": path, "status": "modified"} for path in paths]
@@ -562,7 +576,7 @@ def test_configured_container_manifests_have_consumer_coverage(scope_module):
 
 
 def test_bug_burndown_fixture_runs_web_contract_on_pr_and_push(scope_module):
-    path = "tests/spaces/bug_burndown_guard_rules.json"
+    path = "packages/neutral/tests/spaces/bug_burndown_guard_rules.json"
     workflow = yaml.safe_load((ROOT / ".github/workflows/web-tests.yml").read_text())
     for event in ("pull_request", "push"):
         assert path in workflow[True][event]["paths"]
@@ -610,7 +624,14 @@ def merged_repo(tmp_path):
     git("config", "user.name", "Test")
     git("config", "commit.gpgsign", "false")
     git("config", "core.hooksPath", "/dev/null")
-    for name in (ZOF_NEUTRAL_DEV, SIDECAR, HOOKS, "pnpm-lock.yaml", "web/package.json", "uv.lock"):
+    for name in (
+        ZOF_NEUTRAL_DEV,
+        SIDECAR,
+        HOOKS,
+        "pnpm-lock.yaml",
+        "apps/web/package.json",
+        "uv.lock",
+    ):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
@@ -659,11 +680,11 @@ def run_selection(tmp_path, repo, head, merge, *, event_name="pull_request"):
         ([ZOF_NEUTRAL_DEV, SIDECAR], False, False, True, True, "sidecar"),
         ([HOOKS], False, False, False, False, "none"),
         (["pnpm-lock.yaml"], False, True, False, False, "full"),
-        (["pnpm-lock.yaml", "web/package.json"], False, True, False, False, "full"),
+        (["pnpm-lock.yaml", "apps/web/package.json"], False, True, False, False, "full"),
         ([ZOF_NEUTRAL_DEV, "pnpm-lock.yaml"], False, True, True, False, "full"),
         ([SIDECAR, HOOKS], False, False, False, True, "sidecar"),
         ([SIDECAR, "uv.lock"], True, True, False, True, "full"),
-        (["zof_neutral/runner/app.py"], True, True, True, True, "full"),
+        (["packages/neutral/src/zof_neutral/runner/app.py"], True, True, True, True, "full"),
         (
             [".github/actions/setup-harness-cli/locks/codex/package-lock.json"],
             True,
@@ -810,7 +831,7 @@ def test_unknown_or_non_pr_input_keeps_full_coverage(tmp_path, merged_repo, faul
     if fault == "deleted":
         (repo / SIDECAR).unlink()
     elif fault == "renamed":
-        git("mv", SIDECAR, "tests/codex_parity/sidecar/renamed.lock")
+        git("mv", SIDECAR, "packages/neutral/tests/codex_parity/sidecar/renamed.lock")
     elif fault != "empty":
         (repo / SIDECAR).write_text("after\n")
     git("add", ".")
@@ -865,7 +886,10 @@ def test_workflows_connect_selection_to_jobs():
             if "pytest" in step.get("run", "")
         ]
         assert len(commands) == 1
-        for path in ("tests/factory/test_beta_*.py", "tests/factory/test_mysql_index_hints.py"):
+        for path in (
+            "packages/neutral/tests/factory/test_beta_*.py",
+            "packages/neutral/tests/factory/test_mysql_index_hints.py",
+        ):
             assert path in commands[0].split(), (name, path)
     assert workflows["ci"]["jobs"]["scope"]["name"] == "CI coverage scope"
     assert workflows["e2e"]["jobs"]["setup"]["name"] == "E2E coverage scope"
@@ -913,7 +937,7 @@ def test_workflows_connect_selection_to_jobs():
     assert blob_upload["with"]["name"] == (
         "ui-coverage-blob-${{ github.run_id }}-${{ matrix.shard }}"
     )
-    assert blob_upload["with"]["path"] == "web/vitest-reports/"
+    assert blob_upload["with"]["path"] == "apps/web/vitest-reports/"
     merge = workflows["web-tests"]["jobs"]["web-coverage"]
     assert merge["needs"] == ["scope", "web-vitest"]
     assert merge["if"] == (
@@ -968,8 +992,8 @@ def test_workflows_connect_selection_to_jobs():
     )
     assert sidecar_cache["with"]["path"] == ".tmp-codex-parity-target"
     for job, manifest in (
-        ("zof-neutral-dev", "dev/zof_neutral_dev/Cargo.toml"),
-        ("codex-parity", "tests/codex_parity/sidecar/Cargo.toml"),
+        ("zof-neutral-dev", "scripts/zof_neutral_dev/Cargo.toml"),
+        ("codex-parity", "packages/neutral/tests/codex_parity/sidecar/Cargo.toml"),
     ):
         rust_test = next(
             step for step in jobs[job]["steps"] if "cargo test --locked" in step.get("run", "")
@@ -1123,7 +1147,7 @@ def test_web_coverage_requires_all_blobs(tmp_path: Path, blob_count: int):
         for step in workflow["jobs"]["web-coverage"]["steps"]
         if step.get("id") == "coverage-blobs"
     )
-    blobs = tmp_path / "web/vitest-reports"
+    blobs = tmp_path / "apps/web/vitest-reports"
     blobs.mkdir(parents=True)
     for shard in range(1, blob_count + 1):
         (blobs / f"blob-{shard}.json").write_text("{}")

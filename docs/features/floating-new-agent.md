@@ -94,26 +94,26 @@ Follow the [verification skill](skills/verify-zof-neutral/SKILL.md) for the serv
 
 Component and unit coverage for each part:
 
-- Flag default and `/v1/info` exposure: `tests/server/test_feature_flags.py`.
+- Flag default and `/v1/info` exposure: `packages/neutral/tests/server/test_feature_flags.py`.
 - The main window announcing that it can show the panel:
-  `web/src/hooks/useFloatingComposerSupport.test.ts`.
-- The route's flag and desktop gate: `web/src/App.test.tsx`.
+  `apps/web/src/hooks/useFloatingComposerSupport.test.ts`.
+- The route's flag and desktop gate: `apps/web/src/App.test.tsx`.
 - The page, Escape and the launch's delivery, failure and reset:
-  `web/src/shell/floatingComposer/FloatingComposerPage.test.tsx` and
-  `web/src/shell/floatingComposer/floatingLaunch.test.ts`.
+  `apps/web/src/shell/floatingComposer/FloatingComposerPage.test.tsx` and
+  `apps/web/src/shell/floatingComposer/floatingLaunch.test.ts`.
 - New Chat inside the panel and its locations:
-  `web/src/shell/NewChatDialog.flow.test.tsx` and
-  `web/src/shell/floatingComposer/panelDestinations.test.ts`.
+  `apps/web/src/shell/NewChatDialog.flow.test.tsx` and
+  `apps/web/src/shell/floatingComposer/panelDestinations.test.ts`.
 - The Settings row and the shortcut calls by id:
-  `web/src/pages/settings/GlobalShortcutControl.test.tsx`,
-  `web/src/pages/SettingsPage.test.tsx`,
-  `web/electron/test/update-main.test.js` and
-  `web/electron/test/preload_update.test.js`.
+  `apps/web/src/pages/settings/GlobalShortcutControl.test.tsx`,
+  `apps/web/src/pages/SettingsPage.test.tsx`,
+  `apps/desktop/test/update-main.test.js` and
+  `apps/desktop/test/preload_update.test.js`.
 - The desktop panel window, its targeting, frame and shortcut:
-  `web/electron/test/floating_composer_window.test.js`,
-  `web/electron/test/floating_composer_support.test.js`,
-  `web/electron/test/floating_composer_frame.test.js` and
-  `web/electron/test/globalShowShortcut.test.js`.
+  `apps/desktop/test/floating_composer_window.test.js`,
+  `apps/desktop/test/floating_composer_support.test.js`,
+  `apps/desktop/test/floating_composer_frame.test.js` and
+  `apps/desktop/test/globalShowShortcut.test.js`.
 
 ## Gotchas
 

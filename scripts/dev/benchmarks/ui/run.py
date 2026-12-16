@@ -1,6 +1,6 @@
 """Benchmark the built OSS UI with real keyboard input and Chromium rendering.
 
-    uv run --no-sync dev/benchmarks/ui/run.py --output-dir artifacts/ui-benchmark
+    uv run --no-sync scripts/dev/benchmarks/ui/run.py --output-dir artifacts/ui-benchmark
 
 An optional --baseline-dist compares two production bundles on the same host,
 alternating their order between runs. Both use this checkout's OSS backend and
@@ -34,6 +34,8 @@ sys.path.insert(
         )
     ),
 )
+# The harness imports ``tests``, which lives beside the package.
+sys.path.insert(1, str(Path(sys.path[0]) / "packages" / "neutral"))
 
 from playwright.async_api import (
     Browser,
@@ -48,20 +50,20 @@ from playwright.async_api import (
     Error as PlaywrightError,
 )
 
-from dev.benchmarks.zof_neutral.compare import (
+from scripts.dev.benchmarks.zof_neutral.compare import (
     build_markdown,
     compare_reports,
 )
-from dev.benchmarks.zof_neutral.environment import BenchEnvironment
-from dev.benchmarks.zof_neutral.measure import RunResult, aggregate
-from dev.benchmarks.zof_neutral.schema import build_report, git_sha
+from scripts.dev.benchmarks.zof_neutral.environment import BenchEnvironment
+from scripts.dev.benchmarks.zof_neutral.measure import RunResult, aggregate
+from scripts.dev.benchmarks.zof_neutral.schema import build_report, git_sha
 
 _ROOT = next(
     p
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-_DIST = _ROOT / "zof_neutral/server/static/web-ui"
+_DIST = _ROOT / "packages/neutral/src/zof_neutral/server/static/web-ui"
 _PROBE = Path(__file__).with_name("probe.js").read_text()
 _MODES = ("browser", "mac_css")
 _METRICS = ("session_open", "key_to_frame", "style_layout")

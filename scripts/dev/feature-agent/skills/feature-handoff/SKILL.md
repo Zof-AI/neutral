@@ -41,7 +41,7 @@ YAML, and include **every** key below, even when empty (`""`, `[]`).
       "journey": "user opens the session list → chooses Rename on a row → types a name → the row shows the new name",
       "surface": "web",
       "covered": true,
-      "tests": ["tests/e2e_ui/sessions/test_rename_from_list.py::test_rename_from_list"],
+      "tests": ["packages/neutral/tests/e2e_ui/sessions/test_rename_from_list.py::test_rename_from_list"],
       "recordings": ["recordings/zof-neutral-1234/demo-cuj-1.mp4"],
       "recording_blocker": "",
       "manual_test": "",
@@ -64,8 +64,8 @@ YAML, and include **every** key below, even when empty (`""`, `[]`).
      "format": "mp4", "capture_mode": "playwright_ui",
      "caption": "open the session list → choose Rename → type a name → the row shows the new name"}
   ],
-  "files_changed": ["web/src/sessions/SessionRow.tsx"],
-  "tests": {"e2e": "tests/e2e_ui/sessions/test_rename_from_list.py", "added": []},
+  "files_changed": ["apps/web/src/sessions/SessionRow.tsx"],
+  "tests": {"e2e": "packages/neutral/tests/e2e_ui/sessions/test_rename_from_list.py", "added": []},
   "test_audit": "CUJ-1 is covered by a new browser test because the rename crosses the browser boundary; it fails with the rename action removed.",
   "impact_assessment": {
     "base_sha": "<full target-branch tip SHA>",
@@ -73,7 +73,7 @@ YAML, and include **every** key below, even when empty (`""`, `[]`).
     "worktree_state": "clean",
     "risks": [
       {
-        "files": ["web/src/sessions/SessionRow.tsx"],
+        "files": ["apps/web/src/sessions/SessionRow.tsx"],
         "behavior": "Row actions can change selection or navigation",
         "consumers": ["session list", "session sidebar"],
         "invariant": "Clicking a row still opens the session",

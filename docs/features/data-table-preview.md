@@ -23,7 +23,7 @@ CSV, TSV, Excel (`.xlsx`) and Parquet files open as a read-only table in the fil
 - Chat file link: click a link to a workspace data file in an agent's reply.
 - Deep link: open a conversation URL with `?file=results.csv`.
 - Tool row: click the path on an agent's Read, Write or Edit row for a data file, including one it just created; absolute paths open too.
-- Agent API: ask the agent to use `ui_open_file` with a workspace-relative data-file path, or call the [file-opening endpoint](../docs/agent-ui-api.md). Only current session viewers (the selected pane in grids) open it.
+- Agent API: ask the agent to use `ui_open_file` with a workspace-relative data-file path, or call the [file-opening endpoint](../agent-ui-api.md). Only current session viewers (the selected pane in grids) open it.
 - Grid: in a session grid, the same links and Files panel open the file in that pane's viewer.
 - Inbox: Open file on a comment left on a CSV or TSV deep-links the comment, so the file opens in Source with the comment shown; View preview switches to the table.
 - Content search: a match inside a CSV opens the file in Source at the matching line; View preview switches to the table.
@@ -38,7 +38,7 @@ CSV, TSV, Excel (`.xlsx`) and Parquet files open as a read-only table in the fil
 Preconditions: install this checkout's web dependencies. Component checks need nothing else; the browser test also needs a build of this checkout and its Playwright Chromium, and runs against a sealed mock backend, so no server is started.
 
 - Component checks cover parsing, delimiter and encoding detection, type inference, bounds, sorting, filtering, copying, the Excel and Parquet readers and routing: `pnpm --filter web test src/shell/dataTable.test.ts src/shell/DataTablePreview.test.tsx src/shell/xlsx.test.ts src/shell/parquet.test.ts src/shell/SpreadsheetPreview.test.tsx src/shell/PreviewSearchBar.test.tsx src/shell/CodeViewer.test.tsx src/shell/FileViewer.test.tsx`. The Excel and Parquet fixtures were written with openpyxl and pyarrow; the prefixed, damaged and shared-string workbooks are hand-built zips, and the encoding and inflation-budget workbooks are built in `xlsx.test.ts`.
-- Real Chromium (sticky header, resizing, phone width, and the Excel and Parquet readers with the browser's own decompression): `uv run --no-sync pytest tests/browser_ui/files/test_data_table_preview.py --browser-ui-skip-build`.
+- Real Chromium (sticky header, resizing, phone width, and the Excel and Parquet readers with the browser's own decompression): `uv run --no-sync pytest packages/neutral/tests/browser_ui/files/test_data_table_preview.py --browser-ui-skip-build`.
 - Human check: with a runner online, ask the agent to write a CSV of a few thousand rows to the workspace, including a quoted field with a comma and a blank cell. Open it from Files and from the agent's file link. Sort a number column both ways, filter a text column, copy a cell and a row, switch to Source and back, and download it. Repeat with a semicolon-separated export and a Latin-1 file containing `é`. Then ask it to save the same data as a multi-sheet `.xlsx` (with pandas or openpyxl) and as `.parquet`; open each, switch sheets, and check dates and the row count.
 
 ## Gotchas

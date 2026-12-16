@@ -37,7 +37,7 @@ the dispatch is in flight rather than after the run settles.
 
 Run::
 
-    pytest tests/e2e/test_subagent_inherit_unservable_model_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_subagent_inherit_unservable_model_e2e.py -v
 """
 
 from __future__ import annotations

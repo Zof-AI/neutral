@@ -87,16 +87,16 @@ artifact for debugging but is not attached to Linear or a PR.
 
 ## The recorder needs its own local server
 
-A `web`/`terminal` recording runs the `tests/e2e_ui/` suite, which drives a live
+A `web`/`terminal` recording runs the `packages/neutral/tests/e2e_ui/` suite, which drives a live
 server. Do **not** point it at the app you were launched against: that app is
 typically auth-gated (a Databricks Apps deployment bounces an unauthenticated
-Playwright to SSO), so the recorder can't drive it. Let the `tests/e2e_ui/`
+Playwright to SSO), so the recorder can't drive it. Let the `packages/neutral/tests/e2e_ui/`
 fixtures **spawn their own local server + runner** (the default when no
 `--ui-base-url` is passed).
 
 ## Build the SPA up front — before you run the recorder, not during it
 
-The `tests/e2e_ui/` server serves the SPA from `zof_neutral/server/static/web-ui/`,
+The `packages/neutral/tests/e2e_ui/` server serves the SPA from `zof_neutral/server/static/web-ui/`,
 which starts empty in your worktree (the deploy's pre-built bundle lives in the
 serving layer, not the source tree). The suite *can* build it lazily on first
 boot, but that build pins the machine's cores for a few minutes **while** the
@@ -117,7 +117,7 @@ silently fails to record. Strip them with `env -u`:
 
 ```bash
 # Point npm/pnpm at the Databricks registry proxy first (see
-# dev/agent-environment.md) or this install fails with an auth error.
+# scripts/dev/agent-environment.md) or this install fails with an auth error.
 pnpm --filter web install && pnpm --filter web run build   # once, up front
 env -u ZOF_NEUTRAL_RUNNER_ID -u ZOF_NEUTRAL_RUNNER_TUNNEL_BINDING_TOKEN \
     -u ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN -u ZOF_NEUTRAL_RUNNER_PARENT_PID \
@@ -148,7 +148,7 @@ Run the selected Playwright journey driver with recording on.
 
 **Record via `ZOF_NEUTRAL_E2E_RECORD_DIR`, not `--video on`.** `--video on` only
 instruments pytest-playwright's own `page` fixture. Many e2e_ui tests (e.g. the
-whole `tests/e2e_ui/start_session/` suite) drive Playwright *manually* —
+whole `packages/neutral/tests/e2e_ui/start_session/` suite) drive Playwright *manually* —
 `async_playwright()` + `browser.new_page()`/`new_context()` — instead of taking
 the `page` fixture, and `--video on` records **nothing** for those: the flag never
 sees their browser, so you get a green/red test but an empty `recordings/`.
@@ -198,7 +198,7 @@ never report a clip you didn't produce.
 `page.screenshot(clip=…)` and `locator.screenshot()` by resizing the view to the
 clip for the capture, and the recorder films that resized view: a pixel probe
 polled during the journey leaves the footage mostly grey with a shrunken or
-magnified strip of the page. The `tests/e2e_ui/` conftest turns a clipped
+magnified strip of the page. The `packages/neutral/tests/e2e_ui/` conftest turns a clipped
 `page.screenshot` on a recorded Chromium page into a full-viewport capture
 cropped to the clip, so viewport clip probes there are safe. `full_page=True`
 captures are not covered and can still resize the recorded view. For element
@@ -213,8 +213,8 @@ malformed screenshot options use Playwright's native validation and errors.
 **Maintenance:** Context closure before fixture teardown and screenshot crop
 rounding rely on pytest-playwright and Chromium internals; after Playwright,
 pytest-playwright, or Chromium upgrades, rerun
-`tests/e2e_ui/test_recorded_page_clip_screenshots.py` and
-`tests/e2e_ui/test_recording_stops_before_teardown.py` as canaries.
+`packages/neutral/tests/e2e_ui/test_recorded_page_clip_screenshots.py` and
+`packages/neutral/tests/e2e_ui/test_recording_stops_before_teardown.py` as canaries.
 
 ## `mobile` facets
 
@@ -261,7 +261,7 @@ render-parity tests already drive the *real* CLI against the mock LLM with the
 terminal view shown, so **reuse or adapt the closest one**
 (`tests/e2e_ui/messages/test_native_<harness>_render_parity.py`, which use the
 `native_<harness>_session` / `native_<harness>_mock_session` fixtures in
-`tests/e2e_ui/conftest.py`) and adapt its scripted turns to your journey. These
+`packages/neutral/tests/e2e_ui/conftest.py`) and adapt its scripted turns to your journey. These
 tests skip when the harness CLI isn't installed; if the one your bug needs is
 unavailable here, keep `recordings: []` and name the missing CLI in your evidence
 (a real environment limit, not a `not_reproduced`).
@@ -309,15 +309,15 @@ tape and note that rendering was skipped.
 When the failure lives in the desktop shell itself (the dead-end 401 fallback to
 the setup page, in-window IdP rendering, the session-expiry reload, the
 OAuth-popup / window-open policy, the native host-enrollment dialog) rather than
-in the SPA, the browser tools and the `tests/e2e_ui/` Playwright lane can't reach
+in the SPA, the browser tools and the `packages/neutral/tests/e2e_ui/` Playwright lane can't reach
 it: the defect is in Electron's main process, and Python Playwright has **no**
-Electron API. Use the JS desktop lane in `web/electron/e2e/` instead — **copy the
+Electron API. Use the JS desktop lane in `apps/desktop/e2e/` instead — **copy the
 reference test `desktop_connect.e2e.js`**, which launches the REAL packaged shell
 under `_electron.launch({ recordVideo })` (via `desktopHarness.js`, which spawns
 the same mock-LLM + `zof-neutral server` pair the Python suite does) and films the
 actual window. Pass `serverUrl` to `launchDesktop` when the failure is *past*
 connect (boot straight into the shell); omit it to film the connect/setup/fallback
-flow itself. Run with `node --test e2e/desktop_<slug>.e2e.js` from `web/electron`,
+flow itself. Run with `node --test e2e/desktop_<slug>.e2e.js` from `apps/desktop`,
 after building the SPA. On a headless box wrap it in `xvfb-run -a` and set
 `ZOF_NEUTRAL_PW_NO_SANDBOX=1` so Electron's Chromium starts (repro-agent CI sets both
 for you, and points `ZOF_NEUTRAL_PYTHON` at the venv the harness spawns the server
@@ -325,7 +325,7 @@ with). This lane needs `electron` + `playwright` on disk (neither is in the fast
 `web-test` CI path); the harness **skips** cleanly when they're absent, so if they
 can't be installed here keep `recordings: []` and name the missing dep in your
 evidence (a real environment limit, not a `not_reproduced`). See
-`web/electron/e2e/README.md`.
+`apps/desktop/e2e/README.md`.
 
 ## Finishing a clip
 
@@ -395,7 +395,7 @@ below the attachment; it does not replace captions visible during playback.
    and `fonts-dejavu-core`):
 
    ```bash
-   python3 dev/caption_recording.py \
+   python3 scripts/dev/caption_recording.py \
      --source recordings/<slug>/raw/<kind>-<facet>.webm \
      --cues recordings/<slug>/<kind>-<facet>.cues.json \
      --output recordings/<slug>/<kind>-<facet>.mp4

@@ -6,19 +6,19 @@
 # and settled. Publishes preview/live-validation instructions for human review.
 #
 # It is invoked with a pointer to a completed repro run — either a `session`
-# link (local: right after `dev/repro.py`) or a `ci_link` (a CI run URL, when the
+# link (local: right after `scripts/dev/repro.py`) or a `ci_link` (a CI run URL, when the
 # repro ran in throwaway CI and its worktree is gone). From that pointer it
 # recovers the verdict/facets/journey and re-materializes the repro test.
 #
 # Usage (run from the root of your Zof-AI/zof-neutral checkout, so the agent's
 # working directory is this repo):
 #
-#   # From a local repro session (the session dev/repro.py just produced):
-#   zof-neutral run dev/resolve-agent \
+#   # From a local repro session (the session scripts/dev/repro.py just produced):
+#   zof-neutral run scripts/dev/resolve-agent \
 #     -p '{"session":"http://localhost:6767/c/dc59e331-..."}'
 #
 #   # From a CI run that executed repro-agent:
-#   zof-neutral run dev/resolve-agent \
+#   zof-neutral run scripts/dev/resolve-agent \
 #     -p '{"ci_link":"https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184"}'
 #
 # The brain runs on the Claude Agent SDK, so configure a Claude provider first
@@ -68,7 +68,7 @@ instructions: AGENTS.md
 
 # Grant sys_session_share authority to grant the __public__ sentinel (anonymous
 # read-only). The agent only shares when invoked with `public: true` (the
-# `dev/resolve.py --public` flag) — useful when running against a shared
+# `scripts/dev/resolve.py --public` flag) — useful when running against a shared
 # `--server` so the resolve session is spectatable while it works. Still gated by
 # the server's own public-sharing switch.
 agent_session_sharing: public
@@ -95,7 +95,7 @@ os_env:
 # PR — but with `gate_pushes: false` those outward commands run unattended instead
 # of ASK-prompting mid-run, which is required for the CI (`ci_link`) path where
 # nobody is at a terminal to approve. The human gate is moved up-front:
-# `dev/resolve.py` confirms before it launches the agent (skip with `--yes`), and
+# `scripts/dev/resolve.py` confirms before it launches the agent (skip with `--yes`), and
 # the ready-for-review PR is reviewed after the fact. Force-push and the other
 # catastrophic set stay DENY-listed.
 guardrails:

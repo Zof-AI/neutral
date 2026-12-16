@@ -1,6 +1,6 @@
-"""Warn when a source checkout serves a web UI bundle older than ``web/``.
+"""Warn when a source checkout serves a web UI bundle older than ``apps/web/``.
 
-The bundle is gitignored build output, so a ``git pull`` updates ``web/`` but
+The bundle is gitignored build output, so a ``git pull`` updates ``apps/web/`` but
 not what the server serves; the Vite build stamps ``build-info.json`` so the
 CLI can notice.
 """
@@ -48,7 +48,7 @@ def _stamped_commit(dist: Path) -> tuple[bool, str | None]:
 
 
 def stale_web_ui_warning(dist: Path, repo_root: Path) -> str | None:
-    """Return a warning when ``dist`` predates the latest ``web/`` commit, else ``None``.
+    """Return a warning when ``dist`` predates the latest ``apps/web/`` commit, else ``None``.
 
     Only applies to a git source checkout with a built bundle; any error means no warning.
     """
@@ -75,7 +75,7 @@ def stale_web_ui_warning(dist: Path, repo_root: Path) -> str | None:
         built_label = built[:7] if built is not None else "an unstamped commit"
         return (
             f"  ⚠ web UI is out of date (built from {built_label}, "
-            f"web/ changed since {web_commit[:7]}). {_REBUILD_HINT}"
+            f"apps/web/ changed since {web_commit[:7]}). {_REBUILD_HINT}"
         )
     except Exception:  # noqa: BLE001 - a freshness hint must never block server startup.
         return None

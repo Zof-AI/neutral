@@ -15,7 +15,7 @@ completes the real initialize handshake, so the real
 
 Usage::
 
-    python -m pytest tests/e2e/test_codex_native_app_server_disconnect_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_codex_native_app_server_disconnect_e2e.py -v
 """
 
 from __future__ import annotations

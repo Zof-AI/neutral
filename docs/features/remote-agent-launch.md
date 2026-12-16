@@ -60,25 +60,25 @@ coverage requires `pexpect`; a skipped variant is not proof.
    or harness is known, it asks you to start with `--agent` rather than guessing.
 
 The process scenarios live in
-`tests/e2e/test_remote_url_chat_fresh_session_2437.py`; catalog, host policy,
+`packages/neutral/tests/e2e/test_remote_url_chat_fresh_session_2437.py`; catalog, host policy,
 error and routing matrices live in the component suites below.
 
 Run component coverage without browser flags:
 
 ```sh
-uv run --no-sync pytest -q tests/cli/test_chat.py tests/cli/test_cli.py \
-  tests/cli/test_remote_launch.py tests/cli/test_cli_diagnostics.py \
-  tests/cli/test_login_databricks.py tests/repl/test_repl_remote_agent_lookup.py \
-  tests/cli/test_session_host.py tests/cli/test_cli_auth.py \
-  tests/frontends/sdk/test_agent_catalog.py \
-  tests/frontends/sdk/test_sessions_namespace.py --reruns 0
+uv run --no-sync pytest -q packages/neutral/tests/cli/test_chat.py packages/neutral/tests/cli/test_cli.py \
+  packages/neutral/tests/cli/test_remote_launch.py packages/neutral/tests/cli/test_cli_diagnostics.py \
+  packages/neutral/tests/cli/test_login_databricks.py packages/neutral/tests/repl/test_repl_remote_agent_lookup.py \
+  packages/neutral/tests/cli/test_session_host.py packages/neutral/tests/cli/test_cli_auth.py \
+  packages/neutral/tests/frontends/sdk/test_agent_catalog.py \
+  packages/neutral/tests/frontends/sdk/test_sessions_namespace.py --reruns 0
 ```
 
 Run the own-environment process scenarios with the default mock model:
 
 ```sh
 uv run --no-sync pytest -q \
-  tests/e2e/test_remote_url_chat_fresh_session_2437.py \
+  packages/neutral/tests/e2e/test_remote_url_chat_fresh_session_2437.py \
   --reruns 0
 ```
 

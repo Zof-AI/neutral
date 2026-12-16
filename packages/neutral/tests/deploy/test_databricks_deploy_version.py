@@ -1,12 +1,12 @@
 """The Databricks deploy stamps a commit-identified version into the runtime.
 
 ``deploy.py`` derives ``<base>.post<epoch>+g<sha>`` for each deploy and writes
-it into the three pyprojects *and* ``zof_neutral/version.py`` — the constant the
+it into the three pyprojects *and* ``packages/neutral/src/zof_neutral/version.py`` — the constant the
 debug-log ``app_version`` column, the runner hello and ``zof-neutral --version``
 read — then restores the files after the wheel build. A generated version must
 also pass the explicit ``--version`` validator so already-built wheels can be
 redeployed with ``--skip-build --version <generated>``.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ def test_stamp_writes_runtime_constant_and_restore_reverts(
         )
         pyprojects.append(path)
     version_py = tmp_path / "version.py"
-    shutil.copy(_ROOT / "zof_neutral" / "version.py", version_py)
+    shutil.copy(_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "version.py", version_py)
     monkeypatch.setattr(deploy_mod, "_pyproject_paths", lambda: pyprojects)
     monkeypatch.setattr(deploy_mod, "_version_py_path", lambda: version_py)
     originals = {path: path.read_text() for path in (*pyprojects, version_py)}

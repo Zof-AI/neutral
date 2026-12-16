@@ -22,7 +22,7 @@
     "               labels from .github/issue-prioritization-labels.json; the legacy",
     "               issue-triage workflow ignores it until v2 is enabled.",
     "  weight     - importance multiplier for the composite issue-priority score",
-    "               (designs/prioritization). Discrete bands 1.4/1.2/1.1/1.0/0.9. Applies",
+    "               (docs/design/prioritization). Discrete bands 1.4/1.2/1.1/1.0/0.9. Applies",
     "               to EVERY area, harness or not -- it is the unified component-weight",
     "               axis, replacing the harness-only tier. See weight_source.",
     "  weight_source - 'telemetry' (harness areas, seeded from session counts by harness)",
@@ -32,8 +32,8 @@
     "  paths      - file-PREFIX list. Matching is filename.startsWith(prefix), and the",
     "               LAST matching area in this array wins per file. So broad prefixes",
     "               MUST come before their more-specific children:",
-    "                 - 'web/' before 'web/electron/' and 'web/ios/'",
-    "                 - 'zof_neutral/inner/' before every 'zof_neutral/inner/<harness>_'.",
+    "                 - 'apps/web/' before 'apps/desktop/' and 'apps/mobile/ios/'",
+    "                 - 'packages/neutral/src/zof_neutral/inner/' before every 'packages/neutral/src/zof_neutral/inner/<harness>_'.",
     "  owners     - GitHub logins to review the area. Empty: any maintainer."
   ],
   "assignment_paused": [],
@@ -56,9 +56,9 @@
       "priority_label": "comp:web-ui",
       "weight": 1.0,
       "weight_source": "editorial",
-      "definition": "The web frontend (web/) shared by all clients: React UI, components, embed. NOT the desktop or mobile app shells (those are separate areas below).",
+      "definition": "The web frontend (apps/web/) shared by all clients: React UI, components, embed. NOT the desktop or mobile app shells (those are separate areas below).",
       "paths": [
-        "web/"
+        "apps/web/"
       ],
       "owners": []
     },
@@ -70,7 +70,7 @@
       "weight_source": "editorial",
       "definition": "The desktop app shell (Electron wrapper around the web UI): main process, packaging, native desktop chrome.",
       "paths": [
-        "web/electron/"
+        "apps/desktop/"
       ],
       "owners": []
     },
@@ -82,7 +82,7 @@
       "weight_source": "editorial",
       "definition": "The mobile app shell (iOS wrapper around the web UI): native mobile integration and packaging.",
       "paths": [
-        "web/ios/"
+        "apps/mobile/ios/"
       ],
       "owners": []
     },
@@ -94,7 +94,7 @@
       "weight_source": "editorial",
       "definition": "The Android app shell: native Android integration and packaging.",
       "paths": [
-        "web/android/"
+        "apps/mobile/android/"
       ],
       "owners": []
     },
@@ -106,7 +106,7 @@
       "weight_source": "editorial",
       "definition": "Core agent runtime and the harness/executor layer shared by all harnesses (loader, executor base, tool bridge, sandboxes). Harness-specific code has its own areas below.",
       "paths": [
-        "zof_neutral/inner/"
+        "packages/neutral/src/zof_neutral/inner/"
       ],
       "owners": []
     },
@@ -118,7 +118,7 @@
       "weight_source": "editorial",
       "definition": "The agent runner: the execution engine that drives a turn.",
       "paths": [
-        "zof_neutral/runner/"
+        "packages/neutral/src/zof_neutral/runner/"
       ],
       "owners": []
     },
@@ -130,7 +130,7 @@
       "weight_source": "editorial",
       "definition": "The agent runtime and execution scaffolding surrounding the runner.",
       "paths": [
-        "zof_neutral/runtime/"
+        "packages/neutral/src/zof_neutral/runtime/"
       ],
       "owners": []
     },
@@ -142,7 +142,7 @@
       "weight_source": "editorial",
       "definition": "The Zof Neutral server: HTTP API, session creation and lifecycle, request routing.",
       "paths": [
-        "zof_neutral/server/"
+        "packages/neutral/src/zof_neutral/server/"
       ],
       "owners": []
     },
@@ -154,15 +154,15 @@
       "weight_source": "editorial",
       "definition": "Authentication, OIDC/OAuth, account login, and runtime credentials.",
       "paths": [
-        "zof_neutral/cli_auth.py",
-        "zof_neutral/runtime/credentials/",
-        "zof_neutral/server/auth.py",
-        "zof_neutral/server/oidc.py",
-        "zof_neutral/server/oidc_access.py",
-        "zof_neutral/server/routes/_auth_helpers.py",
-        "zof_neutral/server/routes/accounts_auth.py",
-        "zof_neutral/server/routes/auth.py",
-        "zof_neutral/server/routes/device_auth.py"
+        "packages/neutral/src/zof_neutral/cli_auth.py",
+        "packages/neutral/src/zof_neutral/runtime/credentials/",
+        "packages/neutral/src/zof_neutral/server/auth.py",
+        "packages/neutral/src/zof_neutral/server/oidc.py",
+        "packages/neutral/src/zof_neutral/server/oidc_access.py",
+        "packages/neutral/src/zof_neutral/server/routes/_auth_helpers.py",
+        "packages/neutral/src/zof_neutral/server/routes/accounts_auth.py",
+        "packages/neutral/src/zof_neutral/server/routes/auth.py",
+        "packages/neutral/src/zof_neutral/server/routes/device_auth.py"
       ],
       "owners": []
     },
@@ -174,7 +174,7 @@
       "weight_source": "editorial",
       "definition": "The setup / onboarding flow: first-run setup, provider auth, credential onboarding driven through the CLI.",
       "paths": [
-        "zof_neutral/onboarding/"
+        "packages/neutral/src/zof_neutral/onboarding/"
       ],
       "owners": []
     },
@@ -186,7 +186,7 @@
       "weight_source": "editorial",
       "definition": "Safety policies, guardrails, and policy evaluation/elicitation.",
       "paths": [
-        "zof_neutral/policies/"
+        "packages/neutral/src/zof_neutral/policies/"
       ],
       "owners": []
     },
@@ -198,7 +198,7 @@
       "weight_source": "editorial",
       "definition": "Spec and schema layer: representation of agents/sessions and their serialized form.",
       "paths": [
-        "zof_neutral/spec/"
+        "packages/neutral/src/zof_neutral/spec/"
       ],
       "owners": []
     },
@@ -210,7 +210,7 @@
       "weight_source": "editorial",
       "definition": "LLM provider and model-catalog layer: gateways, provider adapters, model selection.",
       "paths": [
-        "zof_neutral/llms/"
+        "packages/neutral/src/zof_neutral/llms/"
       ],
       "owners": []
     },
@@ -222,7 +222,7 @@
       "weight_source": "editorial",
       "definition": "The host / daemon: the long-running local process that hosts sessions and terminals.",
       "paths": [
-        "zof_neutral/host/"
+        "packages/neutral/src/zof_neutral/host/"
       ],
       "owners": []
     },
@@ -234,7 +234,7 @@
       "weight_source": "editorial",
       "definition": "The OS sandbox (bwrap/seatbelt isolation) and egress controls around agent execution.",
       "paths": [
-        "zof_neutral/sandbox/"
+        "packages/neutral/src/zof_neutral/sandbox/"
       ],
       "owners": []
     },
@@ -246,7 +246,7 @@
       "weight_source": "editorial",
       "definition": "Database and persistence layer for the server.",
       "paths": [
-        "zof_neutral/db/"
+        "packages/neutral/src/zof_neutral/db/"
       ],
       "owners": []
     },
@@ -258,7 +258,7 @@
       "weight_source": "editorial",
       "definition": "Stores: persistence and serialization of sessions, history, and artifacts.",
       "paths": [
-        "zof_neutral/stores/"
+        "packages/neutral/src/zof_neutral/stores/"
       ],
       "owners": []
     },
@@ -270,7 +270,7 @@
       "weight_source": "editorial",
       "definition": "Terminal management: PTY/terminal launch, read, and lifecycle.",
       "paths": [
-        "zof_neutral/terminals/"
+        "packages/neutral/src/zof_neutral/terminals/"
       ],
       "owners": []
     },
@@ -282,7 +282,7 @@
       "weight_source": "editorial",
       "definition": "Built-in tools and the tool-bridge exposed to harnesses.",
       "paths": [
-        "zof_neutral/tools/"
+        "packages/neutral/src/zof_neutral/tools/"
       ],
       "owners": []
     },
@@ -294,7 +294,7 @@
       "weight_source": "editorial",
       "definition": "Entity models: the core data model for agents, sessions, and related objects.",
       "paths": [
-        "zof_neutral/entities/"
+        "packages/neutral/src/zof_neutral/entities/"
       ],
       "owners": []
     },
@@ -306,7 +306,7 @@
       "weight_source": "editorial",
       "definition": "The interactive REPL and its terminal UI.",
       "paths": [
-        "zof_neutral/repl/"
+        "packages/neutral/src/zof_neutral/repl/"
       ],
       "owners": []
     },
@@ -318,7 +318,7 @@
       "weight_source": "editorial",
       "definition": "Bundled resources and static assets used by the runtime.",
       "paths": [
-        "zof_neutral/resources/"
+        "packages/neutral/src/zof_neutral/resources/"
       ],
       "owners": []
     },
@@ -342,7 +342,9 @@
       "weight_source": "editorial",
       "definition": "Python and UI client SDKs.",
       "paths": [
-        "sdks/"
+        "packages/sdk-python/",
+        "packages/sdk-ui/",
+        "packages/web-extension/"
       ],
       "owners": []
     },
@@ -354,8 +356,8 @@
       "weight_source": "telemetry",
       "definition": "The Claude harness family: the Claude SDK executor/harness (claude-sdk) and the native Claude Code terminal integration.",
       "paths": [
-        "zof_neutral/inner/claude_",
-        "zof_neutral/claude_native"
+        "packages/neutral/src/zof_neutral/inner/claude_",
+        "packages/neutral/src/zof_neutral/claude_native"
       ],
       "owners": []
     },
@@ -367,10 +369,10 @@
       "weight_source": "telemetry",
       "definition": "The Codex / OpenAI harness family: the OpenAI Agents SDK executor/harness, the open-responses SDK, and the native Codex integration.",
       "paths": [
-        "zof_neutral/inner/codex_",
-        "zof_neutral/inner/openai_",
-        "zof_neutral/inner/open_responses_sdk.py",
-        "zof_neutral/codex_native"
+        "packages/neutral/src/zof_neutral/inner/codex_",
+        "packages/neutral/src/zof_neutral/inner/openai_",
+        "packages/neutral/src/zof_neutral/inner/open_responses_sdk.py",
+        "packages/neutral/src/zof_neutral/codex_native"
       ],
       "owners": []
     },
@@ -382,8 +384,8 @@
       "weight_source": "telemetry",
       "definition": "The Cursor harness: SDK executor/harness and the native Cursor integration.",
       "paths": [
-        "zof_neutral/inner/cursor_",
-        "zof_neutral/cursor_native"
+        "packages/neutral/src/zof_neutral/inner/cursor_",
+        "packages/neutral/src/zof_neutral/cursor_native"
       ],
       "owners": []
     },
@@ -395,10 +397,10 @@
       "weight_source": "telemetry",
       "definition": "The Antigravity (Gemini) harness: SDK executor/harness, native integration, and Gemini/Antigravity auth.",
       "paths": [
-        "zof_neutral/inner/antigravity_",
-        "zof_neutral/antigravity_native",
-        "zof_neutral/onboarding/antigravity_auth.py",
-        "zof_neutral/onboarding/gemini_auth.py"
+        "packages/neutral/src/zof_neutral/inner/antigravity_",
+        "packages/neutral/src/zof_neutral/antigravity_native",
+        "packages/neutral/src/zof_neutral/onboarding/antigravity_auth.py",
+        "packages/neutral/src/zof_neutral/onboarding/gemini_auth.py"
       ],
       "owners": []
     },
@@ -410,9 +412,9 @@
       "weight_source": "telemetry",
       "definition": "The Goose harness: SDK executor/harness, native TUI/ACP integration, and Goose auth.",
       "paths": [
-        "zof_neutral/inner/goose_",
-        "zof_neutral/goose_native",
-        "zof_neutral/onboarding/goose_auth.py"
+        "packages/neutral/src/zof_neutral/inner/goose_",
+        "packages/neutral/src/zof_neutral/goose_native",
+        "packages/neutral/src/zof_neutral/onboarding/goose_auth.py"
       ],
       "owners": []
     },
@@ -424,8 +426,8 @@
       "weight_source": "telemetry",
       "definition": "The Hermes harness: SDK executor/harness and the native Hermes integration.",
       "paths": [
-        "zof_neutral/inner/hermes_",
-        "zof_neutral/hermes_native"
+        "packages/neutral/src/zof_neutral/inner/hermes_",
+        "packages/neutral/src/zof_neutral/hermes_native"
       ],
       "owners": []
     },
@@ -437,8 +439,8 @@
       "weight_source": "telemetry",
       "definition": "The Kimi harness: SDK executor/harness and the native Kimi integration.",
       "paths": [
-        "zof_neutral/inner/kimi_",
-        "zof_neutral/kimi_native"
+        "packages/neutral/src/zof_neutral/inner/kimi_",
+        "packages/neutral/src/zof_neutral/kimi_native"
       ],
       "owners": []
     },
@@ -450,8 +452,8 @@
       "weight_source": "telemetry",
       "definition": "The Kiro harness: SDK executor/harness and the native Kiro integration.",
       "paths": [
-        "zof_neutral/inner/kiro_",
-        "zof_neutral/kiro_native"
+        "packages/neutral/src/zof_neutral/inner/kiro_",
+        "packages/neutral/src/zof_neutral/kiro_native"
       ],
       "owners": []
     },
@@ -463,9 +465,9 @@
       "weight_source": "telemetry",
       "definition": "The OpenCode harness: SDK executor/harness, native integration, HTTP transport, and OpenCode auth.",
       "paths": [
-        "zof_neutral/inner/opencode_",
-        "zof_neutral/opencode_",
-        "zof_neutral/onboarding/opencode_auth.py"
+        "packages/neutral/src/zof_neutral/inner/opencode_",
+        "packages/neutral/src/zof_neutral/opencode_",
+        "packages/neutral/src/zof_neutral/onboarding/opencode_auth.py"
       ],
       "owners": []
     },
@@ -477,8 +479,8 @@
       "weight_source": "telemetry",
       "definition": "The Pi harness: SDK executor/harness and the native Pi integration.",
       "paths": [
-        "zof_neutral/inner/pi_",
-        "zof_neutral/pi_native"
+        "packages/neutral/src/zof_neutral/inner/pi_",
+        "packages/neutral/src/zof_neutral/pi_native"
       ],
       "owners": []
     },
@@ -490,8 +492,8 @@
       "weight_source": "telemetry",
       "definition": "The Qwen harness: SDK executor/harness and the native Qwen integration.",
       "paths": [
-        "zof_neutral/inner/qwen_",
-        "zof_neutral/qwen_native"
+        "packages/neutral/src/zof_neutral/inner/qwen_",
+        "packages/neutral/src/zof_neutral/qwen_native"
       ],
       "owners": []
     },
@@ -503,8 +505,8 @@
       "weight_source": "telemetry",
       "definition": "The GitHub Copilot harness: SDK executor/harness and Copilot auth.",
       "paths": [
-        "zof_neutral/inner/copilot_",
-        "zof_neutral/onboarding/copilot_auth.py"
+        "packages/neutral/src/zof_neutral/inner/copilot_",
+        "packages/neutral/src/zof_neutral/onboarding/copilot_auth.py"
       ],
       "owners": []
     }

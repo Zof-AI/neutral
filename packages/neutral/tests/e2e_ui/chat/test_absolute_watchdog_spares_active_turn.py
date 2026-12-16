@@ -30,7 +30,7 @@ passes.
 
 Run::
 
-    pytest tests/e2e_ui/chat/test_absolute_watchdog_spares_active_turn.py
+    pytest packages/neutral/tests/e2e_ui/chat/test_absolute_watchdog_spares_active_turn.py
 """
 
 from __future__ import annotations
@@ -119,7 +119,7 @@ def short_watchdog_runner(
 
     The harness scaffold reads ``HARNESS_TURN_ABSOLUTE_TIMEOUT_S`` /
     ``HARNESS_TURN_TIMEOUT_S`` from its process environment at import
-    (``zof_neutral/runtime/harnesses/_scaffold.py``), and the runner's
+    (``packages/neutral/src/zof_neutral/runtime/harnesses/_scaffold.py``), and the runner's
     ``_build_harness_spawn_env`` passes the runner's own environment through
     to every spawned harness. A dedicated runner (same pattern as
     ``stub_harness_runner`` in ``test_stop_button_interrupts_turn.py``) keeps

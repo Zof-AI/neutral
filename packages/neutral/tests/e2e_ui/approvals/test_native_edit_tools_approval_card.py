@@ -19,7 +19,7 @@ On the buggy build the ``Edit`` control leg works (card renders, approve
 resolves it), but the ``MultiEdit`` / ``NotebookEdit`` legs fail: the evaluate
 endpoint returns ``POLICY_ACTION_ALLOW`` immediately, no card ever appears,
 and the file would be written with no approval. Root cause:
-``_NATIVE_OS_TOOLS`` in ``zof_neutral/policies/builtins/safety.py`` lists only
+``_NATIVE_OS_TOOLS`` in ``packages/neutral/src/zof_neutral/policies/builtins/safety.py`` lists only
 ``{Bash, Read, Write, Edit, Glob, Grep}``.
 """
 

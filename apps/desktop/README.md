@@ -90,7 +90,7 @@ adds native niceties:
   > the `dictation` extra and models installed (`GET /v1/info` reports
   > `dictation_available`), a take streams audio to `WS /v1/dictation/stream`
   > and is transcribed on the server — no cloud, no Chrome dependency. See
-  > `designs/server-dictation.md`. Without the server extra, macOS builds hand
+  > `docs/design/server-dictation.md`. Without the server extra, macOS builds hand
   > the mic to macOS Dictation (the Edit > Start Dictation… action, via
   > `zof-neutral:start-system-dictation`), which types into the focused message
   > box. Windows and Linux builds offer no mic button at all: with no working
@@ -197,8 +197,8 @@ You can exercise the classic button states, cancel, and retry without Databricks
 configuration:
 
 ```bash
-node --test web/electron/test/setup_connect.test.js
-node --test --test-name-pattern='interactive OAuth cancellation' web/electron/test/databricks-oauth.test.js
+node --test apps/desktop/test/setup_connect.test.js
+node --test --test-name-pattern='interactive OAuth cancellation' apps/desktop/test/databricks-oauth.test.js
 ```
 
 - Run `just electron-dev`, use **Server → Change Server…**, and connect to an
@@ -378,14 +378,14 @@ instance that serves a request. The menu item shows how many headers are active.
 - A change applies to new requests. Reload the window to reconnect connections
   that are already open.
 
-Development (`pnpm --dir web/electron dev`) builds keep Developer Tools enabled
+Development (`pnpm --dir apps/desktop dev`) builds keep Developer Tools enabled
 without this preference. The override is intentionally macOS-only and does not
 relax production update security checks. It covers the windows only: the
 production app's main process accepts no debugger (see
 [What a packaged app refuses to run](#what-a-packaged-app-refuses-to-run)).
 
 The native enhancements live on the web side in
-[`../src/lib/nativeBridge.ts`](../src/lib/nativeBridge.ts). It detects the
+[`../src/lib/nativeBridge.ts`](../web/src/lib/nativeBridge.ts). It detects the
 Electron shell at runtime (the preload exposes `window.zofNeutralDesktop`
 with `kind: "electron"`) and routes notifications/badge through the IPC
 bridge; in a plain browser it falls back to the Web Notifications path. So the
@@ -834,7 +834,7 @@ including the address bar, chat links, and agent actions, enforces this policy.
   `onBrowserElementSelected` / `onBrowserElementPromptSubmit` /
   `onBrowserElementPromptDismiss` to `window.zofNeutralDesktop`, each a thin
   `ipcRenderer.invoke` / `ipcRenderer.on`.
-- Renderer side (in `web/src`): `hooks/useBrowserAgentRelay.ts` receives the
+- Renderer side (in `apps/web/src`): `hooks/useBrowserAgentRelay.ts` receives the
   `browser.action_request` SSE event (emitted by the separate agent-tools PR),
   **claims** the action on the server
   (atomic check-and-set so two windows on one server can't double-execute),
@@ -1021,7 +1021,7 @@ app open?" error rather than hanging.
 
 ## Run it (development)
 
-From the `web/electron/` directory:
+From the `apps/desktop/` directory:
 
 ```bash
 pnpm install     # installs electron + electron-builder
@@ -1065,7 +1065,7 @@ same production HTTPS update server as packaged builds.
 
 ## Build a distributable
 
-From `web/electron/`:
+From `apps/desktop/`:
 
 ```bash
 pnpm run build             # current platform
@@ -1292,7 +1292,7 @@ Status is read live (host connected = a live daemon process **and** an online
 host tunnel; the shell never caches it). The host surface goes through the JS
 bridge — `window.zofNeutralDesktop` → `getHostStatus` / `getHostIdentity` /
 `onHostStatusChanged` (read + live) and `controlHost` (start/stop/restart),
-typed in [`../src/lib/nativeBridge.ts`](../src/lib/nativeBridge.ts) and gated to
+typed in [`../src/lib/nativeBridge.ts`](../web/src/lib/nativeBridge.ts) and gated to
 the window's **pinned origin** like the badge/notification bridge.
 
 ### Lifecycle
@@ -1506,7 +1506,7 @@ user's click bring the prompt up. A server running on this machine isn't subject
 that blocks loopback requests from `https` pages keeps today's behaviour.
 
 The listener is in `src/desktopOpenServer.js` (unit-tested without Electron);
-the page's side is `web/src/lib/desktopAppHandoff.ts`.
+the page's side is `apps/web/src/lib/desktopAppHandoff.ts`.
 
 ## Implementation notes
 

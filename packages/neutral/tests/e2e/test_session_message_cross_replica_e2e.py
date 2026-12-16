@@ -39,7 +39,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from dev.repro_env.runtime import write_model_config
+from scripts.dev.repro_env.runtime import write_model_config
 from tests._helpers.host import isolated_host
 from tests._helpers.live_server import find_free_port
 from tests._helpers.mock_llm import captured_tool_result

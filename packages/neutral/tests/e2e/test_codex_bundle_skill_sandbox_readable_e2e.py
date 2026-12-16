@@ -35,7 +35,7 @@ the mount-plan tests run everywhere.
 
 Usage::
 
-    pytest tests/e2e/test_codex_bundle_skill_sandbox_readable_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_codex_bundle_skill_sandbox_readable_e2e.py -v
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ _SKILL_NAME = "implementation-planning"
 _SKILL_MARKER = "bundle-skill methodology marker 4f8a1c"
 
 # A checkout-wide grant masks its .venv; grant only the Python runtime and source.
-_RUNTIME_READ_PATHS = [str(REPO_ROOT / "zof_neutral"), sys.prefix]
+_RUNTIME_READ_PATHS = [str(REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral"), sys.prefix]
 
 
 def _build_workspace_and_bundle(root: Path) -> tuple[Path, Path]:

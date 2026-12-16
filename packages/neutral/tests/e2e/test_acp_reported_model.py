@@ -98,7 +98,7 @@ def acp_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[httpx
     env = {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(
-            [str(_REPO), str(_REPO / "sdks/python-client"), str(_REPO / "sdks/ui")]
+            [str(_REPO), str(_REPO / "packages/sdk-python"), str(_REPO / "packages/sdk-ui")]
         ),
         "ZOF_NEUTRAL_AUTH_PROVIDER": "header",
         "ZOF_NEUTRAL_AUTH_ENABLED": "0",

@@ -1,8 +1,8 @@
 """
 Tests for the ``harness: pi`` wrap shape.
 
-Mirror of ``tests/inner/test_codex_harness.py`` and
-``tests/inner/test_claude_sdk_harness.py`` — verifies the wrap
+Mirror of ``packages/neutral/tests/inner/test_codex_harness.py`` and
+``packages/neutral/tests/inner/test_claude_sdk_harness.py`` — verifies the wrap
 module has the same shape (registry entry, FastAPI app routes,
 env-var-driven lazy executor construction). Does NOT exercise
 the real Pi CLI; the inner ``PiExecutor.__init__`` is mocked so

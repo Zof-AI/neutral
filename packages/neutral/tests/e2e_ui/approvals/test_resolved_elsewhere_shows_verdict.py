@@ -23,11 +23,11 @@ user cannot tell whether the agent completed, died, or is waiting.
 
 Root-cause lead (for the fix step, not asserted here): the server *does* publish
 ``response.elicitation_resolved`` with ``action: "accept"``
-(``zof_neutral/server/routes/_sessions/helpers.py:_publish_elicitation_resolved``),
+(``packages/neutral/src/zof_neutral/server/routes/_sessions/helpers.py:_publish_elicitation_resolved``),
 but the SPA drops the action — the SSE parser
-(``web/src/lib/sse.ts``, ``response.elicitation_resolved`` branch) keeps only
+(``apps/web/src/lib/sse.ts``, ``response.elicitation_resolved`` branch) keeps only
 ``elicitationId``, and the chat-store handler
-(``web/src/store/chatStore.ts``, ``elicitation_resolved`` case) hardcodes
+(``apps/web/src/store/chatStore.ts``, ``elicitation_resolved`` case) hardcodes
 ``response: { action: "auto_resolved" }``. So an approve/decline answered
 elsewhere is rendered identically to an unknown auto-resolution.
 

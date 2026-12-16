@@ -25,8 +25,8 @@ state being asserted.
 Requires `claude`, `codex` and `tmux` on `PATH`. Tests skip without them.
 
 ```sh
-uv run --no-sync pytest tests/e2e/resilience -v
-ZOF_NEUTRAL_E2E_RESILIENCE_FULL=1 uv run --no-sync pytest tests/e2e/resilience/scenarios -n 2  # 60 s/120 s outages
+uv run --no-sync pytest packages/neutral/tests/e2e/resilience -v
+ZOF_NEUTRAL_E2E_RESILIENCE_FULL=1 uv run --no-sync pytest packages/neutral/tests/e2e/resilience/scenarios -n 2  # 60 s/120 s outages
 ```
 
 The default run still includes S4's 120 s unanswered model call, which must
@@ -45,7 +45,7 @@ type commands such as `restart-server 20`, `blackhole host 30 runner.tunnel`,
 ## Scenarios
 
 Scenario scripts live in `scenarios/`. Each one implements a row family of
-the matrix in [`docs/network-resilience.md`](../../../docs/network-resilience.md).
+the matrix in [`docs/network-resilience.md`](../../../../../docs/network-resilience.md).
 They are built from four pieces:
 
 - `SessionDriver` (`lab/driver.py`) sends user turns through the client link.
@@ -100,7 +100,7 @@ scenario still runs.
 
 ```sh
 ZOF_NEUTRAL_RESILIENCE_VIDEO=both ZOF_NEUTRAL_E2E_RESILIENCE_FULL=1 \
-  uv run --no-sync pytest "tests/e2e/resilience/scenarios/test_s2_server_restart.py::test_s2_server_restart[claude-approval_pending-60s]"
+  uv run --no-sync pytest "packages/neutral/tests/e2e/resilience/scenarios/test_s2_server_restart.py::test_s2_server_restart[claude-approval_pending-60s]"
 uv run --no-sync python -m tests.e2e.resilience.lab.report --html
 ```
 

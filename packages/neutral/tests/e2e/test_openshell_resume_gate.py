@@ -29,7 +29,7 @@ capabilities).
 
 Run directly; no live server, gateway, or LLM key is needed::
 
-    pytest tests/e2e/test_openshell_resume_gate.py -v
+    pytest packages/neutral/tests/e2e/test_openshell_resume_gate.py -v
 """
 
 from __future__ import annotations

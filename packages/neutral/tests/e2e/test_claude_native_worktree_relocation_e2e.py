@@ -49,7 +49,7 @@ behavior: the hook stays parked and nothing past the relocation is mirrored.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_claude_native_worktree_relocation_e2e.py -v
+        packages/neutral/tests/e2e/test_claude_native_worktree_relocation_e2e.py -v
 
 No ``--llm-api-key`` / ``--profile`` needed -- no LLM is invoked.
 """

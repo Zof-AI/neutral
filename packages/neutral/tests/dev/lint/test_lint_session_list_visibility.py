@@ -9,26 +9,26 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dev.lint import lint_session_list_visibility as lint
+from scripts.dev.lint import lint_session_list_visibility as lint
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        "zof_neutral/cli.py",
-        "zof_neutral/server/client.py",
-        "sdks/python-client/client.py",
-        "web/src/hooks/sessions.ts",
-        "web/electron/e2e/scenario.mjs",
-        "editors/vscode/client.ts",
+        "packages/neutral/src/zof_neutral/cli.py",
+        "packages/neutral/src/zof_neutral/server/client.py",
+        "packages/sdk-python/client.py",
+        "apps/web/src/hooks/sessions.ts",
+        "apps/desktop/e2e/scenario.mjs",
+        "apps/vscode/client.ts",
         "scripts/backend-smoke.sh",
-        "dev/benchmarks/zof_neutral/journeys.py",
+        "scripts/dev/benchmarks/zof_neutral/journeys.py",
         ".claude/skills/polly-e2e-dev/polly_cuj.py",
-        "tests/e2e/test_sessions.py",
-        "tests/e2e_ui/conftest.py",
-        "tests/integration/test_sharing.py",
-        "tests/_helpers/live_server.py",
-        "tests/harness_bench/full_server.py",
+        "packages/neutral/tests/e2e/test_sessions.py",
+        "packages/neutral/tests/e2e_ui/conftest.py",
+        "packages/neutral/tests/integration/test_sharing.py",
+        "packages/neutral/tests/_helpers/live_server.py",
+        "packages/neutral/tests/harness_bench/full_server.py",
     ],
 )
 def test_client_sources_are_checked(path: str) -> None:
@@ -38,17 +38,17 @@ def test_client_sources_are_checked(path: str) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "tests/server/test_sessions.py",
-        "tests/frontends/sdk/test_sessions_namespace.py",
-        "tests/repl/test_resume_picker.py",
-        "integrations/slack/tests/fakes.py",
-        "web/src/client.test.ts",
-        "web/src/client.spec.tsx",
-        "web/src/__tests__/client.ts",
+        "packages/neutral/tests/server/test_sessions.py",
+        "packages/neutral/tests/frontends/sdk/test_sessions_namespace.py",
+        "packages/neutral/tests/repl/test_resume_picker.py",
+        "packages/slack/tests/fakes.py",
+        "apps/web/src/client.test.ts",
+        "apps/web/src/client.spec.tsx",
+        "apps/web/src/__tests__/client.ts",
         "assistant-ui/client.py",
-        "zof_neutral/server/static/web-ui/client.js",
+        "packages/neutral/src/zof_neutral/server/static/web-ui/client.js",
         "examples/extensions/hello-page/dist/client.js",
-        "dev/lint/session_list_visibility.mjs",
+        "scripts/dev/lint/session_list_visibility.mjs",
     ],
 )
 def test_fixtures_and_generated_sources_are_excluded(path: str) -> None:
@@ -122,14 +122,14 @@ def test_typescript_results_keep_file_and_line(monkeypatch: pytest.MonkeyPatch) 
     def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         calls.append(args)
         return subprocess.CompletedProcess(
-            args, 0, '[{"path":"web/client.ts","line":7,"message":"missing visibility"}]', ""
+            args, 0, '[{"path":"apps/web/client.ts","line":7,"message":"missing visibility"}]', ""
         )
 
     monkeypatch.setattr(lint.subprocess, "run", run)
-    assert lint._check_typescript([Path("web/client.ts")]) == [
-        "web/client.ts:7: missing visibility"
+    assert lint._check_typescript([Path("apps/web/client.ts")]) == [
+        "apps/web/client.ts:7: missing visibility"
     ]
-    assert calls[0][-1] == "web/client.ts"
+    assert calls[0][-1] == "apps/web/client.ts"
 
 
 @pytest.mark.parametrize("mode", ["missing-node", "missing-typescript", "bad-json"])
@@ -142,7 +142,7 @@ def test_typescript_tool_failures_do_not_pass(mode: str, monkeypatch: pytest.Mon
         return subprocess.CompletedProcess(args, 0, "{}", "")
 
     monkeypatch.setattr(lint.subprocess, "run", run)
-    assert lint._check_typescript([Path("web/client.ts")])
+    assert lint._check_typescript([Path("apps/web/client.ts")])
 
 
 def test_precommit_trigger_covers_sources_and_lint_config() -> None:

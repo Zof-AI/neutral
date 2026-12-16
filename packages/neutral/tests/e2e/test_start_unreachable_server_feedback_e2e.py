@@ -13,7 +13,7 @@ its output live with per-line timestamps.
 
 Run with::
 
-    python -m pytest tests/e2e/test_start_unreachable_server_feedback_e2e.py -v
+    python -m pytest packages/neutral/tests/e2e/test_start_unreachable_server_feedback_e2e.py -v
 """
 
 from __future__ import annotations
@@ -96,8 +96,8 @@ def unreachable_start_run(
         "PYTHONPATH": os.pathsep.join(
             [
                 str(_REPO_ROOT),
-                str(_REPO_ROOT / "sdks" / "python-client"),
-                str(_REPO_ROOT / "sdks" / "ui"),
+                str(_REPO_ROOT / "packages" / "sdk-python"),
+                str(_REPO_ROOT / "packages" / "sdk-ui"),
                 os.environ.get("PYTHONPATH", ""),
             ]
         ).rstrip(os.pathsep),

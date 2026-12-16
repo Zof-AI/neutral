@@ -42,7 +42,7 @@ Trivy statically scans supported dependency manifests and lockfiles, including
 or executing project dependencies. Development dependencies, all severities,
 and vulnerabilities without fixes are included. This is a dependency scan, not
 a scan of built container images or a replacement for the contributor security
-scan below. A separate `dev-tools` scan covers `dev/zof_neutral_dev/Cargo.lock`, because
+scan below. A separate `dev-tools` scan covers `scripts/zof_neutral_dev/Cargo.lock`, because
 Trivy excludes root-level `dev/` directories from its filesystem traversal.
 
 The initial rollout is **report-only**: vulnerabilities do not fail the Trivy

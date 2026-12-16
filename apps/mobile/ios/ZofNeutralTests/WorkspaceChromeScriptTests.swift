@@ -16,7 +16,7 @@ final class WorkspaceChromeScriptTests: XCTestCase {
       }
       """,
       "Keep this identical to WORKSPACE_CHROME_HIDE_CSS in "
-        + "web/electron/src/workspace-chrome.js and to WorkspaceChromeScript.kt."
+        + "apps/desktop/src/workspace-chrome.js and to WorkspaceChromeScript.kt."
     )
   }
 

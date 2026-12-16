@@ -47,14 +47,14 @@ def isolated_http_client(
         # The live runner is a sibling Python process; pytest's pythonpath
         # setting does not propagate to it or its MCP subprocess.
         repo_root = REPO_ROOT
-        sdk_root = repo_root / "sdks"
+        sdk_root = repo_root / "packages"
         patch.setenv(
             "PYTHONPATH",
             os.pathsep.join(
                 (
                     str(repo_root),
-                    str(sdk_root / "python-client"),
-                    str(sdk_root / "ui"),
+                    str(sdk_root / "sdk-python"),
+                    str(sdk_root / "sdk-ui"),
                     os.environ.get("PYTHONPATH", ""),
                 )
             ),

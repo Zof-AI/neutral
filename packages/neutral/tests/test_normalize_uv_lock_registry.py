@@ -29,7 +29,7 @@ def _load_module() -> Any:
     """Import ``scripts/normalize_uv_lock_registry.py`` from its file path.
 
     ``scripts/`` is not a package on ``sys.path`` (mirrors
-    ``tests/server/test_openapi_drift.py``'s loader), so load it directly.
+    ``packages/neutral/tests/server/test_openapi_drift.py``'s loader), so load it directly.
 
     :returns: The imported module, exposing ``normalize_text`` and ``main``.
     """
@@ -75,7 +75,7 @@ def test_normalize_text_leaves_non_registry_sources_untouched() -> None:
     text = (
         'source = { git = "https://github.com/org/repo.git" }\n'
         'source = { editable = "." }\n'
-        'source = { path = "sdks/python-client" }\n'
+        'source = { path = "packages/sdk-python" }\n'
         'name = "some-package"\n'
         'sdist = { url = "https://files.pythonhosted.org/packages/ab/cd/pkg.tar.gz" }\n'
     )

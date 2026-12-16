@@ -27,7 +27,7 @@ row (``"static"`` or ``"cli"``).
 
 Run (spawns its own local server + runner; build the SPA first)::
 
-    pytest tests/e2e_ui/chat/test_cursor_native_list_models_row.py -v
+    pytest packages/neutral/tests/e2e_ui/chat/test_cursor_native_list_models_row.py -v
 """
 
 from __future__ import annotations

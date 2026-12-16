@@ -1,4 +1,4 @@
-"""Tests for database engine pool configuration (zof_neutral/db/utils.py)."""
+"""Tests for database engine pool configuration (packages/neutral/src/zof_neutral/db/utils.py)."""
 
 from __future__ import annotations
 

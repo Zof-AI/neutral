@@ -16,12 +16,12 @@ exactly as asserted here.
 
 Fixture parity with zof-neutral example YAMLs:
 
-- ``tests/_fixtures/agents/policies-demo/`` ↔
-  ``zof_neutral/examples/agent_with_policies.yaml``
-- ``tests/_fixtures/agents/rate-limited-search/`` ↔
-  ``zof_neutral/examples/rate_limited_search_agent.yaml``
-- ``tests/_fixtures/agents/secure-research/`` ↔
-  ``zof_neutral/examples/secure_research_agent.yaml``
+- ``packages/neutral/tests/_fixtures/agents/policies-demo/`` ↔
+  ``packages/neutral/src/zof_neutral/examples/agent_with_policies.yaml``
+- ``packages/neutral/tests/_fixtures/agents/rate-limited-search/`` ↔
+  ``packages/neutral/src/zof_neutral/examples/rate_limited_search_agent.yaml``
+- ``packages/neutral/tests/_fixtures/agents/secure-research/`` ↔
+  ``packages/neutral/src/zof_neutral/examples/secure_research_agent.yaml``
 
 Corresponding zof-neutral test cases ported:
 - ``test_label_examples.py::test_first_db_query_allowed_but_escalates``
@@ -72,7 +72,7 @@ def _load_engine(
     parse → build_policy_engine → engine ready to evaluate.
 
     :param fixture: Subdirectory name under
-        ``tests/_fixtures/agents/``.
+        ``packages/neutral/tests/_fixtures/agents/``.
     :param store: Conversation store for the engine to write
         labels through.
     :returns: PolicyEngine bound to a fresh conversation.

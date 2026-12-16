@@ -39,7 +39,7 @@ function isolatedEnv(configDir) {
           key !== "ELECTRON_RUN_AS_NODE",
       ),
     ),
-    PYTHONPATH: REPO_ROOT,
+    PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src"),
     ZOF_NEUTRAL_CONFIG_HOME: configDir,
     ZOF_NEUTRAL_DATA_DIR: path.join(configDir, "data"),
     OPENAI_API_KEY: "mock-key",
@@ -89,7 +89,7 @@ async function startDesignBackend(tmpDir) {
     const mockPort = await findFreePort();
     const mockUrl = `http://127.0.0.1:${mockPort}`;
     start("mock", [
-      path.join(REPO_ROOT, "tests/server/integration/mock_llm_server.py"),
+      path.join(REPO_ROOT, "packages/neutral/tests/server/integration/mock_llm_server.py"),
       String(mockPort),
     ]);
     await eventually(() => jsonRequest(`${mockUrl}/stats`), "mock LLM");

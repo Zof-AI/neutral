@@ -28,7 +28,7 @@ from playwright.sync_api import Page, expect
 
 # The four shift+tab-reachable modes the picker offers (see
 # CLAUDE_NATIVE_SWITCHABLE_PERMISSION_MODES in
-# web/src/lib/claudePermissionMode.ts).
+# apps/web/src/lib/claudePermissionMode.ts).
 _SWITCHABLE_MODES = ["default", "auto", "acceptEdits", "plan"]
 _CURRENT_MODE = "auto"
 _CURRENT_MODE_LABEL = "Auto"

@@ -42,7 +42,7 @@ Preconditions: build this checkout's frontend. Use an isolated test server with
 no connected host so Run now fails naturally without touching a real host.
 
 - **Automations and Inbox, detail page enabled — own environment:**
-  `tests/e2e_ui/scheduled/test_scheduled_task_detail_page.py` opens a task,
+  `packages/neutral/tests/e2e_ui/scheduled/test_scheduled_task_detail_page.py` opens a task,
   runs it without a host in desktop and narrow viewports, verifies the failed history, active and paused warnings,
   opens Inbox through the command palette, follows the failure entry, checks
   dismissal across reload, then returns via Go to Automations to confirm the warning remains. Run directly with
@@ -52,21 +52,21 @@ no connected host so Run now fails naturally without touching a real host.
   the failed automation appears. After marking it read and reloading, choose
   Go to Automations and verify the card still warns. Repeat at a narrow width.
 - **Legacy detail-disabled cards and navigation:** component checks in
-  `web/src/components/scheduled/ScheduledTaskRow.test.tsx` and
-  `web/src/pages/InboxPage.test.tsx` verify the warning and Open automation fallback.
-- **Inbox header:** `web/src/pages/InboxPage.test.tsx` checks that Mark all as
+  `apps/web/src/components/scheduled/ScheduledTaskRow.test.tsx` and
+  `apps/web/src/pages/InboxPage.test.tsx` verify the warning and Open automation fallback.
+- **Inbox header:** `apps/web/src/pages/InboxPage.test.tsx` checks that Mark all as
   read dismisses a listed failure with the other unread kinds and is hidden on
   Awaiting response.
 - **Embedded layouts:** on an isolated embedding, verify Open automation stays
   within its mount path; report separately when no managed deployment is available.
 - **Ownership and duplicate suppression:**
-  `tests/stores/test_scheduled_task_store.py` and
-  `tests/server/integration/test_scheduled_tasks_routes.py` exercise owner/workspace
+  `packages/neutral/tests/stores/test_scheduled_task_store.py` and
+  `packages/neutral/tests/server/integration/test_scheduled_tasks_routes.py` exercise owner/workspace
   isolation, account generations, pagination and linked-session exclusion.
 - **Read-state, older servers, loading and paging:**
-  `web/src/hooks/useAutomationInbox.test.tsx`,
-  `web/src/hooks/useSeenAutomationFailures.test.ts` and
-  `web/src/pages/InboxPage.test.tsx` exercise these states without a live service.
+  `apps/web/src/hooks/useAutomationInbox.test.tsx`,
+  `apps/web/src/hooks/useSeenAutomationFailures.test.ts` and
+  `apps/web/src/pages/InboxPage.test.tsx` exercise these states without a live service.
 
 ## Gotchas
 

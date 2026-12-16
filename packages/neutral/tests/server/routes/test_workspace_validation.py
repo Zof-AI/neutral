@@ -4,7 +4,7 @@ Tests for ``zof_neutral.server.routes._workspace_validation``.
 Drives the validator with a fake host that auto-replies to
 ``host.stat`` frames with controlled outcomes — covers each of the
 seven validation steps from
-``designs/SESSION_WORKSPACE_SELECTION.md`` without spinning up a
+``docs/design/SESSION_WORKSPACE_SELECTION.md`` without spinning up a
 live host process.
 """
 
@@ -284,7 +284,7 @@ async def test_relative_cwd_skips_boundary_check(
 
     The validator must accept any existing workspace directory when
     the agent's cwd is relative — the picker UI is unrestricted in
-    this case (designs/SESSION_WORKSPACE_SELECTION.md "Three path
+    this case (docs/design/SESSION_WORKSPACE_SELECTION.md "Three path
     types, one picker"). A boundary check on relative cwds would
     reject every legitimate pick.
     """
@@ -461,7 +461,7 @@ async def test_symlink_inside_boundary_accepted(
         spec_cwd="/Users/you/foo",
     )
     # The stored value is the realpath the host returned, not the
-    # symlinked input — see designs/... "Why this is better".
+    # symlinked input — see docs/design/... "Why this is better".
     assert canonical == "/Users/you/foo/sub"
 
 

@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zof-neutral"
-# Keep in sync with zof_neutral/version.py's VERSION constant.
+# Keep in sync with packages/neutral/src/zof_neutral/version.py's VERSION constant.
 version = "0.25.0.dev0"
 description = "Zof Neutral: declarative agent authoring and runtime framework"
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [
-    { name = "Databricks, Inc." },
+    { name = "Zof AI, Inc." },
 ]
 keywords = ["agents", "llm", "ai", "databricks", "cli"]
 classifiers = [
@@ -38,7 +38,7 @@ dependencies = [
     "rich>=14,<16",
     "prompt_toolkit>=3.0,<4",
     "mcp>=1.0,<2",
-    # Space collection schemas and action params (zof_neutral/spaces/); mcp already needs >=4.20.
+    # Space collection schemas and action params (packages/neutral/src/zof_neutral/spaces/); mcp already needs >=4.20.
     "jsonschema>=4.20,<5",
     "starlette>=1.0.1,<2",
     "uvicorn[standard]>=0.30,<1",
@@ -48,10 +48,10 @@ dependencies = [
     "httpx>=0.27,<1",
     "ftfy>=6.0",
     # Portable zombie-aware PID liveness checks for the host daemon
-    # lifecycle (zof_neutral/host/local_server.py).
+    # lifecycle (packages/neutral/src/zof_neutral/host/local_server.py).
     "psutil>=5.9,<8",
     # Ranks file paths for the workspace API's fuzzy file search
-    # (zof_neutral/host/workspace_fuzzy.py). Prebuilt abi3 wheels for macOS,
+    # (packages/neutral/src/zof_neutral/host/workspace_fuzzy.py). Prebuilt abi3 wheels for macOS,
     # Linux (glibc and musl) and Windows.
     "frizbee>=0.13,<1",
     # CEL (Common Expression Language) for inline policy evaluation.
@@ -62,7 +62,7 @@ dependencies = [
     # .github/scripts/homebrew/generate_formula.py.
     "cel-python>=0.5",
     # OS keychain for storing model-provider API keys (OSS model
-    # selection). Used by zof_neutral/onboarding/secrets.py; falls back to
+    # selection). Used by packages/neutral/src/zof_neutral/onboarding/secrets.py; falls back to
     # a 0600 file when no keyring backend is available (e.g. headless).
     "keyring>=24,<26",
     # Decode and validate public branding assets before serving them.
@@ -71,14 +71,14 @@ dependencies = [
     "pillow>=12.2,<14",
     # Round-trip (comment/format-preserving) TOML editing of the user's
     # ~/.codex/config.toml when removing a Databricks provider
-    # (zof_neutral/onboarding/ucode_cleanup.py). stdlib tomllib is read-only.
+    # (packages/neutral/src/zof_neutral/onboarding/ucode_cleanup.py). stdlib tomllib is read-only.
     "tomlkit>=0.12,<1",
     # zof-neutral deps (runtime, spec, server, persistent terminal, etc.).
     "alembic>=1.0,<2",
     "anyio>=4.0,<5",
     "cachetools>=5.0,<8",
     "filelock>=3.0",
-    # _HostGroup (zof_neutral/cli.py) rewrites a leading positional server URL
+    # _HostGroup (packages/neutral/src/zof_neutral/cli.py) rewrites a leading positional server URL
     # into `--server` before Click parses it, so it no longer depends on
     # Click's internal `protected_args` (made read-only in click 8.2, slated
     # for removal in click 9). Upper bound `<10` only guards against an
@@ -92,7 +92,7 @@ dependencies = [
     "pyte>=0.8,<1; platform_system != 'Windows'",
     "pydantic>=2.0,<3",
     "sqlalchemy>=2.0,<3",
-    # Client-side compression for opaque text columns (zof_neutral/db/compression.py),
+    # Client-side compression for opaque text columns (packages/neutral/src/zof_neutral/db/compression.py),
     # so per-conversation JSON/text is stored uniformly compressed across SQLite,
     # PostgreSQL, and MySQL rather than depending on each backend's storage engine.
     "zstandard>=0.22,<1",
@@ -108,19 +108,19 @@ dependencies = [
     "PyJWT[crypto]>=2.8,<3",
     "argon2-cffi>=23.1,<26",
     # PEP 440 version comparison for the update check / `zof-neutral upgrade`
-    # (zof_neutral/update_check.py, zof_neutral/cli.py): compares the installed
+    # (packages/neutral/src/zof_neutral/update_check.py, packages/neutral/src/zof_neutral/cli.py): compares the installed
     # version against the latest PyPI release. Previously only a
     # transitive dep; pinned here now that we import it directly.
     "packaging>=23,<27",
-    # CA root bundle for client TLS verification (zof_neutral/tls.py,
-    # zof_neutral/inner/egress/ca.py). Required as a real fallback on uv /
+    # CA root bundle for client TLS verification (packages/neutral/src/zof_neutral/tls.py,
+    # packages/neutral/src/zof_neutral/inner/egress/ca.py). Required as a real fallback on uv /
     # python-build-standalone interpreters whose OpenSSL has no default cert
     # path; previously only transitive, pinned here now that we import it.
     # 2026.10.19 drops the roots behind the compromised eMudhra intermediates.
     # custom-lint: disable-next=young-dependency-floor -- CA security fix; proxy serves it
     "certifi>=2026.10.19",
     # Protobuf schema for the AI-gateway routing API
-    # (zof_neutral/api/routing/v1/routing.proto).
+    # (packages/neutral/src/zof_neutral/api/routing/v1/routing.proto).
     # Previously only a transitive dep; declared directly now that we ship a proto.
     # Upper bound widened to <8 so the google-antigravity extra can pull in
     # protobuf 7.x without conflicting with this core floor.  Our own
@@ -129,14 +129,14 @@ dependencies = [
     # a plain install stays on 6.x and an antigravity install upgrades to 7.x.
     "protobuf>=6,<8",
     # RFC 5545 recurrence rules for the scheduled-task scheduler
-    # (zof_neutral/server/scheduled/rrule.py). Imported at module top and pulled
+    # (packages/neutral/src/zof_neutral/server/scheduled/rrule.py). Imported at module top and pulled
     # onto the core server boot path via app.py; previously only a transitive
     # dep, declared directly now that we import it.
     "python-dateutil>=2.8,<3",
     # IANA time-zone database for `zoneinfo`. Windows ships no system tz
     # database, so `ZoneInfo("UTC")` raises ZoneInfoNotFoundError there
     # unless this package is installed. Evaluated at module top in
-    # zof_neutral/server/scheduled/rrule.py and scheduler.py, both pulled onto
+    # packages/neutral/src/zof_neutral/server/scheduled/rrule.py and scheduler.py, both pulled onto
     # the core server boot path via app.py, so a Windows install crashes on
     # `zof-neutral server start` without it. POSIX platforms use the system
     # database and don't need the wheel.
@@ -165,7 +165,7 @@ all = [
 ]
 # From zof-neutral.
 bedrock = ["boto3>=1.30,<2", "botocore>=1.30,<2"]
-# The credential store's AWS KMS backend (zof_neutral/stores/credential_store/secret_cipher.py)
+# The credential store's AWS KMS backend (packages/neutral/src/zof_neutral/stores/credential_store/secret_cipher.py)
 # imports boto3 lazily, only when ZOF_NEUTRAL_CREDENTIAL_KMS_KEY_ID is set. Its own extra, so a
 # KMS deployment installs `zof-neutral[kms]`; the Vault backend uses `vault` (hvac) instead, and
 # the backend-agnostic base store needs neither.
@@ -214,7 +214,7 @@ islo = ["islo>=0.3.5,<0.4"]
 # lazy-import posture as above. Pre-1.0 SDK: pin minor. 0.1 addresses
 # exec by sandbox name within a workspace.
 openshell = ["openshell>=0.1.0,<1"]
-# Workspace API server and client (zof_neutral/api/workspace/v1alpha1/workspace.proto)
+# Workspace API server and client (packages/neutral/src/zof_neutral/api/workspace/v1alpha1/workspace.proto)
 # for the desktop fast track. `databricks` includes it; other installs opt in,
 # since pyqwest builds from source with Rust where it has no wheel. Pre-1.0: pin minor.
 workspace-api = ["connectrpc>=0.13,<0.14"]
@@ -264,7 +264,7 @@ antigravity = ["google-antigravity>=0.1,<1", "protobuf>=7,<8"]
 # why it is not part of the baseline install. Pin major.
 copilot = ["github-copilot-sdk>=1,<2"]
 # Server-side streaming dictation (`WS /v1/dictation/stream`,
-# designs/server-dictation.md). Local CPU speech-to-text via sherpa-onnx;
+# docs/design/server-dictation.md). Local CPU speech-to-text via sherpa-onnx;
 # the engine module imports it lazily, so only servers offering dictation
 # need the extra. Models are fetched separately
 # (scripts/fetch-dictation-models.sh). sherpa-onnx-core (the native
@@ -298,13 +298,13 @@ nimble = ["nimble-python>=1.2.0,<2"]
 # aiohttp — kept out of the baseline install). The CLI launches it as a
 # subprocess (`python -m zof_neutral_slack`), so it must be importable in the same
 # environment; installing `zof-neutral[slack]` puts it there. Local/editable
-# installs resolve it from `integrations/slack` via [tool.uv.sources] below;
+# installs resolve it from `packages/slack` via [tool.uv.sources] below;
 # publishing `zof-neutral[slack]` to an index additionally requires publishing
 # `zof-neutral-slack` there (not yet wired into the release pipeline).
 # Version-locked (==) with the lockstep cycle — `scripts/update_versions.py`
 # keeps this pin in sync with the other sibling `==` pins
 # (`zof-neutral-client`, `zof-neutral-ui-sdk`) and the sub-package's own
-# `[project].version` in `integrations/slack/pyproject.toml`.
+# `[project].version` in `packages/slack/pyproject.toml`.
 slack = [
     "zof-neutral-slack==0.25.0.dev0",
 ]
@@ -340,7 +340,7 @@ databricks = [
     # fresh install on Python 3.14 tries (and fails) to build it from source.
     "databricks-ai-bridge>=0.19",
 ]
-# Load testing (dev/loadtest/). Locust drives the concurrency and the
+# Load testing (scripts/dev/loadtest/). Locust drives the concurrency and the
 # openai-agents harness runs the mocked turns. Opt-in — only load-test users
 # need it.
 loadtest = [
@@ -357,7 +357,7 @@ lint = [
     # Bundled protoc for scripts/gen_protobuf.py. Capped <=1.81.1 so gencode stays
     # protobuf 6.x: cwsandbox/modal pin a 6.x runtime, and a 7.x runtime still loads it.
     "grpcio-tools>=1.68,<=1.81.1",
-    # protoc plugin for the Connect RPC stubs (zof_neutral/api/**/*_connect.py).
+    # protoc plugin for the Connect RPC stubs (packages/neutral/src/zof_neutral/api/**/*_connect.py).
     # Keep in step with the connectrpc runtime pin.
     "protoc-gen-connectrpc>=0.13,<0.14",
 ]
@@ -383,12 +383,12 @@ test = [
     "pytest-playwright>=0.10",
     # Visual-regression snapshot plugin for the e2e_ui suite. Provides the
     # `assert_snapshot` fixture + `--update-snapshots` flag the UI diff gate
-    # uses (see tests/e2e_ui/visual/ and .github/workflows/ui-snapshot.yml).
+    # uses (see packages/neutral/tests/e2e_ui/visual/ and .github/workflows/ui-snapshot.yml).
     "pytest-playwright-visual-snapshot>=0.5.1",
     # Hash-partition the test suite across N shards for the nightly
     # matrix. Pinned to a known-stable older release. Used by e2e.yml;
     # the e2e-ui suite uses its own round-robin `--splits`/`--group`
-    # split (see tests/e2e_ui/conftest.py), so no extra dep there.
+    # split (see packages/neutral/tests/e2e_ui/conftest.py), so no extra dep there.
     "pytest-shard==0.1.2",
     # Per-test wallclock cap. Without this, a single hung test (e.g.
     # a pexpect REPL test waiting for a terminal pattern that never
@@ -400,7 +400,7 @@ test = [
     # known-good release for consistency with pytest-shard above.
     "pytest-timeout==2.4.0",
     # Retry LLM-driven inner tests up to 2 extra times on codex; see
-    # ``pytest_collection_modifyitems`` in ``tests/inner/conftest.py``.
+    # ``pytest_collection_modifyitems`` in ``packages/neutral/tests/inner/conftest.py``.
     # Pinned exactly to a known-stable release for consistency with
     # pytest-shard / pytest-timeout above. 16.2+ is required under
     # pytest 9: 14.0 predates pytest 9 and corrupts fixture-finalizer
@@ -419,7 +419,7 @@ test = [
     "respx>=0.21,<1",
     "boto3>=1.30,<2",
     # The Cloudflare D1 SQLAlchemy dialect, exercised by the D1 FTS integration
-    # test (tests/db/test_d1_fts_dialect.py) via respx + sqlite3.
+    # test (packages/neutral/tests/db/test_d1_fts_dialect.py) via respx + sqlite3.
     "sqlalchemy-cloudflare-d1==0.3.10",
 ]
 dev = [
@@ -454,21 +454,21 @@ conflicts = [
 
 # Share the repository lockfile with standalone automation packages.
 [tool.uv.workspace]
-members = [".github/triage_v2"]
+members = []
 
 # uv path-deps for the sibling SDK packages (renamed in Stage 3).
 [tool.uv.sources]
-zof-neutral-client = { path = "sdks/python-client", editable = true }
-zof-neutral-ui-sdk = { path = "sdks/ui", editable = true }
+zof-neutral-client = { path = "packages/sdk-python", editable = true }
+zof-neutral-ui-sdk = { path = "packages/sdk-ui", editable = true }
 # Local resolution for the `slack` extra. Only pulled in when `zof-neutral[slack]`
 # is requested (the extra is opt-in), so a default install never builds it.
-zof-neutral-slack = { path = "integrations/slack", editable = true }
+zof-neutral-slack = { path = "packages/slack", editable = true }
 
 [tool.setuptools]
 include-package-data = true
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["packages/neutral/src"]
 # Discovers the `zof_neutral` package (including `zof_neutral.inner.*` and
 # all zof_neutral subpackages absorbed during unification).
 include = ["zof_neutral*"]
@@ -491,17 +491,17 @@ include = ["zof_neutral*"]
 [tool.pytest.ini_options]
 # auto mode: async tests without @pytest.mark.asyncio() are auto-
 # collected as asyncio. Inner (zof-neutral-legacy) tests rely on
-# this. SDK tests (tests/frontends/sdk/) use explicit markers;
+# this. SDK tests (packages/neutral/tests/frontends/sdk/) use explicit markers;
 # both work under auto.
 asyncio_mode = "auto"
-testpaths = ["tests"]
-# tests/e2e, tests/e2e_ui, tests/browser_ui, and tests/e2e_live require
+testpaths = ["packages/neutral/tests"]
+# packages/neutral/tests/e2e, packages/neutral/tests/e2e_ui, packages/neutral/tests/browser_ui, and packages/neutral/tests/e2e_live require
 # credentials and/or extra setup (Databricks profile; npm build + Playwright
 # browsers for the UI suites; a deployed Databricks App URL for the live
 # suite). Opt in via explicit pytest invocation.
 # structlog-config's pytest plugin clobbers unittest's private item._excinfo.
 # Disable it until the plugin stops writing to that attribute.
-addopts = "-p no:structlog_config --ignore=tests/e2e --ignore=tests/e2e_ui --ignore=tests/browser_ui --ignore=tests/e2e_live --ignore=tests/integration"
+addopts = "-p no:structlog_config --ignore=packages/neutral/tests/e2e --ignore=packages/neutral/tests/e2e_ui --ignore=packages/neutral/tests/browser_ui --ignore=packages/neutral/tests/e2e_live --ignore=packages/neutral/tests/integration"
 # Default per-test wallclock cap. Catches infinite hangs in any
 # suite (unit, inner, integration, e2e) without bothering tests
 # that actually finish. The longest legitimate integration tests
@@ -515,46 +515,46 @@ addopts = "-p no:structlog_config --ignore=tests/e2e --ignore=tests/e2e_ui --ign
 # pytest-timeout README.
 timeout = 300
 timeout_method = "thread"
-# SDK tests under ``tests/frontends/sdk/`` import the
+# SDK tests under ``packages/neutral/tests/frontends/sdk/`` import the
 # ``zof_neutral_client`` and ``zof_neutral_ui_sdk`` packages that
-# live in ``sdks/python-client/`` and ``sdks/ui/`` respectively.
+# live in ``packages/sdk-python/`` and ``packages/sdk-ui/`` respectively.
 # Without this pythonpath the imports fail at collection time
 # with ``ModuleNotFoundError: No module named 'zof_neutral_client'``
 # unless the SDKs are installed editable into the venv. Listing
 # both relative paths here keeps the test suite self-contained.
-pythonpath = [".", "sdks/python-client", "sdks/ui"]
+pythonpath = [".", "packages/neutral", "packages/sdk-python", "packages/sdk-ui"]
 markers = [
     "names_its_request: run with the real approval check; the test sends each request digest itself.",
     "live: end-to-end tests requiring real LLM API key (run with --llm-api-key)",
     "live_app: end-to-end tests requiring a deployed Databricks App server",
     "databricks: requires the `databricks` extra (psycopg / databricks-sdk). Deselected on the standard lanes via -m 'not databricks'; runs only in the Pytest (databricks) lane, which installs the extra. Use for tests that build a postgresql+psycopg engine or call the Databricks SDK.",
     "model(name, ...): one arg pins this test to that model overriding the suite-wide --model CLI default; multiple args fan the test out across all listed models via indirect parametrize.",
-    "model_pinned: opt out of tests/_model_pools.py spreading and retry rotation; literal model strings are used as written.",
+    "model_pinned: opt out of packages/neutral/tests/_model_pools.py spreading and retry rotation; literal model strings are used as written.",
     "flaky(reruns=2, reruns_delay=0): rerun a nondeterministic test on failure (pytest-rerunfailures). Use for tests flaky due to timing/scheduling races (e.g. PTY drain timing), NOT real-LLM nondeterminism — those use llm_flaky, which rotates models per attempt.",
-    "llm_flaky(reruns=2, reruns_delay=1): rerun a nondeterministic real-LLM test on failure, rotating to a different model each attempt (tests/_model_pools.py). Never apply to heavy e2e tests that can hit the CI --timeout=180 cap (rerun + loadscope can crash the shard).",
+    "llm_flaky(reruns=2, reruns_delay=1): rerun a nondeterministic real-LLM test on failure, rotating to a different model each attempt (packages/neutral/tests/_model_pools.py). Never apply to heavy e2e tests that can hit the CI --timeout=180 cap (rerun + loadscope can crash the shard).",
     "in_process_sessions: run a server integration test with the legacy in-process sessions path instead of sessions-native runner dispatch.",
     "nightly: runs only in the scheduled/dispatch pass of its suite; PR and push runs exclude it via -m 'not nightly'. Remove the marker to promote a burned-in test to the PR gate.",
     "compat_smoke: core server↔runner and UI↔server protocol boundary test. Must use mock LLM and exercise a cross-component interaction. Selected by the backwards-compat PR gate (-m compat_smoke) for a fast multi-test signal before the full overnight matrix.",
     "min_server_version(version): skip this test when the live server under test is older than `version` (PEP 440 release-tuple comparison, so a `.devN` of X satisfies X). Used by the server-version backwards-compat CI (docs/SERVER_VERSION_COMPAT_CI.md); inert in normal runs where the server is current.",
     "min_runner_version(version): skip this test when the pinned runner/host under test is older than `version` (PEP 440 release-tuple comparison, so a `.devN` of X satisfies X). Used by the runner/host backwards-compat CI (Config 2); inert in normal runs (no ZOF_NEUTRAL_COMPAT_RUNNER_VERSION set).",
-    "mock_only: tests/integration test that only works in mock-LLM mode (no --llm-api-key). Skipped by tests/integration/conftest.py when a real --llm-api-key is supplied (the real-LLM Integration jobs). Use for tests whose mock LLM is scripted with a fixed tool-call sequence — a real LLM cannot reproduce the scripted markers.",
+    "mock_only: packages/neutral/tests/integration test that only works in mock-LLM mode (no --llm-api-key). Skipped by packages/neutral/tests/integration/conftest.py when a real --llm-api-key is supplied (the real-LLM Integration jobs). Use for tests whose mock LLM is scripted with a fixed tool-call sequence — a real LLM cannot reproduce the scripted markers.",
     "visual: UI diff visual-regression snapshot (pytest-playwright-visual-snapshot). Runs only in the pinned-runner gate (.github/workflows/ui-snapshot.yml); the main e2e_ui suite excludes it via -m 'not visual' since it runs on the standard runner image.",
     "workspace_panel_product_default: UI test that must exercise the real collapsed-by-default Workspace panel state instead of the open-panel E2E baseline.",
-    "smart_routing: end-to-end Smart Routing CUJ (tests/e2e/routing). Opt-in via ZOF_NEUTRAL_E2E_SMART_ROUTING=1: launches a real zof-neutral host plus real claude/codex TUIs against a gateway. The routing service itself is an in-test mock, so no AI-Gateway task_v1 deployment is needed.",
-    "live_model_flows: end-to-end model-flow CUJs (tests/e2e/zof_neutral/test_model_flows_live.py). Opt-in via ZOF_NEUTRAL_E2E_MODEL_FLOWS=1: boots a real zof-neutral server + host from a checkout (ZOF_NEUTRAL_E2E_MODEL_FLOWS_REPO overrides which one, enabling the red-on-main matrix) with real claude/codex logins, drives the real SPA in a browser, and asserts pane truth via tmux. Never runs in CI by accident; each landing PR runs it locally per docs/model-flows test plan.",
-    "live_connectors: unauthenticated MCP initialize against each packaged connector entry's vendor server (tests/tools/connectors). Skipped unless selected with -m live_connectors; no sign-in, tokens or spend.",
-    "posix_only: test relies on POSIX-only behaviour (fork, PTY, tmux, Unix sockets, signals); auto-skipped on Windows by tests/conftest.py.",
-    "windows_only: test relies on Windows-only behaviour (Job Objects, cmd.exe); auto-skipped on POSIX by tests/conftest.py.",
+    "smart_routing: end-to-end Smart Routing CUJ (packages/neutral/tests/e2e/routing). Opt-in via ZOF_NEUTRAL_E2E_SMART_ROUTING=1: launches a real zof-neutral host plus real claude/codex TUIs against a gateway. The routing service itself is an in-test mock, so no AI-Gateway task_v1 deployment is needed.",
+    "live_model_flows: end-to-end model-flow CUJs (packages/neutral/tests/e2e/zof_neutral/test_model_flows_live.py). Opt-in via ZOF_NEUTRAL_E2E_MODEL_FLOWS=1: boots a real zof-neutral server + host from a checkout (ZOF_NEUTRAL_E2E_MODEL_FLOWS_REPO overrides which one, enabling the red-on-main matrix) with real claude/codex logins, drives the real SPA in a browser, and asserts pane truth via tmux. Never runs in CI by accident; each landing PR runs it locally per docs/model-flows test plan.",
+    "live_connectors: unauthenticated MCP initialize against each packaged connector entry's vendor server (packages/neutral/tests/tools/connectors). Skipped unless selected with -m live_connectors; no sign-in, tokens or spend.",
+    "posix_only: test relies on POSIX-only behaviour (fork, PTY, tmux, Unix sockets, signals); auto-skipped on Windows by packages/neutral/tests/conftest.py.",
+    "windows_only: test relies on Windows-only behaviour (Job Objects, cmd.exe); auto-skipped on POSIX by packages/neutral/tests/conftest.py.",
 ]
 # Visual snapshot baselines are committed here, keyed per-OS by the plugin
 # (e.g. test_empty_landing_matches_baseline[linux].png). Failure artifacts
 # (actual/expected/diff PNGs) land in the gitignored sibling dir. Both are
 # relative to the repo root, which is where pytest is always invoked.
-playwright_visual_snapshots_path = "tests/e2e_ui/visual/snapshots"
-playwright_visual_snapshot_failures_path = "tests/e2e_ui/visual/snapshot_failures"
+playwright_visual_snapshots_path = "packages/neutral/tests/e2e_ui/visual/snapshots"
+playwright_visual_snapshot_failures_path = "packages/neutral/tests/e2e_ui/visual/snapshot_failures"
 
 [tool.coverage.run]
-# Measure the shipped package only; tests live under tests/.
+# Measure the shipped package only; tests live under packages/neutral/tests/.
 source = ["zof_neutral"]
 # Each CI shard sets COVERAGE_FILE=artifacts/.coverage.<group> and writes
 # one data file (pytest-cov already combines the xdist workers within a
@@ -567,7 +567,7 @@ relative_files = true
 show_missing = true
 # Report-only for now: no `fail_under`, so coverage never fails a build.
 # The code-coverage workflow reports against a plain `git checkout` that
-# has no generated files (e.g. zof_neutral/_build_info.py, written during
+# has no generated files (e.g. packages/neutral/src/zof_neutral/_build_info.py, written during
 # `uv sync` in the CI shards). Without this, `coverage report`/`xml` exit
 # 1 on "No source for code" and fail the step under `set -e`; ignore those
 # unreadable-source files instead.
@@ -577,16 +577,16 @@ ignore_errors = true
 line-length = 99
 target-version = "py312"
 # Vendored upstream code — not ours to restyle.
-#  - ``zof_neutral/inner/databricks_mcps/google``: Google MCP server source.
+#  - ``packages/neutral/src/zof_neutral/inner/databricks_mcps/google``: Google MCP server source.
 #  - ``assistant-ui/``: assistant-ui.com React/Python suite imported as a
 #    vendored snapshot; tracked upstream, no in-tree edits.
 extend-exclude = [
-    "zof_neutral/inner/databricks_mcps/google",
+    "packages/neutral/src/zof_neutral/inner/databricks_mcps/google",
     "assistant-ui",
     # Protobuf-generated code (DO NOT EDIT); not ours to restyle.
-    "zof_neutral/api/**/*_pb2.py",
-    "zof_neutral/api/**/*_pb2.pyi",
-    "zof_neutral/api/**/*_connect.py",
+    "packages/neutral/src/zof_neutral/api/**/*_pb2.py",
+    "packages/neutral/src/zof_neutral/api/**/*_pb2.pyi",
+    "packages/neutral/src/zof_neutral/api/**/*_connect.py",
 ]
 
 [tool.ruff.format]
@@ -642,7 +642,7 @@ ignore = [
 # zof_neutral.onboarding.internal_beta) would be reclassified as third-party
 # there, demanding a different import order per checkout. Pinning the
 # package name keeps one canonical order everywhere.
-known-first-party = ["zof_neutral"]
+known-first-party = ["zof_neutral", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests legitimately accept parameters they don't use (pytest fixtures,
@@ -661,12 +661,12 @@ known-first-party = ["zof_neutral"]
 #
 # SIM117 (combined with): already-legible nested ``with`` in test
 # fixtures that would be harder to read if merged.
-"tests/**/*.py" = [
+"packages/neutral/tests/**/*.py" = [
     "ARG001", "ARG002", "ARG004", "ARG005", "BLE001",
     "RUF012", "B007", "B008", "SIM117",
 ]
 # Example scripts predate the rule and are exempted until they graduate.
-"tests/resources/examples/**/*.py" = [
+"packages/neutral/tests/resources/examples/**/*.py" = [
     "ARG001", "ARG002", "ARG004", "ARG005", "BLE001",
     "RUF012", "B007", "B008", "SIM117",
 ]
@@ -676,16 +676,16 @@ known-first-party = ["zof_neutral"]
 # files have a backlog of unused-arg, blind-except, and bugbear issues
 # that were invisible before. Graduate each subpath out of this list
 # as it's cleaned up.
-"zof_neutral/llms/**/*.py" = [
+"packages/neutral/src/zof_neutral/llms/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
-"zof_neutral/onboarding/**/*.py" = [
+"packages/neutral/src/zof_neutral/onboarding/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
-"zof_neutral/runtime/**/*.py" = [
+"packages/neutral/src/zof_neutral/runtime/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
-"zof_neutral/tools/**/*.py" = [
+"packages/neutral/src/zof_neutral/tools/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
 # The native Antigravity (agy) transcript forwarder / supervisor is a
@@ -694,11 +694,11 @@ known-first-party = ["zof_neutral"]
 # top-level catch is a deliberate, documented boundary catch — BLE001 is
 # waived for these top-level antigravity_native modules (see the inline
 # comments at each catch site).
-"zof_neutral/harnesses/antigravity_native/*.py" = ["BLE001"]
+"packages/neutral/src/zof_neutral/harnesses/antigravity_native/*.py" = ["BLE001"]
 # Telemetry modules intentionally catch all exceptions at every boundary —
 # telemetry must never disrupt the application under any circumstances.
-"zof_neutral/telemetry/*.py" = ["BLE001", "SIM105"]
-"sdks/**/*.py" = [
+"packages/neutral/src/zof_neutral/telemetry/*.py" = ["BLE001", "SIM105"]
+"packages/sdk-*/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
 # slack_bolt dispatches to handlers by parameter NAME (``body``, ``event``,
@@ -706,11 +706,11 @@ known-first-party = ["zof_neutral"]
 # ``_`` without breaking injection. The bot also has deliberate boundary
 # catches (best-effort acks, background login tasks) that must never abort a
 # turn, hence BLE001.
-"integrations/slack/**/*.py" = [
+"packages/slack/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
 # The sessions route is a facade over an implementation package. Its explicit
 # imports intentionally re-export implementation names and load route modules
 # for registration, so F401 remains expected in this package.
-"zof_neutral/server/routes/sessions/__init__.py" = ["ARG001", "ARG002", "BLE001", "E501", "F401"]
-"zof_neutral/server/routes/sessions/*.py" = ["ARG001", "ARG002", "BLE001", "E501", "F401"]
+"packages/neutral/src/zof_neutral/server/routes/sessions/__init__.py" = ["ARG001", "ARG002", "BLE001", "E501", "F401"]
+"packages/neutral/src/zof_neutral/server/routes/sessions/*.py" = ["ARG001", "ARG002", "BLE001", "E501", "F401"]

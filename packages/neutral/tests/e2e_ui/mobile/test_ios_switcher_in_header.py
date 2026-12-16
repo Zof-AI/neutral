@@ -2,13 +2,13 @@
 
 On a desktop-width viewport the Chat/Terminal switcher for terminal-first
 sessions is a segmented track in the top-right header controls
-(``ViewModeToggle`` in ``web/src/shell/ViewModeToggle.tsx``). On a mobile-width
+(``ViewModeToggle`` in ``apps/web/src/shell/ViewModeToggle.tsx``). On a mobile-width
 viewport the narrow header can't carry that track beside the "…" menu, so the
 track is dropped and the switch folds into the header kebab instead
 (``ViewModeMenuItems`` in the same file, surfaced by ``ChatHeader``). iOS is a
 mobile-width shell, so it takes the same kebab placement as the mobile web
 header — not the retired native bottom pill below the composer
-(``web/ios/ZofNeutral/ChatTerminalBar.swift``), which the SPA must never float.
+(``apps/mobile/ios/ZofNeutral/ChatTerminalBar.swift``), which the SPA must never float.
 
 The SPA owns the whole placement decision (drop the header track on mobile,
 put the switch in the kebab, keep the native bottom bar hidden), so the
@@ -44,7 +44,7 @@ from playwright.sync_api import Page, Route, ViewportSize, expect
 # the placement decision under test).
 _MOBILE_VIEWPORT: ViewportSize = {"width": 390, "height": 844}
 
-# Minimal stand-in for the iOS WKWebView bridge (``web/ios``'s injected
+# Minimal stand-in for the iOS WKWebView bridge (``apps/mobile/ios``'s injected
 # ``window.zofNeutralNative``). Runs before any app script on every navigation
 # (``add_init_script``) so ``isIOSShell()`` in ``nativeBridge.ts`` sees the iOS
 # shell. ``setViewMode`` records every push so the test can assert what the SPA

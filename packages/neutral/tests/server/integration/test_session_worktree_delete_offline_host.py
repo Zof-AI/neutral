@@ -16,7 +16,7 @@ naming the offline runner, with the session retained, so the user can
 retry once the runner reconnects — or delete without the flag.
 
 Drives the full app exactly like
-``tests/server/integration/test_session_worktree_delete.py``, but with
+``packages/neutral/tests/server/integration/test_session_worktree_delete.py``, but with
 the host row present while its connection is absent from
 ``app.state.host_registry`` (host offline).
 """

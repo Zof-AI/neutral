@@ -16,7 +16,7 @@ trusted Origin passes.)
 These tests drive the real routes through the shared ``client`` fixture
 (real stores + mock LLM, permissions disabled). The suite runs in local
 single-user mode (``ZOF_NEUTRAL_LOCAL_SINGLE_USER=1`` from
-``tests/conftest.py``), so the guard's local-mode branch is active, and an
+``packages/neutral/tests/conftest.py``), so the guard's local-mode branch is active, and an
 autouse fixture stamps the first-party sentinel ``Origin`` on in-process
 requests that don't set their own (emulating the SDK / runner). The tests
 set explicit Origins to assert:
@@ -27,7 +27,7 @@ set explicit Origins to assert:
 
 The absent-``Origin`` (fail-open) behavior is covered directly and
 deterministically by the unit test
-``tests/server/routes/test_origin.py::test_absent_origin_is_allowed`` —
+``packages/neutral/tests/server/routes/test_origin.py::test_absent_origin_is_allowed`` —
 the suite-wide ASGI Origin injection makes a header-less request
 unrepresentable here.
 """

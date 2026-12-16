@@ -9,7 +9,7 @@ marker token.
 Run with Databricks credentials (opt-in via env var)::
 
     ZOF_NEUTRAL_E2E_CODEX_NATIVE=1 \
-    .venv/bin/python -m pytest tests/e2e/test_host_codex_native_e2e.py \
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_codex_native_e2e.py \
         --profile oss \
         --llm-api-key "$(databricks auth token -p oss \
             | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')" \
@@ -52,7 +52,7 @@ _CWD_MARKER_FILE = "CWD_MARKER.txt"
 # Checked-in test image: a 100x100 red square with a blue center. Reused by
 # the image-routing regression test so the model has a deterministic color
 # to name back.
-_TEST_IMAGE_PATH = REPO_ROOT / "tests" / "resources" / "test_image.png"
+_TEST_IMAGE_PATH = REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "test_image.png"
 
 
 def _spawn_host_daemon(
@@ -1483,7 +1483,7 @@ def test_codex_native_web_model_effort_override_survives_turn(
     The exact RPC shape (``thread/settings/update`` precedes a bare
     ``turn/start``, with overrides omitted when unset and invalid effort
     dropped) is pinned deterministically by
-    ``tests/inner/test_codex_native_executor.py``; this is the live
+    ``packages/neutral/tests/inner/test_codex_native_executor.py``; this is the live
     counterpart that the unit fake cannot provide — that the override is
     *honored*, not rejected.
 

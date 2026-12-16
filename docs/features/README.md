@@ -17,7 +17,7 @@ Read the relevant skill file directly when its capability is needed:
 
 - [Verify Zof Neutral](skills/verify-zof-neutral/SKILL.md): start an isolated test
   environment, drive user journeys, and capture evidence. Its executable helper
-  is `feature-map/skills/verify-zof-neutral/scripts/verify-env`.
+  is `docs/features/skills/verify-zof-neutral/scripts/verify-env`.
 
 These skills live here with the map so the whole package can be included or
 excluded in replay. Harnesses do not automatically discover this directory:
@@ -46,7 +46,7 @@ check that they exist at the checkout revision before using them.
   evidence location. Server and component tests do not use browser flags.
 - Hand-drive only the entry points no test covers, using Playwright against
   `ZOF_NEUTRAL_REPRO_SERVER_URL`. Use roles and accessible names first.
-- Script model replies with the mock helpers in `tests/e2e_ui/conftest.py`
+- Script model replies with the mock helpers in `packages/neutral/tests/e2e_ui/conftest.py`
   (`configure_mock_llm`, `set_fallback_mock_llm`, `reset_mock_llm`) before
   each journey. Journeys share mock state, so run them one at a time.
 - Start each recipe from a fresh session unless its preconditions say otherwise.
@@ -108,7 +108,7 @@ user-visible behavior. It then uses exactly these four H2 sections in order:
 4. `Gotchas` lists look-alike surfaces, per-harness differences, and traps that
    waste or invalidate a run.
 
-`tests/dev/test_verify_zof_neutral_feature_map.py` checks this contract; see
+`packages/neutral/tests/dev/test_verify_zof_neutral_feature_map.py` checks this contract; see
 [Keeping the map current](#keeping-the-map-current) for everything it enforces.
 
 ## Features
@@ -229,36 +229,36 @@ map an area, remove it here in the same change.
 
 **Web and apps** (UI test areas):
 
-- Chat transcript, errors, and MCP status: `tests/e2e_ui/chat/` (only the
+- Chat transcript, errors, and MCP status: `packages/neutral/tests/e2e_ui/chat/` (only the
   composer, side-chat, model-picker, harness-visibility, reconnect, terminal,
   and tool-call journeys are mapped)
-- Approvals, permission cards, and the inbox: `tests/e2e_ui/approvals/` (only
+- Approvals, permission cards, and the inbox: `packages/neutral/tests/e2e_ui/approvals/` (only
   native edit-tool approvals are mapped)
-- Sub-agents and the agent info popover: `tests/e2e_ui/agents/` (only Claude-native
+- Sub-agents and the agent info popover: `packages/neutral/tests/e2e_ui/agents/` (only Claude-native
   discovery and idle-runner performance are mapped in Native harnesses)
-- Files and the workspace browser: `tests/e2e_ui/files/`, `tests/browser_ui/files/`
-- Comments: `tests/e2e_ui/comments/`
-- Sharing and session permissions: `tests/e2e_ui/collaboration/` (only automation
+- Files and the workspace browser: `packages/neutral/tests/e2e_ui/files/`, `packages/neutral/tests/browser_ui/files/`
+- Comments: `packages/neutral/tests/e2e_ui/comments/`
+- Sharing and session permissions: `packages/neutral/tests/e2e_ui/collaboration/` (only automation
   sharing and its managed-session warning are mapped)
-- GitHub integration: `tests/e2e_ui/github/`
-- Scheduled tasks: `tests/e2e_ui/scheduled/`
-- Saved workflows and cloning: `tests/e2e_ui/workflows/`
-- In-app browser: `tests/e2e_ui/browser/` (session cookie sharing is covered in
+- GitHub integration: `packages/neutral/tests/e2e_ui/github/`
+- Scheduled tasks: `packages/neutral/tests/e2e_ui/scheduled/`
+- Saved workflows and cloning: `packages/neutral/tests/e2e_ui/workflows/`
+- In-app browser: `packages/neutral/tests/e2e_ui/browser/` (session cookie sharing is covered in
   Sessions; other browser behavior remains unmapped)
-- Desktop app: `tests/e2e_ui/desktop/`
-- Web sign-in: `tests/e2e_ui/auth/`
-- Branding and base-path deploys: `tests/e2e_ui/branding/`, `tests/e2e_ui/base_path/`
-- Hotkeys: `tests/e2e_ui/hotkeys/`
-- Settings search and Appearance settings: `tests/e2e_ui/appearance/`
-- Message rendering: `tests/e2e_ui/messages/` (only per-harness render parity,
+- Desktop app: `packages/neutral/tests/e2e_ui/desktop/`
+- Web sign-in: `packages/neutral/tests/e2e_ui/auth/`
+- Branding and base-path deploys: `packages/neutral/tests/e2e_ui/branding/`, `packages/neutral/tests/e2e_ui/base_path/`
+- Hotkeys: `packages/neutral/tests/e2e_ui/hotkeys/`
+- Settings search and Appearance settings: `packages/neutral/tests/e2e_ui/appearance/`
+- Message rendering: `packages/neutral/tests/e2e_ui/messages/` (only per-harness render parity,
   Claude and Codex shell-command settlement, refused-delivery persistence, and
   tool-run folding are mapped)
-- Mobile layout: `tests/e2e_ui/mobile/` (only composer labels, the composer
+- Mobile layout: `packages/neutral/tests/e2e_ui/mobile/` (only composer labels, the composer
   after an unacknowledged send, sidebar rename under the keyboard, and
   terminal touch scroll are mapped)
-- Onboarding and host import review: `tests/e2e_ui/onboarding/` (the import
+- Onboarding and host import review: `packages/neutral/tests/e2e_ui/onboarding/` (the import
   review modal's link to Harnesses and provider profile selection/clone flows are mapped)
-- Visual snapshots: `tests/e2e_ui/visual/`
+- Visual snapshots: `packages/neutral/tests/e2e_ui/visual/`
 
 **CLI commands:**
 
@@ -283,14 +283,14 @@ completed Claude children after handoff, and browser stream recovery, not live
 reconnect across every harness. Network
 interruptions for claude-native are tracked as scenario rows in
 `docs/network-resilience.md`, driven by the resilience lab in
-`tests/e2e/resilience/`. The
+`packages/neutral/tests/e2e/resilience/`. The
 header-menu/custom-agent fork combination still needs a manual browser drive.
 
 **No UI test lane yet:** Slack, the iOS and Android apps, policies and cost
 budgets, MCP servers, sandbox provider lifecycle beyond profile configuration,
 and smart routing. Smart routing's per-worker model lists, which `sys_list_models`
-also returns, are covered by component tests: `tests/test_model_catalog.py` for
-the worker rows and `tests/host/test_connect.py` for the host's
+also returns, are covered by component tests: `packages/neutral/tests/test_model_catalog.py` for
+the worker rows and `packages/neutral/tests/host/test_connect.py` for the host's
 `GET /v1/hosts/{id}/harnesses/claude-sdk/model-options` answer. A Claude Code or
 Codex SDK worker on a CLI login lists the host's cached native probe of that
 login; behind a gateway, `apiKeyHelper` or cloud transport, with Codex logged
@@ -304,7 +304,7 @@ a login. A host passes `HARNESS_CODEX_*` to its runners only when
 
 ## Keeping the map current
 
-- **Every PR, enforced:** `tests/dev/test_verify_zof_neutral_feature_map.py` fails
+- **Every PR, enforced:** `packages/neutral/tests/dev/test_verify_zof_neutral_feature_map.py` fails
   when a referenced test is renamed or removed, a feature file breaks the entry
   contract, a native harness has no matrix row, or a UI test area or CLI command
   is neither mapped nor listed under [Not yet mapped](#not-yet-mapped). It also

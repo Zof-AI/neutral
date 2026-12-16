@@ -513,7 +513,7 @@ def test_server_runtime_tool_with_no_path_rejected(
     The validator catches this for every spec routed through
     :func:`zof_neutral.spec.validator.validate`, but the translator
     is also reachable from callers that bypass validation (e.g.
-    direct in-memory construction in tests/tools). Failing loud
+    direct in-memory construction in packages/neutral/tests/tools). Failing loud
     here keeps the contract honest end-to-end.
 
     What breaks if this fails: a malformed spec silently produces

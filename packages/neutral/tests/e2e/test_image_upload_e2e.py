@@ -9,7 +9,7 @@ describing the image colors.
 
 Usage::
 
-    pytest tests/e2e/test_image_upload_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_image_upload_e2e.py -v
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from tests.e2e.helpers import final_assistant_text
 _REPO_ROOT = REPO_ROOT
 
 # Checked-in test image: 100x100 red square with a blue center.
-_TEST_IMAGE_PATH = _REPO_ROOT / "tests" / "resources" / "test_image.png"
+_TEST_IMAGE_PATH = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "test_image.png"
 
 
 def test_image_upload_reaches_llm(

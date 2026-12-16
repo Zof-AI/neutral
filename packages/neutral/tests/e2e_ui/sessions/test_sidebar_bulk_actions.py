@@ -28,8 +28,8 @@ from playwright.sync_api import Locator, Page, expect
 from tests.e2e_ui.sessions._sidebar_helpers import enable_grouping_ui
 
 # Longer than the tooltip's 600 ms hover delay (TooltipProvider in
-# web/src/components/ui/tooltip.tsx) and the 600 ms menu-close guard
-# (web/src/hooks/useMenuGuardedTooltip.ts), so a late tooltip cannot slip past.
+# apps/web/src/components/ui/tooltip.tsx) and the 600 ms menu-close guard
+# (apps/web/src/hooks/useMenuGuardedTooltip.ts), so a late tooltip cannot slip past.
 TOOLTIP_SETTLE_MS = 1000
 
 

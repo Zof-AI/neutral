@@ -14,7 +14,7 @@ only ``workspace`` from the same metadata part survived.
 
 Runs against the mock LLM server — no real credentials needed::
 
-    .venv/bin/python -m pytest tests/e2e/test_multipart_create_host_binding.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_multipart_create_host_binding.py -v
 """
 
 from __future__ import annotations

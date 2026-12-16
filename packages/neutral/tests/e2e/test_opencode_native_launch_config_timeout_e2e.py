@@ -277,12 +277,12 @@ def _spawn_host_daemon(
     repo_root = REPO_ROOT
     env = os.environ.copy()
     # Absolute entries only: the runner's cwd is the session workspace, so a
-    # relative sdks/python-client entry (zof_neutral_client) would stop resolving.
+    # relative packages/sdk-python entry (zof_neutral_client) would stop resolving.
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(repo_root),
-            str(repo_root / "sdks" / "python-client"),
-            str(repo_root / "sdks" / "ui"),
+            str(repo_root / "packages" / "sdk-python"),
+            str(repo_root / "packages" / "sdk-ui"),
             env.get("PYTHONPATH", ""),
         ]
     )

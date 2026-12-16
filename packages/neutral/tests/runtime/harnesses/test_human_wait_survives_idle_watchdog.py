@@ -37,7 +37,7 @@ description:
 
 How to run::
 
-    pytest tests/runtime/harnesses/test_human_wait_survives_idle_watchdog.py -v
+    pytest packages/neutral/tests/runtime/harnesses/test_human_wait_survives_idle_watchdog.py -v
 """
 
 from __future__ import annotations

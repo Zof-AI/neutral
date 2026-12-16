@@ -44,7 +44,7 @@ header and picks the `~/.databrickscfg` profile whose `workspace_id` matches,
 when several profiles share the host. Set `ZOF_NEUTRAL_DATABRICKS_PROFILE=<name>`
 to choose the profile yourself. These tokens are never sent
 over plain `http://`, except to localhost. `just dev ui` (`zof-neutral-dev ui`, see
-`dev/zof_neutral_dev/README.md`) wraps this with a recent-server picker, plus `--prod`
+`scripts/zof_neutral_dev/README.md`) wraps this with a recent-server picker, plus `--prod`
 to serve the production build and `--https` to serve over HTTP/2.
 
 Additional `zof-neutral server` options:
@@ -68,7 +68,7 @@ pnpm run build
 
 Vite writes the bundle to `../zof_neutral/server/static/web-ui/` (configured in
 `vite.config.ts`). When that directory exists and contains `index.html`, the
-FastAPI app in `zof_neutral/server/app.py` mounts it at `/`. After a build:
+FastAPI app in `packages/neutral/src/zof_neutral/server/app.py` mounts it at `/`. After a build:
 
 ```bash
 .venv/bin/zof-neutral server --agent examples/hello_world.yaml
@@ -102,7 +102,7 @@ pnpm run test:watch    # vitest in watch mode
 
 The TypeScript reducer at `src/lib/blockStream.ts` is a hand-mirror of
 the Python reducer at
-`sdks/python-client/zof_neutral_client/_stream.py`. Same for:
+`packages/sdk-python/zof_neutral_client/_stream.py`. Same for:
 
 | TS file                       | Mirrors                                       |
 | ----------------------------- | --------------------------------------------- |
@@ -111,7 +111,7 @@ the Python reducer at
 | `src/lib/types.ts`            | minimal subset of `zof_neutral_client/_types.py` |
 | `src/lib/sse.ts`              | `zof_neutral_client/_sse.py`                     |
 | `src/lib/blockStream.ts`      | `zof_neutral_client/_stream.py`                  |
-| `src/lib/blockStream.test.ts` | `tests/frontends/sdk/test_stream.py`          |
+| `src/lib/blockStream.test.ts` | `packages/neutral/tests/frontends/sdk/test_stream.py`          |
 
 There is **no cross-language CI gate** today. When `_stream.py`
 changes for a real bug (e.g. new harness quirk, dedup edge case), the

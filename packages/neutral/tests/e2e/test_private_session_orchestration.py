@@ -9,7 +9,7 @@ import httpx
 import pytest
 import yaml
 
-from dev.repro_env.runtime import write_model_config
+from scripts.dev.repro_env.runtime import write_model_config
 from tests._helpers.native_session import create_native_session
 from tests._helpers.polling import poll_until
 from tests._helpers.repo_paths import REPO_ROOT

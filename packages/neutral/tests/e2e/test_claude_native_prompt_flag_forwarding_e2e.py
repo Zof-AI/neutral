@@ -56,7 +56,7 @@ binary (installed by claude-sdk in CI); tmux/PTY are not needed.
 Usage::
 
     python -m pytest \
-        tests/e2e/test_claude_native_prompt_flag_forwarding_e2e.py -v
+        packages/neutral/tests/e2e/test_claude_native_prompt_flag_forwarding_e2e.py -v
 """
 
 from __future__ import annotations

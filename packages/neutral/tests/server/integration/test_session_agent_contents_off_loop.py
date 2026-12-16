@@ -4,8 +4,8 @@ Integration test: ``GET /sessions/{id}/agent/contents`` reads the bundle off the
 Runners call this route on every agent-cache miss, and the artifact store reads the bundle
 synchronously, so a read on the event loop stalls every other request the server is handling.
 
-Uses the shared ``auth_client`` / ``db_uri`` fixtures from ``tests/server/conftest.py``.
-"""
+Uses the shared ``auth_client`` / ``db_uri`` fixtures from ``packages/neutral/tests/server/conftest.py``.
+"""  # noqa: E501
 
 from __future__ import annotations
 

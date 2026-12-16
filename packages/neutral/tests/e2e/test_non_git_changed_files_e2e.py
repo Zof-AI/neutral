@@ -31,7 +31,7 @@ in a shared workspace, so delete-via-shell has no E2E coverage here.
 
 Usage::
 
-    pytest tests/e2e/test_non_git_changed_files_e2e.py \\
+    pytest packages/neutral/tests/e2e/test_non_git_changed_files_e2e.py \\
         --llm-api-key $LLM_API_KEY -v
 """
 
@@ -61,7 +61,15 @@ from tests.e2e.conftest import (
 from tests.e2e.helpers import HEALTH_TIMEOUT_S, POLL_INTERVAL_S
 
 _REPO_ROOT = REPO_ROOT
-_WORKSPACE_WRITER_DIR = _REPO_ROOT / "tests" / "resources" / "agents" / "workspace-file-writer"
+_WORKSPACE_WRITER_DIR = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "workspace-file-writer"
+)
 
 # The default environment ID used by all runner resource endpoints.
 _DEFAULT_ENV = "default"

@@ -2,7 +2,7 @@
 Tests for :class:`zof_neutral.runtime.harnesses.process_manager.HarnessProcessManager`.
 
 Covers the lifecycle / behavior surface defined by §Process
-management of ``designs/SERVER_HARNESS_CONTRACT.md``: lazy spawn,
+management of ``docs/design/SERVER_HARNESS_CONTRACT.md``: lazy spawn,
 caching, crash detection, release, idle reaping, orphan sweep.
 
 The tests use the real fixture harness module
@@ -43,6 +43,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import TESTS_PARENT
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
 from zof_neutral.native.owner_claim import (
     current_pid_namespace,
@@ -2156,7 +2157,7 @@ async def test_runner_subprocess_exits_when_spawning_parent_exits(
         text=True,
         capture_output=True,
         timeout=30,
-        env={**os.environ, "PYTHONPATH": os.getcwd()},
+        env={**os.environ, "PYTHONPATH": str(TESTS_PARENT)},
     )
     runner_pid = int(proc.stdout.strip().splitlines()[-1])
 

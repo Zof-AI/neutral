@@ -2,7 +2,7 @@
 
 Each `<id>.yaml` file here is a ready-made connector that a workspace admin can add from
 Settings > Integrations. Entries are loaded at server start by
-`zof_neutral/tools/connectors/templates.py`; an invalid file stops the server from starting,
+`packages/neutral/src/zof_neutral/tools/connectors/templates.py`; an invalid file stops the server from starting,
 so the tests catch it before a release.
 
 ## Rules

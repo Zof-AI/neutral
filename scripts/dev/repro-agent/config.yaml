@@ -12,15 +12,15 @@
 # build (latest main), so there's no version to pass.
 #
 # Usage (run from the root of your Zof-AI/zof-neutral checkout, so the agent's
-# working directory is this repo and it can author tests into tests/e2e_ui/ or
-# tests/e2e/):
+# working directory is this repo and it can author tests into packages/neutral/tests/e2e_ui/ or
+# packages/neutral/tests/e2e/):
 #
 #   # Against the local server zof-neutral run spins up:
-#   zof-neutral run dev/repro-agent \
+#   zof-neutral run scripts/dev/repro-agent \
 #     -p '{"bug_url":"https://github.com/Zof-AI/zof-neutral/issues/1234"}'
 #
 #   # Against a specific local/remote server you already run:
-#   zof-neutral run dev/repro-agent --server http://localhost:6767 \
+#   zof-neutral run scripts/dev/repro-agent --server http://localhost:6767 \
 #     -p '{"bug_url":"https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234"}'
 #
 # The brain runs on the Claude Agent SDK, so configure a Claude provider first
@@ -40,7 +40,7 @@ description: >-
   searches existing tests and fixtures before adding coverage. It reuses or
   extends tests when sufficient, keeping e2e coverage for distinct production
   boundaries, then records each settled facet on its user-facing surface (a
-  pytest-playwright --video run for web/terminal facets, a VHS tape for CLI
+  pytest-playwright --video run for apps/web/terminal facets, a VHS tape for CLI
   facets) — a reproduced or likely-reproduced facet as before-fix footage, an
   already-fixed facet as proof-it-works footage. Reproducing is its job, so its
   session, logs, and recordings are outputs it produces. It does not fix the bug
@@ -65,7 +65,7 @@ instructions: AGENTS.md
 # Grant sys_session_share authority to grant the __public__ sentinel (anonymous
 # read-only). Locally your session is already yours to browse, so sharing is
 # opt-in: the agent only shares when invoked with `public: true` (the
-# `dev/repro.py --public` flag). Useful when watching a live run or reproducing
+# `scripts/dev/repro.py --public` flag). Useful when watching a live run or reproducing
 # against a shared --server. Still gated by the server's own public-sharing
 # switch.
 agent_session_sharing: public
@@ -78,7 +78,7 @@ cancellable: true
 # issue) and to write reproduction tests into this checkout; it drives the app
 # via Playwright in headless runs, browser_* with a connected local desktop,
 # and sys_session_* / HTTP. `cwd: .`
-# runs in the caller's working directory — run `zof-neutral run dev/repro-agent`
+# runs in the caller's working directory — run `zof-neutral run scripts/dev/repro-agent`
 # from the root of your zof-neutral checkout so the agent lands in this repo.
 # `sandbox: none` runs unsandboxed with unrestricted network so it can reach the
 # app and the bug tracker.

@@ -27,8 +27,8 @@ Helpers shared by multiple modules live in `_support.py`; helpers used by one
 module stay beside their tests. Search a retained test name to find an old failure:
 
 ```sh
-rg 'def test_name' tests/harnesses/codex_native/forwarder
-uv run --no-sync pytest tests/harnesses/codex_native/forwarder --reruns 0 -n 4 --dist loadfile
+rg 'def test_name' packages/neutral/tests/harnesses/codex_native/forwarder
+uv run --no-sync pytest packages/neutral/tests/harnesses/codex_native/forwarder --reruns 0 -n 4 --dist loadfile
 ```
 
 The delivery-limit tests use real HTTPX encoding with a transport that models an
@@ -45,7 +45,7 @@ same completed-item ID.
 
 ## Live child visibility
 
-`tests/e2e/test_codex_native_child_visibility_e2e.py` additionally drives the real
+`packages/neutral/tests/e2e/test_codex_native_child_visibility_e2e.py` additionally drives the real
 CLI, server, host/runner, Codex app-server, model-spawned child, and Chrome. It
 holds a shell command open while checking terminal ownership, command visibility,
 and live stdout in the browser. It uses `isolated_local_server`; its own PTY
@@ -58,7 +58,7 @@ then opt into real inference with an existing Codex configuration:
 
 ```sh
 ZOF_NEUTRAL_NATIVE_E2E_CODEX_HOME="$HOME/.codex" \
-  .venv/bin/python -m pytest tests/e2e/test_codex_native_child_visibility_e2e.py \
+  .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_child_visibility_e2e.py \
   -q --reruns 0
 ```
 

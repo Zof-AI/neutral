@@ -26,11 +26,11 @@ that skill.
 This is the live sibling of ``test_codex_skills_filter_e2e.py`` and
 drives the same live-server session flow. The Pi arg-resolution logic
 itself is additionally unit-pinned in
-``tests/inner/test_pi_executor.py::test_resolve_pi_skill_args_*``.
+``packages/neutral/tests/inner/test_pi_executor.py::test_resolve_pi_skill_args_*``.
 
 Usage::
 
-    pytest tests/e2e/test_pi_skills_filter_e2e.py \
+    pytest packages/neutral/tests/e2e/test_pi_skills_filter_e2e.py \
         --profile <databricks-profile> -v
 """
 
@@ -138,7 +138,7 @@ def _materialize_with_profile(
     gateway and the agent run fails before skills are even consulted.
 
     :param src_dir: Path to the fixture under
-        ``tests/resources/agents/pi_skills_*/``.
+        ``packages/neutral/tests/resources/agents/pi_skills_*/``.
     :param dst_dir: Tmp directory to copy into.
     :param profile: Databricks profile name from ``--profile``, e.g.
         ``"test-profile"``.
@@ -249,7 +249,7 @@ def test_pi_skills_filter_e2e(
     :param pi_profile: Databricks profile name from ``--profile``.
     :param live_runner_id: Id of the live runner the session binds to.
     :param fixture: Name of the fixture agent dir under
-        ``tests/resources/agents/`` whose ``skills:`` value determines
+        ``packages/neutral/tests/resources/agents/`` whose ``skills:`` value determines
         what the agent is allowed to see.
     :param expected_visible: Bundled skill names that MUST appear in
         the agent's output (string contains).

@@ -4,10 +4,10 @@ The model request must contain the instructions, and the one-shot CLI
 must print the scripted reply.
 
 **What breaks if this fails:**
-- ``zof_neutral/inner/loader.py::_resolve_instructions`` regresses.
-- ``zof_neutral/spec/zof_neutral.py::agent_def_to_agent_spec`` stops
+- ``packages/neutral/src/zof_neutral/inner/loader.py::_resolve_instructions`` regresses.
+- ``packages/neutral/src/zof_neutral/spec/zof_neutral.py::agent_def_to_agent_spec`` stops
   preferring ``AgentDef.instructions`` over ``AgentDef.prompt``.
-- ``zof_neutral/spec/_zof_neutral_compat.py::is_zof_neutral_yaml``
+- ``packages/neutral/src/zof_neutral/spec/_zof_neutral_compat.py::is_zof_neutral_yaml``
   starts rejecting YAMLs that have only ``instructions``.
 """
 

@@ -35,7 +35,7 @@ Environment requirements
 
 Run::
 
-    .venv/bin/python -m pytest tests/e2e/test_codex_native_effort_clamp_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_effort_clamp_e2e.py -v
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ from tests.e2e._native_resume_helpers import (
 )
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
-# ``resume_test_server`` is provided by tests/e2e/conftest.py (the allow-list-
+# ``resume_test_server`` is provided by packages/neutral/tests/e2e/conftest.py (the allow-list-
 # free server the CLI wrapper's self-spawned host daemon can register against).
 
 pytestmark = pytest.mark.skipif(

@@ -48,44 +48,44 @@ and start an isolated instance. Browser fixtures replace GitLab resource
 responses; they exercise the actual shared UI without contacting GitLab.
 
 Shared render recovery has component coverage in
-`web/src/components/RenderErrorBoundary.test.tsx` and
-`web/src/shell/AppShell.pullRequestTabVisibility.test.tsx`. For each panel entry
+`apps/web/src/components/RenderErrorBoundary.test.tsx` and
+`apps/web/src/shell/AppShell.pullRequestTabVisibility.test.tsx`. For each panel entry
 above, inject a panel render exception, confirm chat and tab/Close controls
 remain usable, clear the fault, and choose **Try again**. Switching sessions
 should also recover. This is separate from provider authentication failures.
 
 - `desktop-rail`, `desktop-composer`, and `mobile-composer`:
-  `tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_panel_summary_and_diff`
+  `packages/neutral/tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_panel_summary_and_diff`
   shows `!7` and checks, opens Comments, then opens a readable diff beside an
   empty file's no-text-diff notice and expands unchanged context with the pinned
   MR revisions. The rail and mobile reconnect variants open the single MR's
   stored summary directly, with its title and status but no live checks, then
   restore live data after Refresh. Record every variant.
 - Associations:
-  `tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_link_select_unlink`
+  `packages/neutral/tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_link_select_unlink`
   attaches a second project, changes selection, and removes it.
 - Last association removal:
-  `tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_unlink_last_mr_clears_selection`
+  `packages/neutral/tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_unlink_last_mr_clears_selection`
   removes the final MR through the rail and both composer surfaces, refreshes,
   and verifies no stale selection, error, or fallback link remains. Includes
   an older host's stale selected URL with an empty association list.
 - Partial responses:
-  `tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_partial_data_is_visible`
+  `packages/neutral/tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_partial_data_is_visible`
   checks visible summary, comment, and diff limitations.
 - `canvas`:
-  `tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_canvas_link_uses_merge_request_identity`
+  `packages/neutral/tests/e2e_ui/gitlab/test_gitlab_panel.py::test_gitlab_canvas_link_uses_merge_request_identity`
   checks the MR number and the exact external destination.
 - `native-hook` (own environment):
-  `tests/e2e/test_gitlab_pr_tracking_e2e.py::test_native_hook_tracks_gitlab_mr_without_observer_io`
+  `packages/neutral/tests/e2e/test_gitlab_pr_tracking_e2e.py::test_native_hook_tracks_gitlab_mr_without_observer_io`
   runs Claude/Codex hook subprocesses through a local relay, persists the MR,
   and reads it through session resources. Covers `glab mr create` on stdout
   and GitLab push-option banners on separate stderr with LF or CRLF line endings.
   The CLI is a deterministic fixture;
   its call log proves the observer made no CLI request.
 - Live auth, fork context, and removal persistence: follow
-  [the manual verification steps](../docs/GITLAB.md#limits-and-verification)
+  [the manual verification steps](../GITLAB.md#limits-and-verification)
   using a permitted test GitLab project and execution-host credentials.
-- Token auth: follow [token setup](../docs/GITLAB.md#token-authentication-without-a-cli)
+- Token auth: follow [token setup](../GITLAB.md#token-authentication-without-a-cli)
   without `gh` or `glab` installed. Open the panel from the rail or composer and
   confirm the MR loads. An invalid token must show an access hint, not a CLI
   install prompt. Client and panel component tests cover this without live credentials.

@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.db.db_models import ConversationBase
 
-_SCRIPT = REPO_ROOT / "dev/zof_neutral_dev/fixtures/seed_sidebar_metadata.py"
+_SCRIPT = REPO_ROOT / "scripts/zof_neutral_dev/fixtures/seed_sidebar_metadata.py"
 _REPO_0 = "zof_neutral.sandbox.repo.0"
 _REPO_1 = "zof_neutral.sandbox.repo.1"
 
@@ -131,7 +131,7 @@ def test_dates_land_on_their_calendar_day_just_after_midnight() -> None:
 
 def test_layout_puts_a_few_sessions_in_every_updated_group() -> None:
     def group(days_ago: int) -> str:
-        # The sidebar's Updated groups (web/src/shell/sidebarNav.ts updatedBucket).
+        # The sidebar's Updated groups (apps/web/src/shell/sidebarNav.ts updatedBucket).
         if days_ago == 0:
             return "Today"
         if days_ago == 1:

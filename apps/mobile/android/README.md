@@ -1,12 +1,12 @@
 # Zof Neutral Android
 
 Thin Kotlin/`WebView` shell for Zof Neutral. Like the Electron app and the iOS
-shell (`web/ios`), this target loads the server-served web UI instead of
+shell (`apps/mobile/ios`), this target loads the server-served web UI instead of
 shipping a duplicate copy of the SPA. It is a native _shell_, not a rewrite.
 
 ## Development
 
-Open `web/android` in Android Studio Meerkat (AGP 9.1+) and run the `app`
+Open `apps/mobile/android` in Android Studio Meerkat (AGP 9.1+) and run the `app`
 configuration on an API 36 emulator. Requires JDK 17 and the Android SDK
 (`compileSdk 36`, `targetSdk 36`, `minSdk 28`).
 
@@ -19,7 +19,7 @@ keep the platform default (HTTPS only), mirroring the iOS
 
 The same `web/` bundle runs in a browser tab, the Electron shell, the iOS
 WKWebView shell, and this Android WebView. Detection is feature-based at
-runtime via `window.zofNeutralNative` — see `web/src/lib/nativeBridge.ts`. This
+runtime via `window.zofNeutralNative` — see `apps/web/src/lib/nativeBridge.ts`. This
 shell injects that object with `kind: "android"`; the web layer needs no
 per-feature branching beyond the `kind` discriminator (`isAndroidShell()`).
 
@@ -167,7 +167,7 @@ connections, with **Clear Session Cookie** and **Clear Refresh Token**.
 
 Run an OIDC server whose manifest lists the app's redirect, for example a local
 server with `ZOF_NEUTRAL_AUTH_PROVIDER=oidc` against the e2e fake identity provider
-(`tests/e2e_ui/auth/_fake_idp.py`). On an emulator, `adb reverse` the server's
+(`packages/neutral/tests/e2e_ui/auth/_fake_idp.py`). On an emulator, `adb reverse` the server's
 and the identity provider's ports so Chrome and the server agree on
 `http://localhost:<port>` (debug builds allow cleartext to localhost). Then
 `just run-android`. Check steps 1 and 5 on a Chrome with Auth Tab and on one

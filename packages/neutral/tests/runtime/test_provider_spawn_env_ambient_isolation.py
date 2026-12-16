@@ -1,6 +1,6 @@
 """Regression guard: provider spawn-env tests must be isolated from ambient host state.
 
-The provider spawn-env tests in ``tests/runtime/test_provider_spawn_env.py``
+The provider spawn-env tests in ``packages/neutral/tests/runtime/test_provider_spawn_env.py``
 intend to exercise isolated fallback/config behavior, but two ambient host
 signals leak *past* their fixture boundary and shadow the test configuration:
 
@@ -57,7 +57,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 
 # The module whose ambient leakage we are pinning, addressed relative to the
 # repo root so the subprocess pytest resolves it regardless of rootdir.
-_AFFECTED_MODULE = "tests/runtime/test_provider_spawn_env.py"
+_AFFECTED_MODULE = "packages/neutral/tests/runtime/test_provider_spawn_env.py"
 
 # Tests shadowed by a reachable local Ollama (an openai-family provider that
 # becomes the "first available" credential for the codex head).

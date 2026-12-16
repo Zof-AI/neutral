@@ -1081,7 +1081,7 @@ async def test_messages_reach_harness_in_submission_order() -> None:
     """Two messages must reach the harness in the order they were sent.
 
     Repro for the web→TUI / claude-native out-of-order symptom. In
-    ``post_session_events`` (zof_neutral/runner/app.py) the turn-vs-buffer
+    ``post_session_events`` (packages/neutral/src/zof_neutral/runner/app.py) the turn-vs-buffer
     decision (the ``if conversation_id in _active_turns`` check at ~4237)
     runs *after* ``await _resolve_forwarded_message_content`` (~4230).
     A message with slow content resolution (e.g. a remote runner inlining
