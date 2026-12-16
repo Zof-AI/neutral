@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
 import httpx
 
@@ -1357,7 +1357,7 @@ class _KimiUsageSync:
         cached, so pricing that becomes available later is picked up on the
         next totals change.
         """
-        from zof_neutral.llms.context_window import compute_llm_cost, fetch_model_pricing
+        from zof_neutral.models.llms.context_window import compute_llm_cost, fetch_model_pricing
 
         total = 0.0
         unpriced_delta = False
@@ -1412,7 +1412,7 @@ class _KimiUsageSync:
         if not model:
             return None
         if model not in self._window_cache:
-            from zof_neutral.llms.context_window import find_model_context_window
+            from zof_neutral.models.llms.context_window import find_model_context_window
 
             try:
                 window = await asyncio.to_thread(find_model_context_window, model)

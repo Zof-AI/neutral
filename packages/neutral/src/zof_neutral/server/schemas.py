@@ -6418,7 +6418,7 @@ class TurnCancelledEvent(_SSEEventBase):
 #
 # Renamed from ``ResponseStreamEvent`` to disambiguate from the
 # OpenAI SDK's identically-named type used inside
-# ``zof_neutral.llms.types``.
+# ``zof_neutral.models.llms.types``.
 ServerStreamEvent = Annotated[
     # ── Transient (SSE-only) — session.* lifecycle ─────────────
     SessionStatusEvent

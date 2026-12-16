@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import pytest
 
 from zof_neutral.errors import ZofNeutralError
-from zof_neutral.llms.context_window import ModelPricing
+from zof_neutral.models.llms.context_window import ModelPricing
 from zof_neutral.runtime.policies.builder import load_session_usage
 from zof_neutral.server.routes._sessions.orchestration import (
     _agent_costs,
@@ -50,7 +50,7 @@ def test_pi_incomplete_cost_does_not_become_a_resume_baseline(
     db_uri: str, monkeypatch: pytest.MonkeyPatch, coverage: dict, catalog_price: float | None
 ) -> None:
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing_with_provider",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing_with_provider",
         lambda *a, **kw: (
             ModelPricing(input_per_token=catalog_price, output_per_token=0)
             if catalog_price is not None
@@ -409,11 +409,11 @@ def test_token_priced_bucket_matches_flat_cost(
     # depend on the live catalog; assert the per-model cost bucket still tracks
     # the flat token-priced total (the elif-has_tokens branch feeds by_model).
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: {"stub": True},
     )
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.compute_llm_cost",
+        "zof_neutral.models.llms.context_window.compute_llm_cost",
         lambda usage, pricing: float(usage.get("total_tokens", 0)) * 0.01,
     )
 
@@ -437,7 +437,7 @@ def test_token_report_without_cache_field_keeps_persisted_cache_split(
     conv = store.create_conversation(title="codex-cache-miss", agent_id=_AGENT_ID)
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(
             input_per_token=2.5e-6,
             output_per_token=10e-6,
@@ -488,7 +488,7 @@ def test_explicit_zero_cache_count_replaces_persisted_split(
     # Only token splits are asserted here; keep the token-pricing branch off
     # the live catalog so the test is deterministic and offline.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,
     )
 
@@ -529,7 +529,7 @@ def test_carried_cache_count_is_clamped_to_a_lowered_input_total(
     # Only token splits are asserted here; keep the token-pricing branch off
     # the live catalog so the test is deterministic and offline.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,
     )
 

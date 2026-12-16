@@ -21,8 +21,8 @@ from typing import Any
 
 import tiktoken
 
-from zof_neutral.llms.adapters._content import redact_binary_payloads
-from zof_neutral.llms.summarize import (
+from zof_neutral.models.llms.adapters._content import redact_binary_payloads
+from zof_neutral.models.llms.summarize import (
     build_summarization_input,
     build_summarization_prompt,
     extract_summary_text,

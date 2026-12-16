@@ -1,8 +1,8 @@
 """Size-based token estimates for context-window breakdowns.
 
-Figures come from content size (see :data:`~zof_neutral.llms.errors.APPROX_BYTES_PER_TOKEN`),
+Figures come from content size (see :data:`~zof_neutral.models.llms.errors.APPROX_BYTES_PER_TOKEN`),
 not a tokenizer, so they are labelled estimates wherever they are shown.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from zof_neutral.llms.adapters._content import redact_binary_payloads
-from zof_neutral.llms.errors import APPROX_BYTES_PER_TOKEN
+from zof_neutral.models.llms.adapters._content import redact_binary_payloads
+from zof_neutral.models.llms.errors import APPROX_BYTES_PER_TOKEN
 from zof_neutral.runtime.content_resolver import is_text_like_attachment
 from zof_neutral.stores.entities.conversation import is_omitted_binary_payload
 

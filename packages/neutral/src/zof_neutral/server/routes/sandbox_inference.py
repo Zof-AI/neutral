@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.inference_config import (
+from zof_neutral.models.inference_config import (
     binding_for_harness,
     normalize_inference_harness,
     parse_inference_config,

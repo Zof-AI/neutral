@@ -26,7 +26,7 @@ import sys
 import time
 import uuid
 
-from zof_neutral.llms.adapters._content import redact_binary_payloads
+from zof_neutral.models.llms.adapters._content import redact_binary_payloads
 from zof_neutral.native.native_terminal import end_if_typing_closed
 from zof_neutral.runtime.tool_result_replay import (
     blocks_from_parsed_list,
@@ -87,12 +87,6 @@ from zof_neutral._wrapper_labels import (
 from zof_neutral.claude_launcher import resolve_claude_launch
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.conversation_browser import conversation_url, open_conversation_link_if_enabled
-from zof_neutral.databricks_ai_gateway import (
-    CLAUDE_CODE_AGENT,
-    is_databricks_ai_gateway_url,
-    is_ug_route,
-    with_gateway_attribution_lines,
-)
 from zof_neutral.harnesses.claude_native.bridge import (
     BRIDGE_ID_LABEL_KEY,
     RESUME_COPY_MARKER_SUFFIX,
@@ -143,6 +137,12 @@ from zof_neutral.models.claude_model_vocabulary import (
     LEGACY_CUSTOM_SLOT_ROW_ID,
     claude_model_alias,
     served_canonical_overrides,
+)
+from zof_neutral.models.databricks_ai_gateway import (
+    CLAUDE_CODE_AGENT,
+    is_databricks_ai_gateway_url,
+    is_ug_route,
+    with_gateway_attribution_lines,
 )
 from zof_neutral.native._native_resume_hint import echo_native_resume_hint
 from zof_neutral.native.native_coding_agents import native_shell_terminal_spec
@@ -4098,7 +4098,7 @@ def resolve_native_claude_config(
     :returns: The launch config, or ``None`` to use Claude's own login.
     """
     from zof_neutral.host.databricks_credential import api_key_auth_precludes_broker
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,

@@ -48,7 +48,7 @@ from zof_neutral.inner.tools import (
     Tool,
     _schema_from_callable,
 )
-from zof_neutral.llms.routing import infer_harness_from_model as _infer_harness_from_model
+from zof_neutral.models.llms.routing import infer_harness_from_model as _infer_harness_from_model
 from zof_neutral.spec.parser import parse_tool_groups, resolve_memory_tool_group
 from zof_neutral.spec.types import (
     AgentSpec,

@@ -34,7 +34,7 @@ from zof_neutral.inner.executor import (
     TurnCancelled,
     TurnComplete,
 )
-from zof_neutral.llms._usage_observer import add_observer
+from zof_neutral.models.llms._usage_observer import add_observer
 
 # ── Fakes mirroring the real SDK streaming shapes ───────────────────────
 

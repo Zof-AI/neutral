@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from zof_neutral.errors import ErrorCategory
-from zof_neutral.llms.errors import REQUEST_SIZE_OVERFLOW_GUIDANCE
+from zof_neutral.models.llms.errors import REQUEST_SIZE_OVERFLOW_GUIDANCE
 from zof_neutral.runner.launch_failure import (
     FailureDiagnosis,
     classify_native_turn_error,

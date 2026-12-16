@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from zof_neutral.llms.types import MessageOutput, OutputText, Response
+from zof_neutral.models.llms.types import MessageOutput, OutputText, Response
 from zof_neutral.runtime.compaction import compact
 from zof_neutral.runtime.prompt import history_to_input_items
 from zof_neutral.spec.types import CompactionConfig

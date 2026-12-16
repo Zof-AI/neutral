@@ -6,8 +6,8 @@ from zof_neutral.inner.claude_sdk_executor import ClaudeSDKExecutor
 from zof_neutral.inner.codex_executor import CodexExecutor
 from zof_neutral.inner.executor import ExecutorConfig, ExecutorError, TurnComplete
 from zof_neutral.inner.openai_agents_sdk_executor import OpenAIAgentsSDKExecutor
-from zof_neutral.llms.adapters.anthropic import _effort_to_budget
-from zof_neutral.llms.errors import PermanentLLMError
+from zof_neutral.models.llms.adapters.anthropic import _effort_to_budget
+from zof_neutral.models.llms.errors import PermanentLLMError
 
 
 @pytest.mark.parametrize("effort", ["none", "minimal"])

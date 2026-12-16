@@ -445,13 +445,13 @@ class ToolManager:
         The OpenAI-native ``web_search_preview`` passthrough is only used
         on OpenAI Responses-compatible harnesses; everywhere else the tool
         gets a function schema — see
-        :func:`~zof_neutral.llms.routing.web_search_native_passthrough_provider`.
+        :func:`~zof_neutral.models.llms.routing.web_search_native_passthrough_provider`.
 
         :param config: Spec-level tool config dict, e.g.
             ``{"api_key": "...", "engine_id": "..."}``.
         :returns: A configured :class:`WebSearchTool`.
         """
-        from zof_neutral.llms.routing import web_search_native_passthrough_provider
+        from zof_neutral.models.llms.routing import web_search_native_passthrough_provider
         from zof_neutral.tools.builtins.web_search import WebSearchTool
 
         llm_provider = web_search_native_passthrough_provider(

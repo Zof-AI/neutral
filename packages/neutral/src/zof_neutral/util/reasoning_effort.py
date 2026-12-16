@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
-from zof_neutral.llms.errors import PermanentLLMError
+from zof_neutral.models.llms.errors import PermanentLLMError
 
 EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 EFFORT_VALUES = frozenset(EFFORT_ORDER)

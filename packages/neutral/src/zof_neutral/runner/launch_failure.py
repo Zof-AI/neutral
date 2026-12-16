@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.errors import SESSION_AGENT_MISSING_MESSAGE, ErrorCategory
-from zof_neutral.llms.errors import (
+from zof_neutral.models.llms.errors import (
     REQUEST_SIZE_OVERFLOW_GUIDANCE,
     detect_request_size_overflow,
     is_request_size_rejection,

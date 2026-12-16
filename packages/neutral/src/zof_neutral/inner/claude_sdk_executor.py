@@ -57,26 +57,26 @@ from typing import Any, NamedTuple, Protocol, TypeAlias, cast
 from urllib.parse import urlsplit
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.databricks_ai_gateway import (
-    CLAUDE_CODE_AGENT,
-    is_databricks_ai_gateway_url,
-    is_ug_route,
-    with_gateway_attribution_lines,
-)
 from zof_neutral.inner import _proc
 from zof_neutral.inner.bundle_skills import (
     ensure_bundle_plugin_manifest,
     stage_contained_bundle_skills,
 )
 from zof_neutral.inner.hook_scripts import subagent_router
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
-from zof_neutral.llms.adapters._content import parse_data_uri as _parse_replay_data_uri
 from zof_neutral.models import model_catalog
 from zof_neutral.models.claude_model_vocabulary import (
     ALIAS_MODEL_ENV_VARS,
     served_alias_pins,
     served_canonical_overrides,
 )
+from zof_neutral.models.databricks_ai_gateway import (
+    CLAUDE_CODE_AGENT,
+    is_databricks_ai_gateway_url,
+    is_ug_route,
+    with_gateway_attribution_lines,
+)
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms.adapters._content import parse_data_uri as _parse_replay_data_uri
 from zof_neutral.models.model_metadata import concrete_reported_model
 from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.runtime.mcp_tool_result import decode_mcp_image_result
@@ -709,7 +709,7 @@ def _resolve_replay_context_window(
     :returns: The window in tokens, or the shared fallback when unknown
         or not positive.
     """
-    from zof_neutral.llms.context_window import (
+    from zof_neutral.models.llms.context_window import (
         DEFAULT_CONTEXT_WINDOW,
         resolve_effective_context_window,
     )

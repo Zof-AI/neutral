@@ -265,7 +265,7 @@ async def test_session_gateway_name_matches_main_per_request_shape(
     Also holds when the session's label reaches a runner that predates the sdk and
     slack surfaces, so a mixed-version deployment keeps main's attribution.
     """
-    from zof_neutral.databricks_ai_gateway import (
+    from zof_neutral.models.databricks_ai_gateway import (
         CLIENT_SURFACES_HEADER,
         gateway_attribution_headers,
     )

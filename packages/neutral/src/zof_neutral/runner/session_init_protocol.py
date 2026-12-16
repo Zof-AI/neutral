@@ -128,7 +128,7 @@ def build_runner_session_init_payload(
         this process's own answer: the builder runs on the server, the only
         process that can route, so no call site has to remember to pass it.
     """
-    from zof_neutral.inference_config import snapshot_runtime_config
+    from zof_neutral.models.inference_config import snapshot_runtime_config
     from zof_neutral.session_level_cap import is_zof_turn_label
     from zof_neutral.zof.copilot_client import load_settings
 
@@ -190,7 +190,7 @@ class RunnerInferenceConfigMismatch(ValueError):
 
 def validate_runner_inference_config(expected: dict[str, object] | None) -> None:
     """Require the session to use the provider map the runner loaded at launch."""
-    from zof_neutral.inference_config import load_runtime_inference_config
+    from zof_neutral.models.inference_config import load_runtime_inference_config
 
     actual = load_runtime_inference_config({})
     expected = expected or {}

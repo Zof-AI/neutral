@@ -676,7 +676,7 @@ known-first-party = ["zof_neutral", "tests"]
 # files have a backlog of unused-arg, blind-except, and bugbear issues
 # that were invisible before. Graduate each subpath out of this list
 # as it's cleaned up.
-"packages/neutral/src/zof_neutral/llms/**/*.py" = [
+"packages/neutral/src/zof_neutral/models/llms/**/*.py" = [
     "ARG001", "ARG002", "BLE001", "B008", "RUF012",
 ]
 "packages/neutral/src/zof_neutral/onboarding/**/*.py" = [

@@ -25,7 +25,7 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from zof_neutral.db.utils import _engine_cache, _engine_lock, get_or_create_engine
-from zof_neutral.llms.types import (
+from zof_neutral.models.llms.types import (
     FunctionCallOutput,
     MessageOutput,
     OutputText,

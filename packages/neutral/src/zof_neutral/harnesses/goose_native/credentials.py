@@ -6,7 +6,7 @@ import copy
 import logging
 from urllib.parse import urlsplit, urlunsplit
 
-from zof_neutral.databricks_ai_gateway import (
+from zof_neutral.models.databricks_ai_gateway import (
     ci_request_tags,
     gateway_request_tag_headers,
     with_ci_request_tags,

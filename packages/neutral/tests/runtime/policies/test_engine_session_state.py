@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.llms.context_window import ModelPricing
+from zof_neutral.models.llms.context_window import ModelPricing
 from zof_neutral.policies.builtins.cel import cel_policy
 from zof_neutral.policies.function import FunctionPolicy
 from zof_neutral.policies.types import EvaluationContext

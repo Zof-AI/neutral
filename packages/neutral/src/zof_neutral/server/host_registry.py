@@ -12,7 +12,7 @@ request/response traffic. No per-request reassembly queues needed.
 
 The registry also holds what connected hosts *report* about themselves and
 nothing persists — today the per-family gateway-inference map (see
-:mod:`zof_neutral.gateway_inference`) and interactive-shell inventory. They are
+:mod:`zof_neutral.models.gateway_inference`) and interactive-shell inventory. They are
 delivered on the connect handshake, so a replica that has never seen a host
 simply knows nothing about them until the host reconnects and re-reports.
 """

@@ -11,7 +11,7 @@ from tests.runner.conftest import _build_app_for_spec, _runner_client
 from tests.runner.native_helpers import _harness_spec
 from zof_neutral.harnesses.codex_native import app_server as codex_app_server
 from zof_neutral.harnesses.codex_native import bridge as codex_bridge
-from zof_neutral.inference_config import ModelNotAllowedError
+from zof_neutral.models.inference_config import ModelNotAllowedError
 from zof_neutral.runner import model_relay_session
 
 RELAY_PROVIDERS = {

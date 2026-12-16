@@ -803,7 +803,7 @@ def test_context_labels_from_turn_usage_shapes() -> None:
     * ``context_tokens`` but an unknown/blank model → numerator only (the ring
       simply won't render without a denominator, rather than guessing one).
     """
-    from zof_neutral.llms.context_window import get_model_context_window
+    from zof_neutral.models.llms.context_window import get_model_context_window
     from zof_neutral.server.routes.sessions import _context_labels_from_turn_usage
 
     both = _context_labels_from_turn_usage({"context_tokens": 1234, "model": "claude-sonnet-5"})
@@ -839,7 +839,7 @@ async def test_relay_persists_context_window_labels_for_inprocess_turn(db_uri: s
     this, only the claude-native external_session_usage POST wrote those
     labels, leaving a model-unpinned claude-sdk session with no ring.
     """
-    from zof_neutral.llms.context_window import get_model_context_window
+    from zof_neutral.models.llms.context_window import get_model_context_window
     from zof_neutral.runtime import session_stream
     from zof_neutral.server.routes import sessions as sessions_module
 

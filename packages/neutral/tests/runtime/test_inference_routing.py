@@ -23,8 +23,11 @@ from zof_neutral.harnesses.pi_native.credentials import (
     resolve_pi_native_provider,
 )
 from zof_neutral.host.connect import _build_runner_env, _write_runner_inference_config
-from zof_neutral.inference_config import inference_config_scope, validate_inference_credentials
 from zof_neutral.inner.codex_executor import CODEX_PROVIDER_KEY_ENV
+from zof_neutral.models.inference_config import (
+    inference_config_scope,
+    validate_inference_credentials,
+)
 from zof_neutral.models.model_catalog import (
     _acp_launch_model,
     acp_curated_models,

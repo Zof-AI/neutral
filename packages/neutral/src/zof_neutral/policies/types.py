@@ -36,8 +36,8 @@ from typing import TYPE_CHECKING, Protocol, cast
 from zof_neutral.spec.types import Phase, PolicyAction, StateUpdate
 
 if TYPE_CHECKING:
-    from zof_neutral.llms.client import Client
-    from zof_neutral.llms.types import Response, ResponseStreamEvent
+    from zof_neutral.models.llms.client import Client
+    from zof_neutral.models.llms.types import Response, ResponseStreamEvent
 
 
 class _CreateResponse(Protocol):
@@ -420,7 +420,7 @@ class PolicyLLMClient:
     """
     Pre-configured LLM client for policy function callables.
 
-    Wraps an :class:`~zof_neutral.llms.client.Client` with the
+    Wraps an :class:`~zof_neutral.models.llms.client.Client` with the
     server-level model and connection params pre-bound, so policy
     callables can call
     ``await event["llm_client"].create(input=...)``
@@ -430,7 +430,7 @@ class PolicyLLMClient:
     server-level ``llm:`` config at engine build time.
 
     :param _client: The underlying multi-provider LLM client.
-        An :class:`~zof_neutral.llms.client.Client` instance
+        An :class:`~zof_neutral.models.llms.client.Client` instance
         (typed as ``Any`` to avoid an import cycle from
         policy types to the LLM module).
     :param _model: The provider-prefixed model id from the
@@ -489,7 +489,7 @@ class PolicyLLMClient:
         :param instructions: Optional system-level instructions.
         :param kwargs: Additional kwargs forwarded to
             ``client.responses.create()``.
-        :returns: A :class:`~zof_neutral.llms.types.Response`.
+        :returns: A :class:`~zof_neutral.models.llms.types.Response`.
         :raises Exception: The last error encountered when every
             candidate model fails. Propagates the primary model's
             exception when no fallbacks are configured.

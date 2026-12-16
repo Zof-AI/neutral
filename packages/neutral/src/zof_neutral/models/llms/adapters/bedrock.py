@@ -14,8 +14,8 @@ import time
 from collections.abc import AsyncIterator
 from typing import Any, TypedDict
 
-from zof_neutral.llms.adapters._content import parse_data_uri
-from zof_neutral.llms.adapters.base import BaseAdapter
+from zof_neutral.models.llms.adapters._content import parse_data_uri
+from zof_neutral.models.llms.adapters.base import BaseAdapter
 
 # Default connect timeout: 30s to establish TCP connection.
 _BOTO_CONNECT_TIMEOUT = 30

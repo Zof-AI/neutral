@@ -1199,7 +1199,7 @@ class OpenCodeNativeForwarder:
             model_id = latest["model_id"]
             if model_id:
                 try:
-                    from zof_neutral.llms.context_window import get_model_context_window
+                    from zof_neutral.models.llms.context_window import get_model_context_window
 
                     data["context_window"] = get_model_context_window(model_id)
                 except Exception:  # noqa: BLE001 - context window is best effort.

@@ -10,9 +10,9 @@ import pytest
 
 from tests.runner.conftest import _FakeProcessManager, _runner_client, _ScriptedHarnessClient, _sse
 from tests.runner.helpers import NullServerClient
-from zof_neutral.inference_config import inference_config_scope
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env_serialization import encode_os_env_spec
+from zof_neutral.models.inference_config import inference_config_scope
 from zof_neutral.policies import FunctionPolicy
 from zof_neutral.runner import app as runner_app_module
 from zof_neutral.runner import create_runner_app

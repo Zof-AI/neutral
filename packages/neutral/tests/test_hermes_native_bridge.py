@@ -579,7 +579,7 @@ def test_ci_provider_headers_survive_hermes_policy_config(
     tmp_path, monkeypatch, caplog, context, legacy
 ) -> None:
     """Native and headless policy setup share the provider-scoped header boundary."""
-    from zof_neutral.databricks_ai_gateway import REQUEST_TAGS_HEADER
+    from zof_neutral.models.databricks_ai_gateway import REQUEST_TAGS_HEADER
 
     monkeypatch.delenv("ZOF_NEUTRAL_CI_PIPELINE", raising=False)
     monkeypatch.delenv("ZOF_NEUTRAL_CI_CONTEXT", raising=False)
@@ -587,7 +587,7 @@ def test_ci_provider_headers_survive_hermes_policy_config(
         monkeypatch.setenv("ZOF_NEUTRAL_CI_CONTEXT", context)
     if context in (None, "invalid"):
         monkeypatch.setattr(
-            "zof_neutral.databricks_ai_gateway.urlparse",
+            "zof_neutral.models.databricks_ai_gateway.urlparse",
             lambda _: pytest.fail("Disabled telemetry must not parse URLs"),
         )
     gateway = {

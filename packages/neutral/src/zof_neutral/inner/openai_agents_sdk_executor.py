@@ -29,10 +29,12 @@ from typing import Any, Literal, Protocol, TypeAlias, cast
 
 import httpx
 
-from zof_neutral.databricks_ai_gateway import gateway_request_tag_headers
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
-from zof_neutral.llms.errors import is_context_length_exceeded as _is_context_length_exceeded
 from zof_neutral.models import model_catalog
+from zof_neutral.models.databricks_ai_gateway import gateway_request_tag_headers
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms.errors import (
+    is_context_length_exceeded as _is_context_length_exceeded,
+)
 from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.telemetry.process_logging import redact_log_text

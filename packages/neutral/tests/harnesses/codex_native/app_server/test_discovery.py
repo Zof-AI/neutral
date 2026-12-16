@@ -998,7 +998,8 @@ async def test_provider_attribution_probes_only_when_codex_may_pick_the_provider
     codex_home.mkdir()
     config_path = codex_home / "config.toml"
     monkeypatch.setattr(
-        "zof_neutral.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES", (".example.test",)
+        "zof_neutral.models.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES",
+        (".example.test",),
     )
     config_path.write_text(
         '[model_providers.inactive_gateway]\nname = ""\n'

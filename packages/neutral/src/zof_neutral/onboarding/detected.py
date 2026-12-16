@@ -384,7 +384,7 @@ def resolve_named_provider(name: str, explicit_config: dict[str, object]) -> Pro
     :param name: The provider name from ``executor.auth.name``, e.g.
         ``"expensive-named"``.
     :param explicit_config: The runtime-overlaid config mapping, i.e.
-        :func:`~zof_neutral.inference_config.load_runtime_inference_config`
+        :func:`~zof_neutral.models.inference_config.load_runtime_inference_config`
         output, so the lookup matches the launch resolver.
     :returns: The named :class:`ProviderEntry`, or ``None`` when no explicit
         or detected provider has that name.

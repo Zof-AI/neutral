@@ -44,7 +44,7 @@ _EXPENSIVE = ["databricks-claude-opus-4-6", "openai/o3"]
 
 class _FakeResponse:
     """
-    Minimal stand-in for ``zof_neutral.llms.types.Response``.
+    Minimal stand-in for ``zof_neutral.models.llms.types.Response``.
 
     Exposes ``output_text`` which is what the routing policy reads.
     For structured output, the text is a JSON string.

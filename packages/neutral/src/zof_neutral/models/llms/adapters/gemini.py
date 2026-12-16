@@ -16,8 +16,8 @@ from typing import Any
 import httpx
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.llms.adapters._content import parse_data_uri
-from zof_neutral.llms.adapters.base import BaseAdapter
+from zof_neutral.models.llms.adapters._content import parse_data_uri
+from zof_neutral.models.llms.adapters.base import BaseAdapter
 
 _BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 _REQUEST_TIMEOUT = 120

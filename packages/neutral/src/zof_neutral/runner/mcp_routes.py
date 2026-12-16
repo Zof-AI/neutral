@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from zof_neutral.llms.client import Client as LLMClient
+    from zof_neutral.models.llms.client import Client as LLMClient
     from zof_neutral.runner.mcp_manager import RunnerMcpManager
     from zof_neutral.runner.tool_dispatch import AsyncResultWake, UnknownSessionWorkspace
     from zof_neutral.runtime.filesystem_registry import FilesystemRegistry
@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from zof_neutral.errors import ZofNeutralError
-from zof_neutral.llms.summarize import (
+from zof_neutral.models.llms.summarize import (
     build_summarization_input,
     build_summarization_prompt,
     extract_summary_text,
@@ -72,7 +72,7 @@ def _get_runner_llm_client() -> LLMClient:
     """
     global _runner_llm_client
     if _runner_llm_client is None:
-        from zof_neutral.llms import Client as LLMClient
+        from zof_neutral.models.llms import Client as LLMClient
 
         _runner_llm_client = LLMClient()
     return _runner_llm_client

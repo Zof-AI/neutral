@@ -8,7 +8,7 @@ import os
 import urllib.request
 from collections.abc import Mapping
 
-from zof_neutral.databricks_ai_gateway import (
+from zof_neutral.models.databricks_ai_gateway import (
     REQUEST_TAGS_HEADER,
     ci_gateway_base_url,
     ci_request_tags,

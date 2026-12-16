@@ -1583,7 +1583,7 @@ def test_provider_env_refs_survive_helper_mapping_and_are_scrubbed(
 def test_provider_env_refs_include_local_named_auth_under_managed_overlay(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
     from zof_neutral.onboarding import provider_config
     from zof_neutral.runtime import workflow
     from zof_neutral.spec.types import ProviderAuth

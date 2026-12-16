@@ -6244,7 +6244,7 @@ def register_core_routes(
 
         if source.inference_snapshot is not None and switching_agent:
             from zof_neutral.harness_aliases import canonicalize_harness
-            from zof_neutral.inference_config import resolve_bound_provider
+            from zof_neutral.models.inference_config import resolve_bound_provider
             from zof_neutral.runtime import get_agent_cache
 
             assert source.inference_snapshot is not None

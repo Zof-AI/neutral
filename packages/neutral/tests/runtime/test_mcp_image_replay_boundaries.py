@@ -12,7 +12,7 @@ from tests._image_fixtures import (
     _TINY_PNG_BASE64,
     _TINY_WEBP_BASE64,
 )
-from zof_neutral.llms.adapters._content import redact_binary_payloads
+from zof_neutral.models.llms.adapters._content import redact_binary_payloads
 from zof_neutral.runtime.mcp_tool_result import (
     decode_mcp_image_result,
     encode_mcp_image_result,

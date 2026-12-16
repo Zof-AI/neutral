@@ -74,8 +74,8 @@ from zof_neutral.host.harness_startup import (
     env_wrapper_command,
     env_wrapper_environment,
 )
-from zof_neutral.inference_config import ModelNotAllowedError
 from zof_neutral.inner.terminal import build_terminal_os_env_spec, terminal_pane_environment
+from zof_neutral.models.inference_config import ModelNotAllowedError
 from zof_neutral.models.model_override import validate_model_override
 from zof_neutral.native.failure_telemetry import (
     FailureContext,
@@ -3298,7 +3298,10 @@ async def _auto_create_pi_terminal(
     credential_warning: str | None = None
     effort_notice: str | None = None
     model_notice: str | None = None
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     pi_binding = binding_for_harness(load_runtime_inference_config(), "pi-native")
     if pi_binding is not None and _pi_args_have_provider(launch_config.terminal_launch_args or []):
@@ -5910,7 +5913,10 @@ async def _auto_create_codex_terminal(
         terminal_launch_args=_codex_terminal_args,
         relay=launch_config.relay,
     )
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     codex_binding = binding_for_harness(load_runtime_inference_config(), "codex-native")
     from zof_neutral.inner.codex_executor import _find_codex_cli
@@ -10390,7 +10396,7 @@ async def _auto_create_claude_terminal(
     timings.mark("resume_transcript")
     claude_config: ClaudeNativeUcodeConfig | None = None
     _launch_config_resolution_failed = False
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,

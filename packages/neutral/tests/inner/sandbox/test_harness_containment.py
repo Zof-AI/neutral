@@ -655,7 +655,8 @@ async def test_codex_provider_discovery_runs_inside_requested_sandbox(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(
-        "zof_neutral.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES", (".example.test",)
+        "zof_neutral.models.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES",
+        (".example.test",),
     )
     canary = tmp_path / "private.txt"
     canary.write_text("private canary")

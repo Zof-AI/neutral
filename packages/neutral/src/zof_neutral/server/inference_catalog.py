@@ -12,7 +12,8 @@ import httpx
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness
-from zof_neutral.inference_config import (
+from zof_neutral.models import model_catalog
+from zof_neutral.models.inference_config import (
     HarnessInferenceBinding,
     binding_for_harness,
     inference_revision,
@@ -21,7 +22,6 @@ from zof_neutral.inference_config import (
     resolve_bound_provider,
     validate_inference_credentials,
 )
-from zof_neutral.models import model_catalog
 from zof_neutral.models.model_catalog import ModelEntry, ResolvedModelProvider
 from zof_neutral.models.model_metadata import ModelCapability, ModelWireAPI
 from zof_neutral.onboarding.provider_config import ProviderEntry, load_providers, resolve_secret

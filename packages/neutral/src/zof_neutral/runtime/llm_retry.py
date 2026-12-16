@@ -17,7 +17,7 @@ from typing import Any, TypeVar
 
 import httpx
 
-from zof_neutral.llms.errors import (
+from zof_neutral.models.llms.errors import (
     ContextWindowExceededError,
     LLMErrorDetail,
     PermanentLLMError,

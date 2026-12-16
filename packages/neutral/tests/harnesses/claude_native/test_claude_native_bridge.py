@@ -12189,11 +12189,11 @@ def test_compute_transcript_cumulative_cost_dedupes_inference_records(
     identities: list[tuple[str | None, str | None]],
 ) -> None:
     """Repeated inference records retain the last priceable usage, including legacy IDs."""
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
     pricing = ModelPricing(input_per_token=10.0, output_per_token=20.0)
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: pricing if model == "m" else None,
     )
     monkeypatch.setattr("zof_neutral.onboarding.provider_config.load_config", dict)
@@ -12255,11 +12255,11 @@ def test_compute_transcript_cumulative_cost_sums_priced_messages(
     a regression in per-message summation or token pricing fails loudly —
     not just "some positive number".
     """
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
     pricing = ModelPricing(input_per_token=10.0, output_per_token=20.0)
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing", lambda model: pricing
+        "zof_neutral.models.llms.context_window.fetch_model_pricing", lambda model: pricing
     )
     monkeypatch.setattr("zof_neutral.onboarding.provider_config.load_config", dict)
     claude_native_bridge._TRANSCRIPT_PRICING_CACHE.clear()
@@ -12371,11 +12371,11 @@ def test_compute_transcript_cumulative_cost_excludes_parent_sidechains(
     own transcript would double-bill, so the parent path must drop them.
     The sub-agent path (``include_sidechains=True``) counts everything.
     """
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
     pricing = ModelPricing(input_per_token=10.0, output_per_token=0.0)
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing", lambda model: pricing
+        "zof_neutral.models.llms.context_window.fetch_model_pricing", lambda model: pricing
     )
     claude_native_bridge._TRANSCRIPT_PRICING_CACHE.clear()
     path = tmp_path / "parent.jsonl"
@@ -12406,7 +12406,7 @@ def test_compute_transcript_cumulative_cost_none_when_nothing_priceable(
     model with no available pricing — each must yield ``None`` so the
     forwarder treats it as "no estimate" rather than "$0 spent".
     """
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
     claude_native_bridge._TRANSCRIPT_PRICING_CACHE.clear()
     # Missing file.
@@ -12419,7 +12419,7 @@ def test_compute_transcript_cumulative_cost_none_when_nothing_priceable(
     # File with no assistant usage.
     pricing = ModelPricing(input_per_token=10.0, output_per_token=20.0)
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing", lambda model: pricing
+        "zof_neutral.models.llms.context_window.fetch_model_pricing", lambda model: pricing
     )
     no_usage = tmp_path / "no_usage.jsonl"
     _write_transcript_jsonl(no_usage, [{"message": {"role": "user", "content": "hi"}}])
@@ -12429,7 +12429,9 @@ def test_compute_transcript_cumulative_cost_none_when_nothing_priceable(
     )
     # Pricing unavailable for the model.
     claude_native_bridge._TRANSCRIPT_PRICING_CACHE.clear()
-    monkeypatch.setattr("zof_neutral.llms.context_window.fetch_model_pricing", lambda model: None)
+    monkeypatch.setattr(
+        "zof_neutral.models.llms.context_window.fetch_model_pricing", lambda model: None
+    )
     priced = tmp_path / "priced.jsonl"
     _write_transcript_jsonl(priced, [_assistant_entry(model="m", input_tokens=5, output_tokens=5)])
     assert (

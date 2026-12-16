@@ -17,7 +17,7 @@ from zof_neutral.harnesses.pi_native.credentials import (
     pi_native_provider_launch,
     resolve_pi_native_provider,
 )
-from zof_neutral.inference_config import inference_config_scope
+from zof_neutral.models.inference_config import inference_config_scope
 
 
 @pytest.mark.parametrize("transport", ["sdk", "native"])

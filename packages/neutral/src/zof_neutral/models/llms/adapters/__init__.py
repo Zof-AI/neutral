@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.llms.adapters.base import BaseAdapter
+from zof_neutral.models.llms.adapters.base import BaseAdapter
 
 # Lazy-initialized adapter cache. Each provider gets at most one
 # adapter instance per process.
@@ -66,35 +66,35 @@ def _create_adapter(provider: str, **kwargs: Any) -> BaseAdapter:
             # OpenAI supports the Responses API natively; use the
             # subclass that calls /v1/responses directly so reasoning
             # token events (reasoning_summary_text.delta etc.) flow through.
-            from zof_neutral.llms.adapters.openai import OpenAIAdapter
+            from zof_neutral.models.llms.adapters.openai import OpenAIAdapter
 
             return OpenAIAdapter(base_url=resolved_url)
-        from zof_neutral.llms.adapters.openai import OpenAICompatibleAdapter
+        from zof_neutral.models.llms.adapters.openai import OpenAICompatibleAdapter
 
         return OpenAICompatibleAdapter(base_url=resolved_url)
 
     if provider == "anthropic":
-        from zof_neutral.llms.adapters.anthropic import AnthropicAdapter
+        from zof_neutral.models.llms.adapters.anthropic import AnthropicAdapter
 
         return AnthropicAdapter(**kwargs)
 
     if provider == "gemini":
-        from zof_neutral.llms.adapters.gemini import GeminiAdapter
+        from zof_neutral.models.llms.adapters.gemini import GeminiAdapter
 
         return GeminiAdapter(**kwargs)
 
     if provider == "bedrock":
-        from zof_neutral.llms.adapters.bedrock import BedrockAdapter
+        from zof_neutral.models.llms.adapters.bedrock import BedrockAdapter
 
         return BedrockAdapter(**kwargs)
 
     if provider == "vertex":
-        from zof_neutral.llms.adapters.vertex import VertexAdapter
+        from zof_neutral.models.llms.adapters.vertex import VertexAdapter
 
         return VertexAdapter(**kwargs)
 
     if provider == "databricks":
-        from zof_neutral.llms.adapters.databricks import DatabricksAdapter
+        from zof_neutral.models.llms.adapters.databricks import DatabricksAdapter
 
         return DatabricksAdapter(**kwargs)
 

@@ -7,13 +7,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from zof_neutral.databricks_ai_gateway import REQUEST_TAGS_HEADER
-from zof_neutral.llms.adapters.openai import (
+from zof_neutral.models.databricks_ai_gateway import REQUEST_TAGS_HEADER
+from zof_neutral.models.llms.adapters.openai import (
     OpenAIAdapter,
     OpenAICompatibleAdapter,
     _parse_sse_line,
 )
-from zof_neutral.llms.types import ResponseTextDeltaEvent
+from zof_neutral.models.llms.types import ResponseTextDeltaEvent
 
 # ── Payload building ─────────────────────────────────────
 
@@ -452,7 +452,7 @@ def test_stream_responses_decodes_utf8_split_across_chunks() -> None:
 
 
 def test_resolve_base_url_override_wins() -> None:
-    from zof_neutral.llms.adapters.openai import _resolve_base_url
+    from zof_neutral.models.llms.adapters.openai import _resolve_base_url
 
     assert (
         _resolve_base_url("https://custom.api/v1/", "https://default.api/v1")
@@ -461,14 +461,14 @@ def test_resolve_base_url_override_wins() -> None:
 
 
 def test_resolve_base_url_falls_back_to_default() -> None:
-    from zof_neutral.llms.adapters.openai import _resolve_base_url
+    from zof_neutral.models.llms.adapters.openai import _resolve_base_url
 
     assert _resolve_base_url(None, "https://default.api/v1") == "https://default.api/v1"
 
 
 def test_resolve_base_url_raises_when_both_none() -> None:
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.adapters.openai import _resolve_base_url
+    from zof_neutral.models.llms.adapters.openai import _resolve_base_url
 
     with pytest.raises(ZofNeutralError, match="base_url"):
         _resolve_base_url(None, None)
@@ -478,7 +478,7 @@ def test_resolve_base_url_raises_when_both_none() -> None:
 
 
 def test_to_responses_tools_flattens_chat_format() -> None:
-    from zof_neutral.llms.adapters.openai import _to_responses_tools
+    from zof_neutral.models.llms.adapters.openai import _to_responses_tools
 
     tools = [
         {
@@ -501,7 +501,7 @@ def test_to_responses_tools_flattens_chat_format() -> None:
 
 
 def test_to_responses_tools_passes_through_responses_format() -> None:
-    from zof_neutral.llms.adapters.openai import _to_responses_tools
+    from zof_neutral.models.llms.adapters.openai import _to_responses_tools
 
     tools = [
         {
@@ -515,7 +515,7 @@ def test_to_responses_tools_passes_through_responses_format() -> None:
 
 
 def test_to_responses_tools_no_description() -> None:
-    from zof_neutral.llms.adapters.openai import _to_responses_tools
+    from zof_neutral.models.llms.adapters.openai import _to_responses_tools
 
     tools = [
         {
@@ -534,8 +534,8 @@ def test_to_responses_tools_no_description() -> None:
 
 
 def test_parse_responses_output_message() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_output
-    from zof_neutral.llms.types import MessageOutput
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_output
+    from zof_neutral.models.llms.types import MessageOutput
 
     items = [
         {
@@ -550,8 +550,8 @@ def test_parse_responses_output_message() -> None:
 
 
 def test_parse_responses_output_function_call() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_output
-    from zof_neutral.llms.types import FunctionCallOutput
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_output
+    from zof_neutral.models.llms.types import FunctionCallOutput
 
     items = [
         {
@@ -569,8 +569,8 @@ def test_parse_responses_output_function_call() -> None:
 
 
 def test_parse_responses_output_native_tool() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_output
-    from zof_neutral.llms.types import NativeToolOutput
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_output
+    from zof_neutral.models.llms.types import NativeToolOutput
 
     items = [
         {
@@ -586,8 +586,8 @@ def test_parse_responses_output_native_tool() -> None:
 
 
 def test_parse_responses_output_reasoning_item() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_output
-    from zof_neutral.llms.types import NativeToolOutput
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_output
+    from zof_neutral.models.llms.types import NativeToolOutput
 
     items = [
         {
@@ -601,7 +601,7 @@ def test_parse_responses_output_reasoning_item() -> None:
 
 
 def test_parse_responses_output_ignores_unknown_type() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_output
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_output
 
     items = [{"type": "unknown_future_type", "data": "something"}]
     output = _parse_responses_output(items)
@@ -612,8 +612,8 @@ def test_parse_responses_output_ignores_unknown_type() -> None:
 
 
 def test_parse_responses_response_full() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_response
-    from zof_neutral.llms.types import MessageOutput, Usage
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_response
+    from zof_neutral.models.llms.types import MessageOutput, Usage
 
     data = {
         "model": "gpt-5.4",
@@ -637,14 +637,14 @@ def test_parse_responses_response_full() -> None:
 
 def test_parse_responses_response_missing_model_raises() -> None:
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.adapters.openai import _parse_responses_response
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_response
 
     with pytest.raises(ZofNeutralError, match="model"):
         _parse_responses_response({"output": []})
 
 
 def test_parse_responses_response_no_usage() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_response
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_response
 
     data = {"model": "gpt-5.4", "output": []}
     resp = _parse_responses_response(data)
@@ -655,8 +655,8 @@ def test_parse_responses_response_no_usage() -> None:
 
 
 def test_parse_responses_event_text_delta() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import ResponseTextDeltaEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import ResponseTextDeltaEvent
 
     event = _parse_responses_event("response.output_text.delta", {"delta": "Hello"})
     assert isinstance(event, ResponseTextDeltaEvent)
@@ -664,8 +664,8 @@ def test_parse_responses_event_text_delta() -> None:
 
 
 def test_parse_responses_event_reasoning_delta() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import ResponseReasoningTextDeltaEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import ResponseReasoningTextDeltaEvent
 
     event = _parse_responses_event("response.reasoning_text.delta", {"delta": "thinking"})
     assert isinstance(event, ResponseReasoningTextDeltaEvent)
@@ -673,8 +673,8 @@ def test_parse_responses_event_reasoning_delta() -> None:
 
 
 def test_parse_responses_event_reasoning_summary_delta() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import ResponseReasoningSummaryTextDeltaEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import ResponseReasoningSummaryTextDeltaEvent
 
     event = _parse_responses_event("response.reasoning_summary_text.delta", {"delta": "summary"})
     assert isinstance(event, ResponseReasoningSummaryTextDeltaEvent)
@@ -682,16 +682,16 @@ def test_parse_responses_event_reasoning_summary_delta() -> None:
 
 
 def test_parse_responses_event_reasoning_started() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import ResponseReasoningStartedEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import ResponseReasoningStartedEvent
 
     event = _parse_responses_event("response.output_item.added", {"item": {"type": "reasoning"}})
     assert isinstance(event, ResponseReasoningStartedEvent)
 
 
 def test_parse_responses_event_native_tool_done() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import NativeToolOutputAddedEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import NativeToolOutputAddedEvent
 
     event = _parse_responses_event(
         "response.output_item.done",
@@ -702,8 +702,8 @@ def test_parse_responses_event_native_tool_done() -> None:
 
 
 def test_parse_responses_event_reasoning_done() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import NativeToolOutputAddedEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import NativeToolOutputAddedEvent
 
     event = _parse_responses_event(
         "response.output_item.done",
@@ -713,8 +713,8 @@ def test_parse_responses_event_reasoning_done() -> None:
 
 
 def test_parse_responses_event_completed() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
-    from zof_neutral.llms.types import ResponseCompletedEvent
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.types import ResponseCompletedEvent
 
     event = _parse_responses_event(
         "response.completed",
@@ -736,14 +736,14 @@ def test_parse_responses_event_completed() -> None:
 
 
 def test_parse_responses_event_unknown_returns_none() -> None:
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
 
     assert _parse_responses_event("response.some_future_event", {}) is None
 
 
 def test_parse_responses_event_non_reasoning_item_added_returns_none() -> None:
     """output_item.added for non-reasoning types returns None."""
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
 
     event = _parse_responses_event("response.output_item.added", {"item": {"type": "message"}})
     assert event is None
@@ -751,7 +751,7 @@ def test_parse_responses_event_non_reasoning_item_added_returns_none() -> None:
 
 def test_parse_responses_event_non_native_item_done_returns_none() -> None:
     """output_item.done for non-native types returns None."""
-    from zof_neutral.llms.adapters.openai import _parse_responses_event
+    from zof_neutral.models.llms.adapters.openai import _parse_responses_event
 
     event = _parse_responses_event("response.output_item.done", {"item": {"type": "message"}})
     assert event is None
@@ -776,7 +776,7 @@ def test_streamed_400_overflow_classified_as_context_window_exceeded(
 
     import httpx
 
-    from zof_neutral.llms.errors import ContextWindowExceededError
+    from zof_neutral.models.llms.errors import ContextWindowExceededError
     from zof_neutral.runtime.llm_retry import classify_llm_error
 
     adapter = OpenAICompatibleAdapter(base_url="https://fake-host/v1", api_key_env=None)

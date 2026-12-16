@@ -116,7 +116,7 @@ if TYPE_CHECKING:
     import httpx
 
     from zof_neutral.inner.terminal import TerminalInstance
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
 from zof_neutral.inner.hook_scripts.subagent_router import (
     AGENT_TOOL_MATCHER as CLAUDE_SUBAGENT_TOOL_MATCHER,
@@ -4512,8 +4512,8 @@ def _transcript_model_pricing(
     cached = _TRANSCRIPT_PRICING_CACHE.get(model)
     if cached is not None and cached[0] == provider_config_fingerprint:
         return cached[1]
-    from zof_neutral.inference_config import resolve_bound_provider
-    from zof_neutral.llms.context_window import fetch_model_pricing_with_provider
+    from zof_neutral.models.inference_config import resolve_bound_provider
+    from zof_neutral.models.llms.context_window import fetch_model_pricing_with_provider
 
     try:
         provider_entry = resolve_bound_provider(provider_config, "claude-native", allow_empty=True)
@@ -4578,7 +4578,7 @@ def compute_transcript_cumulative_cost(
         byte_offset=0,
         start_line=0,
     )
-    from zof_neutral.llms.context_window import compute_llm_cost
+    from zof_neutral.models.llms.context_window import compute_llm_cost
     from zof_neutral.onboarding.provider_config import load_config
 
     provider_config = load_config()

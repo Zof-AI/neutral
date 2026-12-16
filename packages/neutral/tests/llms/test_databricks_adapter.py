@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from zof_neutral.llms.adapters.databricks import DatabricksAdapter
+from zof_neutral.models.llms.adapters.databricks import DatabricksAdapter
 
 
 @pytest.fixture
@@ -140,7 +140,7 @@ def test_profile_auth_respects_authorization_headers(
 def test_gateway_url_fallback_keeps_selected_profile(
     monkeypatch: pytest.MonkeyPatch, databricks_requests: list[httpx.Request]
 ) -> None:
-    from zof_neutral.llms.adapters import databricks as adapter_mod
+    from zof_neutral.models.llms.adapters import databricks as adapter_mod
     from zof_neutral.runtime.credentials.databricks import WorkspaceCreds
 
     adapter = DatabricksAdapter()
@@ -329,7 +329,7 @@ def test_missing_base_url_raises_when_no_auto_resolve(monkeypatch: Any) -> None:
     import asyncio
 
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.adapters import databricks as adapter_mod
+    from zof_neutral.models.llms.adapters import databricks as adapter_mod
 
     def _raise(profile: Any) -> None:
         raise OSError("Could not resolve Databricks workspace credentials.")
@@ -367,7 +367,7 @@ def test_auto_resolve_used_when_no_connection_params(monkeypatch: Any) -> None:
     """
     import asyncio
 
-    from zof_neutral.llms.adapters import databricks as adapter_mod
+    from zof_neutral.models.llms.adapters import databricks as adapter_mod
     from zof_neutral.runtime.credentials.databricks import WorkspaceCreds
 
     monkeypatch.setattr(
@@ -392,7 +392,7 @@ def test_auto_resolve_used_when_no_connection_params(monkeypatch: Any) -> None:
         captured.append({"connection_params": connection_params})
         return {}
 
-    from zof_neutral.llms.adapters.openai import OpenAICompatibleAdapter
+    from zof_neutral.models.llms.adapters.openai import OpenAICompatibleAdapter
 
     monkeypatch.setattr(OpenAICompatibleAdapter, "chat_completions", _fake_parent)
 

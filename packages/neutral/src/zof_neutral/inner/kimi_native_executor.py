@@ -38,7 +38,7 @@ from zof_neutral.inner.executor import (
     TurnComplete,
     describe_exception,
 )
-from zof_neutral.llms.errors import PermanentLLMError, RetryableLLMError
+from zof_neutral.models.llms.errors import PermanentLLMError, RetryableLLMError
 
 logger = logging.getLogger(__name__)
 _STEERING_READY_TIMEOUT_S = 30.0

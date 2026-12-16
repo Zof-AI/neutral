@@ -40,14 +40,6 @@ from typing import Any, Protocol, TypeAlias, cast
 
 from packaging.version import InvalidVersion, Version
 
-from zof_neutral.databricks_ai_gateway import (
-    CLIENT_SURFACES_HEADER,
-    CODEX_AGENT,
-    CODING_AGENT_HEADER,
-    REQUEST_TAGS_HEADER,
-    is_databricks_ai_gateway_url,
-    with_gateway_attribution,
-)
 from zof_neutral.errors import HarnessTransportClosedError
 from zof_neutral.harnesses.codex_egress import (
     CERTIFICATE_FAILURE_CODE,
@@ -61,7 +53,6 @@ from zof_neutral.harnesses.codex_egress import (
     is_connection_retry,
 )
 from zof_neutral.inner.agent_env import clean_agent_env, declared_passthrough
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.models import model_catalog
 from zof_neutral.models.codex_model_vocabulary import (
     EXTENDED_CATALOG_MODELS,
@@ -69,6 +60,15 @@ from zof_neutral.models.codex_model_vocabulary import (
     EXTENDED_MODEL_EFFORTS,
     EXTENDED_MODEL_INPUT_MODALITIES,
 )
+from zof_neutral.models.databricks_ai_gateway import (
+    CLIENT_SURFACES_HEADER,
+    CODEX_AGENT,
+    CODING_AGENT_HEADER,
+    REQUEST_TAGS_HEADER,
+    is_databricks_ai_gateway_url,
+    with_gateway_attribution,
+)
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.models.model_fallbacks import CODEX_CATALOG_CLONE_SOURCE_SLUG
 from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.native import _native_forwarder_health as native_forwarder_health

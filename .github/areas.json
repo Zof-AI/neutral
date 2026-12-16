@@ -210,7 +210,7 @@
       "weight_source": "editorial",
       "definition": "LLM provider and model-catalog layer: gateways, provider adapters, model selection.",
       "paths": [
-        "packages/neutral/src/zof_neutral/llms/"
+        "packages/neutral/src/zof_neutral/models/llms/"
       ],
       "owners": []
     },

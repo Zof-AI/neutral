@@ -20,7 +20,7 @@ import configparser
 from pathlib import Path
 from typing import Any
 
-from zof_neutral.databricks_ai_gateway import ci_gateway_base_url, ci_request_tags
+from zof_neutral.models.databricks_ai_gateway import ci_gateway_base_url, ci_request_tags
 
 # Polling cadence for server-health and response-poll loops. 0.1s
 # was empirically the sweet spot — tighter feedback than the prior

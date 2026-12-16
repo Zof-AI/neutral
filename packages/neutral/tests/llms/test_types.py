@@ -1,6 +1,6 @@
 """Tests for llms.types — dataclass construction and edge cases."""
 
-from zof_neutral.llms.types import (
+from zof_neutral.models.llms.types import (
     NATIVE_TOOL_OUTPUT_TYPES,
     FunctionCallOutput,
     MessageOutput,

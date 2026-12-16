@@ -666,7 +666,7 @@ async def test_context_window_uses_effective_model(
     the override is cleared. Stub the litellm lookup so we can assert
     *which* model the snapshot used to size the window.
     """
-    from zof_neutral.llms import context_window as context_window_mod
+    from zof_neutral.models.llms import context_window as context_window_mod
 
     lookup_calls: list[str] = []
 
@@ -716,7 +716,7 @@ async def test_context_window_override_bypasses_declared_window(
     model's real window instead. Before the shared resolver these two paths
     drifted (PR #769).
     """
-    from zof_neutral.llms import context_window as context_window_mod
+    from zof_neutral.models.llms import context_window as context_window_mod
 
     lookup_calls: list[str] = []
 

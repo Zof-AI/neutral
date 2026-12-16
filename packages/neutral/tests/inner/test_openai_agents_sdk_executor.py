@@ -40,7 +40,9 @@ from zof_neutral.inner.openai_agents_sdk_executor import (
     _skip_history_transform,
     _wrap_client_for_reasoning_models,
 )
-from zof_neutral.llms.errors import is_context_length_exceeded as _is_context_length_exceeded
+from zof_neutral.models.llms.errors import (
+    is_context_length_exceeded as _is_context_length_exceeded,
+)
 
 
 def _run(coro):
@@ -2223,8 +2225,8 @@ def test_ci_headers_preserve_real_sdk_request(monkeypatch, base_url, context, ta
 
     from openai import AsyncOpenAI
 
-    from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
     from zof_neutral.inner.openai_agents_sdk_executor import _get_openai_async_client
+    from zof_neutral.models.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
     from zof_neutral.spec.types import RetryPolicy
 
     monkeypatch.delenv("ZOF_NEUTRAL_CI_PIPELINE", raising=False)

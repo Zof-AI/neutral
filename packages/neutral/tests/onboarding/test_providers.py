@@ -346,7 +346,10 @@ def test_kimi_native_forwarder_ids_price_and_size_from_the_catalog() -> None:
     its ``databricks-kimi-k3`` serving row; a kimi CLI alias such as
     ``kimi-k3-databricks`` resolves to the Moonshot family row.
     """
-    from zof_neutral.llms.context_window import fetch_model_pricing, find_model_context_window
+    from zof_neutral.models.llms.context_window import (
+        fetch_model_pricing,
+        find_model_context_window,
+    )
 
     databricks = fetch_model_pricing("system.ai.kimi-k3")
     assert databricks is not None
@@ -414,7 +417,7 @@ def test_fetch_model_pricing_prices_1m_marker_as_base_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A Claude ``[1m]`` id prices like its base model, not a sibling version."""
-    from zof_neutral.llms.context_window import fetch_model_pricing
+    from zof_neutral.models.llms.context_window import fetch_model_pricing
 
     def _priced(input_price: float, output_price: float) -> dict[str, Any]:
         return {

@@ -24,9 +24,9 @@ import httpx
 from cachetools import TTLCache
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.llms.adapters._content import parse_data_uri
-from zof_neutral.llms.adapters.base import BaseAdapter
-from zof_neutral.llms.anthropic_model_metadata import parse_anthropic_model_metadata
+from zof_neutral.models.llms.adapters._content import parse_data_uri
+from zof_neutral.models.llms.adapters.base import BaseAdapter
+from zof_neutral.models.llms.anthropic_model_metadata import parse_anthropic_model_metadata
 from zof_neutral.models.model_metadata import ModelMetadata, ModelReasoningMode
 from zof_neutral.util.reasoning_effort import ANTHROPIC_EFFORTS, validate_effort_or_llm_error
 

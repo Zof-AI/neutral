@@ -8,7 +8,7 @@ import logging
 import httpx
 import pytest
 
-from zof_neutral.llms.adapters.anthropic import (
+from zof_neutral.models.llms.adapters.anthropic import (
     _anthropic_to_chat,
     _chat_to_anthropic,
     _clear_model_metadata_cache,
@@ -18,7 +18,7 @@ from zof_neutral.llms.adapters.anthropic import (
     _stream_request,
     _translate_part_to_anthropic,
 )
-from zof_neutral.llms.errors import ContextWindowExceededError, PermanentLLMError
+from zof_neutral.models.llms.errors import ContextWindowExceededError, PermanentLLMError
 from zof_neutral.models.model_metadata import (
     ModelMetadata,
     ModelReasoningMetadata,
@@ -378,7 +378,7 @@ def test_string_user_content_passes_through() -> None:
 
 def test_build_headers_with_api_key() -> None:
     """API key is set in the x-api-key header."""
-    from zof_neutral.llms.adapters.anthropic import _build_headers
+    from zof_neutral.models.llms.adapters.anthropic import _build_headers
 
     headers = _build_headers(api_key_override="sk-test-123")
     assert headers["x-api-key"] == "sk-test-123"
@@ -389,7 +389,7 @@ def test_build_headers_with_api_key() -> None:
 def test_build_headers_raises_without_api_key() -> None:
     """Missing API key raises ZofNeutralError."""
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.adapters.anthropic import _build_headers
+    from zof_neutral.models.llms.adapters.anthropic import _build_headers
 
     with pytest.raises(ZofNeutralError, match="api_key"):
         _build_headers(api_key_override=None)
@@ -398,7 +398,7 @@ def test_build_headers_raises_without_api_key() -> None:
 def test_build_headers_raises_for_empty_api_key() -> None:
     """Empty string API key raises ZofNeutralError."""
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.adapters.anthropic import _build_headers
+    from zof_neutral.models.llms.adapters.anthropic import _build_headers
 
     with pytest.raises(ZofNeutralError, match="api_key"):
         _build_headers(api_key_override="")
@@ -408,26 +408,26 @@ def test_build_headers_raises_for_empty_api_key() -> None:
 
 
 def test_effort_to_budget_low() -> None:
-    from zof_neutral.llms.adapters.anthropic import _effort_to_budget
+    from zof_neutral.models.llms.adapters.anthropic import _effort_to_budget
 
     assert _effort_to_budget("low", 16384) == 1024
 
 
 def test_effort_to_budget_medium() -> None:
-    from zof_neutral.llms.adapters.anthropic import _effort_to_budget
+    from zof_neutral.models.llms.adapters.anthropic import _effort_to_budget
 
     assert _effort_to_budget("medium", 16384) == 4096
 
 
 def test_effort_to_budget_high() -> None:
-    from zof_neutral.llms.adapters.anthropic import _effort_to_budget
+    from zof_neutral.models.llms.adapters.anthropic import _effort_to_budget
 
     assert _effort_to_budget("high", 16384) == 8192
 
 
 def test_effort_to_budget_low_clamped_to_max_tokens() -> None:
     """When max_tokens is less than the effort's budget, clamp to max_tokens."""
-    from zof_neutral.llms.adapters.anthropic import _effort_to_budget
+    from zof_neutral.models.llms.adapters.anthropic import _effort_to_budget
 
     assert _effort_to_budget("low", 512) == 512
 
@@ -622,7 +622,7 @@ async def test_model_metadata_lookup_does_not_cache_failures(
     transport = httpx.MockTransport(_handler)
     headers = {"x-api-key": "sk-test", "anthropic-version": "2023-06-01"}
 
-    with caplog.at_level(logging.WARNING, logger="zof_neutral.llms.adapters.anthropic"):
+    with caplog.at_level(logging.WARNING, logger="zof_neutral.models.llms.adapters.anthropic"):
         first = await _get_anthropic_model_metadata(
             headers,
             "https://api.anthropic.com/v1",
@@ -699,7 +699,7 @@ def test_stop_list_passed_through() -> None:
 @pytest.mark.asyncio
 async def test_stream_to_chat_chunks_text_delta() -> None:
     """Text deltas in the SSE stream produce Chat Completions chunks."""
-    from zof_neutral.llms.adapters.anthropic import _stream_to_chat_chunks
+    from zof_neutral.models.llms.adapters.anthropic import _stream_to_chat_chunks
 
     lines = [
         "data: "
@@ -735,7 +735,7 @@ async def test_stream_to_chat_chunks_text_delta() -> None:
 @pytest.mark.asyncio
 async def test_stream_to_chat_chunks_tool_use() -> None:
     """Tool use blocks in the SSE stream produce tool_calls in chunks."""
-    from zof_neutral.llms.adapters.anthropic import _stream_to_chat_chunks
+    from zof_neutral.models.llms.adapters.anthropic import _stream_to_chat_chunks
 
     lines = [
         "data: "
@@ -775,7 +775,7 @@ async def test_stream_to_chat_chunks_tool_use() -> None:
 @pytest.mark.asyncio
 async def test_stream_skips_non_data_lines() -> None:
     """Non-data lines are silently skipped."""
-    from zof_neutral.llms.adapters.anthropic import _stream_to_chat_chunks
+    from zof_neutral.models.llms.adapters.anthropic import _stream_to_chat_chunks
 
     lines = [
         "event: message_start",

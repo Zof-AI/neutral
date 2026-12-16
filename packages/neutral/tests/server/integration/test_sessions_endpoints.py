@@ -34,7 +34,7 @@ from tests.server.helpers import create_test_agent, register_test_runner
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.claude_native import forwarder
 from zof_neutral.host.frames import HostHelloFrame
-from zof_neutral.llms.context_window import ModelPricing
+from zof_neutral.models.llms.context_window import ModelPricing
 from zof_neutral.native.native_coding_agents import CLAUDE_NATIVE_AGENT_NAME
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 from zof_neutral.runner.session_init_protocol import parse_runner_session_init_envelope
@@ -8075,7 +8075,7 @@ async def test_external_session_usage_codex_tokens_priced(
     """
     # 1e-6 / 2e-6 USD per input / output token.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-6, output_per_token=2e-6),
     )
     agent = await create_test_agent(client)
@@ -8118,7 +8118,7 @@ async def test_external_session_usage_codex_cached_tokens_priced_at_cache_rate(
     """
     # Cache read is 10x cheaper than fresh input (1e-7 vs 1e-6).
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(
             input_per_token=1e-6,
             output_per_token=2e-6,
@@ -8178,7 +8178,7 @@ async def test_external_session_usage_codex_cached_tokens_no_catalog_cache_rate(
     """
     # No cache_read_per_token ⇒ compute_llm_cost derives it as 0.10x input.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-6, output_per_token=2e-6),
     )
     agent = await create_test_agent(client)
@@ -8227,7 +8227,7 @@ async def test_accumulate_session_usage_prices_from_usage_model(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: (
             ModelPricing(input_per_token=1e-6, output_per_token=2e-6)
             if model == "harness-model"
@@ -8263,7 +8263,7 @@ async def test_accumulate_session_usage_prefers_provider_cost(
 
     # The catalog WOULD price this turn at 2.0 USD; the provider cost must win.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-3, output_per_token=2e-3),
     )
     agent = await create_test_agent(client)
@@ -8300,7 +8300,7 @@ async def test_accumulate_session_usage_provider_cost_prices_uncatalogued_model(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,  # catalog can't price anything
     )
     agent = await create_test_agent(client)
@@ -8339,7 +8339,7 @@ async def test_accumulate_session_usage_rejects_negative_provider_cost(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-3, output_per_token=2e-3),
     )
     agent = await create_test_agent(client)
@@ -8382,7 +8382,7 @@ async def test_accumulate_session_usage_negative_cost_cannot_reset_running_total
 
     # First, an honest priced turn establishes a positive running total.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,  # catalog can't price anything
     )
     sessions_routes._accumulate_session_usage(
@@ -8421,7 +8421,7 @@ async def test_accumulate_session_usage_rejects_non_finite_provider_cost(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-3, output_per_token=2e-3),
     )
     agent = await create_test_agent(client)
@@ -8463,7 +8463,7 @@ async def test_accumulate_session_usage_rejects_negative_token_count(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-3, output_per_token=2e-3),
     )
     agent = await create_test_agent(client)
@@ -8503,7 +8503,7 @@ async def test_accumulate_session_usage_negative_tokens_cannot_reset_running_tot
 
     # An honest priced turn establishes a positive running total.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-3, output_per_token=2e-3),
     )
     sessions_routes._accumulate_session_usage(
@@ -8546,7 +8546,7 @@ async def test_accumulate_session_usage_rejects_non_finite_token_count(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-3, output_per_token=2e-3),
     )
     agent = await create_test_agent(client)
@@ -8586,7 +8586,7 @@ async def test_accumulate_session_usage_unpriced_without_usage_model(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,  # nothing is priceable
     )
     agent = await create_test_agent(client)
@@ -8680,7 +8680,7 @@ async def test_accumulate_session_usage_records_per_model_breakdown(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: (
             ModelPricing(input_per_token=1e-6, output_per_token=2e-6)
             if model in {"model-a", "model-b"}
@@ -8732,7 +8732,7 @@ async def test_accumulate_session_usage_unpriced_model_has_tokens_no_cost(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,  # nothing priceable
     )
     agent = await create_test_agent(client)
@@ -8775,7 +8775,7 @@ async def test_accumulate_session_usage_concurrent_calls_accumulate_both_deltas(
     from zof_neutral.server.routes import sessions as sessions_routes
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: ModelPricing(input_per_token=1e-6, output_per_token=2e-6),
     )
     agent = await create_test_agent(client)
@@ -9051,7 +9051,7 @@ async def test_external_session_usage_unpriced_omits_cost(
     """
     # Pricing unavailable for the model — the unpriced path.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,
     )
     published: list[tuple[str, dict[str, Any]]] = []

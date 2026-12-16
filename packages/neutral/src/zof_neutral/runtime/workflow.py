@@ -46,7 +46,7 @@ from zof_neutral.inner.model_egress import (
     UCODE_SIGNER_BINDING_ID,
     registered_model_provider_binding,
 )
-from zof_neutral.llms import Client as LLMClient
+from zof_neutral.models.llms import Client as LLMClient
 from zof_neutral.models.model_catalog import resolve_catalog_model
 from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.models.model_resolver import ModelResolutionError
@@ -1217,7 +1217,10 @@ def _resolve_provider_for_build(
     :raises ZofNeutralError: If a named :class:`ProviderAuth` references a
         provider absent from the ``providers:`` block.
     """
-    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_provider
+    from zof_neutral.models.inference_config import (
+        load_runtime_inference_config,
+        resolve_bound_provider,
+    )
 
     explicit_config = load_runtime_inference_config(load_config())
     identity = actual_harness or str(spec.executor.config.get("harness") or harness_type)
@@ -1332,7 +1335,10 @@ def _resolve_spec_model(spec: AgentSpec) -> str | None:
 
 def _resolve_bound_launch_model(spec: AgentSpec, harness: str) -> str | None:
     """Validate the selected model against this session's inference binding."""
-    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_model
+    from zof_neutral.models.inference_config import (
+        load_runtime_inference_config,
+        resolve_bound_model,
+    )
 
     identity = str(spec.executor.config.get("harness") or harness)
     return resolve_bound_model(
@@ -1400,7 +1406,10 @@ def _build_claude_sdk_spawn_env(
     env: dict[str, str] = {}
     model = _resolve_bound_launch_model(spec, "claude-sdk")
     if model is not None:
-        from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+        from zof_neutral.models.inference_config import (
+            binding_for_harness,
+            load_runtime_inference_config,
+        )
 
         # Specs may pin the provider-routed spelling ("anthropic/<name>") so
         # generic clients route correctly, but the claude CLI rejects
@@ -1848,7 +1857,10 @@ def _build_pi_spawn_env(
     """
     env: dict[str, str] = {}
     model = _resolve_bound_launch_model(spec, "pi")
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     if binding_for_harness(load_runtime_inference_config(), "pi") is not None:
         env["HARNESS_PI_PRESERVE_MODEL_IDS"] = "true"
@@ -1921,7 +1933,10 @@ def _build_qwen_spawn_env(
     # OpenAI-compatible providers.
     provider = _resolve_provider_for_build(spec, harness_type="qwen", for_launch=True)
     if provider is not None:
-        from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+        from zof_neutral.models.inference_config import (
+            binding_for_harness,
+            load_runtime_inference_config,
+        )
 
         family = provider.family(OPENAI_FAMILY)
         if (
@@ -2058,7 +2073,7 @@ def _build_acp_cli_spawn_env(
             configured_jcode_gateway_env,
             connect_jcode_gateway_env,
         )
-        from zof_neutral.inference_config import (
+        from zof_neutral.models.inference_config import (
             binding_for_harness,
             load_runtime_inference_config,
             resolve_bound_model,
@@ -2806,7 +2821,7 @@ def _copilot_databricks_provider(spec: AgentSpec) -> ProviderEntry | None:
     if isinstance(auth, ApiKeyAuth):
         return None
     if isinstance(auth, ProviderAuth):
-        from zof_neutral.inference_config import load_runtime_inference_config
+        from zof_neutral.models.inference_config import load_runtime_inference_config
 
         entry = resolve_named_provider(auth.name, load_runtime_inference_config(load_config()))
         if entry is None:
@@ -3522,7 +3537,7 @@ async def compact_conversation_now(
         content_cache={},
         conversation_id=conversation_id,
     )
-    from zof_neutral.llms.context_window import get_model_context_window
+    from zof_neutral.models.llms.context_window import get_model_context_window
 
     context_window = get_model_context_window(effective_llm_config.model)
     result = await compact(
@@ -3562,7 +3577,7 @@ def _route_bare_model_for_compaction(llm_config: LLMConfig) -> LLMConfig:
     Normal harness execution infers the provider from the harness (e.g.
     ``claude-sdk`` → Anthropic, ``openai-agents`` → Databricks/OpenAI).
     Explicit ``/compact`` instead uses the generic runtime LLM client,
-    whose :func:`~zof_neutral.llms.routing.parse_model_string` defaults any
+    whose :func:`~zof_neutral.models.llms.routing.parse_model_string` defaults any
     prefix-less id to OpenAI — so a bare ``databricks-*`` or Anthropic
     ``claude-*`` id gets sent to ``api.openai.com`` and the summarization
     call fails with a 500 (issue #1950). Already-prefixed ids

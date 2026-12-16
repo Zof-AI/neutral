@@ -87,7 +87,7 @@ from zof_neutral.inner.executor import (
     ToolSpec,
     TurnComplete,
 )
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 
 from .sandbox import harness_sandbox_preparation, validate_harness_sandbox
 

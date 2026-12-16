@@ -46,7 +46,7 @@ import httpx
 from cachetools import TTLCache
 
 from zof_neutral.harness_aliases import canonicalize_harness
-from zof_neutral.llms.anthropic_model_metadata import parse_anthropic_model_metadata
+from zof_neutral.models.llms.anthropic_model_metadata import parse_anthropic_model_metadata
 from zof_neutral.models.model_metadata import (
     ModelCapability,
     ModelCostTier,
@@ -96,7 +96,7 @@ _HTTP_TIMEOUT_S = 10.0
 _AUTH_COMMAND_TIMEOUT_S = 15.0
 
 # Header version the Anthropic models API requires (same value as
-# ``zof_neutral/llms/adapters/anthropic.py``).
+# ``zof_neutral/models/llms/adapters/anthropic.py``).
 _ANTHROPIC_API_VERSION = "2023-06-01"
 
 # Name tokens that mark a Databricks serving endpoint as an LLM when the
@@ -875,7 +875,7 @@ def _acp_launch_model(spec: AgentSpec) -> str | None:
         retain the legacy filtering of inherited Databricks spec models.
     """
     model = getattr(spec.executor, "model", None)
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,
@@ -921,7 +921,10 @@ def _acp_provider_entry(spec: AgentSpec) -> ProviderEntry | None:
     :raises ZofNeutralError: If the explicitly selected provider cannot be resolved.
     """
     from zof_neutral.errors import ErrorCode, ZofNeutralError
-    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_provider
+    from zof_neutral.models.inference_config import (
+        load_runtime_inference_config,
+        resolve_bound_provider,
+    )
     from zof_neutral.runtime.workflow import _resolve_provider_for_build
     from zof_neutral.spec.types import ProviderAuth
 
@@ -973,7 +976,10 @@ def acp_curated_models(spec: object) -> tuple[str, ...]:
         first; empty for unbound, unconfigured, or default-only providers.
     :raises ZofNeutralError: If an explicitly selected provider cannot be resolved.
     """
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     agent_spec = cast("AgentSpec", spec)
     binding = binding_for_harness(
@@ -1005,7 +1011,7 @@ def validate_acp_model(spec: object, model: str | None) -> None:
     :raises ZofNeutralError: If the provider cannot be resolved or excludes the model.
     """
     from zof_neutral.errors import ErrorCode, ZofNeutralError
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,
@@ -1159,7 +1165,10 @@ def list_models_for_worker(
         )
     if harness is None:
         return listing
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     binding = binding_for_harness(load_runtime_inference_config(), harness)
     if binding is not None:

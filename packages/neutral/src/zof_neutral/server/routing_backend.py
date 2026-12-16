@@ -222,7 +222,7 @@ def gateway_backs_all(
     :param harnesses: Harness ids to check, e.g. ``("claude-native",)``.
     :returns: ``True`` unless the host explicitly reports one as not backed.
     """
-    from zof_neutral.gateway_inference import not_gateway_backed
+    from zof_neutral.models.gateway_inference import not_gateway_backed
 
     return not not_gateway_backed(reported_gateway_inference(host), harnesses)
 

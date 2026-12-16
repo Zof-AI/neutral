@@ -15,7 +15,7 @@ from typing import Any
 from zof_neutral.harness_aliases import canonicalize_harness, is_native_harness
 from zof_neutral.harness_capabilities import InstructionDelivery
 from zof_neutral.inner.native_attachments import decode_data_uri, uses_filesystem_delivery
-from zof_neutral.llms.errors import APPROX_BYTES_PER_TOKEN
+from zof_neutral.models.llms.errors import APPROX_BYTES_PER_TOKEN
 from zof_neutral.runtime.context_breakdown import (
     ATTACHMENT_BLOCK_TYPES,
     IMAGE_TOKEN_ESTIMATE,

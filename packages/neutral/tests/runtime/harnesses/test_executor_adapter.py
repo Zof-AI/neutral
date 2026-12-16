@@ -1093,7 +1093,7 @@ def test_build_error_detail_uses_zof_neutral_error_code() -> None:
     timeout as permanent. The whole point of step 5j is the
     structured ``code + retryable`` flowing through.
     """
-    from zof_neutral.llms.errors import LLMErrorDetail, RetryableLLMError
+    from zof_neutral.models.llms.errors import LLMErrorDetail, RetryableLLMError
     from zof_neutral.runtime.harnesses._executor_adapter import ExecutorAdapter
     from zof_neutral.runtime.harnesses._scaffold import HarnessApp
 

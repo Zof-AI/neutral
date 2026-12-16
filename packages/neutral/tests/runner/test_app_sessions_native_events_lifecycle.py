@@ -1274,7 +1274,7 @@ async def test_bound_opencode_switch_qualifies_the_literal_gateway_id(
 ) -> None:
     from unittest.mock import Mock
 
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
     from zof_neutral.spec.types import ExecutorSpec
 
     update = Mock(return_value=True)

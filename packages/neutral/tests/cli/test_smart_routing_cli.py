@@ -311,7 +311,7 @@ def test_local_gateway_inference_never_raises(monkeypatch: pytest.MonkeyPatch) -
     def _boom() -> dict[str, bool]:
         raise RuntimeError("no config")
 
-    monkeypatch.setattr("zof_neutral.gateway_inference.gateway_inference_map", _boom)
+    monkeypatch.setattr("zof_neutral.models.gateway_inference.gateway_inference_map", _boom)
 
     assert smart_routing_cli.local_gateway_inference() == {}
 

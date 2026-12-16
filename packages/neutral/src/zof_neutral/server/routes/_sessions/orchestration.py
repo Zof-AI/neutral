@@ -2089,7 +2089,7 @@ def _resolve_session_provider_entry(
     if conv is None or not getattr(conv, "agent_id", None):
         return None
     try:
-        from zof_neutral.inference_config import load_runtime_inference_config
+        from zof_neutral.models.inference_config import load_runtime_inference_config
         from zof_neutral.onboarding.detected import resolve_named_provider
         from zof_neutral.onboarding.provider_config import load_config
         from zof_neutral.runtime import get_agent_cache, get_agent_store
@@ -2146,7 +2146,7 @@ def _resolve_session_pricing_context(conv: Any) -> tuple[str | None, Any | None]
     snapshot = getattr(conv, "inference_snapshot", None)
     if snapshot is not None:
         try:
-            from zof_neutral.inference_config import resolve_bound_provider
+            from zof_neutral.models.inference_config import resolve_bound_provider
 
             harness = snapshot["harness"]
             provider = resolve_bound_provider(
@@ -2289,7 +2289,7 @@ def _accumulate_session_usage(
             cost_delta = float(provider_cost)
             priced = True
         else:
-            from zof_neutral.llms.context_window import (
+            from zof_neutral.models.llms.context_window import (
                 compute_llm_cost,
                 fetch_model_pricing_with_provider,
             )
@@ -2606,7 +2606,7 @@ def _persist_native_cumulative_usage(
         current["total_cost_usd"] = max(old_cost, float(cost))
     elif has_tokens:
         if isinstance(model_name, str) and model_name:
-            from zof_neutral.llms.context_window import (
+            from zof_neutral.models.llms.context_window import (
                 compute_llm_cost,
                 fetch_model_pricing_with_provider,
             )
@@ -2869,7 +2869,7 @@ def _context_labels_from_turn_usage(
     labels: dict[str, str] = {_LAST_CONTEXT_TOKENS_LABEL_KEY: str(context_tokens)}
     model = resp_usage.get("model")
     if isinstance(model, str) and model:
-        from zof_neutral.llms.context_window import get_model_context_window
+        from zof_neutral.models.llms.context_window import get_model_context_window
 
         try:
             window = get_model_context_window(model)
@@ -13006,7 +13006,7 @@ def _ungatewayed_native_harnesses(host: Host | None, harnesses: Sequence[str]) -
     :param harnesses: Harness ids to check, e.g. ``("claude-native",)``.
     :returns: The not-backed ids, in the order given.
     """
-    from zof_neutral.gateway_inference import not_gateway_backed
+    from zof_neutral.models.gateway_inference import not_gateway_backed
     from zof_neutral.server.routing_backend import reported_gateway_inference
 
     return not_gateway_backed(reported_gateway_inference(host), harnesses)

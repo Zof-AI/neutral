@@ -28,7 +28,7 @@ import cachetools
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.errors import ErrorCode, ZofNeutralError, restart_on_stale_cursor
-from zof_neutral.llms.context_window import fetch_model_pricing_with_provider
+from zof_neutral.models.llms.context_window import fetch_model_pricing_with_provider
 from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
 from zof_neutral.policies.base import Policy
@@ -961,7 +961,7 @@ def build_policy_engine(
             and harness is not None
         ):
             try:
-                from zof_neutral.inference_config import load_runtime_inference_config
+                from zof_neutral.models.inference_config import load_runtime_inference_config
                 from zof_neutral.onboarding.detected import resolve_named_provider
 
                 _provider_entry = resolve_named_provider(
@@ -1061,7 +1061,7 @@ def _build_policy_llm_client(
     Construct a :class:`PolicyLLMClient` from server-level LLM config.
 
     Returns ``None`` when no server-level ``llm:`` config is present.
-    The :class:`~zof_neutral.llms.client.Client` is instantiated lazily
+    The :class:`~zof_neutral.models.llms.client.Client` is instantiated lazily
     here (no constructor args — auth routes per-call via
     ``connection_params``).
 
@@ -1076,7 +1076,7 @@ def _build_policy_llm_client(
     """
     if server_llm is None:
         return None
-    from zof_neutral.llms.client import Client
+    from zof_neutral.models.llms.client import Client
 
     primary = _normalize_policy_model(server_llm.model)
     fallbacks = [_normalize_policy_model(m) for m in server_llm.fallback_models]

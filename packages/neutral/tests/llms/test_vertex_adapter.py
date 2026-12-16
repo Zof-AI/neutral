@@ -3,7 +3,7 @@
 import pytest
 
 from zof_neutral.errors import ZofNeutralError
-from zof_neutral.llms.adapters.vertex import _build_vertex_url, _resolve_vertex_params
+from zof_neutral.models.llms.adapters.vertex import _build_vertex_url, _resolve_vertex_params
 
 
 def test_resolve_raises_when_no_params() -> None:
@@ -93,7 +93,7 @@ def test_build_vertex_url_structure() -> None:
 
 def test_get_base_url_raises() -> None:
     """VertexAdapter._get_base_url always raises — Vertex requires connection_params."""
-    from zof_neutral.llms.adapters.vertex import VertexAdapter
+    from zof_neutral.models.llms.adapters.vertex import VertexAdapter
 
     adapter = VertexAdapter()
     with pytest.raises(ZofNeutralError, match="requires"):

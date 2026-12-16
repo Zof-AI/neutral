@@ -644,7 +644,7 @@ def _no_window(monkeypatch: pytest.MonkeyPatch) -> None:
     Also stubs pricing to "unresolvable" so payload assertions stay
     cost-free; cost tests override ``fetch_model_pricing`` afterwards.
     """
-    from zof_neutral.llms import context_window
+    from zof_neutral.models.llms import context_window
 
     monkeypatch.setattr(context_window, "find_model_context_window", lambda _m, **_kw: None)
     monkeypatch.setattr(context_window, "fetch_model_pricing", lambda _m: None)
@@ -795,7 +795,7 @@ class TestUsageSync:
     async def test_context_window_included_when_resolvable(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        from zof_neutral.llms import context_window
+        from zof_neutral.models.llms import context_window
 
         monkeypatch.setattr(context_window, "find_model_context_window", lambda _m, **_kw: 262_144)
         client = _RecordingClient()
@@ -827,7 +827,7 @@ class TestUsageSync:
     async def test_context_window_lookup_retries_after_transient_failure(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        from zof_neutral.llms import context_window
+        from zof_neutral.models.llms import context_window
 
         attempts = 0
 
@@ -1449,8 +1449,8 @@ class TestUsageSync:
         monotonic clamp then bills the later turns as $0) and overcharge a
         cheap→expensive switch.
         """
-        from zof_neutral.llms import context_window
-        from zof_neutral.llms.context_window import ModelPricing
+        from zof_neutral.models.llms import context_window
+        from zof_neutral.models.llms.context_window import ModelPricing
 
         _no_window(monkeypatch)
         rates = {
@@ -1511,8 +1511,8 @@ class TestUsageSync:
 
         A partial sum would under-report; omitting defers to the server's
         current-model token pricing (the pre-segment behavior)."""
-        from zof_neutral.llms import context_window
-        from zof_neutral.llms.context_window import ModelPricing
+        from zof_neutral.models.llms import context_window
+        from zof_neutral.models.llms.context_window import ModelPricing
 
         _no_window(monkeypatch)
         rates = {"system.ai.kimi-k3": ModelPricing(input_per_token=3e-6, output_per_token=15e-6)}
@@ -1536,8 +1536,8 @@ class TestUsageSync:
     ) -> None:
         """Per-model segments persist, so a restarted forwarder keeps pricing
         pre-restart tokens at their own model after a switch."""
-        from zof_neutral.llms import context_window
-        from zof_neutral.llms.context_window import ModelPricing
+        from zof_neutral.models.llms import context_window
+        from zof_neutral.models.llms.context_window import ModelPricing
 
         _no_window(monkeypatch)
         rates = {
@@ -1582,8 +1582,8 @@ class TestUsageSync:
     ) -> None:
         """Cost is a running sum: a rate change (fallback→catalog, catalog
         bump) between runs prices only tokens accrued AFTER it."""
-        from zof_neutral.llms import context_window
-        from zof_neutral.llms.context_window import ModelPricing
+        from zof_neutral.models.llms import context_window
+        from zof_neutral.models.llms.context_window import ModelPricing
 
         _no_window(monkeypatch)
         client = _RecordingClient()
@@ -1624,8 +1624,8 @@ class TestUsageSync:
     ) -> None:
         """A pricing outage omits the cost only while a delta is unpriced;
         the accrued history is never repriced when pricing returns."""
-        from zof_neutral.llms import context_window
-        from zof_neutral.llms.context_window import ModelPricing
+        from zof_neutral.models.llms import context_window
+        from zof_neutral.models.llms.context_window import ModelPricing
 
         _no_window(monkeypatch)
         client = _RecordingClient()

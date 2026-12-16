@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.llms.adapters.gemini import GeminiAdapter
+from zof_neutral.models.llms.adapters.gemini import GeminiAdapter
 
 _DEFAULT_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 

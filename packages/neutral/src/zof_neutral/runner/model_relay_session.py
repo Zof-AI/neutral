@@ -257,7 +257,10 @@ def relay_provider(harness: str, auth: object = None) -> ProviderEntry:
 
     :raises ModelRelayLaunchRefused: With ``model_relay_misconfigured`` for any other binding.
     """
-    from zof_neutral.inference_config import load_runtime_inference_config, resolve_bound_provider
+    from zof_neutral.models.inference_config import (
+        load_runtime_inference_config,
+        resolve_bound_provider,
+    )
     from zof_neutral.onboarding.provider_config import OPENAI_FAMILY
 
     try:
@@ -271,7 +274,7 @@ def relay_provider(harness: str, auth: object = None) -> ProviderEntry:
 
 def relay_model(harness: str, model: str | None) -> str:
     """The model a relay launch pins: the pick, else the binding's default."""
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         load_runtime_inference_config,
         require_binding_model,
         resolve_bound_model,
@@ -288,7 +291,7 @@ def relay_model(harness: str, model: str | None) -> str:
 
 def relay_credential_env_names() -> frozenset[str]:
     """Env names that may hold a model credential, to keep out of every relay harness."""
-    from zof_neutral.inference_config import load_runtime_inference_config
+    from zof_neutral.models.inference_config import load_runtime_inference_config
     from zof_neutral.onboarding.provider_config import _load_config, provider_credential_env_vars
     from zof_neutral.util.env_credentials import zof_neutral_prefixed_env_name
 
@@ -308,7 +311,10 @@ def relay_launch_preflight(harness: str) -> tuple[str, ...]:
     :raises ModelRelayLaunchRefused: ``model_relay_misconfigured`` when the binding is missing,
         isn't a relay provider, or names no model.
     """
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     relay_provider(harness)
     try:
@@ -335,7 +341,7 @@ async def relay_model_options(harness: str) -> list[dict[str, object]] | None:
     :raises ModelRelayLaunchRefused: For a harness the relay can't serve, or a binding or
         config a launch would refuse.
     """
-    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.models.inference_config import normalize_inference_harness
 
     harness = normalize_inference_harness(harness)
     if await _settings() is None:
@@ -346,8 +352,8 @@ async def relay_model_options(harness: str) -> list[dict[str, object]] | None:
 
 
 def _relay_model_rows(harness: str) -> list[dict[str, object]]:
-    from zof_neutral.inference_config import binding_models, load_runtime_inference_config
     from zof_neutral.models.binding_model_options import binding_model_rows
+    from zof_neutral.models.inference_config import binding_models, load_runtime_inference_config
 
     relay_launch_preflight(harness)
     try:
@@ -381,7 +387,7 @@ async def relay_title_launch(session_id: str, harness: str) -> AsyncIterator[Rel
     :raises ModelRelayLaunchRefused: When the relay is off or down, or refuses the binding's
         default model.
     """
-    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.models.inference_config import normalize_inference_harness
 
     harness = normalize_inference_harness(harness)
     settings = await _settings()
@@ -408,7 +414,7 @@ async def require_relay_harness(harness: str) -> bool:
     :raises ModelRelayLaunchRefused: ``model_relay_unsupported_harness`` for a harness outside
         :data:`RELAY_HARNESSES`, or ``model_relay_misconfigured`` when the settings are unreadable.
     """
-    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.models.inference_config import normalize_inference_harness
 
     if await _settings() is None:
         return False

@@ -57,7 +57,6 @@ from importlib.resources import files
 from typing import Any, NotRequired, Protocol, TypeAlias, TypedDict, cast
 from urllib.parse import urlparse as _urlparse
 
-from zof_neutral.databricks_ai_gateway import PI_AGENT, gateway_attribution_headers, is_ug_route
 from zof_neutral.harnesses.pi_native.credentials import (
     _databricks_workspace_url_for_gateway,
     _is_databricks_ai_gateway_url,
@@ -66,8 +65,13 @@ from zof_neutral.harnesses.pi_native.credentials import (
 from zof_neutral.inner.agent_env import clean_agent_env
 from zof_neutral.inner.native_attachments import parse_data_uri
 from zof_neutral.inner.pi_settings import PI_CONTEXT_FILE_NAMES
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.models import model_catalog
+from zof_neutral.models.databricks_ai_gateway import (
+    PI_AGENT,
+    gateway_attribution_headers,
+    is_ug_route,
+)
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.models.model_metadata import ModelWireAPI
 from zof_neutral.models.pi_model_compatibility import (
     SYSTEM_AI_RESPONSES_KEYWORDS,

@@ -2715,7 +2715,7 @@ class TestCodexExecutor(unittest.TestCase):
         """The inner executor's ``TurnComplete`` yield site notifies the
         shared usage observer so integration tests that drive the codex
         executor directly populate the per-test token-usage artifact."""
-        from zof_neutral.llms import _usage_observer
+        from zof_neutral.models.llms import _usage_observer
 
         async def _t():
             session = _CodexAppServerSession(
@@ -5804,7 +5804,8 @@ def test_materialize_local_gateway_name_without_a_successful_probe(
     from zof_neutral.inner.codex_executor import materialize_codex_provider_config
 
     monkeypatch.setattr(
-        "zof_neutral.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES", (".example.test",)
+        "zof_neutral.models.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES",
+        (".example.test",),
     )
     gateway = {
         "base_url": "https://gateway.example.test/ai-gateway/codex/v1",
@@ -6850,7 +6851,8 @@ def test_run_turn_cli_config_preserves_databricks_model_selection(
     codex_home.mkdir()
     monkeypatch.setenv("CODEX_HOME", str(codex_home))
     monkeypatch.setattr(
-        "zof_neutral.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES", (".example.test",)
+        "zof_neutral.models.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES",
+        (".example.test",),
     )
     endpoint = (
         "https://workspace.ai-gateway.example.test/codex/v1"

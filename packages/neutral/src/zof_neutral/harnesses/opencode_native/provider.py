@@ -28,13 +28,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from zof_neutral.databricks_ai_gateway import (
+from zof_neutral.harnesses.opencode_native.bridge import OPENCODE_PROVIDER_KEY_ENV_VAR
+from zof_neutral.models import model_catalog
+from zof_neutral.models.databricks_ai_gateway import (
     OPENCODE_AGENT,
     is_databricks_ai_gateway_url,
     with_gateway_attribution,
 )
-from zof_neutral.harnesses.opencode_native.bridge import OPENCODE_PROVIDER_KEY_ENV_VAR
-from zof_neutral.models import model_catalog
 from zof_neutral.onboarding.provider_config import RESPONSES_WIRE_API
 
 if TYPE_CHECKING:
@@ -101,7 +101,7 @@ def resolve_bound_opencode_gateway(
     *, model: str | None = None, auth: object = None
 ) -> OpenCodeGatewayResolution | None:
     """Resolve an explicit session binding without consulting Connect fallbacks."""
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,
@@ -167,7 +167,10 @@ def opencode_unbound_fallback_model(fallback: str | None) -> str | None:
     :param fallback: The CLI's ``opencode_model``/``model`` config value, e.g. ``"opencode/<id>"``.
     :returns: *fallback*, or ``None`` when this host binds ``opencode-native``.
     """
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     if not fallback:
         return None

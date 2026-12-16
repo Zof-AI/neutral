@@ -26,7 +26,7 @@ import json
 import os
 from collections.abc import Iterable, Mapping
 
-from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, ci_request_tags
+from zof_neutral.models.databricks_ai_gateway import CI_CONTEXT_ENV, ci_request_tags
 from zof_neutral.runner.identity import (
     EXECUTION_SOURCE_ENV_VAR,
     RUNNER_AUTH_SECRET_ENV_VARS,

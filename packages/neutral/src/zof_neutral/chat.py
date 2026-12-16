@@ -3597,7 +3597,7 @@ def _effective_openai_auth_harness(
     model = _effective_openai_auth_model(raw, executor_block, overrides)
     if model is None:
         return None
-    from zof_neutral.llms.routing import infer_harness_from_model
+    from zof_neutral.models.llms.routing import infer_harness_from_model
 
     inferred = infer_harness_from_model(model)
     return inferred or None
