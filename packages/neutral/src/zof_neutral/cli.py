@@ -6566,13 +6566,19 @@ _SOURCE_INSTALL_HINT = (
 )
 
 
+# Copies installed before the repository moved to Zof-AI/neutral still record the old address.
+_NEUTRAL_REPO_RE = re.compile(
+    r"github\.com[/:]zof-ai/(?:zof-)?neutral(?:\.git)?(?:[@#/?]|$)", re.IGNORECASE
+)
+
+
 def _upstream_upgrade_refusal(vcs_url: str | None, *, nightly: bool) -> str | None:
     """Why ``upgrade`` must stop, or ``None`` for a Zof Neutral git install it may re-pull.
 
     Zof Neutral is not published as a package, so a registry install or the
     nightly channel has nothing of ours to install.
     """
-    if not nightly and vcs_url is not None and "github.com/zof-ai/zof-neutral" in vcs_url.lower():
+    if not nightly and vcs_url is not None and _NEUTRAL_REPO_RE.search(vcs_url):
         return None
     return (
         "This install isn't Neutral from source, and Neutral is not "
