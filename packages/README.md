@@ -5,11 +5,11 @@ Python packages for integrating with zof-neutral.
 ## Structure
 
 ```
-sdks/
-  python-client/           # Headless HTTP/SSE client
+packages/
+  sdk-python/              # Headless HTTP/SSE client
     pyproject.toml
     zof_neutral_client/    # import zof_neutral_client
-  ui/                      # Terminal UI layer (Rich + prompt_toolkit)
+  sdk-ui/                  # Terminal UI layer (Rich + prompt_toolkit)
     pyproject.toml
     zof_neutral_ui_sdk/    # import zof_neutral_ui_sdk
       terminal/

@@ -374,11 +374,11 @@ areas mirror their source directory under `packages/neutral/tests/`:
 | `runtime/` | `runtime/` |
 | `tools/` | `tools/` |
 | `inner/` | `inner/` |
-| `llms/` | `llms/` |
+| `models/llms/` | `llms/` |
 | `db/` | `db/` (a schema migration especially warrants one) |
 | `policies/` | `policies/` |
 | `repl/` | `repl/` |
-| `entities/` | `entities/` |
+| `stores/entities/` | `entities/` |
 | `stores/` | `stores/` |
 | `host/` | `host/` |
 | `spec/` | `spec/` |
@@ -463,8 +463,8 @@ lists every move.
   prints to continue.
 - Once it prints "Next:", resolve any conflicts it lists, fix the old paths, commit, then run the
   tests.
-- If modules your branch imports have moved inside `zof_neutral` since, update them with
-  `scripts/restructure/move_map.py codemod`.
+- Modules also moved inside `zof_neutral`. Old imports still work, with a warning that names the new
+  path. Tests that patch a module by name need the new path: [docs/LAYOUT.md](docs/LAYOUT.md).
 
 ### CI freshness
 

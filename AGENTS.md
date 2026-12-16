@@ -1,7 +1,8 @@
 # Agent guidance
 
 Guidance for AI agents (Claude Code, Copilot, Cursor, etc.) working in this
-repository. See `CONTRIBUTING.md` for the full contributor workflow.
+repository. See `CONTRIBUTING.md` for the full contributor workflow and
+`docs/LAYOUT.md` for where the code lives.
 
 ## Reuse and design
 

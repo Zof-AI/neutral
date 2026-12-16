@@ -995,7 +995,7 @@ Neutral is early. New work lands on the `dev` branch first.
 
 - Open pull requests against `dev`, not `main`.
 - The team coordinates on the team board (private).
-- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks.
+- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks, and [docs/LAYOUT.md](docs/LAYOUT.md) where the code lives.
 
 ## Credits and licence
 
