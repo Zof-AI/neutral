@@ -11,6 +11,7 @@ import os
 import time
 import traceback
 
+from rich.text import Text
 from zof_neutral_client import BlockContext, ResponseStartBlock, TextChunk, TextDone
 from zof_neutral_ui_sdk.terminal import _look
 from zof_neutral_ui_sdk.terminal._formatter import RichBlockFormatter
@@ -90,6 +91,7 @@ def _show_room(host: TerminalHost, fmt: RichBlockFormatter) -> None:
         )
     )
     agent = room.agent("cc")
+    host.output(Text(""))
     host.output(
         fmt.agent_message(
             agent.name,
