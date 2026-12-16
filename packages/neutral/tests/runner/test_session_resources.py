@@ -1510,7 +1510,7 @@ async def test_create_terminal_rejects_unavailable_native_shell(
     fish.chmod(0o755)
     monkeypatch.setenv("SHELL", str(fish))
     monkeypatch.setattr("shutil.which", lambda _name: None)
-    monkeypatch.setattr("zof_neutral._platform._INTERACTIVE_SHELL_DIRS", ())
+    monkeypatch.setattr("zof_neutral.util.platform._INTERACTIVE_SHELL_DIRS", ())
 
     agent = AgentSpec(
         spec_version=1,

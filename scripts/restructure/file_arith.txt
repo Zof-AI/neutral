@@ -1,5 +1,6 @@
 packages/neutral/src/zof_neutral/cli.py
 packages/neutral/src/zof_neutral/inner/claude_sdk_executor.py
+packages/neutral/src/zof_neutral/inner/codex_executor.py
 packages/neutral/src/zof_neutral/inner/codex_worker.py
 packages/neutral/src/zof_neutral/inner/model_auth.py
 packages/neutral/src/zof_neutral/inner/os_env.py
@@ -52,6 +53,7 @@ packages/neutral/tests/harnesses/claude_native/test_claude_native_message_displa
 packages/neutral/tests/harnesses/codex_native/test_codex_native_process_registry.py
 packages/neutral/tests/host/test_chrome_browser_host.py
 packages/neutral/tests/host/test_runner_zygote.py
+packages/neutral/tests/inner/test_credential_lifecycle_module.py
 packages/neutral/tests/inner/test_datamodel.py
 packages/neutral/tests/inner/test_executor.py
 packages/neutral/tests/inner/test_kimi_harness.py
@@ -62,6 +64,7 @@ packages/neutral/tests/inner/test_openai_agents_sdk_executor.py
 packages/neutral/tests/inner/test_os_env_fork.py
 packages/neutral/tests/inner/test_policies.py
 packages/neutral/tests/inner/test_qwen_agent_integration.py
+packages/neutral/tests/model_relay/test_imports.py
 packages/neutral/tests/native/test_input_ready_probes.py
 packages/neutral/tests/runner/test_app_sessions_native_terminals_runtime.py
 packages/neutral/tests/runner/test_shell_request_dispatch.py

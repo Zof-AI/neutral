@@ -12,8 +12,8 @@ from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 
-from zof_neutral._platform import resolve_cli_binary
 from zof_neutral.harness_startup_config import resolve_harness_path
+from zof_neutral.util.platform import resolve_cli_binary
 
 _LOGGER = logging.getLogger(__name__)
 

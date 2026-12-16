@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from zof_neutral._platform import installed_interactive_shells
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.harness_plugins import (
     ANTIGRAVITY_NATIVE_CODING_AGENT,
@@ -23,6 +22,7 @@ from zof_neutral.harness_plugins import (
 from zof_neutral.harness_plugins import (
     native_agents as _registry_native_agents,
 )
+from zof_neutral.util.platform import installed_interactive_shells
 
 if TYPE_CHECKING:
     from zof_neutral.inner.datamodel import TerminalEnvSpec
@@ -101,7 +101,7 @@ def native_shell_terminal_spec() -> dict[str, dict[str, object]]:
 
     Native sessions expose the web UI's "+ New shell" affordance, which lets a
     user open an interactive shell. We declare one terminal per installed shell
-    (:func:`zof_neutral._platform.installed_interactive_shells`), keyed and
+    (:func:`zof_neutral.util.platform.installed_interactive_shells`), keyed and
     commanded by the shell basename (``zsh``/``bash``/``fish``), with the user's
     ``$SHELL`` first so the UI can treat it as the click default and offer the
     rest behind a picker. Host-bound runners replace these declarations with the
@@ -135,8 +135,8 @@ def native_shell_terminal_specs(
     Resolution runs in the host-launched runner and honors a matching absolute
     ``$SHELL`` path, including login shells outside the standard directories.
     """
-    from zof_neutral._platform import _resolve_interactive_shell
     from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
+    from zof_neutral.util.platform import _resolve_interactive_shell
 
     return {
         shell: TerminalEnvSpec(

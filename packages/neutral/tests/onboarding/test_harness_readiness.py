@@ -107,7 +107,7 @@ def _isolate_cli_credentials(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     # a ZOF_NEUTRAL_CODEX_PATH override and probes on-disk global install dirs.
     # Clear the override and stub the fallback dirs so a developer's real codex
     # install can't flip the binary-missing verdict these tests assert.
-    import zof_neutral._platform as platform
+    import zof_neutral.util.platform as platform
 
     monkeypatch.delenv("ZOF_NEUTRAL_CODEX_PATH", raising=False)
     monkeypatch.delenv("ZOF_NEUTRAL_PI_PATH", raising=False)

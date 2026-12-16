@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO, TypeAlias, TypedDict, cast
 from urllib.parse import urlparse, urlunparse
 
-from zof_neutral._platform import IS_WINDOWS, WINDOWS_ENV_PASSTHROUGH
 from zof_neutral.runner.identity import (
     EXECUTION_SOURCE_ENV_VAR,
     ZOF_NEUTRAL_SESSION_ENV_VAR,
@@ -37,6 +36,7 @@ from zof_neutral.runner.identity import (
 )
 from zof_neutral.sandbox.copy_on_write import SHARED_ENVIRONMENT_VAR, CopyOnWriteEnvironment
 from zof_neutral.util.json_types import JsonValue
+from zof_neutral.util.platform import IS_WINDOWS, WINDOWS_ENV_PASSTHROUGH
 
 from ._bounded_output import DEFAULT_OUTPUT_CHARS, CapturedOutput
 from ._proc import run_isolated

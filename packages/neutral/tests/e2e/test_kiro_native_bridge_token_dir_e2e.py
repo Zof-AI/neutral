@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral._platform import stable_user_id
+from zof_neutral.util.platform import stable_user_id
 
 pytestmark = pytest.mark.skipif(
     os.name != "posix",

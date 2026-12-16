@@ -1,3 +1,4 @@
+zof_neutral.Codex_native.bypass_sandbox
 zof_neutral.Session
 zof_neutral.__file__
 zof_neutral.__path__
@@ -16,6 +17,9 @@ zof_neutral.antigravity_native.bridge_id
 zof_neutral.antigravity_native.subagent_cascade_id
 zof_neutral.antigravity_native.tool_call_id
 zof_neutral.antigravity_native_forwarder
+zof_neutral.app
+zof_neutral.app.main.run
+zof_neutral.app.run
 zof_neutral.apps.example.com
 zof_neutral.archived_at
 zof_neutral.asyncio
@@ -25,6 +29,7 @@ zof_neutral.browser_agent_tools
 zof_neutral.claude_native.bridge_id
 zof_neutral.claude_native.description
 zof_neutral.claude_native.permission_mode
+zof_neutral.claude_native.reported_permission_mode
 zof_neutral.claude_native.subagent_id
 zof_neutral.claude_native.tool_use_id
 zof_neutral.client.websocket
@@ -42,6 +47,8 @@ zof_neutral.codex_native.collab_tool_call_id
 zof_neutral.codex_native.collaboration_mode
 zof_neutral.codex_native.parent_thread_id
 zof_neutral.codex_native.prompt
+zof_neutral.codex_native.reported_approval_mode
+zof_neutral.codex_native.reported_collaboration_mode
 zof_neutral.codex_native.side_chat_parent_item_id
 zof_neutral.codex_native.side_chat_resume
 zof_neutral.codex_native.subagent_thread_id
@@ -127,6 +134,7 @@ zof_neutral.last_task_error_runner_id
 zof_neutral.last_task_error_title
 zof_neutral.latest_activity_error
 zof_neutral.latest_activity_error_response
+zof_neutral.live_access
 zof_neutral.loader
 zof_neutral.loader.load_agent_def
 zof_neutral.localtest.me
@@ -142,6 +150,7 @@ zof_neutral.memory_store
 zof_neutral.message.append
 zof_neutral.message.payload
 zof_neutral.muted
+zof_neutral.never_existed
 zof_neutral.nonexistent_module.broken_policy
 zof_neutral.old_mod
 zof_neutral.old_mod.find_checkout_root
@@ -149,6 +158,7 @@ zof_neutral.old_module
 zof_neutral.open
 zof_neutral.open_responses_sdk
 zof_neutral.opencode_native.bridge_id
+zof_neutral.opencode_native.permission_mode
 zof_neutral.pending_scheduled_run.reserved
 zof_neutral.permission_store
 zof_neutral.picker.model
@@ -157,6 +167,9 @@ zof_neutral.pinned.someone
 zof_neutral.policy_store
 zof_neutral.preference_store
 zof_neutral.proactive_agent_settings
+zof_neutral.proc_log
+zof_neutral.proc_log.X
+zof_neutral.proc_log.kept
 zof_neutral.project_identity_id
 zof_neutral.project_identity_pending
 zof_neutral.project_store

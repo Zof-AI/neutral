@@ -7,7 +7,7 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from zof_neutral._platform import IS_WINDOWS
+from zof_neutral.util.platform import IS_WINDOWS
 
 HARNESS_TMP_PARENT_ENV_VAR = "ZOF_NEUTRAL_HARNESS_TMP_PARENT"
 

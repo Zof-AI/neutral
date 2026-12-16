@@ -2201,7 +2201,7 @@ async def test_live_host_real_readiness_map_recovers_after_tmux_install(
     tmp_path: Path,
 ) -> None:
     """The periodic full refresh flips a native harness once tmux appears on PATH."""
-    import zof_neutral._platform as platform
+    import zof_neutral.util.platform as platform
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

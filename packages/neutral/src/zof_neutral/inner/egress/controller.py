@@ -47,11 +47,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.inner.credential_proxy import CredentialRewriteRule
 from zof_neutral.inner.egress.ca import ensure_ca, ensure_ca_bundle
 from zof_neutral.inner.egress.proxy import EgressProxy, RequestBodyTransform
 from zof_neutral.inner.egress.rules import parse_rules
+from zof_neutral.util.platform import IS_WINDOWS
 
 if TYPE_CHECKING:
     from zof_neutral.inner.claude_model_access import ClaudeModelAccess

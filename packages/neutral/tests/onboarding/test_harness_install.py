@@ -16,7 +16,7 @@ import psutil  # type: ignore[import-untyped]
 import pytest
 from packaging.version import Version
 
-import zof_neutral._platform as _platform
+import zof_neutral.util.platform as _platform
 from tests._helpers.polling import poll_until
 from zof_neutral.inner import _proc
 from zof_neutral.onboarding import harness_install as hi

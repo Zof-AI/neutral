@@ -84,7 +84,7 @@ def _run_token_write(tmpdir: Path, session_id: str) -> dict:
 
 def _uid_scoped_dirname() -> str:
     """Name of the uid-scoped temp dir cursor-native anchors under."""
-    from zof_neutral._platform import stable_user_id
+    from zof_neutral.util.platform import stable_user_id
 
     return f"zof-neutral-{stable_user_id()}"
 

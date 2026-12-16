@@ -15,7 +15,6 @@ import click
 import httpx
 import pytest
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.cli_auth import ZOF_NEUTRAL_SLICE_KEY_HEADER
 from zof_neutral.host import daemon_launch
 from zof_neutral.host.daemon_launch import (
@@ -25,6 +24,7 @@ from zof_neutral.host.daemon_launch import (
     wait_for_host_online,
     wait_for_runner_online,
 )
+from zof_neutral.util.platform import IS_WINDOWS
 
 
 @pytest.mark.parametrize("online", [True, False])

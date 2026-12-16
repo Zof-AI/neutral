@@ -45,7 +45,6 @@ import click
 import httpx
 from cachetools import TTLCache
 
-from zof_neutral._platform import default_shell_argv
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.llms.anthropic_model_metadata import parse_anthropic_model_metadata
 from zof_neutral.models.model_metadata import (
@@ -79,6 +78,7 @@ from zof_neutral.onboarding.provider_config import (
 )
 from zof_neutral.runtime.credentials.databricks import resolve_databricks_workspace
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import default_shell_argv
 
 if TYPE_CHECKING:
     from zof_neutral.onboarding.providers import ModelInfo

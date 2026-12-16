@@ -56,7 +56,6 @@ from types import ModuleType
 from typing import Any, NamedTuple, Protocol, TypeAlias, cast
 from urllib.parse import urlsplit
 
-from zof_neutral._platform import IS_WINDOWS, resolve_cli_binary, stable_user_id
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.databricks_ai_gateway import (
     CLAUDE_CODE_AGENT,
@@ -86,6 +85,7 @@ from zof_neutral.telemetry.surface import harness_client_surface
 from zof_neutral.util.env_credentials import static_printf_secret as _static_printf_secret
 from zof_neutral.util.json_serialization import json_dumps_transport_safe
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import IS_WINDOWS, resolve_cli_binary, stable_user_id
 from zof_neutral.util.reasoning_effort import CLAUDE_EFFORTS, validate_effort
 
 from ._subprocess_lifecycle import await_cleanup_task, close_anyio_subprocess_transport

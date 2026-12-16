@@ -60,7 +60,6 @@ import click
 import httpx
 from fastapi.responses import JSONResponse, Response
 
-from zof_neutral._platform import IS_WINDOWS, resolve_cli_binary
 from zof_neutral.debug_logging import StageTimings, debug_event, runner_primary_session_id
 from zof_neutral.entities.session_resources import (
     SessionResourceView,
@@ -128,6 +127,7 @@ from zof_neutral.runner.session_init_protocol import (
 from zof_neutral.runner.session_instructions import latest_session_instructions
 from zof_neutral.runner.transports.ws_tunnel.event_delivery import RunnerEventDispatcher
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.util.platform import IS_WINDOWS, resolve_cli_binary
 
 _logger = logging.getLogger("zof_neutral.runner.app")
 

@@ -1611,7 +1611,7 @@ def test_ensure_default_acp_agents_seeds_configured_agent(
     )
     monkeypatch.setattr("zof_neutral.onboarding.acp_auth.acp_agents", lambda *a, **k: [entry])
     # No builtin ACP CLI installed, so only the configured agent seeds.
-    monkeypatch.setattr("zof_neutral._platform.resolve_cli_binary", lambda _b, **k: None)
+    monkeypatch.setattr("zof_neutral.util.platform.resolve_cli_binary", lambda _b, **k: None)
 
     owned = server_app._ensure_default_acp_agents(
         seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache, allowlist
@@ -1660,7 +1660,7 @@ def test_ensure_default_acp_agents_seeds_builtin_cli_rows_without_a_local_binary
 
     monkeypatch.setattr("zof_neutral.onboarding.acp_auth.acp_agents", lambda *a, **k: [])
     # No vendor CLI resolves here — the remote-server / app-container shape.
-    monkeypatch.setattr("zof_neutral._platform.resolve_cli_binary", lambda _b, **k: None)
+    monkeypatch.setattr("zof_neutral.util.platform.resolve_cli_binary", lambda _b, **k: None)
 
     server_app._ensure_default_acp_agents(
         seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache
@@ -1697,7 +1697,7 @@ def test_ensure_default_acp_agents_configured_agent_beats_same_slug_builtin(
     monkeypatch.setattr("zof_neutral.onboarding.acp_auth.acp_agents", lambda *a, **k: [entry])
     # Both vendor CLIs are installed, so the devin row would otherwise seed too.
     monkeypatch.setattr(
-        "zof_neutral._platform.resolve_cli_binary", lambda _b, **k: "/usr/local/bin/x"
+        "zof_neutral.util.platform.resolve_cli_binary", lambda _b, **k: "/usr/local/bin/x"
     )
 
     server_app._ensure_default_acp_agents(
@@ -1736,7 +1736,7 @@ def test_ensure_default_acp_agents_seeds_no_slug_rows_without_acp_config(
     from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
 
     monkeypatch.setattr("zof_neutral.onboarding.acp_auth.acp_agents", lambda *a, **k: [])
-    monkeypatch.setattr("zof_neutral._platform.resolve_cli_binary", lambda _b, **k: None)
+    monkeypatch.setattr("zof_neutral.util.platform.resolve_cli_binary", lambda _b, **k: None)
 
     server_app._ensure_default_acp_agents(
         seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache
@@ -1759,7 +1759,7 @@ def test_ensure_default_acp_agents_survives_unreadable_config(
         raise ValueError("bad acp: block")
 
     monkeypatch.setattr("zof_neutral.onboarding.acp_auth.acp_agents", _boom)
-    monkeypatch.setattr("zof_neutral._platform.resolve_cli_binary", lambda _b, **k: None)
+    monkeypatch.setattr("zof_neutral.util.platform.resolve_cli_binary", lambda _b, **k: None)
 
     # Must not raise — startup calls this and a bad user config can't take the
     # whole server down.

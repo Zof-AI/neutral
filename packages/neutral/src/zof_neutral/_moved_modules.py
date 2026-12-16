@@ -9,7 +9,9 @@ from importlib.machinery import ModuleSpec
 from types import ModuleType
 
 # Written by scripts/restructure/group.py.
-MOVED_MODULES: dict[str, str] = {}
+MOVED_MODULES: dict[str, str] = {
+    "zof_neutral._platform": "zof_neutral.util.platform",
+}
 
 
 # --- finder

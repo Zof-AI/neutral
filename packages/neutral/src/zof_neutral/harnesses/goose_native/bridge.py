@@ -24,8 +24,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from zof_neutral._platform import stable_user_id
 from zof_neutral.native.input_ready import PaneSettledProbe
+from zof_neutral.util.platform import stable_user_id
 
 #: Env var carrying the bridge dir into the harness executor process.
 BRIDGE_DIR_ENV_VAR = "HARNESS_GOOSE_NATIVE_BRIDGE_DIR"

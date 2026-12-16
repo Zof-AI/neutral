@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import click
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.cli_invocation import cli_invocation
+from zof_neutral.util.platform import IS_WINDOWS
 
 # Click ``flag_value`` for bare ``--resume`` (no arg). Must exist before any
 # command's decorator evaluates.

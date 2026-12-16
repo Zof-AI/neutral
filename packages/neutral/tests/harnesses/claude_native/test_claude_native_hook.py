@@ -20,7 +20,6 @@ import httpx
 import pytest
 
 from tests.native_hook_helpers import make_failing_client, make_verdict_client
-from zof_neutral._platform import stable_user_id
 from zof_neutral.harnesses.claude_native import hook as claude_native_hook
 from zof_neutral.harnesses.claude_native.bridge import (
     OBSERVER_HOOK_STDERR_FILE,
@@ -39,6 +38,7 @@ from zof_neutral.harnesses.claude_native.bridge import (
 from zof_neutral.native import native_policy_hook, policy_allow_cache
 from zof_neutral.native.elicitation_reattach import PRE_RESOLVED_ELICITATION_TTL_S
 from zof_neutral.telemetry.request_headers import client_user_agent
+from zof_neutral.util.platform import stable_user_id
 
 
 @pytest.fixture(autouse=True)
