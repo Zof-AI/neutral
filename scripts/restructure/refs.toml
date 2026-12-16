@@ -1,0 +1,2040 @@
+# Path edits for the layout move (Task 3 commit 2). File keys use the pre-move path; `refs --apply`
+# finds the moved file. Order: every [[edit]] first, then every [[rewrite]].
+#
+# [[edit]]    exact text replacement; `refs --check` fails if `old` (or already `new`) is absent.
+# [[rewrite]] maps root-relative path tokens through rules.toml (`web/electron/` -> `apps/desktop/`).
+#             `exclude` lists files a glob matches whose paths are sample data, not this repo's.
+#             A token is rewritten when it ends in `/`, starts with `./`, or holds a `/` itself;
+#             bare words (`web`, `tests`) and `../` paths are left to [[edit]].
+# [[keep]]    a hit of the residue greps or of `relpaths` that is correct as it stands.
+#
+# Not here, on purpose: web_ui_freshness.py, onboarding/sandboxes/bootstrap.py and cli_sandbox.py
+# find the checkout through the Task 2 marker helper; docs links are fixed by `check-links --fix`.
+
+# --- Python build ---------------------------------------------------------------------------------
+
+[[edit]]
+file = "pyproject.toml"
+old = 'members = [".github/triage_v2"]'
+new = "members = []"
+
+[[edit]]
+file = "pyproject.toml"
+old = 'where = ["."]'
+new = 'where = ["packages/neutral/src"]'
+
+[[edit]]
+file = "pyproject.toml"
+old = 'testpaths = ["tests"]'
+new = 'testpaths = ["packages/neutral/tests"]'
+
+[[edit]]
+file = "pyproject.toml"
+old = 'pythonpath = [".", "sdks/python-client", "sdks/ui"]'
+new = 'pythonpath = [".", "packages/neutral", "packages/sdk-python", "packages/sdk-ui"]'
+
+# Ruff decides first-party by looking on disk from the root; without this every `tests.*` import
+# turns third-party and isort reorders 1,600 files.
+[[edit]]
+file = "pyproject.toml"
+old = 'known-first-party = ["zof_neutral"]'
+new = 'known-first-party = ["zof_neutral", "tests"]'
+
+[[edit]]
+file = "setup.py"
+old = 'web_src = root / "web"'
+new = 'web_src = root / "apps" / "web"'
+
+[[edit]]
+file = "setup.py"
+old = 'bundle = root / "zof_neutral" / "server"'
+new = 'bundle = root / "packages" / "neutral" / "src" / "zof_neutral" / "server"'
+
+[[edit]]
+file = "setup.py"
+old = 'target = Path(__file__).resolve().parent / "zof_neutral" / "_build_info.py"'
+new = 'target = Path(__file__).resolve().parent / "packages" / "neutral" / "src" / "zof_neutral" / "_build_info.py"'
+
+[[edit]]
+file = "pnpm-workspace.yaml"
+old = "  - 'web'\n"
+new = "  - 'apps/web'\n"
+
+# --- Web ------------------------------------------------------------------------------------------
+
+[[edit]]
+file = "web/vite.config.ts"
+old = '"../zof_neutral/server/static/web-ui"'
+new = '"../../packages/neutral/src/zof_neutral/server/static/web-ui"'
+
+[[edit]]
+file = "web/vite.update-overlay.config.ts"
+old = '"./electron/overlay"'
+new = '"../desktop/overlay"'
+
+[[edit]]
+file = "web/vite.server-selector-v2.config.ts"
+old = '"./electron/server-selector-v2"'
+new = '"../desktop/server-selector-v2"'
+
+[[edit]]
+file = "web/.prettierignore"
+old = "../zof_neutral/server/static/web-ui"
+new = "../../packages/neutral/src/zof_neutral/server/static/web-ui"
+
+# --- Desktop --------------------------------------------------------------------------------------
+
+[[edit]]
+file = "web/electron/e2e/desktopHarness.js"
+old = 'path.join(REPO_ROOT, "zof_neutral", "server", "static", "web-ui")'
+new = 'path.join(REPO_ROOT, "packages", "neutral", "src", "zof_neutral", "server", "static", "web-ui")'
+
+[[edit]]
+file = "web/electron/e2e/desktopHarness.js"
+old = "PYTHONPATH: REPO_ROOT"
+new = 'PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src")'
+
+[[edit]]
+file = "web/electron/e2e/desktopDesignPromptHarness.js"
+old = "PYTHONPATH: REPO_ROOT"
+new = 'PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src")'
+
+[[edit]]
+file = "web/electron/e2e/desktopDesignPromptHarness.js"
+old = '"tests/server/integration/mock_llm_server.py"'
+new = '"packages/neutral/tests/server/integration/mock_llm_server.py"'
+
+[[edit]]
+file = "web/electron/e2e/desktop_dictation_availability.e2e.js"
+old = "PYTHONPATH: REPO_ROOT"
+new = 'PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src")'
+
+# --- Mobile ---------------------------------------------------------------------------------------
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = "private val webDir = rootProject.projectDir.parentFile"
+new = 'private val webDir = File(rootProject.projectDir, "../../web")'
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = "File(rootProject.projectDir.parentFile, screenshotAgentSpec)"
+new = 'File(File(rootProject.projectDir, "../../.."), screenshotAgentSpec)'
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = ").directory(rootProject.projectDir.parentFile)"
+new = ").directory(webDir)"
+
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = 'web_dir = File.join(repo_root, "web")'
+new = 'web_dir = File.join(repo_root, "apps/web")'
+
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = '"zof_neutral/server/static/web-ui/index.html"'
+new = '"packages/neutral/src/zof_neutral/server/static/web-ui/index.html"'
+
+# --- pre-commit and justfile ----------------------------------------------------------------------
+
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "cd web && "
+new = "cd apps/web && "
+
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "web/.*\\.xcassets/|web/.*\\.icon/"
+new = "apps/mobile/.*\\.xcassets/|apps/mobile/.*\\.icon/"
+
+# The desktop and mobile apps leave web/, so the web prettier hook covers them by name and with web's config.
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "files: ^web/.*\\.(css|html|js|jsx|json|md|mdx|ts|tsx|yaml|yml)$"
+new = "files: ^apps/(web|desktop|mobile)/.*\\.(css|html|js|jsx|json|md|mdx|ts|tsx|yaml|yml)$"
+
+[[edit]]
+file = ".pre-commit-config.yaml"
+old = "web/node_modules/.bin/prettier --write"
+new = "apps/web/node_modules/.bin/prettier --config apps/web/.prettierrc.json --write"
+
+[[edit]]
+file = "justfile"
+old = "cd web && "
+new = "cd apps/web && "
+
+[[edit]]
+file = "web/electron/build/afterPack.js"
+old = "--filter ./web --filter ./web/electron"
+new = "--filter ./apps/web --filter ./apps/desktop"
+
+# --- dev/ -> scripts/dev/ -------------------------------------------------------------------------
+# The Python imports move with `codemod --from-root dev --to-root scripts.dev`.
+
+# --- Docker ---------------------------------------------------------------------------------------
+
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "/web/zof_neutral/server/static/web-ui"
+new = "/web/packages/neutral/src/zof_neutral/server/static/web-ui"
+
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "COPY sdks/ ./sdks/"
+new = "COPY packages/sdk-python/ ./packages/sdk-python/\nCOPY packages/sdk-ui/ ./packages/sdk-ui/"
+
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "/build/sdks/python-client /build/sdks/ui"
+new = "/build/packages/sdk-python /build/packages/sdk-ui"
+
+[[edit]]
+file = "deploy/docker/Dockerfile.ubi"
+old = "/web/zof_neutral/server/static/web-ui"
+new = "/web/packages/neutral/src/zof_neutral/server/static/web-ui"
+
+[[edit]]
+file = "deploy/docker/Dockerfile.ubi"
+old = "COPY sdks/ ./sdks/"
+new = "COPY packages/sdk-python/ ./packages/sdk-python/\nCOPY packages/sdk-ui/ ./packages/sdk-ui/"
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = 'root / "sdks" / "python-client" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-python" / "pyproject.toml"'
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = 'root / "sdks" / "ui" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-ui" / "pyproject.toml"'
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = 'root / "zof_neutral" /'
+new = 'root / "packages" / "neutral" / "src" / "zof_neutral" /'
+
+# --- scripts/ path constants ----------------------------------------------------------------------
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "sdks" / "python-client" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-python" / "pyproject.toml"'
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "sdks" / "ui" / "pyproject.toml"'
+new = 'root / "packages" / "sdk-ui" / "pyproject.toml"'
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "integrations" / "slack" / "pyproject.toml"'
+new = 'root / "packages" / "slack" / "pyproject.toml"'
+
+[[edit]]
+file = "scripts/update_versions.py"
+old = 'root / "zof_neutral" / "version.py"'
+new = 'root / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"'
+
+[[edit]]
+file = "scripts/sync_version_py.py"
+old = '_REPO_ROOT / "zof_neutral" / "version.py"'
+new = '_REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"'
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = '_REPO_ROOT / "web/node_modules/.bin/protoc-gen-es"'
+new = '_REPO_ROOT / "apps/web/node_modules/.bin/protoc-gen-es"'
+
+# --- GitHub ---------------------------------------------------------------------------------------
+
+[[rewrite]]
+files = [".github/dependabot.yml", ".gitignore"]
+leading_slash = true
+
+[[edit]]
+file = ".gitignore"
+old = "!web/.storybook/"
+new = "!apps/web/.storybook/"
+
+# --- Root-relative path tokens (bulk) -------------------------------------------------------------
+
+[[rewrite]]
+files = [
+  ".pre-commit-config.yaml",
+  "justfile",
+  "pyproject.toml",
+  "pyrefly.toml",
+  "pnpm-workspace.yaml",
+  "buf.yaml",
+  "setup.py",
+  ".gitattributes",
+  "AGENTS.md",
+  "CONTRIBUTING.md",
+  "deploy/docker/Dockerfile",
+  "deploy/docker/Dockerfile.ubi",
+  "deploy/docker/Dockerfile.dockerignore",
+  "deploy/databricks/build.sh",
+  ".oss-scanner/Dockerfile",
+  ".oss-scanner/Dockerfile.dockerignore",
+  ".github/workflows/desktop-release.yml",
+  ".github/actions/*/action.yml",
+  ".github/scripts/ci/*",
+  ".github/areas.json",
+  ".github/copilot-instructions.md",
+  ".github/security/TRIAGE.md",
+  ".github/ui-preview/README.md",
+  ".claude/skills/*/SKILL.md",
+  "web/electron/RELEASING.md",
+  "dev/*-agent/**",
+  "dev/zof_neutral_dev/**",
+  "scripts/*.py",
+  "scripts/*.sh",
+]
+
+# Python tests that name repo paths (fixtures, Dockerfile and SPA readers, CI-scope data). Broad on
+# purpose: the Task 3 G-PY run is what confirms it.
+[[rewrite]]
+files = ["tests/**/*.py", "tests/**/*.md", "tests/**/*.json"]
+# These build their own throwaway trees or hold sample paths; their paths name no file here.
+exclude = [
+  "tests/harnesses/antigravity_native/test_antigravity_native_gateway.py",
+  "tests/host/test_workspace_search.py",
+  "tests/inner/test_os_env_runtime_imports.py",
+  "tests/onboarding/sandboxes/test_bootstrap.py",
+  "tests/runner/test_pr_resource_azure_devops.py",
+  "tests/scripts/test_polly_review_summary.py",
+  "tests/scripts/test_restructure_move_map.py",
+  "tests/server/test_neutral_room_activity.py",
+  "tests/server/test_zof_repository_binding.py",
+]
+
+# The feature map names tests by path, and its test collects one case per named test.
+[[rewrite]]
+files = ["feature-map/**/*.md"]
+
+# --- Relative paths (generated by `relpaths`; one per row of its output) ----------------------------
+[[edit]]
+file = "dev/lint/session_list_visibility.mjs"
+old = "\"../../web/package.json\""
+new = "\"../../../apps/web/package.json\""
+
+[[edit]]
+file = "dev/lint/session_list_visibility.test.mjs"
+old = "`../../${filename}`"
+new = "`../../../${filename}`"
+
+[[edit]]
+file = "examples/extensions/hello-page/web/tsconfig.json"
+old = "\"../../../../sdks/web-extension/src/index.ts\""
+new = "\"../../../../packages/web-extension/src/index.ts\""
+
+[[edit]]
+file = "examples/extensions/hello-page/web/vite.config.ts"
+old = "\"../../../../sdks/web-extension/src/index.ts\""
+new = "\"../../../../packages/web-extension/src/index.ts\""
+
+[[edit]]
+file = "tests/e2e/_desktop_ssh_connect_driver.cjs"
+old = "\"..\", \"..\", \"web\", \"electron\", \"src\", \"ssh_connect.js\""
+new = "\"..\", \"..\", \"..\", \"..\", \"apps\", \"desktop\", \"src\", \"ssh_connect.js\""
+
+[[edit]]
+file = "web/electron/e2e/fixtures/designModalFixture.js"
+old = "\"../../..\""
+new = "\"../../../web\""
+
+[[edit]]
+file = "web/electron/scripts/build-icons.js"
+old = "\"..\", \"..\", \"public\", \"favicon.svg\""
+new = "\"..\", \"..\", \"web\", \"public\", \"favicon.svg\""
+
+[[edit]]
+file = "web/electron/test/desktopOpenServer.test.js"
+old = "\"../../src/lib/desktopAppHandoff.ts\""
+new = "\"../../web/src/lib/desktopAppHandoff.ts\""
+
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = "\"../../..\""
+new = "\"../../../..\""
+
+[[edit]]
+file = "web/src/components/scheduled/triggerTemplates.test.ts"
+old = "\"../../../../tests/server/scheduled/fixtures/workflow_trigger_prompts.json\""
+new = "\"../../../../../packages/neutral/tests/server/scheduled/fixtures/workflow_trigger_prompts.json\""
+
+[[edit]]
+file = "web/src/extensions/rpc/host.test.ts"
+old = "\"../sdks/web-extension/src/protocol.ts\""
+new = "\"../../packages/web-extension/src/protocol.ts\""
+
+[[edit]]
+file = "web/src/extensions/sdkSessions.test.ts"
+old = "\"../../../sdks/web-extension/src/sessions\""
+new = "\"../../../../packages/web-extension/src/sessions\""
+
+[[edit]]
+file = "web/src/hooks/useBrowserAgentRelay.test.tsx"
+old = "\"../../electron/test/fixtures/browserActions-v0.18.json\""
+new = "\"../../../desktop/test/fixtures/browserActions-v0.18.json\""
+
+[[edit]]
+file = "web/src/hooks/useBrowserAgentRelay.ts"
+old = "\"../../electron/src/browserActionScript.mjs\""
+new = "\"../../../desktop/src/browserActionScript.mjs\""
+
+[[edit]]
+file = "web/src/lib/browserSnapshotScript.test.ts"
+old = "\"../../electron/src/browserActionScript.mjs\""
+new = "\"../../../desktop/src/browserActionScript.mjs\""
+
+[[edit]]
+file = "web/src/lib/macWriteRetries.test.ts"
+old = "\"../../electron/test/fixtures/runGrantSettlementCases.json\""
+new = "\"../../../desktop/test/fixtures/runGrantSettlementCases.json\""
+
+[[edit]]
+file = "web/src/lib/shortcuts/menuAccelerators.test.ts"
+old = "\"../../../electron/src\""
+new = "\"../../../../desktop/src\""
+
+[[edit]]
+file = "web/src/pages/onboarding/ServerSelectStep.tsx"
+old = "\"../../../electron/src/url.js\""
+new = "\"../../../../desktop/src/url.js\""
+
+[[edit]]
+file = "web/src/shell/markdownSourceMap.test.ts"
+old = "\"../../../tests/e2e_ui/comments/fixtures/call-table.md?raw\""
+new = "\"../../../../packages/neutral/tests/e2e_ui/comments/fixtures/call-table.md?raw\""
+
+[[edit]]
+file = "web/src/shell/markdownSourceMap.test.ts"
+old = "\"../../../tests/e2e_ui/comments/fixtures/mixed-structures.md?raw\""
+new = "\"../../../../packages/neutral/tests/e2e_ui/comments/fixtures/mixed-structures.md?raw\""
+
+[[edit]]
+file = "web/src/shell/markdownSourceMap.test.ts"
+old = "\"../../../tests/e2e_ui/comments/fixtures/escaped-pipe.md?raw\""
+new = "\"../../../../packages/neutral/tests/e2e_ui/comments/fixtures/escaped-pipe.md?raw\""
+
+[[edit]]
+file = "web/src/shell/quickPickShortcuts/quickPickShortcutCoverage.test.ts"
+old = "\"electron/src/main.js\""
+new = "\"../desktop/src/main.js\""
+
+[[edit]]
+file = "web/src/shell/tiptapBoundedTokenizers.test.ts"
+old = "\"../../../tests/browser_ui/files/markdown_editor_journey.md?raw\""
+new = "\"../../../../packages/neutral/tests/browser_ui/files/markdown_editor_journey.md?raw\""
+
+[[edit]]
+file = "web/src/spaces/templates/bugBurndownTemplate.test.ts"
+old = "\"../tests/spaces/bug_burndown_guard_rules.json\""
+new = "\"../../packages/neutral/tests/spaces/bug_burndown_guard_rules.json\""
+
+# --- Keep -----------------------------------------------------------------------------------------
+
+[[keep]]
+file = "zof_neutral/inner/sandbox.py"
+text = '"zof_neutral"'
+why = "import root (parent of the package), correct before and after the src move"
+
+[[keep]]
+file = "zof_neutral/onboarding/providers/__init__.py"
+text = 'root / "zof_neutral" / "model-catalog"'
+why = "package-relative, root is the import root"
+
+# --- Found while running Task 3 on the merged dev (review greps and G-PY) ------------------------
+
+# Tooling under dev/ names root-relative paths in strings (lint scopes, baselines, agent dirs).
+[[rewrite]]
+files = ["dev/**/*.py", "dev/**/*.json", "dev/**/*.mjs", "zof_neutral/server/web_ui_freshness.py"]
+
+[[edit]]
+file = "dev/lint/lint_sleep_then_assert.py"
+old = "SCANNED_ROOTS = (\"tests/\", \"integrations/\")"
+new = "SCANNED_ROOTS = (\"packages/neutral/tests/\", \"packages/slack/\")"
+
+[[edit]]
+file = "dev/lint/lint_plane_imports.py"
+old = "if (p / \"NOTICE\").is_file() and (p / \"pnpm-workspace.yaml\").is_file()\n        )\n    )"
+new = "if (p / \"NOTICE\").is_file() and (p / \"pnpm-workspace.yaml\").is_file()\n        )\n        / \"packages\"\n        / \"neutral\"\n        / \"src\"\n    )"
+
+[[edit]]
+file = "dev/repro_env/runtime.py"
+old = "(str(root), str(root / \"sdks/python-client\"), str(root / \"sdks/ui\"))"
+new = "(\n            str(root),\n            str(root / \"packages/neutral\"),\n            str(root / \"packages/neutral/src\"),\n            str(root / \"packages/sdk-python\"),\n            str(root / \"packages/sdk-ui\"),\n        )"
+
+[[edit]]
+file = ".github/areas.json"
+old = "        \"sdks/\"\n"
+new = "        \"packages/sdk-python/\",\n        \"packages/sdk-ui/\",\n        \"packages/web-extension/\"\n"
+
+[[edit]]
+file = ".github/scripts/dependabot_policy.py"
+old = "\"sdks/python-client/pyproject.toml\""
+new = "\"packages/sdk-python/pyproject.toml\""
+
+[[edit]]
+file = ".github/scripts/dependabot_policy.py"
+old = "\"sdks/ui/pyproject.toml\""
+new = "\"packages/sdk-ui/pyproject.toml\""
+
+[[edit]]
+file = ".github/scripts/dependabot_policy.py"
+old = "\"integrations/slack/pyproject.toml\""
+new = "\"packages/slack/pyproject.toml\""
+
+[[edit]]
+file = "pyproject.toml"
+old = "\"sdks/**/*.py\" = ["
+new = "\"packages/sdk-*/**/*.py\" = ["
+
+[[edit]]
+file = "editors/vscode/package.json"
+old = "\"directory\": \"editors/vscode\""
+new = "\"directory\": \"apps/vscode\""
+
+[[edit]]
+file = "zof_neutral/cli_sandbox.py"
+old = "(resolved / \"sdks\" / \"python-client\").is_dir()"
+new = "(resolved / \"packages\" / \"sdk-python\").is_dir()"
+
+[[edit]]
+file = "zof_neutral/cli_sandbox.py"
+old = "doesn't contain sdks/python-client;"
+new = "doesn't contain packages/sdk-python;"
+
+[[edit]]
+file = "zof_neutral/server/web_ui_freshness.py"
+old = "f\"web/ changed since"
+new = "f\"apps/web/ changed since"
+
+[[edit]]
+file = "integrations/slack/src/zof_neutral_slack/config.py"
+old = "\"See integrations/slack/.env.example for the full set.\""
+new = "\"See packages/slack/.env.example for the full set.\""
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = "\"Run npm install in web/ if node_modules"
+new = "\"Run npm install in apps/web/ if node_modules"
+
+[[edit]]
+file = "web/android/app/build.gradle.kts"
+old = "Run `npm install` in web/ first."
+new = "Run `npm install` in apps/web/ first."
+
+[[edit]]
+file = "web/ios/ZofNeutralTests/WorkspaceChromeScriptTests.swift"
+old = "+ \"web/electron/src/workspace-chrome.js"
+new = "+ \"apps/desktop/src/workspace-chrome.js"
+
+[[edit]]
+file = "web/electron/test/build_icons.test.js"
+old = "up to date with web/public/favicon.svg"
+new = "up to date with apps/web/public/favicon.svg"
+
+[[edit]]
+file = "tests/db/test_migration_factory_notifications_merge.py"
+old = "os.path.join(\"zof_neutral\", \"db\", \"migrations\")"
+new = "os.path.join(\"packages\", \"neutral\", \"src\", \"zof_neutral\", \"db\", \"migrations\")"
+
+[[edit]]
+file = "tests/test_subpackage_legal_files.py"
+old = "staged.parent == REPO_ROOT / \"sdks\""
+new = "staged.parent == REPO_ROOT / \"packages\""
+
+[[edit]]
+file = "tests/integration/test_mcp_image_http_round_trip.py"
+old = "sdk_root = repo_root / \"sdks\""
+new = "sdk_root = repo_root / \"packages\""
+
+[[edit]]
+file = "tests/integration/test_mcp_image_http_round_trip.py"
+old = "str(sdk_root / \"python-client\")"
+new = "str(sdk_root / \"sdk-python\")"
+
+[[edit]]
+file = "tests/integration/test_mcp_image_http_round_trip.py"
+old = "str(sdk_root / \"ui\")"
+new = "str(sdk_root / \"sdk-ui\")"
+
+# Checkout-root joins (`REPO_ROOT / "zof_neutral" / ...`) that the slash-token rewrite cannot see.
+
+[[edit]]
+file = "deploy/databricks/deploy.py"
+old = "_repo_root() / \"zof_neutral\" / \"version.py\""
+new = "_repo_root() / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"version.py\""
+
+[[edit]]
+file = "dev/benchmarks/zof_neutral/environment.py"
+old = "_REPO_ROOT / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+
+[[edit]]
+file = "scripts/sync_version_py.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"version.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"version.py\""
+
+[[edit]]
+file = "tests/_helpers/live_server.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/_helpers/live_server.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/browser_ui/conftest.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+
+[[edit]]
+file = "tests/browser_ui/files/test_data_table_preview.py"
+old = "REPO_ROOT / \"web\" / \"src\" / \"shell\" / \"__fixtures__\""
+new = "REPO_ROOT / \"apps\" / \"web\" / \"src\" / \"shell\" / \"__fixtures__\""
+
+[[edit]]
+file = "tests/codex_parity/conftest.py"
+old = "ROOT / \"tests\" / \"codex_parity\""
+new = "ROOT / \"packages\" / \"neutral\" / \"tests\" / \"codex_parity\""
+
+[[edit]]
+file = "tests/codex_parity/sidecar_harness.py"
+old = "ROOT / \"tests\" / \"codex_parity\" / \"sidecar\" / \"Cargo.toml\""
+new = "ROOT / \"packages\" / \"neutral\" / \"tests\" / \"codex_parity\" / \"sidecar\" / \"Cargo.toml\""
+
+[[edit]]
+file = "tests/deploy/test_databricks_deploy_version.py"
+old = "_ROOT / \"zof_neutral\" / \"version.py\""
+new = "_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"version.py\""
+
+# check-links misses this one: the link text wraps onto the previous line.
+[[edit]]
+file = "feature-map/native-harnesses.md"
+old = "](../docs/native-agy-gateways.md)"
+new = "](../native-agy-gateways.md)"
+
+[[edit]]
+file = "tests/dev/test_verify_zof_neutral_feature_map.py"
+old = "_REPO_ROOT / \"feature-map\""
+new = "_REPO_ROOT / \"docs\" / \"features\""
+
+[[edit]]
+file = "tests/dev/test_verify_zof_neutral_feature_map.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"harnesses\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"harnesses\""
+
+[[edit]]
+file = "tests/dev/test_verify_zof_neutral_feature_map.py"
+old = "_REPO_ROOT / \"tests\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\""
+
+[[edit]]
+file = "tests/e2e/_k8s_crashloop_server.py"
+old = "REPO_ROOT / \"sdks\" / \"python-client\""
+new = "REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/_k8s_crashloop_server.py"
+old = "REPO_ROOT / \"sdks\" / \"ui\""
+new = "REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/_k8s_crashloop_server.py"
+old = "REPO_ROOT / \"tests\" / \"resources\" / \"agents\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"examples\" / \"coder\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"coder\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"examples\" / \"archer\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"archer\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"claude-coder\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"claude-coder\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"examples\" / \"openai-coder\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"openai-coder\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"sandbox-deps-os-env\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"sandbox-deps-os-env\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"sys-terminal-test\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"sys-terminal-test\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"sdk-chat-builtin.yaml\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"sdk-chat-builtin.yaml\""
+
+[[edit]]
+file = "tests/e2e/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+
+[[edit]]
+file = "tests/e2e/resilience/lab/lab.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+
+[[edit]]
+file = "tests/e2e/resilience/lab/lab.py"
+old = "_REPO_ROOT / \"tests\" / \"server\" / \"integration\" / \"repro_models.json\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"server\" / \"integration\" / \"repro_models.json\""
+
+[[edit]]
+file = "tests/e2e/resilience/lab/lab.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/resilience/lab/lab.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/resilience/scenarios/_contract.py"
+old = "REPO_ROOT / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+
+[[edit]]
+file = "tests/e2e/resilience/scenarios/test_s6_client_offline.py"
+old = "REPO_ROOT / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+
+[[edit]]
+file = "tests/e2e/test_agent_update.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"compaction-test\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"compaction-test\""
+
+[[edit]]
+file = "tests/e2e/test_claude_native_broken_pyexpat_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_claude_native_broken_pyexpat_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_claude_native_sandbox_loopback_relay.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_claude_native_sandbox_loopback_relay.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_codex_bundle_skill_sandbox_readable_e2e.py"
+old = "REPO_ROOT / \"zof_neutral\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/e2e/test_codex_native_non_utf8_ps_e2e.py"
+old = "repo_root / \"sdks\" / \"python-client\""
+new = "repo_root / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_codex_native_non_utf8_ps_e2e.py"
+old = "repo_root / \"sdks\" / \"ui\""
+new = "repo_root / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_databricks_cli_upgrade_token_refresh.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_databricks_cli_upgrade_token_refresh.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_expired_databricks_credential_launch.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_expired_databricks_credential_launch.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_files_to_subagent_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"test.md\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"test.md\""
+
+[[edit]]
+file = "tests/e2e/test_files_upload_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"test.md\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"test.md\""
+
+[[edit]]
+file = "tests/e2e/test_files_upload_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"test.pdf\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"test.pdf\""
+
+[[edit]]
+file = "tests/e2e/test_filesystem_changed_files_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"workspace-file-writer\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"workspace-file-writer\""
+
+[[edit]]
+file = "tests/e2e/test_fork_encode_batch_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_fork_encode_batch_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_harness_bench_model_override_native_tui_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+
+[[edit]]
+file = "tests/e2e/test_harness_override_initial_items_kickoff.py"
+old = "REPO / \"sdks\" / \"python-client\""
+new = "REPO / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_harness_override_initial_items_kickoff.py"
+old = "REPO / \"sdks\" / \"ui\""
+new = "REPO / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_host_codex_native_e2e.py"
+old = "REPO_ROOT / \"tests\" / \"resources\" / \"test_image.png\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"test_image.png\""
+
+[[edit]]
+file = "tests/e2e/test_host_daemon_legacy_stdio_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_host_daemon_legacy_stdio_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_host_disable_stale_plist_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_host_disable_stale_plist_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_host_recycled_pid_record_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_host_recycled_pid_record_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_host_tokenless_profile_console_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_host_tokenless_profile_console_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_image_upload_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"test_image.png\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"test_image.png\""
+
+[[edit]]
+file = "tests/e2e/test_journey_mcp_tools.py"
+old = "_REPO_ROOT / \"tests\" / \"tools\" / \"fixtures\" / \"echo_stdio_mcp_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"tools\" / \"fixtures\" / \"echo_stdio_mcp_server.py\""
+
+[[edit]]
+file = "tests/e2e/test_kimi_custom_provider_readiness_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_kimi_custom_provider_readiness_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_kimi_needs_upgrade_and_config_path_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_kimi_needs_upgrade_and_config_path_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_kubernetes_sandbox_disk_bounds_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_kubernetes_sandbox_disk_bounds_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_kubernetes_sandbox_disk_bounds_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"sdk-chat-builtin.yaml\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"sdk-chat-builtin.yaml\""
+
+[[edit]]
+file = "tests/e2e/test_local_server_installed_runtime_e2e.py"
+old = "_REPO_ROOT / \"zof_neutral\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/e2e/test_lockfile_vulnerable_pins.py"
+old = "_REPO_ROOT / \"web\" / \"ios\" / \"Gemfile.lock\""
+new = "_REPO_ROOT / \"apps\" / \"mobile\" / \"ios\" / \"Gemfile.lock\""
+
+[[edit]]
+file = "tests/e2e/test_managed_clone_shared_token_survives_no_provider_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_managed_clone_shared_token_survives_no_provider_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_managed_clone_shared_token_survives_no_provider_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"sdk-chat-builtin.yaml\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"sdk-chat-builtin.yaml\""
+
+[[edit]]
+file = "tests/e2e/test_mcp_elicitation_user_answer.py"
+old = "_REPO_ROOT / \"tests\" / \"tools\" / \"fixtures\" / \"elicitation_enum_mcp_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"tools\" / \"fixtures\" / \"elicitation_enum_mcp_server.py\""
+
+[[edit]]
+file = "tests/e2e/test_model_catalog_cli_upgrade_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_model_catalog_cli_upgrade_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_native_attachment_transient_read_drop_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_native_attachment_transient_read_drop_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_native_resume_picker_cross_host_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_native_resume_picker_cross_host_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_non_git_changed_files_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"workspace-file-writer\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"workspace-file-writer\""
+
+[[edit]]
+file = "tests/e2e/test_opencode_native_launch_config_timeout_e2e.py"
+old = "repo_root / \"sdks\" / \"python-client\""
+new = "repo_root / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_opencode_native_launch_config_timeout_e2e.py"
+old = "repo_root / \"sdks\" / \"ui\""
+new = "repo_root / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_pi_native_gateway_claude_misroute_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_pi_native_gateway_claude_misroute_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_pi_native_gateway_reasoning_thinking_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_pi_native_gateway_reasoning_thinking_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_pi_native_send_now_steer_e2e.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"resources\" / \"pi_native\" / \"zof_neutral_pi_native_extension.js\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"resources\" / \"pi_native\" / \"zof_neutral_pi_native_extension.js\""
+
+[[edit]]
+file = "tests/e2e/test_qwen_native_subagent_wake_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_repl_elicitation_resolve_transport_fault.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"ask-demo\" / \"ask-demo.yaml\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"ask-demo\" / \"ask-demo.yaml\""
+
+[[edit]]
+file = "tests/e2e/test_repl_elicitation_resolve_transport_fault.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_repl_elicitation_resolve_transport_fault.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_repl_sessions_approval_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"agents\" / \"ask-demo\" / \"ask-demo.yaml\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"ask-demo\" / \"ask-demo.yaml\""
+
+[[edit]]
+file = "tests/e2e/test_repl_sessions_approval_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"_fixtures\" / \"agents\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"_fixtures\" / \"agents\""
+
+[[edit]]
+file = "tests/e2e/test_repl_sessions_approval_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_repl_sessions_approval_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_repl_subagent_panel_events_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_repl_subagent_panel_events_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_run_invalid_proxy_env_crash.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_run_invalid_proxy_env_crash.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_run_mcp_url_env_expansion_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"tools\" / \"fixtures\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"tools\" / \"fixtures\""
+
+[[edit]]
+file = "tests/e2e/test_slack_stream_reconnect_connect_blip.py"
+old = "_REPO_ROOT / \"integrations\" / \"slack\" / \"src\""
+new = "_REPO_ROOT / \"packages\" / \"slack\" / \"src\""
+
+[[edit]]
+file = "tests/e2e/test_start_unreachable_server_feedback_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_start_unreachable_server_feedback_e2e.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_subagent_model_inheritance_e2e.py"
+old = "_REPO / \"sdks\" / \"python-client\""
+new = "_REPO / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/test_subagent_model_inheritance_e2e.py"
+old = "_REPO / \"sdks\" / \"ui\""
+new = "_REPO / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/test_tool_image_delivery_e2e.py"
+old = "_REPO_ROOT / \"tests\" / \"tools\" / \"fixtures\" / \"image_stdio_mcp_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"tools\" / \"fixtures\" / \"image_stdio_mcp_server.py\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/_example_helpers.py"
+old = "repo_root / \"tests\" / \"resources\" / \"examples\""
+new = "repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/_example_helpers.py"
+old = "repo_root / \"tests\" / \"resources\" / \"agents\""
+new = "repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/conftest.py"
+old = "_ZOF_NEUTRAL_REPO / \"zof_neutral\""
+new = "_ZOF_NEUTRAL_REPO / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/conftest.py"
+old = "_ZOF_NEUTRAL_REPO / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+new = "_ZOF_NEUTRAL_REPO / \"packages\" / \"neutral\" / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_claude_harness_alias_e2e.py"
+old = "repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_config_defaults_e2e.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_example_agent_with_os_env_bwrap.py"
+old = "REPO_ROOT / \"tests\" / \"resources\" / \"examples\" / \"agent_with_os_env_bwrap.yaml\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"agent_with_os_env_bwrap.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_example_agent_with_os_env_seatbelt.py"
+old = "REPO_ROOT / \"tests\" / \"resources\" / \"examples\" / \"agent_with_os_env_seatbelt.yaml\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"agent_with_os_env_seatbelt.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_example_swe_org.py"
+old = "REPO_ROOT / \"tests\" / \"resources\" / \"examples\" / \"swe_org.yaml\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"swe_org.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_examples_coverage_sync.py"
+old = "repo_root / \"tests\" / \"e2e\" / \"zof_neutral\""
+new = "repo_root / \"packages\" / \"neutral\" / \"tests\" / \"e2e\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_examples_coverage_sync.py"
+old = "repo_root / \"tests\" / \"resources\" / \"examples\""
+new = "repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_examples_coverage_sync.py"
+old = "repo_root / \"tests\" / \"resources\" / \"agents\""
+new = "repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_per_harness_claude_sdk.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_per_harness_codex.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_per_harness_cursor.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_per_harness_openai_agents_sdk.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_per_harness_pi.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_per_harness_qwen.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_pi_bundle_project_resources_e2e.py"
+old = "REPO_ROOT / \"zof_neutral\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_pi_claude_plugins_e2e.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_pi_managed_extensions_e2e.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_pi_retry_session_sync_e2e.py"
+old = "REPO_ROOT / \"zof_neutral\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_bang_e2e.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_ctrl_c_interrupt.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_ctrl_l_clear.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_ctrl_o_overview.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_ctrl_r_search.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_effort_e2e.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_history_recall.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_inline_tool_streaming.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_model_e2e.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_multiline.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_overview_subagent_visibility.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"coding_supervisor.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"coding_supervisor.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_overview_terminal_visibility.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"terminal_workers.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"terminal_workers.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_repl_smoke.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_run_zof_neutral.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_run_zof_neutral_joins_callers_trace.py"
+old = "zof_neutral_repo_root / \"sdks\" / \"python-client\""
+new = "zof_neutral_repo_root / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_run_zof_neutral_joins_callers_trace.py"
+old = "zof_neutral_repo_root / \"sdks\" / \"ui\""
+new = "zof_neutral_repo_root / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_run_zof_neutral_joins_callers_trace.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_run_zof_neutral_resumption.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_yaml_hello_world.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"agent_with_tools.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"agent_with_tools.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_yaml_hello_world_real.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"hello_world.yaml\""
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_yaml_policies.py"
+old = "zof_neutral_repo_root / \"tests\" / \"resources\" / \"examples\" / \"agent_with_policies.yaml\""
+new = "zof_neutral_repo_root / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\" / \"agent_with_policies.yaml\""
+
+[[edit]]
+file = "tests/e2e_ui/agents/test_agent_info_popover.py"
+old = "_REPO_ROOT / \"tests\" / \"tools\" / \"fixtures\" / \"echo_stdio_mcp_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"tools\" / \"fixtures\" / \"echo_stdio_mcp_server.py\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_claude_native_context_window_pin.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_claude_native_context_window_pin.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_cursor_native_launch_config_timeout.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_cursor_native_launch_config_timeout.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_native_pinned_model_namespace_launch.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_native_pinned_model_namespace_launch.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_opencode_bedrock_host_readiness.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_opencode_bedrock_host_readiness.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/chat/test_sidecar_mcp_allowlist.py"
+old = "REPO_ROOT / \"tests\" / \"tools\" / \"fixtures\" / \"allowlist_stdio_mcp_server.py\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"tools\" / \"fixtures\" / \"allowlist_stdio_mcp_server.py\""
+
+[[edit]]
+file = "tests/e2e_ui/conftest.py"
+old = "_REPO_ROOT / \"web\""
+new = "_REPO_ROOT / \"apps\" / \"web\""
+
+[[edit]]
+file = "tests/e2e_ui/conftest.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"server\" / \"static\" / \"web-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/conftest.py"
+old = "_REPO_ROOT / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"server\" / \"integration\" / \"mock_llm_server.py\""
+
+[[edit]]
+file = "tests/e2e_ui/desktop/test_about_dialog.py"
+old = "REPO_ROOT / \"web\" / \"electron\" / \"about\" / \"index.html\""
+new = "REPO_ROOT / \"apps\" / \"desktop\" / \"about\" / \"index.html\""
+
+[[edit]]
+file = "tests/e2e_ui/desktop/test_setup_connect.py"
+old = "REPO_ROOT / \"web\" / \"electron\" / \"setup\" / \"index.html\""
+new = "REPO_ROOT / \"apps\" / \"desktop\" / \"setup\" / \"index.html\""
+
+[[edit]]
+file = "tests/e2e_ui/messages/test_fork_carries_attachments.py"
+old = "_REPO_ROOT / \"tests\" / \"resources\" / \"test_image.png\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"test_image.png\""
+
+[[edit]]
+file = "tests/e2e_ui/scheduled/test_reminder_in_sandbox_session.py"
+old = "_REPO_ROOT / \"web\""
+new = "_REPO_ROOT / \"apps\" / \"web\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_claude_preview_session_config_parity.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_claude_preview_session_config_parity.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_custom_native_agent_picker_identity.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_custom_native_agent_picker_identity.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_managed_first_message_routing.py"
+old = "_REPO_ROOT / \"web\""
+new = "_REPO_ROOT / \"apps\" / \"web\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_native_picker_cli_parity.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_native_picker_cli_parity.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_stale_effort_after_create.py"
+old = "_REPO_ROOT / \"sdks\" / \"python-client\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-python\""
+
+[[edit]]
+file = "tests/e2e_ui/start_session/test_stale_effort_after_create.py"
+old = "_REPO_ROOT / \"sdks\" / \"ui\""
+new = "_REPO_ROOT / \"packages\" / \"sdk-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/test_embed_service_worker.py"
+old = "_REPO_ROOT / \"web\""
+new = "_REPO_ROOT / \"apps\" / \"web\""
+
+[[edit]]
+file = "tests/e2e_ui/visual/test_storybook_snapshot.py"
+old = "_REPO_ROOT / \"web\" / \"storybook-static\""
+new = "_REPO_ROOT / \"apps\" / \"web\" / \"storybook-static\""
+
+[[edit]]
+file = "tests/harnesses/pi_native/test_pi_native_extension.py"
+old = "REPO_ROOT\n        / \"zof_neutral\"\n        / \"resources\"\n        / \"pi_native\"\n        / \"zof_neutral_pi_native_extension.test.js\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"resources\" / \"pi_native\" / \"zof_neutral_pi_native_extension.test.js\""
+
+[[edit]]
+file = "tests/harnesses/pi_native/test_pi_native_extension.py"
+old = "REPO_ROOT\n        / \"zof_neutral\"\n        / \"resources\"\n        / \"pi_native\"\n        / \"zof_neutral_pi_native_extension.js\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"resources\" / \"pi_native\" / \"zof_neutral_pi_native_extension.js\""
+
+[[edit]]
+file = "tests/inner/test_native_attachments.py"
+old = "REPO_ROOT / \"web\" / \"src\" / \"lib\" / \"attachments.ts\""
+new = "REPO_ROOT / \"apps\" / \"web\" / \"src\" / \"lib\" / \"attachments.ts\""
+
+[[edit]]
+file = "tests/loadtest/test_loadtest_helpers.py"
+old = "REPO_ROOT / \"dev\" / \"loadtest\" / \"run.py\""
+new = "REPO_ROOT / \"scripts\" / \"dev\" / \"loadtest\" / \"run.py\""
+
+[[edit]]
+file = "tests/onboarding/test_onboarding_agent.py"
+old = "REPO_ROOT / \"zof_neutral\" / \"onboarding\" / \"agent\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"onboarding\" / \"agent\""
+
+[[edit]]
+file = "tests/runtime/policies/test_example_zof_neutral_yamls.py"
+old = "REPO_ROOT / \"tests\" / \"resources\" / \"examples\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"examples\""
+
+[[edit]]
+file = "tests/runtime/policies/test_example_zof_neutral_yamls.py"
+old = "REPO_ROOT\n    / \"tests\"\n    / \"resources\"\n    / \"agents\"\n    / \"secure_research_agent_os_env\"\n    / \"secure_research_agent_os_env.yaml\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"tests\" / \"resources\" / \"agents\" / \"secure_research_agent_os_env\" / \"secure_research_agent_os_env.yaml\""
+
+[[edit]]
+file = "tests/runtime/policies/test_sdk_elicitation_wiring.py"
+old = "REPO_ROOT / \"sdks\" / \"python-client\" / \"zof_neutral_client\""
+new = "REPO_ROOT / \"packages\" / \"sdk-python\" / \"zof_neutral_client\""
+
+[[edit]]
+file = "tests/runtime/test_content_resolver.py"
+old = "REPO_ROOT / \"web\" / \"src\" / \"lib\" / \"attachments.ts\""
+new = "REPO_ROOT / \"apps\" / \"web\" / \"src\" / \"lib\" / \"attachments.ts\""
+
+[[edit]]
+file = "tests/server/test_ui_feature_overrides.py"
+old = "_REPO_ROOT / \"web\" / \"src\" / \"lib\" / \"uiFeatureOverrides.ts\""
+new = "_REPO_ROOT / \"apps\" / \"web\" / \"src\" / \"lib\" / \"uiFeatureOverrides.ts\""
+
+[[edit]]
+file = "tests/server/test_ui_feature_overrides.py"
+old = "_REPO_ROOT / \"zof_neutral\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/spaces/test_space_skill.py"
+old = "REPO_ROOT / \"web\" / \"src\" / \"spaces\" / \"sdk\" / \"zofNeutralSdkTypes.ts\""
+new = "REPO_ROOT / \"apps\" / \"web\" / \"src\" / \"spaces\" / \"sdk\" / \"zofNeutralSdkTypes.ts\""
+
+[[edit]]
+file = "tests/spaces/test_space_skill.py"
+old = "REPO_ROOT / \"web\" / \"src\" / \"spaces\" / \"sdk\" / \"spaceDesignKit.ts\""
+new = "REPO_ROOT / \"apps\" / \"web\" / \"src\" / \"spaces\" / \"sdk\" / \"spaceDesignKit.ts\""
+
+[[edit]]
+file = "tests/spec/test_debby_example.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"resources\" / \"examples\" / \"debby\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"resources\" / \"examples\" / \"debby\""
+
+[[edit]]
+file = "tests/spec/test_feature_agent_contract.py"
+old = "REPO_ROOT / \"dev\" / \"feature-agent\""
+new = "REPO_ROOT / \"scripts\" / \"dev\" / \"feature-agent\""
+
+[[edit]]
+file = "tests/spec/test_recording_carveout_scope.py"
+old = "REPO_ROOT / \"dev\""
+new = "REPO_ROOT / \"scripts\" / \"dev\""
+
+[[edit]]
+file = "tests/spec/test_resolve_agent_bundle.py"
+old = "REPO_ROOT / \"dev\" / \"resolve-agent\""
+new = "REPO_ROOT / \"scripts\" / \"dev\" / \"resolve-agent\""
+
+[[edit]]
+file = "tests/spec/test_resolve_agent_contract.py"
+old = "REPO_ROOT / \"dev\" / \"resolve-agent\""
+new = "REPO_ROOT / \"scripts\" / \"dev\" / \"resolve-agent\""
+
+[[edit]]
+file = "tests/terminals/test_file_names.py"
+old = "_REPO / \"web\" / \"src\" / \"lib\" / \"terminalPathWord.ts\""
+new = "_REPO / \"apps\" / \"web\" / \"src\" / \"lib\" / \"terminalPathWord.ts\""
+
+[[edit]]
+file = "tests/test_loopback_proxy_guards.py"
+old = "_REPO_ROOT / \"zof_neutral\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/test_loopback_proxy_guards.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"chat.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"chat.py\""
+
+[[edit]]
+file = "tests/test_loopback_proxy_guards.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"cli.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"cli.py\""
+
+[[edit]]
+file = "tests/test_loopback_proxy_guards.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"runner\" / \"_entry.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"runner\" / \"_entry.py\""
+
+[[edit]]
+file = "tests/test_loopback_proxy_guards.py"
+old = "_REPO_ROOT / \"zof_neutral\" / \"runner\" / \"app.py\""
+new = "_REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"runner\" / \"app.py\""
+
+[[edit]]
+file = "tests/test_mcp_disabled_servers_coverage.py"
+old = "REPO_ROOT / \"zof_neutral\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/test_routing_model_switch_guards.py"
+old = "REPO_ROOT / \"zof_neutral\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\""
+
+[[edit]]
+file = "tests/tools/test_local.py"
+old = "REPO_ROOT / \"zof_neutral\" / \"tools\" / \"_runner.py\""
+new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"tools\" / \"_runner.py\""
+
+# The one CHANGELOG line (plan: Review Focus 7; error text recorded by G-CLONE).
+[[edit]]
+file = "CHANGELOG.md"
+old = "## Unreleased\n\n### Added\n"
+new = "## Unreleased\n\n### Changed\n\n- The repository layout changed. If you run from a git clone, run `uv sync\n  --extra all --group dev` after `git pull` (or `pip install -e .` again if you\n  installed with pip). Until then `zof-neutral` fails with\n  `ModuleNotFoundError: No module named 'zof_neutral'`.\n\n### Added\n"
+
+# protoc, buf and pyrefly need the import root (packages/neutral/src), not the checkout root.
+
+[[edit]]
+file = "buf.yaml"
+old = "  - path: .\n"
+new = "  - path: packages/neutral/src\n"
+
+[[edit]]
+file = "pyrefly.toml"
+old = "search-path = [\".\"]"
+new = "search-path = [\"packages/neutral/src\", \".\"]"
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = "# Repo root (this file lives in ``scripts/``). ``--proto_path`` is rooted here so\n# generated package paths match the imports the runtime uses (and each proto's\n# ``package`` line), e.g. ``zof_neutral/api/routing/v1/routing_pb2``.\n_REPO_ROOT = Path(__file__).resolve().parent.parent\n_API_ROOT = Path(\"zof_neutral/api\")\n"
+new = "# Repo root (this file lives in ``scripts/``).\n_REPO_ROOT = Path(__file__).resolve().parent.parent\n# Import root of the server package. ``--proto_path`` is rooted here so generated\n# package paths match the imports the runtime uses (and each proto's ``package``\n# line), e.g. ``zof_neutral.api.routing.v1.routing_pb2``.\n_PROTO_ROOT = Path(\"packages\") / \"neutral\" / \"src\"\n_API_ROOT = _PROTO_ROOT / \"zof_neutral\" / \"api\"\n"
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = "    protoc = [sys.executable, \"-m\", \"grpc_tools.protoc\", f\"--proto_path={_REPO_ROOT}\"]\n    (out_dir / _TS_OUT).mkdir(parents=True)\n"
+new = "    proto_root = _REPO_ROOT / _PROTO_ROOT\n    protoc = [sys.executable, \"-m\", \"grpc_tools.protoc\", f\"--proto_path={proto_root}\"]\n    (out_dir / _TS_OUT).mkdir(parents=True)\n    (out_dir / _PROTO_ROOT).mkdir(parents=True)\n"
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = "        f\"--python_out={out_dir}\",\n        f\"--pyi_out={out_dir}\",\n"
+new = "        f\"--python_out={out_dir / _PROTO_ROOT}\",\n        f\"--pyi_out={out_dir / _PROTO_ROOT}\",\n"
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = "        f\"--connectrpc_out={out_dir}\",\n"
+new = "        f\"--connectrpc_out={out_dir / _PROTO_ROOT}\",\n"
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = "        *(str(p) for p in _protos()),\n    ]\n    subprocess.run(cmd, check=True, cwd=_REPO_ROOT)\n"
+new = "        *(str(p.relative_to(_PROTO_ROOT)) for p in _protos()),\n    ]\n    subprocess.run(cmd, check=True, cwd=proto_root)\n"
+
+[[edit]]
+file = "scripts/gen_protobuf.py"
+old = "        *(str(p) for p in _services()),\n    ]\n    subprocess.run(ts_cmd, check=True, cwd=_REPO_ROOT)\n"
+new = "        *(str(p.relative_to(_PROTO_ROOT)) for p in _services()),\n    ]\n    subprocess.run(ts_cmd, check=True, cwd=proto_root)\n"
+
+# Subprocess test helpers: `tests` is no longer on sys.path through the editable install.
+[[edit]]
+file = "tests/conftest.py"
+old = "os.environ[\"ZOF_NEUTRAL_HARNESS_TMP_PARENT\"] = str(_TEST_HARNESS_TMP_PARENT)\n"
+new = "os.environ[\"ZOF_NEUTRAL_HARNESS_TMP_PARENT\"] = str(_TEST_HARNESS_TMP_PARENT)\n# Subprocesses import helpers as ``tests.*``. The editable install now adds only\n# packages/neutral/src to sys.path, so put the tests' parent on PYTHONPATH for them.\n_TESTS_PARENT = str(Path(__file__).resolve().parent.parent)\nos.environ[\"PYTHONPATH\"] = os.pathsep.join(\n    p for p in (_TESTS_PARENT, os.environ.get(\"PYTHONPATH\")) if p\n)\n"
+
+# --- Rust pod tool: code paths (the rewrite only sees slash tokens) --------------------------------
+# The root check named `zof-neutral/`, which never existed; check the real package dir instead.
+[[edit]]
+file = "dev/zof_neutral_dev/src/paths.rs"
+old = 'if !external_profile && (!root.join("zof_neutral").is_dir() || !root.join("web").is_dir())'
+new = """if !external_profile
+                && (!root.join("packages/neutral/src/zof_neutral").is_dir()
+                    || !root.join("apps/web").is_dir())"""
+
+[[edit]]
+file = "dev/zof_neutral_dev/src/pod.rs"
+old = '.unwrap_or_else(|| Path::new("web"))'
+new = '.unwrap_or_else(|| Path::new("apps/web"))'
+
+[[edit]]
+file = "dev/zof_neutral_dev/src/pod.rs"
+old = '.unwrap_or_else(|| Path::new("zof_neutral"))'
+new = '.unwrap_or_else(|| Path::new("packages/neutral/src/zof_neutral"))'
+
+[[edit]]
+file = "dev/zof_neutral_dev/src/pod.rs"
+old = 'repo_root.join("web").join("package.json")'
+new = 'repo_root.join("apps/web").join("package.json")'
+
+[[edit]]
+file = "dev/zof_neutral_dev/src/remote_ui.rs"
+old = 'let web = repo_root.join("web");'
+new = 'let web = repo_root.join("apps/web");'
+
+[[edit]]
+file = "dev/zof_neutral_dev/tests/pod_setup.rs"
+old = 'let web = repo.join("web");'
+new = 'let web = repo.join("apps/web");'
+
+# The crate directory is `zof_neutral_dev`; these named `dev/zof-neutral-dev` before the move too.
+[[edit]]
+file = "zof_neutral/inner/sandbox.py"
+old = '            sandbox = with_additional_read_roots(sandbox, [_project_root() / "zof_neutral"])'
+new = """            # The import root, not only the package: Python lists it to find ``zof_neutral``.
+            sandbox = with_additional_read_roots(sandbox, [_project_root()])"""
+
+[[edit]]
+file = "zof_neutral/inner/os_env.py"
+old = '            sandbox = with_additional_read_roots(sandbox, [Path(__file__).resolve().parents[1]])'
+new = '            sandbox = with_additional_read_roots(sandbox, [_project_root()])'
+
+# Module names in strings: the codemod rewrites imports only.
+[[edit]]
+file = "deploy/databricks/build.sh"
+old = '"${REPO_ROOT}/zof_neutral/server/static/web-ui"'
+new = '"${REPO_ROOT}/packages/neutral/src/zof_neutral/server/static/web-ui"'
+
+[[edit]]
+file = "dev/benchmarks/zof_neutral/environment.py"
+old = '"dev.benchmarks.zof_neutral.'
+new = '"scripts.dev.benchmarks.zof_neutral.'
+
+[[edit]]
+file = "dev/benchmarks/zof_neutral/journeys.py"
+old = '"dev.benchmarks.zof_neutral.'
+new = '"scripts.dev.benchmarks.zof_neutral.'
+
+[[edit]]
+file = "dev/repro_env/execution.py"
+old = '"dev.repro_env.'
+new = '"scripts.dev.repro_env.'
+
+[[edit]]
+file = "tests/test_repro_environment.py"
+old = '"dev.repro_env.'
+new = '"scripts.dev.repro_env.'
+
+[[edit]]
+file = "tests/dev/test_caption_recording.py"
+old = '"dev.caption_recording.'
+new = '"scripts.dev.caption_recording.'
+
+[[edit]]
+file = "tests/scripts/test_ci_usage.py"
+old = '"dev.ci_usage.'
+new = '"scripts.dev.ci_usage.'
+
+[[edit]]
+file = "tests/server/test_app.py"
+old = '"dev.benchmarks.zof_neutral.debug_router"'
+new = '"scripts.dev.benchmarks.zof_neutral.debug_router"'
+
+[[edit]]
+file = "tests/test_repro_execution.py"
+old = 'from dev.repro_env.execution import Journal'
+new = 'from scripts.dev.repro_env.execution import Journal'
+
+[[edit]]
+file = "tests/benchmarks/test_benchmark_smoke.py"
+old = 'from dev.benchmarks.zof_neutral import run as bench_run'
+new = 'from scripts.dev.benchmarks.zof_neutral import run as bench_run'
+
+[[edit]]
+file = "tests/benchmarks/test_ui_benchmark.py"
+old = """from dev.benchmarks.ui import run
+"""
+new = """from scripts.dev.benchmarks.ui import run
+"""
+
+# Subprocesses that import `tests` need the directory that holds it, which is no longer the checkout root.
+[[edit]]
+file = "tests/_helpers/repo_paths.py"
+old = """PACKAGE_ROOT: Path = _package_root()
+"""
+new = """PACKAGE_ROOT: Path = _package_root()
+TESTS_PARENT: Path = _tests_parent()
+"""
+
+[[edit]]
+file = "tests/_helpers/repo_paths.py"
+old = """\n
+REPO_ROOT: Path = _repo_root()
+"""
+new = """\n
+def _tests_parent() -> Path:
+    spec = importlib.util.find_spec("tests")
+    if spec is None or not spec.submodule_search_locations:
+        raise RuntimeError("tests is not importable")
+    return Path(next(iter(spec.submodule_search_locations))).resolve().parent
+
+
+REPO_ROOT: Path = _repo_root()
+"""
+
+[[edit]]
+file = "tests/harness_bench/test_completeness.py"
+old = 'REPO_ROOT'
+new = 'TESTS_PARENT'
+
+[[edit]]
+file = "tests/harnesses/claude_native/test_claude_native_slow_ready.py"
+old = 'REPO_ROOT'
+new = 'TESTS_PARENT'
+
+[[edit]]
+file = "tests/runner/test_terminal_files.py"
+old = 'REPO_ROOT'
+new = 'TESTS_PARENT'
+
+[[edit]]
+file = "tests/server/test_plane_processes.py"
+old = 'REPO_ROOT'
+new = 'TESTS_PARENT'
+
+[[edit]]
+file = "tests/db/test_schema_ddl_serialization.py"
+old = 'REPO_ROOT'
+new = 'TESTS_PARENT'
+
+[[edit]]
+file = "tests/runtime/harnesses/test_process_manager.py"
+old = '"PYTHONPATH": os.getcwd()'
+new = '"PYTHONPATH": str(TESTS_PARENT)'
+
+[[edit]]
+file = "tests/runtime/harnesses/test_process_manager.py"
+old = """from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
+"""
+new = """from tests._helpers.repo_paths import TESTS_PARENT
+from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
+"""
+
+# Paths relative to the package or a test's own tree, which the tests/** rewrite would wrongly prefix.
+[[edit]]
+file = "tests/util/test_checkout.py"
+old = 'PACKAGE_ROOT / "zof_neutral/util/checkout.py"'
+new = 'PACKAGE_ROOT / "zof_neutral" / "util" / "checkout.py"'
+
+[[edit]]
+file = "deploy/kubernetes/multi_replica/verify.py"
+old = """            cwd=ROOT,
+"""
+new = """            cwd=ROOT / "packages" / "neutral",
+"""
+
+[[edit]]
+file = "tests/test_repro_execution.py"
+old = """    for key in ("PYTHONPATH", "ZOF_NEUTRAL_REPRO_ATTEMPT_DIR"):
+        env.pop(key, None)
+"""
+new = """    for key in ("PYTHONPATH", "ZOF_NEUTRAL_REPRO_ATTEMPT_DIR"):
+        env.pop(key, None)
+    # `scripts` imports from the checkout root, `tests` from the directory that holds it.
+    env["PYTHONPATH"] = str(TESTS_PARENT)
+"""
+
+[[edit]]
+file = "tests/test_repro_execution.py"
+old = """from tests._helpers.repo_paths import REPO_ROOT
+"""
+new = """from tests._helpers.repo_paths import REPO_ROOT, TESTS_PARENT
+"""
+
+[[edit]]
+file = "tests/test_kiro_readiness_diagnostics.py"
+old = """from pathlib import Path
+from types import FunctionType
+"""
+new = """from types import FunctionType
+"""
+
+[[edit]]
+file = "tests/test_kiro_readiness_diagnostics.py"
+old = """from tests.server.integration import test_kiro_permission_delivery as delivery
+"""
+new = """from tests._helpers.repo_paths import REPO_ROOT
+from tests.server.integration import test_kiro_permission_delivery as delivery
+"""
+
+[[edit]]
+file = "tests/test_kiro_readiness_diagnostics.py"
+old = 'Path(delivery.__file__).parents[3]'
+new = 'REPO_ROOT'
+
+[[edit]]
+file = "tests/deploy/test_databricks_web_ui.py"
+old = 'repo / "zof_neutral" / "server" / "static" / "web-ui"'
+new = 'repo / "packages" / "neutral" / "src" / "zof_neutral" / "server" / "static" / "web-ui"'
+
+[[edit]]
+file = "tests/inner/test_sandbox.py"
+old = 'str((sandbox._project_root() / "zof_neutral").resolve()),'
+new = "str(sandbox._project_root().resolve()),"
+
+# Broken before the move too: the only shared scheme is ZofNeutral.xcscheme (plan, corrections).
+[[edit]]
+file = "web/ios/fastlane/Fastfile"
+old = 'scheme: "Zof Neutral",'
+new = 'scheme: "ZofNeutral",'
+
+# The desktop app no longer sits inside web/, but the SPA still imports two of its modules.
+[[edit]]
+file = "deploy/docker/Dockerfile"
+old = "COPY web/ ./web/\n"
+new = "COPY apps/web/ ./apps/web/\nCOPY apps/desktop/src/ ./apps/desktop/src/\n"
+
+[[edit]]
+file = "deploy/docker/Dockerfile.ubi"
+old = "COPY web/ ./web/\n"
+new = "COPY apps/web/ ./apps/web/\nCOPY apps/desktop/src/ ./apps/desktop/src/\n"
+
+[[edit]]
+file = "web/electron/e2e/desktopHarness.js"
+old = "  REPO_ROOT,\n  \"tests\",\n  \"server\",\n"
+new = "  REPO_ROOT,\n  \"packages\",\n  \"neutral\",\n  \"tests\",\n  \"server\",\n"
+
+# Runnable files the bulk rewrites do not reach (shell, extensionless, import roots, joined paths).
+[[edit]]
+file = "dev/benchmarks/zof_neutral/run.py"
+old = "        next(\n            p\n            for p in Path(__file__).resolve().parents\n            if (p / \"NOTICE\").is_file() and (p / \"pnpm-workspace.yaml\").is_file()\n        )\n    ),\n)\n"
+new = "        next(\n            p\n            for p in Path(__file__).resolve().parents\n            if (p / \"NOTICE\").is_file() and (p / \"pnpm-workspace.yaml\").is_file()\n        )\n    ),\n)\n# The harness imports ``tests``, which lives beside the package.\nsys.path.insert(1, str(Path(sys.path[0]) / \"packages\" / \"neutral\"))\n"
+
+[[edit]]
+file = "dev/benchmarks/ui/run.py"
+old = "        next(\n            p\n            for p in Path(__file__).resolve().parents\n            if (p / \"NOTICE\").is_file() and (p / \"pnpm-workspace.yaml\").is_file()\n        )\n    ),\n)\n"
+new = "        next(\n            p\n            for p in Path(__file__).resolve().parents\n            if (p / \"NOTICE\").is_file() and (p / \"pnpm-workspace.yaml\").is_file()\n        )\n    ),\n)\n# The harness imports ``tests``, which lives beside the package.\nsys.path.insert(1, str(Path(sys.path[0]) / \"packages\" / \"neutral\"))\n"
+
+[[edit]]
+file = "dev/loadtest/run.py"
+old = "if str(_REPO_ROOT) not in sys.path:\n    sys.path.insert(0, str(_REPO_ROOT))\n"
+new = "for _import_root in (_REPO_ROOT / \"packages\" / \"neutral\", _REPO_ROOT):\n    if str(_import_root) not in sys.path:\n        sys.path.insert(0, str(_import_root))\n"
+
+[[edit]]
+file = "examples/mcp-registry/Dockerfile.dockerignore"
+old = "web\ntests\neditors\ndocs\ndesigns\nzof_neutral/server/static/web-ui"
+new = "apps\npackages/neutral/tests\ndocs\npackages/neutral/src/zof_neutral/server/static/web-ui"
+
+[[edit]]
+file = "feature-map/skills/verify-zof-neutral/scripts/verify-env"
+old = "[[ -f zof_neutral/server"
+new = "[[ -f packages/neutral/src/zof_neutral/server"
+
+[[edit]]
+file = "feature-map/skills/verify-zof-neutral/scripts/verify-env"
+old = "python -m dev.repro_env"
+new = "python -m scripts.dev.repro_env"
+
+[[edit]]
+file = ".claude/skills/polly-e2e-dev/polly_cuj.py"
+old = "_MOCK_SERVER_REL = Path(\"tests\") / \"server\" / \"integration\" / \"mock_llm_server.py\""
+new = "_MOCK_SERVER_REL = Path(\"packages/neutral/tests/server/integration/mock_llm_server.py\")"
+
+[[edit]]
+file = "tests/e2e_ui/visual/regen_baseline_docker.sh"
+old = "tests/e2e_ui/visual"
+new = "packages/neutral/tests/e2e_ui/visual"
+
+[[edit]]
+file = "tests/e2e_ui/visual/regen_baseline_docker.sh"
+old = "\"zof_neutral/server/static/web-ui\""
+new = "\"packages/neutral/src/zof_neutral/server/static/web-ui\""
+
+[[edit]]
+file = "tests/e2e_ui/visual/regen_baseline_docker.sh"
+old = "\"web/storybook-static\""
+new = "\"apps/web/storybook-static\""
+
+[[edit]]
+file = "tests/e2e_ui/visual/regen_baseline_docker.sh"
+old = "/work/web 2>"
+new = "/work/apps/web 2>"
+
+[[edit]]
+file = "tests/e2e_ui/visual/update_baseline_from_pr.sh"
+old = "tests/e2e_ui/visual"
+new = "packages/neutral/tests/e2e_ui/visual"
+
+[[edit]]
+file = "tests/e2e/test_codex_native_child_visibility_e2e.py"
+old = "cwd=self.repository / \"web\","
+new = "cwd=self.repository / \"apps\" / \"web\","
+
+[[edit]]
+file = "zof_neutral/server/static/api_only_landing.html"
+old = "<pre>cd web\n"
+new = "<pre>cd apps/web\n"
+
+[[edit]]
+file = "tests/e2e/zof_neutral/test_serve_zof_neutral_routes.py"
+old = "(\"tests\", \"resources\", \"examples\", \"hello_world.yaml\")"
+new = "(\"packages\", \"neutral\", \"tests\", \"resources\", \"examples\", \"hello_world.yaml\")"
+
+[[edit]]
+file = "tests/e2e/test_pi_main_terminal_tmux_disappears_e2e.py"
+old = "str(_WORKTREE / \"sdks\" / \"python-client\")"
+new = "str(_WORKTREE / \"packages\" / \"sdk-python\")"
+
+[[edit]]
+file = "tests/e2e/test_pi_main_terminal_tmux_disappears_e2e.py"
+old = "str(_WORKTREE / \"sdks\" / \"ui\")"
+new = "str(_WORKTREE / \"packages\" / \"sdk-ui\")"
+
+[[edit]]
+file = "tests/e2e/test_pi_main_terminal_tmux_disappears_e2e.py"
+old = "            str(_WORKTREE),\n"
+new = "            str(_WORKTREE / \"packages\" / \"neutral\" / \"src\"),\n"
+
+[[edit]]
+file = "tests/e2e/test_pi_native_unmanaged_model.py"
+old = "str(_WORKTREE / \"sdks\" / \"python-client\")"
+new = "str(_WORKTREE / \"packages\" / \"sdk-python\")"
+
+[[edit]]
+file = "tests/e2e/test_pi_native_unmanaged_model.py"
+old = "str(_WORKTREE / \"sdks\" / \"ui\")"
+new = "str(_WORKTREE / \"packages\" / \"sdk-ui\")"
+
+[[edit]]
+file = "tests/e2e/test_pi_native_unmanaged_model.py"
+old = "            str(_WORKTREE),\n"
+new = "            str(_WORKTREE / \"packages\" / \"neutral\" / \"src\"),\n"
+
+# --- Grouping support: old module paths keep importing ---
+[[edit]]
+file = "zof_neutral/__init__.py"
+old = "from typing import TYPE_CHECKING, Any  # noqa: E402\n"
+new = "from typing import TYPE_CHECKING, Any  # noqa: E402\n\nfrom zof_neutral import _moved_modules  # noqa: E402\n\n_moved_modules.install()\n"
+
+[[edit]]
+file = "zof_neutral/spec/legacy_names.py"
+old = "# Old module path -> new module path for modules moved inside ``zof_neutral``; the layout\n# grouping PRs fill it so stored dotted paths keep loading.\nMOVED_MODULES: dict[str, str] = {}\n\n"
+new = ""
+
+[[edit]]
+file = "zof_neutral/spec/legacy_names.py"
+old = "from pathlib import Path\n\nLEGACY_EXECUTOR_TYPE"
+new = "from pathlib import Path\n\nfrom zof_neutral._moved_modules import MOVED_MODULES\n\nLEGACY_EXECUTOR_TYPE"
+
+# --- Owner decision: package authors ---
+[[edit]]
+file = "pyproject.toml"
+old = "    { name = \"Databricks, Inc.\" },"
+new = "    { name = \"Zof AI, Inc.\" },"
+
+# --- How to carry a branch over ---
+[[edit]]
+file = "CONTRIBUTING.md"
+old = "### CI freshness\n"
+new = "### Moving a branch onto the new layout\n\nThe code now lives under `apps/`, `packages/` and `scripts/dev/`; `scripts/restructure/rules.toml`\nlists every move.\n\n- **Existing clones:** after `git pull`, run `uv sync --extra all --group dev` (or `pip install -e .`\n  again if you installed with pip). Until then `zof-neutral` fails with\n  `ModuleNotFoundError: No module named 'zof_neutral'`.\n- **A branch cut before the move:** from an up-to-date `dev` checkout with `.venv` active, run\n  `bash scripts/restructure/rebase_onto_new_layout.sh <branch>`. It works on a new branch,\n  `<branch>-relayout`, and leaves yours alone.\n- If it stops on a conflict with the old layout, resolve it, commit, and run the two commands it\n  prints to continue.\n- Once it prints \"Next:\", resolve any conflicts it lists, fix the old paths, commit, then run the\n  tests.\n- If modules your branch imports have moved inside `zof_neutral` since, update them with\n  `scripts/restructure/move_map.py codemod`.\n\n### CI freshness\n"
