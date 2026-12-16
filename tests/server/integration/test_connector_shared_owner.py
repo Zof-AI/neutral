@@ -235,3 +235,14 @@ async def test_only_the_owner_reports_leaving_plan_mode(client, db_uri):
         json={"type": "external_codex_collaboration_mode_change", "data": {"mode": "default"}},
     )
     assert answer.status_code == 403, answer.text
+
+
+@pytest.mark.parametrize("key", ["zof_neutral.written_by_others", "ZOF_NEUTRAL.Written_By_Others"])
+async def test_the_shared_mark_is_the_servers_alone(client, db_uri, key):
+    session_id = await _session_with(client, db_uri, shared=False)
+    answer = await client.patch(
+        f"/v1/sessions/{session_id}",
+        headers={"X-Forwarded-Email": OWNER},
+        json={"labels": {key: ""}},
+    )
+    assert answer.status_code == 400, answer.text

@@ -102,8 +102,11 @@ def launch_args_loosen(args: Sequence[str], baseline: Sequence[str] | None) -> b
         wanted = _without(wanted, allowed)
     rest = iter(wanted)
     for arg in rest:
-        name, has_value, _ = arg.partition("=")
-        if name not in _NEUTRAL_VALUE_OPTIONS or (not has_value and next(rest, None) is None):
+        name, has_value, value = arg.partition("=")
+        if not has_value:
+            value = next(rest, None) or ""
+        # A value that looks like an option may be read as one.
+        if name not in _NEUTRAL_VALUE_OPTIONS or not value or value.startswith("-"):
             return True
     return False
 
