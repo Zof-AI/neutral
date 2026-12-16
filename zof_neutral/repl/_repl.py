@@ -558,6 +558,14 @@ def _render_startup_banner_ansi(
         else server_version
     )
 
+    from zof_neutral_ui_sdk.terminal._linkify import visible_controls
+
+    # An agent's name, model and folder can be anyone's text.
+    ui_name = visible_controls(ui_name, one_line=True)
+
+    def _row(text: str) -> BannerLine:
+        return BannerLine(visible_controls(text, one_line=True), dim=True)
+
     if header is None:
         banner = startup_banner_strings(
             ui_name,
@@ -568,18 +576,18 @@ def _render_startup_banner_ansi(
 
     info_lines: list[BannerLine] = []
     if header.description:
-        info_lines.append(BannerLine(header.description, dim=True))
+        info_lines.append(_row(header.description))
     # Model + credential on one row: "<model>  ·  <glyph credential>".
     # Either part may be absent (a subscription with no pinned model shows
     # just the credential; a remote target with no local harness shows
     # neither, so the row is skipped).
     if header.model_label and header.credential:
-        info_lines.append(BannerLine(f"{header.model_label}  ·  {header.credential}", dim=True))
+        info_lines.append(_row(f"{header.model_label}  ·  {header.credential}"))
     elif header.credential:
-        info_lines.append(BannerLine(header.credential, dim=True))
+        info_lines.append(_row(header.credential))
     elif header.model_label:
-        info_lines.append(BannerLine(header.model_label, dim=True))
-    info_lines.append(BannerLine(header.folder, dim=True))
+        info_lines.append(_row(header.model_label))
+    info_lines.append(_row(header.folder))
     # Server URL + installed version on one row: "<url>  ·  server <ver>".
     # The URL is shown for ANY server target, loopback included — a local
     # dev server (``http://127.0.0.1:<port>``) is meaningful context here,
@@ -591,9 +599,9 @@ def _render_startup_banner_ansi(
         url_row = display_url
         if version:
             url_row = f"{display_url}  ·  server {version}"
-        info_lines.append(BannerLine(url_row, dim=True))
+        info_lines.append(_row(url_row))
     elif version:
-        info_lines.append(BannerLine(f"server {server_version}", dim=True))
+        info_lines.append(_row(f"server {server_version}"))
 
     banner = startup_banner_strings(ui_name, info_lines=info_lines, art_color="#F43BA6")
     if header.creds_line:
@@ -605,7 +613,7 @@ def _render_startup_banner_ansi(
         return (
             f"{banner.ansi}\n\n"
             f"  {_ANSI_DIM}{lead}{_ANSI_RESET}\n"
-            f"  {_ANSI_DIM}{header.creds_line}{_ANSI_RESET}"
+            f"  {_ANSI_DIM}{visible_controls(header.creds_line, one_line=True)}{_ANSI_RESET}"
         )
     return banner.ansi
 
@@ -7436,6 +7444,29 @@ def _reconstruct_terminals_from_items(
     return list(live.values())
 
 
+async def _typing_closed_reason(
+    client: ZofNeutralClient, conv_id: str, name: str, session: str
+) -> str | None:
+    """Why nobody types into this terminal, or ``None``; one that can't be checked is closed."""
+    from urllib.parse import quote
+
+    from zof_neutral.cli_diagnostics import printable
+    from zof_neutral.entities.session_resources import terminal_resource_id
+
+    terminal = quote(terminal_resource_id(name, session), safe="")
+    path = f"/v1/sessions/{quote(conv_id, safe='')}/resources/terminals/{terminal}"
+    try:
+        resp = await client._http.get(f"{client._base_url}{path}", timeout=5.0)
+        if resp.status_code == 404:
+            return None
+        if resp.status_code == 200:
+            reason = resp.json()["metadata"].get("typing_closed")
+            return printable(reason) if isinstance(reason, str) and reason else None
+    except Exception:  # noqa: BLE001 — any unreadable answer opens it read-only, never writable
+        _log.debug("could not check whether a terminal takes typing", exc_info=True)
+    return "Couldn't check whether this terminal belongs to a room."
+
+
 async def _open_terminal_in_tmux(
     target: OverlayTarget,
     *,
@@ -7498,6 +7529,10 @@ async def _open_terminal_in_tmux(
         # ``O`` / ``R`` on the main / sub-agent rows is harmless.
         return
     conv_id, name, session = decoded
+    from zof_neutral_ui_sdk.terminal._linkify import visible_controls
+
+    # The agent chose this name.
+    label = visible_controls(target.label, one_line=True)
 
     if not os.environ.get("TMUX"):
         # Outside tmux there's no host session for the new
@@ -7528,7 +7563,7 @@ async def _open_terminal_in_tmux(
         import sys as _sys
 
         print(
-            f"\nCan't open attach for {target.label}: items fetch failed.\n",
+            f"\nCan't open attach for {label}: items fetch failed.\n",
             file=_sys.stderr,
         )
         return
@@ -7538,11 +7573,17 @@ async def _open_terminal_in_tmux(
         for info in _reconstruct_terminals_from_items(items, conv_id=conv_id)
         if info.name == name and info.session == session
     ]
+    closed = None
+    if not (read_only and matches):
+        closed = await _typing_closed_reason(client, conv_id, name, session)
+    if not matches and closed is not None:
+        print(f"\n{closed}\n", file=sys.stderr)
+        return
     if not matches:
         import sys as _sys
 
         print(
-            f"\nCan't open attach for {target.label}: terminal is no longer "
+            f"\nCan't open attach for {label}: terminal is no longer "
             f"live (closed since the sidebar was built).\n",
             file=_sys.stderr,
         )
@@ -7560,7 +7601,7 @@ async def _open_terminal_in_tmux(
     # opens just to error and close).
     if not _tmux_session_alive(info.socket, info.target):
         print(
-            f"\nCan't open attach for {target.label}: tmux session is gone "
+            f"\nCan't open attach for {label}: tmux session is gone "
             f"(user likely exited the shell on a previous attach, killing "
             f"the agent's pane → window → session → tmux server). The "
             f"sidebar still shows it as live because no sys_terminal_close "
@@ -7570,6 +7611,9 @@ async def _open_terminal_in_tmux(
         )
         return
 
+    if closed is not None:
+        print(f"\n{closed} Opening it read-only.\n", file=_sys.stderr)
+        read_only = True
     # ``tmux new-window`` runs inside the user's existing tmux
     # session ($TMUX picks it up). The argument is the shell
     # command that the new window's pane will run — we hand
@@ -7588,8 +7632,7 @@ async def _open_terminal_in_tmux(
         )
     except (FileNotFoundError, _subprocess.CalledProcessError, _subprocess.TimeoutExpired):
         print(
-            f"\nCan't open attach for {target.label}: tmux new-window failed. "
-            f"Run manually: {inner}\n",
+            f"\nCan't open attach for {label}: tmux new-window failed. Run manually: {inner}\n",
             file=_sys.stderr,
         )
 

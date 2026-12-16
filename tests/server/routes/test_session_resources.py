@@ -545,9 +545,12 @@ def _sessions_app(conversation_store: _ConversationStore, **router_options: Any)
         exc: ZofNeutralError,
     ) -> JSONResponse:
         del request
+        retry_after = getattr(exc, "retry_after", None)
+        headers = {"Retry-After": str(retry_after)} if isinstance(retry_after, int) else None
         return JSONResponse(
             status_code=exc.http_status,
             content={"error": {"code": exc.code, "message": exc.message}},
+            headers=headers,
         )
 
     class _StubAgentStore:
@@ -643,6 +646,7 @@ async def test_get_session_labels_uses_labels_only_path(
             "zof_neutral.wrapper": "claude-code-native-ui",
         },
         "starts_turns": True,
+        "typing_closed": False,
     }
     assert fake_runner.calls == []
 

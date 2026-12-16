@@ -65,6 +65,7 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
 
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -194,6 +195,7 @@ async def test_a_tagged_message_with_a_screenshot_goes_to_the_tagged_agent(
 
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -364,6 +366,7 @@ async def test_add_agent_with_name(collaboration, accounts_app, db_uri, monkeypa
 
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -454,6 +457,8 @@ async def _room_with_codex(client, db_uri, monkeypatch, leila, *, add=True):
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_create_main_lane", main_lane, raising=False)
     monkeypatch.setattr(RoomService, "_run", run)
+    # No runner is connected while the agent joins; the join's own tests cover its answer.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -1376,6 +1381,8 @@ async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_
 
 async def _room_with_member_of(client, db_uri, monkeypatch, adder, other):
     """A Claude Code room where *adder* added Codex; *other* may edit the room too."""
+    # No runner is connected while the agent joins; the join's own tests cover its answer.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -1849,3 +1856,126 @@ async def test_a_closed_rooms_agent_starts_no_turn_by_itself(
         assert not any(each["suppress_recovery_turn"] for each in told)
     assert labels.json()["starts_turns"] is not add
     assert admitted.json() == {"admitted": not add}
+
+
+SUB_AGENT_STOPPED = (
+    "This sub-agent stopped when other agents joined its room. Tag an agent in the room instead."
+)
+PROMPT = {"event": {"type": "PHASE_REQUEST", "target": "", "data": {"text": "edit a file"}}}
+TO_SUB_AGENT = {
+    "person": ("leila@example.test", "events", message("go on")),
+    "another agent": ("leila@example.test", "events", message("go on")),
+    "its own runner": ("runner", "events", _meta("[System: timer t1 fired]")),
+    "command": ("leila@example.test", "events", SKILL_COMMAND),
+    "tool result": ("leila@example.test", "events", TOOL_RESULT),
+    "retry": ("leila@example.test", "events", _event("retry_session", {})),
+    "approval": (
+        "leila@example.test",
+        "elicitations/elicit_1/resolve",
+        {"action": "accept", "content": {}},
+    ),
+}
+
+
+async def _room_and_sub_agent(client, db_uri, monkeypatch, *, add, gone=False):
+    """A room whose agent had started a sub-agent; Codex joins after that when *add*."""
+    leila = "leila@example.test"
+    base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila, add=False)
+    store = SqlAlchemyConversationStore(db_uri)
+    room = store.get_conversation(base.rsplit("/", 1)[1])
+    child = store.create_conversation(
+        kind="sub_agent",
+        title="impl:task-1",
+        parent_conversation_id=room.id,
+        agent_id=room.agent_id,
+        sub_agent_name="impl",
+        runner_id=room.runner_id,
+    )
+    store.set_labels(
+        child.id,
+        {k: v for k, v in room.labels.items() if k in ("zof_neutral.ui", "zof_neutral.wrapper")},
+    )
+    if add:
+        await _add_codex(client, db_uri, base, cookies, leila)
+    if gone:
+        # The step that opens it again was lost.
+        (member,) = room_members(store.get_conversation(room.id).labels)
+        store.delete_label(room.id, member_label(member.key))
+    return base, f"/v1/sessions/{child.id}", cookies
+
+
+@pytest.mark.parametrize("case", list(TO_SUB_AGENT))
+@pytest.mark.parametrize(
+    ("flag", "add", "gone", "closed"),
+    [
+        (True, True, False, True),
+        (True, False, False, False),
+        (False, True, False, False),
+        (True, True, True, False),
+    ],
+    ids=["closed room", "one agent", "flag off", "one agent again"],
+)
+async def test_nothing_reaches_a_closed_rooms_sub_agent(
+    accounts_app, db_uri, monkeypatch, case, flag, add, gone, closed
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    app, native_inputs = accounts_app.app, []
+    if flag:
+        app.state.feature_flags = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+
+    async def on_native(request):
+        native_inputs.append(request)
+        return httpx.Response(202, json={"queued": True})
+
+    who, path, body = TO_SUB_AGENT[case]
+    extra = AGENT_HEADER if case == "another agent" else {}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        _, child, cookies = await _room_and_sub_agent(
+            client, db_uri, monkeypatch, add=add, gone=gone
+        )
+        async with install_recording_runner(monkeypatch, on_native).client:
+            sent = await client.post(
+                f"{child}/{path}", headers={**cookies[who], **extra}, json=body
+            )
+            typed = await client.post(
+                f"{child}/policies/evaluate", headers=cookies["admin"], json=PROMPT
+            )
+            told = await client.get(f"{child}/labels", headers=cookies["admin"])
+    assert (SUB_AGENT_STOPPED in sent.text) is closed, sent.text
+    if closed:
+        assert sent.status_code == 409
+        assert _messages(native_inputs) == []
+        assert typed.json() == {"result": "POLICY_ACTION_DENY", "reason": SUB_AGENT_STOPPED}
+    else:
+        assert typed.json()["result"] == "POLICY_ACTION_ALLOW"
+    assert told.json()["typing_closed"] is closed
+    assert told.json()["starts_turns"] is not closed
+
+
+@pytest.mark.parametrize(
+    ("add", "flag"), [(True, True), (False, True), (True, False)], ids=["closed", "one", "off"]
+)
+async def test_a_closed_rooms_agent_gets_no_new_sub_agent(
+    accounts_app, db_uri, monkeypatch, add, flag
+):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+
+    app = accounts_app.app
+    if flag:
+        app.state.feature_flags = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(
+            client, db_uri, monkeypatch, "leila@example.test", add=add
+        )
+        room = SqlAlchemyConversationStore(db_uri).get_conversation(base.rsplit("/", 1)[1])
+        made = await client.post(
+            "/v1/sessions",
+            headers=cookies["admin"],
+            json={"agent_id": room.agent_id, "parent_session_id": room.id, "title": "task"},
+        )
+    refused = "This room's agents work in their own copies." in made.text
+    assert refused is (add and flag), made.text
+    assert (made.status_code == 409) is refused

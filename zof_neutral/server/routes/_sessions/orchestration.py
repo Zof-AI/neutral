@@ -14110,6 +14110,9 @@ async def _create_session_from_existing_agent(
             permission_store,
             conversation_store,
         )
+        from zof_neutral.server.room_direct_writes import refuse_new_sub_agent
+
+        await refuse_new_sub_agent(request.app.state, conversation_store, body.parent_session_id)
 
     from zof_neutral.factory.role_launch import (
         require_role_labels,

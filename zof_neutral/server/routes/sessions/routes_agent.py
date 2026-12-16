@@ -735,6 +735,7 @@ def register_agent_routes(
                 has_bound_runner_authority,
                 room_closed_sentence,
                 room_closed_to_direct_writes,
+                settle_sub_agent,
             )
             from zof_neutral.tools.builtins.journal import JOURNAL_TOOLS
             from zof_neutral.tools.builtins.spaces import SPACE_TOOL_NAMES
@@ -756,6 +757,8 @@ def register_agent_routes(
                     )
 
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if conv is not None:
+                conv = await settle_sub_agent(request.app.state, conversation_store, conv)
             # A tool runs in the room's folder, which only Land changes once agents join.
             # A handed-off agent's own runner is refused too: its worktree is its successor's.
             if (

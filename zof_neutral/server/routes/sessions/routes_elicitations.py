@@ -37,6 +37,7 @@ from zof_neutral.server.room_direct_writes import (
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -160,6 +161,7 @@ def register_elicitations_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if conv is None:
                 raise _session_not_found()
+        conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         if room_is_joining(conv.id) and not has_bound_runner_authority(request.headers, conv):
             raise RetryLater(ROOM_JOINING)
         if _room_runner_closed(request, conv):

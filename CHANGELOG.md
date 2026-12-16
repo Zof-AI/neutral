@@ -31,6 +31,9 @@ Unreleased until it ships to `main`.
   person. They see the exact text and approve or decline it; an approval runs it
   once on their account. Still behind the room collaboration flag. Turning
   rooms off expires every request still waiting.
+- Once a room has agents, its own agent starts no turn by itself, typing into
+  its terminals is refused, and its sub-agents stop with it when another agent
+  joins.
 
 ### Changed
 

@@ -447,13 +447,24 @@ async def _room_typing_closed(
 
     if not collaboration_on(websocket.app.state):
         return None
-    conv = None
-    if conversation_store is not None:
-        try:
-            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
-        except Exception:
-            _logger.warning("Could not read room state for terminal attach", exc_info=True)
+    conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
     return _room_typing_refusal(websocket.app.state, conv)
+
+
+async def _read_room_state(
+    app_state: object, session_id: str, conversation_store: ConversationStore | None
+) -> Conversation | None:
+    """The session as its room is now, or ``None`` when it can't be read."""
+    from zof_neutral.server.room_direct_writes import settle_sub_agent
+
+    if conversation_store is None:
+        return None
+    try:
+        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        return conv and await settle_sub_agent(app_state, conversation_store, conv)
+    except Exception:
+        _logger.warning("Could not read room state for terminal attach", exc_info=True)
+        return None
 
 
 async def _end_closed_attach(websocket: WebSocket, reason: str) -> None:
@@ -516,12 +527,7 @@ def _room_typing_gate(
         if now - checked < _ROOM_RECHECK_SECONDS:
             return None
         checked = now
-        conv = None
-        if conversation_store is not None:
-            try:
-                conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
-            except Exception:
-                _logger.warning("Could not re-read room state for terminal attach", exc_info=True)
+        conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
         return _room_typing_refusal(websocket.app.state, conv)
 
     return refusal
