@@ -3100,6 +3100,37 @@
         "title": "DailyCost",
         "type": "object"
       },
+      "DecideRequest": {
+        "additionalProperties": false,
+        "description": "The answer of the person who added the agent; the server runs the text it stored.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "decline"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "request_digest": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Digest"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "DecideRequest",
+        "type": "object"
+      },
       "DiskStatus": {
         "properties": {
           "checked_at": {
@@ -8178,6 +8209,28 @@
         "title": "ReconnectLiveMCPServerRequest",
         "type": "object"
       },
+      "RequestDecided": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "approved",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "RequestDecided",
+        "type": "object"
+      },
       "ResetSessionModelOverrideRequest": {
         "additionalProperties": false,
         "description": "Reset a launch-time model selection only while that selection is current.",
@@ -12669,6 +12722,19 @@
             "description": "Session-scoped guardrails labels. Empty dict when no labels have been written.",
             "title": "Labels",
             "type": "object"
+          },
+          "starts_turns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "description": "Whether the session's runner may start a turn by itself, e.g. after a reconnect. ``False`` while the session takes turns only from its room; ``None`` when that can't be told yet.",
+            "title": "Starts Turns"
           }
         },
         "required": [
@@ -28580,6 +28646,68 @@
           }
         },
         "summary": "Put Read State",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/requests/{request_id}": {
+      "post": {
+        "description": "Approve or decline a teammate's message to an agent, for the person who added it only.\n\nAn approval runs the stored message once, on that person's computer and account.",
+        "operationId": "decide_room_request_v1_sessions__session_id__requests__request_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestDecided"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Room Request",
         "tags": [
           "sessions"
         ]

@@ -40,7 +40,12 @@ interface ElicitationData {
   content_preview?: string;
   native_delivery?: NativePermissionDelivery;
   permission_directories?: string[];
+  cwd?: string;
   file_edit?: unknown;
+  request_digest?: string;
+  request_shortened?: boolean;
+  /** Everything the request asks for; the card shows this rather than the preview. */
+  full_request?: string;
 }
 
 type PageState =
@@ -75,7 +80,7 @@ export function ApprovePage() {
       const revision = submission.current.revision;
       try {
         const res = await authenticatedFetch(
-          `/v1/sessions/${encodeURIComponent(sessionId)}/elicitations/${encodeURIComponent(elicitationId)}`,
+          `/v1/sessions/${encodeURIComponent(sessionId)}/elicitations/${encodeURIComponent(elicitationId)}?full=true`,
         );
         if (cancelled) return;
         if (!res.ok) {
@@ -153,11 +158,19 @@ export function ApprovePage() {
               action,
               ...(content ? { content } : {}),
               ...(meta ? { _meta: meta } : {}),
+              ...(state.kind === "pending" && state.data.request_digest
+                ? { request_digest: state.data.request_digest }
+                : {}),
             }),
           },
         );
         if (!res.ok && submission.current === submitted) {
-          setState({ kind: "error", message: `Resolve failed: ${res.status}` });
+          const body = (await res.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          if (submission.current !== submitted) return;
+          const message = body?.error?.message ?? `Resolve failed: ${res.status}`;
+          setState({ kind: "error", message });
         }
       } catch (err) {
         if (submission.current === submitted) {
@@ -171,6 +184,8 @@ export function ApprovePage() {
   );
 
   const fileEdit = state.kind === "pending" ? fileEditRequestFromWire(state.data.file_edit) : null;
+  const cutShort =
+    state.kind === "pending" && state.data.request_shortened === true && !state.data.full_request;
   const usesApprovalCard =
     state.kind === "pending" &&
     (Boolean(state.data.native_delivery) ||
@@ -236,13 +251,21 @@ export function ApprovePage() {
           message={state.data.message ?? ""}
           phase={state.data.phase ?? ""}
           policyName={state.data.policy_name ?? ""}
-          contentPreview={state.data.content_preview ?? ""}
+          contentPreview={
+            (state.data.request_shortened ? state.data.full_request : undefined) ??
+            state.data.content_preview ??
+            ""
+          }
+          requestShortened={cutShort}
+          requestSessionId={sessionId}
           requestedSchema={{}}
           status="pending"
           response={null}
           nativeDelivery={state.data.native_delivery}
           permissionDirectories={state.data.permission_directories}
           fileEdit={fileEdit}
+          cwd={state.data.cwd}
+          requestDigest={state.data.request_digest}
           onSubmit={(_id, action, content, meta) => void submit(action, content, meta)}
         />
       )}
@@ -260,16 +283,27 @@ export function ApprovePage() {
           </AlertTitle>
           <AlertDescription className="flex flex-col gap-2">
             <ElicitationMessage message={state.data.message ?? ""} />
-            {state.data.content_preview && (
-              <pre className="max-h-64 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm whitespace-pre-wrap break-words">
-                {formatPreview(state.data.content_preview)}
+            {(state.data.full_request ?? state.data.content_preview) && (
+              <pre className="max-h-96 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm whitespace-pre-wrap break-words">
+                {formatPreview(state.data.full_request ?? state.data.content_preview ?? "")}
               </pre>
             )}
+            {cutShort && (
+              <p className="text-sm text-destructive">
+                This request is too long to show in full, so it can only be rejected.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
-              <Button size="sm" onClick={() => void submit("accept")} componentId="approve.approve">
-                <CheckIcon className="mr-1 size-3.5" />
-                Approve
-              </Button>
+              {!cutShort && (
+                <Button
+                  size="sm"
+                  onClick={() => void submit("accept")}
+                  componentId="approve.approve"
+                >
+                  <CheckIcon className="mr-1 size-3.5" />
+                  Approve
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"

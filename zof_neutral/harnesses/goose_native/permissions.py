@@ -54,10 +54,9 @@ _POST_TIMEOUT_S = 86400.0
 # The confirmation question — both phrasings contain "do you allow"; it is only
 # present while cliclack is awaiting a choice, so it's the liveness signal.
 _PROMPT_RE = re.compile(r"do you allow", re.IGNORECASE)
-# cliclack box-drawing / radio prefixes to strip when reading the subject lines.
-_CLICLACK_PREFIX_RE = re.compile(r"^[\s│◆◇◊○●▲▶>|*-]+")
-_ITEM_LABELS = ("Always Allow", "Allow", "Deny", "Cancel")
-_SUBJECT_SCAN_LINES = 8
+# Only the box cliclack draws: ">", "-" or "|" at the start of a line may be the command's own.
+_BOX_PREFIX_RE = re.compile(r"^[\s│◆◇◊○●]+")
+_MAY_START_ABOVE = "The start of this request may be above what Goose's terminal shows.\n"
 
 
 @dataclass(frozen=True)
@@ -91,12 +90,6 @@ def goose_permission_elicitation_id(session_id: str, token: str) -> str:
     return f"elicit_goose_{session_id}_{token}"
 
 
-def _looks_like_item(line: str) -> bool:
-    """Whether *line* is one of the cliclack radio item rows."""
-    stripped = _CLICLACK_PREFIX_RE.sub("", line).strip()
-    return any(stripped.startswith(label) for label in _ITEM_LABELS)
-
-
 def parse_goose_approval_prompt(pane: str) -> GooseApprovalPrompt | None:
     """Parse a Goose cliclack tool-confirmation block from rendered pane text.
 
@@ -125,25 +118,17 @@ def parse_goose_approval_prompt(pane: str) -> GooseApprovalPrompt | None:
     # "Always Allow" present → Deny is the 3rd item (2 downs); else 2nd (1 down).
     deny_down_count = 2 if re.search(r"Always Allow", tail) else 1
 
-    # Subject = the meaningful (non-item, non-box) lines just above the question,
-    # i.e. the tool-request context Goose rendered. Best effort; used for the card
-    # preview and to dedupe distinct tool calls (the question text is generic).
-    subject_lines: list[str] = []
-    start = max(0, question_idx - _SUBJECT_SCAN_LINES)
-    for ln in lines[start:question_idx]:
-        if _looks_like_item(ln):
-            continue
-        cleaned = _CLICLACK_PREFIX_RE.sub("", ln).strip()
-        if cleaned:
-            subject_lines.append(cleaned)
-    subject = " | ".join(subject_lines[-3:])[:1024]
+    # Everything visible above the question: a request has no marked start, and the
+    # person must see all of it.
+    above = [_BOX_PREFIX_RE.sub("", line).rstrip() for line in lines[:question_idx]]
+    subject = "\n".join(line for line in above if line)
 
     digest_src = subject or tail
     block_hash = hashlib.sha256(digest_src.encode("utf-8")).hexdigest()[:16]
     return GooseApprovalPrompt(
         subject=subject,
         message="Goose wants to call a tool. Allow?",
-        preview=subject or "Goose tool call",
+        preview=(_MAY_START_ABOVE if above and above[0] else "") + (subject or "Goose tool call"),
         deny_down_count=deny_down_count,
         block_hash=block_hash,
     )

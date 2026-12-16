@@ -11,7 +11,13 @@ from sqlalchemy.exc import IntegrityError
 
 from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
 from zof_neutral.entities import Conversation, Policy
-from zof_neutral.native.permission_modes import loosens_permission_mode, strictest_permission_mode
+from zof_neutral.native.coding_agents import native_coding_agent_for_wrapper_label
+from zof_neutral.native.permission_modes import (
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
+    loosens_permission_mode,
+    strictest_permission_mode,
+)
 from zof_neutral.policies.registry import RESTRICT_ONLY_HANDLERS
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.routes._browser_session import session_page
@@ -41,6 +47,7 @@ _MODE_LABEL_KEYS = frozenset(
         CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
         CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
         CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
+        OPENCODE_NATIVE_MODE_LABEL_KEY,
         WRAPPER_LABEL_KEY,
         _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
         _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
@@ -59,8 +66,13 @@ def _mode_loosens(session: Conversation, harness: str, requested: str) -> bool:
     """
     from zof_neutral.server.scheduled.harness_settings import confirmed_permission_mode
 
+    if requested != strictest_permission_mode(harness):
+        return True
+    if harness == OPENCODE_NATIVE_HARNESS:
+        # The server asks for OpenCode itself, so a session of unknown mode never asks.
+        return False
     current = confirmed_permission_mode(session, harness)
-    return requested != strictest_permission_mode(harness) or loosens_permission_mode(
+    return loosens_permission_mode(
         harness, current, requested
     )
 
@@ -105,10 +117,12 @@ def loosening_edit(
         harness = "devin-native" if devin else "claude-native"
         if _mode_loosens(session, harness, body.permission_mode):
             return switch
-    if body.approval_mode is not None and _mode_loosens(
-        session, "codex-native", body.approval_mode
-    ):
-        return switch
+    if body.approval_mode is not None:
+        agent = native_coding_agent_for_wrapper_label(session.labels.get(WRAPPER_LABEL_KEY))
+        opencode = agent is not None and agent.harness == OPENCODE_NATIVE_HARNESS
+        harness = OPENCODE_NATIVE_HARNESS if opencode else "codex-native"
+        if _mode_loosens(session, harness, body.approval_mode):
+            return switch
     # Codex edits nothing while planning, so a program may only start that.
     if body.collaboration_mode not in (None, "plan"):
         return switch

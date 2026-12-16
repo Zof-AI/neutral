@@ -83,6 +83,7 @@ export function latestActivityErrorWindow(
       case "private_workspace_answer":
       case "zof_third_eye":
       case "room_agent_changes":
+      case "room_request":
       case "retry":
       case "zof_receipt":
       case "compaction_loading":

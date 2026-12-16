@@ -14,9 +14,12 @@ from zof_neutral.harness_aliases import canonicalize_harness, is_native_harness
 from zof_neutral.native.permission_modes import (
     AGENT_DEFAULT_PERMISSION_MODE_HINT,
     APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
     loosens_permission_mode,
+    opencode_mode_labels,
 )
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.server.routes._sessions.common import (
@@ -40,6 +43,7 @@ _logger = logging.getLogger(__name__)
 _REPORTED_PERMISSION_MODE_LABEL_KEYS: dict[str, str] = {
     "claude-native": _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
     "codex-native": _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
+    OPENCODE_NATIVE_HARNESS: OPENCODE_NATIVE_MODE_LABEL_KEY,
 }
 
 # Where a server with sign-in keeps a report it can't tell from a program's word. It is there
@@ -127,7 +131,7 @@ def permission_mode_launch_options(
     args = PERMISSION_LAUNCH_ARGS.get(harness, {}).get(permission_mode)
     if args is None:
         return None
-    labels = {}
+    labels = opencode_mode_labels(harness, args)
     if harness == "codex-native" and permission_mode == "bypass":
         labels[CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY] = "1"
     return list(args) or None, labels

@@ -252,7 +252,7 @@ export function ComposerPermissionPicker({
   selectedValue?: string | null;
   /** One line under the menu's heading. */
   note?: string;
-  options: readonly { value: string; label: string }[];
+  options: readonly { value: string; label: string; note?: string }[];
   disabled?: boolean;
   /** Hover text explaining why the picker is disabled. */
   disabledReason?: string;
@@ -335,9 +335,18 @@ export function ComposerPermissionPicker({
               value={option.value}
               data-testid={`${testIdPrefix}-permission-option-${option.value}`}
               data-permission-concept={permissionModeConcept(harness, option.value)}
+              aria-label={option.note ? option.label : undefined}
+              aria-description={option.note}
               className="mobile-touch-target whitespace-normal break-words"
             >
-              {option.label}
+              {option.note ? (
+                <span className="flex flex-col">
+                  {option.label}
+                  <span className="text-xs text-muted-foreground">{option.note}</span>
+                </span>
+              ) : (
+                option.label
+              )}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

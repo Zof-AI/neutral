@@ -1,3 +1,4 @@
+import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type {
@@ -732,6 +733,12 @@ export interface ElicitationBlock {
    * codex-native command approvals so the card can show command,
    * working directory, and reason without exposing transport ids.
    */
+  /** Names exactly this request; an answer must carry it. */
+  requestDigest?: string;
+  /** The card shows only part of the request, so it can't be approved until opened in full. */
+  requestShortened?: boolean;
+  /** Approves a shortened request from a card that draws all of it, such as a whole diff or plan. */
+  wholeFormDigest?: string;
   /** Working directory the gated tool runs in, when the producer sent one (Claude prompts). */
   cwd?: string | null;
   codexCommand?: {
@@ -797,6 +804,7 @@ export type AnyBlock =
   /** An unsent @Zof message and Neutral's invite card; local to this tab, never from the server. */
   | { type: "zof_third_eye"; ctx: BlockContext; sessionId: string; inviteId: string }
   | { type: "room_agent_changes"; ctx: BlockContext; changes: RoomAgentChanges }
+  | { type: "room_request"; ctx: BlockContext; request: RoomRequest }
   | SlashCommandBlock
   | RoutingDecisionBlock
   | TerminalCommandBlock

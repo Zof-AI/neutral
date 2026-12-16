@@ -868,6 +868,32 @@ class SqlAlchemyPermissionStore(PermissionStore):
         self._recheck_open_connections(user_id, conversation_id)
         return deleted
 
+    def lower_grant(self, user_id: str, conversation_id: str, level: int) -> bool:
+        """Lower a held grant in one conditional update. See base class."""
+
+        def write(session: Session) -> bool:
+            result = cast(
+                CursorResult[tuple[object]],
+                session.execute(
+                    update(SqlSessionPermission)
+                    .where(
+                        SqlSessionPermission.workspace_id == current_workspace_id(),
+                        SqlSessionPermission.user_id == user_id,
+                        SqlSessionPermission.conversation_id == conversation_id,
+                        SqlSessionPermission.level >= level,
+                        SqlSessionPermission.level < LEVEL_OWNER,
+                    )
+                    .values(level=level)
+                ),
+            )
+            return result.rowcount > 0
+
+        lowered = run_write_transaction(self._session_immediate, "lower_permission", write)
+        # Evict after commit, as grant does.
+        self._invalidate_resolve_cache_for_session(conversation_id)
+        self._recheck_open_connections(user_id, conversation_id)
+        return lowered
+
     def get(self, user_id: str, conversation_id: str) -> SessionPermission | None:
         """Look up a single grant. See base class for contract."""
         with self._session("select_permission") as session:
