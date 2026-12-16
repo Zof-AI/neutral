@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release
+  group: restructure-desktop-check
   cancel-in-progress: false
 
 jobs:
