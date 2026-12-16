@@ -4091,7 +4091,9 @@ def test_an_agent_someone_else_adds_keeps_its_own_apps(store, tmp_path):
 
     conv = _folder_room(store, workspace="/work/notes")
     store.set_labels(conv.id, {MCP_SELECTION_PREFIX + "linear": "1"})
-    permissions = PermissionStore(f"sqlite:///{tmp_path / 'perms.db'}")
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    permissions = SqlAlchemyPermissionStore(f"sqlite:///{tmp_path / 'perms.db'}")
     permissions.grant("owner@example.com", conv.id, LEVEL_OWNER)
     permissions.grant("leila", conv.id, LEVEL_EDIT)
     service = _FolderRoom(store, [{"folder": "/work/notes", "toplevel": "x", "created": False}])
