@@ -1952,6 +1952,16 @@ async def test_nothing_reaches_a_closed_rooms_sub_agent(
                     print("DEBUG appstore", type(_st).__name__, _st.get_conversation(_room_id).labels)
                 except Exception as _e:
                     print("DEBUG appstore err", _e)
+            from zof_neutral.server.room_direct_writes import (
+                collaboration_on,
+                settle_sub_agent,
+            )
+
+            _child_conv = _fresh.get_conversation(_child_id)
+            print("DEBUG collab", collaboration_on(app.state), "flags", getattr(app.state, "feature_flags", None))
+            print("DEBUG parent", _child_conv.parent_conversation_id)
+            _settled = await settle_sub_agent(app.state, _fresh, _child_conv)
+            print("DEBUG settled labels", _settled.labels)
         async with install_recording_runner(monkeypatch, on_native).client:
             sent = await client.post(
                 f"{child}/{path}", headers={**cookies[who], **extra}, json=body
