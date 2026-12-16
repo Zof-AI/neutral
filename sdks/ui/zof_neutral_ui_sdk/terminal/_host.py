@@ -22,7 +22,7 @@ import pathlib
 import shlex
 import sys
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from prompt_toolkit import PromptSession
@@ -849,6 +849,35 @@ def _install_csi_u_sequences() -> None:
     _CSI_U_INSTALLED = True
 
 
+# A fresh card ignores keys this long, so a key meant for something else can't answer it.
+CARD_SETTLE_SECONDS = 0.5
+
+
+@dataclass
+class Card:
+    """A question with lettered choices; a letter or arrow moves the choice and Enter confirms.
+
+    :param choices: ``(letter, label)`` pairs, the safe choice first.
+    :param on_choose: Called with the confirmed letter.
+    :param words: Whole typed words that also confirm a choice, e.g. ``{"yes": "y"}``.
+    """
+
+    choices: list[tuple[str, str]]
+    on_choose: Callable[[str], None]
+    words: dict[str, str] = field(default_factory=dict)
+    selected: int = 0
+    opened_at: float = 0.0
+
+    def letter_for(self, typed: str) -> str | None:
+        """The choice an exact lone letter or whole word names; anything else is a draft."""
+        word = typed.strip().lower()
+        letters = {letter for letter, _ in self.choices}
+        if word in letters:
+            return word
+        picked = self.words.get(word)
+        return picked if picked in letters else None
+
+
 class TerminalHost:
     """Terminal I/O host with a pinned input bar.
 
@@ -920,6 +949,8 @@ class TerminalHost:
         # Rooms: rows pinned above the typing area, and who Enter sends the typed text to.
         self.pinned_rows_getter: Callable[[int], list[list[tuple[str, str]]]] | None = None
         self.recipient_getter: Callable[[str], tuple[str, str, int] | None] | None = None
+        self.card: Card | None = None
+        self._card_note: str = ""
         # Toolbar label. ``None`` = model not known yet — the
         # bottom-toolbar builder falls back to an empty segment
         # so the bar still paints. Changing this to ``""`` would
@@ -1077,6 +1108,16 @@ class TerminalHost:
                     event.app.exit(result=_SUBAGENT_SELECT_SENTINEL + selected)
                 return
             buf = event.current_buffer
+            if self.card is not None and self._card_enter(buf.text):
+                buf.reset()
+                return
+            if self.card is not None and buf.text.strip():
+                # A sentence never answers a question: it stays here as a draft.
+                self._card_note = (
+                    "Nothing was answered. Choose with ↑↓ and Enter; your text stays here."
+                )
+                event.app.invalidate()
+                return
             if buf.text.endswith("\\"):
                 buf.text = buf.text[:-1]
                 buf.cursor_position = len(buf.text)
@@ -1214,6 +1255,33 @@ class TerminalHost:
             event.app.invalidate()
 
         # Ctrl+T: toggle tool output visibility.
+        card_open = Condition(lambda: self.card is not None) & ~is_searching
+        card_keys = card_open & Condition(lambda: not self._prompt.default_buffer.text)
+
+        def _card_letter(letter: str) -> None:
+            @self._kb.add(letter, filter=card_keys)
+            def _move_to(event: KeyPressEvent) -> None:
+                card = self.card
+                letters = [k for k, _ in card.choices] if card else []
+                if card is None or letter not in letters:
+                    event.current_buffer.insert_text(letter)
+                    return
+                card.selected = letters.index(letter)
+                event.app.invalidate()
+
+        for letter in "abcdefghijklmnopqrstuvwxyz":
+            _card_letter(letter)
+
+        @self._kb.add("up", filter=card_keys)
+        @self._kb.add("down", filter=card_keys)
+        def _card_arrow(event: KeyPressEvent) -> None:
+            card = self.card
+            if card is None:
+                return
+            step = -1 if event.key_sequence[0].key == Keys.Up else 1
+            card.selected = (card.selected + step) % len(card.choices)
+            event.app.invalidate()
+
         @self._kb.add("c-t")
         def _on_ctrl_t(event: KeyPressEvent) -> None:
             cb = self.on_toggle_tool_output
@@ -3720,7 +3788,64 @@ class TerminalHost:
         idx = int(_time.monotonic() / _SPINNER_TICK_SECONDS) % len(_SPINNER_FRAMES)
         return _SPINNER_FRAMES[idx]
 
+    def open_card(self, card: Card) -> None:
+        """Show a question; the safe choice starts selected and keys wait half a second."""
+        import time as _time
+
+        card.selected = 0
+        card.opened_at = _time.monotonic()
+        self.card = card
+        self._card_note = ""
+        self._invalidate_prompt()
+
+    def close_card(self) -> None:
+        self.card = None
+        self._card_note = ""
+        self._invalidate_prompt()
+
+    def card_note(self, text: str) -> None:
+        """One line under the choices, e.g. why a yes can't be given here."""
+        self._card_note = text
+        self._invalidate_prompt()
+
+    def _card_enter(self, typed: str) -> bool:
+        """Confirm the selected choice, or the one an exact typed letter or word names."""
+        import time as _time
+
+        card = self.card
+        if card is None:
+            return False
+        if _time.monotonic() - card.opened_at < CARD_SETTLE_SECONDS:
+            return True
+        letter = card.letter_for(typed) if typed.strip() else card.choices[card.selected][0]
+        if letter is None:
+            return False
+        card.on_choose(letter)
+        return True
+
+    def _card_rows(self) -> list[list[tuple[str, str]]]:
+        card = self.card
+        if card is None:
+            return []
+        rows: list[list[tuple[str, str]]] = []
+        for i, (letter, label) in enumerate(card.choices):
+            chosen = i == card.selected
+            rows.append(
+                [
+                    (
+                        "class:prompt-marker",
+                        "  " + (_look.mark("select") if chosen else " ") + " ",
+                    ),
+                    ("class:label" if chosen else "", f"{letter}  {_look.clean(label)}"),
+                ]
+            )
+        if self._card_note:
+            rows.append([("class:state-warning", "  " + _look.clean(self._card_note))])
+        return rows
+
     def _pinned_rows(self, width: int) -> list[list[tuple[str, str]]]:
+        if self.card is not None:
+            return self._card_rows()
         getter = self.pinned_rows_getter
         if getter is None:
             return []
@@ -3734,6 +3859,8 @@ class TerminalHost:
         return _BOTTOM_RESERVED_ROWS + (len(rows) + 1 if rows else 0)
 
     def _needs_you(self) -> bool:
+        if self.card is not None:
+            return True
         getter = self.needs_you_getter
         return bool(getter and getter())
 
@@ -3823,6 +3950,8 @@ class TerminalHost:
             keys.append(("↓", "sub-agents"))
         if self.is_busy or self._stream_start is not None:
             keys.append(("Esc", "stop"))
+        if self.card is not None:
+            return [("↑↓", "choose"), ("Enter", "confirm")]
         if not self._needs_you():
             keys.append(("?", "keys"))
         return keys[-2:]
