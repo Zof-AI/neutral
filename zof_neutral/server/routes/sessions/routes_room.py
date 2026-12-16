@@ -26,12 +26,12 @@ from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
+from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id,
     require_access,
     require_workspace_files,
 )
-from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._browser_session import require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -224,6 +224,7 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
+        person_decides(request, session_id, "remove an agent from this room")
         require_rooms()
         await rooms.remove(request.app, conv, user_id, key)
         return Response(status_code=204)

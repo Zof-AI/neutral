@@ -76,6 +76,11 @@ def rooms_off_since(store: ConversationStore, then: datetime) -> bool:
     While some servers run with rooms off and some on, and while the record can't be read as a
     time, the answer is yes.
     """
+    from zof_neutral.server.sharing_settings import rooms_back_on_since
+
+    # An admin's switch while the server runs is recorded beside the setting.
+    if rooms_back_on_since(then):
+        return True
     with workspace_scope(DEFAULT_WORKSPACE_ID):
         value = store.get_labels(_SWITCH_ID, (_SWITCH_LABEL,)).get(_SWITCH_LABEL)
     if value is None:

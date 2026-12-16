@@ -1860,6 +1860,19 @@ class RoomService:
             )
         owner = await asyncio.to_thread(self.owner, room)
         members = room_members(conv.labels)
+        if (
+            members
+            and self.permissions is not None
+            and actor != owner
+            and any(map(wants_check, turns))
+        ):
+            # A check wakes every agent's computer and pushes their combined work.
+            names = await asyncio.to_thread(_display_names, self.permissions, [owner or ""])
+            who = names.get(owner or "") or "the room's owner"
+            raise ZofNeutralError(
+                f"Only {who} can ask Zof to test the agents' work together.",
+                code=ErrorCode.FORBIDDEN,
+            )
         typed = typed_message(body.data.get("content"))
         files = typed[1] if typed else []
         turns, held, rest = self._hold(conv, owner, members, turns, actor)

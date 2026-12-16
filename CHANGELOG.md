@@ -32,6 +32,10 @@ Unreleased until it ships to `main`.
 - Once a room has agents, its own agent starts no turn by itself, typing into
   its terminals is refused, and its sub-agents stop with it when another agent
   joins.
+- Turning rooms off and back on in the admin settings expires every request
+  asked before, without a restart. Removing an agent from a room needs a person
+  in the browser, as adding one does. Only a room's owner can ask Zof to test
+  its agents' work together, or restart the room's own agent once it has agents.
 
 ### Changed
 
