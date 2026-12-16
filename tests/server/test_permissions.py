@@ -1146,3 +1146,15 @@ def test_only_the_owner_is_the_owner_not_an_admin():
     assert is_session_owner(convs, perms, root, "owner@example.com") is True
     assert is_session_owner(convs, perms, root, "admin@example.com") is False
     assert is_session_owner(convs, None, root, "owner@example.com") is False
+
+
+def test_a_room_agent_session_is_shared_when_its_room_is():
+    perms, convs, _, shared = _shared_setup()
+    member = _make_conversation("member1")
+    member.labels["neutral.room"] = "root1"
+    convs.add(member)
+    convs._owners["member1"] = "owner@example.com"
+    perms.add_grant("owner@example.com", "member1", LEVEL_OWNER)
+    assert shared(convs, perms, member) is False
+    perms.add_grant("guest@example.com", "root1", LEVEL_EDIT)
+    assert shared(convs, perms, member) is True

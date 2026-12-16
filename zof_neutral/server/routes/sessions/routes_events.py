@@ -1969,6 +1969,7 @@ def register_events_routes(
             )
         if body.type in {
             _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE,
+            _EXTERNAL_CODEX_COLLABORATION_MODE_CHANGE_TYPE,
             _EXTERNAL_PERMISSION_MODE_CHANGE_TYPE,
         } and not _has_bound_runner_authority(request, conv):
             # Owner-authenticated local forwarders also report native settings.

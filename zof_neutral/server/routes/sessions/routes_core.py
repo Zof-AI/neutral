@@ -4735,13 +4735,9 @@ def register_core_routes(
             raise ZofNeutralError(
                 "Move a session separately from other updates", code=ErrorCode.INVALID_INPUT
             )
-        set_launch_args = (
-            body.terminal_launch_args is not None
-            or body.permission_mode is not None
-            or body.approval_mode is not None
-            or _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY in (body.labels or {})
-            or _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY in (body.labels or {})
-        )
+        from zof_neutral.server.routes._session_loosening import edit_sets_mode
+
+        set_launch_args = edit_sets_mode(body)
         set_share_workspace = "share_workspace_files" in body.model_fields_set
         # Mute is a per-viewer preference like a pin, so it needs only READ too.
         viewer_preference_only = (

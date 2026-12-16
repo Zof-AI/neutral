@@ -70,7 +70,7 @@ def session_shared_with_other_writers(
     conversation: Conversation,
 ) -> bool:
     """Whether anyone besides the owner may write in this session (or its root), through
-    its grants or its project, or has written in it.
+    its grants, its project or a room it is an agent of, or has written in it.
 
     Unreadable sharing counts as shared: the caller then asks the owner, which is
     the safe answer. A server without permissions has one person, so never shared.
@@ -82,6 +82,15 @@ def session_shared_with_other_writers(
         root = conversation_store.get_conversation(conversation.root_conversation_id)
         if root is None or root.labels.get(WRITTEN_BY_OTHERS_LABEL_KEY):
             return True
+        from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
+
+        # A room's agent reads what everyone in the room writes.
+        room_id = conversation.labels.get(MEMBER_ROOM_LABEL) or root.labels.get(MEMBER_ROOM_LABEL)
+        if room_id and room_id != root.id:
+            room = conversation_store.get_conversation(room_id)
+            return room is None or session_shared_with_other_writers(
+                conversation_store, permission_store, room
+            )
         if project_shares_input(owner, root):
             return True
         cursor: str | None = None

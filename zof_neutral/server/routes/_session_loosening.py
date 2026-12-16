@@ -192,6 +192,18 @@ def _policies_may_read_labels(
         return True
 
 
+def edit_sets_mode(body: UpdateSessionRequest) -> bool:
+    """Whether *body* sets launch args, a mode, a sandbox or what approval does, which
+    only the session's owner may change."""
+    return (
+        body.terminal_launch_args is not None
+        or body.permission_mode is not None
+        or body.approval_mode is not None
+        or body.collaboration_mode is not None
+        or any(fold_label_key(key) in _MODE_LABEL_KEYS for key in body.labels or {})
+    )
+
+
 def loosening_edit(
     session: Conversation,
     body: UpdateSessionRequest,

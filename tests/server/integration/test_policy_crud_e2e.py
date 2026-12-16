@@ -20,7 +20,7 @@ from fastapi import FastAPI
 
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
-from zof_neutral.server.auth import LEVEL_EDIT
+from zof_neutral.server.auth import LEVEL_OWNER
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -56,7 +56,7 @@ def _make_admin(db_uri: str, email: str = "admin@example.com") -> None:
 
 
 def _seed_session(db_uri: str, user_email: str = "admin@example.com") -> str:
-    """Create a session and grant LEVEL_EDIT to the given user.
+    """Create a session and grant LEVEL_OWNER to the given user.
 
     :param db_uri: SQLite URI for the per-test database.
     :param user_email: User to grant edit access.
@@ -66,7 +66,7 @@ def _seed_session(db_uri: str, user_email: str = "admin@example.com") -> str:
     conversation = conv_store.create_conversation()
     perm_store = SqlAlchemyPermissionStore(db_uri)
     perm_store.ensure_user(user_email)
-    perm_store.grant(user_email, conversation.id, LEVEL_EDIT)
+    perm_store.grant(user_email, conversation.id, LEVEL_OWNER)
     return conversation.id
 
 
