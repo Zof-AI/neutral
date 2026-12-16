@@ -53,6 +53,9 @@ Unreleased until it ships to `main`.
 - Only a session's owner can allow more than one request — switch to auto
   mode, allow all edits or directories, or answer "always allow" for later
   requests. Everyone else can still approve each request once.
+- In a chat others can write in, connected apps (connectors) run only after
+  the session's owner approves each call in the browser. Chats only you can
+  write in are unchanged.
 - Creating an invite or resetting a member's password needs a browser sign-in.
   A script that does either with a token now gets a 403: "sign in to the web app
   with your password to do this". Use **Settings → Members** instead.

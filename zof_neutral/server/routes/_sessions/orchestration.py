@@ -15622,7 +15622,7 @@ async def _handle_mcp_tools_call(
         if connector_policy is None:
             return PolicyAction.ALLOW, ""
         from zof_neutral.server.routes._sessions.common import untrusted_in_turn
-        from zof_neutral.tools.connectors.policy import to_policy_action
+        from zof_neutral.tools.connectors.policy import ToolRule, to_policy_action
 
         try:
             labels = await asyncio.to_thread(
@@ -15633,6 +15633,19 @@ async def _handle_mcp_tools_call(
             _logger.warning("Turn labels unreadable for session %s", session_id)
             untrusted = True
         decision = await connector_policy(untrusted)
+        if decision.rule == ToolRule.ALLOW and request is not None:
+            # In a chat others can write in, a connected app runs only on the
+            # owner's OK, whichever message set the agent going.
+            from zof_neutral.server.permissions import session_shared_with_other_writers
+
+            shared = await asyncio.to_thread(
+                session_shared_with_other_writers,
+                conversation_store,
+                getattr(request.app.state, "permission_store", None),
+                conv,
+            )
+            if shared:
+                return PolicyAction.ASK, "Shared chat: connected apps need the owner's OK here"
         return to_policy_action(decision.rule), decision.reason
 
     # Connector results and the user's own MCP servers' results are untrusted content.
@@ -15827,6 +15840,7 @@ async def _handle_mcp_tools_call(
                 state_updates=call_result.state_updates,
                 set_labels=call_result.set_labels,
                 from_mcp=True,
+                connector=connector_asks,
                 reviewed_arguments=arguments,
                 transformed_arguments=cast("dict[str, object] | None", call_result.data),
                 mcp_call_identity=(
