@@ -1699,9 +1699,9 @@ async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(
         base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
         async with install_recording_runner(monkeypatch, on_native).client:
 
-            async def send(text):
+            async def send(text, who=theo):
                 return await client.post(
-                    f"{base}/events", headers=cookies[theo], json=message(text)
+                    f"{base}/events", headers=cookies[who], json=message(text)
                 )
 
             before = (await client.get(f"{base}/items", headers=cookies[theo])).json()["data"]
@@ -1716,7 +1716,8 @@ async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(
             assert after == before and runs == [] and native_inputs == []
 
             # Starting with an agent's name sends it, and other uses of @ are just text.
-            assert (await send("@Codex @Codx fix the menu")).status_code == 202
+            # Sent by each agent's adder, so nothing waits for an OK (#252).
+            assert (await send("@Codex @Codx fix the menu", leila)).status_code == 202
             assert runs == [[("agent", "codex")]]
             for text in (
                 "mail leila@example.test about the menu",
@@ -1724,7 +1725,7 @@ async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(
                 "@property\ndef total(self): ...",
                 "@Leila can you look?",
             ):
-                sent = await send(text)
+                sent = await send(text, "admin")
                 assert sent.status_code == 202, (text, sent.text)
             assert runs[1:] == [[("agent", "claude")]] * 4 and native_inputs == []
 
