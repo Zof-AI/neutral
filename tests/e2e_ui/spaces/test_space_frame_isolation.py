@@ -23,7 +23,7 @@ from tests._helpers.live_server import isolated_local_server
 from tests._helpers.polling import poll_until
 from tests.e2e_ui.conftest import _BUILD_OUTPUT, _REPO_ROOT
 
-_STOPPED_ALERT = "This space tried to leave its page, so Zof Neutral stopped it"
+_STOPPED_ALERT = "This space tried to leave its page, so Neutral stopped it"
 _SETTLE_S = 5.0
 
 

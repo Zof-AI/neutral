@@ -2957,7 +2957,7 @@ async def _resolve_native_delivery(
         meta = data.get("_meta")
         if not isinstance(meta, dict) or not meta.get("native_delivery_attempt"):
             raise ZofNeutralError(
-                "This client cannot retry delivery. Update Zof Neutral or answer in the terminal.",
+                "This client cannot retry delivery. Update Neutral or answer in the terminal.",
                 code=ErrorCode.INVALID_INPUT,
             )
         if meta.get("native_delivery_attempt") != delivery.get("attempt") or data.get(

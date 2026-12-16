@@ -13838,12 +13838,12 @@ def require_filesystem_attachment_runtime(
         if connection is not None and required not in connection.hello.capabilities:
             if required != CAP_FILESYSTEM_ATTACHMENTS:
                 raise ZofNeutralError(
-                    "Update Zof Neutral on this host and restart it before attaching this "
+                    "Update Neutral on this host and restart it before attaching this "
                     "file type. This host cannot deliver it to the agent as a file.",
                     code=ErrorCode.CONFLICT,
                 )
             raise ZofNeutralError(
-                "Update Zof Neutral on this host and restart it before attaching archives, "
+                "Update Neutral on this host and restart it before attaching archives, "
                 "Office documents, or databases. This host cannot restore these files "
                 "when a session resumes.",
                 code=ErrorCode.CONFLICT,
@@ -13856,7 +13856,7 @@ def require_filesystem_attachment_runtime(
             host_id=host_id,
         )
     raise ZofNeutralError(
-        "Connect an updated Zof Neutral host before attaching archives, Office documents, "
+        "Connect an updated Neutral host before attaching archives, Office documents, "
         "or databases, then retry.",
         code=ErrorCode.CONFLICT,
     )

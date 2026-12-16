@@ -452,7 +452,7 @@ async def _step(
     if answer.get("missing_step"):
         raise ZofNeutralError(
             f"{agent.name}'s computer couldn't hand off its work: it runs an older "
-            "Zof Neutral. Update it, then try again.",
+            "Neutral. Update it, then try again.",
             code=ErrorCode.CONFLICT,
         )
     error = answer.get("error")

@@ -287,7 +287,7 @@ describe("MessageResponse", () => {
     });
   });
 
-  describe("Zof Neutral session deep links", () => {
+  describe("Neutral session deep links", () => {
     const sessionLink = "zof-neutral://127.0.0.1:53694/c/e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9";
 
     it.each([
@@ -313,7 +313,7 @@ describe("MessageResponse", () => {
 
     it.each([
       ["another custom scheme", "vscode://file/tmp/x.py"],
-      ["another Zof Neutral path", "zof-neutral://127.0.0.1:53694/settings"],
+      ["another Neutral path", "zof-neutral://127.0.0.1:53694/settings"],
       ["the server root", "zof-neutral://127.0.0.1:53694/"],
       ["a nested chat path", "zof-neutral://127.0.0.1:53694/c/abc/files"],
       ["a query string", `${sessionLink}?desktop_ack=1:${"a".repeat(64)}`],

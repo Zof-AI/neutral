@@ -396,7 +396,7 @@ def print_stale_host_hint() -> None:
     dest = getattr(sys.stderr, "_original_stderr", sys.stderr)
     print(
         "If this is a runner tunnel rejection (HTTP 401), stale host processes "
-        f"may be the cause. Run `{cli_invocation()} stop` to stop existing Zof Neutral "
+        f"may be the cause. Run `{cli_invocation()} stop` to stop existing Neutral "
         "host instances, then try again.",
         file=dest,
     )

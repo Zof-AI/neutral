@@ -31,7 +31,7 @@ export const SEND_FAILED_ERROR =
 export const SEND_UNKNOWN_ERROR =
   "Couldn't confirm the new agent got your message. Check its session before sending it again.";
 export const OPEN_FAILED_ERROR =
-  "Your agent started, but Zof Neutral couldn't show it. Find it in the sidebar.";
+  "Your agent started, but Neutral couldn't show it. Find it in the sidebar.";
 
 /** The most a launch's attachments may total; the shell checks the same cap. */
 export const LAUNCH_MESSAGE_MAX_BYTES = 25 * 1024 * 1024;

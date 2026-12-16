@@ -851,7 +851,7 @@ export function ApprovalCard({
             lead="Always allow commands starting with"
             prefix={agyPermission.alwaysAllowPattern}
             onClick={() => submitPersist("always")}
-            title={`Ask Antigravity to save a rule allowing commands starting with “${agyPermission.alwaysAllowPattern}” for this Zof Neutral session`}
+            title={`Ask Antigravity to save a rule allowing commands starting with “${agyPermission.alwaysAllowPattern}” for this Neutral session`}
             data-testid="approval-card-agy-always-allow"
             componentId="approval.approve_always_agy"
           />
@@ -1378,7 +1378,7 @@ export function ApprovalCard({
             )}
             {agyPermission?.alwaysAllowPattern && (
               <span className="text-sm text-muted-foreground">
-                Always allow saves a rule for this Zof Neutral session. New sessions have separate
+                Always allow saves a rule for this Neutral session. New sessions have separate
                 rules.
               </span>
             )}

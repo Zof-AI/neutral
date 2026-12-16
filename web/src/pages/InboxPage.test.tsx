@@ -2035,7 +2035,7 @@ describe("agent suggestions", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
 
@@ -2056,7 +2056,7 @@ describe("agent suggestions", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
 
@@ -2064,15 +2064,15 @@ describe("agent suggestions", () => {
     expect(within(source).getByRole("link", { name: "PR 7" })).toBeInTheDocument();
   });
 
-  it("filters to Zof Neutral Advisor suggestions only", () => {
+  it("filters to Neutral Advisor suggestions only", () => {
     stub({ items: [suggestion()], unreadCount: 1 });
     renderPage();
 
-    selectTab("Zof Neutral Advisor");
+    selectTab("Neutral Advisor");
 
     expect(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     ).toBeInTheDocument();
     expect(vi.mocked(proactiveInboxHook.useProactiveInbox).mock.lastCall?.[1]).toEqual([
@@ -2081,11 +2081,11 @@ describe("agent suggestions", () => {
     ]);
     stub({ items: [] });
     selectTab("All");
-    selectTab("Zof Neutral Advisor");
-    expect(screen.getByText("No suggestions from Zof Neutral Advisor")).toBeInTheDocument();
+    selectTab("Neutral Advisor");
+    expect(screen.getByText("No suggestions from Neutral Advisor")).toBeInTheDocument();
   });
 
-  it("names the session behind another agent's item and keeps it off the Zof Neutral Advisor tab", () => {
+  it("names the session behind another agent's item and keeps it off the Neutral Advisor tab", () => {
     advisor.settings = { enabled: true, agent_id: "agent_advisor" };
     const other = suggestion({
       id: "sug_2",
@@ -2099,7 +2099,7 @@ describe("agent suggestions", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Suggested follow-up.*Check the deploy/ }));
@@ -2109,40 +2109,40 @@ describe("agent suggestions", () => {
       "/c/sess_other",
     );
 
-    selectTab("Zof Neutral Advisor");
+    selectTab("Neutral Advisor");
     expect(screen.queryByRole("button", { name: /Check the deploy/ })).toBeNull();
     expect(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     ).toBeInTheDocument();
   });
 
-  it("shows other agents' items where the deployment does not offer Zof Neutral Advisor", () => {
+  it("shows other agents' items where the deployment does not offer Neutral Advisor", () => {
     advisor.available = false;
     stub({ items: [suggestion({ agentId: "agent_other" })], unreadCount: 1 });
     renderPage();
 
-    expect(screen.queryByRole("tab", { name: "Zof Neutral Advisor" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Neutral Advisor" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Suggested follow-up.*Ramp up the flag/ }));
     expect(screen.getByTestId("inbox-suggestion-origin")).toHaveTextContent("Posted from");
   });
 
-  it("has no Zof Neutral Advisor tab while it is off for the viewer", () => {
+  it("has no Neutral Advisor tab while it is off for the viewer", () => {
     window.localStorage.setItem("zof-neutral:inbox-filter", "advisor");
     advisor.settings = { enabled: false };
     renderPage();
 
-    expect(screen.queryByRole("tab", { name: "Zof Neutral Advisor" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Neutral Advisor" })).toBeNull();
     expect(screen.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("drops an expanded suggestion once Zof Neutral Advisor is turned off", () => {
+  it("drops an expanded suggestion once Neutral Advisor is turned off", () => {
     stub({ items: [suggestion()], unreadCount: 1 });
     renderPage();
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     expect(screen.getByRole("region", { name: "Source" })).toBeInTheDocument();
@@ -2166,7 +2166,7 @@ describe("agent suggestions", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     // The hook drops the read item from the unread-only list.
@@ -2180,7 +2180,7 @@ describe("agent suggestions", () => {
     // Collapsing lets it go while the unread-only list is still reloading.
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     expect(screen.queryByTestId("inbox-suggestion")).toBeNull();
@@ -2197,40 +2197,38 @@ describe("agent suggestions", () => {
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it("does not show the Zof Neutral Advisor tab while the settings are unknown, unless it was selected", () => {
+  it("does not show the Neutral Advisor tab while the settings are unknown, unless it was selected", () => {
     advisor.settings = undefined;
     stub({ items: [], enabled: true });
     renderPage();
-    expect(screen.queryByRole("tab", { name: "Zof Neutral Advisor" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Neutral Advisor" })).toBeNull();
     // Other agents' items do not wait on Zof Neutral Advisor's settings.
     expect(screen.queryByText("Loading inbox…")).toBeNull();
   });
 
-  it("keeps loading while the Zof Neutral Advisor settings are unknown", () => {
+  it("keeps loading while the Neutral Advisor settings are unknown", () => {
     window.localStorage.setItem("zof-neutral:inbox-filter", "advisor");
     advisor.settings = undefined;
     stub({ items: [], enabled: false });
     renderPage();
 
-    expect(screen.getByRole("tab", { name: "Zof Neutral Advisor" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Neutral Advisor" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     expect(screen.getByText("Loading inbox…")).toBeInTheDocument();
-    expect(screen.queryByText("No suggestions from Zof Neutral Advisor")).toBeNull();
+    expect(screen.queryByText("No suggestions from Neutral Advisor")).toBeNull();
   });
 
-  it("shows a settings load failure instead of an empty Zof Neutral Advisor tab", () => {
+  it("shows a settings load failure instead of an empty Neutral Advisor tab", () => {
     window.localStorage.setItem("zof-neutral:inbox-filter", "advisor");
     advisor.settings = undefined;
     advisor.failed = true;
     stub({ items: [], enabled: false });
     renderPage();
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Couldn’t load Zof Neutral Advisor settings",
-    );
-    expect(screen.queryByText("No suggestions from Zof Neutral Advisor")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load Neutral Advisor settings");
+    expect(screen.queryByText("No suggestions from Neutral Advisor")).toBeNull();
     expect(screen.queryByText("Loading inbox…")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry settings" }));
     expect(advisor.refetch).toHaveBeenCalledOnce();
@@ -2254,7 +2252,7 @@ describe("agent suggestions", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Check metrics" }));
@@ -2276,7 +2274,7 @@ describe("agent suggestions", () => {
     // Expanding marks it read; the Unread list no longer lists it, so the pin shows it.
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     stub({ items: [], unreadCount: 0, update });
@@ -2311,7 +2309,7 @@ describe("agent suggestions", () => {
     const page = renderPage();
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     fireEvent.pointerDown(screen.getByRole("button", { name: /Dismiss/ }), {
@@ -2333,7 +2331,7 @@ describe("agent suggestions", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Zof Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
+        name: /Neutral Advisor · Suggested follow-up.*Ramp up the flag/,
       }),
     );
     fireEvent.pointerDown(screen.getByRole("button", { name: /Dismiss/ }), {
@@ -2462,7 +2460,7 @@ describe("InboxPage mark all as read", () => {
       }),
     );
     renderPage();
-    selectTab("Zof Neutral Advisor");
+    selectTab("Neutral Advisor");
 
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
 
@@ -2614,7 +2612,7 @@ describe("InboxPage mark all as read", () => {
     cleanup();
 
     renderPage();
-    selectTab("Zof Neutral Advisor");
+    selectTab("Neutral Advisor");
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
     await waitFor(() => expect(markAllRead).toHaveBeenLastCalledWith("agent_advisor"));
   });

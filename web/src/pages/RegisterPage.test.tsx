@@ -140,7 +140,7 @@ describe("RegisterPage", () => {
 });
 
 describe.each([
-  { name: "Zof Neutral", branding: null },
+  { name: "Neutral", branding: null },
   {
     name: "Zof",
     branding: {
@@ -176,7 +176,7 @@ describe.each([
     }
     if (branding) {
       expect(logo).toHaveAttribute("src", branding.logos.main);
-      expect(screen.queryByAltText("Zof Neutral")).toBeNull();
+      expect(screen.queryByAltText("Neutral")).toBeNull();
     }
     expect(document.querySelector("img[src*='starfish']")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));

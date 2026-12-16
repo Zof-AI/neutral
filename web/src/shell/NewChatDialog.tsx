@@ -959,8 +959,8 @@ function harnessWarningMessage(
     return (
       <>
         {agentName} needs tmux {MIN_TMUX_VERSION} or newer on {hostName}. Install it (macOS:{" "}
-        <code>brew install tmux</code>), then check again. If Zof Neutral still can&apos;t find it,
-        quit and reopen the Zof Neutral app.
+        <code>brew install tmux</code>), then check again. If Neutral still can&apos;t find it, quit
+        and reopen the desktop app.
       </>
     );
   }

@@ -635,7 +635,7 @@ class KimiAuthConfigurationError(ZofNeutralError):
         "``executor.auth`` from the spec and configure the provider once "
         "via `kimi provider add` in $KIMI_CODE_HOME/config.toml (default "
         "~/.kimi-code/config.toml), then pin the "
-        "resulting model id in the agent spec. Zof Neutral-side provider "
+        "resulting model id in the agent spec. Neutral-side provider "
         "injection is a deferred follow-up."
     )
 

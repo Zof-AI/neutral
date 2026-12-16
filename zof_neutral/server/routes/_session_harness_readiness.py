@@ -73,8 +73,8 @@ async def validate_create_harness_readiness(
         raise ZofNeutralError(
             f"Harness {harness!r} needs tmux {MIN_TMUX_VERSION_HINT} or newer on the target "
             "host. Install or upgrade tmux there (macOS: `brew install tmux`), then check "
-            "the harness again. If Zof Neutral still can't find it, quit and reopen the "
-            "Zof Neutral app, or choose another harness.",
+            "the harness again. If Neutral still can't find it, quit and reopen the "
+            "desktop app, or choose another harness.",
             code=ErrorCode.HARNESS_NOT_CONFIGURED,
         )
     raise ZofNeutralError(
