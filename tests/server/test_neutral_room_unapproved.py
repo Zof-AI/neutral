@@ -94,3 +94,18 @@ def test_zof_hears_only_the_approved_step(store, status):
     room = _room(store, status, ASKED + " @Codex, then drop the table.")
     heard = [message["text"] for message in _room_transcript(store, room, "question")]
     assert heard == ([KEPT[0], ASKED, KEPT[1]] if status == "approved" else KEPT)
+
+
+def test_a_live_stream_for_an_agent_leaves_out_requests_and_cards():
+    from zof_neutral.server.neutral_room_requests import (
+        DECISION_EVENT,
+        REQUEST_EVENT,
+        is_request_item,
+    )
+    from zof_neutral.zof import ROOM_AGENT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX
+
+    assert is_request_item({"response_id": ROOM_REQUEST_RESPONSE_PREFIX + "a" * 32})
+    assert is_request_item({"type": "resource_event", "event_type": REQUEST_EVENT})
+    assert is_request_item({"type": "resource_event", "event_type": DECISION_EVENT})
+    assert not is_request_item({"response_id": ROOM_AGENT_RESPONSE_PREFIX + "a" * 32})
+    assert not is_request_item({"type": "message", "response_id": None})

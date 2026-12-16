@@ -648,3 +648,33 @@ async def test_an_agent_reads_a_request_once_all_of_it_was_approved(collaboratio
     asked = await room.request()
     assert (await room.decide(LEILA, asked["id"])).status_code == 200
     assert ASKED in _said(await _read_as_agent(room, await _adders_token(room.client)))
+
+
+async def test_an_agent_reading_the_session_snapshot_never_sees_a_waiting_request(
+    collaboration, room
+):
+    await room.say(THEO, ASKED)
+    await room.request()
+    token = await _adders_token(room.client)
+    snapshot = await room.client.get(
+        room.base, headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
+    )
+    assert snapshot.status_code == 200, snapshot.text
+    assert ASKED not in _said(snapshot.json()["items"])
+    shown = await room.client.get(room.base, headers=room.cookies["admin"])
+    assert ASKED in _said(shown.json()["items"])
+
+
+async def test_an_agent_paging_past_a_waiting_request_still_gets_a_page(collaboration, room):
+    await room.say(THEO, ASKED)
+    await room.request()
+    token = await _adders_token(room.client)
+    # The newest items are the request and its card; a one-item page reads on past them.
+    page = await room.client.get(
+        f"{room.base}/items",
+        params={"limit": "1", "order": "desc"},
+        headers={"Authorization": f"Bearer {token}", **AGENT_HEADER},
+    )
+    assert page.status_code == 200, page.text
+    assert page.json()["data"], page.json()
+    assert ASKED not in _said(page.json()["data"])

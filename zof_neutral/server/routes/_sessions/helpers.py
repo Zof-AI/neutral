@@ -11450,9 +11450,13 @@ async def _stream_live_events(
     presence_root_id: str | None = None,
     *,
     conversation_store: ConversationStore | None = None,
+    without_requests: bool = False,
 ) -> AsyncIterator[str]:
     """
     Yield SSE-formatted events from the conversation's live stream.
+
+    *without_requests* leaves out room requests and their cards, for a reader that isn't a
+    person's browser.
 
     Events are delivered live from the moment :func:`session_stream.subscribe`
     is invoked forward — there is no buffer and no replay. Events
@@ -11565,6 +11569,11 @@ async def _stream_live_events(
                             continue
                         raise
                 data = validated.model_dump()
+                from zof_neutral.server.neutral_room_requests import is_request_item
+
+                item = data.get("item")
+                if without_requests and isinstance(item, dict) and is_request_item(item):
+                    continue
                 if (app := getattr(request, "app", None)) is not None:
                     data = await hide_closed_terminal_address(
                         app.state, conversation_store, session_id, data, headers=request.headers

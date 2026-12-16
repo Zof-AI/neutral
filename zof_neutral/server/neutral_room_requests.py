@@ -360,6 +360,14 @@ def without_unapproved_requests(
     return [item for item in items if item.id not in left_out]
 
 
+def is_request_item(item: dict[str, Any]) -> bool:
+    """Whether an item, as the API shows it, is a room request or one of its cards."""
+    response = item.get("response_id")
+    return (isinstance(response, str) and response.startswith(ROOM_REQUEST_RESPONSE_PREFIX)) or (
+        item.get("event_type") in (REQUEST_EVENT, DECISION_EVENT)
+    )
+
+
 def _typed_text(item: ConversationItem) -> str:
     content = item.to_api_dict().get("content") or []
     return "\n".join(
