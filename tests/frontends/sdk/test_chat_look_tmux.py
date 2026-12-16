@@ -97,3 +97,33 @@ def test_no_color_keeps_marks_and_words_but_no_colour() -> None:
     colours = {*range(30, 38), 38, *range(40, 48), 48, *range(90, 98), *range(100, 108)}
     for params in re.findall(r"\x1b\[([0-9;]*)m", screen):
         assert not colours & {int(p) for p in params.split(";") if p}, params
+
+
+ROOM_80_TAIL = """\
+  Sam␛[31m  to Claude Code · frontend · 10:38
+  Keep the old error text too.
+
+  Claude Code · frontend  Sam's · 10:44
+  Kept it. The button says "Trying again".
+
+  ─ Checkout retry  2 people · 3 agents
+    ● working    Codex                     yours
+    ○ idle       Claude Code · frontend    Sam's
+    ◌ offline    OpenCode · tests          Sam's
+
+  ─ To Codex ─────────────────────────────────────────────────────────────────
+  ›
+
+  ────────────────────────────────────────────────────────────────────────────
+  ○ ready                                                               ? keys"""
+
+
+def test_room_at_80_columns_names_everyone_and_lists_agents() -> None:
+    screen = "\n".join(_rows(_capture("room", 80, 40))).strip("\n")
+    assert screen.endswith(ROOM_80_TAIL), screen
+
+
+def test_room_in_a_narrow_window_folds_the_list() -> None:
+    rows = [r for r in _rows(_capture("room", 50, 30)) if r]
+    assert "    Agents: 1 working, 2 not" in rows
+    assert all(len(r) <= 50 for r in rows)

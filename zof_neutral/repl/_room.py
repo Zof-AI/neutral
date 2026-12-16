@@ -41,6 +41,11 @@ class Room:
     def __post_init__(self) -> None:
         self._by_key.update({a.key: a for a in self.agents})
 
+    def marked_stale(self) -> Room:
+        return Room(
+            people=self.people, agents=self.agents, me=self.me, title=self.title, stale=True
+        )
+
     @property
     def is_room(self) -> bool:
         return len(self.agents) > 1 or len(self.people) > 1
@@ -61,10 +66,13 @@ class Room:
         """The name for a person's message and whether it is you."""
         if created_by is None or created_by == self.me:
             return "You", True
+        if self.me is None and len(self.people) <= 1:
+            # A server without sign-in has one person; every person's message is yours.
+            return "You", True
         return _look.clean(self.people.get(created_by, "Someone")), False
 
     def find(self, tag: str) -> RoomAgent | None:
-        """The agent an ``@tag`` names, matched like the server: by key or name, spaces and case aside."""
+        """The agent an ``@tag`` names, by key or name, ignoring spaces and case."""
         want = _squash(tag)
         for agent in self.agents:
             if want in (_squash(agent.key), _squash(agent.name)):
@@ -97,14 +105,16 @@ def _state(agent: dict[str, Any]) -> str:
 
 
 def room_from_members(body: dict[str, Any], me: str | None, title: str = "") -> Room:
-    """Parse ``GET /sessions/{id}/members``; slots follow join order until the server stores them."""
+    """Parse the members reply; colour slots follow join order until the server stores them."""
     people = {
         str(p["id"]): str(p.get("name") or p["id"])
         for p in body.get("people") or []
         if isinstance(p, dict) and p.get("id")
     }
     agents = []
-    for i, raw in enumerate(a for a in body.get("agents") or [] if isinstance(a, dict) and a.get("key")):
+    for i, raw in enumerate(
+        a for a in body.get("agents") or [] if isinstance(a, dict) and a.get("key")
+    ):
         slot = raw.get("colour_slot") if isinstance(raw.get("colour_slot"), int) else i + 1
         agents.append(
             RoomAgent(
@@ -120,28 +130,36 @@ def room_from_members(body: dict[str, Any], me: str | None, title: str = "") -> 
     return Room(people=people, agents=tuple(agents), me=me, title=title)
 
 
-async def load_room(client: Any, session_id: str, title: str = "") -> Room | None:
-    """Fetch the room's members and who you are; ``None`` keeps the one-agent chat look."""
+async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room | None, bool]:
+    """Fetch the room's members and who you are.
+
+    :returns: The room (``None`` for a one-agent chat) and whether the server answered.
+    """
     import httpx
 
     base = client._base_url
+    timeout = httpx.Timeout(5.0)
     try:
-        resp = await client._http.get(f"{base}/v1/sessions/{session_id}/members", timeout=httpx.Timeout(5.0))
-        if resp.status_code != 200:
-            return None
+        resp = await client._http.get(f"{base}/v1/sessions/{session_id}/members", timeout=timeout)
+    except Exception:  # noqa: BLE001 — the list is a view; the server still enforces the room
+        return None, False
+    if resp.status_code in (403, 404):
+        return None, True
+    if resp.status_code != 200:
+        return None, False
+    try:
         body = resp.json()
-    except Exception:  # noqa: BLE001 — a missing list must not stop the chat; the server still enforces the room
-        return None
+    except ValueError:
+        return None, False
     me: str | None = None
     try:
-        who = await client._http.get(f"{base}/v1/me", timeout=httpx.Timeout(5.0))
-        if who.status_code == 200:
-            raw = who.json()
-            me = raw.get("id") or raw.get("user_id") if isinstance(raw, dict) else None
-    except Exception:  # noqa: BLE001 — without an identity every message is labelled by its author's name
+        who = await client._http.get(f"{base}/v1/me", timeout=timeout)
+        raw = who.json() if who.status_code == 200 else {}
+        me = raw.get("id") if isinstance(raw, dict) and isinstance(raw.get("id"), str) else None
+    except Exception:  # noqa: BLE001 — without an identity, others' messages still show their names
         me = None
     room = room_from_members(body if isinstance(body, dict) else {}, me, title)
-    return room if room.is_room else None
+    return (room if room.is_room else None), True
 
 
 def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
@@ -169,7 +187,10 @@ def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
                 ("", "    "),
                 (style, state.ljust(11)),
                 ("", "  "),
-                (f"class:agent-{(agent.slot - 1) % 5 + 1}", _look.fit(_look.clean(agent.name), 24).ljust(24)),
+                (
+                    f"class:agent-{(agent.slot - 1) % 5 + 1}",
+                    _look.fit(_look.clean(agent.name), 24).ljust(24),
+                ),
                 ("class:muted", "  " + room.whose(agent)),
             ]
         )
