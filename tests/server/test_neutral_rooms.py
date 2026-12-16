@@ -3921,7 +3921,7 @@ def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeyp
     claude = RoomAgent("claude", "claude-native", "theo", member)
     store.set_labels(room, {member_label("claude"): encode_member(claude)})
     service = _TurnRoom(store, _snapshots("a" * 40))
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     removals: list[asyncio.Task] = []
     stopped: list[str | None] = []
@@ -3978,7 +3978,7 @@ def test_an_agent_that_handed_off_never_takes_the_turn_it_was_about_to_get(store
     claude = RoomAgent("claude", "claude-native", "theo", member)
     store.set_labels(room, {member_label("claude"): encode_member(claude)})
     service = _TurnRoom(store, _snapshots("a" * 40))
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     stopped: list[str | None] = []
 
@@ -4025,7 +4025,7 @@ def test_a_hand_off_after_the_turn_keeps_its_reply(store, monkeypatch):
             room, {member_label("claude"): encode_member(handed)}
         ),
     )
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     assert (
         asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila")) is None
@@ -4055,7 +4055,7 @@ def test_an_agent_removed_during_its_turn_is_stopped_and_posts_no_reply(
         _snapshots("a" * 40),
         during=lambda session: store.delete_label(room, member_label("claude")),
     )
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     stopped = []
 
