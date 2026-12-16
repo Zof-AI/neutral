@@ -29,6 +29,7 @@ jobs:
           uv sync --extra all --group dev 2>&1 | tail -2
           (cd web/electron && node_modules/.bin/playwright install ffmpeg && node -e 'require("electron")')
       - working-directory: web/electron
+        shell: bash {0}
         env: { FILES: "${{ inputs.files }}" }
         run: |
           export ZOF_NEUTRAL_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python"; X=""; T=timeout
