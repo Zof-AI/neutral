@@ -3425,11 +3425,11 @@ def _preaccept_settings_bypass(
         if not value or Path(value) != settings_path:
             return False
 
-    from zof_neutral.mcp_disabled_servers import (
+    from zof_neutral.onboarding import ambient
+    from zof_neutral.tools.mcp_disabled_servers import (
         McpStrictModeError,
         _claude_inherited_settings_paths,
     )
-    from zof_neutral.onboarding import ambient
 
     try:
         paths = _claude_inherited_settings_paths(cwd, "claude-native", env, setting_sources)
@@ -3487,7 +3487,7 @@ def _apply_native_mcp_settings(
     claude_args: Sequence[str] = (),
 ) -> dict[str, object]:
     """The single claude-native MCP launch hook, shared by both settings passes."""
-    from zof_neutral.mcp_disabled_servers import apply_claude_settings
+    from zof_neutral.tools.mcp_disabled_servers import apply_claude_settings
 
     return apply_claude_settings(
         settings,

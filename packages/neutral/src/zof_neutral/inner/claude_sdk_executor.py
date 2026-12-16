@@ -4551,7 +4551,7 @@ class ClaudeSDKExecutor(Executor):
         if hermetic:
             # Claude Code builds older than that setting honor only this knob.
             env[_CLAUDE_CODE_ENABLE_CLAUDEAI_MCP_ENV] = "false"
-        from zof_neutral.mcp_disabled_servers import apply_claude_settings
+        from zof_neutral.tools.mcp_disabled_servers import apply_claude_settings
 
         settings_payload = apply_claude_settings(
             _claude_settings_payload(
@@ -5232,7 +5232,7 @@ class ClaudeSDKExecutor(Executor):
                         data = system_msg.data
 
                         if subtype == "init":
-                            from zof_neutral.mcp_disabled_servers import claude_loaded_anyway
+                            from zof_neutral.tools.mcp_disabled_servers import claude_loaded_anyway
 
                             for name in claude_loaded_anyway(
                                 _init_mcp_server_names(data),

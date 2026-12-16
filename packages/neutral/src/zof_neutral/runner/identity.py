@@ -129,7 +129,7 @@ def runner_mcp_disabled_servers_active_harnesses(
         return None
     if not isinstance(decoded, list) or not all(isinstance(item, str) for item in decoded):
         return None
-    from zof_neutral.mcp_disabled_servers import HARNESS_EXECUTORS
+    from zof_neutral.tools.mcp_disabled_servers import HARNESS_EXECUTORS
 
     return [harness for harness in HARNESS_EXECUTORS if harness in decoded]
 

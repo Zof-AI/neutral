@@ -8907,7 +8907,11 @@ async def test_disabled_mcp_settings_launch_hook(
 
     active = launch_activation(active)
 
-    from zof_neutral.mcp_disabled_servers import ServerKey, apply_claude_settings, set_disabled
+    from zof_neutral.tools.mcp_disabled_servers import (
+        ServerKey,
+        apply_claude_settings,
+        set_disabled,
+    )
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
     workspace = isolate_claude_settings(monkeypatch, tmp_path / "claude")
@@ -8937,7 +8941,8 @@ async def test_disabled_mcp_settings_launch_hook(
             "zof_neutral.inner.claude_sdk_executor._claude_settings_payload", return_value=original
         ),
         patch(
-            "zof_neutral.mcp_disabled_servers.apply_claude_settings", wraps=apply_claude_settings
+            "zof_neutral.tools.mcp_disabled_servers.apply_claude_settings",
+            wraps=apply_claude_settings,
         ) as hook,
     ):
         options = await _turn_options(
@@ -8993,7 +8998,7 @@ def test_disabled_mcp_init_server_names(data, expected):
 async def test_disabled_mcp_sdk_init_reports_loaded_server(tmp_path, monkeypatch, caplog, active):
     from claude_agent_sdk.types import SystemMessage as SDKSystemMessage
 
-    from zof_neutral.mcp_disabled_servers import ServerKey, set_disabled
+    from zof_neutral.tools.mcp_disabled_servers import ServerKey, set_disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
     set_disabled(ServerKey("claude", "fixture"), True)

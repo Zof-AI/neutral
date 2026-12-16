@@ -1,7 +1,7 @@
 """Launch-time MCP filtering for Claude and Codex sessions.
 
 Two inputs apply here: host-owned disable state, only for explicitly active
-launches, and the user's MCP inheritance setting (:mod:`zof_neutral.mcp_inheritance`),
+launches, and the user's MCP inheritance setting (:mod:`zof_neutral.tools.mcp_inheritance`),
 which allowlists servers when ``inherit`` is false.
 
 Codex names are read in-process from prepared private, trusted project and CLI
@@ -30,7 +30,7 @@ from tomlkit.exceptions import TOMLKitError
 
 from zof_neutral.config import global_config_path
 from zof_neutral.harnesses.codex_native.launch_args import _merge_tables, codex_config_overrides
-from zof_neutral.mcp_inheritance import McpInheritance, resolve_mcp_inheritance
+from zof_neutral.tools.mcp_inheritance import McpInheritance, resolve_mcp_inheritance
 
 HarnessKey = Literal["claude", "codex"]
 ExecutorId = Literal["claude-native", "claude-sdk", "codex-native", "codex"]

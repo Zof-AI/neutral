@@ -4531,7 +4531,7 @@ class HostProcess:
         self, frame: HostSetMcpServerEnabledFrame
     ) -> HostSetMcpServerEnabledResultFrame:
         from zof_neutral.host.mcp_inventory import configured_mcp_servers, find_configured_server
-        from zof_neutral.mcp_disabled_servers import (
+        from zof_neutral.tools.mcp_disabled_servers import (
             HARNESS_EXECUTORS,
             DisabledServerWriteError,
             ServerKey,

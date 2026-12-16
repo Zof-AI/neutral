@@ -3,8 +3,8 @@
 import pytest
 import yaml
 
-from zof_neutral import mcp_inheritance
-from zof_neutral.mcp_inheritance import McpInheritance, resolve_mcp_inheritance
+from zof_neutral.tools import mcp_inheritance
+from zof_neutral.tools.mcp_inheritance import McpInheritance, resolve_mcp_inheritance
 
 
 @pytest.fixture(autouse=True)

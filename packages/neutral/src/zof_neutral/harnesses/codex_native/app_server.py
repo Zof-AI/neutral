@@ -2688,8 +2688,8 @@ class CodexNativeAppServer:
             env_wrapper_command,
             env_wrapper_environment,
         )
-        from zof_neutral.mcp_disabled_servers import McpStrictModeError
-        from zof_neutral.mcp_inheritance import resolve_mcp_inheritance
+        from zof_neutral.tools.mcp_disabled_servers import McpStrictModeError
+        from zof_neutral.tools.mcp_inheritance import resolve_mcp_inheritance
 
         configured = self.app_server_command or (self.codex_path,)
         executable = configured[0]
@@ -2972,7 +2972,7 @@ class CodexNativeAppServer:
         effort_catalog_transport = self.listen_url or str(self.socket_path)
         _effort_catalog_cache.pop(effort_catalog_transport, None)
         _effort_catalog_misses.pop(effort_catalog_transport, None)
-        from zof_neutral.mcp_disabled_servers import (
+        from zof_neutral.tools.mcp_disabled_servers import (
             RELAUNCH_WITHOUT_OVERRIDES_EVENT,
             plan_codex_launch,
         )
@@ -3129,7 +3129,7 @@ class CodexNativeAppServer:
                             )
                 await self._pin_effective_model_provider(startup_client)
                 if CODEX_PROVIDER_KEY_ENV in self.env:
-                    from zof_neutral.mcp_disabled_servers import (
+                    from zof_neutral.tools.mcp_disabled_servers import (
                         verify_workspace_mcp_servers_disabled,
                     )
 

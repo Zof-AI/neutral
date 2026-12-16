@@ -36,7 +36,7 @@ from tests.e2e.conftest import (
 )
 
 # Load the coder tool set for client-side tool execution.
-from zof_neutral.client_tools import get_tool_set as _get_tool_set
+from zof_neutral.tools.client import get_tool_set as _get_tool_set
 
 _tool_mod = _get_tool_set("coding")
 TOOLS: list[dict[str, Any]] = _tool_mod.TOOLS

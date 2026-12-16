@@ -724,7 +724,7 @@ MCP_DISABLED_SERVERS_HARNESS_FEATURES = {
 
 def active_harnesses(master: McpDisabledServersGate, features: FeatureFlags) -> list[str]:
     """Harnesses with complete launch hooks and both release gates enabled."""
-    from zof_neutral.mcp_disabled_servers import HARNESS_EXECUTORS
+    from zof_neutral.tools.mcp_disabled_servers import HARNESS_EXECUTORS
 
     if not mcp_disabled_servers_enabled(master):
         return []

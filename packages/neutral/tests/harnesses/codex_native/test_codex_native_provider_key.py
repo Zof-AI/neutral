@@ -40,7 +40,7 @@ from zof_neutral.inner.codex_executor import (
     _provider_codex_config_overrides,
     materialize_codex_provider_config,
 )
-from zof_neutral.mcp_disabled_servers import (
+from zof_neutral.tools.mcp_disabled_servers import (
     McpWorkspaceServersError,
     plan_codex_launch,
     verify_workspace_mcp_servers_disabled,

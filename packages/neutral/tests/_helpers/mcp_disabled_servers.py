@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from zof_neutral import mcp_disabled_servers
 from zof_neutral.config import global_config_path
 from zof_neutral.host.connect import _build_runner_env
 from zof_neutral.host.frames import HostLaunchRunnerFrame, decode_host_frame, encode_host_frame
 from zof_neutral.runner.identity import runner_mcp_disabled_servers_active_harnesses
+from zof_neutral.tools import mcp_disabled_servers
 
 
 def launch_activation(harnesses: list[str] | None) -> list[str] | None:

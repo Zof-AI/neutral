@@ -1437,7 +1437,7 @@ def test_claude_terminal_launch_env_keeps_pre_wrapper_env_for_unparsed_env_forms
     ]
     assert values and all(value not in caplog.text for value in values)
 
-    from zof_neutral.mcp_disabled_servers import McpStrictModeError
+    from zof_neutral.tools.mcp_disabled_servers import McpStrictModeError
 
     with pytest.raises(McpStrictModeError, match="configured env wrapper") as refused:
         orchestration._claude_terminal_launch_env(
@@ -1993,8 +1993,8 @@ async def test_auto_create_claude_terminal_refuses_unresolved_strict_mcp_wrapper
     from unittest.mock import Mock
 
     from tests._helpers.mcp_disabled_servers import write_mcp_inheritance
-    from zof_neutral.mcp_disabled_servers import McpStrictModeError
     from zof_neutral.runner.resource_registry import SessionResourceRegistry
+    from zof_neutral.tools.mcp_disabled_servers import McpStrictModeError
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     write_mcp_inheritance({"inherit": False})

@@ -221,6 +221,7 @@ zof_neutral.skill.name
 zof_neutral.skill.tool_calls
 zof_neutral.smart_routing
 zof_neutral.space.v1
+zof_neutral.spaces
 zof_neutral.sse_events
 zof_neutral.startup
 zof_neutral.startup.settled_by
@@ -250,6 +251,9 @@ zof_neutral.untrusted_turn
 zof_neutral.user_settings_store
 zof_neutral.warning
 zof_neutral.workflows
+zof_neutral.workspace_content_search
+zof_neutral.workspace_file_search
+zof_neutral.workspace_fs
 zof_neutral.wrapper
 zof_neutral.x
 zof_neutral.x._sleep

@@ -8,7 +8,7 @@ Each tool set is a module in this package that exports:
 
 Usage::
 
-    from zof_neutral.client_tools import get_tool_set
+    from zof_neutral.tools.client import get_tool_set
 
     tool_set = get_tool_set("coding")
     schemas = tool_set.TOOLS
@@ -27,7 +27,7 @@ def get_tool_set(name: str) -> ModuleType:
 
     :param name: Tool set name, e.g. ``"coding"``. Must correspond
         to a module in this package
-        (``zof_neutral.client_tools.coding``).
+        (``zof_neutral.tools.client.coding``).
     :returns: The tool set module with ``TOOLS`` and ``execute_tool``.
     :raises SystemExit: If the tool set is not found.
     """

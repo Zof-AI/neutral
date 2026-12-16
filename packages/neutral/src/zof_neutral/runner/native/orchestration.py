@@ -9106,7 +9106,7 @@ def _resolve_claude_terminal_launch_env(
     if wrapper is None and Path(spec.command or "").name == "env":
         if require_resolved:
             from zof_neutral.config import global_config_path
-            from zof_neutral.mcp_disabled_servers import McpStrictModeError
+            from zof_neutral.tools.mcp_disabled_servers import McpStrictModeError
 
             raise McpStrictModeError(
                 "claude-native",
@@ -10870,7 +10870,7 @@ async def _auto_create_claude_terminal(
     )
     # Seed trust and onboarding in the config selected by the terminal's launch environment.
     try:
-        from zof_neutral.mcp_inheritance import resolve_mcp_inheritance
+        from zof_neutral.tools.mcp_inheritance import resolve_mcp_inheritance
 
         launch_cwd = _claude_terminal_launch_cwd(env_spec, agent_os_env)
         launch_env, launch_env_resolved = _resolve_claude_terminal_launch_env(

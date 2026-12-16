@@ -18,7 +18,7 @@ The tool itself is deliberately boring (sleep + echo) — the
 point is to show the async protocol end-to-end in the TUI
 without needing a real compute workload.
 
-Registered via :func:`zof_neutral.client_tools.get_tool_set`,
+Registered via :func:`zof_neutral.tools.client.get_tool_set`,
 which ``zof-neutral run`` calls when ``--tools async_demo`` is
 passed.
 """
