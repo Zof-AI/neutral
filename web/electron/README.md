@@ -651,7 +651,7 @@ preserving any other settings:
 The file lives in the desktop user-data directory: on macOS,
 `~/Library/Application Support/Zof Neutral/settings.json`; on Linux,
 `~/.config/Zof Neutral/settings.json`; on Windows, `%APPDATA%/Zof Neutral/settings.json`.
-Development builds use `Neutral Dev` instead of `Neutral`. Hand-editing it
+Development builds use `Zof Neutral Dev` instead of `Zof Neutral`. Hand-editing it
 remains the fallback: save the file and retry the preview; restarting is
 unnecessary. A denied agent loopback preview gives the exact entry to add.
 
