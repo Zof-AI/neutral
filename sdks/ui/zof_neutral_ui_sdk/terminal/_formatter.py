@@ -191,19 +191,16 @@ class _DiamondMarkdown:
             yield self._diamond_seg
 
 
-class _TextColumn:
+class _TextColumn(Padding):
     """Message text from column 3, wrapped at ``min(columns - 4, 96)`` to stay readable."""
 
-    __slots__ = ("_body", "_top")
-
     def __init__(self, body: RenderableType, top: int) -> None:
-        self._body = body
-        self._top = top
+        super().__init__(body, (top, _look.RIGHT_MARGIN, 0, _look.GUTTER))
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
         room = max(1, options.max_width - _look.GUTTER - _look.RIGHT_MARGIN)
         right = options.max_width - _look.GUTTER - min(room, _look.TEXT_WRAP)
-        yield Padding(self._body, (self._top, right, 0, _look.GUTTER))
+        yield Padding(self.renderable, (self.top, right, 0, _look.GUTTER))
 
 
 def _message_body(body: RenderableType, top: int = 0) -> _TextColumn:

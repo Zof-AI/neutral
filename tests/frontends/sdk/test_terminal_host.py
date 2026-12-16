@@ -1435,14 +1435,15 @@ def test_subagent_seed_keeps_finished_node_still_in_snapshot() -> None:
     assert host.active_subagent_count() == 0  # retained but not "running"
 
 
-def test_subagent_badge_spinner_animates() -> None:
-    """The running badge carries a spinner frame so it animates."""
+def test_working_shows_a_counting_clock_not_a_spinner() -> None:
+    """Working counts elapsed time; the clock is the sign of life."""
     from zof_neutral_ui_sdk.terminal._host import _SPINNER_FRAMES
 
     host = TerminalHost(model_name="test")
-    host.upsert_subagent("conv_c1", parent_id="conv_main", child=_busy())
+    host._stream_start = host._monotonic() - 75
     toolbar = _formatted_text_plain(host.build_toolbar())
-    assert any(frame in toolbar for frame in _SPINNER_FRAMES)
+    assert "● working 1m" in toolbar
+    assert not any(frame in toolbar for frame in _SPINNER_FRAMES)
 
 
 def test_clear_subagents_empties_the_tree() -> None:

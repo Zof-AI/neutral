@@ -164,14 +164,14 @@ def test_prompt_expands_to_screen_height_minus_ui_rows(tmp_path: Path) -> None:
     """
     A very long prompt should use screen rows not occupied by host UI/margin.
 
-    This guards against the legacy fixed eight-row composer cap. With a
-    14-row terminal, two TerminalHost UI rows (separator + status), and a
-    small bleed margin, the typed prompt should still occupy more than eight
-    visible rows before it starts scrolling internally.
+    This guards against the legacy fixed eight-row composer cap. With an
+    18-row terminal, four TerminalHost UI rows (blank, recipient line, lower
+    line, status) and a small bleed margin, the typed prompt should still
+    occupy more than eight visible rows before it starts scrolling internally.
 
     :param tmp_path: Temporary directory for the prompt history file.
     """
-    rows = 14
+    rows = 18
     cols = 40
     child = _spawn_prompt_driver(tmp_path / "history", rows=rows, cols=cols)
     screen = pyte.Screen(cols, rows)
@@ -194,11 +194,11 @@ def test_prompt_expands_to_screen_height_minus_ui_rows(tmp_path: Path) -> None:
         f"Expected the composer to grow beyond the old fixed eight-row cap; "
         f"got rows={input_rows!r}.\nRendered display:\n{rendered}"
     )
-    assert len(input_rows) <= rows - 2 - 3, (
+    assert len(input_rows) <= rows - 4 - 3, (
         f"Expected the composer to leave room for separator/status UI rows and bleed margin; "
         f"got rows={input_rows!r}.\nRendered display:\n{rendered}"
     )
-    assert any(row.startswith("─") for row in screen.display), (
+    assert any(row.startswith("  ─") for row in screen.display), (
         f"Expected the separator row to remain visible below the expanded composer. "
         f"Rendered display:\n{rendered}"
     )
