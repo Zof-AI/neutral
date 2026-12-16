@@ -116,6 +116,7 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 
 ### Security
 
+- Browser sessions now end on every server restart and upgrade; CLI logins keep working. Replicas that serve the same browsers must share one ZOF_NEUTRAL_BROWSER_SESSION_KEY.
 - Codex keeps the model provider key away from tool shells, hooks and workspace
   MCP servers, and the agent can't write to Codex's own home folder.
 - An agent can no longer reset the marker that says its turn read untrusted
