@@ -343,13 +343,13 @@ const viewIdOf = (conversationId, tabId) =>
 const RESERVED_TAB_ID = "agent-browser";
 
 const SESSION_ELSEWHERE_ERROR =
-  "This session's browser tabs are open in another Zof Neutral window. Switch to that window to open more of them.";
+  "This session's browser tabs are open in another Neutral window. Switch to that window to open more of them.";
 const SPLIT_ERROR =
-  "this session's browser tabs are open in more than one Zof Neutral window; close them in all but one, then try again";
+  "this session's browser tabs are open in more than one Neutral window; close them in all but one, then try again";
 const DUPLICATE_ERROR =
-  "this tab's page is open in more than one Zof Neutral window; close the tab in all but one of them, then try again";
+  "this tab's page is open in more than one Neutral window; close the tab in all but one of them, then try again";
 const ELSEWHERE_ERROR =
-  "This tab's page is open in another Zof Neutral window. Switch to that window to use it.";
+  "This tab's page is open in another Neutral window. Switch to that window to use it.";
 
 /**
  * browserIpc's registry gate with a tab's page routed to its window: the

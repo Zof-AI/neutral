@@ -461,8 +461,8 @@ async function approveSshPreviewHost(win, serverUrl, destination, needsVerificat
     detail:
       `${new URL(serverUrl).host} says this session runs on the SSH destination "${destination}". ` +
       (needsVerification
-        ? "Zof Neutral will use your SSH config and keys to check its running host identity first. It won't install software, start a host or sign in. "
-        : "Zof Neutral has already checked this destination. ") +
+        ? "Neutral will use your SSH config and keys to check its running host identity first. It won't install software, start a host or sign in. "
+        : "Neutral has already checked this destination. ") +
       "Sessions there, and their agents, could then open localhost, 127.0.0.1 and *.localhost pages in the Browser pane. Those are this computer's own ports, including any you forward from that host.\n\n" +
       `Allow only if you recognize "${destination}".`,
   });
@@ -524,7 +524,7 @@ async function approveSshTarget(win, serverUrl, alias) {
     message: `Read this session's files over SSH from "${alias}"?`,
     detail:
       `${new URL(serverUrl).host} says this session's host runs on the SSH destination "${alias}". ` +
-      "Zof Neutral would connect with your SSH config and keys, check that the host is there, and read files from it directly instead of through the server.\n\n" +
+      "Neutral would connect with your SSH config and keys, check that the host is there, and read files from it directly instead of through the server.\n\n" +
       `Allow only if you recognize "${alias}".`,
   });
   return response === 1;
@@ -1941,7 +1941,7 @@ const updater = createDesktopUpdater({
 
 /** What each system-wide shortcut does, as its consent dialog names it. */
 const GLOBAL_SHORTCUT_CONSENT = {
-  show: { question: "show Zof Neutral", effect: "brings Zof Neutral to the front" },
+  show: { question: "show Neutral", effect: "brings Neutral to the front" },
   floatingComposer: { question: "open New Agent", effect: "opens the New Agent panel" },
 };
 
@@ -1963,10 +1963,10 @@ async function confirmGlobalShortcut(win, accelerator, id = "show") {
   const { response } = await dialog.showMessageBox(win, {
     type: "question",
     icon: icon.isEmpty() ? undefined : icon,
-    title: "Zof Neutral",
+    title: "Neutral",
     message: `Use ${label} to ${GLOBAL_SHORTCUT_CONSENT[id].question} from any app?`,
     detail:
-      `${host} wants to set a system-wide shortcut. While Zof Neutral is running, pressing ` +
+      `${host} wants to set a system-wide shortcut. While Neutral is running, pressing ` +
       `${label} in any app ${GLOBAL_SHORTCUT_CONSENT[id].effect}.\n\nOnly allow servers you trust.`,
     buttons: ["Don't Allow", "Allow"],
     defaultId: 0,
@@ -2930,7 +2930,7 @@ async function loadServerUrl(
         if (current()) setWindowServerManifest(win, nextManifest);
       });
     }
-    if (!reconnectOverlay.isShown(win)) showConnectionLoading(win, attempt, "Opening Zof Neutral…");
+    if (!reconnectOverlay.isShown(win)) showConnectionLoading(win, attempt, "Opening Neutral…");
     await loadServerDocument(win, target, signal);
     assertCurrent();
     diagnostics.record("connection_result", { origin: originOf(serverUrl), outcome: "loaded" });
@@ -3198,7 +3198,7 @@ function createWindow(targetUrl, opts = {}) {
     // Tall enough that the bundled setup page (logo, Start-locally, divider,
     // URL field, Connect, and a few recents) fits without overflowing.
     minHeight: 600,
-    title: "Zof Neutral",
+    title: "Neutral",
     backgroundColor: "#0b0b0c",
     // macOS: hide the native title bar but keep the traffic lights, inset
     // into the content. The web layer provides the drag surface + clearance
@@ -3317,7 +3317,7 @@ function createWindow(targetUrl, opts = {}) {
     }
     const choice = dialog.showMessageBoxSync(win, {
       type: "question",
-      title: "Zof Neutral",
+      title: "Neutral",
       message: "Leave this page?",
       detail: "Changes you made may not be saved.",
       buttons: ["Leave", "Stay"],
@@ -4074,8 +4074,8 @@ async function confirmHostEnrollment(win) {
   const { response } = await dialog.showMessageBox(win, {
     type: "warning",
     icon: icon.isEmpty() ? undefined : icon,
-    title: "Zof Neutral",
-    message: `Allow ${host} to manage Zof Neutral on this machine?`,
+    title: "Neutral",
+    message: `Allow ${host} to manage Neutral on this machine?`,
     detail:
       `${pinned} wants to connect this machine as a runner. While connected, it ` +
       `can execute agent code and commands here on its behalf.\n\n` +
@@ -4283,7 +4283,7 @@ async function exportDiagnostics() {
   const parent = activeWindow();
   try {
     const options = {
-      title: "Export Zof Neutral Desktop Diagnostics",
+      title: "Export Neutral Desktop Diagnostics",
       defaultPath: `Zof-Neutral-desktop-diagnostics-${new Date().toISOString().slice(0, 10)}.jsonl`,
       filters: [{ name: "Diagnostic logs", extensions: ["jsonl"] }],
     };
@@ -4296,7 +4296,7 @@ async function exportDiagnostics() {
     const options = {
       type: "error",
       title: "Could not export diagnostics",
-      message: "Zof Neutral could not save the desktop diagnostics.",
+      message: "Neutral could not save the desktop diagnostics.",
       detail: error?.message ?? "Check that the destination is writable and try again.",
       buttons: ["OK"],
     };
@@ -4307,7 +4307,7 @@ async function exportDiagnostics() {
 
 function buildMenu() {
   const isMac = process.platform === "darwin";
-  const aboutItem = aboutMenuItem("Zof Neutral", () => {
+  const aboutItem = aboutMenuItem("Neutral", () => {
     aboutWindow.open(activeWindow());
   });
   const settingsItem = settingsMenuItem(() => {
@@ -4334,7 +4334,7 @@ function buildMenu() {
         if (!updater.installUpdateNow()) {
           await dialog.showMessageBox(activeWindow(), {
             type: "info",
-            title: "Zof Neutral",
+            title: "Neutral",
             message: "No update is ready to install",
             detail: "Check for updates first, then download the new version.",
             buttons: ["OK"],
@@ -6055,7 +6055,7 @@ function registerIpc() {
     if (databricksInternalFeaturesEnabled()) return null;
     const win = BrowserWindow.fromWebContents(event.sender) ?? activeWindow();
     const result = await dialog.showOpenDialog(win ?? undefined, {
-      title: "Locate the Zof Neutral CLI binary",
+      title: "Locate the Neutral CLI binary",
       properties: ["openFile"],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
@@ -6811,9 +6811,9 @@ function registerIpc() {
         return "Reconnect was declined. Wait a moment, then retry the preview to show the prompt again.";
       }
       if (pendingPreviewReconnects.has(target)) {
-        return "Finish the cloud workspace reconnect in Zof Neutral, then retry the preview.";
+        return "Finish the cloud workspace reconnect in Neutral, then retry the preview.";
       }
-      return "Zof Neutral couldn't restore the cloud workspace connection details. Retry the preview to reconnect.";
+      return "Neutral couldn't restore the cloud workspace connection details. Retry the preview to reconnect.";
     },
   });
 }
@@ -7086,10 +7086,10 @@ async function confirmOpenDeepLink(parent, targetOrigin) {
   const { response } = await dialog.showMessageBox(parent, {
     type: "warning",
     icon: icon.isEmpty() ? undefined : icon,
-    title: "Zof Neutral",
-    message: `Open this Zof Neutral link?`,
+    title: "Neutral",
+    message: `Open this Neutral link?`,
     detail:
-      `This link will connect Zof Neutral to ${host}.\n\n` +
+      `This link will connect Neutral to ${host}.\n\n` +
       `Only open links from a server you trust — once connected, it can show ` +
       `notifications and (when you allow it) manage this machine as a runner.`,
     buttons: ["Cancel", "Open"],

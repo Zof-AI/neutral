@@ -114,7 +114,7 @@ describe("About page desktop update flow", () => {
 
     assert.deepEqual(page.order, ["subscribe", "snapshot"]);
     assert.equal(page.elements["product-kind"].textContent, "macOS");
-    assert.equal(page.elements["desktop-heading"].textContent, "Zof Neutral macOS app");
+    assert.equal(page.elements["desktop-heading"].textContent, "Neutral macOS app");
     assert.equal(page.elements["desktop-check"].hidden, true);
     assert.equal(page.elements["desktop-update-now"].hidden, false);
     assert.equal(

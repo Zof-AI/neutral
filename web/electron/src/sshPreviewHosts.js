@@ -98,7 +98,7 @@ function createSshPreviewHosts({ destination, verify, record }) {
             if (!verified) {
               failed.set(
                 key,
-                "The SSH destination could not be verified as this session's host. Check its connection and restart Zof Neutral to retry.",
+                "The SSH destination could not be verified as this session's host. Check its connection and restart Neutral to retry.",
               );
               return false;
             }
@@ -111,7 +111,7 @@ function createSshPreviewHosts({ destination, verify, record }) {
               console.warn("[zof-neutral] couldn't save the SSH preview destination:", error);
               failed.set(
                 key,
-                "The verified SSH destination could not be saved. Check desktop storage and restart Zof Neutral to retry.",
+                "The verified SSH destination could not be saved. Check desktop storage and restart Neutral to retry.",
               );
               return false;
             }
@@ -138,7 +138,7 @@ function createSshPreviewHosts({ destination, verify, record }) {
       if (failure) return failure;
       const current = recorded(serverUrl, hostId);
       if (!declined.has(keyFor(serverUrl, hostId))) return null;
-      return `Localhost previews${current ? ` from "${current}"` : " for this host"} were declined; restart Zof Neutral to be asked again.`;
+      return `Localhost previews${current ? ` from "${current}"` : " for this host"} were declined; restart Neutral to be asked again.`;
     },
   };
 }
