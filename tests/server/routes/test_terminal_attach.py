@@ -723,7 +723,7 @@ async def test_a_terminal_opened_while_rooms_were_off_stops_typing_once_they_are
         ws.send_bytes(b"rm -rf build\n")
         with pytest.raises(WebSocketDisconnect) as exc_info:
             ws.receive_bytes()
-    assert (exc_info.value.code, exc_info.value.reason) == (1008, ROOM_TERMINAL_CLOSED)
+    assert (exc_info.value.code, exc_info.value.reason) == (4405, ROOM_TERMINAL_CLOSED)
     assert conn.received == [b"ls\n"]
 
 

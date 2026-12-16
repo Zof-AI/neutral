@@ -529,6 +529,8 @@ def _room_typing_gate(
         if successor is None and now - checked < _ROOM_RECHECK_SECONDS:
             return None
         checked = now
+        if successor is not None:
+            return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
         conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
         return _room_typing_refusal(websocket.app.state, conv)
 
