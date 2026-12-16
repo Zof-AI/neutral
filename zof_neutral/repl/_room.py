@@ -163,25 +163,36 @@ async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room
 
 
 def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
-    """The pinned list: a title row, then at most four agents, then a count of the rest."""
-    title: list[tuple[str, str]] = [("class:bar", " " * _look.GUTTER + _look.mark("rule") + " ")]
-    name = _look.clean(room.title) or "Room"
+    """The pinned list: a title row, then at most four agents, then a count of the rest.
+
+    Every row fits in ``columns - 2``, so each takes exactly one screen line.
+    """
+    room_for = max(8, columns - _look.RIGHT_MARGIN)
     people, count = len(room.people), len(room.agents)
     facts = f"{people} {'person' if people == 1 else 'people'} · {count} agent{'s' * (count != 1)}"
     if room.stale:
         facts += " · as of last refresh"
-    title.append(("class:label", _look.fit(name, max(4, columns - 30))))
-    title.append(("class:muted", "  " + facts))
+    lead = " " * _look.GUTTER + _look.mark("rule") + " "
+    name_room = room_for - len(lead) - 2 - _look.width(facts)
+    if name_room < 6:
+        facts = _look.fit(facts, max(0, room_for - len(lead) - 8))
+        name_room = room_for - len(lead) - 2 - _look.width(facts)
+    name = _look.fit(_look.clean(room.title) or "Room", max(1, name_room))
+    title: list[tuple[str, str]] = [("class:bar", lead), ("class:label", name)]
+    if facts:
+        title.append(("class:muted", "  " + facts))
     if columns < 60:
         working = sum(a.status == "working" for a in room.agents)
-        return [title, [("class:muted", f"    Agents: {working} working, {count - working} not")]]
+        line = _look.fit(f"Agents: {working} working, {count - working} not", room_for - 4)
+        return [title, [("class:muted", "    " + line)]]
     rank = {"working": 0, "idle": 1, "offline": 2}
     ordered = sorted(room.agents, key=lambda a: (rank[a.status], room.whose(a) != "yours"))
     rows = [title]
+    name_width = min(24, max(8, room_for - 4 - 11 - 2 - 2 - 8))
     for agent in ordered[:_MAX_ROWS]:
-        word = "idle" if agent.status == "idle" else agent.status
-        state = f"{_look.mark(agent.status if agent.status != 'idle' else 'idle')} {word}"
+        state = f"{_look.mark(agent.status)} {agent.status}"
         style = "class:state-working" if agent.status == "working" else "class:muted"
+        used = 4 + 11 + 2 + name_width + 2
         rows.append(
             [
                 ("", "    "),
@@ -189,9 +200,9 @@ def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
                 ("", "  "),
                 (
                     f"class:agent-{(agent.slot - 1) % 5 + 1}",
-                    _look.fit(_look.clean(agent.name), 24).ljust(24),
+                    _look.fit(_look.clean(agent.name), name_width).ljust(name_width),
                 ),
-                ("class:muted", "  " + room.whose(agent)),
+                ("class:muted", "  " + _look.fit(room.whose(agent), max(0, room_for - used))),
             ]
         )
     rest = ordered[_MAX_ROWS:]

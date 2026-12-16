@@ -173,3 +173,91 @@ async def test_load_room_without_me_still_names_others() -> None:
     room, ok = await _room.load_room(_client((200, MEMBERS), me=(401, {})), "conv_1")
     assert ok and room is not None and room.me is None
     assert room.author("u_sam") == ("Sam", False)
+
+
+class _Host:
+    def __init__(self) -> None:
+        self.outputs: list[Any] = []
+
+    def output(self, item: Any) -> None:
+        self.outputs.append(item)
+
+    def plain(self) -> str:
+        import io
+
+        from rich.console import Console
+
+        buf = io.StringIO()
+        console = Console(file=buf, width=80, color_system=None)
+        for item in self.outputs:
+            console.print(item)
+        return buf.getvalue()
+
+
+def _mirrored_reply_event() -> Any:
+    """The event the server publishes for a room agent's reply (``_publish_item``)."""
+    from zof_neutral.repl._repl import _server_event_to_sdk_event
+    from zof_neutral.server.schemas import OutputItemDoneEvent
+
+    event = OutputItemDoneEvent(
+        type="response.output_item.done",
+        item={
+            "type": "message",
+            "role": "assistant",
+            "room_agent": {"key": "claude-frontend", "name": "Claude Code · frontend"},
+            "content": [{"type": "output_text", "text": "Kept the old error text."}],
+        },
+    )
+    return _server_event_to_sdk_event(event)
+
+
+def test_mirrored_room_reply_prints_with_its_agent_name() -> None:
+    from zof_neutral_ui_sdk.terminal import RichBlockFormatter
+
+    from zof_neutral.repl._repl import _render_room_reply
+
+    fmt = RichBlockFormatter(theme="dark")
+    fmt.clock = lambda: "10:44"
+    host = _Host()
+    assert _render_room_reply(_mirrored_reply_event().item, _room_of(), host, fmt)  # type: ignore[arg-type]
+    assert "  Claude Code · frontend  Sam's · 10:44\n  Kept the old error text." in host.plain()
+
+
+def test_other_items_and_plain_chats_are_left_to_the_usual_path() -> None:
+    from zof_neutral_ui_sdk.terminal import RichBlockFormatter
+
+    from zof_neutral.repl._repl import _render_room_reply
+
+    fmt, host = RichBlockFormatter(), _Host()
+    item = _mirrored_reply_event().item
+    assert not _render_room_reply(item, None, host, fmt)  # type: ignore[arg-type]
+    plain = {k: v for k, v in item.items() if k != "room_agent"}
+    assert not _render_room_reply(plain, _room_of(), host, fmt)  # type: ignore[arg-type]
+    assert host.outputs == []
+
+
+@pytest.mark.parametrize("columns", [40, 50, 60, 80])
+def test_every_row_fits_even_stale_with_long_names(columns: int) -> None:
+    body = {
+        "people": [{"id": "u_me", "name": "Ada"}, {"id": "u_x", "name": "X"}],
+        "agents": [
+            {
+                "key": "a",
+                "name": "A" * 60,
+                "status": "working",
+                "default": True,
+                "added_by": "u_x",
+                "added_by_name": "B" * 60,
+            },
+            {
+                "key": "b",
+                "name": "B",
+                "status": "idle",
+                "added_by": "u_x",
+                "added_by_name": "C" * 60,
+            },
+        ],
+    }
+    room = _room.room_from_members(body, "u_me", "T" * 80).marked_stale()
+    for row in _plain(_room.agent_rows(room, columns)):
+        assert len(row) <= columns - 2, (columns, row)
