@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
 from starlette.datastructures import Headers
@@ -93,6 +93,8 @@ HANDED_OFF_LABEL = "neutral.handed_off"
 # On a sub-agent of the room's own agent, which works in the room's folder: that room.
 ROOM_SUB_AGENT_LABEL = "neutral.room.sub_agent"
 SEEN_LABEL_PREFIX = "neutral.seen."
+# On the room, per agent: a turn whose reply isn't in the room yet, so a restart can finish it.
+TURN_LABEL_PREFIX = "neutral.turn."
 SNAPSHOT_LABEL = "neutral.snapshot"
 # On an agent's session: the landed commit its branch was last moved onto.
 REBASED_LABEL = "neutral.rebased"
@@ -851,6 +853,11 @@ def mark_seen(store: ConversationStore, room: str, key: str, item_id: str | None
         store.set_labels(room, {SEEN_LABEL_PREFIX + key: item_id})
 
 
+def _turn_response(sent: str) -> str:
+    """The room reply's id for the turn started by input *sent*, the same on every server."""
+    return ROOM_AGENT_RESPONSE_PREFIX + uuid5(NAMESPACE_URL, f"neutral-room-turn:{sent}").hex
+
+
 def _display_names(permissions: PermissionStore | None, user_ids: list[str]) -> dict[str, str]:
     if not user_ids:
         return {}
@@ -980,6 +987,8 @@ class RoomService:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._idle: dict[str, asyncio.TimerHandle] = {}
         self._working: dict[tuple[str, str], int] = {}
+        # Rooms and agents whose cut-off turn is being finished here.
+        self._recovering: set[tuple[str, str]] = set()
         self._check_locks: dict[str, asyncio.Lock] = {}
         # The Land running in each room; a second press joins it instead of running twice.
         self._landing: dict[str, Any] = {}
@@ -2408,6 +2417,7 @@ class RoomService:
         self._cancel_idle(session)
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
         _publish_agent_status(room, agent, "working")
+        pending: str | None = None
         try:
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
@@ -2434,6 +2444,19 @@ class RoomService:
                     return left
                 sent = await startup.enqueue(
                     session, event, user_id=sender, headers=Headers({}), first=False
+                )
+            if own_session:
+                pending = json.dumps(
+                    {
+                        "cursor": cursor,
+                        "sent": sent.id,
+                        "start": before,
+                        "failed_at": failed_before.get(_LAST_TASK_ERROR_AT_LABEL_KEY),
+                    },
+                    sort_keys=True,
+                )
+                await asyncio.to_thread(
+                    self.store.set_labels, room, {TURN_LABEL_PREFIX + agent.key: pending}
                 )
             # A member made a moment ago has no runner yet; its input waits for one.
             deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
@@ -2477,14 +2500,33 @@ class RoomService:
                 return f"{agent.name} is still working"
             if own_session:
                 failure = await self._failure_labels(session, failed_before)
-                await self._mirror_reply(room, agent, items, turn_error(items, failure))
+                await self._mirror_reply(
+                    room,
+                    agent,
+                    items,
+                    turn_error(items, failure),
+                    response=_turn_response(sent.id),
+                )
             snap = await self._post_changes(room, agent, before)
             if snap is not None:
                 self.after_turn(room, agent, snap)
             if await self._failure_labels(session, failed_before):
                 return f"{agent.name}'s turn failed"
             return None
+        except asyncio.CancelledError:
+            # The server is stopping: the turn goes on, and recover_turns finishes it later.
+            pending = None
+            raise
         finally:
+            if pending is not None:
+                with contextlib.suppress(Exception):
+                    await asyncio.to_thread(
+                        self.store.replace_label_if,
+                        room,
+                        TURN_LABEL_PREFIX + agent.key,
+                        expected=pending,
+                        value=None,
+                    )
             left = self._working.get((room, agent.key), 1) - 1
             if left:
                 self._working[(room, agent.key)] = left
@@ -2731,12 +2773,80 @@ class RoomService:
             return {}
         return labels
 
+    async def recover_turns(self, conv: Conversation) -> None:
+        """Finish turns a restart cut off in room *conv*: their reply and card, exactly once."""
+        for key, value in sorted(conv.labels.items()):
+            agent_key = key.removeprefix(TURN_LABEL_PREFIX)
+            if (
+                agent_key == key
+                or (conv.id, agent_key) in self._working
+                or (conv.id, agent_key) in self._recovering
+            ):
+                continue
+            self._recovering.add((conv.id, agent_key))
+            task = asyncio.create_task(
+                self._recover_turn(conv, agent_key, value), name=f"neutral-room-recover-{conv.id}"
+            )
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+            task.add_done_callback(lambda _t, k=(conv.id, agent_key): self._recovering.discard(k))
+
+    async def _recover_turn(self, conv: Conversation, key: str, value: str) -> None:
+        room = conv.id
+        try:
+            pending = json.loads(value)
+            sent = str(pending["sent"])
+        except (ValueError, KeyError, TypeError):
+            await asyncio.to_thread(self._forget_turn, room, key, value)
+            return
+        agent = next((a for a in self.room_agents(conv) if a.key == key), None)
+        if agent is None or agent.session_id is None:
+            await asyncio.to_thread(self._forget_turn, room, key, value)
+            return
+        items = await self._wait_turn(agent.session_id, pending.get("cursor"), sent)
+        if items is None:
+            return  # Still working; the next look picks it up.
+        response = _turn_response(sent)
+        # The label goes only after the reply is in, and the reply is found by its id, so a
+        # second server or a restart halfway never posts it twice.
+        current = await asyncio.to_thread(self.store.get_labels, room, (TURN_LABEL_PREFIX + key,))
+        if current.get(TURN_LABEL_PREFIX + key) != value:
+            return
+        posted = await asyncio.to_thread(self._has_response, room, response)
+        if not posted:
+            from zof_neutral.server.routes._sessions.common import _LAST_TASK_ERROR_AT_LABEL_KEY
+
+            failed_at = pending.get("failed_at")
+            before = (
+                {_LAST_TASK_ERROR_AT_LABEL_KEY: failed_at} if isinstance(failed_at, str) else {}
+            )
+            failure = await self._failure_labels(agent.session_id, before)
+            await self._mirror_reply(
+                room, agent, items, turn_error(items, failure), response=response
+            )
+            start = pending.get("start")
+            snap = await self._post_changes(
+                room, agent, start if isinstance(start, dict) else None
+            )
+            if snap is not None:
+                self.after_turn(room, agent, snap)
+        await asyncio.to_thread(self._forget_turn, room, key, value)
+
+    def _forget_turn(self, room: str, key: str, value: str) -> None:
+        self.store.replace_label_if(room, TURN_LABEL_PREFIX + key, expected=value, value=None)
+
+    def _has_response(self, room: str, response: str) -> bool:
+        items = self.store.list_items(room, order="desc", type="message", limit=200).data
+        return any(item.response_id == response for item in items)
+
     async def _mirror_reply(
         self,
         room: str,
         agent: RoomAgent,
         items: list[ConversationItem],
         error: str | None = None,
+        *,
+        response: str | None = None,
     ) -> None:
         from zof_neutral.server.routes._sessions.helpers import _build_new_item
 
@@ -2754,7 +2864,7 @@ class RoomService:
             end = "" if error.endswith((".", "!", "?", "…")) else "."
             parts.append(f"{agent.name} couldn't finish: {error}{end}")
         text = "\n\n".join(parts) or f"{agent.name} finished without a reply."
-        response = ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
+        response = response or ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
         output = SessionEventInput(
             type="message",
             data={

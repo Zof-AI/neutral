@@ -81,17 +81,16 @@ def test_after_a_restart_the_room_gets_the_reply_and_its_card_once(store, monkey
 
         async def _post_changes(self, room, agent, start=None):
             self.posted_changes += 1
-            return None
 
     service = _Restarted(store, _snapshots("a" * 40))
 
     async def recover_twice():
         conv = store.get_conversation(room)
-        await service.recover_turns(None, conv)
-        await service.recover_turns(None, conv)
+        await service.recover_turns(conv)
+        await service.recover_turns(conv)
         await asyncio.gather(*service._tasks)
         # A second server process (or a reload after the first finished) changes nothing.
-        await _Restarted(store, _snapshots("a" * 40)).recover_turns(None, conv)
+        await _Restarted(store, _snapshots("a" * 40)).recover_turns(conv)
 
     asyncio.run(recover_twice())
     assert _room_texts(store, room).count("Added the test.") == 1
