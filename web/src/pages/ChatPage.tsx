@@ -2535,10 +2535,12 @@ export {
 function ComposerStatusLine() {
   const conversationId = useChatStore((s) => s.conversationId);
   const codexPlanMode = useChatStore((s) => s.codexPlanMode);
+  const codexPlanReported = useChatStore((s) => s.codexPlanReported);
 
   // The PR link, context ring, and goal indicator live in the workspace bar;
   // this line carries only the plan-mode marker.
-  const showPlanMode = !!conversationId && codexPlanMode;
+  const showPlanMode = !!conversationId && (codexPlanMode || codexPlanReported);
+  const planLabel = codexPlanMode ? "Plan mode" : "Plan mode off";
   if (!showPlanMode) return null;
 
   return (
@@ -2557,7 +2559,7 @@ function ComposerStatusLine() {
             className="inline-flex items-center gap-1 text-sm font-medium text-foreground"
           >
             <FileTextIcon className="ui-icon" />
-            <span>Plan mode</span>
+            <span>{codexPlanReported ? `${planLabel} (reported)` : planLabel}</span>
           </span>
         )}
       </div>
@@ -2988,6 +2990,7 @@ function ComposerImpl(
   const composerBranch = useChatStore((s) => s.gitBranch);
   const claudePermissionMode = useChatStore((s) => s.claudePermissionMode);
   const codexApprovalMode = useChatStore((s) => s.codexApprovalMode);
+  const reportedPermissionMode = useChatStore((s) => s.reportedPermissionMode);
   const [configBusy, setConfigBusy] = useState(false);
   const configBusyRef = useRef(false);
   // The active conversation's picker props; ChatPage's fallbacks arrive through the inputs.
@@ -3068,7 +3071,13 @@ function ComposerImpl(
     options: permissionOptions,
     label: permissionLabel,
     value: selectedPermissionMode,
-  } = permissionChip(permissionKind, claudePermissionMode, codexApprovalMode);
+    note: permissionNote,
+  } = permissionChip(
+    permissionKind,
+    claudePermissionMode,
+    codexApprovalMode,
+    reportedPermissionMode,
+  );
   const permissionControlInteractive =
     (showClaudePermissionMode || showCodexApprovalMode) &&
     !isReadOnly &&
@@ -5609,6 +5618,7 @@ function ComposerImpl(
                     value={permissionLabel || "Permission mode"}
                     harness={sessionHarness}
                     selectedValue={selectedPermissionMode}
+                    note={permissionNote}
                     options={permissionOptions}
                     disabled={!permissionControlInteractive || configBusy}
                     disabledReason={

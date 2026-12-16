@@ -754,6 +754,9 @@ def _append_prompt_toolkit_item(
     :param is_last: Whether this is the last visible item.
     :returns: None.
     """
+    from zof_neutral_ui_sdk.terminal._linkify import visible_controls
+
+    title = visible_controls(conv.title or "(untitled)", one_line=True)
     selected = absolute_index == selected_index
     if selected:
         title_style = "class:selected-title" if conv.title else "class:untitled"
@@ -761,7 +764,7 @@ def _append_prompt_toolkit_item(
             [
                 ("class:accent-bold", "> "),
                 ("class:accent-bold", f"{absolute_index + 1}. "),
-                (title_style, conv.title or "(untitled)"),
+                (title_style, title),
                 ("", "\n"),
             ]
         )
@@ -771,7 +774,7 @@ def _append_prompt_toolkit_item(
             [
                 ("", "  "),
                 ("class:muted", f"{absolute_index + 1}. "),
-                (title_style, conv.title or "(untitled)"),
+                (title_style, title),
                 ("", "\n"),
             ]
         )
@@ -1436,9 +1439,9 @@ def _make_console(out: TextIO) -> Console:
     :param out: Output stream override.
     :returns: A :class:`rich.console.Console` writing to *out*.
     """
-    from rich.console import Console
+    from zof_neutral_ui_sdk.terminal._linkify import SafeConsole
 
-    return Console(file=out, highlight=False, soft_wrap=True)
+    return SafeConsole(file=out, highlight=False, soft_wrap=True)
 
 
 def _render_preview_cell(preview: _Preview | None) -> Text:

@@ -218,9 +218,16 @@ import { sendVerdictFromServer, snapshotRefusesSend } from "@/lib/userInputDeliv
 import type { ActiveResponse, UploadFailure } from "./types";
 import { supportsEffortControl } from "@/lib/sessionCapabilities";
 import { fetchHarnessCatalog, type HarnessCatalog } from "@/lib/agentLabels";
-import { claudePermissionModeFromSession } from "@/lib/claudePermissionMode";
+import {
+  claudePermissionModeFromSession,
+  reportedPermissionModeFromSession,
+} from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
-import { codexPlanModeFromSession, isCodexNativeSession } from "@/lib/codexPlanMode";
+import {
+  codexPlanModeFromSession,
+  codexPlanReportedFromSession,
+  isCodexNativeSession,
+} from "@/lib/codexPlanMode";
 import { isOpenCodeNativeSession, openCodeModeFromSession } from "@/lib/openCodeMode";
 import {
   getCurrentAuthorId,
@@ -1050,6 +1057,8 @@ export interface ConversationState {
    * web toggle or native Codex TUI events. False for non-Codex sessions.
    */
   codexPlanMode: boolean;
+  /** Plan mode is on or off only by Codex's own report, which a program could send too. */
+  codexPlanReported: boolean;
   /**
    * Permission mode of a running claude-native session, e.g. ``"auto"``.
    * Hydrated from ``zofNeutral.claude_native.permission_mode`` on bind
@@ -1069,6 +1078,11 @@ export interface ConversationState {
    * (non-codex session, or not yet observed).
    */
   codexApprovalMode: string;
+  /**
+   * A different mode the harness's own terminal reported, on a server with sign-in, where a
+   * report can't be told from a program's. Empty when it agrees with the mode above.
+   */
+  reportedPermissionMode: string;
   /**
    * True when older items exist before the loaded history window. Binds
    * hydrate only the most recent page (see `fetchSessionItemsPage`);
@@ -2649,8 +2663,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   costControlModeOverride: null,
   subagentRoutingOverride: null,
   codexPlanMode: false,
+  codexPlanReported: false,
   claudePermissionMode: "",
   codexApprovalMode: "",
+  reportedPermissionMode: "",
   hasMoreHistory: false,
   loadingMoreHistory: false,
   oldestItemId: null,
@@ -4627,15 +4643,18 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   setCodexPlanMode: async (enabled) => {
     const { conversationId } = get();
     if (!conversationId) return;
-    const previous = get().codexPlanMode;
+    const { codexPlanMode, codexPlanReported } = get();
     // Pinned for the same reason as `setCostControlMode` — see there.
     const patchSet = setterFor(conversationId);
-    patchSet({ codexPlanMode: enabled });
+    patchSet({ codexPlanMode: enabled, codexPlanReported: false });
     try {
       const session = await updateSession(conversationId, { codexPlanMode: enabled });
-      patchSet({ codexPlanMode: codexPlanModeFromSession(session) });
+      patchSet({
+        codexPlanMode: codexPlanModeFromSession(session),
+        codexPlanReported: codexPlanReportedFromSession(session),
+      });
     } catch (err) {
-      patchSet({ codexPlanMode: previous });
+      patchSet({ codexPlanMode, codexPlanReported });
       throw err;
     }
   },
@@ -4651,7 +4670,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ claudePermissionMode: mode });
     try {
       const session = await updateSession(conversationId, { claudePermissionMode: mode });
-      patchSet({ claudePermissionMode: claudePermissionModeFromSession(session) ?? "" });
+      patchSet({
+        claudePermissionMode: claudePermissionModeFromSession(session) ?? "",
+        reportedPermissionMode: reportedPermissionModeFromSession(session),
+      });
     } catch (err) {
       patchSet({ claudePermissionMode: previous });
       throw err;
@@ -4669,7 +4691,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ codexApprovalMode: mode });
     try {
       const session = await updateSession(conversationId, { codexApprovalMode: mode });
-      patchSet({ codexApprovalMode: approvalModeFromSession(session) });
+      patchSet({
+        codexApprovalMode: approvalModeFromSession(session),
+        reportedPermissionMode: reportedPermissionModeFromSession(session),
+      });
     } catch (err) {
       patchSet({ codexApprovalMode: previous });
       throw err;
@@ -5723,8 +5748,10 @@ function sessionBindingPatch(
   | "costControlModeOverride"
   | "subagentRoutingOverride"
   | "codexPlanMode"
+  | "codexPlanReported"
   | "claudePermissionMode"
   | "codexApprovalMode"
+  | "reportedPermissionMode"
   | "contextWindow"
   | "gitBranch"
   | "codexModelOptions"
@@ -5757,10 +5784,12 @@ function sessionBindingPatch(
     costControlModeOverride: session.costControlModeOverride ?? null,
     subagentRoutingOverride: session.subagentRoutingOverride ?? null,
     codexPlanMode: codexPlanModeFromSession(session),
+    codexPlanReported: codexPlanReportedFromSession(session),
     claudePermissionMode: isNativeTerminalSessionFn(session)
       ? (claudePermissionModeFromSession(session) ?? "")
       : "",
     codexApprovalMode: approvalModeFromSession(session),
+    reportedPermissionMode: reportedPermissionModeFromSession(session),
     contextWindow: session.contextWindow ?? null,
     gitBranch: session.gitBranch ?? null,
     codexModelOptions: session.codexModelOptions ?? [],
@@ -10059,17 +10088,23 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       });
       return;
     case "session_permission_mode":
-      // Pane-driven (in-TUI shift+tab) or UI-driven; either way the server
-      // has confirmed this is the session's live mode.
-      applyToNamedConversation(event.conversationId, {
-        claudePermissionMode: event.permissionMode,
-      });
+      // Pane-driven (in-TUI shift+tab) or UI-driven. A reported one is shown beside
+      // the confirmed mode, never as it.
+      applyToNamedConversation(
+        event.conversationId,
+        event.reported
+          ? { reportedPermissionMode: event.permissionMode }
+          : { claudePermissionMode: event.permissionMode, reportedPermissionMode: "" },
+      );
       return;
     case "session_collaboration_mode":
       // A Codex /plan switch made in either the web UI or native TUI.
       // Guard by conversation id so a late frame from an aborted stream
       // cannot paint Plan mode onto the newly-opened conversation.
-      applyToNamedConversation(event.conversationId, { codexPlanMode: event.mode === "plan" });
+      applyToNamedConversation(event.conversationId, {
+        codexPlanMode: event.mode === "plan",
+        codexPlanReported: event.reported === true,
+      });
       return;
     case "session_background_tasks":
       // Tasks that changed between turns (codex-native background terminals).
@@ -10082,9 +10117,12 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
     case "session_codex_approval_mode":
       // A Codex approval switch made in the web picker or the native TUI's
       // /permissions popup; the server has confirmed it's the live mode.
-      applyToNamedConversation(event.conversationId, {
-        codexApprovalMode: event.approvalMode,
-      });
+      applyToNamedConversation(
+        event.conversationId,
+        event.reported
+          ? { reportedPermissionMode: event.approvalMode }
+          : { codexApprovalMode: event.approvalMode, reportedPermissionMode: "" },
+      );
       return;
     case "room_agent_status":
       if (event.conversationId === sourceConversationId && queryClient)

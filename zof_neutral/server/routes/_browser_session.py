@@ -6,6 +6,7 @@ import asyncio
 from urllib.parse import quote
 
 from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -13,6 +14,12 @@ from zof_neutral.server.auth import AuthProvider, UnifiedAuthProvider, auth_mode
 from zof_neutral.stores.project_store import ProjectStore
 
 SHARING_PAGE = "/settings/sharing"
+INTEGRATIONS_PAGE = "/settings/integrations"
+POLICIES_PAGE = "/settings/policies"
+MEMBERS_PAGE = "/settings/members"
+CUSTOM_AGENTS_PAGE = "/settings/custom-agents"
+#: Machine-readable reason, where a route's answers carry one.
+BROWSER_REQUIRED = "browser_sign_in_required"
 
 
 def session_page(session_id: str) -> str:
@@ -25,21 +32,27 @@ def project_page(project: Project) -> str:
     return f"/projects/{quote(project.name, safe='')}"
 
 
-def needs_browser_session(request: Request, auth_provider: AuthProvider | None) -> bool:
+def has_sign_in(auth_provider: AuthProvider | None) -> bool:
+    """Whether people sign in here with accounts or OIDC, so a person can be told apart."""
+    return isinstance(auth_provider, UnifiedAuthProvider) and auth_mode(auth_provider) in (
+        "accounts",
+        "oidc",
+    )
+
+
+def needs_browser_session(request: object, auth_provider: AuthProvider | None) -> bool:
     """Whether this request can't be told from a program's on a server with sign-in.
 
     Hosts and agents hold their owner's bearer token. Without accounts or OIDC sign-in
     nothing tells a person from a program, so nothing is asked for there.
     """
-    if not isinstance(auth_provider, UnifiedAuthProvider) or auth_mode(auth_provider) not in (
-        "accounts",
-        "oidc",
-    ):
+    if not isinstance(auth_provider, UnifiedAuthProvider) or not has_sign_in(auth_provider):
         return False
     # Imported here because that module's imports reach the share routes, which use this one.
     from zof_neutral.server.routes._agent_origin import is_agent_connection
 
-    if is_agent_connection(request):
+    # Input a runner sent over its tunnel, or that waited for a start, has no request.
+    if not isinstance(request, HTTPConnection) or is_agent_connection(request):
         return True
     user_id = auth_provider.get_user_id(request)
     return user_id is None or not auth_provider.has_browser_session(request, user_id)

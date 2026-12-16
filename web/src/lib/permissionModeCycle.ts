@@ -97,17 +97,46 @@ export function permissionChipKind(
   return null;
 }
 
+export interface PermissionChip {
+  options: readonly { value: string; label: string; note?: string }[];
+  value: string;
+  label: string;
+  /** Where a label that only names a report comes from. */
+  note?: string;
+}
+
 /** Whether the chip reads and sets the approval mode (`approval_mode`), not the permission mode. */
 export function chipUsesApprovalMode(kind: PermissionChipKind | null): boolean {
   return kind === "codex" || kind === "opencode";
 }
 
-/** The chip's menu options, selected value and label for a session's current modes. */
+/**
+ * The chip's menu options, selected value and label for a session's current modes.
+ * A differing *reported* mode is named as a report; the selected one stays the confirmed mode.
+ */
 export function permissionChip(
   kind: PermissionChipKind,
   claudePermissionMode: string,
   codexApprovalMode: string,
-): { options: readonly { value: string; label: string }[]; value: string; label: string } {
+  reported = "",
+): PermissionChip {
+  const chip = confirmedPermissionChip(kind, claudePermissionMode, codexApprovalMode);
+  if (!reported || reported === chip.value) return chip;
+  const mode =
+    kind === "codex" ? codexApprovalModeLabel(reported) : claudePermissionModeLabel(reported);
+  const harness = kind === "codex" ? "Codex" : "Claude Code";
+  return {
+    ...chip,
+    label: `${mode} (reported)`,
+    note: `${harness}'s terminal reports ${mode}.`,
+  };
+}
+
+function confirmedPermissionChip(
+  kind: PermissionChipKind,
+  claudePermissionMode: string,
+  codexApprovalMode: string,
+): PermissionChip {
   if (kind === "codex")
     return {
       options: CODEX_NATIVE_RUNTIME_APPROVAL_PRESETS,

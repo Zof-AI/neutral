@@ -37,6 +37,7 @@ from zof_neutral.server.room_direct_writes import (
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -54,6 +55,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _apply_pending_policy_ask_writes,
     _record_approval_answer,
     _require_answerable,
+    note_browser_answer,
 )
 from zof_neutral.server.routes._sessions.orchestration import (
     _resolve_elicitation,
@@ -159,6 +161,7 @@ def register_elicitations_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if conv is None:
                 raise _session_not_found()
+        conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         if room_is_joining(conv.id) and not has_bound_runner_authority(request.headers, conv):
             raise RetryLater(ROOM_JOINING)
         if _room_runner_closed(request, conv):
@@ -170,6 +173,7 @@ def register_elicitations_routes(
         _resolve_data = await _require_answerable(
             request, user_id, auth_provider, conv, conversation_store, _resolve_data
         )
+        note_browser_answer(request, auth_provider, session_id, _resolve_data)
         _record_approval_answer(session_id, _resolve_data, user_id)
         await _resolve_elicitation(session_id, _resolve_data, runner_router, conversation_store)
         # Apply any policy writes deferred by the relay tool-call ASK gate

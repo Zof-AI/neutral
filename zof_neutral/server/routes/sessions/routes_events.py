@@ -157,6 +157,7 @@ from zof_neutral.server.room_direct_writes import (
     room_closed_to_direct_writes,
     room_is_joining,
     room_may_start_turns,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -178,6 +179,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import needs_browser_session
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -308,6 +310,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _stop_superseded_loops,
     _stream_live_events,
     _wait_for_runner_client,
+    note_browser_answer,
     reconcile_orphaned_running_status,
     require_filesystem_attachment_runtime,
 )
@@ -1937,6 +1940,7 @@ def register_events_routes(
             )
             == "claude-sdk"
         )
+        conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         if (
             starts_turn
             and body.data.get("role") != "assistant"
@@ -2955,6 +2959,7 @@ def register_events_routes(
             verdict = await _require_answerable(
                 request, user_id, auth_provider, conv, conversation_store, body.data
             )
+            note_browser_answer(request, auth_provider, session_id, verdict)
             _record_approval_answer(session_id, verdict, user_id)
             await _resolve_elicitation(session_id, verdict, runner_router, conversation_store)
             # Apply any policy writes deferred by the relay tool-call ASK gate
@@ -3794,6 +3799,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TITLE_TYPE:
@@ -3821,6 +3827,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE:
@@ -3829,6 +3836,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TODOS_TYPE:

@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import urllib.parse
 import warnings
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from typing import IO, Any
 
 import click
 import httpx
 
+from zof_neutral.cli_diagnostics import printable
 from zof_neutral.host.daemon_launch import error_text
 from zof_neutral.util.http_retry import bounded_retry_after_seconds
 
@@ -19,6 +21,26 @@ DAEMON_TERMINAL_READY_TIMEOUT_S = 60.0
 _HTTP_429_RETRY_DELAYS_S = (0.5, 1.0, 2.0, 4.0)
 _HTTP_429_MAX_RETRY_AFTER_S = 10.0
 _sleep = asyncio.sleep
+
+
+class RoomTypingClosed(click.ClickException):
+    """The session takes input only from its room, so a launcher says so and ends."""
+
+    def show(self, file: IO[Any] | None = None) -> None:
+        click.echo(self.message, file=file, err=file is None)
+
+
+def end_if_typing_closed(metadata: Mapping[str, object]) -> None:
+    """End a launcher whose terminal's *metadata* says why nobody types into it.
+
+    :raises RoomTypingClosed: With the server's reason and how to open the room.
+    """
+    reason = metadata.get("typing_closed")
+    if not isinstance(reason, str) or not reason:
+        return
+    room = metadata.get("room_session_id")
+    how = f"\nOpen the room: zof-neutral attach {printable(room)}" if isinstance(room, str) else ""
+    raise RoomTypingClosed(printable(reason) + how)
 
 
 async def request_with_429_retry(

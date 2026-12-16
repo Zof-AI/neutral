@@ -37,6 +37,7 @@ from zof_neutral.server.routes.connectors import (
     _validate,
     caller,
     require_admin,
+    require_browser,
 )
 from zof_neutral.server.ws_origin import (
     origin_allowed,
@@ -204,6 +205,7 @@ def create_connector_oauth_router(
         body = _validate(ConnectBody, await _json_object(request) if raw.strip() else {})
         if body.shared:
             await require_admin(request, auth_provider, permission_store)
+        require_browser(request, auth_provider, "connect an account to a connector")
         redirect_uri, secret = configured()
         connector = await asyncio.to_thread(oauth_connector, connector_id)
         upstream = registry.upstream(await _tls_context())
@@ -485,6 +487,7 @@ def create_connector_oauth_router(
     @_handled
     async def set_oauth_client(request: Request, connector_id: str) -> Any:
         admin = await require_admin(request, auth_provider, permission_store)
+        require_browser(request, auth_provider, "set a connector's sign-in app")
         body = _validate(OAuthClientBody, await _json_object(request))
 
         def write() -> None:
