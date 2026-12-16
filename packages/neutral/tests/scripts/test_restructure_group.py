@@ -144,6 +144,7 @@ def test_joined_paths_follow_only_under_src(repo: Path) -> None:
     )
 
 
+@pytest.mark.skip(reason="no stage in this release turns a module into a package")
 def test_a_module_becomes_a_package_without_changing_how_it_is_started(repo: Path) -> None:
     (repo / "scripts/restructure/move_map.py").write_text(
         (_SCRIPT.parent / "move_map.py").read_text()

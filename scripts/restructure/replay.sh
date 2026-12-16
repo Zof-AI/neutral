@@ -16,6 +16,8 @@ commit() { git commit -q --no-verify -s -m "$1" && git log -1 --format='%h %s'; 
 format_changed() {
   git diff --cached --name-only --diff-filter=AMR -- '*.py' '*.pyi' | xargs -r "$VENV_BIN/ruff" check --force-exclude --select I --fix -q || true
   git diff --cached --name-only --diff-filter=AMR -- '*.py' '*.pyi' | xargs -r "$VENV_BIN/ruff" format --force-exclude -q
+  # A module that joins a package with a per-file waiver leaves its own noqa unused.
+  git diff --cached --name-only --diff-filter=AMR -- '*.py' | xargs -r "$VENV_BIN/ruff" check --force-exclude --fix --fixable RUF100 -q || true
   # Longer paths push strings and comments past the limit, where the formatter can't wrap.
   git diff --cached --name-only --diff-filter=AMR -- '*.py' | xargs -r "$VENV_BIN/ruff" check --force-exclude --select E501 --add-noqa -q
   git add -u

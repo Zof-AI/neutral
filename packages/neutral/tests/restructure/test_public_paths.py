@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 import warnings
 from pathlib import Path
@@ -22,5 +23,11 @@ def test_a_public_module_keeps_its_names(module: str) -> None:
         warnings.simplefilter("ignore", DeprecationWarning)
         loaded = importlib.import_module(module)
     assert loaded.__name__ == (current_path(module) or module)
-    missing = [name for name in _PUBLIC[module] if not hasattr(loaded, name)]
+    # ``from package import submodule`` works without the package loading it first.
+    missing = [
+        name
+        for name in _PUBLIC[module]
+        if not hasattr(loaded, name)
+        and importlib.util.find_spec(f"{loaded.__name__}.{name}") is None
+    ]
     assert not missing
