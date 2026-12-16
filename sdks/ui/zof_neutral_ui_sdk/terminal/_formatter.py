@@ -614,6 +614,12 @@ class RichBlockFormatter:
             line.append("  " + " · ".join(rest), style=self.muted)
         return line
 
+    def agent_message(self, name: str, text: str, *details: str, slot: int = 1) -> RenderableType:
+        """A whole agent message: its name line in the agent's colour, then the text."""
+        style = f"bold {_look.agent_colour(self.theme.name, slot)}"
+        body = _message_body(Markdown(text, code_theme=self.code_theme))
+        return Group(self.name_line(name, *details, style=style), body)
+
     def _first_paragraph(self, text: str) -> RenderableType:
         """The agent's name line, then its first paragraph, starting in column 3."""
         if not self.agent_name:

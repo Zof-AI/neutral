@@ -8593,8 +8593,6 @@ def _render_message_history_item(
     :param fmt: The :class:`RichBlockFormatter` used for styling
         and for the Markdown ``code_theme``.
     """
-    from rich.markdown import Markdown
-    from rich.padding import Padding
     from rich.text import Text
 
     if item.get("is_meta") is True:
@@ -8613,29 +8611,9 @@ def _render_message_history_item(
         if not text.strip():
             return
         model = item.get("model", "")
-        host.output(Text.from_markup(f" [{fmt.assistant}]◆ {model}[/{fmt.assistant}]"))
-        # Match the live stream's per-paragraph Markdown rendering
-        # (see ``RichBlockFormatter._markdown_replace``): split on
-        # blank-line paragraph boundaries, render each non-empty
-        # paragraph as a padded Markdown panel using the
-        # formatter's ``code_theme`` so resumed output is visually
-        # identical to what the user originally saw — full
-        # foreground color, syntax-highlighted code fences,
-        # rendered headings.
-        for paragraph in text.split("\n\n"):
-            if not paragraph.strip():
-                continue
-            host.output(
-                Padding(
-                    Markdown(paragraph, code_theme=fmt.code_theme),
-                    # (top, right, bottom, left): no vertical
-                    # padding (paragraphs already separate),
-                    # 1 right and 3 left = same indentation the
-                    # live stream's ``_markdown_replace`` uses, so
-                    # resumed paragraphs align with live ones.
-                    (0, 1, 0, 3),
-                ),
-            )
+        name = fmt.agent_name or (_humanize_agent_name(model) if isinstance(model, str) else "")
+        host.output(Text(""))
+        host.output(fmt.agent_message(name or "Agent", text))
 
 
 def _render_function_call_history_item(
