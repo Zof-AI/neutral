@@ -3880,8 +3880,6 @@ def test_a_message_on_its_way_to_a_sub_agent_lands_before_it_is_stopped(store, m
 
     asyncio.run(race())
     assert order == ["dispatched", "stopped joining=True"]
-
-
 class _SavedTurn(_Startup):
     """Saved inputs that run *during* at one step, as when the agent is removed right then."""
 
