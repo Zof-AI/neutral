@@ -1,0 +1,179 @@
+"""A room in the chat screen: who wrote each message, the agent list and who gets what you type.
+
+Rendering is pure; :func:`load_room` is the only part that talks to the server. Sending is
+unchanged: typed text goes to the room session, and the server applies the room's rules.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from zof_neutral_ui_sdk.terminal import _look
+
+_MAX_ROWS = 4
+_LEADING_TAG = re.compile(r"^@(\S+)")
+
+
+@dataclass(frozen=True)
+class RoomAgent:
+    key: str
+    name: str
+    status: str
+    owner_id: str | None
+    owner_name: str
+    default: bool
+    slot: int
+
+
+@dataclass(frozen=True)
+class Room:
+    """What the terminal knows about a room, as of its last refresh."""
+
+    people: dict[str, str]
+    agents: tuple[RoomAgent, ...]
+    me: str | None
+    title: str = ""
+    stale: bool = False
+    _by_key: dict[str, RoomAgent] = field(default_factory=dict, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._by_key.update({a.key: a for a in self.agents})
+
+    @property
+    def is_room(self) -> bool:
+        return len(self.agents) > 1 or len(self.people) > 1
+
+    def agent(self, key: str) -> RoomAgent | None:
+        return self._by_key.get(key)
+
+    def default_agent(self) -> RoomAgent | None:
+        return next((a for a in self.agents if a.default), self.agents[0] if self.agents else None)
+
+    def whose(self, agent: RoomAgent) -> str:
+        """``yours`` or ``Sam's``: whose computer and account the agent runs on."""
+        if agent.owner_id is not None and agent.owner_id == self.me:
+            return "yours"
+        return f"{_look.clean(agent.owner_name)}'s" if agent.owner_name else ""
+
+    def author(self, created_by: str | None) -> tuple[str, bool]:
+        """The name for a person's message and whether it is you."""
+        if created_by is None or created_by == self.me:
+            return "You", True
+        return _look.clean(self.people.get(created_by, "Someone")), False
+
+    def find(self, tag: str) -> RoomAgent | None:
+        """The agent an ``@tag`` names, matched like the server: by key or name, spaces and case aside."""
+        want = _squash(tag)
+        for agent in self.agents:
+            if want in (_squash(agent.key), _squash(agent.name)):
+                return agent
+        return None
+
+    def recipient(self, text: str) -> tuple[RoomAgent | None, str]:
+        """Who Enter sends to, and a note when a leading ``@name`` matches no agent here."""
+        match = _LEADING_TAG.match(text)
+        if match:
+            agent = self.find(match.group(1).rstrip(",.:;"))
+            if agent is None:
+                return None, f"no agent called @{_look.clean(match.group(1))} here"
+            return agent, ""
+        return self.default_agent(), ""
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"[\s_\-·]+", "", text).casefold()
+
+
+def _state(agent: dict[str, Any]) -> str:
+    """The web's states: working, idle or offline; anything unknown reads as offline."""
+    status = str(agent.get("status") or "").lower()
+    if status in ("working", "busy", "running", "in_progress"):
+        return "working"
+    if status in ("idle", "ready", "waiting") or (agent.get("idle") is True and not status):
+        return "idle"
+    return "offline"
+
+
+def room_from_members(body: dict[str, Any], me: str | None, title: str = "") -> Room:
+    """Parse ``GET /sessions/{id}/members``; slots follow join order until the server stores them."""
+    people = {
+        str(p["id"]): str(p.get("name") or p["id"])
+        for p in body.get("people") or []
+        if isinstance(p, dict) and p.get("id")
+    }
+    agents = []
+    for i, raw in enumerate(a for a in body.get("agents") or [] if isinstance(a, dict) and a.get("key")):
+        slot = raw.get("colour_slot") if isinstance(raw.get("colour_slot"), int) else i + 1
+        agents.append(
+            RoomAgent(
+                key=str(raw["key"]),
+                name=str(raw.get("name") or raw["key"]),
+                status=_state(raw),
+                owner_id=raw.get("added_by") if isinstance(raw.get("added_by"), str) else None,
+                owner_name=str(raw.get("added_by_name") or ""),
+                default=bool(raw.get("default")),
+                slot=slot,
+            )
+        )
+    return Room(people=people, agents=tuple(agents), me=me, title=title)
+
+
+async def load_room(client: Any, session_id: str, title: str = "") -> Room | None:
+    """Fetch the room's members and who you are; ``None`` keeps the one-agent chat look."""
+    import httpx
+
+    base = client._base_url
+    try:
+        resp = await client._http.get(f"{base}/v1/sessions/{session_id}/members", timeout=httpx.Timeout(5.0))
+        if resp.status_code != 200:
+            return None
+        body = resp.json()
+    except Exception:  # noqa: BLE001 — a missing list must not stop the chat; the server still enforces the room
+        return None
+    me: str | None = None
+    try:
+        who = await client._http.get(f"{base}/v1/me", timeout=httpx.Timeout(5.0))
+        if who.status_code == 200:
+            raw = who.json()
+            me = raw.get("id") or raw.get("user_id") if isinstance(raw, dict) else None
+    except Exception:  # noqa: BLE001 — without an identity every message is labelled by its author's name
+        me = None
+    room = room_from_members(body if isinstance(body, dict) else {}, me, title)
+    return room if room.is_room else None
+
+
+def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
+    """The pinned list: a title row, then at most four agents, then a count of the rest."""
+    title: list[tuple[str, str]] = [("class:bar", " " * _look.GUTTER + _look.mark("rule") + " ")]
+    name = _look.clean(room.title) or "Room"
+    people, count = len(room.people), len(room.agents)
+    facts = f"{people} {'person' if people == 1 else 'people'} · {count} agent{'s' * (count != 1)}"
+    if room.stale:
+        facts += " · as of last refresh"
+    title.append(("class:label", _look.fit(name, max(4, columns - 30))))
+    title.append(("class:muted", "  " + facts))
+    if columns < 60:
+        working = sum(a.status == "working" for a in room.agents)
+        return [title, [("class:muted", f"    Agents: {working} working, {count - working} not")]]
+    rank = {"working": 0, "idle": 1, "offline": 2}
+    ordered = sorted(room.agents, key=lambda a: (rank[a.status], room.whose(a) != "yours"))
+    rows = [title]
+    for agent in ordered[:_MAX_ROWS]:
+        word = "idle" if agent.status == "idle" else agent.status
+        state = f"{_look.mark(agent.status if agent.status != 'idle' else 'idle')} {word}"
+        style = "class:state-working" if agent.status == "working" else "class:muted"
+        rows.append(
+            [
+                ("", "    "),
+                (style, state.ljust(11)),
+                ("", "  "),
+                (f"class:agent-{(agent.slot - 1) % 5 + 1}", _look.fit(_look.clean(agent.name), 24).ljust(24)),
+                ("class:muted", "  " + room.whose(agent)),
+            ]
+        )
+    rest = ordered[_MAX_ROWS:]
+    if rest:
+        rows.append([("class:muted", f"    and {len(rest)} more")])
+    return rows
