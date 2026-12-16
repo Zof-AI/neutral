@@ -11243,6 +11243,64 @@ async def test_interrupt_on_claude_native_session_skips_idle_publish_on_runner_f
     )
 
 
+@pytest.mark.parametrize(
+    ("status", "ends_meanwhile", "runner", "expected", "edges"),
+    [
+        ("running", False, "refuses", "Please try again", ["session.interrupted", "running"]),
+        ("running", True, "refuses", None, ["session.interrupted"]),
+        ("waiting", False, "refuses", "Please try again", ["session.interrupted"]),
+        ("idle", False, "refuses", None, ["session.interrupted"]),
+        ("running", False, "absent", "isn't connected", ["session.interrupted", "running"]),
+    ],
+)
+async def test_a_stop_that_did_not_land_is_reported(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    ends_meanwhile: bool,
+    runner: str,
+    expected: str | None,
+    edges: list[str],
+) -> None:
+    from zof_neutral.server.routes._sessions.common import (
+        _session_active_response_cache,
+        _session_status_cache,
+    )
+
+    agent = await create_test_agent(client)
+    session_id = (await _create_session(client, agent["id"]))["id"]
+    _session_status_cache[session_id] = status
+    _session_active_response_cache[session_id] = "resp_1"
+    calls: list[str] = []
+
+    def _refuse(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if ends_meanwhile:
+            _session_status_cache[session_id] = "idle"
+        return httpx.Response(503, json={"error": "opencode_native_interrupt_failed"})
+
+    published: list[tuple[str, dict[str, Any]]] = []
+    _capture_published(monkeypatch, published)
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(_refuse), base_url="http://runner"
+    ) as fake_runner:
+        if runner == "refuses":
+            _route_to_runner(monkeypatch, fake_runner)
+        resp = await client.post(f"/v1/sessions/{session_id}/events", json={"type": "interrupt"})
+
+    assert len(calls) == (1 if runner == "refuses" else 0)
+    if expected is None:
+        assert resp.status_code == 202, resp.text
+    else:
+        assert resp.status_code == 503, resp.text
+        assert expected in resp.json()["error"]["message"]
+    assert [
+        event.get("status", event["type"])
+        for _sid, event in published
+        if event.get("type") in ("session.interrupted", "session.status")
+    ] == edges
+
+
 async def test_stop_session_forwards_stop_session_event_to_runner(
     client: httpx.AsyncClient,
 ) -> None:
