@@ -1779,7 +1779,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/room_work")
     async def neutral_room_work(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
@@ -1796,7 +1796,7 @@ def register_neutral_room_routes(
 
     @app.post("/v1/sessions/{session_id}/neutral/undo_work")
     async def neutral_undo_work(session_id: str, request: Request) -> JSONResponse:
-        if not collaboration:
+        if not collaboration(request):
             return _collaboration_off()
         data = await body(request)
         try:
