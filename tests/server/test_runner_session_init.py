@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from dataclasses import replace
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import httpx
 import pytest
 
 from tests.budgets import budget
+from tests.server.helpers import ROOM_STATES, handed_off_state, room_state
 from zof_neutral.db.utils import generate_agent_id
 from zof_neutral.entities import Conversation, MessageData, NewConversationItem
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -26,6 +28,11 @@ from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
 from zof_neutral.runner.transports.ws_tunnel.transport import WSTunnelTransport
 from zof_neutral.runtime import _globals
 from zof_neutral.runtime.caps import RuntimeCaps
+from zof_neutral.server.room_direct_writes import (
+    collaboration_on,
+    room_joining,
+    room_may_start_turns,
+)
 from zof_neutral.server.routing_backend import RoutingBackends
 from zof_neutral.server.runner_session_init import RunnerSessionInitializer
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
@@ -474,7 +481,7 @@ async def test_initializer_checks_retained_files_before_posting_to_runner(
         assert response.status_code == 201
         assert len(client.calls) == 1
     else:
-        with pytest.raises(ZofNeutralError, match="Update Zof Neutral") as error:
+        with pytest.raises(ZofNeutralError, match="Update Neutral") as error:
             await initializer.initialize(conversation, client, timeout=10)  # type: ignore[arg-type]
         assert error.value.code == ErrorCode.CONFLICT
         assert not client.calls
@@ -490,7 +497,7 @@ async def test_attachment_init_error_propagates_and_can_retry_after_upgrade(
 
     initializer, conversation, registry, client = _attachment_initializer(db_uri, "sample.zip", [])
     client.release.set()
-    with pytest.raises(ZofNeutralError, match="Update Zof Neutral") as error:
+    with pytest.raises(ZofNeutralError, match="Update Neutral") as error:
         await sessions_routes._ensure_runner_session_initialized(
             conversation.id,
             conversation,
@@ -918,3 +925,59 @@ async def test_init_rejection_level_by_status(status: int, level: str) -> None:
     assert rejected["level"] == level
     assert rejected["attributes"]["response_body"] == "nope"
     assert "finished" not in rejected["message"]
+
+
+@pytest.mark.parametrize(
+    "state", [*ROOM_STATES, "handed_off", "joining", "unreadable", "sub-agent"]
+)
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {},
+        {"resume_interrupted_turn": True, "recovery_id": "r1", "recovery_prompt": "Carry on."},
+    ],
+    ids=["retry or reconnect", "host recovery"],
+)
+async def test_a_closed_rooms_agent_never_starts_a_turn_as_its_runner_returns(
+    state: str, asked: dict[str, Any]
+) -> None:
+    """The runner still starts, since landing work needs it; only the agent's turn doesn't."""
+    app_state = SimpleNamespace()
+    conversation = _conversation()
+    if state == "handed_off":
+        labels = handed_off_state(app_state)
+    else:
+        labels = room_state(app_state, state if state in ROOM_STATES else "no_members")
+    stored = {conversation.id: replace(conversation, labels=labels)}
+    if state == "sub-agent":
+        stored = {
+            conversation.id: replace(conversation, parent_conversation_id="room"),
+            "room": replace(conversation, id="room", labels=room_state(app_state, "closed")),
+        }
+
+    class Store:
+        def get_conversation(self, session: str) -> Conversation:
+            if state == "unreadable":
+                raise RuntimeError("database is down")
+            return stored[session]
+
+    client = _Client()
+    client.release.set()
+    initializer = RunnerSessionInitializer(  # type: ignore[arg-type]
+        _Registry(),
+        server_version="test",
+        may_start_turns=lambda sid: room_may_start_turns(app_state, Store(), sid),
+        confirm_recovery_turns=lambda: collaboration_on(app_state),
+    )
+    joining = room_joining(conversation.id) if state == "joining" else contextlib.nullcontext()
+    with joining:
+        response = await initializer.initialize(conversation, client, timeout=10, **asked)  # type: ignore[arg-type]
+
+    assert response.status_code == 201
+    (sent,) = client.calls
+    envelope = sent["session_init"]
+    open_session = state in ("no_members", "flag_off")
+    assert envelope["confirm_recovery_turn"] is (state != "flag_off")
+    assert envelope["suppress_recovery_turn"] is not open_session
+    assert envelope["resume_interrupted_turn"] is (open_session and bool(asked))
+    assert (envelope.get("recovery_prompt") is not None) is (open_session and bool(asked))

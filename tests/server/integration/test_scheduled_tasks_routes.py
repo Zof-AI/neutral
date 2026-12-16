@@ -7473,7 +7473,7 @@ async def test_a_grant_made_during_an_agents_retarget_still_refuses_it(
     permissions.ensure_user("bob@example.com")
 
     async def share_after_the_early_check(
-        request: object, fields: object, task: Any, permission_store: Any
+        request: object, fields: object, task: Any, permission_store: Any, auth: object
     ) -> None:
         # The early check finds no grant; the owner shares the automation right after.
         assert not has_scheduled_task_grants(permission_store, task.id)
@@ -7671,9 +7671,7 @@ async def test_an_automation_its_store_cannot_share_is_reported_and_refused(
     # Sharing off is the reason given, as in the web app.
     auth_app.state.sharing_mode = lambda: SharingMode.OFF
     off = await _share(auth_client, legacy_id, "bob@example.com")
-    assert (
-        off.json()["error"]["message"] == "Sharing has been disabled for this Zof Neutral server."
-    )
+    assert off.json()["error"]["message"] == "Sharing has been disabled for this Neutral server."
 
 
 async def test_owners_still_remove_grants_after_automations_v2_is_turned_off(

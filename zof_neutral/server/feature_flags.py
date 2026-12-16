@@ -337,7 +337,7 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
     FeatureDefinition(
         feature=Feature.MCP_DISABLED_SERVERS,
         frontend_visible=False,
-        description="Per-harness MCP enablement in Zof Neutral sessions",
+        description="Per-harness MCP enablement in Neutral sessions",
         owner="server",
         review_by_release="0.24.0",
     ),
@@ -456,7 +456,7 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
     FeatureDefinition(
         feature=Feature.PROACTIVE_AGENT,
         description=(
-            "The proactive agent (Zof Neutral Advisor), which posts suggestions to the Inbox"
+            "The proactive agent (Neutral Advisor), which posts suggestions to the Inbox"
         ),
         owner="server",
         review_by_release="0.25.0",

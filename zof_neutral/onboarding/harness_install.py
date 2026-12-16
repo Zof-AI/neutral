@@ -155,7 +155,7 @@ _INSTALLER_REASON_PREFIX = "zof-neutral-setup: "
 _OPENCODE_INSTALL_SCRIPT = (
     "if npm ls -g opencode-ai --depth=0 >/dev/null 2>&1; then "
     f'echo "{_INSTALLER_REASON_PREFIX}OpenCode 1.x (opencode-ai) is installed and owns the global '
-    "'opencode' binary. Zof Neutral does not remove packages; run "
+    "'opencode' binary. Neutral does not remove packages; run "
     "'npm rm -g opencode-ai' yourself, then rerun setup.\" >&2; "
     "exit 1; "
     f"fi; npm install -g {_OPENCODE_PACKAGE}"
@@ -354,7 +354,7 @@ _HARNESS_INSTALL: dict[str, HarnessInstallSpec] = {
         status_args=("auth", "status"),
         install_hint=_DEVIN_INSTALL_HINT,
         install_command=("bash", "-c", _DEVIN_INSTALL_HINT),
-        auth_hint="run `devin auth login` (Zof Neutral stores no Devin credential)",
+        auth_hint="run `devin auth login` (Neutral stores no Devin credential)",
     ),
 }
 

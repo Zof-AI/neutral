@@ -12,7 +12,8 @@ import {
 import { isCodexNativeSession } from "@/lib/codexPlanMode";
 import { modelPickerKindForConv } from "@/lib/composerCapabilities";
 import { isImeCompositionKeyEvent } from "@/lib/ime";
-import { DEVIN_NATIVE_PERMISSION_MODES } from "@/lib/nativeHarnessModes";
+import { DEVIN_NATIVE_PERMISSION_MODES, OPENCODE_NATIVE_MODES } from "@/lib/nativeHarnessModes";
+import { isOpenCodeNativeSession, openCodeModeLabel } from "@/lib/openCodeMode";
 
 /** The key fields the cycle check reads from a React keyboard event. */
 export interface PermissionModeCycleKeyEvent {
@@ -80,11 +81,11 @@ export function nextPermissionModePress(
 }
 
 /** Which vocabulary a session's permission chip uses. */
-export type PermissionChipKind = "claude" | "devin" | "codex";
+export type PermissionChipKind = "claude" | "devin" | "codex" | "opencode";
 
 /**
  * The vocabulary of a session's permission chip, or null when its harness has
- * none. Same precedence as the main composer: Devin, then Claude, then Codex.
+ * none. Same precedence as the main composer: Devin, Claude, Codex, then OpenCode.
  */
 export function permissionChipKind(
   session: Parameters<typeof modelPickerKindForConv>[0],
@@ -92,20 +93,61 @@ export function permissionChipKind(
   if (modelPickerKindForConv(session) === "devin") return "devin";
   if (isClaudeNativeSession(session)) return "claude";
   if (isCodexNativeSession(session)) return "codex";
+  if (isOpenCodeNativeSession(session)) return "opencode";
   return null;
 }
 
-/** The chip's menu options, selected value and label for a session's current modes. */
+export interface PermissionChip {
+  options: readonly { value: string; label: string; note?: string }[];
+  value: string;
+  label: string;
+  /** Where a label that only names a report comes from. */
+  note?: string;
+}
+
+/** Whether the chip reads and sets the approval mode (`approval_mode`), not the permission mode. */
+export function chipUsesApprovalMode(kind: PermissionChipKind | null): boolean {
+  return kind === "codex" || kind === "opencode";
+}
+
+/**
+ * The chip's menu options, selected value and label for a session's current modes.
+ * A differing *reported* mode is named as a report; the selected one stays the confirmed mode.
+ */
 export function permissionChip(
   kind: PermissionChipKind,
   claudePermissionMode: string,
   codexApprovalMode: string,
-): { options: readonly { value: string; label: string }[]; value: string; label: string } {
+  reported = "",
+): PermissionChip {
+  const chip = confirmedPermissionChip(kind, claudePermissionMode, codexApprovalMode);
+  if (!reported || reported === chip.value) return chip;
+  const mode =
+    kind === "codex" ? codexApprovalModeLabel(reported) : claudePermissionModeLabel(reported);
+  const harness = kind === "codex" ? "Codex" : "Claude Code";
+  return {
+    ...chip,
+    label: `${mode} (reported)`,
+    note: `${harness}'s terminal reports ${mode}.`,
+  };
+}
+
+function confirmedPermissionChip(
+  kind: PermissionChipKind,
+  claudePermissionMode: string,
+  codexApprovalMode: string,
+): PermissionChip {
   if (kind === "codex")
     return {
       options: CODEX_NATIVE_RUNTIME_APPROVAL_PRESETS,
       value: codexApprovalMode,
       label: codexApprovalModeLabel(codexApprovalMode),
+    };
+  if (kind === "opencode")
+    return {
+      options: OPENCODE_NATIVE_MODES,
+      value: codexApprovalMode,
+      label: openCodeModeLabel(codexApprovalMode),
     };
   if (kind === "devin")
     return {

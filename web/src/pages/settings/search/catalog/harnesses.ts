@@ -463,7 +463,7 @@ export const MCP_SERVER_LIST_ENTRIES = settingsEntryFamily({
     if (harness === "claude-native" || harness === "codex-native") {
       return {
         ...list,
-        description: `Turn each MCP server on or off for Zof Neutral sessions in ${name}.`,
+        description: `Turn each MCP server on or off for Neutral sessions in ${name}.`,
         keywords: [
           "mcp",
           "model context protocol",

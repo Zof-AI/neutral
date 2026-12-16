@@ -93,6 +93,7 @@ These steps run Neutral from source on your own machine. They were checked on ma
 - git.
 - Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
+- Only if you use Databricks models: jq (`brew install jq` or `apt install jq`).
 - The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI.
 
 ### 1. Install
@@ -185,6 +186,29 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 
 Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick start](#quick-start)). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
+### Before you share a room
+
+**A room's agents run on the room's computer**: the one you picked when you started the chat. They use its files and the sign-ins of the agents installed there. So only the person whose computer it is can add agents.
+
+Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Neutral doesn't ask you first yet. While the room has only its first agent, they can also answer its permission questions, like whether to run a command. Share a room only with people you trust with that.
+
+### What you can do
+
+- **Add agents.** Open the member list at the top of the room and choose **Add agent**. You can name them, like "Menu finisher", and have several of one kind. Agents that can't run on that computer say why.
+- **Choose who gets a message.** The button beside the message box shows who gets your next one. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once. A message that starts with a name nobody in the room has is held until you choose.
+- **Let them work side by side.** Once a second agent joins, each works in its own copy of the folder, so they don't overwrite each other. If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`. When two agents' changes don't fit together, the room says which agents, files and lines.
+- **See who changed what.** Each reply names its agent and lists the files it changed. In the Changes tab, pick a turn to see what it changed. **All changes** shows the room's folder, so work that hasn't landed isn't in it.
+- **Hand work over.** Choose **Hand off** next to an agent you added, pick the next agent, check the brief and press **Start**. The next agent continues on the same branch and files, and the first takes no more work. If it may still be running a command, Neutral asks before stopping it.
+- **Land the work.** **Land** puts the agents' work in the room's folder. It's at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can use it. Zof checks the work first; for that, Neutral pushes the combined work to the room's own branch on the folder's git remote. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows whose work will land and how many files it changes, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+An agent stops after 15 idle minutes to free memory. The room says so, and your next message starts it again. Claude Code and Codex are left running while they report a command in the background. Other agents can't report one, so a command they left running can stop with them.
+
+### What isn't there yet
+
+- Agents that run on each person's own computer.
+- Asking you before a teammate's request runs on your account.
+- Switching a room's main agent to another kind, or adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
+
 ## Connectors on your machine
 
 A connector gives your agents tools from an MCP server, like Linear or your own server. For each tool you choose **allow**, **ask** (the room asks you before each call) or **block**. The server enforces these rules for every harness.
@@ -205,6 +229,8 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 1. Open **Settings → Integrations**. Only admins can add a connector.
 2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
 3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
+
+   When a tool asks first, only a person signed in to the web app can approve it; a token, such as the one `zof-neutral login` saves, can only decline. The command-line chat and Slack show the link to approve. **Without sign-in** (or behind a proxy header), the server can't tell a person from an agent on the same machine. There, "ask first" is a prompt, not a security boundary: block what an agent must never do.
 4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
 
 ### Sign in to a connector

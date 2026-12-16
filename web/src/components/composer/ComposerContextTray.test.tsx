@@ -234,7 +234,7 @@ describe("ComposerContextTray", () => {
         .mockResolvedValue();
       renderHook(() => {
         useApproveHotkey();
-        useApprovalPromptOnScreen("approval_1", true);
+        useApprovalPromptOnScreen("approval_1", true, { approvable: true });
       });
       const user = userEvent.setup();
       renderTray();

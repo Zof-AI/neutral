@@ -9,11 +9,11 @@ import type { ChromeBrowserProfile } from "./chromeBrowserProtocol";
 
 /** Shown when a host predates the setup routes. */
 export const SETUP_NOT_SUPPORTED_TEXT =
-  "This host's Zof Neutral is too old to set up the browser. Update Zof Neutral on the host, then try again.";
+  "This host's Neutral is too old to set up the browser. Update Neutral on the host, then try again.";
 
 /** Shown when the server predates the setup routes. */
 export const SERVER_SETUP_NOT_SUPPORTED_TEXT =
-  "This server's Zof Neutral is too old to set up the browser. Update the server, then try again.";
+  "This server's Neutral is too old to set up the browser. Update the server, then try again.";
 
 export interface ChromeBrowserSetupCardProps {
   profile: ChromeBrowserProfile;

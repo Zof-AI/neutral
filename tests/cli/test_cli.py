@@ -147,9 +147,9 @@ def test_global_profiling_writes_summary_and_timestamped_stats(tmp_path: Path) -
 
     assert result.returncode == 0, result.stderr
     assert "CLI profile:" in result.stderr
-    assert "Top Zof Neutral call paths" in result.stderr
-    assert "Top Zof Neutral functions by self time" in result.stderr
-    self_time_table = result.stderr.split("Top Zof Neutral functions by self time", 1)[1]
+    assert "Top Neutral call paths" in result.stderr
+    assert "Top Neutral functions by self time" in result.stderr
+    self_time_table = result.stderr.split("Top Neutral functions by self time", 1)[1]
     assert "<built-in method" not in self_time_table
     assert "Full profile data:" in result.stderr
     [profile_path] = list((tmp_path / "data" / "profiles").glob("zof-neutral-cli-*.prof"))
@@ -1092,7 +1092,7 @@ def test_codex_cli_rejects_runner_owned_transport_args(
     result = CliRunner().invoke(cli, ["codex", *codex_args])
 
     assert result.exit_code == 2, result.output
-    assert f"'{reserved}' is reserved for Zof Neutral" in result.output
+    assert f"'{reserved}' is reserved for Neutral" in result.output
 
 
 def test_pi_config_args_form_base_cli_args_append(
@@ -1166,7 +1166,7 @@ def test_help_hides_extras_gated_harness_when_sdk_missing(
 
     assert result.exit_code == 0, result.output
     # Not listed as launchable harnesses...
-    assert "Launch Cursor with Zof Neutral" not in result.output
+    assert "Launch Cursor with Neutral" not in result.output
     assert "Launch Antigravity" not in result.output
     # ...but a generic notice points at setup instead.
     assert "Some harnesses need an optional extra" in result.output
@@ -4782,7 +4782,7 @@ def test_global_profiling_coexists_with_run_databricks_profile(
 
     assert result.exit_code == 0, result.output
     assert seen["value"] == "my-sp"
-    assert "Top Zof Neutral call paths" in result.stderr
+    assert "Top Neutral call paths" in result.stderr
     profiles = tmp_path / "data" / "profiles"
     assert len(list(profiles.glob("zof-neutral-cli-*.prof"))) == 1
 
@@ -6190,7 +6190,7 @@ def test_config_server_fails_when_no_server_is_configured_or_running(
     result = CliRunner().invoke(cli, ["config", "server"])
 
     assert result.exit_code == 1
-    assert "No Zof Neutral server is configured or running locally." in result.output
+    assert "No Neutral server is configured or running locally." in result.output
 
 
 def test_config_set_global_reports_effective_config_home(

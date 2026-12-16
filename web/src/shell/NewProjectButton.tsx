@@ -158,7 +158,7 @@ function friendlyProjectError(error: unknown): string {
 function friendlyCloneError(error: unknown): string {
   const message = error instanceof Error ? error.message.toLowerCase() : "";
   if (message.includes("update this host")) {
-    return "This host is too old to clone repositories. Update Zof Neutral on it and try again.";
+    return "This host is too old to clone repositories. Update Neutral on it and try again.";
   }
   if (message.includes("already exists")) {
     return "That destination already exists. It may be a checkout from an earlier attempt: create a folder project from it, or choose a different folder name.";

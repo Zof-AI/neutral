@@ -161,7 +161,7 @@ describe("Share file", () => {
     renderHost({ info: { ...MULTI_USER, sharing_mode: "off" } as ServerInfo });
     expect(focusedShare("docs/guide.md")?.availability).toMatchObject({
       available: false,
-      reason: "Sharing has been disabled for this Zof Neutral server.",
+      reason: "Sharing has been disabled for this Neutral server.",
     });
   });
 

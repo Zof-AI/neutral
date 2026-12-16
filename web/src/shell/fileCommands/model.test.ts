@@ -164,7 +164,7 @@ describe("fileCommands", () => {
   });
 
   it("hides a folder even where the session itself can't be shared", () => {
-    const sharingOff = unavailableBecause("Sharing has been disabled for this Zof Neutral server.");
+    const sharingOff = unavailableBecause("Sharing has been disabled for this Neutral server.");
     expect(
       fileCommandsById(facts({ directory: true, share: sharingOff })).share.availability,
     ).toEqual(HIDDEN);
@@ -223,7 +223,7 @@ describe("fileShareAvailability", () => {
 
   it("says why, server reasons first, then the owner, then the workspace", () => {
     expect(fileShare({ ...server({ sharingOff: true }), owner: false })).toEqual(
-      unavailableBecause("Sharing has been disabled for this Zof Neutral server."),
+      unavailableBecause("Sharing has been disabled for this Neutral server."),
     );
     expect(fileShare({ owner: false, workspace: { path: "/repo", filesShared: false } })).toEqual(
       unavailableBecause("Only the session owner can share this session"),

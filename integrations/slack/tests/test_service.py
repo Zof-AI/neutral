@@ -339,6 +339,7 @@ class FakeZofNeutralClient:
         *,
         accepted: bool,
         content: dict[str, Any] | None = None,
+        request_digest: str | None = None,
     ) -> None:
         self.resolved.append((session_id, elicitation_id, accepted))
         self.resolved_content.append(content)
@@ -3004,6 +3005,7 @@ async def test_verdict_post_failure_shows_delivery_failed_not_approved(tmp_path:
             *,
             accepted: bool,
             content: dict[str, Any] | None = None,
+            request_digest: str | None = None,
         ) -> None:
             # The click reached us, but delivering it to the server fails.
             raise ServerUnreachableError("verdict POST failed")
@@ -3053,6 +3055,7 @@ async def test_delivery_failed_releases_server_park_at_turn_end(tmp_path: Path) 
             *,
             accepted: bool,
             content: dict[str, Any] | None = None,
+            request_digest: str | None = None,
         ) -> None:
             self.resolve_calls.append((elicitation_id, accepted))
             # The verdict delivery (accepted=True) fails; the later park-release

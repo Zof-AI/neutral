@@ -57,6 +57,7 @@ from zof_neutral.server.oidc import (
     mint_session_cookie,
 )
 from zof_neutral.server.oidc_access import OidcAdmissionPolicy, resolve_allowed_domains_path
+from zof_neutral.server.routes._browser_session import MEMBERS_PAGE, browser_refusal
 from zof_neutral.server.routes._oauth import NO_STORE_HEADERS, oauth_error
 from zof_neutral.server.routes.device_auth import (
     _generate_user_code,
@@ -78,8 +79,8 @@ _ID_TOKEN_LEEWAY_SECONDS = 60
 # An upgrade notice, never a key in the login-ticket store.
 _CLI_UPGRADE_TICKET = "upgrade-required"
 _CLI_UPGRADE_MESSAGE = (
-    "Upgrade Zof Neutral to sign in: this server requires a newer login client. "
-    "For the CLI, update Zof Neutral (`git pull`, then `uv sync`), "
+    "Upgrade Neutral to sign in: this server requires a newer login client. "
+    "For the CLI, update Neutral (`git pull`, then `uv sync`), "
     "then retry `zof-neutral login`. "
     "For mobile, install the newest app version, or ask your administrator if the app store "
     "has no compatible build yet. "
@@ -700,6 +701,9 @@ def create_auth_router(
             ) or admin_list.is_admin(caller)
             if not effective_admin(is_admin):
                 return JSONResponse(status_code=403, content={"error": "admin only"})
+            refusal = browser_refusal(request, auth_provider, "invite someone", MEMBERS_PAGE)
+            if refusal is not None:
+                return JSONResponse(status_code=403, content={"error": refusal})
 
             token_id = secrets.token_urlsafe(32)
             now = int(time.time())
@@ -871,7 +875,11 @@ def create_auth_router(
             )
 
         session_iat = _session_iat(request, ticket_id)
-        if session_iat is None or session_iat < int(ticket.created_at):
+        if (
+            session_iat is None
+            or session_iat < int(ticket.created_at)
+            or not auth_provider.has_browser_session(request, user_id)
+        ):
             return _bounce_to_login(request, ticket_id, reauth=True)
 
         return HTMLResponse(
@@ -924,6 +932,16 @@ def create_auth_router(
                 ),
                 status_code=200,
                 headers=_CLI_BROWSER_HEADERS,
+            )
+        refusal = browser_refusal(
+            request,
+            auth_provider,
+            "approve this login",
+            f"/auth/cli-consent?ticket={quote(ticket_id)}",
+        )
+        if refusal is not None:
+            return HTMLResponse(
+                _cli_consent_html(error=refusal), status_code=403, headers=_CLI_BROWSER_HEADERS
             )
 
         ticket.token = mint_session_cookie(
@@ -1175,6 +1193,8 @@ def create_auth_router(
         return JSONResponse(
             status_code=200,
             content={
+                # The Members page offers invites only where this server takes them.
+                "invites_enabled": _invites_enabled,
                 "users": [
                     {
                         "id": u.id,
@@ -1184,7 +1204,7 @@ def create_auth_router(
                         "has_password": u.has_password,
                     }
                     for u in users
-                ]
+                ],
             },
         )
 
@@ -1209,17 +1229,17 @@ def _cli_consent_html(
 
     if upgrade_required:
         body = (
-            "<h1>Update Zof Neutral to sign in</h1>"
+            "<h1>Update Neutral to sign in</h1>"
             "<p>This server requires a newer sign-in client than the one you used. "
             "This login attempt did not grant access.</p>"
-            "<ul><li><b>CLI:</b> Update Zof Neutral (<code>git pull</code>, then "
+            "<ul><li><b>CLI:</b> Update Neutral (<code>git pull</code>, then "
             "<code>uv sync</code>), then run your <code>zof-neutral login</code> "
             "command again.</li>"
             "<li><b>iOS or Android:</b> Install the newest Zof Neutral app from your "
             "app store or your organization's distribution channel, then start "
             "sign-in again. If no newer version is offered, a compatible build may "
             "not be released yet.</li>"
-            "<li><b>Slack:</b> Ask your administrator to update the Zof Neutral "
+            "<li><b>Slack:</b> Ask your administrator to update the Neutral "
             "Slack integration, then restart setup in Slack.</li></ul>"
             "<p>If no compatible update is available, contact your server "
             "administrator. Retrying with this version will not sign you in.</p>"
@@ -1236,11 +1256,11 @@ def _cli_consent_html(
     else:
         body = (
             "<h1>Authorize sign-in</h1>"
-            f"<p>A Zof Neutral client is requesting a session as "
-            f"<b>{esc(user_id)}</b> on this Zof Neutral server.</p>"
+            f"<p>A Neutral client is requesting a session as "
+            f"<b>{esc(user_id)}</b> on this Neutral server.</p>"
             f'<p class="muted">Code: {esc(user_code)}</p>'
             '<p class="warn">⚠️ Only approve if you just started this sign-in '
-            "from Zof Neutral. For CLI or Slack sign-in, also check that this code "
+            "from Neutral. For CLI or Slack sign-in, also check that this code "
             "matches the one shown in your terminal or Slack. If you didn't "
             "start this sign-in, click Deny — approving gives that client "
             "access as you.</p>"
@@ -1255,7 +1275,7 @@ def _cli_consent_html(
         "<!doctype html><html><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<title>{'Update required' if upgrade_required else 'Authorize access'}"
-        " — Zof Neutral</title><style>"
+        " — Neutral</title><style>"
         "body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;"
         "padding:0 1rem;line-height:1.5}h1{font-size:1.4rem}.muted{color:#666;"
         "font-size:.9rem}.warn{color:#8a5a00;background:#fff7e6;padding:.6rem .8rem;"
