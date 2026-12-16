@@ -17,7 +17,7 @@ from tests.server.helpers import TEST_RUNNER_HEADERS, TEST_RUNNER_TOKEN, create_
 from tests.server.integration import test_connector_policy_session as _policy
 from tests.server.integration.test_connector_policy_session import _add_notes, _call, _session_with
 from tests.server.test_credential_store import _FakeCipher
-from zof_neutral.entities import Conversation
+from zof_neutral.entities import Conversation, MessageData, NewConversationItem
 from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, RUNNER_START_TURN
 from zof_neutral.server.oidc import OIDCConfig, mint_session_cookie
 
@@ -558,29 +558,36 @@ async def _policies_of(client, session_id: str) -> set[tuple[str, bool]]:
 
 
 async def test_a_continued_session_keeps_its_policies(person, app):
-    from zof_neutral.runtime import get_policy_store
+    from zof_neutral.runtime import get_conversation_store, get_policy_store
     from zof_neutral.server.routes._session_loosening import carry_session_policies
 
-    source, target = [(await create_test_session(person))["id"] for _ in range(2)]
+    root, target = [(await create_test_session(person))["id"] for _ in range(2)]
+    child = get_conversation_store().create_conversation(parent_conversation_id=root, title="c")
     policies = get_policy_store()
     assert policies is not None
-    policies.create("a" * 32, source, "limit", "python", LIMIT, factory_params={"limit": 5})
-    policies.create("b" * 32, source, "off", "python", LIMIT, enabled=False)
+    # A sub-agent is under its root session's policies too.
+    for number in range(8):
+        params = {"limit": 10 + number}
+        policies.create(f"{number:032x}", root, f"r{number}", "python", LIMIT, params)
+    policies.create("a" * 32, child.id, "limit", "python", LIMIT, {"limit": 5})
+    policies.create("b" * 32, child.id, "off", "python", LIMIT, enabled=False)
     # A weaker one already there under the same name must not stand in for it.
-    policies.create("c" * 32, target, "limit", "python", LIMIT, factory_params={"limit": 500})
+    policies.create("c" * 32, target, "limit", "python", LIMIT, {"limit": 500})
     for _ in range(2):
-        carry_session_policies(source, target)
-    copied = policies.list_for_session(target)
-    assert sorted(((p.factory_params or {}).get("limit", 0), p.enabled) for p in copied) == [
-        (0, False),
-        (5, True),
-        (500, True),
+        carry_session_policies(child, _stored(target))
+    held = [
+        ((p.factory_params or {}).get("limit", 0), p.enabled)
+        for p in policies.list_for_session(target)
+        if p.id != "c" * 32
     ]
+    assert held == [*((10 + number, True) for number in range(8)), (5, True), (0, False)]
 
 
 async def test_a_terminal_takes_its_sessions_policies_to_the_next_session(
     person, token, app, monkeypatch
 ):
+    from tests.server.helpers import build_agent_bundle
+    from zof_neutral.runtime import get_conversation_store
     from zof_neutral.server.routes import sessions
 
     moves: list[str] = []
@@ -596,26 +603,51 @@ async def test_a_terminal_takes_its_sessions_policies_to_the_next_session(
 
     monkeypatch.setattr(sessions, "_get_runner_client_for_resource_access", runner_client)
     rule = {"expression": "null"}
-    source, fresh, guarded = [(await create_test_session(person))["id"] for _ in range(3)]
-    for session_id, name, handler, params in (
-        (source, "limit", LIMIT, {"limit": 5}),
-        (source, "rule", CEL, rule),
-        (guarded, "limit", LIMIT, {"limit": 9}),
-    ):
-        added = await person.post(
-            f"/v1/sessions/{session_id}/policies",
-            json={"name": name, "type": "python", "handler": handler, "factory_params": params},
-        )
-        assert added.status_code == 200, added.text
-    path = f"/v1/sessions/{source}/resources/terminals/terminal_claude_main/transfer"
-    moved = await token.post(path, json={"target_session_id": fresh})
+
+    async def session(*policies: tuple[str, str, dict[str, Any]], **options: Any) -> str:
+        session_id = (await create_test_session(person, **options))["id"]
+        for name, handler, params in policies:
+            new = {"name": name, "type": "python", "handler": handler, "factory_params": params}
+            added = await person.post(f"/v1/sessions/{session_id}/policies", json=new)
+            assert added.status_code == 200, added.text
+        return session_id
+
+    async def move(client, source: str, target: str) -> httpx.Response:
+        path = f"/v1/sessions/{source}/resources/terminals/terminal_claude_main/transfer"
+        return await client.post(path, json={"target_session_id": target})
+
+    limit, cel = ("limit", LIMIT, {"limit": 5}), ("rule", CEL, rule)
+    limited, ruled = await session(limit), await session(limit, cel)
+    fresh, used = await session(), await session()
+    guarded = await session(("limit", LIMIT, {"limit": 9}))
+    said = MessageData(role="user", content=[{"type": "input_text", "text": "Hello"}])
+    item = NewConversationItem(type="message", response_id="resp_1", data=said)
+    get_conversation_store().append(used, [item])
+    moved = await move(token, ruled, fresh)
     assert moved.status_code == 200, moved.text
     assert await _policies_of(token, fresh) == {(LIMIT, True), (CEL, True)}
-    # A rule that can change what others decide isn't added to a session with its own.
+    # A rule that can change what others decide isn't added to a session of its own.
     moves.clear()
-    _refused(await token.post(path, json={"target_session_id": guarded}), f"/c/{guarded}")
+    for target in (guarded, used):
+        before = await _policies_of(token, target)
+        _refused(await move(token, ruled, target), f"/c/{target}")
+        assert await _policies_of(token, target) == before
+    # Nor does a terminal leave its agent's policies behind.
+    cap = {"type": "function", "function": {"path": LIMIT, "arguments": {"limit": 5}}}
+    bundle = build_agent_bundle(name="strict", guardrails={"policies": {"cap": cap}})
+    stricter, target = await session(bundle=bundle), await session()
+    _refused(await move(token, stricter, target), f"/c/{target}")
     assert moves == []
-    assert await _policies_of(token, guarded) == {(LIMIT, True)}
+    assert (await move(token, limited, used)).status_code == 200
+    assert await _policies_of(token, used) == {(LIMIT, True)}
+    assert (await move(person, ruled, guarded)).status_code == 200
+
+
+async def test_which_session_one_continues_is_changed_only_in_the_browser(person, token):
+    session_id = (await create_test_session(person))["id"]
+    labels = {"zof_neutral.fork.source_id": "conv_other"}
+    answer = await token.patch(f"/v1/sessions/{session_id}", json={"labels": labels})
+    _refused(answer, f"/c/{session_id}")
 
 
 async def test_leaving_plan_mode_needs_the_browser(person, token, harness):

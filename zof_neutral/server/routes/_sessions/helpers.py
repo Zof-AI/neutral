@@ -3148,7 +3148,7 @@ async def _persist_external_codex_collaboration_mode_change(
             code=ErrorCode.INVALID_INPUT,
         )
     key = _CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY
-    chosen = conv.labels.get(key)
+    chosen = conv.labels.get(key) or "default"
     if unverified:
         from zof_neutral.stores.conversation_store import CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY
 

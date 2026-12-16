@@ -5,6 +5,9 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Mapping
+from functools import partial
+
+from sqlalchemy.exc import IntegrityError
 
 from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
 from zof_neutral.entities import Conversation, Policy
@@ -19,12 +22,14 @@ from zof_neutral.server.routes._sessions.common import (
 )
 from zof_neutral.server.schemas import UpdateSessionRequest
 from zof_neutral.session_level_cap import fold_label_key
-from zof_neutral.stores import AgentStore
+from zof_neutral.spec.types import GuardrailsSpec
+from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.conversation_store import (
     CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
     CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
     CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
     CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
+    FORK_SOURCE_LABEL_KEY,
 )
 
 _logger = logging.getLogger(__name__)
@@ -118,6 +123,8 @@ def loosening_edit(
     }
     if changed & _MODE_LABEL_KEYS:
         return switch
+    if FORK_SOURCE_LABEL_KEY in changed:
+        return "change which session this one continues", page
     if any(not key.startswith(_OWN_LABEL_PREFIXES) for key in changed) and (
         _policies_may_read_labels(session, agent_store, agent_cache)
     ):
@@ -134,48 +141,98 @@ def _same_rule(one: Policy, other: Policy) -> bool:
     )
 
 
-def _policies_to_carry(source_id: str, target_id: str) -> tuple[list[Policy], list[Policy]]:
-    """*source_id*'s policies that *target_id* lacks, and the ones *target_id* has of its own."""
+def _policies_in_force(session: Conversation) -> list[Policy]:
+    """The stored policies that judge *session*, in order: its root session's, then its own."""
     from zof_neutral.runtime import get_policy_store
 
     policies = get_policy_store()
     if policies is None:
-        return [], []
-    theirs, own = policies.list_for_session(source_id), policies.list_for_session(target_id)
-    return (
-        [policy for policy in theirs if not any(_same_rule(policy, held) for held in own)],
-        [held for held in own if not any(_same_rule(policy, held) for policy in theirs)],
+        return []
+    found = policies.list_for_session(session.id)
+    if session.root_conversation_id == session.id:
+        return found
+    inherited = policies.list_for_session(session.root_conversation_id)
+    return inherited + [p for p in found if not any(_same_rule(p, held) for held in inherited)]
+
+
+def _not_among(policies: list[Policy], others: list[Policy]) -> list[Policy]:
+    return [p for p in policies if not any(_same_rule(p, other) for other in others)]
+
+
+def _agent_rules(
+    session: Conversation, agent_store: AgentStore, agent_cache: AgentCache | None
+) -> list[GuardrailsSpec] | None:
+    """The policies *session*'s agent brings, or ``None`` when they can't be read."""
+    from zof_neutral.runtime.policies.builder import _resolve_sub_agent_spec
+    from zof_neutral.server.routes._sessions.helpers import _load_agent_spec_for_session
+
+    try:
+        spec = _load_agent_spec_for_session(session, agent_store, agent_cache=agent_cache)
+        if spec is None:
+            return None
+        child = _resolve_sub_agent_spec(spec, session)
+    except Exception as exc:  # noqa: BLE001 — unreadable rules can't be compared
+        _logger.warning("Agent of %s could not be read: %s", session.id, type(exc).__name__)
+        return None
+    return [
+        agent.guardrails
+        for agent in (spec, child)
+        if agent is not None and agent.guardrails is not None and agent.guardrails.policies
+    ]
+
+
+def moving_may_loosen(
+    source: Conversation,
+    target: Conversation,
+    *,
+    conversation_store: ConversationStore,
+    agent_store: AgentStore,
+    agent_cache: AgentCache | None = None,
+) -> bool:
+    """Whether moving *source*'s terminal to *target* could let either one's agent do more.
+
+    The terminal must come under the same agent policies. Stored ones that could change what
+    others decide go only to a session that merely continues *source*.
+    """
+    rules = _agent_rules(source, agent_store, agent_cache)
+    if rules is None or rules != _agent_rules(target, agent_store, agent_cache):
+        return True
+    theirs, own = _policies_in_force(source), _policies_in_force(target)
+    if all(
+        policy.type == "python" and policy.handler in RESTRICT_ONLY_HANDLERS
+        for policy in _not_among(theirs, own)
+    ):
+        return False
+    continues = target.labels.get(FORK_SOURCE_LABEL_KEY) == source.id or not (
+        conversation_store.list_items(target.id, limit=1).data
     )
+    return not continues or bool(_not_among(own, theirs))
 
 
-def carrying_policies_may_loosen(source_id: str, target_id: str) -> bool:
-    """Whether *source_id*'s policies could change what *target_id*'s own ones decide."""
-    missing, own = _policies_to_carry(source_id, target_id)
-    return bool(own) and any(
-        policy.type != "python" or policy.handler not in RESTRICT_ONLY_HANDLERS
-        for policy in missing
-    )
-
-
-def carry_session_policies(source_id: str, target_id: str) -> None:
-    """Give *target_id*, where *source_id*'s work goes on, the policies set on *source_id*."""
+def carry_session_policies(source: Conversation, target: Conversation) -> None:
+    """Give *target*, where *source*'s work goes on, the policies in force on *source*."""
     from zof_neutral.runtime import get_policy_store
     from zof_neutral.runtime.policies.builder import invalidate_session_policy_specs_cache
 
     policies = get_policy_store()
     if policies is None:
         return
-    names = {policy.name for policy in policies.list_for_session(target_id)}
-    for policy in _policies_to_carry(source_id, target_id)[0]:
-        policy_id = uuid.uuid4().hex
-        name = f"{policy.name[:200]} {policy_id[:8]}" if policy.name in names else policy.name
-        policies.create(
+    missing = _not_among(_policies_in_force(source), _policies_in_force(target))
+    # Policies made in the same second run in the order of their ids.
+    policy_ids = sorted(uuid.uuid4().hex for _ in missing)
+    for policy_id, policy in zip(policy_ids, missing, strict=True):
+        create = partial(
+            policies.create,
             policy_id,
-            target_id,
-            name,
-            policy.type,
-            policy.handler,
+            target.id,
+            type=policy.type,
+            handler=policy.handler,
             factory_params=policy.factory_params,
             enabled=policy.enabled,
         )
-    invalidate_session_policy_specs_cache(target_id)
+        try:
+            create(name=policy.name)
+        except IntegrityError:
+            # Another policy already has that name there.
+            create(name=f"{policy.name[:200]} {policy_id}")
+    invalidate_session_policy_specs_cache(target.id)

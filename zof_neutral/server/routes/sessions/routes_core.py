@@ -7320,7 +7320,7 @@ def register_core_routes(
                         )
 
                         # Removing a policy takes a person, so a continuation keeps them.
-                        await asyncio.to_thread(carry_session_policies, source.id, fork.id)
+                        await asyncio.to_thread(carry_session_policies, source, fork)
                     # Created with no grants of its own, the fork is the caller's
                     # only through the copy: a source deleted meanwhile had none.
                     try:

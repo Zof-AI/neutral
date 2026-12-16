@@ -107,6 +107,7 @@ from zof_neutral.server.routes._auth_helpers import (
 )
 from zof_neutral.server.routes._browser_session import (
     has_sign_in,
+    needs_browser_session,
     require_browser_session,
     session_page,
 )
@@ -120,7 +121,7 @@ from zof_neutral.server.routes._host_launch import host_absent_error, resolve_ho
 from zof_neutral.server.routes._origin import require_trusted_origin
 from zof_neutral.server.routes._session_loosening import (
     carry_session_policies,
-    carrying_policies_may_loosen,
+    moving_may_loosen,
 )
 from zof_neutral.server.routes._sessions.common import (
     _logger,
@@ -2150,16 +2151,20 @@ def register_resources_routes(
 
         if has_sign_in(auth_provider):
             # The harness goes on in the target, and removing a policy takes a person.
-            if await asyncio.to_thread(
-                carrying_policies_may_loosen, session_id, target_session_id
+            if needs_browser_session(request, auth_provider) and await asyncio.to_thread(
+                moving_may_loosen,
+                conv,
+                target,
+                conversation_store=conversation_store,
+                agent_store=agent_store,
             ):
                 require_browser_session(
                     request,
                     auth_provider,
-                    "move this terminal to a session with its own policies",
+                    "move this terminal to a session with other policies",
                     session_page(target_session_id),
                 )
-            await asyncio.to_thread(carry_session_policies, session_id, target_session_id)
+            await asyncio.to_thread(carry_session_policies, conv, target)
 
         path = f"/v1/sessions/{session_id}/resources/terminals/{terminal_id}/transfer"
         status, payload = await _proxy_post_to_runner(
