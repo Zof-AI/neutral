@@ -10,6 +10,7 @@ on:
       release: { description: "released commit to upgrade from; empty skips it", default: "" }
       suite: { description: "run the unit suite (yes/no)", default: "yes" }
       tests: { description: "only these test ids, three times each", default: "" }
+      docker: { description: "build the Docker images of both sides (yes/no)", default: "no" }
       note: { description: "what this run is for", default: "" }
 permissions:
   contents: read
@@ -61,6 +62,20 @@ jobs:
         with: { name: tree, path: tree }
       - run: pipx install -q uv && sudo apt-get install -y -qq tmux >/dev/null
       - run: bash ci/install.sh
+  docker:
+    needs: build
+    if: "!cancelled() && needs.build.result != 'failure' && inputs.docker == 'yes'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { side: [before, after] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v7
+        if: inputs.after == ''
+        with: { name: tree, path: tree }
+      - run: bash ci/fetch.sh ${{ matrix.side }}
+      - run: bash ci/docker.sh
   suite:
     needs: build
     if: "!cancelled() && needs.build.result != 'failure' && inputs.suite == 'yes'"
