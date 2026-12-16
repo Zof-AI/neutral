@@ -80,7 +80,8 @@ def member_mode(room: tuple[str, str] | None, harness: str, *, exact: bool = Fal
     if concept is not None:
         if room is not None and room[0] == harness and _concept((harness, room[1])) == concept:
             skips = room[1] in APPROVAL_SKIPPING_PERMISSION_MODES
-            if not skips:
+            # A flag-free mode would leave the agent to its own config, as below.
+            if not skips and (modes.get(room[1]) or harness == OPENCODE_NATIVE_HARNESS):
                 return room[1]
         same = [
             mode
