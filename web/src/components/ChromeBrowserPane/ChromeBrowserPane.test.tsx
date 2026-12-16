@@ -938,7 +938,7 @@ describe("ChromeBrowserPane", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set up browser" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This host's Zof Neutral is too old to set up the browser.",
+      "This host's Neutral is too old to set up the browser.",
     );
     expect(screen.queryByRole("button", { name: "Set up browser" })).toBeNull();
   });
@@ -950,7 +950,7 @@ describe("ChromeBrowserPane", () => {
     await showProfile({ status: "needs_setup" });
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "This server's Zof Neutral is too old to set up the browser.",
+      "This server's Neutral is too old to set up the browser.",
     );
     expect(screen.queryByRole("button", { name: "Set up browser" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Browser menu" })).toBeNull();

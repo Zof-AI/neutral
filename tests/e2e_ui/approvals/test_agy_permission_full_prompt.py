@@ -17,6 +17,7 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.approvals import shown_answer
 from zof_neutral.harnesses.antigravity_native.interactions import agy_elicitation_id
 from zof_neutral.harnesses.antigravity_native.steps import PendingInteraction, pending_interaction
 from zof_neutral.server.routes._antigravity_elicitation import to_elicitation_params
@@ -148,7 +149,7 @@ def _reject_and_join(
     try:
         response = httpx.post(
             f"{base_url}/v1/sessions/{session_id}/elicitations/{eid}/resolve",
-            json={"action": "decline"},
+            json=shown_answer(httpx, session_id, eid, "decline", base_url=base_url),
             timeout=10.0,
         )
         response.raise_for_status()

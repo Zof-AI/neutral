@@ -50,7 +50,7 @@ function run(argv, env, out = console) {
     const status = signingStatus(args.platform, env);
     outputs.signed = String(status.signed);
     out.log(`${args.platform}: ${status.signed ? "signing configured" : "unsigned"}.`);
-    if (!status.signed && !status.partial && status.missing.length && problems.length === 0) {
+    if (!status.signed && status.missing.length && problems.length === 0) {
       out.log(
         `::warning::${args.platform} build is unsigned (not a release); missing ${status.missing.join(", ")}.`,
       );

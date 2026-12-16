@@ -17,10 +17,12 @@ Two functions are exported:
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
 from zof_neutral.server.schemas import ElicitationRequestParams, ElicitationResult
+from zof_neutral.server.shown_requests import SHOWN_REQUEST_MAX_CHARS
 
 _logger = logging.getLogger(__name__)
 
@@ -178,6 +180,24 @@ def _suggested_persist_pattern(spec: object) -> str | None:
     return None
 
 
+_SHOWN_SPEC_FIELDS = frozenset(
+    {"actionDescription", "persistSuggestionType", "resource", "suggestedPersistPattern"}
+)
+
+
+def _message_says_it_all(spec: dict[str, Any]) -> bool:
+    """Whether the card's message and buttons already show everything in this spec."""
+    resource = spec.get("resource")
+    return (
+        isinstance(resource, dict)
+        and resource.get("action") == "command"
+        and isinstance(target := resource.get("target"), str)
+        and 0 < len(target) <= SHOWN_REQUEST_MAX_CHARS
+        and not any(value for key, value in spec.items() if key not in _SHOWN_SPEC_FIELDS)
+        and not any(value for key, value in resource.items() if key not in ("action", "target"))
+    )
+
+
 def _agy_permission_params(
     trajectory_id: object,
     step_index: object,
@@ -206,6 +226,8 @@ def _agy_permission_params(
     :returns: ``ElicitationRequestParams`` for the command-approval card.
     """
     command: str | None = None
+    action = "command"
+    content_preview: str | None = None
     action_description: str | None = None
     if isinstance(spec, dict):
         resource = spec.get("resource")
@@ -213,12 +235,17 @@ def _agy_permission_params(
             target = resource.get("target")
             if isinstance(target, str) and target:
                 command = target
+            action = str(resource.get("action") or "unknown action")
         described = spec.get("actionDescription")
         if isinstance(described, str) and described:
             action_description = described
+        if not _message_says_it_all(spec):
+            content_preview = json.dumps(spec, ensure_ascii=False)
 
     message = "Antigravity wants to run a command"
-    if command:
+    if action != "command":
+        message = f"Antigravity wants approval for {action}: {command or 'no target given'}"
+    elif command:
         message = f"Antigravity wants to run: {command}"
 
     extras: dict[str, Any] = {
@@ -242,6 +269,7 @@ def _agy_permission_params(
         url=None,
         phase="agy_permission",
         policy_name="agy_native_permission",
+        content_preview=content_preview,
         **extras,
     )
 

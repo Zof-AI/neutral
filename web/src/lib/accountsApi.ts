@@ -386,8 +386,12 @@ async function adminRequest<T extends { ok: true }>(
  * Returns ``null`` on 403 / network error so the caller can fall
  * back gracefully (e.g. hide the members page entirely for
  * non-admins instead of throwing).
+ *
+ * :param onInvitesEnabled: Told whether an OIDC server takes invites, with the list.
  */
-export async function listUsers(): Promise<AccountListEntry[] | null> {
+export async function listUsers(
+  onInvitesEnabled?: (enabled: boolean) => void,
+): Promise<AccountListEntry[] | null> {
   let res: Response;
   try {
     res = await accountsFetch("/auth/users", { cache: "no-store" });
@@ -395,7 +399,8 @@ export async function listUsers(): Promise<AccountListEntry[] | null> {
     return null;
   }
   if (!res.ok) return null;
-  const data = (await res.json()) as { users: AccountListEntry[] };
+  const data = (await res.json()) as { users: AccountListEntry[]; invites_enabled?: boolean };
+  onInvitesEnabled?.(data.invites_enabled === true);
   return data.users;
 }
 
@@ -417,15 +422,17 @@ export async function createInvite(isAdmin: boolean): Promise<InviteCreated | Ad
     (body) => {
       const b = body as {
         token: string;
-        register_url: string;
+        register_url?: string;
+        invite_url?: string;
         expires_at: number;
-        is_admin: boolean;
+        is_admin?: boolean;
       };
       return {
         token: b.token,
-        register_url: b.register_url,
+        // An OIDC server sends people to its own sign-in, not to a registration form.
+        register_url: b.register_url ?? b.invite_url ?? "",
         expires_at: b.expires_at,
-        is_admin: b.is_admin,
+        is_admin: b.is_admin ?? false,
       };
     },
   );

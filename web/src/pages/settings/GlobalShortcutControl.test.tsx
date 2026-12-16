@@ -290,7 +290,7 @@ describe("GlobalShortcutControl", () => {
   });
 
   it("records the New Agent chord in the shell by id, and shows why a taken one is refused", async () => {
-    const error = "Another Zof Neutral shortcut already uses that chord. Choose a different one.";
+    const error = "Another Neutral shortcut already uses that chord. Choose a different one.";
     const bridge = {
       ...installBridge(
         { enabled: true, accelerator: "CommandOrControl+Shift+Space" },

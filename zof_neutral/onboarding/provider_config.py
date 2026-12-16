@@ -1872,7 +1872,7 @@ def _unreadable_config_message(path: str, error: BaseException | None = None) ->
         if isinstance(line, int) and isinstance(column, int)
         else ""
     )
-    return f"Zof Neutral couldn't read {_display_config_path(path)}{where}: fix it, then retry."
+    return f"Neutral couldn't read {_display_config_path(path)}{where}: fix it, then retry."
 
 
 @dataclass(frozen=True)

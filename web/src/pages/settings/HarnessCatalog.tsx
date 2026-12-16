@@ -709,7 +709,7 @@ function McpSwitch({
         </span>
       </TooltipTrigger>
       <TooltipContent>
-        {server.locked ? "Managed by your organization" : "Zof Neutral sessions only"}
+        {server.locked ? "Managed by your organization" : "Neutral sessions only"}
       </TooltipContent>
     </Tooltip>
   );

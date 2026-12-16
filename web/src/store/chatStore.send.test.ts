@@ -2073,7 +2073,7 @@ describe("chatStore — delivered-but-unacked send", () => {
     expect(errorCards()).toEqual([]);
   });
 
-  it("marks the draft server-refused when the POST is answered with a Zof Neutral error", async () => {
+  it("marks the draft server-refused when the POST is answered with a Neutral error", async () => {
     useChatStore.setState({
       conversationId: "conv_existing",
       abortController: new AbortController(),
@@ -2440,6 +2440,19 @@ describe("chatStore — delivered-but-unacked send", () => {
 });
 
 describe("chatStore — stop", () => {
+  /** A stop request that stays open until `reject` drops its connection. */
+  function heldInterrupt() {
+    let drop: () => void = () => {};
+    let count = 0;
+    fetchMock.mockImplementation(() => {
+      count += 1;
+      return new Promise<Response>((_resolve, fail) => {
+        drop = () => fail(new TypeError("Failed to fetch"));
+      });
+    });
+    return { reject: () => drop(), calls: () => count };
+  }
+
   it("posts {type: 'interrupt'} to the events endpoint without aborting the local stream", async () => {
     const controller = new AbortController();
     useChatStore.setState({
@@ -2488,6 +2501,85 @@ describe("chatStore — stop", () => {
       error: null,
     });
     expect(readConversationRows()[0]?.status).toBe("idle");
+  });
+
+  it("puts the working state back and says so when the stop doesn't land", async () => {
+    const activeResponse = { responseId: "resp_1", state: "streaming", error: null } as const;
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      abortController: new AbortController(),
+      activeResponse,
+      status: "streaming",
+      sessionStatus: "running",
+    });
+    seedConversationsCache([conv("conv_abc", "running")]);
+    fetchMock.mockImplementation(async () =>
+      mockResponse({ error: { message: "no" } }, { ok: false, status: 503 }),
+    );
+
+    useChatStore.getState().stop();
+    await tick();
+    await tick();
+
+    const state = useChatStore.getState();
+    expect(state.sessionStatus).toBe("running");
+    expect(state.activeResponse).toEqual(activeResponse);
+    expect(state.blocks).toEqual([expect.objectContaining({ type: "error", code: "stop_failed" })]);
+    expect(readConversationRows()[0]?.status).toBe("running");
+  });
+
+  it.each([
+    ["the turn ended by itself first", "idle", [], "idle"],
+    ["the server already put the turn back", "running", ["stop_failed"], "running"],
+  ] as const)("keeps the newer status when %s", async (_name, status, cards, shown) => {
+    const { reject, calls } = heldInterrupt();
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      abortController: new AbortController(),
+      activeResponse: { responseId: "resp_1", state: "streaming", error: null },
+      status: "streaming",
+      sessionStatus: "running",
+    });
+
+    useChatStore.getState().stop();
+    await tick();
+    expect(calls()).toBe(1);
+    handleSessionEvent({ type: "session_interrupted", requestedAt: 1, responseId: "resp_1" }, "conv_abc");
+    handleSessionEvent({
+      type: "session_status",
+      conversationId: "conv_abc",
+      status,
+      ...(status === "running" ? { responseId: "resp_1" } : {}),
+    });
+    reject();
+    await tick();
+
+    const state = useChatStore.getState();
+    expect(state.sessionStatus).toBe(shown);
+    expect(state.blocks.map((b) => (b.type === "error" ? b.code : b.type))).toEqual(cards);
+  });
+
+  it("leaves a message sent after a failed stop alone", async () => {
+    const { reject } = heldInterrupt();
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      abortController: new AbortController(),
+      activeResponse: null,
+      status: "streaming",
+      sessionStatus: "running",
+      sendLatchedAt: 1,
+    });
+
+    useChatStore.getState().stop();
+    await tick();
+    useChatStore.setState({ status: "streaming", sendLatchedAt: 2 });
+    reject();
+    await tick();
+
+    const state = useChatStore.getState();
+    expect(state.sendLatchedAt).toBe(2);
+    expect(state.sessionStatus).toBe("idle");
+    expect(state.blocks).toEqual([expect.objectContaining({ code: "stop_failed" })]);
   });
 
   it("leaves a non-streaming activeResponse untouched on stop", () => {

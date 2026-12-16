@@ -1002,3 +1002,88 @@ def test_resolved_level_none_when_no_access() -> None:
     access = ResolvedAccess(is_admin=False, user_grant_level=None, public_grant_level=None)
     assert resolved_level(access) is None
     assert resolved_allows(access, LEVEL_READ) is False
+
+
+# ── session_shared_with_other_writers ────────────────────────────
+
+
+class _ListablePermissionStore(_StubPermissionStore):
+    """Stub that also lists a session's grants, paging by user id."""
+
+    def list_for_session(self, conversation_id, *, limit=100, after_user_id=None):
+        rows = [
+            g
+            for (user, cid), g in sorted(self._grants.items())
+            if cid == conversation_id and (after_user_id is None or user > after_user_id)
+        ]
+        page = rows[:limit]
+        return page, (page[-1].user_id if len(rows) > limit else None)
+
+
+class _OwnedConversationStore(_StubConversationStore):
+    """Stub that also knows each session's owner."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._owners: dict[str, str] = {}
+
+    def get_session_owner(self, conversation_id: str, *, owner_only: bool = False) -> str | None:
+        return self._owners.get(conversation_id)
+
+
+def _shared_setup():
+    from zof_neutral.server.permissions import session_shared_with_other_writers
+
+    perms = _ListablePermissionStore()
+    convs = _OwnedConversationStore()
+    root = _make_conversation("root1")
+    convs.add(root)
+    convs._owners["root1"] = "owner@example.com"
+    perms.add_grant("owner@example.com", "root1", LEVEL_OWNER)
+    return perms, convs, root, session_shared_with_other_writers
+
+
+def test_only_owner_can_write_is_not_shared():
+    perms, convs, root, shared = _shared_setup()
+    assert shared(convs, perms, root) is False
+
+
+def test_editor_grant_is_shared():
+    perms, convs, root, shared = _shared_setup()
+    perms.add_grant("guest@example.com", "root1", LEVEL_EDIT)
+    assert shared(convs, perms, root) is True
+
+
+def test_reader_grant_is_not_shared():
+    perms, convs, root, shared = _shared_setup()
+    perms.add_grant("guest@example.com", "root1", LEVEL_READ)
+    assert shared(convs, perms, root) is False
+
+
+def test_public_edit_grant_is_shared():
+    perms, convs, root, shared = _shared_setup()
+    perms.add_grant(RESERVED_USER_PUBLIC, "root1", LEVEL_EDIT)
+    assert shared(convs, perms, root) is True
+
+
+def test_sub_agent_uses_root_grants():
+    perms, convs, root, shared = _shared_setup()
+    perms.add_grant("guest@example.com", "root1", LEVEL_MANAGE)
+    child = _make_conversation("child1", kind="sub_agent", parent_conversation_id="root1")
+    convs.add(child)
+    assert shared(convs, perms, child) is True
+
+
+def test_no_permission_store_is_never_shared():
+    _, convs, root, shared = _shared_setup()
+    assert shared(convs, None, root) is False
+
+
+def test_unreadable_grants_count_as_shared():
+    perms, convs, root, shared = _shared_setup()
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("db gone")
+
+    perms.list_for_session = boom  # type: ignore[method-assign]
+    assert shared(convs, perms, root) is True

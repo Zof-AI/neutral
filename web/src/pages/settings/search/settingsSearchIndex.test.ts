@@ -150,7 +150,7 @@ describe("runtime choices", () => {
     ]);
     expect(text).toContain("Default app");
     expect(text).not.toContain("None");
-    for (const query of ["None", "Zof Neutral Canary"]) {
+    for (const query of ["None", "Neutral Canary"]) {
       expect(searchSettings(query, appTargets)).toEqual([]);
     }
   });

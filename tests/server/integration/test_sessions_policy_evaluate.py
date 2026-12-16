@@ -24,6 +24,7 @@ Uses the shared ``client`` fixture from ``tests/server/conftest.py``
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from pathlib import Path
 from typing import Any
@@ -33,12 +34,24 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 
-from tests.server.helpers import CapturingRunnerClient, create_test_agent
+from tests.server.helpers import (
+    HANDED_OFF_SENTENCE,
+    ROOM_STATES,
+    CapturingRunnerClient,
+    create_test_agent,
+    handed_off_state,
+    room_state,
+)
 from tests.server.helpers import create_session_for_agent as _create_session
 from tests.server.helpers import policy_tool_call_request as _tool_call_request
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 from zof_neutral.runtime import get_caps, session_stream
 from zof_neutral.runtime.caps import RuntimeCaps
+from zof_neutral.server.room_direct_writes import (
+    ROOM_JOINING,
+    ROOM_TERMINAL_CLOSED,
+    room_joining,
+)
 from zof_neutral.server.routes import sessions as sessions_routes
 from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
@@ -1726,3 +1739,58 @@ async def test_authenticated_evaluate_route_sql_budget(
     assert len(statements) == _EVALUATE_ROUTE_SQL_BUDGET, [
         s.split("\n")[0][:80] for s in statements
     ]
+
+
+def _typed_prompt() -> dict[str, Any]:
+    return {"event": {"type": "PHASE_REQUEST", "target": "", "data": {"text": "rm -rf build"}}}
+
+
+@pytest.mark.parametrize("state", [*ROOM_STATES, "handed_off", "joining"])
+async def test_a_prompt_is_refused_once_the_room_has_agents(
+    app: Any, client: httpx.AsyncClient, db_uri: str, state: str
+) -> None:
+    """The agent's prompt hook asks here for every prompt."""
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    if state == "handed_off":
+        labels = handed_off_state(app.state)
+    else:
+        labels = room_state(app.state, "no_members" if state == "joining" else state)
+    if labels:
+        SqlAlchemyConversationStore(db_uri).set_labels(session_id, labels)
+    joining = room_joining(session_id) if state == "joining" else contextlib.nullcontext()
+
+    with joining:
+        resp = await client.post(
+            f"/v1/sessions/{session_id}/policies/evaluate", json=_typed_prompt()
+        )
+
+    assert resp.status_code == 200, resp.text
+    expected = {
+        "closed": ROOM_TERMINAL_CLOSED,
+        "handed_off": HANDED_OFF_SENTENCE,
+        "joining": ROOM_JOINING,
+    }.get(state)
+    if expected is None:
+        assert resp.json()["result"] == "POLICY_ACTION_ALLOW"
+    else:
+        assert resp.json() == {"result": "POLICY_ACTION_DENY", "reason": expected}
+
+
+@pytest.mark.parametrize("state", ["flag_off", "no_members"])
+async def test_with_rooms_on_no_answer_opens_the_allow_cache(
+    app: Any,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+) -> None:
+    """With rooms on, every prompt and tool call is asked about."""
+    _patch_allow_cache(monkeypatch, lambda: 30.0)
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    room_state(app.state, state)
+
+    for request in (_tool_call_request("Read"), _typed_prompt()):
+        resp = await client.post(f"/v1/sessions/{session_id}/policies/evaluate", json=request)
+        assert resp.json()["result"] == "POLICY_ACTION_ALLOW"
+        assert ("allow_cache_seconds" in resp.json()) is (state == "flag_off")

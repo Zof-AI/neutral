@@ -25,6 +25,7 @@ import pytest
 import yaml
 
 from dev.repro_env.runtime import write_model_config
+from tests._helpers.approvals import shown_answer
 from tests._helpers.mock_llm import advertised_tool_names
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
@@ -518,7 +519,7 @@ def test_native_cli_uploads_a_workspace_file_through_the_zof_neutral_relay(
                 client.post(
                     f"/v1/sessions/{session_id}/elicitations/"
                     f"{elicitation['elicitation_id']}/resolve",
-                    json={"action": "accept"},
+                    json=shown_answer(client, session_id, elicitation["elicitation_id"], "accept"),
                 ).raise_for_status()
             return _session_files(client, session_id).get("report.md")
 

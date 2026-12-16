@@ -41,6 +41,7 @@ from zof_neutral.factory.stages import (
 from zof_neutral.factory.work_rules import WorkRules, project_work_rules
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, canonical_grantee_id
 from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import project_page, require_browser_session
 from zof_neutral.server.routes._session_create_validation import (
     validate_factory_project_runtime_config,
 )
@@ -195,6 +196,10 @@ def create_factory_router(access: FactoryAccess) -> APIRouter:
         """
         factory = factory_for(request, caller.project.user_id)
         if body.enabled:
+            # Turning it on brings back every share the project had.
+            require_browser_session(
+                request, access.auth_provider, "turn Factory on", project_page(caller.project)
+            )
             await validate_factory_project_runtime_config(
                 caller.project.config,
                 user_id=caller.user_id,
@@ -234,6 +239,13 @@ def create_factory_router(access: FactoryAccess) -> APIRouter:
                 factory.tickets.filter_groups,
                 beta_available=factory.beta_ready(),
                 owner_handoffs_available=factory.owner_handoffs_enabled(),
+            )
+        if body.board_readers:
+            require_browser_session(
+                request,
+                access.auth_provider,
+                "let other projects read this board",
+                project_page(caller.project),
             )
         project = await asyncio.to_thread(
             factory.settings.update,
@@ -294,6 +306,9 @@ def create_factory_router(access: FactoryAccess) -> APIRouter:
         factory = factory_for(request, caller.project.user_id)
         if caller.user_id is None:
             raise ZofNeutralError("Sharing needs a signed-in user", code=ErrorCode.FORBIDDEN)
+        require_browser_session(
+            request, access.auth_provider, "share this project", project_page(caller.project)
+        )
         await asyncio.to_thread(
             factory.grant_project, caller.project, grantee, level, actor=caller.user_id
         )

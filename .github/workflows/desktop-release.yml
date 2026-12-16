@@ -46,7 +46,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-14
+            os: macos-15
             platform: mac
             target: --mac
             # The app needs the Keychain binding for both CPUs (build/afterPack.js).

@@ -25,6 +25,7 @@ from zof_neutral.server.neutral_room_brief import (
     render_brief,
 )
 from zof_neutral.server.neutral_room_folder import RetryLater
+from zof_neutral.server.neutral_room_requests import approved_text
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
     REPORTS_BACKGROUND_WORK,
@@ -40,6 +41,7 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
+from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
 
 if TYPE_CHECKING:
     from zof_neutral.entities import Conversation
@@ -60,7 +62,6 @@ OTHER_HOST_NOT_READY = (
 # A program or subcommand, e.g. "npm" or "test:unit"; no option, variable or address.
 _SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
 _COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
-PERSON_ONLY = "Only a person can start a hand-off."
 CHECKPOINT_MESSAGE = "handoff checkpoint"
 _ROOM_MESSAGES = 200
 _AGENT_MESSAGES = 50
@@ -451,7 +452,7 @@ async def _step(
     if answer.get("missing_step"):
         raise ZofNeutralError(
             f"{agent.name}'s computer couldn't hand off its work: it runs an older "
-            "Zof Neutral. Update it, then try again.",
+            "Neutral. Update it, then try again.",
             code=ErrorCode.CONFLICT,
         )
     error = answer.get("error")
@@ -513,24 +514,30 @@ def _brief_lines(rooms: RoomService, conv: Conversation, agent: RoomAgent) -> li
     assert agent.session_id is not None
     agents = rooms.room_agents(conv)
     rows = rooms.store.list_items(conv.id, order="desc", type="message", limit=_ROOM_MESSAGES)
-    asked = [
-        item
-        for item in reversed(rows.data)
-        if _readable(item, "user")
-        and any(
-            turn.kind == "agent" and turn.target == agent.key
-            for turn in split_turns(_item_text(item), agents)
-        )
-    ]
+    asked = []
+    for item in reversed(rows.data):
+        if not _readable(item, "user"):
+            continue
+        text: str | None = _item_text(item)
+        if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX):
+            # Only what was approved may become the next agent's goal, not the whole message.
+            text = approved_text(rooms.store, conv.id, item.id, agent.key)
+        if text and any(
+            turn.kind == "agent" and turn.target == agent.key for turn in split_turns(text, agents)
+        ):
+            asked.append((item, text))
     names = _display_names(
-        rooms.permissions, sorted({item.created_by for item in asked if item.created_by})
+        rooms.permissions, sorted({item.created_by for item, _ in asked if item.created_by})
     )
     own = rooms.store.list_items(
         agent.session_id, order="desc", type="message", limit=_AGENT_MESSAGES
     )
     replies = [item for item in reversed(own.data) if _readable(item, "assistant")]
     return [
-        *(brief_line(i, names.get(i.created_by or "", "Someone"), to=agent.key) for i in asked),
+        *(
+            BriefLine(names.get(item.created_by or "", "Someone"), text, to=agent.key)
+            for item, text in asked
+        ),
         *(brief_line(item, agent.name, by=agent.key) for item in replies),
     ]
 

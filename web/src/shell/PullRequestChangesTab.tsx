@@ -682,7 +682,7 @@ export function PullRequestChangesTab({
   useEffect(() => {
     if (!commitsUnsupported || view.mode === "changes") return;
     setMode("changes");
-    toast("Commits need an updated Zof Neutral server.", { id: "pr-commits-unsupported" });
+    toast("Commits need an updated Neutral server.", { id: "pr-commits-unsupported" });
   }, [commitsUnsupported, view.mode, setMode]);
   const baseRepoUrl = pullRequestRepoUrl(data.provider, pr.url);
   const providerLabel = gitProviderCopy(data.provider, undefined, data.provider_display).label;

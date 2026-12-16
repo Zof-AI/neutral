@@ -1636,7 +1636,7 @@ describe("SpaceFrame", () => {
     expect(FakeMessageChannel.created[0].port1.close).toHaveBeenCalled();
     expect(document.querySelector("iframe")).toBeNull();
     expect(
-      screen.getByText("This space tried to leave its page, so Zof Neutral stopped it"),
+      screen.getByText("This space tried to leave its page, so Neutral stopped it"),
     ).toBeInTheDocument();
   });
 
@@ -1656,7 +1656,7 @@ describe("SpaceFrame", () => {
     expect(channel.port1.close).toHaveBeenCalled();
     expect(document.querySelector("iframe")).toBeNull();
     expect(
-      screen.getByText("This space tried to leave its page, so Zof Neutral stopped it"),
+      screen.getByText("This space tried to leave its page, so Neutral stopped it"),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reload space" }));
@@ -1691,7 +1691,7 @@ describe("SpaceFrame", () => {
     expect(view.frame().getAttribute("srcdoc")).toBe(srcDocBefore);
     expect(view.frame().getAttribute("title")).toBe("Space: Renamed board");
     expect(
-      screen.queryByText("This space tried to leave its page, so Zof Neutral stopped it"),
+      screen.queryByText("This space tried to leave its page, so Neutral stopped it"),
     ).toBeNull();
   });
 
@@ -1830,7 +1830,9 @@ describe("app theme in an embedded app", () => {
     inner.classList.add("dark");
 
     const changes: string[] = [];
-    const stop = watchSpaceTheme(() => changes.push(currentSpaceTheme().tokens["--zof-neutral-bg"] ?? ""));
+    const stop = watchSpaceTheme(() =>
+      changes.push(currentSpaceTheme().tokens["--zof-neutral-bg"] ?? ""),
+    );
     inner.style.setProperty("--background", "#1e1a2b");
     await waitFor(() => expect(changes).toEqual(["#1e1a2b"]));
     expect(currentSpaceTheme().colorScheme).toBe("dark");

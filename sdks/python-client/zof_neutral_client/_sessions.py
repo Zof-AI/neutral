@@ -1405,11 +1405,31 @@ class SessionsNamespace:
         raise_for_status(resp.status_code, response_body(resp))
         return require_json_object(resp, "POST /v1/sessions/{session_id}/events")
 
+    async def get_elicitation(self, session_id: str, elicitation_id: str) -> dict[str, Any]:
+        """
+        Fetch a waiting request in full.
+
+        :returns: ``{"status": "pending", "full_request": ..., "request_digest": ...}``,
+            or ``{"status": "resolved"}``. A request whose card was cut short can be
+            accepted only with the digest returned here.
+        :raises ZofNeutralError: If the server returns a non-2xx status.
+        """
+        resp = await self._http.get(
+            session_url(self._base, session_id, "elicitations", elicitation_id),
+            params={"full": "true"},
+        )
+        raise_for_status(resp.status_code, response_body(resp))
+        return require_json_object(
+            resp, f"GET /v1/sessions/{session_id}/elicitations/{elicitation_id}"
+        )
+
     async def resolve_elicitation(
         self,
         session_id: str,
         elicitation_id: str,
         result: dict[str, Any],
+        *,
+        request_digest: str | None = None,
     ) -> dict[str, Any]:
         """
         Resolve an outstanding elicitation via its dedicated URL.
@@ -1433,13 +1453,16 @@ class SessionsNamespace:
             ``{"action": "accept"}`` or ``{"action": "accept",
             "content": {"choice": "a"}}``. ``action`` is one of
             ``"accept"`` / ``"decline"`` / ``"cancel"``.
+        :param request_digest: ``params.request_digest`` of the request the
+            person saw. The server refuses an answer without it.
         :returns: The server ack dict (``{"queued": false}``).
         :raises ZofNeutralError: If the server returns a non-2xx
-            status (404 when the session does not exist).
+            status (404 when nothing is waiting, 409 when the request
+            changed since it was shown).
         """
         resp = await self._http.post(
             session_url(self._base, session_id, "elicitations", elicitation_id, "resolve"),
-            json=result,
+            json={**result, "request_digest": request_digest} if request_digest else result,
         )
         raise_for_status(resp.status_code, response_body(resp))
         return require_json_object(

@@ -147,7 +147,7 @@ export function readSettingsFile(file: File): Promise<ExportedSettings> {
       try {
         const parsed: unknown = JSON.parse(reader.result as string);
         if (!isExportedSettings(parsed)) {
-          reject(new Error("The file doesn't contain valid Zof Neutral settings."));
+          reject(new Error("The file doesn't contain valid Neutral settings."));
           return;
         }
         resolve(parsed);

@@ -98,8 +98,33 @@ export function claudePermissionModeFromSession(
 ): string | null {
   const labelled = session?.labels?.[CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY];
   if (typeof labelled === "string" && labelled) return labelled;
-  const args = session?.terminalLaunchArgs ?? [];
-  const flagIndex = args.indexOf("--permission-mode");
-  if (flagIndex >= 0 && flagIndex + 1 < args.length) return args[flagIndex + 1];
-  return null;
+  return claudeLaunchPermissionMode(session?.terminalLaunchArgs);
+}
+
+/** The mode Claude's own launch args name, in any spelling the CLI takes; null when none does. */
+export function claudeLaunchPermissionMode(args: string[] | null | undefined): string | null {
+  let mode: string | null = null;
+  for (const [index, arg] of (args ?? []).entries()) {
+    if (arg === "--") break;
+    if (arg === "--dangerously-skip-permissions") return "bypassPermissions";
+    if (arg === "--permission-mode") mode = args?.[index + 1] ?? mode;
+    else if (arg.startsWith("--permission-mode=")) mode = arg.slice("--permission-mode=".length);
+  }
+  return mode;
+}
+
+const REPORTED_MODE_LABEL_KEYS = [
+  "zof_neutral.claude_native.reported_permission_mode",
+  "zof_neutral.codex_native.reported_approval_mode",
+];
+
+/** The mode the harness's terminal reported when it differs from the confirmed one, else `""`. */
+export function reportedPermissionModeFromSession(
+  session: { labels?: Record<string, string | null> | null } | null | undefined,
+): string {
+  for (const key of REPORTED_MODE_LABEL_KEYS) {
+    const mode = session?.labels?.[key];
+    if (typeof mode === "string" && mode) return mode;
+  }
+  return "";
 }
