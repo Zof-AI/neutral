@@ -110,10 +110,8 @@ async def test_fetch_failures_are_sentences() -> None:
         await _changes.fetch_changes(_client(httpx.ConnectError("x")), "c")
         == "the server didn't answer"
     )
-    assert (
-        await _changes.fetch_changes(_client((404, {})), "c")
-        == "this chat has no files to compare"
-    )
+    # A chat with nothing to compare shows the empty view, not an error.
+    assert await _changes.fetch_changes(_client((404, {})), "c") == []
     assert (
         await _changes.fetch_changes(
             _client((503, {"error": {"message": "No runner is connected."}})), "c"
