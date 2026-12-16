@@ -245,7 +245,7 @@ apply only to that side chat. See the [side-chat settings recipe](sessions.md).
   existing host/workspace binding and refresh. Repeating refresh against the
   same older runner cannot resolve this ambiguity. With older servers, an
   unavailable session can also appear to have no goal. See the
-  [Goal API compatibility notes](../zof_neutral/server/codex-API.md) for version
+  [Goal API compatibility notes](../../packages/neutral/src/zof_neutral/server/codex-API.md) for version
   requirements. In Claude Code native sessions, **+ → Goal** and `/goal`
   send Claude Code's built-in `/goal <condition>`; the composer shows no goal
   indicator, and progress appears as ordinary agent work in the conversation.
@@ -266,7 +266,7 @@ apply only to that side chat. See the [side-chat settings recipe](sessions.md).
   attachment that could not be restored (a warning asks the user to attach it
   again, including missing files and failed server lookups; failed downloads
   name the affected files).
-- `slash-loop`: opt-in `/loop <interval> <prompt>` runs now and repeats; `/loop stop` cancels the session's shared job. Any editor can replace or stop it. Creation disabled: native input passes through, and a valid `/loop stop` still works. See [commands and tradeoffs](../docs/AUTOMATIONS.md).
+- `slash-loop`: opt-in `/loop <interval> <prompt>` runs now and repeats; `/loop stop` cancels the session's shared job. Any editor can replace or stop it. Creation disabled: native input passes through, and a valid `/loop stop` still works. See [commands and tradeoffs](../AUTOMATIONS.md).
 - `session-mcp-status`: selecting `/mcp` in a started session replaces the slash
   suggestions with the MCP servers enabled for that session and links to harness
   Settings with the session’s host preselected. Host-native entries are limited
@@ -464,8 +464,8 @@ apply only to that side chat. See the [side-chat settings recipe](sessions.md).
   Routing first where the composer offers it, and the whole effort row is greyed
   while Smart Routing picks the effort. A value the menu greys says why. With the
   flag off the picker mounts none of it
-  (`web/src/components/composer/composerSectionSettings.test.tsx`,
-  `web/src/components/composer/SessionHarnessPicker.test.tsx`).
+  (`apps/web/src/components/composer/composerSectionSettings.test.tsx`,
+  `apps/web/src/components/composer/SessionHarnessPicker.test.tsx`).
 - `custom-agent-placement`: New session and Add nested agent can launch an uploaded
   custom agent on a fresh sandbox with repositories when `session_bundle_workspaces`
   is advertised. Nested custom agents can also use new or existing worktrees on a
@@ -483,7 +483,7 @@ apply only to that side chat. See the [side-chat settings recipe](sessions.md).
   and runs its handler, so a row the menu hides is absent and a greyed one says
   why. Only the open session's composer offers them; side chats and the
   new-session composer add none
-  (`web/src/components/composer/useComposerAddPaletteCommands.test.tsx`).
+  (`apps/web/src/components/composer/useComposerAddPaletteCommands.test.tsx`).
 - `mobile-labels`: on narrow screens labels collapse to icons without
   overlapping the stop button.
 - `space-quotes`: selecting text inside a space, with the mouse, the keyboard or
@@ -624,7 +624,7 @@ apply only to that side chat. See the [side-chat settings recipe](sessions.md).
   the composer (Send/Enter, then Retry or Remove) until the turn ends. With
   `quick_pick_palette` on, ⌘K also lists Always steer as a setting row: type
   "always steer", press Enter, and pick On or Off
-  (`web/src/shell/QuickPickCommandPalette.appCommands.test.tsx`).
+  (`apps/web/src/shell/QuickPickCommandPalette.appCommands.test.tsx`).
 - With `quick_pick_palette` on, in an open session press Cmd/Ctrl+K, type
   "model" or "reasoning effort", press Enter, then pick a value.
 
@@ -641,12 +641,12 @@ apply only to that side chat. See the [side-chat settings recipe](sessions.md).
 - Open `/?prompt=Explain%20this%20code`. Check that the
   draft is filled and editable, no session starts until Send, and an embedded
   deployment stays under its mount path. Browser proof:
-  `tests/browser_ui/chat/test_prompt_url.py`; router and draft edge cases:
-  `web/src/shell/NewChatDialog.test.tsx` (`prompt URL handoff`).
+  `packages/neutral/tests/browser_ui/chat/test_prompt_url.py`; router and draft edge cases:
+  `apps/web/src/shell/NewChatDialog.test.tsx` (`prompt URL handoff`).
 - From the Inbox, expand a Zof Neutral Advisor suggestion and click one of its action
   buttons. The New Chat composer opens with the action's prompt as an editable
   draft, through the same one-time handoff token; nothing is sent until Send.
-  Component proof: `web/src/pages/InboxPage.test.tsx` (`takes an agent action
+  Component proof: `apps/web/src/pages/InboxPage.test.tsx` (`takes an agent action
 and opens the composer with its prompt`).
 
 - On a deployment whose launches can report that the user needs to act, start a
@@ -683,9 +683,9 @@ and opens the composer with its prompt`).
   and a blocked brain harness is named in the message. A failed or timed-out
   preview never disables anything. This is distinct from a connected host's
   own catalog and from a bound (`inference_models`) target. Covered by
-  `tests/e2e_ui/start_session/test_sandbox_gateway_models_without_binding.py`,
-  `tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_optional_gateway_preview_without_a_host`
-  and `tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_sandbox_harness_without_reachable_models_blocks_launch`.
+  `packages/neutral/tests/e2e_ui/start_session/test_sandbox_gateway_models_without_binding.py`,
+  `packages/neutral/tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_optional_gateway_preview_without_a_host`
+  and `packages/neutral/tests/e2e_ui/start_session/test_sandbox_model_selection.py::test_sandbox_harness_without_reachable_models_blocks_launch`.
   With no sandbox catalog for the harness (no model capability, or discovery
   reports it `unconfigured`), Codex, Devin and Pi offer one "Default" row that
   launches the harness's own default, while Claude Code lists its built-in
@@ -718,7 +718,7 @@ and opens the composer with its prompt`).
   Skill roots or plugins installed only on the connected host may be missing on
   the sandbox. With no connected cloud workspace, host skills become available after the sandbox starts.
   SDK agents continue using their bundled skills before the sandbox starts.
-  Browser coverage: `tests/browser_ui/chat/test_arclet_skills.py`.
+  Browser coverage: `packages/neutral/tests/browser_ui/chat/test_arclet_skills.py`.
 - Open **MCPs** in the workspace bar above the composer (the plug icon when space is tight), then turn
   services on or off in **Tools for this session** before launching on a host or
   sandbox. Turning a service off keeps its account connected. Explicit selections
@@ -815,7 +815,7 @@ verify-env run -- python -m pytest <test> --ui-skip-build --video=on \
   --output="$VERIFY_EVIDENCE/composer"
 ```
 
-Tests under `tests/browser_ui/` stub every backend call and need no instance:
+Tests under `packages/neutral/tests/browser_ui/` stub every backend call and need no instance:
 `uv run pytest <test> --browser-ui-skip-build --video=on --output="$VERIFY_EVIDENCE/composer"`.
 
 For managed MCP journeys, the server must have an administrator-configured
@@ -826,7 +826,7 @@ checks and allow popups; the browser tests below stub the catalog and callbacks.
 Other connection providers alone do not enable the managed MCP picker.
 
 - **`touch-targets`, new-session and in-session composers:**
-  `tests/browser_ui/chat/test_composer_geometry_contract.py::test_landing_and_live_cards_share_the_geometry_contract`
+  `packages/neutral/tests/browser_ui/chat/test_composer_geometry_contract.py::test_landing_and_live_cards_share_the_geometry_contract`
   uses the built SPA with mocked APIs (no server required), comparing touch and
   mouse input at phone, tablet, and desktop widths.
 
@@ -834,7 +834,7 @@ Other connection providers alone do not enable the managed MCP picker.
   the Inbox, expand it and click an action. The New Chat composer should open
   with the action's prompt filled in and editable, the handoff token gone from
   the URL, and no session created until Send. Component coverage:
-  `web/src/pages/InboxPage.test.tsx` (`takes an agent action and opens the
+  `apps/web/src/pages/InboxPage.test.tsx` (`takes an agent action and opens the
 composer with its prompt`).
 
 - **`context-breakdown`:** in a session with a finished turn and an attached
@@ -847,13 +847,13 @@ composer with its prompt`).
   `measured` and `categories` from `GET /v1/sessions/<id>/context-breakdown`;
   on a harness without an instruction channel (e.g. Cursor's terminal agent)
   the System prompt row reads "Not delivered by this harness". Component coverage:
-  `web/src/components/composer/ComposerContextBreakdown.test.tsx`,
-  `web/src/components/composer/ComposerContextTray.test.tsx` and
-  `web/src/components/composer/ComposerContextRing.test.tsx`; slot sharing with
-  the slash menu: `web/src/pages/ChatPage.composer.test.tsx`; server
-  rows: `tests/server/test_context_breakdown.py`; instruction delivery:
-  `tests/runtime/test_prompt.py`; read access and measured total:
-  `tests/server/integration/test_sessions_permissions.py::test_context_breakdown_requires_read_access`.
+  `apps/web/src/components/composer/ComposerContextBreakdown.test.tsx`,
+  `apps/web/src/components/composer/ComposerContextTray.test.tsx` and
+  `apps/web/src/components/composer/ComposerContextRing.test.tsx`; slot sharing with
+  the slash menu: `apps/web/src/pages/ChatPage.composer.test.tsx`; server
+  rows: `packages/neutral/tests/server/test_context_breakdown.py`; instruction delivery:
+  `packages/neutral/tests/runtime/test_prompt.py`; read access and measured total:
+  `packages/neutral/tests/server/integration/test_sessions_permissions.py::test_context_breakdown_requires_read_access`.
 
 - **`blocked-start`:** on a fresh new-session page with no working directory,
   enter a prompt or attach a file. Hover disabled Start, click it, then move
@@ -862,45 +862,45 @@ composer with its prompt`).
   no session should be created.
   Choose a working directory and check that the tooltip disappears and Start
   enables. Repeat with a phone viewport and touch input. Component coverage:
-  `web/src/shell/NewChatDialog.test.tsx`.
+  `apps/web/src/shell/NewChatDialog.test.tsx`.
 - **`offline-hosts`:**
-  `tests/e2e_ui/start_session/test_start_session.py::test_start_session_keeps_offline_host_selected`
+  `packages/neutral/tests/e2e_ui/start_session/test_start_session.py::test_start_session_keeps_offline_host_selected`
   covers the connected-host and managed-sandbox variants with stubbed host responses.
   Repeat at a phone viewport; desktop reconnect exceptions also have component
-  coverage in `web/src/shell/NewChatDialog.test.tsx`.
+  coverage in `apps/web/src/shell/NewChatDialog.test.tsx`.
 - **`pill-tooltip`, `pill-tooltip-suppressed`, in-session:**
-  `tests/browser_ui/chat/test_composer_tooltips.py::test_pill_uses_one_tooltip_and_suppresses_it_while_picker_is_open`
+  `packages/neutral/tests/browser_ui/chat/test_composer_tooltips.py::test_pill_uses_one_tooltip_and_suppresses_it_while_picker_is_open`
   (runs with zero and one turn).
 - **`pill-tooltip`, new-session composer:** no browser-level coverage; the web
   unit tests for the new-session dialog cover it. Manually: open the landing
   page, hover the pill, and expect the same styled rows as in a session, not a
   plain browser title tooltip.
 - **`host-tooltip`, in-session:**
-  `tests/browser_ui/chat/test_composer_tooltips.py::test_host_chip_tooltip_names_the_host_and_matches_the_pill`
+  `packages/neutral/tests/browser_ui/chat/test_composer_tooltips.py::test_host_chip_tooltip_names_the_host_and_matches_the_pill`
   (connected, menu suppression, same surface as the pill); disconnected and
-  asleep in `tests/e2e_ui/sessions/test_host_badge.py`; a provisioning sandbox
+  asleep in `packages/neutral/tests/e2e_ui/sessions/test_host_badge.py`; a provisioning sandbox
   handing over to its connected host in
-  `tests/e2e_ui/start_session/test_managed_first_message_routing.py::test_managed_first_message_rebinds_live_stream_across_replicas`.
+  `packages/neutral/tests/e2e_ui/start_session/test_managed_first_message_routing.py::test_managed_first_message_rebinds_live_stream_across_replicas`.
 - **`host-tooltip`, new-session composer:** no browser-level coverage; the web
   unit tests for the new-session dialog cover it. Manually: open the landing
   page, hover the host chip, and expect the same card as the pill's tooltip
   with the host and its status, not a plain browser title tooltip.
 - **`pill-opens-config`:**
-  `tests/e2e_ui/chat/test_composer_pill_hover_matches_hit_area.py::test_composer_pill_highlighted_label_is_clickable`
+  `packages/neutral/tests/e2e_ui/chat/test_composer_pill_hover_matches_hit_area.py::test_composer_pill_highlighted_label_is_clickable`
 - **`model-picker`, in-session:**
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_lists_only_live_databricks_models`,
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_updates_after_delayed_catalog`,
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_highlights_the_reported_model`,
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_alias_selection_persists`.
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_lists_only_live_databricks_models`,
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_updates_after_delayed_catalog`,
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_highlights_the_reported_model`,
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_alias_selection_persists`.
   These cases patch browser session/catalog responses; they do not drive a
   native model change.
   A launching sandbox's provider catalog (Claude, Codex, and Pi) and its
   replacement by the host's or the session's own catalog:
-  `tests/browser_ui/chat/test_model_catalog.py::test_launching_sandbox_offers_its_provider_catalog`,
-  `tests/browser_ui/chat/test_model_catalog.py::test_bound_host_catalog_replaces_the_launch_preview`,
-  `tests/browser_ui/chat/test_model_catalog.py::test_session_catalog_replaces_the_launch_preview`
+  `packages/neutral/tests/browser_ui/chat/test_model_catalog.py::test_launching_sandbox_offers_its_provider_catalog`,
+  `packages/neutral/tests/browser_ui/chat/test_model_catalog.py::test_bound_host_catalog_replaces_the_launch_preview`,
+  `packages/neutral/tests/browser_ui/chat/test_model_catalog.py::test_session_catalog_replaces_the_launch_preview`
 - **`model-picker`, in-session with a real Claude terminal (nightly):**
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_repeated_pins_reach_the_real_terminal`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_picker_repeated_pins_reach_the_real_terminal`
   selects pinned Opus through the gear, repeats it through the model pill,
   then returns to Sonnet through Ctrl+Shift+M. Each uses the real browser,
   server, owned isolated host, runner and Claude CLI. Subsequent mock requests
@@ -916,60 +916,60 @@ composer with its prompt`).
   picker through the gear, model pill, and Ctrl+Shift+M; the host models must
   appear while the runner remains offline. Repeat for a sub-agent that inherits
   its host from an ancestor. The component scenario
-  `tests/server/routes/test_sessions_snapshot.py::test_session_snapshot_fills_cold_pi_catalog_from_host`
+  `packages/neutral/tests/server/routes/test_sessions_snapshot.py::test_session_snapshot_fills_cold_pi_catalog_from_host`
   covers direct and inherited hosts, concurrent reads and refresh publication.
   Direct-host browser evidence is in the PR Demo; inherited-host browser and
   live-provider resume checks remain manual gaps.
 - **`model-picker`, row hover (both composers):** no browser-level coverage;
-  `web/src/lib/composerModelLabel.test.ts`. Manually: hover a row labeled with
+  `apps/web/src/lib/composerModelLabel.test.ts`. Manually: hover a row labeled with
   a family name and expect its full model ID; the Fusion row shows none.
 - **`model-picker`, long mixed catalog:** in session,
-  `tests/browser_ui/chat/test_model_catalog.py::test_long_catalog_groups_by_creator_and_searches_by_keyboard`
+  `packages/neutral/tests/browser_ui/chat/test_model_catalog.py::test_long_catalog_groups_by_creator_and_searches_by_keyboard`
   opens on the selected creator, keeps the height cap and search while
   scrolling, and picks a model in a collapsed group by keyboard. Creator
-  attribution is in `web/src/lib/modelCreators.test.ts`; grouping, search,
+  attribution is in `apps/web/src/lib/modelCreators.test.ts`; grouping, search,
   and keyboard cases for every composer are in
-  `web/src/components/composer/ComposerConfigSections.test.tsx`. The mock
+  `apps/web/src/components/composer/ComposerConfigSections.test.tsx`. The mock
   environment has no long multi-creator catalog, so check the new-session
   composer and side chat manually: pick Pi on a host whose Pi lists models
   from several labs, open its configuration, expand a creator, search for
   another creator's model, and pick it.
 - **`model-picker`, new-session composer:**
-  `tests/e2e_ui/start_session/test_model_flows_prelaunch.py::test_claude_default_entry_names_the_true_default`,
-  `tests/e2e_ui/start_session/test_native_picker_cli_parity.py::test_codex_picker_offers_the_clis_catalog_and_default`
+  `packages/neutral/tests/e2e_ui/start_session/test_model_flows_prelaunch.py::test_claude_default_entry_names_the_true_default`,
+  `packages/neutral/tests/e2e_ui/start_session/test_native_picker_cli_parity.py::test_codex_picker_offers_the_clis_catalog_and_default`
   (real host and Codex CLI; custom, bundled, and hidden defaults on desktop and mobile),
-  `tests/e2e_ui/start_session/test_codex_catalog_availability.py::test_codex_prelaunch_label_reflects_catalog_availability`
+  `packages/neutral/tests/e2e_ui/start_session/test_codex_catalog_availability.py::test_codex_prelaunch_label_reflects_catalog_availability`
   (desktop and mobile; populated catalogs without a default, empty catalogs, and probe failures),
-  `tests/e2e_ui/start_session/test_composer_transition.py::test_selected_model_survives_delayed_create`
+  `packages/neutral/tests/e2e_ui/start_session/test_composer_transition.py::test_selected_model_survives_delayed_create`
 - **`effort-picker`, new-session composer:**
-  `tests/e2e_ui/start_session/test_codex_effort_prelaunch.py::test_new_codex_session_gear_offers_reasoning_effort`
+  `packages/neutral/tests/e2e_ui/start_session/test_codex_effort_prelaunch.py::test_new_codex_session_gear_offers_reasoning_effort`
 - **`project-session-defaults`:**
-  `tests/e2e_ui/sessions/test_project_settings_model_default.py::test_project_effort_default_seeds_new_session`
+  `packages/neutral/tests/e2e_ui/sessions/test_project_settings_model_default.py::test_project_effort_default_seeds_new_session`
   (real host and Claude CLI against the mock model),
-  `tests/e2e_ui/sessions/test_project_settings_model_default.py::test_project_settings_model_and_effort_defaults_round_trip`;
-  ladder and precedence cases in `web/src/shell/ProjectSettingsDialog.test.tsx`
-  and `web/src/shell/NewChatDialog.projectPrefill.test.tsx`.
+  `packages/neutral/tests/e2e_ui/sessions/test_project_settings_model_default.py::test_project_settings_model_and_effort_defaults_round_trip`;
+  ladder and precedence cases in `apps/web/src/shell/ProjectSettingsDialog.test.tsx`
+  and `apps/web/src/shell/NewChatDialog.projectPrefill.test.tsx`.
 - **`project-factory-slack-links`:**
-  `web/src/projectHome/FactorySmokeJourneys.test.tsx` covers the main link/unlink
+  `apps/web/src/projectHome/FactorySmokeJourneys.test.tsx` covers the main link/unlink
   flow and the project Factory opt-in boundary. The server authorization and
-  uniqueness contract is covered by `tests/server/test_factory_beta_slack_link.py`.
+  uniqueness contract is covered by `packages/neutral/tests/server/test_factory_beta_slack_link.py`.
 - **`effort-picker`, SDK in-session composer:**
-  `tests/e2e_ui/chat/test_sdk_effort_dial.py::test_claude_sdk_session_offers_the_effort_dial`
+  `packages/neutral/tests/e2e_ui/chat/test_sdk_effort_dial.py::test_claude_sdk_session_offers_the_effort_dial`
   covers selection, persistence and reload. The stale-catalog cases in
-  `web/src/store/chatStore.navigation.test.ts` cover saving while catalog refresh stalls.
-  The effort-transition cases in `tests/inner/test_claude_sdk_executor.py` and
-  `tests/inner/test_codex_executor.py` cover subsequent turns and default reset.
+  `apps/web/src/store/chatStore.navigation.test.ts` cover saving while catalog refresh stalls.
+  The effort-transition cases in `packages/neutral/tests/inner/test_claude_sdk_executor.py` and
+  `packages/neutral/tests/inner/test_codex_executor.py` cover subsequent turns and default reset.
   Manually, complete a turn, change effort, then send a follow-up; inspect the
   mock provider request to confirm the new effort and prior conversation.
 - **`model-picker`, `effort-picker`, refused change:** the rollback cases in
-  `web/src/store/chatStore.test.ts` and the composer case in
-  `web/src/pages/ChatPage.composer.test.tsx` (`pnpm --dir web test`). A pick
+  `apps/web/src/store/chatStore.test.ts` and the composer case in
+  `apps/web/src/pages/ChatPage.composer.test.tsx` (`pnpm --dir web test`). A pick
   during Codex startup waits for the terminal, then applies. If startup does
   not become ready within the recovery budget, the pill keeps the previous
   selection; server/runner coverage is in
-  `tests/server/integration/test_codex_model_change_after_idle_reap.py`.
+  `packages/neutral/tests/server/integration/test_codex_model_change_after_idle_reap.py`.
   Real Claude refusal coverage (nightly):
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_refusal_preserves_a_newer_same_model_selection`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_refusal_preserves_a_newer_same_model_selection`
   pauses only its owned CLI while a browser model change is pending, then
   repeats that selection in a newer silent API write with a different effort.
   The real request returns 503 and an actionable error card; the pending
@@ -977,40 +977,40 @@ composer with its prompt`).
   model/effort survive. Cleanup kills the paused CLI, so this case does not
   prove a retry after refusal.
 - **`effort-terminal-mirror`:**
-  `tests/e2e_ui/chat/test_codex_effort_terminal_composer_mirror.py::test_codex_terminal_effort_change_reaches_composer`,
-  `tests/e2e_ui/chat/test_codex_effort_terminal_composer_mirror.py::test_composer_effort_pick_survives_terminal_turns`
+  `packages/neutral/tests/e2e_ui/chat/test_codex_effort_terminal_composer_mirror.py::test_codex_terminal_effort_change_reaches_composer`,
+  `packages/neutral/tests/e2e_ui/chat/test_codex_effort_terminal_composer_mirror.py::test_composer_effort_pick_survives_terminal_turns`
 - **`permission-mode`:**
-  `tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_permission_mode_switch_persists`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_model_picker.py::test_claude_native_permission_mode_switch_persists`
 - **`permission-mode-hotkey`:** in session with a real Claude CLI,
-  `tests/e2e_ui/chat/test_claude_native_permission_switch_from_dont_ask.py::test_shift_tab_cycles_permission_mode_from_composer`.
+  `packages/neutral/tests/e2e_ui/chat/test_claude_native_permission_switch_from_dont_ask.py::test_shift_tab_cycles_permission_mode_from_composer`.
   The E2E is nightly; Codex and Devin have component tests but no dedicated
   shortcut E2E in the suite.
   Component tests cover the in-flight, refused, downgraded, next-lap, menu-reset,
   Codex/Devin full cycles, slash-menu, viewer, read-only
-  and unreachable states in `web/src/pages/ChatPage.composer.test.tsx`, mention-menu
-  priority in `web/src/pages/ChatPage.mention.test.tsx`; mode ordering and
+  and unreachable states in `apps/web/src/pages/ChatPage.composer.test.tsx`, mention-menu
+  priority in `apps/web/src/pages/ChatPage.mention.test.tsx`; mode ordering and
   wraparound are in
-  `web/src/lib/permissionModeCycle.test.ts`.
-  `web/src/shell/NewChatDialog.test.tsx` checks that Shift+Tab on the landing
+  `apps/web/src/lib/permissionModeCycle.test.ts`.
+  `apps/web/src/shell/NewChatDialog.test.tsx` checks that Shift+Tab on the landing
   page leaves the launch mode unchanged and does not prevent focus traversal.
 - **`permissions-command`:** with a real Codex CLI (nightly),
-  `tests/e2e_ui/chat/test_codex_native_permissions_command.py::test_permissions_command_opens_codex_approval_picker`.
-  `tests/browser_ui/chat/test_slash_menu.py::test_permissions_command_opens_the_codex_approval_picker`
+  `packages/neutral/tests/e2e_ui/chat/test_codex_native_permissions_command.py::test_permissions_command_opens_codex_approval_picker`.
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_permissions_command_opens_the_codex_approval_picker`
   checks that the menu closes after a pick. Gating, the owner check, arguments,
   and the plain-text fallback on Claude Code, Devin, and claude-sdk are in
-  `web/src/pages/ChatPage.composer.test.tsx`.
+  `apps/web/src/pages/ChatPage.composer.test.tsx`.
 - **`plan-mode`:** with a real Codex CLI and a mock model, creation in Plan mode
   and subsequent composer toggles preserve the preset and agent instructions in
-  `tests/e2e_ui/chat/test_codex_plan_mode_instructions.py::test_codex_plan_mode_creation_and_toggles_preserve_instructions`.
-  Landing-page arming is in `web/src/shell/NewChatDialog.test.tsx`; the older-host
-  refusal is in `tests/server/integration/test_multipart_create_host_launch.py`.
+  `packages/neutral/tests/e2e_ui/chat/test_codex_plan_mode_instructions.py::test_codex_plan_mode_creation_and_toggles_preserve_instructions`.
+  Landing-page arming is in `apps/web/src/shell/NewChatDialog.test.tsx`; the older-host
+  refusal is in `packages/neutral/tests/server/integration/test_multipart_create_host_launch.py`.
 - **`model-picker`, `effort-picker`, `permission-mode`, Fork dialog:** the
   permission-mode picker has component coverage in
-  `web/src/shell/ForkSessionDialog.test.tsx`; drive the model and effort
+  `apps/web/src/shell/ForkSessionDialog.test.tsx`; drive the model and effort
   pickers by hand: fork a Codex session, pick another effort in the dialog, and
   expect the new session's pill to show it. See [sessions](./sessions.md).
 - **`managed-mcp-picker`, new-session composer:**
-  `tests/e2e_ui/sessions/test_mcp_registry_connections.py::test_managed_mcp_selection_is_sent_with_launch`
+  `packages/neutral/tests/e2e_ui/sessions/test_mcp_registry_connections.py::test_managed_mcp_selection_is_sent_with_launch`
   covers desktop sandbox and mobile local-host launches, including a long catalog
   in a short viewport with a reachable last row and visible heading and footer.
   After launch, the same cases use desktop agent info and mobile **Agent info** to select managed
@@ -1020,16 +1020,16 @@ composer with its prompt`).
   Databricks sign-in launch below. Selection persistence,
   explicit opt-out during a persistent catalog failure, launch gating during
   sign-in, and an absent picker without registry enablement
-  are covered in `web/src/shell/NewChatDialog.flow.test.tsx`.
+  are covered in `apps/web/src/shell/NewChatDialog.flow.test.tsx`.
 - **`managed-mcp-sign-in`, new-session composer:**
-  `tests/e2e_ui/sessions/test_mcp_registry_connections.py::test_databricks_connects_from_launch_picker`
+  `packages/neutral/tests/e2e_ui/sessions/test_mcp_registry_connections.py::test_databricks_connects_from_launch_picker`
   covers the workspace prompt and successful sign-in before a desktop host
-  launch. `web/src/components/McpRegistry.test.tsx` and
-  `web/src/lib/mcpRegistry.test.ts` cover selection after sign-in, cancellation,
+  launch. `apps/web/src/components/McpRegistry.test.tsx` and
+  `apps/web/src/lib/mcpRegistry.test.ts` cover selection after sign-in, cancellation,
   retry, reconnect, and closed or blocked popups (`pnpm --dir web test`).
-  `tests/server/integration/test_mcp_gateway_http.py::test_real_http_oauth_refresh_through_gateway`
+  `packages/neutral/tests/server/integration/test_mcp_gateway_http.py::test_real_http_oauth_refresh_through_gateway`
   covers real OAuth, refresh, account reuse, and disconnect without a browser
-  or external credentials (`uv run --no-sync pytest tests/server/integration/test_mcp_gateway_http.py`).
+  or external credentials (`uv run --no-sync pytest packages/neutral/tests/server/integration/test_mcp_gateway_http.py`).
   Manually on desktop and mobile: select an unconnected OAuth service, confirm
   launch is disabled while sign-in is pending, then approve in the popup and
   expect it to close with the service checked and the selection count updated.
@@ -1037,67 +1037,67 @@ composer with its prompt`).
   usable retry. Launch on a host and a sandbox with the selected service and
   confirm its tools are available on the first turn.
 - **`new-command`:**
-  `tests/browser_ui/chat/test_slash_menu.py::test_new_command_opens_landing_in_current_project`
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_new_command_opens_landing_in_current_project`
   covers Enter, Tab then Enter, and clicking the command, with first-class,
   legacy-label, off-sidebar, partial-sidebar, and no-project sessions.
-  `tests/browser_ui/chat/test_slash_menu.py::test_new_command_respects_unfiled_sidebar_row`
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_new_command_respects_unfiled_sidebar_row`
   covers explicit removal from a project;
-  `tests/browser_ui/chat/test_slash_menu.py::test_new_command_project_lookup_error_is_visible_and_retryable`
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_new_command_project_lookup_error_is_visible_and_retryable`
   covers failed lookup and retry without using a stale project name.
-  `tests/browser_ui/chat/test_slash_menu.py::test_new_command_deleted_project_opens_unfiled`
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_new_command_deleted_project_opens_unfiled`
   covers deleted projects with dangling session membership.
   No running agent is needed.
 - **`slash-menu` (claude-sdk `/clear`) and `slash-rewind`:** the browser
   scenarios select the command from the menu against a real Claude CLI on the
   mock LLM:
-  `tests/e2e_ui/chat/test_claude_sdk_clear.py::test_claude_sdk_clear_follows_a_new_empty_session`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_sdk_clear.py::test_claude_sdk_clear_follows_a_new_empty_session`
   and
-  `tests/e2e_ui/chat/test_claude_sdk_rewind.py::test_claude_sdk_rewind_follows_the_truncated_session`.
+  `packages/neutral/tests/e2e_ui/chat/test_claude_sdk_rewind.py::test_claude_sdk_rewind_follows_the_truncated_session`.
   At the process boundary, with a real Claude login, Claude Code native
   `/rewind` is covered by
-  `tests/e2e/test_host_claude_native_fork_e2e.py::test_rewind_claude_native_resumes_only_the_earlier_history`
+  `packages/neutral/tests/e2e/test_host_claude_native_fork_e2e.py::test_rewind_claude_native_resumes_only_the_earlier_history`
   (opt in with `ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1`) and claude-sdk `/rewind` by
-  `tests/e2e/test_host_claude_sdk_e2e.py::test_rewind_claude_sdk_keeps_only_the_earlier_turns`
+  `packages/neutral/tests/e2e/test_host_claude_sdk_e2e.py::test_rewind_claude_sdk_keeps_only_the_earlier_turns`
   (opt in with `ZOF_NEUTRAL_E2E_CLAUDE_SDK=1`). The typed
   full command, the fallback to text or a custom command, and a prompt that
   arrives after the redirect are component-covered in
-  `web/src/pages/ChatPage.composer.test.tsx`; the picker's older-prompt
-  loading, retry and stale replies in `web/src/components/RewindPicker.test.tsx`.
+  `apps/web/src/pages/ChatPage.composer.test.tsx`; the picker's older-prompt
+  loading, retry and stale replies in `apps/web/src/components/RewindPicker.test.tsx`.
   Manually, repeat both entry routes (menu click; whole command plus Enter)
   for SDK `/clear`, SDK `/rewind` and native `/rewind`, and rewind to a prompt
   with an attachment. Each `/clear` moves the view to an empty chat on the
   same machine, and the original chat ends with a notice linking to it. The
-  capability gate is also in `web/src/pages/ChatPage.composer.test.tsx`.
+  capability gate is also in `apps/web/src/pages/ChatPage.composer.test.tsx`.
 - **`slash-menu`:**
-  `tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_tracks_real_focus_and_wrapping_keyboard_navigation`,
-  `tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_shows_full_skill_description`,
-  `tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_shows_a_long_single_match_from_the_keyboard`,
-  `tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_highlight_opens_no_tooltip_in_the_mobile_layout`,
-  `tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_bounds_a_very_long_skill_description`,
-  `tests/e2e_ui/chat/test_side_chat_slash_command.py::test_side_chat_slash_menu_and_skill_invocation`;
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_tracks_real_focus_and_wrapping_keyboard_navigation`,
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_shows_full_skill_description`,
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_shows_a_long_single_match_from_the_keyboard`,
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_highlight_opens_no_tooltip_in_the_mobile_layout`,
+  `packages/neutral/tests/browser_ui/chat/test_slash_menu.py::test_slash_menu_bounds_a_very_long_skill_description`,
+  `packages/neutral/tests/e2e_ui/chat/test_side_chat_slash_command.py::test_side_chat_slash_menu_and_skill_invocation`;
   incomplete catalog:
-  `tests/e2e_ui/chat/test_codex_skills_menu_inventory_failure.py::test_failed_plugin_inventory_is_not_shown_as_an_empty_catalog`.
+  `packages/neutral/tests/e2e_ui/chat/test_codex_skills_menu_inventory_failure.py::test_failed_plugin_inventory_is_not_shown_as_an_empty_catalog`.
   claude-sdk `/clear` is in the `/clear` and `slash-rewind` recipe above.
 - **`command-and-shell-tint`:** component coverage, run with vitest from
-  `web/`: `web/src/components/composer/composerHighlight.test.ts`
+  `apps/web/`: `apps/web/src/components/composer/composerHighlight.test.ts`
   (classification, including the harness-specific `!` rules),
-  `web/src/pages/ChatPage.composer.test.tsx` (`Composer native shell mode` and
+  `apps/web/src/pages/ChatPage.composer.test.tsx` (`Composer native shell mode` and
   the CodeMirror release-flag cases),
-  `web/src/components/chat/SideChatPane.test.tsx`,
-  `web/src/shell/NewChatDialog.test.tsx` and
-  `web/src/pages/ChatPage.userBubble.test.tsx` (sent-bubble tint). Manually,
+  `apps/web/src/components/chat/SideChatPane.test.tsx`,
+  `apps/web/src/shell/NewChatDialog.test.tsx` and
+  `apps/web/src/pages/ChatPage.userBubble.test.tsx` (sent-bubble tint). Manually,
   in a Codex native session as owner, type `!echo hi`: the `!` is tinted and
   the hint shows; add an @-tag and send to see the refusal. Repeat in a side
   chat, a Canvas grid cell and on the new-session composer, with and without
   `chat_composer_codemirror`.
 - **`goal-command`:**
-  `tests/e2e_ui/chat/test_codex_goal_mode.py::test_codex_goal_mode_processes_first_message_with_untrusted_hooks`
+  `packages/neutral/tests/e2e_ui/chat/test_codex_goal_mode.py::test_codex_goal_mode_processes_first_message_with_untrusted_hooks`
   drives a real Codex native session through **+ → Goal**, bare `/goal`, and
-  the slash-menu row. Component coverage in `web/src/pages/ChatPage.composer.test.tsx`
+  the slash-menu row. Component coverage in `apps/web/src/pages/ChatPage.composer.test.tsx`
   also checks Polly's command-backed dialog, full objective forwarding, and
   same-named skills when Goal is unavailable. New-session and side-chat
   composers do not expose this session Goal dialog.
-  `web/src/components/goal/useGoalState.test.tsx` covers external goal changes,
+  `apps/web/src/components/goal/useGoalState.test.tsx` covers external goal changes,
   session switches, and polling races; `GoalDialog.test.tsx` in that directory
   covers preserving drafts during background updates. Manually, in a started
   Codex native Chat, send `/goal <objective>` while idle and during work. The
@@ -1111,7 +1111,7 @@ composer with its prompt`).
   saved even though the objective message was not delivered. Inspect Goal
   before resending: another `/goal <objective>` sets that objective again.
 - **`session-mcp-status`, in-session composer:** component coverage lives in
-  `web/src/pages/ChatPage.composer.test.tsx`. Manually open a started session,
+  `apps/web/src/pages/ChatPage.composer.test.tsx`. Manually open a started session,
   select `/mcp`, and expect the effective MCP names and descriptions under
   **Enabled for this session**. Repeat with no MCPs and expect the empty state
   and Settings link; confirm `/mcp` is absent on the landing page and side chat.
@@ -1127,8 +1127,8 @@ composer with its prompt`).
   a claude-sdk session while a Claude server needs sign-in, finish the sign-in
   outside Zof Neutral, then send another message and expect the agent to use that
   server's tool. Covered by
-  `tests/e2e_ui/chat/test_claude_sdk_host_mcp_servers.py::test_claude_sdk_session_reaches_mcp_server_signed_in_mid_session`
-  and, for a reconnect that hangs, `tests/e2e/test_claude_sdk_mcp_reconnect_timeout_e2e.py`.
+  `packages/neutral/tests/e2e_ui/chat/test_claude_sdk_host_mcp_servers.py::test_claude_sdk_session_reaches_mcp_server_signed_in_mid_session`
+  and, for a reconnect that hangs, `packages/neutral/tests/e2e/test_claude_sdk_mcp_reconnect_timeout_e2e.py`.
   For live state, open `/mcp` in a new claude-sdk session on a host and expect
   the not-running note; send a message while a Claude server rejects sign-in,
   reopen `/mcp` and expect **Failed** or **Needs sign-in** with **Reconnect**;
@@ -1137,7 +1137,7 @@ composer with its prompt`).
   with the row and merge cases in `SlashCommandMenu.test.tsx` and
   `ChatPage.composer.test.tsx`.
   Under an enterprise `managed-mcp.json` carrying the `zof-neutral` relay entry,
-  `tests/e2e_ui/chat/test_claude_sdk_host_mcp_servers.py::test_claude_sdk_session_under_managed_mcp_config_keeps_zof_neutral_tools`
+  `packages/neutral/tests/e2e_ui/chat/test_claude_sdk_host_mcp_servers.py::test_claude_sdk_session_under_managed_mcp_config_keeps_zof_neutral_tools`
   starts a claude-sdk session, expects only the managed row in `/mcp`, flips it
   to **Connected** and expects the next turn to use the server. It writes the
   platform's real managed file, so it runs only with
@@ -1147,17 +1147,17 @@ composer with its prompt`).
   it privileged so bwrap can mount `/proc`. Without the entry, expect the
   session to start without Zof Neutral tools and the runner log to name the
   missing entry.
-  Registry states: `web/src/components/SlashCommandMenu.test.tsx` covers the
+  Registry states: `apps/web/src/components/SlashCommandMenu.test.tsx` covers the
   row labels, the Sign in / Signing in… / error renderings and the Settings
   link; `ChatPage.composer.test.tsx` covers the catalog join (sign-in from the
   panel through to Connected, cancellation with retry, the Settings link for a
   token service, an unavailable service, a catalog read failure, and no
   registry read when the server has it off or no row needs it);
-  `web/src/hooks/useMcpRegistry.test.tsx` covers the sign-in hook's abort and
+  `apps/web/src/hooks/useMcpRegistry.test.tsx` covers the sign-in hook's abort and
   confirmation paths, and a reopened panel shows no state from the previous
-  open. Host account state: `tests/host/test_mcp_inventory.py` (the status
-  file), `tests/host/test_frames.py` (what survives the tunnel),
-  `tests/server/routes/test_mcp_servers.py` (the route) and
+  open. Host account state: `packages/neutral/tests/host/test_mcp_inventory.py` (the status
+  file), `packages/neutral/tests/host/test_frames.py` (what survives the tunnel),
+  `packages/neutral/tests/server/routes/test_mcp_servers.py` (the route) and
   `ChatPage.composer.test.tsx` (row state, the new-tab Sign in, polling).
   Manually, on a host whose sign-in manager writes the status file, expect a
   host row to read **Sign-in required** with a Sign in that opens the reported
@@ -1167,7 +1167,7 @@ composer with its prompt`).
   **Sign in**, complete the popup and expect **Connected**; cancel it instead
   and expect the message on the row with Sign in still offered.
 - **`codex-plugin-skills`, both composers:**
-  `tests/e2e_ui/chat/test_codex_plugin_skills.py::test_plugin_skill_in_both_composers_after_inventory_failure`
+  `packages/neutral/tests/e2e_ui/chat/test_codex_plugin_skills.py::test_plugin_skill_in_both_composers_after_inventory_failure`
   installs an enabled local plugin using the real Codex CLI, moves away its
   marketplace, asserts inventory failure, then opens and selects the cached
   skill in an existing session and on the landing page. It restores remembered
@@ -1177,7 +1177,7 @@ composer with its prompt`).
   Run the model-free process contract separately:
 
   ```sh
-  uv run --no-sync pytest tests/harnesses/codex_native/test_skill_discovery.py --reruns 0
+  uv run --no-sync pytest packages/neutral/tests/harnesses/codex_native/test_skill_discovery.py --reruns 0
   ```
 
   Repeat with `ZOF_NEUTRAL_CODEX_PATH` pointing to the CI-pinned CLI and the
@@ -1187,16 +1187,16 @@ composer with its prompt`).
   Catalog/process checks do not prove browser rendering or live-model invocation.
 
 - **`attachments`:**
-  `tests/browser_ui/chat/test_composer_attachments.py::test_attach_supported_files_and_remove`,
-  `tests/browser_ui/chat/test_composer_attachments.py::test_file_dropped_on_the_transcript_attaches`,
-  `tests/browser_ui/chat/test_composer_attachments.py::test_landing_rejects_unsupported_type_and_keeps_message`
+  `packages/neutral/tests/browser_ui/chat/test_composer_attachments.py::test_attach_supported_files_and_remove`,
+  `packages/neutral/tests/browser_ui/chat/test_composer_attachments.py::test_file_dropped_on_the_transcript_attaches`,
+  `packages/neutral/tests/browser_ui/chat/test_composer_attachments.py::test_landing_rejects_unsupported_type_and_keeps_message`
 - **`dictation`, in-session composer (own environment):**
-  `tests/e2e_ui/chat/test_dictation.py` streams a fake microphone through the
+  `packages/neutral/tests/e2e_ui/chat/test_dictation.py` streams a fake microphone through the
   server's fake transcription engine, which only the test's own server enables;
   run it with plain `uv run pytest`. It covers the button, the hotkey, Enter
   keeping the text, Escape discarding it, and insertion at the caret.
 - **`dictation`, both composers and side chat (own environment):**
-  `tests/e2e_ui/chat/test_dictation.py::test_speech_service_denial_falls_back_to_client_audio`
+  `packages/neutral/tests/e2e_ui/chat/test_dictation.py::test_speech_service_denial_falls_back_to_client_audio`
   covers a browser speech service refusing access while the client microphone
   remains available, through the buttons on both composers and in side chat.
   It streams client audio through the fake server
@@ -1204,8 +1204,8 @@ composer with its prompt`).
   Manually on the landing page: dictate with ⌘/Ctrl+Alt+V, then press Escape
   to restore the previous draft.
 - **`dictation`, desktop:**
-  `web/electron/e2e/desktop_dictation_availability.e2e.js` (new-session
-  composer only), run from `web/electron` after building the SPA
+  `apps/desktop/e2e/desktop_dictation_availability.e2e.js` (new-session
+  composer only), run from `apps/desktop` after building the SPA
   (`ZOF_NEUTRAL_PW_NO_SANDBOX=1 ZOF_NEUTRAL_PYTHON=../../.venv/bin/python xvfb-run -a
 node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   server without dictation (on macOS, the macOS Dictation mic instead), then
@@ -1219,10 +1219,10 @@ node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   Restart the server with
   `ZOF_NEUTRAL_DICTATION_ENGINE=fake`, reconnect, and expect the mic, the listening
   state on click, and the fake transcript in the message box.
-- **`reply-quote-cards`:** component coverage, run with vitest from `web/`:
-  `web/src/lib/replyDraftDocument.test.ts`,
-  `web/src/components/composer/engine/CodeMirrorComposerInput.test.tsx` and its
-  `.mac.test.tsx`, and `web/src/pages/ChatPage.composer.test.tsx`
+- **`reply-quote-cards`:** component coverage, run with vitest from `apps/web/`:
+  `apps/web/src/lib/replyDraftDocument.test.ts`,
+  `apps/web/src/components/composer/engine/CodeMirrorComposerInput.test.tsx` and its
+  `.mac.test.tsx`, and `apps/web/src/pages/ChatPage.composer.test.tsx`
   (`Composer reply quotes in the CodeMirror editor`). Manually, with
   `chat_composer_codemirror` on: choose **Reply** on a passage, type under the
   card, step over it with ← and →, then press Backspace at the start of the
@@ -1230,26 +1230,26 @@ node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   removes it. Send, and the message matches what the textarea sends. Repeat in
   a side chat to see its stacked quote inputs, which this doesn't change.
 - **`send-shortcut`:**
-  `tests/e2e_ui/chat/test_composer_submit_shortcut.py::test_submit_with_mod_enter_persists_and_is_the_only_send_gesture`,
-  `tests/e2e_ui/chat/test_composer_submit_shortcut.py::test_alt_enter_inserts_newline_in_both_composers`
+  `packages/neutral/tests/e2e_ui/chat/test_composer_submit_shortcut.py::test_submit_with_mod_enter_persists_and_is_the_only_send_gesture`,
+  `packages/neutral/tests/e2e_ui/chat/test_composer_submit_shortcut.py::test_alt_enter_inserts_newline_in_both_composers`
 - **`list-formatting`, both composers:** no browser-level coverage; the list
-  cases in `web/src/components/composer/ChatComposer.test.tsx`
+  cases in `apps/web/src/components/composer/ChatComposer.test.tsx`
   (`pnpm --dir web test`). Manually: type `1.` then Space and expect ` 1.`;
   type an item, press Shift+Enter and expect ` 2.` on the next line; press
   Shift+Enter on the empty item and expect the marker removed. With Enter as
   the send gesture, plain Enter still sends a list; with Mod+Enter chosen,
   plain Enter continues it.
 - **`model-picker` and `focus-hotkey`, keyboard:** no browser-level coverage;
-  component tests `web/src/hooks/useModelPickerHotkey.test.tsx` and
-  `web/src/hooks/useFocusComposerHotkey.test.tsx`. Manually: in a session and on
+  component tests `apps/web/src/hooks/useModelPickerHotkey.test.tsx` and
+  `apps/web/src/hooks/useFocusComposerHotkey.test.tsx`. Manually: in a session and on
   the landing page press Ctrl+Shift+M and expect the model picker open; in a
   session click the transcript, press Ctrl+Shift+L and expect the message box
   focused. In a session whose gear is disabled (read-only or unreachable),
   Ctrl+Shift+M does nothing.
 - **`config-cycle-hotkeys`, both composers:** component coverage in
-  `web/src/hooks/useComposerConfigCycleHotkeys.test.tsx`,
-  `web/src/pages/ChatPage.composer.test.tsx`, and
-  `web/src/shell/NewChatDialog.test.tsx`. Manually: enter a draft, press
+  `apps/web/src/hooks/useComposerConfigCycleHotkeys.test.tsx`,
+  `apps/web/src/pages/ChatPage.composer.test.tsx`, and
+  `apps/web/src/shell/NewChatDialog.test.tsx`. Manually: enter a draft, press
   Ctrl+Alt+M several times and observe the model preview advance and wrap;
   press Ctrl+Alt+E and observe effort change. In a session, press either shortcut
   three times quickly: no change request should occur during the burst, then
@@ -1260,21 +1260,21 @@ node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   launch; reload the session to check persistence. The fork dialog has no composer cycle shortcuts; mobile
   without a physical keyboard continues to use the pickers.
 - **`queue-and-steer`:**
-  `tests/e2e_ui/chat/test_queue_steer.py::test_steer_sends_queued_message_while_busy`,
-  `tests/e2e_ui/chat/test_composer_bulk_steer.py::test_bulk_steer_retries_the_whole_queue`.
+  `packages/neutral/tests/e2e_ui/chat/test_queue_steer.py::test_steer_sends_queued_message_while_busy`,
+  `packages/neutral/tests/e2e_ui/chat/test_composer_bulk_steer.py::test_bulk_steer_retries_the_whole_queue`.
   The native mid-turn notice has component coverage in
-  `web/src/pages/ChatPage.userBubble.test.tsx`.
-  `tests/browser_ui/chat/test_status_indicators.py::test_mobile_layout_reveals_timestamps_and_pending_steering`
+  `apps/web/src/pages/ChatPage.userBubble.test.tsx`.
+  `packages/neutral/tests/browser_ui/chat/test_status_indicators.py::test_mobile_layout_reveals_timestamps_and_pending_steering`
   verifies their visibility without hover in the mobile layout, and
   `test_steering_explanation_reveals_on_hover_and_restores_opacity_when_read`
   verifies opacity, hover/focus reveal, wrapping and right-edge alignment in
   light/dark narrow/wide chats, then full opacity when the message is read.
 - **`host-offline-hold`:** no browser-level coverage.
-  `tests/server/integration/test_session_host_launch.py::test_offline_host_send_held_by_client_records_nothing`
+  `packages/neutral/tests/server/integration/test_session_host_launch.py::test_offline_host_send_held_by_client_records_nothing`
   (plain `uv run pytest`) checks that a held send is refused with nothing
   recorded; the queue and release have component coverage in
-  `web/src/store/chatStore.firstSend.test.ts` and
-  `web/src/hooks/useReleaseHostHeldSends.test.tsx`. Manually: stop a native
+  `apps/web/src/store/chatStore.firstSend.test.ts` and
+  `apps/web/src/hooks/useReleaseHostHeldSends.test.tsx`. Manually: stop a native
   session's host, send, and expect a "Waiting for host" queue row with no
   failed turn; restart the host and expect the message to be sent once.
 - **`browser-pointer-queue`, desktop:** manually hold an agent turn open, then
@@ -1294,20 +1294,20 @@ node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   queue mode keeps its queue row; Always steer hands it to Pi. Both should run
   once after compaction. Repeat the queued flow while viewing another session.
 - **`draft-persistence`:**
-  `tests/e2e_ui/chat/test_draft_survives_incoming_messages.py::test_mid_typing_answer_survives_arriving_prompt`
+  `packages/neutral/tests/e2e_ui/chat/test_draft_survives_incoming_messages.py::test_mid_typing_answer_survives_arriving_prompt`
 - **`prompt-history`, in-session composer with a keyboard:**
-  `tests/browser_ui/chat/test_composer_acceptance.py::test_prompt_history_preserves_drafts_during_real_arrow_navigation`
+  `packages/neutral/tests/browser_ui/chat/test_composer_acceptance.py::test_prompt_history_preserves_drafts_during_real_arrow_navigation`
   checks wrapped-text caret movement, empty-composer recall, and edited recall.
   Multiline, whitespace, quotes, and queued drafts have component coverage in
-  `web/src/pages/ChatPage.composer.test.tsx`. The new-session and side-chat
+  `apps/web/src/pages/ChatPage.composer.test.tsx`. The new-session and side-chat
   composers have no prompt recall; the vendor terminal owns its own history.
 - **`edit-sent-message`:**
-  `tests/e2e_ui/chat/test_edit_sent_message.py` covers editing a message with
+  `packages/neutral/tests/e2e_ui/chat/test_edit_sent_message.py` covers editing a message with
   an image (only its text is copied), editing mid-turn, and side chats. The
   replace-draft dialog, pending messages, other authors, and read-only composers
-  have component coverage in `web/src/pages/ChatPage.userBubble.test.tsx`,
-  `web/src/pages/ChatPage.composer.test.tsx`, and
-  `web/src/components/chat/SideChatPane.test.tsx`. Grid session panes and
+  have component coverage in `apps/web/src/pages/ChatPage.userBubble.test.tsx`,
+  `apps/web/src/pages/ChatPage.composer.test.tsx`, and
+  `apps/web/src/components/chat/SideChatPane.test.tsx`. Grid session panes and
   sub-agent Workspace tabs render the same `SideChatPane`, whose Edit logic has
   component coverage; their own wiring is checked by hand. Open a writable
   Workspace tab, click Edit on a message you sent there, and confirm that tab's
@@ -1315,46 +1315,46 @@ node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   cell's composer, which shares the session's draft: after switching to the
   full-screen view, the same text, tags and review comments show in its composer.
 - **`delivered-send-recovery`, in-session composer (desktop and mobile):**
-  `tests/e2e_ui/mobile/test_composer_after_unacked_send.py::test_composer_stays_empty_after_delivered_but_unacked_send`
+  `packages/neutral/tests/e2e_ui/mobile/test_composer_after_unacked_send.py::test_composer_stays_empty_after_delivered_but_unacked_send`
   runs with a phone viewport. Run the same lost-ack journey at a desktop viewport
   for the desktop entry point. The restore/delivery ordering and preservation of
-  user edits are covered in `web/src/pages/ChatPage.composer.test.tsx`.
-  `tests/e2e_ui/mobile/test_offline_send_failure_card.py::test_failure_card_clears_once_reconnect_recovers_the_delivered_send`
+  user edits are covered in `apps/web/src/pages/ChatPage.composer.test.tsx`.
+  `packages/neutral/tests/e2e_ui/mobile/test_offline_send_failure_card.py::test_failure_card_clears_once_reconnect_recovers_the_delivered_send`
   cuts the browser's network while the server holds the send for a runner
   relaunch, then checks the failure card clears when the reconnect shows the
   delivered turn.
-  A send cut off by a reload is covered in `web/src/store/chatStore.test.ts`.
+  A send cut off by a reload is covered in `apps/web/src/store/chatStore.test.ts`.
 - **`managed-first-input`, new-session composer (own environments):**
-  `tests/e2e_ui/start_session/test_managed_first_input_tab_close.py::test_managed_first_input_runs_after_browser_closes`
+  `packages/neutral/tests/e2e_ui/start_session/test_managed_first_input_tab_close.py::test_managed_first_input_runs_after_browser_closes`
   closes the entire browser during provisioning, on both the creating replica
   and another replica. It requires a persisted reply before opening a fresh
   browser, then checks reload for duplicates.
-  `tests/e2e_ui/start_session/test_managed_first_message_routing.py::test_managed_first_message_rebinds_live_stream_across_replicas`
+  `packages/neutral/tests/e2e_ui/start_session/test_managed_first_message_routing.py::test_managed_first_message_rebinds_live_stream_across_replicas`
   keeps the tab open and requires two live turns across the replica handoff.
-  `tests/e2e_ui/start_session/test_managed_initial_attachment.py::test_managed_initial_attachment_survives_browser_close`
+  `packages/neutral/tests/e2e_ui/start_session/test_managed_initial_attachment.py::test_managed_initial_attachment_survives_browser_close`
   covers attachments with an SDK agent and the real native Codex CLI (Codex and
   tmux required).
-  `tests/e2e_ui/start_session/test_managed_startup_followups.py::test_startup_followups_survive_browser_close`
+  `packages/neutral/tests/e2e_ui/start_session/test_managed_startup_followups.py::test_startup_followups_survive_browser_close`
   sends three messages during provisioning with both harness types, closes the
   browser, and verifies ordered input delivery and a fresh-browser reload.
-  `tests/e2e_ui/start_session/test_managed_initial_attachment.py::test_failed_launch_hands_the_message_and_attachment_to_a_new_session`
+  `packages/neutral/tests/e2e_ui/start_session/test_managed_initial_attachment.py::test_failed_launch_hands_the_message_and_attachment_to_a_new_session`
   fails the launch, checks **Not delivered** live and after reload, and copies the
   message and attachment to New Chat.
   These tests use real servers, host, runner and browser; only
   cloud allocation and model output are local substitutes. Backend coverage in
-  `tests/server/integration/test_managed_startup_inputs.py` checks native
+  `packages/neutral/tests/server/integration/test_managed_startup_inputs.py` checks native
   transcript ownership, bundle uploads, recovery, access revocation and deletion,
   plus failed inputs in the snapshot.
 - **`launch-action-required`, session chat transcript:**
-  `tests/browser_ui/chat/test_status_indicators.py::test_action_banner_follows_the_launch`
+  `packages/neutral/tests/browser_ui/chat/test_status_indicators.py::test_action_banner_follows_the_launch`
   shows the snapshot's instructions in the banner and clears it when the stream
-  moves on. Component tests in `web/src/pages/ChatIndicators.test.tsx` cover
+  moves on. Component tests in `apps/web/src/pages/ChatIndicators.test.tsx` cover
   dismissals, and
-  `tests/server/integration/test_host_session_binding.py::test_managed_launch_action_required_reaches_snapshot_and_stream`
+  `packages/neutral/tests/server/integration/test_host_session_binding.py::test_managed_launch_action_required_reaches_snapshot_and_stream`
   covers the server. Nothing in this repo emits the stage, so a live check needs
   a deployment that does.
 - **`new-session-hotkey`:**
-  `tests/e2e_ui/sessions/test_new_session_hotkey.py::test_new_session_hotkey_from_focused_composer`
+  `packages/neutral/tests/e2e_ui/sessions/test_new_session_hotkey.py::test_new_session_hotkey_from_focused_composer`
 - **`import-bundle`:** no browser-level coverage; the web unit tests for the
   Create custom agent and new-session dialogs cover it. Manually: open the agent
   picker's custom agents, then Create custom agent → Import bundle, and pick a
@@ -1362,22 +1362,22 @@ node --test e2e/desktop_dictation_availability.e2e.js`): no mic against a
   selected, and the agent still listed after a reload. A bundle named like a
   server agent keeps the dialog open with the server's reason.
 - **`mobile-labels`, new-session composer:**
-  `tests/e2e_ui/mobile/test_composer_model_label_stop_overlap.py::test_new_session_composer_collapses_labels_to_icons_on_mobile`
-- **`space-quotes`:** `tests/e2e_ui/spaces/test_space_selection_actions.py` drives
+  `packages/neutral/tests/e2e_ui/mobile/test_composer_model_label_stop_overlap.py::test_new_session_composer_collapses_labels_to_icons_on_mobile`
+- **`space-quotes`:** `packages/neutral/tests/e2e_ui/spaces/test_space_selection_actions.py` drives
   keyboard selection to the actions, and touch only as a tap-focused, programmatic
   selection; native long-press and selection-handle behavior is not verified. No
   browser test drives the quote reaching the composer.
-  `web/src/lib/spaceComposerQuotes.test.tsx` covers quotes reaching the session's
-  composer once it can take them, `web/src/pages/ChatPage.composer.test.tsx` the
-  composer accepting a queued quote, `web/src/components/chat/SelectionPopup.test.tsx`
-  the Reply / Ask in side chat buttons, and `web/src/shell/NewChatDialog.flow.test.tsx`
+  `apps/web/src/lib/spaceComposerQuotes.test.tsx` covers quotes reaching the session's
+  composer once it can take them, `apps/web/src/pages/ChatPage.composer.test.tsx` the
+  composer accepting a queued quote, `apps/web/src/components/chat/SelectionPopup.test.tsx`
+  the Reply / Ask in side chat buttons, and `apps/web/src/shell/NewChatDialog.flow.test.tsx`
   ("starts the session from a full screen space's Create session menu as Start does")
-  the Create session menu. `web/src/lib/spaceComposerDock.test.ts` covers the
-  composer popover's placement and reopening, `web/src/spaces/host/SpaceComposerPopover.test.tsx`
+  the Create session menu. `apps/web/src/lib/spaceComposerDock.test.ts` covers the
+  composer popover's placement and reopening, `apps/web/src/spaces/host/SpaceComposerPopover.test.tsx`
   its closing, exit, parked-upload notice, phone sheet and draft badge,
-  `web/src/pages/ChatPage.composer.test.tsx` the composer keeping its draft across
+  `apps/web/src/pages/ChatPage.composer.test.tsx` the composer keeping its draft across
   the move, Escape closing the popover and its controls staying in the Open
-  session menu, and `web/src/spaces/host/spaceSession.test.ts` and
+  session menu, and `apps/web/src/spaces/host/spaceSession.test.ts` and
   `SpaceFrame.test.tsx` the Reply paths.
 
 ## Gotchas

@@ -20,7 +20,7 @@ The model APIs are mocked; the server, runner, native Claude CLI, and hooks are
 real. No credentials or live model calls are required::
 
     uv run --no-sync pytest -o addopts='' \
-        tests/e2e/test_native_subagent_terminal_status_e2e.py -v
+        packages/neutral/tests/e2e/test_native_subagent_terminal_status_e2e.py -v
 """
 
 from __future__ import annotations

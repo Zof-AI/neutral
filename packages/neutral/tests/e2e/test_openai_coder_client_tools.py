@@ -17,7 +17,7 @@ then returns a final text response incorporating the tool output.
 
 Usage::
 
-    pytest tests/e2e/test_openai_coder_client_tools.py -v
+    pytest packages/neutral/tests/e2e/test_openai_coder_client_tools.py -v
 """
 
 from __future__ import annotations

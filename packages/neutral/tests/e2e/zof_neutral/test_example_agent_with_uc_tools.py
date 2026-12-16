@@ -17,7 +17,7 @@ translation for ``catalog_path:`` tool entries and the
 ``executor`` harness/model resolution. UC tool *parameters* are
 author-supplied in the YAML and are NOT resolved against a
 workspace at registration time (see
-``zof_neutral/runner/uc_function.py`` — metadata fetch at agent-build
+``packages/neutral/src/zof_neutral/runner/uc_function.py`` — metadata fetch at agent-build
 time is called out there as a future enhancement), so loading the
 def is a faithful, infra-free check of everything the spec layer
 owns.
@@ -32,7 +32,7 @@ owns.
   pins.
 
 A live invocation path stays covered by the unit tests in
-``tests/runner/`` that exercise ``uc_function`` against a stubbed
+``packages/neutral/tests/runner/`` that exercise ``uc_function`` against a stubbed
 ``WorkspaceClient``.
 """
 

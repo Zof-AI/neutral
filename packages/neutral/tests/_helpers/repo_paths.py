@@ -22,5 +22,13 @@ def _package_root() -> Path:
     return Path(next(iter(spec.submodule_search_locations))).resolve().parent
 
 
+def _tests_parent() -> Path:
+    spec = importlib.util.find_spec("tests")
+    if spec is None or not spec.submodule_search_locations:
+        raise RuntimeError("tests is not importable")
+    return Path(next(iter(spec.submodule_search_locations))).resolve().parent
+
+
 REPO_ROOT: Path = _repo_root()
 PACKAGE_ROOT: Path = _package_root()
+TESTS_PARENT: Path = _tests_parent()

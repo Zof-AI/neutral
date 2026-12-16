@@ -3,7 +3,7 @@
 Exercises ``force_fail_stale_runs`` — the pure age-based orphan backstop the
 scheduled-task read endpoints call. Completion of a normal run is event-driven
 (``session_live_state.persist_scheduled_run_completion``, covered in
-``tests/server/test_session_live_state.py``); there is no startup sweep and no
+``packages/neutral/tests/server/test_session_live_state.py``); there is no startup sweep and no
 periodic reconcile, so this module only covers the stale force-fail policy.
 """
 

@@ -13,7 +13,7 @@ Zof Neutral ``server`` with no Databricks credentials. Two modes:
 A full env is a strict superset of the HTTP-only env, so both modes share one
 class; the runner mode is gated behind the flag rather than forked into a
 separate type. It mirrors the proven ``live_server`` e2e recipe
-(``tests/e2e/conftest.py``) and reuses the credential-free spawn core: the
+(``packages/neutral/tests/e2e/conftest.py``) and reuses the credential-free spawn core: the
 compat helpers (so subprocesses import this worktree) and
 ``token_bound_runner_id``.
 """
@@ -80,7 +80,9 @@ _REPO_ROOT = next(
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-_MOCK_SERVER = _REPO_ROOT / "tests" / "server" / "integration" / "mock_llm_server.py"
+_MOCK_SERVER = (
+    _REPO_ROOT / "packages" / "neutral" / "tests" / "server" / "integration" / "mock_llm_server.py"
+)
 
 _HEALTH_TIMEOUT_S = 90.0
 _MOCK_TIMEOUT_S = 15.0
@@ -135,7 +137,7 @@ _CALLER_SESSION_ENV_VARS = frozenset(
     }
 )
 _CALLER_SESSION_ENV_PREFIXES = ("ZOF_NEUTRAL_TERMINAL_",)
-# Instance-dir prefix of runner terminals (see zof_neutral/inner/terminal.py).
+# Instance-dir prefix of runner terminals (see packages/neutral/src/zof_neutral/inner/terminal.py).
 _TERMINAL_DIR_GLOB = "zof-neutral-terminal-*"
 
 # Terminal SSE events — if one arrives before any delta, the turn produced no
@@ -144,7 +146,7 @@ _STREAM_TERMINAL_EVENTS = frozenset(
     {"response.completed", "response.failed", "response.cancelled"}
 )
 # The server persists an interrupted turn as a synthetic user message whose
-# text contains this marker (see tests/e2e/test_cancel_history.py).
+# text contains this marker (see packages/neutral/tests/e2e/test_cancel_history.py).
 _CANCELLATION_MARKER = "interrupted"
 
 # Default full-turn agent (with_runner=True). The mock ignores the model for
@@ -159,10 +161,10 @@ _DEFAULT_HARNESS = "openai-agents"
 _POLICY_LLM_KEY = "_policy_llm_"
 _POLICY_ALLOW = '{"action": "allow", "reason": ""}'
 
-# Dotted path to the CI-only debug router (under ``dev/``, never shipped in the
+# Dotted path to the CI-only debug router (under ``scripts/dev/``, never shipped in the
 # wheel). The server loads it via the ``debug_router_modules`` config key to
 # expose ``GET /debug/server-metrics`` for per-journey request counting.
-_DEBUG_ROUTER_MODULE = "dev.benchmarks.zof_neutral.debug_router"
+_DEBUG_ROUTER_MODULE = "scripts.dev.benchmarks.zof_neutral.debug_router"
 _SERVER_METRICS_PATH = "/debug/server-metrics"
 
 
@@ -688,7 +690,7 @@ class BenchEnvironment:
         # that the classifier's client defaults to api.openai.com and errors.
         server_config: dict[str, object] = {
             "debug_router_modules": [_DEBUG_ROUTER_MODULE],
-            "policy_modules": ["dev.benchmarks.zof_neutral.journeys"],
+            "policy_modules": ["scripts.dev.benchmarks.zof_neutral.journeys"],
         }
         if self.with_runner:
             server_config["llm"] = {

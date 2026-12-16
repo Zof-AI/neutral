@@ -2,7 +2,7 @@
 
 Drives :class:`zof_neutral.inner.qwen_executor.QwenExecutor` end-to-end using the
 same harness / model / system prompt as the real agent
-(``tests/resources/examples/qwen_perm_test.yaml`` — the permanent twin of the
+(``packages/neutral/tests/resources/examples/qwen_perm_test.yaml`` — the permanent twin of the
 manual ``tmp/qwen_perm_test.yaml``). The ``qwen --acp`` subprocess is faked via
 a stub ``_send`` + the executor's notification queue, so no real ``qwen`` CLI or
 LLM is needed.

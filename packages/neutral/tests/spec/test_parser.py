@@ -2812,7 +2812,7 @@ def test_parse_llm_profile_survives_consolidation(tmp_path: Path) -> None:
     That rebuild used to omit ``profile``, silently dropping the credentials
     profile. Downstream, the policy/guardrail builder resolves a Databricks
     workspace connection from ``spec.llm.profile``
-    (``zof_neutral/runtime/policies/builder.py``), so losing it makes those
+    (``packages/neutral/src/zof_neutral/runtime/policies/builder.py``), so losing it makes those
     paths fall back to env/default auth instead of the declared profile.
 
     Regression guard: pre-fix ``spec.llm.profile`` is ``None`` here.

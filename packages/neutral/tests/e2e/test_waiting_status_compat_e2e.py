@@ -24,9 +24,9 @@ fails against such a server when the runner does not downgrade (the 500), and
 passes once the runner gates the status — while remaining a trivial pass on a
 current server (which serializes ``"waiting"`` natively).
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke with::
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke with::
 
-    pytest tests/e2e/test_waiting_status_compat_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_waiting_status_compat_e2e.py -v
 """
 
 from __future__ import annotations

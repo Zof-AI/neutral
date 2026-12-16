@@ -5,7 +5,7 @@ claude/codex terminal launches fail hard when the model id
 the session is pinned to is spelled in a different namespace than the host's
 *launchable* catalog rows, even though the pin denotes a model that catalog
 serves. The pre-launch gate (``catalog_contains`` in
-``zof_neutral/model_catalog_store.py``) does a bare exact string compare with no
+``packages/neutral/src/zof_neutral/model_catalog_store.py``) does a bare exact string compare with no
 folding of the mechanical ``databricks-`` / ``system.ai.`` prefixes or of
 codex's dotted-vs-dashed version spelling, so:
 
@@ -39,7 +39,7 @@ server + runner pair with isolated ``HOME`` / ``ZOF_NEUTRAL_CONFIG_HOME`` so no
 ambient provider config or credential leaks in. No LLM traffic is needed —
 the failure under test happens before any CLI process starts, and on the
 fixed path the terminal resource registers even without a usable login.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -166,8 +166,8 @@ def native_launch_rig(
     pythonpath = os.pathsep.join(
         [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             os.environ.get("PYTHONPATH", ""),
         ]
     )

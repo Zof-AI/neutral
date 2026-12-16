@@ -266,7 +266,7 @@ or `oidc` PKCE-bound cli-login inside the `/zof-neutral` modal; `header`/proxy m
 unsupported. Tokens are encrypted at rest when
 `ZOF_NEUTRAL_SLACK_TOKEN_ENCRYPTION_KEY` is set, else in-memory only. The 401-retry
 path refreshes a delegated token once mid-request. See `README.md#authentication`
-for the operator/user view and `designs/DEVICE_AUTH.md` in the main repo for the
+for the operator/user view and `docs/design/DEVICE_AUTH.md` in the main repo for the
 threat model.
 
 ## Testing notes

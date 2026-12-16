@@ -20,7 +20,7 @@ contract), mirroring how the Web UI drives the fork: create → fork →
 
 Usage::
 
-    pytest tests/e2e/test_sessions_fork_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_sessions_fork_e2e.py -v
 """
 
 from __future__ import annotations

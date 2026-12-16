@@ -1,7 +1,7 @@
 """Unit tests for :class:`RunnerMcpManager`.
 
 Cover invariants that survived the move from server-side ToolManager
-to runner-side ownership (designs/RUNNER_MCP.md):
+to runner-side ownership (docs/design/RUNNER_MCP.md):
 
 - partial failure: one MCP fails, others still surface their schemas
 - spec-hash pool reuse: same spec across calls shares one connection

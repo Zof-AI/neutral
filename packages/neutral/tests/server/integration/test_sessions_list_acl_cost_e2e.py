@@ -20,7 +20,7 @@ Both fail on the prefetch + ``IN (...)`` implementation and pass once the ACL
 is pushed into the conversations query (e.g. a correlated ``EXISTS``), however
 the fix is shaped. Split-database deployments (separate Zof Neutral / AP engines)
 keep the prefetch as a fallback — that mode is covered by
-``tests/stores/test_conversation_store_split_db.py``, not here.
+``packages/neutral/tests/stores/test_conversation_store_split_db.py``, not here.
 """
 
 from __future__ import annotations

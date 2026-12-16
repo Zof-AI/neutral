@@ -11,7 +11,7 @@ the worktree at bind time and roll it back if the bind/launch fails.
 Drives the endpoint through the full app and a fake host that auto-replies
 to the host control frames (``host.stat`` for workspace validation,
 ``host.create_worktree``, ``host.launch_runner``, and
-``host.remove_worktree`` for rollback). See designs/SESSION_GIT_WORKTREE.md.
+``host.remove_worktree`` for rollback). See docs/design/SESSION_GIT_WORKTREE.md.
 """
 
 from __future__ import annotations

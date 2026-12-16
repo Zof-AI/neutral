@@ -2,8 +2,8 @@
 
 What a user should see when the network between Zof Neutral's pieces breaks, and
 which scenarios currently meet that bar. Every row comes from a script in
-`tests/e2e/resilience/scenarios/` that runs against the
-[resilience lab](../tests/e2e/resilience/README.md). The lab is a real server,
+`packages/neutral/tests/e2e/resilience/scenarios/` that runs against the
+[resilience lab](../packages/neutral/tests/e2e/resilience/README.md). The lab is a real server,
 host daemon, runner and harness (the real Claude Code and Codex CLIs against
 a scripted mock model) with each network link behind a fault proxy. Every
 scenario runs against both claude-native and codex-native. Codex sessions are
@@ -28,13 +28,13 @@ during an outage is best-effort.
 
 | ID | Real-world cause | Fault in the lab | Script |
 | --- | --- | --- | --- |
-| S1 | Ingress connection recycling, front-door request cap | Browser links recycled every 8 s, host links after the grace, 504 for requests held 15 s | [`test_s1_ingress_recycle.py`](../tests/e2e/resilience/scenarios/test_s1_ingress_recycle.py) |
-| S2 | Server deploy or restart | Server stopped (SIGTERM), 502 from the front | [`test_s2_server_restart.py`](../tests/e2e/resilience/scenarios/test_s2_server_restart.py) |
-| S3 | Host network change (Wi-Fi, VPN, marginal link) | Host and model links half-open (`blackhole`), reset and refused (`reset`), or dropped 2 s every 15 s (`flap`) | [`test_s3_host_network_change.py`](../tests/e2e/resilience/scenarios/test_s3_host_network_change.py) |
-| S4 | Host sleep | Host processes SIGSTOPped and host links blackholed; network returns 2 s after thaw | [`test_s4_host_sleep.py`](../tests/e2e/resilience/scenarios/test_s4_host_sleep.py) |
-| S5 | Host offline while the user is elsewhere | Host and model links refused; the user sends, approves or stops | [`test_s5_host_offline_user_acts.py`](../tests/e2e/resilience/scenarios/test_s5_host_offline_user_acts.py) |
-| S6 | Client offline | Browser link half-open or refused while a real page is open | [`test_s6_client_offline.py`](../tests/e2e/resilience/scenarios/test_s6_client_offline.py) |
-| S7 | Model or gateway outage | Model link refused, before the first model call or mid-stream | [`test_s7_model_loss.py`](../tests/e2e/resilience/scenarios/test_s7_model_loss.py) |
+| S1 | Ingress connection recycling, front-door request cap | Browser links recycled every 8 s, host links after the grace, 504 for requests held 15 s | [`test_s1_ingress_recycle.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s1_ingress_recycle.py) |
+| S2 | Server deploy or restart | Server stopped (SIGTERM), 502 from the front | [`test_s2_server_restart.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s2_server_restart.py) |
+| S3 | Host network change (Wi-Fi, VPN, marginal link) | Host and model links half-open (`blackhole`), reset and refused (`reset`), or dropped 2 s every 15 s (`flap`) | [`test_s3_host_network_change.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s3_host_network_change.py) |
+| S4 | Host sleep | Host processes SIGSTOPped and host links blackholed; network returns 2 s after thaw | [`test_s4_host_sleep.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s4_host_sleep.py) |
+| S5 | Host offline while the user is elsewhere | Host and model links refused; the user sends, approves or stops | [`test_s5_host_offline_user_acts.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s5_host_offline_user_acts.py) |
+| S6 | Client offline | Browser link half-open or refused while a real page is open | [`test_s6_client_offline.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s6_client_offline.py) |
+| S7 | Model or gateway outage | Model link refused, before the first model call or mid-stream | [`test_s7_model_loss.py`](../packages/neutral/tests/e2e/resilience/scenarios/test_s7_model_loss.py) |
 | S8 | Credentials expire during the outage | Not yet: needs an authenticated lab mode | — |
 
 ## Matrix
@@ -84,9 +84,9 @@ the runner's environment. A host-started runner receives it only when
 
 Both harnesses re-POST a held approval with backoff capped at 30 s. Claude
 does this in `_post_hook_with_reattach` in
-`zof_neutral/harnesses/claude_native/hook.py`. Codex does it in
+`packages/neutral/src/zof_neutral/harnesses/claude_native/hook.py`. Codex does it in
 `_post_codex_elicitation_request` in
-`zof_neutral/harnesses/codex_native/forwarder.py`. The server keeps pending
+`packages/neutral/src/zof_neutral/harnesses/codex_native/forwarder.py`. The server keeps pending
 approvals in memory, so a restart or a refused host link loses the card until
 the harness's next attempt, which can be up to 30 s after the link is back.
 In the lab the card returned 28–30 s after the server did. An approval sent
@@ -130,7 +130,7 @@ Both harnesses; this is server behavior. With the host link dropping for 2 s eve
 seconds. About 100 s after the first drop the session published `failed`
 (`runner_disconnected`) over the running turn, then recovered 4 s later. The
 relay supervisor (`_relay_runner_stream` in
-`zof_neutral/server/routes/_sessions/orchestration.py`) starts a fresh grace
+`packages/neutral/src/zof_neutral/server/routes/_sessions/orchestration.py`) starts a fresh grace
 window only after an attempt that streamed longer than the grace. Shorter
 healthy stretches keep counting against the first drop's 90 s deadline.
 
@@ -177,11 +177,11 @@ plus the blackhole and flap idle rows at 120 s.
 
 Set `ZOF_NEUTRAL_RESILIENCE_VIDEO=both` to record the user's view of every run,
 with each fault captioned on screen
-([how](../tests/e2e/resilience/README.md#recording-what-the-user-sees)).
+([how](../packages/neutral/tests/e2e/resilience/README.md#recording-what-the-user-sees)).
 
 ```sh
-uv run --no-sync pytest tests/e2e/resilience/scenarios -v              # short outages
-ZOF_NEUTRAL_E2E_RESILIENCE_FULL=1 uv run --no-sync pytest tests/e2e/resilience/scenarios -n 2
+uv run --no-sync pytest packages/neutral/tests/e2e/resilience/scenarios -v              # short outages
+ZOF_NEUTRAL_E2E_RESILIENCE_FULL=1 uv run --no-sync pytest packages/neutral/tests/e2e/resilience/scenarios -n 2
 uv run --no-sync python -m tests.e2e.resilience.lab.report              # matrix of saved runs
 ```
 

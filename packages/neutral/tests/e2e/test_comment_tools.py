@@ -12,7 +12,7 @@ runner executes them as real runner-level tools.
 
 Usage::
 
-    pytest tests/e2e/test_comment_tools.py -v
+    pytest packages/neutral/tests/e2e/test_comment_tools.py -v
 """
 
 from __future__ import annotations

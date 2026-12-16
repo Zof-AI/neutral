@@ -44,7 +44,7 @@ def _open_table(page: Page, session: BrowserSession, width: int, height: int) ->
     return table
 
 
-_FIXTURES = REPO_ROOT / "web" / "src" / "shell" / "__fixtures__"
+_FIXTURES = REPO_ROOT / "apps" / "web" / "src" / "shell" / "__fixtures__"
 
 
 def _serve_binary_file(page: Page, session: BrowserSession, path: str, data: bytes) -> None:

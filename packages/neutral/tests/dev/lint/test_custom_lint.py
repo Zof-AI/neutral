@@ -1,4 +1,4 @@
-"""Tests for the custom-lint aggregate runner (``dev/lint/custom_lint.py``).
+"""Tests for the custom-lint aggregate runner (``scripts/dev/lint/custom_lint.py``).
 
 One pre-commit hook runs every registered rule; the runner exits non-zero if
 any rule reports a violation.
@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-import dev.lint.custom_lint as custom_lint
-from dev.lint import lint_session_list_visibility
+import scripts.dev.lint.custom_lint as custom_lint
+from scripts.dev.lint import lint_session_list_visibility
 
 
 def test_workspace_scoped_cache_is_the_first_registered_rule() -> None:

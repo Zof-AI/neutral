@@ -20,7 +20,7 @@ let the tunnel establish, and measure the daemon's CPU consumption over
 a ~35s window in which no sessions are dispatched. A functionally idle
 daemon must not consume a meaningful fraction of a core::
 
-    .venv/bin/python -m pytest tests/e2e/test_host_idle_readiness_cpu.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_idle_readiness_cpu.py -v
 
 Measured on the bug (2026-08-28 main): ~0.19 cores sustained with 3000
 extra PATH entries; an identical daemon with a normal PATH measures

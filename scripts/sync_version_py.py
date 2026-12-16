@@ -1,4 +1,4 @@
-"""Sync ``zof_neutral/version.py``'s ``VERSION`` to the canonical pyproject version.
+"""Sync ``packages/neutral/src/zof_neutral/version.py``'s ``VERSION`` to the canonical pyproject version.
 
 The root ``pyproject.toml``'s ``[project].version`` is the single source of
 truth for the release version (stamped in lockstep with the SDK packages by
@@ -21,7 +21,7 @@ Usage::
 
     python scripts/sync_version_py.py            # fix
     python scripts/sync_version_py.py --check     # verify
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -34,9 +34,9 @@ from pathlib import Path
 # scripts/sync_version_py.py -> repo root is one level up.
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _PYPROJECT = _REPO_ROOT / "pyproject.toml"
-_VERSION_PY = _REPO_ROOT / "zof_neutral" / "version.py"
+_VERSION_PY = _REPO_ROOT / "packages" / "neutral" / "src" / "zof_neutral" / "version.py"
 
-# The ``VERSION = "..."`` assignment (its own line) in zof_neutral/version.py.
+# The ``VERSION = "..."`` assignment (its own line) in packages/neutral/src/zof_neutral/version.py.
 _VERSION_ASSIGN = re.compile(r'^VERSION = "[^"]*"$', re.MULTILINE)
 
 
@@ -48,7 +48,7 @@ def _canonical_version() -> str:
 def _current_constant(text: str) -> str:
     """Return the ``VERSION`` literal currently in *text*.
 
-    :param text: Contents of ``zof_neutral/version.py``.
+    :param text: Contents of ``packages/neutral/src/zof_neutral/version.py``.
     :returns: The quoted value of the ``VERSION`` assignment.
     :raises ValueError: If the assignment is missing or not unique.
     """

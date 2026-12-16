@@ -1,5 +1,5 @@
 """
-Tests for ``_build_pi_spawn_env`` in ``zof_neutral/runtime/workflow.py``.
+Tests for ``_build_pi_spawn_env`` in ``packages/neutral/src/zof_neutral/runtime/workflow.py``.
 
 The spawn-env builder maps ``spec.executor`` fields to ``HARNESS_PI_*``
 env vars that the pi harness wrap reads at executor-construction time.

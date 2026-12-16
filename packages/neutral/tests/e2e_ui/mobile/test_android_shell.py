@@ -1,10 +1,10 @@
 """Android WebView shell: web-layer feature detection and the safe-area fold.
 
-The native Android shell (``web/android``) loads the SPA and injects
+The native Android shell (``apps/mobile/android``) loads the SPA and injects
 ``window.zofNeutralNative = {kind: "android", ...}``. The web layer feature-detects
-it (``isAndroidShell()`` in ``web/src/lib/nativeBridge.ts``) and, when true, the
+it (``isAndroidShell()`` in ``apps/web/src/lib/nativeBridge.ts``) and, when true, the
 ``AppShell`` tags its root with ``data-android-native="true"``
-(``web/src/shell/AppShell.tsx``). That attribute gates the Android-specific
+(``apps/web/src/shell/AppShell.tsx``). That attribute gates the Android-specific
 chrome in ``index.css`` — most importantly the safe-area fold: unlike iOS,
 Android WebView reports ``env(safe-area-inset-*)`` as 0, so the shell injects the
 OS-measured inset as ``--zof-neutral-android-safe-area-*`` and ``index.css`` folds
@@ -33,7 +33,7 @@ from playwright.sync_api import Page, ViewportSize, expect
 # ``data-android-native`` tag itself is viewport-independent.
 _MOBILE_VIEWPORT: ViewportSize = {"width": 390, "height": 844}
 
-# Minimal stand-in for the Android WebView bridge (``web/android``'s
+# Minimal stand-in for the Android WebView bridge (``apps/mobile/android``'s
 # ``NativeBridgeScript``). Runs before any app script on every navigation
 # (``add_init_script``), so ``nativeApi()`` in ``nativeBridge.ts`` — which now
 # accepts ``kind === "android"`` — sees a native shell. Every method is a guarded

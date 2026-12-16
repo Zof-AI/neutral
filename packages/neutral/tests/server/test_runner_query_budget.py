@@ -204,7 +204,7 @@ async def test_idle_runner_query_budget(
                 timeout_s=budget(10),
                 interval_s=0.01,
             )
-            # Drain the ordered writer, as in tests/server/test_app.py:3201.
+            # Drain the ordered writer, as in packages/neutral/tests/server/test_app.py:3201.
             await asyncio.wrap_future(
                 session_live_state.submit("query budget barrier", lambda: None)
             )

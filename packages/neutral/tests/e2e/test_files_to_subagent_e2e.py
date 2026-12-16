@@ -12,15 +12,15 @@ Proves the full #900 path:
    bytes byte-for-byte match the original parent upload.
 
 This is the integration-level cousin of the U1-U3 unit/route tests
-(``tests/runner/test_file_tool_dispatch.py`` and the server copy-route
+(``packages/neutral/tests/runner/test_file_tool_dispatch.py`` and the server copy-route
 tests cover the edge/error cases); here we drive the whole stack with a
 live server + runner + mock LLM, mirroring ``test_subagent_autowake_e2e``.
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke
 with::
 
     uv run --group test python -m pytest \\
-        tests/e2e/test_files_to_subagent_e2e.py -p no:cacheprovider
+        packages/neutral/tests/e2e/test_files_to_subagent_e2e.py -p no:cacheprovider
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from tests.e2e.conftest import (
 from tests.e2e.helpers import POLL_INTERVAL_S
 
 _REPO_ROOT = REPO_ROOT
-_TEST_MD_PATH = _REPO_ROOT / "tests" / "resources" / "test.md"
+_TEST_MD_PATH = _REPO_ROOT / "packages" / "neutral" / "tests" / "resources" / "test.md"
 
 # Each flow is several serial mock-LLM turns (parent dispatch, child turn,
 # parent auto-wake), so allow plenty of headroom under signal-based timeout.

@@ -24,20 +24,20 @@ use paths::lock_test_env;
 use pod::Pod;
 use ports::Ports;
 
-/// A fake checkout (.git + zof_neutral/ + web/) is recognized as a root, and a
+/// A fake checkout (.git + packages/neutral/src/zof_neutral/ + apps/web/) is recognized as a root, and a
 /// nested subdir resolves up to it.
 #[test]
 fn finds_repo_root_from_subdir() {
     let tmp = tempdir();
     fs::create_dir_all(tmp.join(".git")).unwrap();
-    fs::create_dir_all(tmp.join("zof_neutral/server")).unwrap();
-    fs::create_dir_all(tmp.join("web/src")).unwrap();
+    fs::create_dir_all(tmp.join("packages/neutral/src/zof_neutral/server")).unwrap();
+    fs::create_dir_all(tmp.join("apps/web/src")).unwrap();
 
-    let root = paths::find_repo_root(&tmp.join("zof_neutral/server"), false).unwrap();
+    let root = paths::find_repo_root(&tmp.join("packages/neutral/src/zof_neutral/server"), false).unwrap();
     assert_eq!(root, tmp.canonicalize().unwrap());
 }
 
-/// A VCS root without zof_neutral/+web/ is rejected.
+/// A VCS root without packages/neutral/src/zof_neutral/+apps/web/ is rejected.
 #[test]
 fn rejects_non_zof_neutral_project() {
     let tmp = tempdir();
@@ -72,7 +72,7 @@ fn pod_dir_is_per_repo_and_stable() {
 #[test]
 fn needs_web_prepare_tracks_manifests() {
     let repo = tempdir();
-    let web = repo.join("web");
+    let web = repo.join("apps/web");
     fs::create_dir_all(&web).unwrap();
     fs::write(web.join("package.json"), "{}").unwrap();
 

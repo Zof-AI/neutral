@@ -123,7 +123,7 @@ def test_exec_launcher_accepts_dedicated_scratch_directory(
         encode.assert_called_once()
         assert set(encode.call_args.args[0]["read_roots"]) == {
             str(scratch.resolve()),
-            str((sandbox._project_root() / "zof_neutral").resolve()),
+            str(sandbox._project_root().resolve()),
         }
         assert policy.read_roots == [scratch]
     finally:

@@ -1,7 +1,7 @@
 node_modules
 dist
 storybook-static
-../zof_neutral/server/static/web-ui
+../../packages/neutral/src/zof_neutral/server/static/web-ui
 src/components/ui
 package-lock.json
 

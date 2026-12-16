@@ -10,13 +10,13 @@ with several entry points or steps may have more. Each clip shows the user
 action and the product's response through the CUJ's real entry point, never
 pytest output, assertions, test source, or debug logs.
 
-Follow [`dev/recording-lanes.md`](../../../recording-lanes.md) for the recorder,
+Follow [`scripts/dev/recording-lanes.md`](../../../recording-lanes.md) for the recorder,
 the per-surface mechanics, and captioning. Use the CUJ ID as the facet and
 `demo` as the kind:
 
 - Save each raw capture as `recordings/<ticket-key>/raw/demo-<cuj>.<ext>` (add a
   short suffix, e.g. `demo-cuj-1-edit`, for extra clips of the same CUJ).
-- Burn timed captions into each clip with `dev/caption_recording.py`, rendering
+- Burn timed captions into each clip with `scripts/dev/caption_recording.py`, rendering
   to `recordings/<ticket-key>/demo-<cuj>.mp4`. Captions list the actions shown
   and end with the observed result.
 - Play and inspect each render before declaring it in the handoff and PR Demo.

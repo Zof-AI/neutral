@@ -16,7 +16,7 @@ and asserts the daemon survived the window and the host is online again.
 
 Run with::
 
-    .venv/bin/python -m pytest tests/e2e/test_host_transient_404_restart.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_transient_404_restart.py -v
 """
 
 from __future__ import annotations

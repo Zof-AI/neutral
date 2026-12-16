@@ -26,7 +26,7 @@ These are public configuration, not secrets. Never configure a client secret in
 the app or borrow the Databricks CLI client ID. The redirect must have a path,
 use HTTPS on the default port, and contain no credentials, query, or fragment.
 
-For example, from `web/ios`:
+For example, from `apps/mobile/ios`:
 
 ```sh
 xcodebuild build -project ZofNeutral.xcodeproj -scheme Zof Neutral \

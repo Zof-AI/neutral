@@ -1,4 +1,4 @@
-"""Tests for ``_build_acp_spawn_env`` in ``zof_neutral/runtime/workflow.py``.
+"""Tests for ``_build_acp_spawn_env`` in ``packages/neutral/src/zof_neutral/runtime/workflow.py``.
 
 The builder resolves the picked ``acp:<slug>`` (carried in
 ``spec.executor.config["harness"]``) to a user-configured agent in the ``acp:``
@@ -7,7 +7,7 @@ harness wrap reads. Like Goose, the agent owns its own auth, so no credential is
 wired; a ``databricks-*`` model is dropped in favour of the agent's own model.
 
 Unit test — no subprocess spawn. End-to-end verification of the wrap → executor
-path lives in ``tests/inner/test_acp_executor.py``.
+path lives in ``packages/neutral/tests/inner/test_acp_executor.py``.
 """
 
 from __future__ import annotations
@@ -334,7 +334,7 @@ def test_permission_mode_threads_into_env_var(_isolate_config: Path) -> None:
     """``executor.config.permission_mode`` sets ``HARNESS_ACP_PERMISSION_MODE``.
 
     Closes spec -> spawn env; the wrap's half is covered in
-    ``tests/inner/test_acp_executor.py``. Without this the option is inert:
+    ``packages/neutral/tests/inner/test_acp_executor.py``. Without this the option is inert:
     the child never learns the user opted out of approval cards.
     """
     _write_acp_config(_isolate_config)

@@ -12,7 +12,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.repo_paths import TESTS_PARENT
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
 from zof_neutral.inner.sandbox import SandboxPolicy
 from zof_neutral.runner.app import create_runner_app
@@ -416,7 +416,7 @@ def test_a_runner_without_posix_file_primitives_starts_and_says_files_are_unavai
     import os
     import subprocess
 
-    repo = REPO_ROOT
+    repo = TESTS_PARENT
     result = subprocess.run(
         [sys.executable, "-c", _WINDOWS_RUNNER.format(posix_only=_POSIX_ONLY)],
         cwd=repo,

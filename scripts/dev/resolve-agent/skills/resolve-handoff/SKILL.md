@@ -34,16 +34,16 @@ the message. Same discipline as repro-agent:
   "problem_summary": "People see internal catalog IDs in the model picker instead of readable model names.",
   "solution_summary": "The model picker now shows a friendly name for every model.",
   "root_cause": "picker rendered raw catalog IDs because format_label() was never called on the option list",
-  "fix_summary": "call format_label() when building picker options in web/src/model/picker.tsx",
+  "fix_summary": "call format_label() when building picker options in apps/web/src/model/picker.tsx",
   "review_body": "",
-  "files_changed": ["web/src/model/picker.tsx"],
+  "files_changed": ["apps/web/src/model/picker.tsx"],
   "facets": [
     {"symptom": "picker display", "outcome": "fixed", "test_transition": "test_1234 failed: raw IDs shown → passes: friendly labels"},
     {"symptom": "catalog default", "outcome": "nothing_to_fix", "test_transition": "already_fixed in #3448; skipped"}
   ],
   "tests": {
     "e2e": "",
-    "added": ["tests/web/model/test_picker_label.py::test_display_label"]
+    "added": ["packages/neutral/tests/web/model/test_picker_label.py::test_display_label"]
   },
   "recordings": [
     {"surface": "web", "kind": "before", "path": "recordings/1234/before-picker.webm", "format": "webm",
@@ -61,7 +61,7 @@ the message. Same discipline as repro-agent:
     "worktree_state": "clean",
     "risks": [
       {
-        "files": ["web/src/model/picker.tsx"],
+        "files": ["apps/web/src/model/picker.tsx"],
         "behavior": "Changing labels can alter model selection or restoration",
         "consumers": ["model picker", "restored sessions"],
         "invariant": "Selections and restored sessions retain the same model IDs",
@@ -187,7 +187,7 @@ readiness; name pending publication/review steps in `remaining_work`.
 - `recordings` — your after-fix clips (`kind: "after"`) and any recovered
   before-clips, using `{surface, kind, path, format, capture_mode, caption}`.
   Point each new clip's `path` at the inspected MP4 with timed captions burned
-  in using `dev/caption_recording.py` per `dev/recording-lanes.md`. If captioning
+  in using `scripts/dev/caption_recording.py` per `scripts/dev/recording-lanes.md`. If captioning
   was blocked, retain the usable clip and disclose the blocker in `evidence`.
   Follow the recording rules in Step 2B.5 on both author and review runs; in
   review mode, record the reviewed PR head. Keep recovered before-clips and

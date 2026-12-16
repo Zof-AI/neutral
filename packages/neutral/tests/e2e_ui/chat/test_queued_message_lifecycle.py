@@ -24,7 +24,7 @@ needs the ``claude`` CLI binary + tmux, which this harness doesn't
 provide. So on this agent the user message persists at POST time and is
 re-loaded from ``items`` on navigation; the native ``pending_inputs``
 replay itself is covered by the unit tests
-(``tests/runtime/test_pending_inputs.py`` and the ``chatStore``
+(``packages/neutral/tests/runtime/test_pending_inputs.py`` and the ``chatStore``
 ``session.input.consumed`` / ``bindStream`` suites). What these e2e
 tests faithfully verify is the **client** lifecycle (optimistic render,
 promote-without-drop-or-dup, queue-while-streaming, navigation

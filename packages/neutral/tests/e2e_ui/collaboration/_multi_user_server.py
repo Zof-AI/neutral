@@ -1,7 +1,7 @@
 """Shared helper: spawn a dedicated *multi-user* header-auth Zof Neutral server.
 
 The suite's shared ``live_server`` runs single-user
-(``ZOF_NEUTRAL_LOCAL_SINGLE_USER=1``, set in ``tests/conftest.py``), where the
+(``ZOF_NEUTRAL_LOCAL_SINGLE_USER=1``, set in ``packages/neutral/tests/conftest.py``), where the
 Share affordances are intentionally hidden. Tests that need to exercise the
 Share button / modal / kebab (or the sharing-off disable) must therefore run
 against a server that is *not* single-user — a header-auth deploy with more

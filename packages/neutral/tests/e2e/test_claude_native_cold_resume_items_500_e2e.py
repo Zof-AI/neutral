@@ -36,7 +36,7 @@ the exact seam where the blank session is born.
 Run::
 
     .venv/bin/python -m pytest \
-        tests/e2e/test_claude_native_cold_resume_items_500_e2e.py -v
+        packages/neutral/tests/e2e/test_claude_native_cold_resume_items_500_e2e.py -v
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ def _seed_large_history(database_uri: str, session_id: str) -> None:
 
     Matches the reporter's failing conversation shape (multi-MB transcript,
     hundreds of items). Direct store writes are the same seeding pattern the
-    ``tests/e2e_ui`` suite uses — there is no REST bulk-append.
+    ``packages/neutral/tests/e2e_ui`` suite uses — there is no REST bulk-append.
 
     :param database_uri: The spawned server's SQLite URI.
     :param session_id: Conversation to append to.

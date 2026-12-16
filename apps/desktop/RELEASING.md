@@ -12,8 +12,8 @@ on a branch, and are never published.
 From the repository root, with Node.js 22.13 or newer and the repo's pnpm:
 
 ```bash
-pnpm install --frozen-lockfile --filter ./web --filter ./web/electron
-cd web/electron
+pnpm install --frozen-lockfile --filter ./apps/web --filter ./apps/desktop
+cd apps/desktop
 pnpm run build:overlay
 # Release build (Neutral, ai.zof.neutral) into dist/, no signing, no publishing:
 pnpm exec electron-builder --win --publish never -c.mac.identity=null   # or --mac / --linux
@@ -46,7 +46,7 @@ workflow is kept as `ci/desktop-build-workflow.patch`; it is not installed.)
 ## Icons
 
 The icons in `icons/` are generated from the Zof mark in
-`web/public/favicon.svg`. After changing the mark, run
+`apps/web/public/favicon.svg`. After changing the mark, run
 `node scripts/build-icons.js`; `node scripts/build-icons.js --check` (and
 `test/build_icons.test.js`) fail when the icons are stale.
 

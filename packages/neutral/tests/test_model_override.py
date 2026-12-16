@@ -1,4 +1,4 @@
-"""Unit tests for ``zof_neutral/model_override.py``.
+"""Unit tests for ``packages/neutral/src/zof_neutral/model_override.py``.
 
 The validator guards a spawn boundary: a model override is persisted on
 the session row and later becomes a ``--model`` argv element (native

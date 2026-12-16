@@ -9,7 +9,7 @@ subclass to instantiate so the tests can register a single
 module path in ``_HARNESS_MODULES`` and parametrize the fixture
 selection per test.
 
-Lives under ``tests/`` so it doesn't ship as production code.
+Lives under ``packages/neutral/tests/`` so it doesn't ship as production code.
 """
 
 from __future__ import annotations

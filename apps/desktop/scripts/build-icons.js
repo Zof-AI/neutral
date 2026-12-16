@@ -15,7 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 
-const SOURCE_SVG = path.join(__dirname, "..", "..", "public", "favicon.svg");
+const SOURCE_SVG = path.join(__dirname, "..", "..", "web", "public", "favicon.svg");
 const ICONS_DIR = path.join(__dirname, "..", "icons");
 
 const PLATE = [15, 15, 15]; // #0f0f0f, the mark colour in light mode

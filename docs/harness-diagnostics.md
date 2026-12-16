@@ -441,7 +441,7 @@ telemetry never runs an extra CLI process to discover them.
 To verify without a model call, run:
 
 ```sh
-uv run --no-sync pytest -q tests/harnesses/claude_native/forwarder/test_failure_telemetry.py tests/server/routes/test_native_failure_output.py
+uv run --no-sync pytest -q packages/neutral/tests/harnesses/claude_native/forwarder/test_failure_telemetry.py packages/neutral/tests/server/routes/test_native_failure_output.py
 ```
 
 The synthetic replay checks category preservation with ordinary assistant
@@ -562,16 +562,16 @@ these cases.
 ## Verification
 
 ```sh
-uv run --no-sync pytest -q tests/harnesses/codex_native/test_codex_native_diagnostics.py tests/runner/test_codex_startup_telemetry.py tests/host/test_connect.py -k 'codex or harness_stderr'
-uv run --no-sync pytest -q tests/harnesses/codex_native/test_codex_native_continuous_diagnostics.py tests/harnesses/codex_native/test_codex_native_app_server_stderr.py
-uv run --no-sync pytest -q tests/harnesses/codex_native/app_server/test_startup.py
-uv run --no-sync pytest -q tests/harnesses/codex_native/test_codex_native_logging_env.py tests/test_harness_diagnostics.py
-uv run --no-sync pytest -q tests/inner/test_terminal.py tests/runner/test_terminal_startup_exit.py
-uv run --no-sync pytest -q tests/e2e/test_codex_continuous_diagnostics_e2e.py
-uv run --no-sync pytest -q tests/e2e/test_codex_native_runtime_diagnostics_e2e.py
-uv run --no-sync pytest -q tests/e2e_ui/chat/test_codex_early_tui_startup_error.py
-uv run --no-sync pytest -q tests/harnesses/claude_native/test_claude_native_diagnostics.py tests/harnesses/claude_native/test_claude_native_diagnostics_integration.py
-uv run --no-sync pytest -q tests/test_opencode_native_app_server.py -k stderr
+uv run --no-sync pytest -q packages/neutral/tests/harnesses/codex_native/test_codex_native_diagnostics.py packages/neutral/tests/runner/test_codex_startup_telemetry.py packages/neutral/tests/host/test_connect.py -k 'codex or harness_stderr'
+uv run --no-sync pytest -q packages/neutral/tests/harnesses/codex_native/test_codex_native_continuous_diagnostics.py packages/neutral/tests/harnesses/codex_native/test_codex_native_app_server_stderr.py
+uv run --no-sync pytest -q packages/neutral/tests/harnesses/codex_native/app_server/test_startup.py
+uv run --no-sync pytest -q packages/neutral/tests/harnesses/codex_native/test_codex_native_logging_env.py packages/neutral/tests/test_harness_diagnostics.py
+uv run --no-sync pytest -q packages/neutral/tests/inner/test_terminal.py packages/neutral/tests/runner/test_terminal_startup_exit.py
+uv run --no-sync pytest -q packages/neutral/tests/e2e/test_codex_continuous_diagnostics_e2e.py
+uv run --no-sync pytest -q packages/neutral/tests/e2e/test_codex_native_runtime_diagnostics_e2e.py
+uv run --no-sync pytest -q packages/neutral/tests/e2e_ui/chat/test_codex_early_tui_startup_error.py
+uv run --no-sync pytest -q packages/neutral/tests/harnesses/claude_native/test_claude_native_diagnostics.py packages/neutral/tests/harnesses/claude_native/test_claude_native_diagnostics_integration.py
+uv run --no-sync pytest -q packages/neutral/tests/test_opencode_native_app_server.py -k stderr
 ```
 
 These tests inject a startup timeout and an ended event stream, inspect the

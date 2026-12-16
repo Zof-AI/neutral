@@ -1,8 +1,8 @@
 """
 Unit tests for the ``sys_terminal_*`` tool family.
 
-Per ``designs/ZOF_NEUTRAL_TERMINAL_BRIDGE.md`` §8.2, these tests use the
-established ``tests/tools/builtins/test_terminal.py`` pattern from
+Per ``docs/design/ZOF_NEUTRAL_TERMINAL_BRIDGE.md`` §8.2, these tests use the
+established ``packages/neutral/tests/tools/builtins/test_terminal.py`` pattern from
 the deleted legacy suite: monkeypatch
 ``_globals._terminal_registry`` to inject a fresh
 :class:`TerminalRegistry`, construct tools directly, drive them
@@ -123,7 +123,7 @@ async def cleanup_registry(registry: TerminalRegistry) -> AsyncIterator[None]:
 async def _invoke(tool: Tool, payload: dict[str, object], ctx: ToolContext) -> dict:
     """Drive ``tool.invoke`` via ``asyncio.to_thread`` and decode JSON.
 
-    Mirrors production dispatch: ``zof_neutral/runtime/workflow.py`` calls
+    Mirrors production dispatch: ``packages/neutral/src/zof_neutral/runtime/workflow.py`` calls
     ``tool_mgr.call_tool`` inside ``asyncio.to_thread`` so the sync
     ``invoke`` runs on a worker thread (with no event loop), letting
     the tool spin its own ``asyncio.run()`` for async work. Calling
@@ -271,7 +271,7 @@ async def test_launch_send_read_close_round_trip(
 
     Sandbox is forced to ``none`` because tmux + bwrap + a
     workspace directory pytest creates fresh per test would need
-    extra setup; the legacy ``tests/inner/test_terminal.py`` covers
+    extra setup; the legacy ``packages/neutral/tests/inner/test_terminal.py`` covers
     the sandboxed path against ``inner.terminal.TerminalInstance``
     directly.
     """
@@ -725,7 +725,7 @@ def _build_idle_fixture(
     what the terminal launch tool actually needs: a parent conversation
     for the conversation-store assertion.
 
-    :param db_uri: Per-test SQLite URI from ``tests/conftest.py``.
+    :param db_uri: Per-test SQLite URI from ``packages/neutral/tests/conftest.py``.
     :param monkeypatch: Pytest monkeypatch fixture (unused).
     :returns: ``(parent_conv_id, ctx)``.
     """

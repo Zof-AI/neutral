@@ -18,7 +18,7 @@ from zof_neutral.stores.permission_store import MAX_SHARED_SPACES_PAGE_SIZE
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 # Grants per database, so every store a test opens on one database sees the same grants.
-# Cleared after every test (see ``tests/conftest.py``): a shared test database keeps its URI
+# Cleared after every test (see ``packages/neutral/tests/conftest.py``): a shared test database keeps its URI  # noqa: E501
 # from test to test while its tables are emptied.
 _GRANTS_BY_DATABASE: dict[str, dict[str, dict[str, int]]] = {}
 

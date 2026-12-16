@@ -15,7 +15,7 @@ process survival across the three scenarios the bug report describes:
 No LLM is needed — this is pure process-lifecycle wiring — so these run
 without ``--llm-api-key``::
 
-    .venv/bin/python -m pytest tests/e2e/test_local_server_lifecycle_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_local_server_lifecycle_e2e.py -v
 
 Each test isolates ``$HOME`` to a tmp dir so the pidfile / sig / DB land
 under ``<home>/.zof-neutral`` and never touch the developer's real

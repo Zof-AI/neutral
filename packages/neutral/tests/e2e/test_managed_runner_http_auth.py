@@ -76,7 +76,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
 
-# Repo root — this file lives at tests/e2e/<name>.py.
+# Repo root — this file lives at packages/neutral/tests/e2e/<name>.py.
 _REPO_ROOT = REPO_ROOT
 
 # 32-byte cookie secret (64 hex chars), shared between this test process and the

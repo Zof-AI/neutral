@@ -10,7 +10,7 @@ Two modes:
      sandbox.provider=cwsandbox). No public-IP sandbox required — good for W&B
      serverless users who can't expose a public service.
 
-         python tests/e2e/integrations/deploy/cwsandbox/e2e_managed.py \
+         python packages/neutral/tests/e2e/integrations/deploy/cwsandbox/e2e_managed.py \
              --server http://my-zof-neutral:6767
 
   2. (default) spin the server up inside a CW Sandbox with a public service. The
@@ -19,7 +19,7 @@ Two modes:
 
          export CWSANDBOX_API_KEY=...        # provisions the sandboxes
          export WANDB_INFERENCE_KEY=...      # the agent's LLM credential
-         python tests/e2e/integrations/deploy/cwsandbox/e2e_managed.py \
+         python packages/neutral/tests/e2e/integrations/deploy/cwsandbox/e2e_managed.py \
              --image docker.io/<you>/zof-neutral-cwsandbox:test
 """
 

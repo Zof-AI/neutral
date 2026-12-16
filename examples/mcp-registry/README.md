@@ -9,9 +9,9 @@ authentication and allowed tools/users. The **gateway** executes requests throug
 a per-service `/v1/mcp/{service}` endpoint. A Zof Neutral policy adapter validates
 session context and applies request/response policies around the execution backend.
 
-See the [architecture overview](../../designs/MCP_REGISTRY_GATEWAY.md) for component
+See the [architecture overview](../../docs/design/MCP_REGISTRY_GATEWAY.md) for component
 ownership and the OAuth, launch, tool-call, refresh and credential-broker diagrams.
-The [API reference](../../designs/MCP_REGISTRY_API.md) covers HTTP requests,
+The [API reference](../../docs/design/MCP_REGISTRY_API.md) covers HTTP requests,
 existing Python hooks and bringing your own registry or gateway.
 
 ```mermaid
@@ -209,7 +209,7 @@ uv run --no-sync python examples/mcp-registry/demo_service.py
 Terminal 3 — deterministic model, so this demo requires no paid model account:
 
 ```bash
-uv run --no-sync python tests/server/integration/mock_llm_server.py 18783
+uv run --no-sync python packages/neutral/tests/server/integration/mock_llm_server.py 18783
 ```
 
 Terminal 4 — Docker execution host:
@@ -427,7 +427,7 @@ routing and credentials; it does not need to understand Zof Neutral sessions.
 
 For a proprietary gateway, implement `McpGatewayBackend` and pass it to
 `create_app(mcp_gateway_backend=...)`. The same `McpPolicyAdapter` protects both
-backends. See the [API extension contract](../../designs/MCP_REGISTRY_API.md#execution-extension-point).
+backends. See the [API extension contract](../../docs/design/MCP_REGISTRY_API.md#execution-extension-point).
 This does not replace catalog/account UI or implement enterprise token exchange.
 
 To inspect the gateway directly, use an authenticated client to POST to
@@ -440,7 +440,7 @@ For policy checks, attach a request policy that denies `tracker__read_ticket` an
 confirm no upstream call runs. Change it to ASK, approve in the existing approval
 UI, and inspect the returned tool result. A result policy can replace or suppress
 that output. Result-review ASK withholds it; interactive result review is not
-implemented. The [result-review design](../../designs/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
+implemented. The [result-review design](../../docs/design/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
 explains the retained-result continuation needed to add it. A separate ambient MCP
 configuration is outside this gateway path.
 
@@ -466,14 +466,14 @@ configuration is outside this gateway path.
   local single-user mode, not a replacement for sandbox isolation.
 
 ```bash
-uv run --no-sync pytest tests/server/test_mcp_registry.py \
-  tests/server/integration/test_mcp_registry.py tests/spec/test_mcp_registry.py \
-  tests/server/integration/test_mcp_gateway.py \
-  tests/server/integration/test_mcp_gateway_auth.py \
-  tests/server/integration/test_mcp_gateway_http.py \
-  tests/runner/test_registry_mcp_gateway.py \
-  tests/e2e/test_mcp_registry.py
-uv run --no-sync pytest tests/e2e_ui/sessions/test_mcp_registry_connections.py
+uv run --no-sync pytest packages/neutral/tests/server/test_mcp_registry.py \
+  packages/neutral/tests/server/integration/test_mcp_registry.py packages/neutral/tests/spec/test_mcp_registry.py \
+  packages/neutral/tests/server/integration/test_mcp_gateway.py \
+  packages/neutral/tests/server/integration/test_mcp_gateway_auth.py \
+  packages/neutral/tests/server/integration/test_mcp_gateway_http.py \
+  packages/neutral/tests/runner/test_registry_mcp_gateway.py \
+  packages/neutral/tests/e2e/test_mcp_registry.py
+uv run --no-sync pytest packages/neutral/tests/e2e_ui/sessions/test_mcp_registry_connections.py
 pnpm --dir web exec vitest run src/components/McpRegistry.test.tsx
 ```
 

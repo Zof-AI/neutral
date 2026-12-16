@@ -113,7 +113,7 @@ kubectl rollout status deployment/zof-neutral
 Use the same restart after adding `-feature_name` for rollback. Runner
 overrides such as `-claude_osc_status` also need to be set on separately
 running hosts; restart their host/runners and launch fresh terminals. See
-[`designs/FEATURE_FLAGS.md`](../../designs/FEATURE_FLAGS.md) for known keys.
+[`docs/design/FEATURE_FLAGS.md`](../../docs/design/FEATURE_FLAGS.md) for known keys.
 
 ## Deploy with an external database
 

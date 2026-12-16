@@ -25,8 +25,8 @@ and passes once the connect blip is counted against the same budget.
 
 Runs entirely against the mock LLM server — no real credentials needed::
 
-    .venv/bin/python -m pytest tests/e2e/test_slack_stream_reconnect_connect_blip.py -v
-"""
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_slack_stream_reconnect_connect_blip.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ from tests.e2e.conftest import (
 try:
     from zof_neutral_slack.zof_neutral import ServerUnreachableError, ZofNeutralClient
 except ModuleNotFoundError:  # Checkout without the zof-neutral-slack editable install.
-    sys.path.insert(0, str(_REPO_ROOT / "integrations" / "slack" / "src"))
+    sys.path.insert(0, str(_REPO_ROOT / "packages" / "slack" / "src"))
     from zof_neutral_slack.zof_neutral import ServerUnreachableError, ZofNeutralClient
 
 # The scripted answer the mock LLM releases once the gate opens. The turn is

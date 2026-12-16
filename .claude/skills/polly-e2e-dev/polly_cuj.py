@@ -50,7 +50,7 @@ import yaml
 
 # polly_cuj.py -> polly-e2e-dev -> skills -> .claude -> <repo root>
 _REPO_DEFAULT = Path(__file__).resolve().parents[3]
-_MOCK_SERVER_REL = Path("tests") / "server" / "integration" / "mock_llm_server.py"
+_MOCK_SERVER_REL = Path("packages/neutral/tests/server/integration/mock_llm_server.py")
 
 _SERVER_BOOT_TIMEOUT_S = 90.0
 _MOCK_BOOT_TIMEOUT_S = 15.0

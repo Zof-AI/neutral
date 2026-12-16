@@ -16,7 +16,7 @@ reset is acknowledged mid-init, then a spec-derived read
 
 Usage::
 
-    pytest tests/runner/test_app_session_init_cache_reset_race.py -v
+    pytest packages/neutral/tests/runner/test_app_session_init_cache_reset_race.py -v
 """
 
 from __future__ import annotations

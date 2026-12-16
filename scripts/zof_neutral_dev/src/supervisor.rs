@@ -21,16 +21,16 @@ use crate::state::{ProcId, ProcStatus, Shared};
 
 const CONVERSATION_PREFILL_VERSION: &str = "v1";
 const CONVERSATION_PREFILL_FIXTURES: &[&str] = &[
-    "dev/zof_neutral_dev/fixtures/conversations/adding-api-pagination.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/debugging-a-flaky-test.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/fixing-an-accessibility-regression.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/improving-an-error-message.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/investigating-performance.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/planning-a-feature.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/quick-question.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/refactoring-a-parser.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/reviewing-a-database-migration.jsonl",
-    "dev/zof_neutral_dev/fixtures/conversations/updating-documentation.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/adding-api-pagination.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/debugging-a-flaky-test.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/fixing-an-accessibility-regression.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/improving-an-error-message.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/investigating-performance.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/planning-a-feature.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/quick-question.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/refactoring-a-parser.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/reviewing-a-database-migration.jsonl",
+    "scripts/zof_neutral_dev/fixtures/conversations/updating-documentation.jsonl",
 ];
 
 /// Commands the TUI (and watcher) send to the supervisor.
@@ -333,7 +333,7 @@ impl Supervisor {
         let script = self
             .pod
             .repo_root
-            .join("dev/zof_neutral_dev/fixtures/seed_sidebar_metadata.py");
+            .join("scripts/zof_neutral_dev/fixtures/seed_sidebar_metadata.py");
         // Use the managed interpreter; this stdlib-only script needs no project environment.
         let mut command = Command::new("uv");
         command

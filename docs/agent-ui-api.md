@@ -67,6 +67,6 @@ return 422; access and missing-session errors follow the normal session API.
    replay the request.
 
 The automated browser journey is
-`tests/e2e_ui/files/test_right_panel.py::test_agent_opens_workspace_file` (desktop
+`packages/neutral/tests/e2e_ui/files/test_right_panel.py::test_agent_opens_workspace_file` (desktop
 and phone-sized Chromium, mock provider). See the
-[verification guide](../feature-map/README.md) for running it in isolation.
+[verification guide](features/README.md) for running it in isolation.

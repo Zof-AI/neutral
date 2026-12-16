@@ -39,7 +39,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 # sibling worktree. Load this worktree's copy under a distinct
 # module name so we're actually testing the code we just
 # edited. Same pattern the e2e suite uses via PYTHONPATH.
-_SDK_ROOT = REPO_ROOT / "sdks" / "python-client" / "zof_neutral_client"
+_SDK_ROOT = REPO_ROOT / "packages" / "sdk-python" / "zof_neutral_client"
 
 
 def _load_sdk_module(name: str) -> Any:

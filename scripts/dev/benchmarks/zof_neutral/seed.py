@@ -27,7 +27,7 @@ a folder count and per-folder depth — instead of an empty project set.
 
 Run standalone::
 
-    uv run --no-sync dev/benchmarks/zof_neutral/seed.py \
+    uv run --no-sync scripts/dev/benchmarks/zof_neutral/seed.py \
         --database-uri sqlite:///tmp/bench.db --sessions 5000 --items-per-session 50 \
         --projects 20 --filed-fraction 0.5
 """
@@ -408,7 +408,7 @@ def _seed_via_core(
     built directly (no pydantic) so the 1M-item Python build stays cheap. So a
     corpus seeded here is the same shape (same ids-space, same text, same
     positions, same labels) as one seeded through the store — only the write
-    strategy differs. ``tests/benchmarks/test_seed_fast_path.py`` pins the two
+    strategy differs. ``packages/neutral/tests/benchmarks/test_seed_fast_path.py`` pins the two
     paths to identical corpora.
     """
     engine = get_or_create_engine(db_uri)
@@ -509,7 +509,7 @@ def _seed_via_core(
                 # the ``data`` dict mirrors ``MessageData.model_dump(exclude_none=
                 # True)``, and ``search`` mirrors ``extract_search_text``'s
                 # message branch. The byte-stability test
-                # (tests/benchmarks/test_seed_fast_path.py) pins this to the
+                # (packages/neutral/tests/benchmarks/test_seed_fast_path.py) pins this to the
                 # store path's rows. ``_make_items`` is still used by the slow
                 # path above, so the text format stays single-sourced there.
                 for i in range(items_per_session):

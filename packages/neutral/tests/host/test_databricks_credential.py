@@ -50,7 +50,7 @@ def _credential_env(tmp_path: Path) -> dict[str, str]:
     return {
         "HOME": str(credential_home),
         "PYTHONPATH": os.pathsep.join(
-            str(source / entry) for entry in (".", "sdks/python-client", "sdks/ui")
+            str(source / entry) for entry in (".", "packages/sdk-python", "packages/sdk-ui")
         ),
         "PYTHONDONTWRITEBYTECODE": "1",
         "IS_SANDBOX": "1",

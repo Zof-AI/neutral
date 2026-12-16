@@ -66,7 +66,7 @@ Run each journey in the foreground through the connection wrapper:
 
 ```sh
 python -m dev.repro_env exec -- python -m pytest \
-  tests/e2e_ui/messages/test_native_claude_render_parity.py::test_native_claude_message_render_parity \
+  packages/neutral/tests/e2e_ui/messages/test_native_claude_render_parity.py::test_native_claude_message_render_parity \
   --ui-skip-build --video=on --output=recordings/native-claude
 ```
 
@@ -98,7 +98,7 @@ reuse session IDs across invocations, not the temporary URLs. HTTP, SSE and
 terminal WebSockets all use the same product endpoints. Put shared files in the
 worktree, since `/tmp` is private to each sandbox.
 
-Script model responses using the existing helpers in `tests/e2e_ui/conftest.py`
+Script model responses using the existing helpers in `packages/neutral/tests/e2e_ui/conftest.py`
 (`configure_mock_llm`, `set_fallback_mock_llm`, `reset_mock_llm`). Responses may
 include text, tool calls, delays, errors or streaming interruptions. Session
 creation and launch options remain the regular product API. Mock state is shared

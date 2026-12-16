@@ -60,7 +60,7 @@ def test_title_hash_column_present_and_nullable(db_engine: Engine) -> None:
     The migration adds ``conversations.title_hash`` as a nullable binary column.
 
     A failure on presence means the migration didn't apply. It is nullable by
-    design so raw-SQL inserts that bypass the ORM default (tests/tooling) still
+    design so raw-SQL inserts that bypass the ORM default (packages/neutral/tests/tooling) still
     succeed; the app always populates it via the ORM default.
     """
     cols = {c["name"]: c for c in sa.inspect(db_engine).get_columns("conversations")}

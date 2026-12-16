@@ -4,7 +4,7 @@ When a session is bound to a managed host whose sandbox idle-stopped, the
 open-session view must NOT dead-end on the ``host_offline`` reconnect banner:
 the host is resumable, so the composer stays ENABLED with the normal send
 placeholder (the next message resumes the sandbox host). This drives the
-``host_asleep`` liveness variant (see ``web/src/hooks/useSessionLiveness.ts``
+``host_asleep`` liveness variant (see ``apps/web/src/hooks/useSessionLiveness.ts``
 row 3) end to end — host-bound + ``host_online=false`` + ``host_resumable=true``
 + the runner offline, and outside the startup grace.
 

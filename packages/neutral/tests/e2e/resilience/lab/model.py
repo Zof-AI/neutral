@@ -1,4 +1,4 @@
-"""Client for the lab's mock model server (``tests/server/integration/mock_llm_server.py``)."""
+"""Client for the lab's mock model server (``packages/neutral/tests/server/integration/mock_llm_server.py``)."""  # noqa: E501
 
 from __future__ import annotations
 

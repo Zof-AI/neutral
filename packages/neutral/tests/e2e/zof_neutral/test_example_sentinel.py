@@ -26,7 +26,7 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
-# tests/e2e/zof_neutral/test_example_sentinel.py -> repo root is 3 parents up.
+# packages/neutral/tests/e2e/zof_neutral/test_example_sentinel.py -> repo root is 3 parents up.
 _SENTINEL_BUNDLE = REPO_ROOT / "examples" / "sentinel"
 
 

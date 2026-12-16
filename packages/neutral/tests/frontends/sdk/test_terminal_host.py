@@ -517,7 +517,7 @@ def test_default_history_file_matches_legacy_zof_neutral_path() -> None:
     With no ``history_file`` override, the host's prompt session
     persists input history to ``~/.zof-neutral_history`` — the
     same path the legacy ``zof-neutral run`` CLI uses
-    (``zof_neutral/inner/cli.py:_cli_history_file_path``).
+    (``packages/neutral/src/zof_neutral/inner/cli.py:_cli_history_file_path``).
 
     What this proves: a user who flips between
     ``zof-neutral run agent.yaml`` (legacy) and
@@ -528,7 +528,7 @@ def test_default_history_file_matches_legacy_zof_neutral_path() -> None:
     boundary so the divergence doesn't ship silently. The
     history file's location is part of the Zof Neutral mode-vs-legacy
     parity contract documented in
-    ``designs/RUN_ZOF_NEUTRAL_REPL_PARITY.md``.
+    ``docs/design/RUN_ZOF_NEUTRAL_REPL_PARITY.md``.
     """
     import os
 

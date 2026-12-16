@@ -11,7 +11,7 @@ commands the test needs and to emit a final text response.
 
 Usage::
 
-    pytest tests/e2e/test_sandbox_dependencies.py -v
+    pytest packages/neutral/tests/e2e/test_sandbox_dependencies.py -v
 """
 
 from __future__ import annotations

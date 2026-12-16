@@ -239,7 +239,7 @@ def main(argv: list[str]) -> int:
                     f"{path}:{line}: globally-clobbering asyncio patch detected: {snippet}\n"
                 )
                 sys.stdout.write(
-                    "   hint: see dev/lint/lint_no_global_asyncio_patch.py "
+                    "   hint: see scripts/dev/lint/lint_no_global_asyncio_patch.py "
                     "docstring for correct shapes.\n"
                 )
     if failed:

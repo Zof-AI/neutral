@@ -11,7 +11,7 @@ pre-configured before each pexpect interaction.
 
 Usage::
 
-    python -m pytest tests/e2e/test_repl_sessions_approval_e2e.py -v --timeout=120
+    python -m pytest packages/neutral/tests/e2e/test_repl_sessions_approval_e2e.py -v --timeout=120
 """
 
 from __future__ import annotations
@@ -33,8 +33,17 @@ from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 pexpect = pytest.importorskip("pexpect")
 
 _REPO_ROOT = REPO_ROOT
-_ASK_DEMO_YAML = _REPO_ROOT / "tests" / "resources" / "agents" / "ask-demo" / "ask-demo.yaml"
-_FIXTURES_DIR = _REPO_ROOT / "tests" / "_fixtures" / "agents"
+_ASK_DEMO_YAML = (
+    _REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "agents"
+    / "ask-demo"
+    / "ask-demo.yaml"
+)
+_FIXTURES_DIR = _REPO_ROOT / "packages" / "neutral" / "tests" / "_fixtures" / "agents"
 _TOOL_GATE_DIR = _FIXTURES_DIR / "e2e-tool-gate"
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -55,8 +64,8 @@ def _build_repl_env(mock_llm_server_url: str, tmp_home: Path) -> dict[str, str]:
     # Test tool callables live in this repo's ``tests`` package.
     sdk_paths = [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
     ]
     existing_pp = os.environ.get("PYTHONPATH", "")
     merged_pp = (

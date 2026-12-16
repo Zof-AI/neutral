@@ -7,7 +7,7 @@ conversation metadata, projects, hosts, users, and scheduled tasks. No model
 sets an explicit schema, so every table lives in the default one.
 
 Schema is managed by Alembic migrations in `alembic/`. SQLAlchemy models live
-in `zof_neutral/db/db_models.py`, which is the source of truth for the full table
+in `packages/neutral/src/zof_neutral/db/db_models.py`, which is the source of truth for the full table
 list.
 
 A `tasks` table existed in an earlier design — DBOS-backed workflow execution,
@@ -16,7 +16,7 @@ atomicity with `conversation_items`. It was never populated by production code
 and was dropped in migration `b9c1d2e3f4a5_drop_tasks_table`; DBOS itself has
 been removed as a dependency. The authoritative turn/steering state today lives
 in-memory in the runner process (`_active_turns`, `_session_message_buffers` in
-`zof_neutral/runner/app.py`) and is never written to the DB. Only a coarse mirror
+`packages/neutral/src/zof_neutral/runner/app.py`) and is never written to the DB. Only a coarse mirror
 is persisted — `zof_neutral_conversation_metadata.live_status` /
 `pending_elicitation_count`, written by the relay via
 `session_live_state.persist_live_status` so any replica can render session
@@ -254,7 +254,7 @@ DDL event listener.
 `TaskStore` was removed along with the `tasks` table. Turn lifecycle (start,
 steering/injection, cancel, status) is runner-owned, in-memory state today —
 see `_active_turns` / `_session_message_buffers` / `_check_and_start_next_turn`
-in `zof_neutral/runner/app.py`; none of it is a DB operation.
+in `packages/neutral/src/zof_neutral/runner/app.py`; none of it is a DB operation.
 
 ### ConversationStore
 

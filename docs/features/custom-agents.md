@@ -65,7 +65,7 @@ requires `user_owned: true` and `agent_config_edit: true`.
   Custom agents also asks before leaving a dirty draft, and no edit modal opens.
   With revision headers available, change the same agent in another tab before
   saving: the first draft remains visible with Reload latest. Confirm reload, then verify the newer value.
-  `tests/e2e_ui/sessions/test_custom_agent_edit.py` covers desktop and mobile
+  `packages/neutral/tests/e2e_ui/sessions/test_custom_agent_edit.py` covers desktop and mobile
   persistence with and without revision headers, and conflict recovery against the
   real API. It enables the UI release flag and independently strips response
   `ETag`, request `If-Match`, or both.
@@ -89,7 +89,7 @@ requires `user_owned: true` and `agent_config_edit: true`.
   request errors, and capability gating:
   `pnpm --filter web test src/pages/settings/SettingsCustomAgentsSection.test.tsx src/shell/settingsNav.test.tsx src/lib/capabilities.test.ts`.
 - The shared new-session creation dialog regression is covered by
-  `tests/e2e_ui/start_session/test_create_custom_agent.py`; run it through the
+  `packages/neutral/tests/e2e_ui/start_session/test_create_custom_agent.py`; run it through the
   isolated environment with browser recording as described in the skill.
 
 ## Gotchas

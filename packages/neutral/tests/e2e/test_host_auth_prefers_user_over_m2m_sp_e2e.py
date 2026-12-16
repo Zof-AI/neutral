@@ -29,7 +29,7 @@ daemon — the credential-resolution layer is the exact failure point.
 
 Run with::
 
-    pytest tests/e2e/test_host_auth_prefers_user_over_m2m_sp_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_host_auth_prefers_user_over_m2m_sp_e2e.py -v
 """
 
 from __future__ import annotations

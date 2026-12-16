@@ -2,7 +2,7 @@
 
 Exercises the ``_lifespan`` context manager in
 ``zof_neutral.server.app`` to verify shutdown wiring for the
-:class:`TerminalRegistry`. Per ``designs/ZOF_NEUTRAL_TERMINAL_BRIDGE.md``
+:class:`TerminalRegistry`. Per ``docs/design/ZOF_NEUTRAL_TERMINAL_BRIDGE.md``
 §4.4, every live tmux session must be closed when the server's
 lifespan exits.
 """
@@ -89,7 +89,7 @@ async def test_lifespan_shutdown_invokes_registry_shutdown(
     Doesn't actually launch any terminals — that requires a
     real tmux subprocess + real spec, which is overkill for
     verifying the *call*. The terminal-side cleanup behavior
-    itself is covered by ``tests/terminals/test_registry.py``.
+    itself is covered by ``packages/neutral/tests/terminals/test_registry.py``.
     """
     from zof_neutral.runtime import get_terminal_registry
 

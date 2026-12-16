@@ -54,7 +54,7 @@ def prepared_repro_environment() -> dict[str, str]:
         missing = ", ".join(key for key, value in values.items() if not value)
         raise RuntimeError(
             f"Incomplete prepared reproduction environment: missing {missing}. "
-            "Launch tests via python -m dev.repro_env exec -- ..."
+            "Launch tests via python -m scripts.dev.repro_env exec -- ..."
         )
     return values
 
@@ -71,7 +71,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
     if os.environ.get("CI") and config.getoption("--headed", default=False):
         raise pytest.UsageError(
-            "tests/e2e_ui must run headless in CI. Remove --headed; headed "
+            "packages/neutral/tests/e2e_ui must run headless in CI. Remove --headed; headed "
             "browser windows are only allowed for local debugging."
         )
     _isolate_config_home(config)
@@ -197,7 +197,7 @@ def temp_zof_neutral_mock_config(
     if not os.environ.get(_CONFIG_HOME_ENV):
         raise RuntimeError(
             f"{_CONFIG_HOME_ENV} is unset, so the mock provider config would overwrite "
-            "the real ~/.zof-neutral/config.yaml. Run under the tests/e2e_ui conftest, which "
+            "the real ~/.zof-neutral/config.yaml. Run under the packages/neutral/tests/e2e_ui conftest, which "  # noqa: E501
             f"sets a private {_CONFIG_HOME_ENV}, or set it to the config home that the "
             "server and runner under test use."
         )

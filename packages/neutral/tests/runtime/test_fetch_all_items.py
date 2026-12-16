@@ -1,4 +1,4 @@
-"""Tests for ``fetch_all_items`` in ``zof_neutral/runtime/workflow.py``.
+"""Tests for ``fetch_all_items`` in ``packages/neutral/src/zof_neutral/runtime/workflow.py``.
 
 ``fetch_all_items`` drains a conversation by paginating ``list_items`` until
 ``has_more`` is False, advancing the cursor to each page's ``last_id``. That

@@ -3,7 +3,7 @@
 Only the host/agent/model-options edges are stubbed; the real SPA must show
 that models are unavailable rather than inventing selectable catalog entries.
 The server-side unmanaged-provider behavior is covered separately in
-``tests/e2e/test_pi_native_unmanaged_model.py``.
+``packages/neutral/tests/e2e/test_pi_native_unmanaged_model.py``.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ async def _drive_empty_pi_picker(base_url: str, session_id: str) -> None:
             # The bug injection: the unmanaged host returns an EMPTY pi-native
             # catalog. This is the payload the real host daemon produces when
             # `resolve_pi_native_provider()` is None (see the server-side guard
-            # in tests/e2e/test_pi_native_unmanaged_model.py).
+            # in packages/neutral/tests/e2e/test_pi_native_unmanaged_model.py).
             async def handle_pi_model_options(route: Route) -> None:
                 await route.fulfill(
                     status=200,

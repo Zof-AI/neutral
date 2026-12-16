@@ -38,7 +38,7 @@ from typing import Any
 from tests._helpers.repo_paths import REPO_ROOT
 
 # Repo-root artifact under test (same layout convention as
-# tests/server/test_openapi_drift.py).
+# packages/neutral/tests/server/test_openapi_drift.py).
 _REPO_ROOT: Path = REPO_ROOT
 _OPENAPI_JSON_PATH: Path = _REPO_ROOT / "openapi.json"
 

@@ -2,7 +2,7 @@
 Ambient-discovery isolation for the runtime spawn-env tests.
 
 The spawn-env builders merge ambient provider detection
-(``zof_neutral/onboarding/ambient.py``) into the effective config, and several
+(``packages/neutral/src/zof_neutral/onboarding/ambient.py``) into the effective config, and several
 of those probes read real host state that no amount of ``$HOME`` isolation
 can reach: vendor API keys in the environment (bare and ``ZOF_NEUTRAL_``-
 prefixed, plus the Claude-on-Vertex GCP triple), a TCP connect to a local

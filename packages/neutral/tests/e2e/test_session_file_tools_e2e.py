@@ -6,7 +6,7 @@ journey's tool calls are deterministic. An agent turns ``sys_files_upload``,
 ``sys_files_list`` and ``sys_files_download`` on with ``tool_groups.files:
 true``; an agent that doesn't is offered none of them.
 
-Run: uv run --no-sync pytest tests/e2e/test_session_file_tools_e2e.py -v
+Run: uv run --no-sync pytest packages/neutral/tests/e2e/test_session_file_tools_e2e.py -v
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import httpx
 import pytest
 import yaml
 
-from dev.repro_env.runtime import write_model_config
+from scripts.dev.repro_env.runtime import write_model_config
 from tests._helpers.approvals import shown_answer
 from tests._helpers.mock_llm import advertised_tool_names
 from tests._helpers.repo_paths import REPO_ROOT

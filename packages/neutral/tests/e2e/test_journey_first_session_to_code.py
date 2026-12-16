@@ -9,7 +9,7 @@ runner's ToolManager and are verified here.
 
 Usage::
 
-    pytest tests/e2e/test_journey_first_session_to_code.py -v
+    pytest packages/neutral/tests/e2e/test_journey_first_session_to_code.py -v
 """
 
 from __future__ import annotations

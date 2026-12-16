@@ -13,7 +13,7 @@ Each harness records the boundary differently:
 - **Claude Code** writes the continuation summary to its JSONL transcript as a
   user record flagged `isCompactSummary: true`. Zof Neutral surfaces that record as
   a single item flagged `is_compact_summary` (see
-  `zof_neutral/harnesses/claude_native/bridge.py`), which is the reliable,
+  `packages/neutral/src/zof_neutral/harnesses/claude_native/bridge.py`), which is the reliable,
   always-present compaction signal — the post-compaction `SessionStart
   source=compact` hook that would otherwise persist the boundary is flaky and
   sometimes never fires. The agent resumes from that summary, so the kept range
@@ -34,7 +34,7 @@ URL.
 
 ## Importing Claude Code transcripts
 
-`load_claude_session` (`zof_neutral/session_import/local.py`) mirrors the agent's
+`load_claude_session` (`packages/neutral/src/zof_neutral/session_import/local.py`) mirrors the agent's
 working context when importing:
 
 - **Transcript at or below `_IMPORT_COMPACT_TRIM_BYTES` (2 MB)** — the full
@@ -72,7 +72,7 @@ at the compaction itself when it comes first, so the runtime history loader
 starts after it.
 
 The import API caps a session at 100,000 normalized items (`MAX_IMPORT_ITEMS` in
-`zof_neutral/session_import/models.py`), and the server reassembles at most
+`packages/neutral/src/zof_neutral/session_import/models.py`), and the server reassembles at most
 512 Mi characters of JSON for one session from a host. A Codex thread whose
 full history exceeds either cap is trimmed to its last compaction item and
 everything after it. A thread with no compaction stays whole, and a trimmed

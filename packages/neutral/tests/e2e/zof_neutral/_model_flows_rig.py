@@ -52,7 +52,7 @@ RIG_REPO_ENV = "ZOF_NEUTRAL_E2E_MODEL_FLOWS_REPO"
 
 #: Optional prebuilt SPA dist for the rig server (``ZOF_NEUTRAL_WEB_UI_DIST``
 #: passthrough) — needed when the target checkout's packaged SPA is stale
-#: relative to its web/ sources.
+#: relative to its apps/web/ sources.
 SPA_DIST_ENV = "ZOF_NEUTRAL_E2E_MODEL_FLOWS_WEB_DIST"
 
 _THIS_REPO = REPO_ROOT
@@ -236,7 +236,7 @@ class ModelFlowsRig:
         env.pop("ZOF_NEUTRAL", None)
         for key in [k for k in env if k.startswith(("ZOF_NEUTRAL_RUNNER", "ZOF_NEUTRAL_PROCESS"))]:
             env.pop(key, None)
-        # tests/conftest.py exports ZOF_NEUTRAL_DISABLE_CATALOG_LOOKUP=1 for the
+        # packages/neutral/tests/conftest.py exports ZOF_NEUTRAL_DISABLE_CATALOG_LOOKUP=1 for the
         # whole pytest process (hermetic suites must not hit the network). This
         # suite is the OPPOSITE: a live rig whose databricks shapes need the
         # real provider catalog, and the spawned server/host inherit our env —

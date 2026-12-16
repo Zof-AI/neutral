@@ -95,7 +95,7 @@ def _hosted_stack(tmp_path: Path) -> Iterator[_HostedStack]:
         "ZOF_NEUTRAL_NO_UPDATE_CHECK": "1",
     }
     web_ui = os.environ.get("ZOF_NEUTRAL_WEB_UI_DIST") or str(
-        _REPO / "zof_neutral/server/static/web-ui"
+        _REPO / "packages/neutral/src/zof_neutral/server/static/web-ui"
     )
     server_env = {
         **env,

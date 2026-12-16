@@ -15,7 +15,9 @@ from typing import Any
 from tests._helpers.repo_paths import REPO_ROOT
 
 ROOT = REPO_ROOT
-SIDECAR_MANIFEST = ROOT / "tests" / "codex_parity" / "sidecar" / "Cargo.toml"
+SIDECAR_MANIFEST = (
+    ROOT / "packages" / "neutral" / "tests" / "codex_parity" / "sidecar" / "Cargo.toml"
+)
 SIDECAR_TARGET_DIR = ROOT / ".tmp-codex-parity-target"
 
 # When set to an existing executable, use that prebuilt sidecar binary and skip

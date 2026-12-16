@@ -1,16 +1,16 @@
-# tests/integration/ — per-harness journey suite
+# packages/neutral/tests/integration/ — per-harness journey suite
 
 Real-server, real-LLM journeys run once per wrapped harness. These
-replace the per-harness signal lost when `tests/inner/test_integration.py`
+replace the per-harness signal lost when `packages/neutral/tests/inner/test_integration.py`
 was deleted with the legacy in-process runtime (PR #1800), but they
 exercise the production server/runner path, not the legacy one.
 
-Not to be confused with `tests/server/integration/`, which is the
+Not to be confused with `packages/neutral/tests/server/integration/`, which is the
 mock-LLM server integration suite that runs in the default CI matrix.
 
 ## How it runs
 
-- Excluded from the default `pytest` run (`--ignore=tests/integration`
+- Excluded from the default `pytest` run (`--ignore=packages/neutral/tests/integration`
   in pyproject.toml) and additionally gated on `--integration`.
 - One harness per invocation, selected by `--harness` (no default;
   must be one of `claude-sdk`, `codex`, `openai-agents`), model pinned
@@ -22,13 +22,13 @@ Local examples (the harness CLI must be installed for claude-sdk /
 codex; missing CLIs skip with a clear reason):
 
 ```bash
-pytest tests/integration/ --integration --profile <name> --llm-api-key $KEY \
+pytest packages/neutral/tests/integration/ --integration --profile <name> --llm-api-key $KEY \
     --harness claude-sdk --model databricks-claude-sonnet-4-6 -v
 
-pytest tests/integration/ --integration --profile <name> --llm-api-key $KEY \
+pytest packages/neutral/tests/integration/ --integration --profile <name> --llm-api-key $KEY \
     --harness openai-agents --model databricks-gpt-5-4-mini -v
 
-pytest tests/integration/ --integration --profile <name> --llm-api-key $KEY \
+pytest packages/neutral/tests/integration/ --integration --profile <name> --llm-api-key $KEY \
     --harness codex --model databricks-gpt-5-5 -v
 ```
 
@@ -43,7 +43,7 @@ pytest tests/integration/ --integration --profile <name> --llm-api-key $KEY \
 
 One journey per file on purpose: `--dist=loadscope` groups by module,
 so separate files parallelize across xdist workers (each worker gets
-its own session-scoped live server, same as `tests/e2e/`).
+its own session-scoped live server, same as `packages/neutral/tests/e2e/`).
 
 ## Authoring rules
 

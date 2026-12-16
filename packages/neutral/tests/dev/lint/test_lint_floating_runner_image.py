@@ -1,4 +1,4 @@
-"""Tests for ``dev/lint/lint_floating_runner_image.py``."""
+"""Tests for ``scripts/dev/lint/lint_floating_runner_image.py``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-import dev.lint.lint_floating_runner_image as lint
+import scripts.dev.lint.lint_floating_runner_image as lint
 
 _WORKFLOW = """\
 # Runs on ubuntu-latest today.  (prose in a comment is not a label)

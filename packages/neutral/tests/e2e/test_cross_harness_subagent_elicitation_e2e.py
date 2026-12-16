@@ -9,7 +9,7 @@ The flow runs with clean and conflicting dummy provider environments.
 No credentials, global config changes, or live model calls are required::
 
     uv run --no-sync pytest -o addopts='' \
-        tests/e2e/test_cross_harness_subagent_elicitation_e2e.py -v
+        packages/neutral/tests/e2e/test_cross_harness_subagent_elicitation_e2e.py -v
 """
 
 from __future__ import annotations

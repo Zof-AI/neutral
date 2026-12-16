@@ -3,7 +3,7 @@
 Exercises the full HTTP flow against a real FastAPI app with accounts
 auth enabled, using ``httpx.AsyncClient`` with ``ASGITransport``.
 
-Unlike the unit-level tests in ``tests/server/test_accounts.py`` (which
+Unlike the unit-level tests in ``packages/neutral/tests/server/test_accounts.py`` (which
 use ``fastapi.testclient.TestClient``), these tests exercise the async
 ASGI pipeline end-to-end, matching how the server runs in production.
 

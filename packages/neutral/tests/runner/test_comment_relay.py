@@ -8,7 +8,7 @@ into the bridge directory) and that deleting the session tears it down.
 
 The full round-trip (Claude Code actually calling ``list_comments`` /
 ``update_comment`` over the MCP bridge) is covered by the e2e test
-``tests/e2e/test_comment_tools_claude_native.py``; these unit tests cover
+``packages/neutral/tests/e2e/test_comment_tools_claude_native.py``; these unit tests cover
 the runner-side wiring that the e2e test cannot pinpoint when it fails.
 """
 
@@ -318,9 +318,9 @@ def _skip_tools_changed_notification(monkeypatch: pytest.MonkeyPatch) -> None:
     The relay wiring these tests cover (``tool_relay.json`` written, socket
     bound, idempotency, teardown unlink) does not involve the notification —
     the real notify round-trip is covered by
-    ``tests/e2e/test_comment_tools_claude_native.py`` — so stubbing it to a
+    ``packages/neutral/tests/e2e/test_comment_tools_claude_native.py`` — so stubbing it to a
     no-op removes the dead wait without weakening coverage. Mirrors the
-    established stub in ``tests/runner/test_app_sessions_native.py``.
+    established stub in ``packages/neutral/tests/runner/test_app_sessions_native.py``.
     """
 
     def _noop(*args: object, **kwargs: object) -> None:
@@ -1748,7 +1748,7 @@ def terminal_registry_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     :func:`zof_neutral.runtime.get_terminal_registry`, which raises unless the
     runtime was initialized. These tests never run a real runtime, so they
     install the singleton directly — the same approach
-    ``tests/runner/test_runner_dispatch.py`` uses for the relay schema
+    ``packages/neutral/tests/runner/test_runner_dispatch.py`` uses for the relay schema
     builder.
 
     :param monkeypatch: Pytest monkeypatch fixture.

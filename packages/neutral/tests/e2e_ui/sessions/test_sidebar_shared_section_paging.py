@@ -32,11 +32,11 @@ from tests.e2e_ui.collaboration._multi_user_server import (
 from tests.e2e_ui.sessions._sidebar_helpers import choose_session_filter
 
 # Read access (1) is the least a grant gives. Mirrors LEVEL_READ in
-# zof_neutral/server/auth.py.
+# packages/neutral/src/zof_neutral/server/auth.py.
 _LEVEL_READ = 1
 
 # The sidebar requests 30 sessions per page (``sessionPageSize`` in
-# web/src/appConfig.ts) and loads another by itself only while its list end is
+# apps/web/src/appConfig.ts) and loads another by itself only while its list end is
 # near the viewport, so four full pages plus one keep the viewer's own list
 # unfinished until they scroll for more.
 _PAGE_SIZE = 30

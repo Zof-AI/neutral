@@ -47,7 +47,7 @@ from tests.e2e_ui.chat.test_session_usage_loading import _session_read_matcher
 from tests.e2e_ui.conftest import _ensure_runner_online, _server_state, configure_mock_llm
 from zof_neutral.inner.kimi_executor import _resolve_kimi_binary
 
-# Binary-presence gate, mirroring tests/e2e/test_kimi_executor_e2e.py and the
+# Binary-presence gate, mirroring packages/neutral/tests/e2e/test_kimi_executor_e2e.py and the
 # other native-CLI e2e_ui modules (codex / goose / hermes render parity): the
 # e2e-ui CI job installs only the claude-code and codex CLIs, and without a
 # ``kimi`` binary the turn can never write a ``wire.jsonl``, so the wire-log

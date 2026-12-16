@@ -54,7 +54,7 @@ tab shows inventory; both are covered in [Native harnesses](./native-harnesses.m
 **Shared operations API:** on an isolated server configured with
 `shared_preferences_authority_id`, use `GET /v1/preferences/shared` and
 `POST /v1/preferences/shared/operations` with the server's normal authentication.
-The [API guide](../docs/shared-preferences-api.md) covers requests, conflict
+The [API guide](../shared-preferences-api.md) covers requests, conflict
 resolution, identity, and limits. These endpoints do not adopt preferences into
 launchers or turn on sync. Embedded apps opt in with `create_app(preference_store=...)`;
 omitting an auth provider uses the reserved `local` user namespace.
@@ -64,7 +64,7 @@ omitting an auth provider uses the reserved `local` user namespace.
 (`--yes` accepts explicitly). A launcher can supply `--plugin-opt-outs PATH`
 before the subcommand to include its existing JSON preferences. `onboard` is an
 interactive launcher hook; OSS startup does not invoke it automatically. See the
-[configuration guide](../docs/cloud-configuration.md). Automatic prompting and
+[configuration guide](../cloud-configuration.md). Automatic prompting and
 plugin management by an external launcher require a separate integration.
 
 **Shared scope controls:** the CLI and UI do not yet offer automatic following,
@@ -84,7 +84,7 @@ shared repro instance. For the linked browser/native recipes, follow their
 **Local defaults and launch (own environment):**
 
 ```sh
-uv run --no-sync pytest tests/e2e/zof_neutral/test_config_defaults_e2e.py --reruns 0 -q
+uv run --no-sync pytest packages/neutral/tests/e2e/zof_neutral/test_config_defaults_e2e.py --reruns 0 -q
 ```
 
 This verifies config write/list/unset across processes, rejection of an unknown
@@ -93,8 +93,8 @@ key without persisting it, and a default-agent launch with a mock reply.
 **Project and invocation compatibility (component tests):**
 
 ```sh
-uv run --no-sync pytest tests/test_config.py tests/test_harness_startup_config.py \
-  tests/cli/test_cli.py --reruns 0 -q
+uv run --no-sync pytest packages/neutral/tests/test_config.py packages/neutral/tests/test_harness_startup_config.py \
+  packages/neutral/tests/cli/test_cli.py --reruns 0 -q
 ```
 
 - `user-defaults`, `project-defaults`: the config loader tests cover file
@@ -115,10 +115,10 @@ uv run --no-sync pytest tests/test_config.py tests/test_harness_startup_config.p
 **Configuration copy (own environment, real CLI and HTTP server):**
 
 ```sh
-uv run --no-sync pytest tests/e2e/zof_neutral/test_shared_preferences_e2e.py \
+uv run --no-sync pytest packages/neutral/tests/e2e/zof_neutral/test_shared_preferences_e2e.py \
   -k configuration --reruns 0 -q
-uv run --no-sync pytest tests/test_configuration_profile.py \
-  tests/server/test_preference_requests.py --reruns 0 -q
+uv run --no-sync pytest packages/neutral/tests/test_configuration_profile.py \
+  packages/neutral/tests/server/test_preference_requests.py --reruns 0 -q
 ```
 
 The process journey saves from one isolated home, imports into another, restarts
@@ -165,7 +165,7 @@ with live conflict/rollback faults and any databases not exercised.
 **Shared scopes (component coverage only):**
 
 ```sh
-uv run --no-sync pytest tests/test_preferences.py tests/test_config.py --reruns 0 -q
+uv run --no-sync pytest packages/neutral/tests/test_preferences.py packages/neutral/tests/test_config.py --reruns 0 -q
 ```
 
 The matrix checks precedence for all four groups, explicit disabled plugins
@@ -179,7 +179,7 @@ each user entry point.
 **Shared operations (own environment, real server processes):**
 
 ```sh
-uv run --no-sync pytest tests/e2e/zof_neutral/test_shared_preferences_e2e.py --reruns 0 -q -rs
+uv run --no-sync pytest packages/neutral/tests/e2e/zof_neutral/test_shared_preferences_e2e.py --reruns 0 -q -rs
 ```
 
 This drives two isolated CLI servers sharing a SQLite database through actual
@@ -193,18 +193,18 @@ No services or providers are mocked; no model is called. This verifies the local
 OSS API, not managed deployment or actual native application of preferences.
 The store matrix can also run on PostgreSQL, MySQL, and CockroachDB when
 `ZOF_NEUTRAL_TEST_DB_URI` names an isolated backend. CI's external-database lanes
-run `tests/stores`; the real-process test is an explicit run on those backends:
+run `packages/neutral/tests/stores`; the real-process test is an explicit run on those backends:
 
 ```sh
-uv run --no-sync pytest tests/stores/test_preference_store.py \
-  tests/server/routes/test_preferences.py tests/test_preference_sync.py --reruns 0 -q
+uv run --no-sync pytest packages/neutral/tests/stores/test_preference_store.py \
+  packages/neutral/tests/server/routes/test_preferences.py packages/neutral/tests/test_preference_sync.py --reruns 0 -q
 ```
 
-The [store matrix](../tests/stores/test_preference_store.py) covers bounded
+The [store matrix](../../packages/neutral/tests/stores/test_preference_store.py) covers bounded
 pages, concurrent edits, limits, atomic rejection, and stable retry receipts.
-The [route matrix](../tests/server/routes/test_preferences.py) covers authenticated
+The [route matrix](../../packages/neutral/tests/server/routes/test_preferences.py) covers authenticated
 and no-auth embedding, identity validation, and HTTP status mapping. The
-[protocol tests](../tests/test_preference_sync.py) own key/value validation.
+[protocol tests](../../packages/neutral/tests/test_preference_sync.py) own key/value validation.
 Use the process recipe above for replica and restart transport.
 
 For later slices, continue live verification of each newly connected path on an
@@ -228,7 +228,7 @@ observed results, any mocked services, and remaining entry-point gaps.
   seeing both rows does not mean both values are active.
 - Server-stored project defaults used by the new-session composer are separate
   from local `.zof-neutral/config.yaml`. The stubbed browser requests in
-  `tests/e2e_ui/start_session/test_project_config_prefill.py` exercise the former,
+  `packages/neutral/tests/e2e_ui/start_session/test_project_config_prefill.py` exercise the former,
   not reading host YAML or syncing workspace preferences. The model and effort
   defaults are `project-session-defaults` in [the composer map](./composer.md).
 - A missing setting, an explicit project clear, an empty argument list, and a

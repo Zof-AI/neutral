@@ -26,7 +26,7 @@ submit. Delivery must succeed:
 
 Runs with no LLM, no ``claude`` binary and no server -- only ``tmux``::
 
-    pytest tests/e2e/test_claude_native_delivery_timeout_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_claude_native_delivery_timeout_e2e.py -v
 """
 
 from __future__ import annotations

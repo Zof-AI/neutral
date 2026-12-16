@@ -13,7 +13,7 @@ produce that env:
   plus a fixed allowlist of terminal/locale vars, with everything else (ambient
   provider keys, arbitrary exports) dropped.
 
-This is the kiro sibling of ``tests/runtime/test_goose_spawn_env.py``. Like that
+This is the kiro sibling of ``packages/neutral/tests/runtime/test_goose_spawn_env.py``. Like that
 suite it does not isolate ``TMPDIR`` — ``_BRIDGE_ROOT`` is resolved at import
 time, so the builders write their per-session dir under the real
 ``/tmp/zof-neutral-<uid>/kiro-native/`` and the assertions key off the path shape,

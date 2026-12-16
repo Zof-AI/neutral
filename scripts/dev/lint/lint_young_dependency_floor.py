@@ -17,7 +17,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from dev.lint._framework import disabled_rules_by_line
+from scripts.dev.lint._framework import disabled_rules_by_line
 
 REPO_ROOT = next(
     p

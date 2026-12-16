@@ -269,7 +269,7 @@ async def test_wait_for_user_approval_default_budget_gates_until_verdict() -> No
     real delay, and (2) a human verdict — and only that — releases it with
     the right value. A regression that shortens the default to anything
     inside the sleep window flips assertion (1); the companion drift-guard in
-    ``tests/test_ask_timeout.py`` pins the exact one-day value so a 120s-style
+    ``packages/neutral/tests/test_ask_timeout.py`` pins the exact one-day value so a 120s-style
     regression (too long to catch by waiting) still fails loudly.
     """
     publishes: list[tuple[str, dict[str, Any]]] = []

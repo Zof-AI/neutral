@@ -22,7 +22,7 @@ Environment requirements (why this is opt-in, not pure-CI)
     ZOF_NEUTRAL_E2E_GOOSE=1 \
     GOOSE_PROVIDER=anthropic GOOSE_MODEL=claude-haiku-4-5-20251001 \
     ANTHROPIC_API_KEY=... \
-    .venv/bin/python -m pytest tests/e2e/test_goose_acp_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_goose_acp_e2e.py -v
 """
 
 from __future__ import annotations

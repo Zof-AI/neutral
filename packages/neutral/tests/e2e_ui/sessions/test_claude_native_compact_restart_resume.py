@@ -9,7 +9,7 @@ start at the compaction summary, not carry the whole pre-compaction history back
 (which, against a real model near its window, surfaces as "Context limit
 reached").
 
-The stack is test-owned (``tests/_helpers/server_runner.py``) so the restart is
+The stack is test-owned (``packages/neutral/tests/_helpers/server_runner.py``) so the restart is
 a real process restart against the same database; the model is the mock
 Anthropic endpoint, so the compaction summary text is scripted.
 """

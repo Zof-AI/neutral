@@ -1,7 +1,7 @@
 """E2E: a space answers the viewer's pending input with the session's own prompt.
 
 A space can't see or send an answer (``sessions.pendingInput`` /
-``sessions.showPendingInput``, ``web/src/spaces/host/SpacePendingInputPopover.tsx``):
+``sessions.showPendingInput``, ``apps/web/src/spaces/host/SpacePendingInputPopover.tsx``):
 it asks the host to show the session's own question or approval beside a button,
 and the host resolves it through the same path as the Inbox. This drives that
 across the real server, the space iframe's SDK bridge and the Inbox page, which

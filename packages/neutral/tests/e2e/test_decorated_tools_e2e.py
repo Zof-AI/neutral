@@ -9,7 +9,7 @@ Verifies the full pipeline:
 
 Usage::
 
-    pytest tests/e2e/test_decorated_tools_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_decorated_tools_e2e.py -v
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from tests.e2e.helpers import final_assistant_text
 # Fixture agent whose @tool functions ship as Python source under
 # tools/python/ (auto-discovered, like the archer fixture), so the server
 # loads them by file path from the uploaded bundle on any version — no
-# dependency on the repo's tests/ tree being importable by the server.
+# dependency on the repo's packages/neutral/tests/ tree being importable by the server.
 _DECORATOR_TOOLS_DIR = (
     Path(__file__).resolve().parents[1] / "resources" / "agents" / "decorator-tools"
 )

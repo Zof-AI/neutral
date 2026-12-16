@@ -20,7 +20,7 @@ Set these Gradle project properties when building the app:
 For example:
 
 ```sh
-cd web/android
+cd apps/mobile/android
 ./gradlew :app:assembleDebug \
   -PdatabricksOAuthClientId=your-public-client-id \
   -PdatabricksOAuthRedirectUrl=ai.zof.neutral.android://mobile-redirect

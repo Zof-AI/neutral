@@ -1,4 +1,4 @@
-"""The declarative builtin ACP CLI harness catalog (zof_neutral/acp_cli_harnesses.py).
+"""The declarative builtin ACP CLI harness catalog (packages/neutral/src/zof_neutral/acp_cli_harnesses.py).
 
 Two halves:
 
@@ -8,7 +8,7 @@ Two halves:
 - Per-row tests parametrize over the real catalog and assert every derived
   registration a row relies on, so adding a row is one dict entry and this
   module proves the wiring end to end.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

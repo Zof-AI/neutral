@@ -36,7 +36,7 @@ REAL_CODEX_LAUNCH_CATALOG = codex_native_app_server.codex_launch_catalog
 REAL_CODEX_REPROBED_LAUNCH_CATALOG = codex_native_app_server.codex_reprobed_launch_catalog
 REAL_DATABRICKS_PROFILE_CODEX_MODELS = codex_native_app_server.databricks_profile_codex_models
 
-# Project root: two parents up from this conftest (tests/runner/ → repo root).
+# Project root: two parents up from this conftest (packages/neutral/tests/runner/ → repo root).
 _PROJECT_ROOT = REPO_ROOT
 
 # ``zof_neutral.runner.app`` serves the private native helpers listed in
@@ -131,7 +131,7 @@ def _ensure_subprocess_pythonpath(monkeypatch: pytest.MonkeyPatch) -> None:
     off ``sys.path`` (a workspace that is a zof-neutral checkout must not shadow
     the installed package). Tests that register a fixture harness module such as
     ``tests._fixtures.runner_test_harness`` therefore have to hand the child that
-    path through the environment, exactly as ``tests/runtime/harnesses/conftest``
+    path through the environment, exactly as ``packages/neutral/tests/runtime/harnesses/conftest``
     already does. Prepend rather than overwrite so a developer-set value stays.
 
     :param monkeypatch: Pytest monkeypatch fixture, scoping this to one test.

@@ -1,6 +1,6 @@
-# `tests/e2e/` — prerequisites & how to run
+# `packages/neutral/tests/e2e/` — prerequisites & how to run
 
-These tests start a real `zof-neutral` server subprocess, upload real agent bundles, and call real LLM APIs. They are **excluded from the default `pytest` run** via `addopts = --ignore=tests/e2e` in `pyproject.toml`. To exercise them you must opt in with `--llm-api-key` (and optionally `--profile`).
+These tests start a real `zof-neutral` server subprocess, upload real agent bundles, and call real LLM APIs. They are **excluded from the default `pytest` run** via `addopts = --ignore=packages/neutral/tests/e2e` in `pyproject.toml`. To exercise them you must opt in with `--llm-api-key` (and optionally `--profile`).
 
 ## ALWAYS RUN INTEGRATION + UNIT TESTS IN THE BACKGROUND
 
@@ -20,7 +20,7 @@ The e2e suite takes 5–10 minutes even fully parallel; the unit suite takes 5�
 # for that profile (e.g. `TOKEN=$(databricks auth token --profile
 # "$PROFILE" | jq -r .access_token)`).
 (env -u DATABRICKS_TOKEN -u OPENAI_API_KEY \
-  uv run --no-sync pytest tests/e2e/ \
+  uv run --no-sync pytest packages/neutral/tests/e2e/ \
     --llm-api-key="$TOKEN" --profile="$PROFILE" \
     -n 8 --dist=loadscope \
     --tb=line -q -rfs 2>&1 | tee /tmp/e2e.log) &
@@ -36,12 +36,12 @@ This applies to **both** the unit suite (`uv run --no-sync pytest -n 8 --dist=lo
 
 ### LLM credentials — pick ONE
 
-**Option A (preferred): Databricks profile.** Recommended on machines that already have `~/.databrickscfg` set up. Routes the spawned server through `<workspace-host>/serving-endpoints` and rewrites bundle `llm.model` values to their Databricks-served equivalents (see `_DATABRICKS_MODEL_MAP` in `tests/e2e/conftest.py`).
+**Option A (preferred): Databricks profile.** Recommended on machines that already have `~/.databrickscfg` set up. Routes the spawned server through `<workspace-host>/serving-endpoints` and rewrites bundle `llm.model` values to their Databricks-served equivalents (see `_DATABRICKS_MODEL_MAP` in `packages/neutral/tests/e2e/conftest.py`).
 
 ```bash
 export PROFILE=<your-profile>
 TOKEN=$(databricks auth token --profile "$PROFILE" | jq -r .access_token)
-uv run --no-sync pytest tests/e2e/ \
+uv run --no-sync pytest packages/neutral/tests/e2e/ \
   --llm-api-key="$TOKEN" \
   --profile="$PROFILE" \
   -n 8 --dist=loadscope
@@ -51,7 +51,7 @@ uv run --no-sync pytest tests/e2e/ \
 
 ```bash
 export OPENAI_API_KEY=sk-...
-uv run --no-sync pytest tests/e2e/ \
+uv run --no-sync pytest packages/neutral/tests/e2e/ \
   --llm-api-key="$OPENAI_API_KEY" \
   -n 8 --dist=loadscope
 ```
@@ -62,7 +62,7 @@ Some tests gate on local binaries. Install whichever you need; tests for missing
 
 | Binary  | Required by                                           | Install                                                |
 |---------|-------------------------------------------------------|--------------------------------------------------------|
-| `tmux`  | `test_sys_terminal_e2e.py`, `test_repl_terminal_overview_e2e.py`, `tests/inner/test_terminal*.py`, `tests/terminals/`, `tests/tools/builtins/test_sys_terminal.py` | `brew install tmux` (macOS) / `apt install tmux` (Debian) |
+| `tmux`  | `test_sys_terminal_e2e.py`, `test_repl_terminal_overview_e2e.py`, `packages/neutral/tests/inner/test_terminal*.py`, `packages/neutral/tests/terminals/`, `packages/neutral/tests/tools/builtins/test_sys_terminal.py` | `brew install tmux` (macOS) / `apt install tmux` (Debian) |
 | `claude` | `claude-sdk` harness rows (`test_per_harness_claude_sdk.py` and any `[claude-sdk]` parametrize) | Anthropic Claude CLI — see `claude-agent-sdk` docs    |
 | `codex`  | `codex` harness rows (`test_per_harness_codex.py`, `test_run_zof_neutral_coding_supervisor.py`)                              | OpenAI Codex CLI                                       |
 | `pi`     | `pi` harness rows (`test_per_harness_pi.py`)                                                            | Internal CLI — see project docs                        |
@@ -81,7 +81,7 @@ Some tests gate on local binaries. Install whichever you need; tests for missing
 # Export PROFILE first; the snippet reuses it twice.
 export PROFILE=<your-profile>
 TOKEN=$(databricks auth token --profile "$PROFILE" | jq -r .access_token)
-uv run --no-sync pytest tests/e2e/ \
+uv run --no-sync pytest packages/neutral/tests/e2e/ \
   --llm-api-key="$TOKEN" \
   --profile="$PROFILE" \
   -n 8 --dist=loadscope
@@ -107,5 +107,5 @@ When tests skip, check the `-rs` summary for one of these reasons:
 
 ## Parallel-safety notes
 
-- `patched_databrickscfg` (in `tests/e2e/zof_neutral/conftest.py`) acquires a cross-process `FileLock` on `~/.databrickscfg.e2e-lock` for the backup → patch → restore sequence, so xdist workers serialize on the rewrite. Tests not using that fixture parallelize freely.
+- `patched_databrickscfg` (in `packages/neutral/tests/e2e/zof_neutral/conftest.py`) acquires a cross-process `FileLock` on `~/.databrickscfg.e2e-lock` for the backup → patch → restore sequence, so xdist workers serialize on the rewrite. Tests not using that fixture parallelize freely.
 - A few tests still write to fixed `/tmp/...` paths (`test_harness_wrap_e2e.py`, `test_example_agent_with_os_env_fork.py`). They serialize naturally because each is a single test, but if you add new tests that also write to those paths you'll need to coordinate.

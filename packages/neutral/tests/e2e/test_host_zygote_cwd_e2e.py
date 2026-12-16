@@ -30,7 +30,7 @@ Two tests:
 
 Both run against the mock LLM server — no real credentials needed::
 
-    pytest tests/e2e/test_host_zygote_cwd_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_host_zygote_cwd_e2e.py -v
 """
 
 from __future__ import annotations
@@ -526,7 +526,7 @@ def test_zygote_harness_children_do_not_root_at_daemon_start_cwd(
             + "\n".join(f"  pid={pid} cwd={cwd}" for pid, cwd in dead.items())
             + "\nThe zygote pool inherited the first dispatch's cwd; harness "
             "forks never chdir to the session workspace "
-            "(zof_neutral/runner/_zygote.py _run_harness_child)."
+            "(packages/neutral/src/zof_neutral/runner/_zygote.py _run_harness_child)."
         )
     finally:
         _terminate(daemon.proc)

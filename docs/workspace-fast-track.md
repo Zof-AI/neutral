@@ -1,12 +1,12 @@
 # Workspace fast track
 
 The file viewer and the Files tree can read a session's workspace through the
-workspace API (`zof_neutral/api/workspace/v1alpha1/workspace.proto`) instead of the
+workspace API (`packages/neutral/src/zof_neutral/api/workspace/v1alpha1/workspace.proto`) instead of the
 REST file routes: file reads (`ReadFile`) and directory listings
 (`ListDirectory`, including the checks for files mentioned in chat). The
 session's host answers every call with one implementation
-(`zof_neutral/host/workspace_service.py`), whichever route carried it. Its listings
-match the runner's REST listings; `tests/runner/test_environment_filesystem.py`
+(`packages/neutral/src/zof_neutral/host/workspace_service.py`), whichever route carried it. Its listings
+match the runner's REST listings; `packages/neutral/tests/runner/test_environment_filesystem.py`
 compares them.
 
 ## Routes
@@ -58,7 +58,7 @@ when it can:
 | `ResolveRepositoryContext` | `git` | Remotes leave only as host, owner and repository |
 
 The Git it runs goes through one hardened runner
-(`zof_neutral/host/workspace_git/runner.py`): a clean environment, configuration
+(`packages/neutral/src/zof_neutral/host/workspace_git/runner.py`): a clean environment, configuration
 that turns off hooks, fsmonitor, filters, external diff and transports, one
 deadline per call, at most 4 Git processes per host and 2 per repository,
 capped output, and its process group killed and reaped however the call ends.
@@ -97,10 +97,10 @@ source with Rust.
 2. The page hands the call to the desktop shell
    (`window.zofNeutralDesktop.workspaceSocketRequest`), because pages can't open
    Unix sockets.
-3. Electron main (`web/electron/src/workspaceSocket.js`) sends it:
+3. Electron main (`apps/desktop/src/workspaceSocket.js`) sends it:
    - to a socket on this machine, if it is `zof-neutral-workspace-*/workspace.sock`
      in a directory only this user can enter;
-   - otherwise over SSH (`web/electron/src/workspaceSshForwards.js`), to the
+   - otherwise over SSH (`apps/desktop/src/workspaceSshForwards.js`), to the
      destination recorded for the host. Main keeps one shared, prompt-free
      connection per machine and forwards the host's socket to a private local one.
 
@@ -108,9 +108,9 @@ source with Rust.
    - **"Connect over SSH"** records the destination it started the host on.
    - **The host's SSH alias.** For a host with no record, the file viewer passes
      the alias the web app infers for it, the same one the "Open in" editor
-     links use (`web/src/hooks/useHostSshTarget.ts`). Main first asks the user
+     links use (`apps/web/src/hooks/useHostSshTarget.ts`). Main first asks the user
      in a native dialog, and records the alias only after a token-checked
-     `ListDirectory` call over it succeeds (`web/electron/src/sshTargets.js`).
+     `ListDirectory` call over it succeeds (`apps/desktop/src/sshTargets.js`).
      A server has one question open at a time. Its other suggestions read
      through the server meanwhile, without the page backing off, and are asked
      on a later read. After "Not now", that server's aliases aren't asked about

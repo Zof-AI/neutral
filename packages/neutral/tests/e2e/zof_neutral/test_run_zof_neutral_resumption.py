@@ -34,7 +34,7 @@ LLM in run #2, proving that the persistent zof-neutral store at
   resolution succeeded.
 
 This is the canonical regression test for the
-``designs/RUN_ZOF_NEUTRAL_SESSION_RESUMPTION.md`` feature. If it
+``docs/design/RUN_ZOF_NEUTRAL_SESSION_RESUMPTION.md`` feature. If it
 passes, the user-visible promise of ``--continue`` is
 intact.
 """
@@ -129,7 +129,15 @@ def _argv_run_zof_neutral(
     :param extra_flags: Optional extra flags (e.g. ``["--no-session"]``).
     :returns: The full argv list.
     """
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     return [
         str(zof_neutral_python),
         "-m",
@@ -166,7 +174,15 @@ def _argv_run_zof_neutral_interactive(
         (``["--continue"]`` or ``["--resume", "<id>"]``).
     :returns: The full argv list (no ``-p``).
     """
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
     return [
         str(zof_neutral_python),
         "-m",
@@ -362,7 +378,7 @@ def test_run_zof_neutral_continue_with_no_prior_conversation_exits_nonzero(
     ``--continue`` against a fresh ``$HOME`` (no prior
     conversations) exits non-zero with a clean error
     message. Matches the native shape at
-    ``zof_neutral/inner/cli.py:3082-3084`` ("No saved sessions
+    ``packages/neutral/src/zof_neutral/inner/cli.py:3082-3084`` ("No saved sessions
     to continue.").
 
     What breaks if this fails:
@@ -484,7 +500,15 @@ def test_run_zof_neutral_continue_works_across_oneshot_and_interactive_paths(
         "-m",
         "zof_neutral",
         "run",
-        str(zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"),
+        str(
+            zof_neutral_repo_root
+            / "packages"
+            / "neutral"
+            / "tests"
+            / "resources"
+            / "examples"
+            / "hello_world.yaml"
+        ),
         "--model",
         _MODEL,
         "--harness",

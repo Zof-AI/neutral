@@ -2,9 +2,9 @@
 Regression test: ``zof-neutral setup`` warns when the installed tmux is too old.
 
 The harness-dependency preflight (``_warn_missing_harness_dependencies`` in
-``zof_neutral/cli_config.py``) only checks that a ``tmux`` binary exists on
+``packages/neutral/src/zof_neutral/cli_config.py``) only checks that a ``tmux`` binary exists on
 ``PATH`` — it never checks its version. The native tmux-backed harnesses
-(Claude, Codex, and every managed terminal in ``zof_neutral/inner/terminal.py``)
+(Claude, Codex, and every managed terminal in ``packages/neutral/src/zof_neutral/inner/terminal.py``)
 rely on tmux 3.x features, including the ``allow-passthrough`` option added
 in tmux 3.3. An ancient tmux (e.g. the 1.8 that CentOS 7 ships) therefore
 fails late instead of being flagged up front.
@@ -19,8 +19,8 @@ must NOT trigger a warning, so the fix can't over-warn.
 
 Usage::
 
-    python -m pytest tests/e2e/test_setup_tmux_version_warning_e2e.py -v --timeout=300
-"""
+    python -m pytest packages/neutral/tests/e2e/test_setup_tmux_version_warning_e2e.py -v --timeout=300
+"""  # noqa: E501
 
 from __future__ import annotations
 

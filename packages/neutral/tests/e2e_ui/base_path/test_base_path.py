@@ -2,14 +2,14 @@
 subpath (``ZOF_NEUTRAL_WEB_BASE_PATH`` / ``zof-neutral server --base-path``).
 
 Server-side rewriting and middleware routing are unit/integration-tested in
-``tests/server/integration/test_base_path.py`` (httpx against the ASGI app,
+``packages/neutral/tests/server/integration/test_base_path.py`` (httpx against the ASGI app,
 no browser). These tests instead drive a real Chromium instance against a
 real server to prove the piece those tests can't: that the *browser* actually
 resolves the SPA's asset/API/WebSocket URLs correctly under a prefix,
 including on a deep-linked route refresh — the scenario the relative
 (``base: "./"``) Vite build depends on the server-side ``index.html`` rewrite
-for (see ``_rewrite_web_ui_index`` in ``zof_neutral/server/app.py`` and the
-``<base href="/">`` fallback in ``web/index.html``).
+for (see ``_rewrite_web_ui_index`` in ``packages/neutral/src/zof_neutral/server/app.py`` and the
+``<base href="/">`` fallback in ``apps/web/index.html``).
 """
 
 from __future__ import annotations

@@ -32,7 +32,7 @@ Opt-in: the codex→claude test needs BOTH CLIs installed and logged in
 SDK→native test needs only the Claude side. Set the matching gates::
 
     ZOF_NEUTRAL_E2E_CLAUDE_NATIVE=1 ZOF_NEUTRAL_E2E_CODEX_NATIVE=1 \\
-    .venv/bin/python -m pytest tests/e2e/test_host_cross_family_fork_e2e.py \\
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_host_cross_family_fork_e2e.py \\
         --llm-api-key "mock-key" \\
         -v
 """

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from dev.caption_recording import (
+from scripts.dev.caption_recording import (
     caption_font,
     caption_recording,
     probe,
@@ -201,7 +201,7 @@ def test_webm_video_duration_does_not_use_longer_container_duration(
         "duration": duration,
     }
     info = {"streams": [video], "format": {"duration": "4"}}
-    monkeypatch.setattr("dev.caption_recording.run", lambda *a, **kw: json.dumps(info))
+    monkeypatch.setattr("scripts.dev.caption_recording.run", lambda *a, **kw: json.dumps(info))
     if tag == "00:00:01.000000000":
         assert probe(tmp_path / "clip.webm")["duration"] == 1
     else:
@@ -212,11 +212,12 @@ def test_webm_video_duration_does_not_use_longer_container_duration(
 def test_failed_render_leaves_raw_footage_and_no_partial_output(tmp_path, monkeypatch):
     source = tmp_path / "raw.webm"
     source.write_bytes(b"source")
-    monkeypatch.setattr("dev.caption_recording.caption_font", lambda: source)
+    monkeypatch.setattr("scripts.dev.caption_recording.caption_font", lambda: source)
     cues = tmp_path / "cues.json"
     cues.write_text('[{"start": 0, "end": 2, "text": "Open"}]')
     monkeypatch.setattr(
-        "dev.caption_recording.probe", lambda _: {"width": 640, "height": 360, "duration": 3}
+        "scripts.dev.caption_recording.probe",
+        lambda _: {"width": 640, "height": 360, "duration": 3},
     )
 
     render_directories = []
@@ -228,7 +229,7 @@ def test_failed_render_leaves_raw_footage_and_no_partial_output(tmp_path, monkey
         render_directories.append(directory)
         raise RuntimeError("drawtext unavailable")
 
-    monkeypatch.setattr("dev.caption_recording.run", fail)
+    monkeypatch.setattr("scripts.dev.caption_recording.run", fail)
     output = tmp_path / "after.mp4"
     with pytest.raises(RuntimeError, match="drawtext unavailable"):
         caption_recording(source, cues, output, render_timeout=900)
@@ -253,7 +254,7 @@ def test_unbounded_or_invalid_render_timeout_is_rejected(tmp_path, timeout):
 )
 def test_unprobeable_video_reports_a_captioning_error(tmp_path, monkeypatch, stream):
     info = {} if stream is None else {"streams": [{"codec_type": "video", **stream}]}
-    monkeypatch.setattr("dev.caption_recording.run", lambda *a, **kw: json.dumps(info))
+    monkeypatch.setattr("scripts.dev.caption_recording.run", lambda *a, **kw: json.dumps(info))
     with pytest.raises(ValueError, match="Source"):
         probe(tmp_path / "broken.mp4")
 
@@ -263,7 +264,7 @@ def test_media_command_timeout_is_reported(monkeypatch):
         assert kwargs["timeout"] == 0.01
         raise subprocess.TimeoutExpired(command, kwargs["timeout"])
 
-    monkeypatch.setattr("dev.caption_recording.subprocess.run", stalled)
+    monkeypatch.setattr("scripts.dev.caption_recording.subprocess.run", stalled)
     with pytest.raises(RuntimeError, match=r"ffmpeg timed out after 0\.01s"):
         run(["ffmpeg"], timeout=0.01)
 
@@ -271,12 +272,13 @@ def test_media_command_timeout_is_reported(monkeypatch):
 def test_concurrent_output_is_never_overwritten(tmp_path, monkeypatch):
     source = tmp_path / "raw.webm"
     source.write_bytes(b"source")
-    monkeypatch.setattr("dev.caption_recording.caption_font", lambda: source)
+    monkeypatch.setattr("scripts.dev.caption_recording.caption_font", lambda: source)
     cues = tmp_path / "cues.json"
     cues.write_text('[{"start": 0, "end": 2, "text": "Open"}]')
     output = tmp_path / "after.mp4"
     monkeypatch.setattr(
-        "dev.caption_recording.probe", lambda _: {"width": 640, "height": 360, "duration": 3}
+        "scripts.dev.caption_recording.probe",
+        lambda _: {"width": 640, "height": 360, "duration": 3},
     )
 
     render_directories = []
@@ -286,7 +288,7 @@ def test_concurrent_output_is_never_overwritten(tmp_path, monkeypatch):
         Path(command[-1]).write_bytes(b"our render")
         output.write_bytes(b"another render")
 
-    monkeypatch.setattr("dev.caption_recording.run", concurrent_render)
+    monkeypatch.setattr("scripts.dev.caption_recording.run", concurrent_render)
     with pytest.raises(FileExistsError):
         caption_recording(source, cues, output)
     assert output.read_bytes() == b"another render"
@@ -305,7 +307,7 @@ def test_publish_without_hardlinks_preserves_files_on_failure(tmp_path, monkeypa
             errno.EACCES if failure == "access" else errno.EOPNOTSUPP, "Hard links unavailable"
         )
 
-    monkeypatch.setattr("dev.caption_recording.os.link", unsupported)
+    monkeypatch.setattr("scripts.dev.caption_recording.os.link", unsupported)
     if failure == "exists":
         output.write_bytes(b"another render")
         with pytest.raises(FileExistsError):
@@ -317,7 +319,7 @@ def test_publish_without_hardlinks_preserves_files_on_failure(tmp_path, monkeypa
             destination.write(b"partial")
             raise OSError("Disk full")
 
-        monkeypatch.setattr("dev.caption_recording.shutil.copyfileobj", fail_copy)
+        monkeypatch.setattr("scripts.dev.caption_recording.shutil.copyfileobj", fail_copy)
         with pytest.raises(OSError, match="Disk full"):
             publish_recording(rendered, output)
         assert not output.exists()
@@ -328,7 +330,7 @@ def test_publish_without_hardlinks_preserves_files_on_failure(tmp_path, monkeypa
             # An unflushable buffer must be cleaned up when the context closes.
             os.close(destination.fileno())
 
-        monkeypatch.setattr("dev.caption_recording.shutil.copyfileobj", fail_close)
+        monkeypatch.setattr("scripts.dev.caption_recording.shutil.copyfileobj", fail_close)
         with pytest.raises(OSError):
             publish_recording(rendered, output)
         assert not output.exists()
@@ -342,9 +344,13 @@ def test_publish_without_hardlinks_preserves_files_on_failure(tmp_path, monkeypa
 def test_font_lookup_rejects_silent_font_substitution(tmp_path, monkeypatch, family):
     font = tmp_path / "font.ttf"
     font.write_bytes(b"font fixture")
-    monkeypatch.setattr("dev.caption_recording.DEFAULT_FONT", tmp_path / "not-installed.ttf")
-    monkeypatch.setattr("dev.caption_recording.shutil.which", lambda _: "/usr/bin/fc-match")
-    monkeypatch.setattr("dev.caption_recording.run", lambda *a, **kw: f"{family}\n{font}")
+    monkeypatch.setattr(
+        "scripts.dev.caption_recording.DEFAULT_FONT", tmp_path / "not-installed.ttf"
+    )
+    monkeypatch.setattr(
+        "scripts.dev.caption_recording.shutil.which", lambda _: "/usr/bin/fc-match"
+    )
+    monkeypatch.setattr("scripts.dev.caption_recording.run", lambda *a, **kw: f"{family}\n{font}")
     if family == "DejaVu Sans Mono":
         assert caption_font() == font
     else:

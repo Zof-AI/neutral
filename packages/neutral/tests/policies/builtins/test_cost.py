@@ -234,7 +234,7 @@ def test_deny_reason_for_non_codex_omits_terminal() -> None:
     (downgrade-gate mode) so the switch hint is present but terminal-agnostic.
     """
     policy = cost_budget(max_cost_usd=5.0, expensive_models=["opus"])
-    # harness=None mirrors the web/API path (no native hook stamped it).
+    # harness=None mirrors the apps/web/API path (no native hook stamped it).
     result = policy(_tool(6.0, model="opus", harness=None))
     assert result["result"] == "DENY"
     assert "in the terminal" not in result["reason"]

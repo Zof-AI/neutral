@@ -22,7 +22,7 @@ runners lack (a logged-in ``oss`` Databricks OAuth profile + the
 
     ZOF_NEUTRAL_E2E_SUBAGENT_ELICIT=1 \\
     .venv/bin/python -m pytest \\
-        tests/e2e/test_subagent_elicitation_forwarding_e2e.py \\
+        packages/neutral/tests/e2e/test_subagent_elicitation_forwarding_e2e.py \\
         --profile oss \\
         --llm-api-key "$(databricks auth token -p oss \\
             | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')" \\
@@ -56,7 +56,7 @@ _PROFILE = "oss"
 # A polly-style supervisor whose claude_code and codex sub-agents run in
 # PROMPTING (ask) permission mode — NOT bypass/yolo — so a worker raises a
 # real approval the parent must surface and resolve. Inlined
-# here rather than checked in under tests/resources so the fixture lives
+# here rather than checked in under packages/neutral/tests/resources so the fixture lives
 # and dies with this test.
 _SUPERVISOR_CONFIG_YAML = """\
 spec_version: 1

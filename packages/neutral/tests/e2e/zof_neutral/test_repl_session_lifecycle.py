@@ -442,7 +442,7 @@ def _runner_pid_from_daemon_log(home: Path, runner_id: str) -> int:
     Resolve a runner subprocess pid from the connect-daemon log.
 
     The daemon logs ``Launched runner <id> for workspace <ws> (pid=<N>)``
-    when it spawns a runner (zof_neutral/host/connect.py). Reading the pid
+    when it spawns a runner (packages/neutral/src/zof_neutral/host/connect.py). Reading the pid
     from that line is robust across environments — unlike walking the
     daemon's process tree, which assumes the runner is a process-tree
     descendant of the daemon. That holds locally but NOT under CI's

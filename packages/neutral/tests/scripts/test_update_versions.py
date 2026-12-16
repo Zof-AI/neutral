@@ -21,7 +21,7 @@ _REPO_ROOT = REPO_ROOT
 
 # ``scripts`` is a namespace package (no ``__init__.py``), so a bare
 # ``from scripts import update_versions`` is shadowed by the regular
-# ``tests/scripts`` package when both resolve as a top-level ``scripts`` during
+# ``packages/neutral/tests/scripts`` package when both resolve as a top-level ``scripts`` during
 # a full-suite collection (pytest's default "prepend" import mode), failing with
 # ``ImportError: cannot import name 'update_versions' from 'scripts'``. Load the
 # module by its repo-root file path instead, which is immune to the collision.
@@ -36,12 +36,12 @@ sys.modules[_UPDATE_VERSIONS_SPEC.name] = update_versions
 _UPDATE_VERSIONS_SPEC.loader.exec_module(update_versions)
 _PYPROJECTS = [
     "pyproject.toml",
-    "sdks/python-client/pyproject.toml",
-    "sdks/ui/pyproject.toml",
-    "integrations/slack/pyproject.toml",
+    "packages/sdk-python/pyproject.toml",
+    "packages/sdk-ui/pyproject.toml",
+    "packages/slack/pyproject.toml",
 ]
 # The runtime version constant is stamped/verified alongside the pyprojects.
-_VERSION_PY = "zof_neutral/version.py"
+_VERSION_PY = "packages/neutral/src/zof_neutral/version.py"
 
 
 @pytest.fixture
@@ -57,14 +57,14 @@ def repo_copy(tmp_path: Path) -> Path:
 
 def test_set_version_rewrites_every_location(repo_copy: Path) -> None:
     changed = update_versions.set_version(repo_copy, "9.9.9")
-    # Four pyprojects and zof_neutral/version.py.
+    # Four pyprojects and packages/neutral/src/zof_neutral/version.py.
     assert len(changed) == 5
     # root: version line + three sibling pins (client, ui-sdk, slack);
     # client/ui SDKs: version line + one pin; slack: version line only.
     assert (repo_copy / "pyproject.toml").read_text().count("9.9.9") == 4
-    assert (repo_copy / "sdks/python-client/pyproject.toml").read_text().count("9.9.9") == 2
-    assert (repo_copy / "sdks/ui/pyproject.toml").read_text().count("9.9.9") == 2
-    assert (repo_copy / "integrations/slack/pyproject.toml").read_text().count("9.9.9") == 1
+    assert (repo_copy / "packages/sdk-python/pyproject.toml").read_text().count("9.9.9") == 2
+    assert (repo_copy / "packages/sdk-ui/pyproject.toml").read_text().count("9.9.9") == 2
+    assert (repo_copy / "packages/slack/pyproject.toml").read_text().count("9.9.9") == 1
     # The runtime constant is stamped too.
     assert 'VERSION = "9.9.9"' in (repo_copy / _VERSION_PY).read_text()
     # check() round-trips: all agree and pins are exact.
@@ -72,7 +72,7 @@ def test_set_version_rewrites_every_location(repo_copy: Path) -> None:
 
 
 def test_set_version_updates_runtime_constant(repo_copy: Path) -> None:
-    """The bump path keeps zof_neutral/version.py's VERSION in lockstep.
+    """The bump path keeps packages/neutral/src/zof_neutral/version.py's VERSION in lockstep.
 
     This is the gap that would otherwise make the automated bot bump commit a
     stale constant and trip the ``test_version_matches_pyproject`` backstop.
@@ -89,7 +89,7 @@ def test_check_detects_version_py_drift(repo_copy: Path) -> None:
     update_versions.set_version(repo_copy, "9.9.9")
     version_py = repo_copy / _VERSION_PY
     version_py.write_text(version_py.read_text().replace('VERSION = "9.9.9"', 'VERSION = "9.9.8"'))
-    with pytest.raises(ValueError, match=r"zof_neutral/version\.py VERSION"):
+    with pytest.raises(ValueError, match=r"packages/neutral/src/zof_neutral/version\.py VERSION"):
         update_versions.check(repo_copy)
 
 
@@ -116,7 +116,7 @@ def test_check_detects_version_drift(repo_copy: Path) -> None:
     # Knock one package out of lockstep but keep it internally consistent
     # (version + its own sibling pin both move) so the cross-package
     # disagreement is what surfaces, not a missing pin.
-    ui = repo_copy / "sdks/ui/pyproject.toml"
+    ui = repo_copy / "packages/sdk-ui/pyproject.toml"
     ui.write_text(ui.read_text().replace("9.9.9", "9.9.8"))
     with pytest.raises(ValueError, match="disagree"):
         update_versions.check(repo_copy)
@@ -125,7 +125,7 @@ def test_check_detects_version_drift(repo_copy: Path) -> None:
 def test_check_detects_missing_pin(repo_copy: Path) -> None:
     update_versions.set_version(repo_copy, "9.9.9")
     # Break the sibling pin while leaving the version intact.
-    client = repo_copy / "sdks/python-client/pyproject.toml"
+    client = repo_copy / "packages/sdk-python/pyproject.toml"
     client.write_text(client.read_text().replace('"zof-neutral==9.9.9"', '"zof-neutral==9.9.8"'))
     with pytest.raises(ValueError, match="missing exact pin"):
         update_versions.check(repo_copy)
@@ -134,13 +134,13 @@ def test_check_detects_missing_pin(repo_copy: Path) -> None:
 def test_set_version_fails_loud_when_line_absent(tmp_path: Path) -> None:
     # A pyproject missing the version line must raise, not silently no-op.
     root = tmp_path / "repo"
-    (root / "sdks/python-client").mkdir(parents=True)
-    (root / "sdks/ui").mkdir(parents=True)
-    (root / "integrations/slack").mkdir(parents=True)
+    (root / "packages/sdk-python").mkdir(parents=True)
+    (root / "packages/sdk-ui").mkdir(parents=True)
+    (root / "packages/slack").mkdir(parents=True)
     (root / "pyproject.toml").write_text('[project]\nname = "zof-neutral"\n')
-    (root / "sdks/python-client/pyproject.toml").write_text("[project]\n")
-    (root / "sdks/ui/pyproject.toml").write_text("[project]\n")
-    (root / "integrations/slack/pyproject.toml").write_text("[project]\n")
+    (root / "packages/sdk-python/pyproject.toml").write_text("[project]\n")
+    (root / "packages/sdk-ui/pyproject.toml").write_text("[project]\n")
+    (root / "packages/slack/pyproject.toml").write_text("[project]\n")
     with pytest.raises(ValueError, match="expected exactly 1 match"):
         update_versions.set_version(root, "9.9.9")
 

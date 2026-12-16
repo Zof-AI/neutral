@@ -1,6 +1,6 @@
 """Real Pi connects to MCP servers that only Claude Code, Codex and Cursor configure.
 
-Run with ``pytest tests/e2e/test_pi_native_host_mcp_e2e.py -v``. Needs a Pi CLI
+Run with ``pytest packages/neutral/tests/e2e/test_pi_native_host_mcp_e2e.py -v``. Needs a Pi CLI
 with built-in MCP (0.99 or newer) on ``PATH`` or in ``ZOF_NEUTRAL_PI_PATH``. The
 host home, Pi agent dir and server are temporary; no model is called.
 """

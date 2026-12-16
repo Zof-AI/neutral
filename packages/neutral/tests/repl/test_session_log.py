@@ -93,7 +93,7 @@ def test_default_log_path_strips_path_separators(tmp_path: Path) -> None:
     Defensive: a conversation id that somehow contains a ``/``
     must not produce a file path that escapes the log directory.
     Mirrors the legacy ``session.id.replace("/", "_")`` defense in
-    ``zof_neutral/inner/cli.py::_default_session_log_path``.
+    ``packages/neutral/src/zof_neutral/inner/cli.py::_default_session_log_path``.
     """
     path = default_log_path("conv/with/slashes", tmp_path)
     assert "/" not in path.name, (
@@ -329,7 +329,7 @@ def test_write_session_log_walks_sub_agent_children(
         f"handle, got {len(children)}: {children!r}. If 0, the parser "
         f"didn't recognize the sub_agent handle (check that the JSON "
         f"shape still matches `_parse_sub_agent_handle` in "
-        f"zof_neutral/repl/_repl.py — the format the spawn tool "
+        f"packages/neutral/src/zof_neutral/repl/_repl.py — the format the spawn tool "
         f"persists may have changed)."
     )
     child_node = children[0]

@@ -2501,7 +2501,7 @@ async def test_content_search_live_workspace(
 @pytest.mark.parametrize(
     "case",
     json.loads(
-        (REPO_ROOT / "web/src/lib/__fixtures__/globLists.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "apps/web/src/lib/__fixtures__/globLists.json").read_text(encoding="utf-8")
     )["cases"],
     ids=lambda case: repr(case["raw"]),
 )
@@ -2515,7 +2515,7 @@ def test_split_glob_list_matches_the_web_client(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "case",
     json.loads(
-        (REPO_ROOT / "web/src/lib/__fixtures__/globMatches.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "apps/web/src/lib/__fixtures__/globMatches.json").read_text(encoding="utf-8")
     )["cases"],
     ids=lambda case: f"{case['pattern']} {case['path']}",
 )
@@ -2531,7 +2531,7 @@ def test_glob_to_regex_matches_the_web_client(case: dict[str, Any]) -> None:
 
 # The web panel's Whole word cases, shared with its unit test, run through real ripgrep.
 _WHOLE_WORD_FIXTURE = json.loads(
-    (REPO_ROOT / "web/src/lib/__fixtures__/contentSearchWholeWord.json").read_text(
+    (REPO_ROOT / "apps/web/src/lib/__fixtures__/contentSearchWholeWord.json").read_text(
         encoding="utf-8"
     )
 )
@@ -3396,7 +3396,7 @@ async def test_write_outside_workspace_accepted_for_an_unconfined_environment(
 
     It does not ask WHO is writing -- it cannot see the caller. Identity is
     the server's gate: absolute paths require session ownership there, pinned
-    in ``tests/server/routes/test_shell_permission_gate.py``. What the runner
+    in ``packages/neutral/tests/server/routes/test_shell_permission_gate.py``. What the runner
     still enforces on its own is the sandbox policy, which is why a CONFINED
     environment refuses the same request (see the isolation suite).
     """

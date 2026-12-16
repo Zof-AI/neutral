@@ -5,7 +5,7 @@ An OpenShell gateway rejects any single inbound gRPC message over 1 MiB, so the
 The gateway here is a local stand-in with the same limit (see ``_FakeGateway``);
 the real ``zof-neutral`` CLI runs under a PTY, so no Docker or gateway is needed::
 
-    pytest tests/e2e/test_openshell_sandbox_create_upload_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_openshell_sandbox_create_upload_e2e.py -v
 """
 
 from __future__ import annotations

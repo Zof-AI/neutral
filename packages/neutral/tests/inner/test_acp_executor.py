@@ -1161,9 +1161,9 @@ def test_acp_executor_accepts_the_choice_bridge() -> None:
     """The attribute the adapter installs by name exists, and starts unwired.
 
     The executor half of a cross-layer contract: the adapter gates its install on
-    this attribute (see ``tests/runtime/harnesses/test_executor_adapter.py``), so a
+    this attribute (see ``packages/neutral/tests/runtime/harnesses/test_executor_adapter.py``), so a
     rename here would silently disable scoped approval.
-    """
+    """  # noqa: E501
     ex = AcpExecutor(AcpAgentConfig(command="x"))
     assert ex._elicitation_choice_handler is None
 

@@ -22,7 +22,7 @@ from tests.server.helpers import create_test_agent
 pytestmark = pytest.mark.asyncio
 
 # Unique marker proving the seeded text reached the child's history only.
-_REVIEW_MARKER = "review impl against designs/feature-x.md [marker-7f3a]"
+_REVIEW_MARKER = "review impl against docs/design/feature-x.md [marker-7f3a]"
 
 # A Codex reviewer is just another agent with a codex executor block.
 _CODEX_EXECUTOR: dict[str, Any] = {"type": "zof-neutral", "config": {"harness": "codex"}}

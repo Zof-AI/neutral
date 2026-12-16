@@ -21,7 +21,7 @@ The tests cover the rules of that recovery:
 
 How to run::
 
-    pytest tests/runtime/harnesses/test_wedged_turn_recovery.py -v
+    pytest packages/neutral/tests/runtime/harnesses/test_wedged_turn_recovery.py -v
 """
 
 from __future__ import annotations

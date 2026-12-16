@@ -12,8 +12,8 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from dev.repro_env import doctor
-from dev.repro_env.runtime import write_json
+from scripts.dev.repro_env import doctor
+from scripts.dev.repro_env.runtime import write_json
 
 
 def requirement(req_id="environment-1", phase="environment"):

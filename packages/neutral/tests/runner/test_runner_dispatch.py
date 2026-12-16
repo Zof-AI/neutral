@@ -4,7 +4,7 @@ The load-bearing assertion: the runner FastAPI app, when given a
 real :class:`HarnessProcessManager`, accepts a
 POST /v1/sessions/{conversation_id}/events?stream=true,
 spawns a harness subprocess (using the existing
-``zof_neutral/runtime/harnesses/`` machinery — NOT a parallel impl),
+``packages/neutral/src/zof_neutral/runtime/harnesses/`` machinery — NOT a parallel impl),
 forwards the request to the harness via UDS, and streams the
 harness's SSE response back through the runner's own SSE response.
 
@@ -4532,7 +4532,7 @@ def test_effective_runner_os_env_runner_workspace_overrides_absolute_spec_cwd(
     """
     runner_workspace wins over an absolute ``os_env.cwd`` in the spec.
 
-    Per designs/SESSION_WORKSPACE_SELECTION.md "How this maps onto
+    Per docs/design/SESSION_WORKSPACE_SELECTION.md "How this maps onto
     runtime": absolute spec cwds are session-create-time
     boundaries, not runtime overrides. When the runner is launched
     with ``ZOF_NEUTRAL_RUNNER_WORKSPACE`` set, it always wins —
@@ -5087,7 +5087,7 @@ async def test_runner_dispatches_to_spawned_harness_with_real_llm(
     2. A real harness subprocess is spawned per (conversation, harness).
     3. The runner correctly relays the harness's SSE bytes.
     4. The runner is exercising the architectural shape from
-       designs/RUNNER.md §4 — not just calling an LLM directly.
+       docs/design/RUNNER.md §4 — not just calling an LLM directly.
     """
     app = create_runner_app(
         process_manager=started_manager,
@@ -8945,7 +8945,7 @@ async def test_session_close_patches_tombstoned_title() -> None:
     # point for session-query tools — called directly here because these
     # tests validate the REST path's tree-scoping (_session_close_via_rest)
     # specifically, distinct from the in-process path covered in
-    # tests/tools/builtins/test_sys_session.py.
+    # packages/neutral/tests/tools/builtins/test_sys_session.py.
     from zof_neutral.runner.tool_dispatch import _execute_session_query_tool
 
     patched: dict[str, Any] = {}
@@ -10665,7 +10665,7 @@ async def test_sys_session_share_surfaces_server_message_on_4xx() -> None:
     from zof_neutral.runner.tool_dispatch import execute_tool
 
     # Mirrors the ZofNeutralError envelope the server's exception handler
-    # emits (zof_neutral/server/app.py) for the public + level>read guard.
+    # emits (packages/neutral/src/zof_neutral/server/app.py) for the public + level>read guard.
     server_message = "Public access is limited to read-only (level 1)"
 
     async def _server_handler(request: httpx.Request) -> httpx.Response:

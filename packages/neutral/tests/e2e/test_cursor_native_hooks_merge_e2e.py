@@ -6,7 +6,7 @@ that already carries a project-scoped ``.cursor/hooks.json`` (e.g. a
 session-specific ``stop`` usage hook, destroying the user's existing hooks.
 The destructive write happens during the runner-side terminal launch
 (``write_hooks_config`` in :mod:`zof_neutral.harnesses.cursor_native.bridge`, called from
-``zof_neutral/runner/native/orchestration.py``) — *before* the cursor executable
+``packages/neutral/src/zof_neutral/runner/native/orchestration.py``) — *before* the cursor executable
 is resolved and before any model turn.
 
 Because the failure fires at launch, this test — unlike the sibling
@@ -27,8 +27,8 @@ The journey it drives is exactly the user's:
 
 Run::
 
-    .venv/bin/python -m pytest tests/e2e/test_cursor_native_hooks_merge_e2e.py -v
-"""
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_cursor_native_hooks_merge_e2e.py -v
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ from tests.e2e._native_resume_helpers import (
 )
 from tests.e2e.helpers import POLL_INTERVAL_S
 
-# ``resume_test_server`` is provided by tests/e2e/conftest.py (the allow-list-
+# ``resume_test_server`` is provided by packages/neutral/tests/e2e/conftest.py (the allow-list-
 # free server the CLI wrapper's self-spawned host daemon registers against).
 
 pytestmark = pytest.mark.skipif(

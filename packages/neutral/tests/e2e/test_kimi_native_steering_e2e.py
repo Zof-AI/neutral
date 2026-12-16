@@ -29,10 +29,10 @@ flight right before steering, and confirms the steer reached the model after.
 
 Opt in with ``ZOF_NEUTRAL_E2E_KIMI=1``; needs the ``kimi`` CLI (>= 0.41.0, where
 ``Ctrl-S`` steers) and ``tmux``. Excluded from default ``pytest`` runs
-(``--ignore=tests/e2e``)::
+(``--ignore=packages/neutral/tests/e2e``)::
 
     ZOF_NEUTRAL_E2E_KIMI=1 uv run --no-sync pytest \
-        tests/e2e/test_kimi_native_steering_e2e.py -v --timeout=600
+        packages/neutral/tests/e2e/test_kimi_native_steering_e2e.py -v --timeout=600
 """
 
 from __future__ import annotations

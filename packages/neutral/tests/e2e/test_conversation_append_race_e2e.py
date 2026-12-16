@@ -46,7 +46,7 @@ This e2e test:
 If the lock-escalation fix regresses, this test surfaces the
 exact ``IntegrityError`` the user reported. The store-level
 unit/integration tests in
-``tests/stores/test_conversation_store.py`` cover the same
+``packages/neutral/tests/stores/test_conversation_store.py`` cover the same
 race in-process; this test is the cross-process regression
 gate (catches the case where a future engine-cache change
 makes the busy_timeout pragma not apply across all session
@@ -181,7 +181,7 @@ def test_concurrent_appends_against_live_zof_neutral_server_db_no_collision(
     HTTP append endpoint doesn't exist; appends go through
     workflow execution which needs an LLM). Coverage of the
     HTTP path is captured by the workflow integration tests
-    in ``tests/runtime/test_workflow.py`` and the live REPL
+    in ``packages/neutral/tests/runtime/test_workflow.py`` and the live REPL
     re-runs documented in CLAUDE.md's "Mandatory REPL
     Verification" section.
     """

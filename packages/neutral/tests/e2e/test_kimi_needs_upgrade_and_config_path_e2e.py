@@ -29,8 +29,8 @@ first on ``PATH``.
 
 Usage::
 
-    python -m pytest tests/e2e/test_kimi_needs_upgrade_and_config_path_e2e.py -v --timeout=180
-"""
+    python -m pytest packages/neutral/tests/e2e/test_kimi_needs_upgrade_and_config_path_e2e.py -v --timeout=180
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -110,8 +110,8 @@ def _base_env(home: Path, bin_dir: Path) -> dict[str, str]:
     env["ZOF_NEUTRAL_CONFIG_HOME"] = str(home / ".zof-neutral")
     pythonpath = [
         str(_REPO_ROOT),
-        str(_REPO_ROOT / "sdks" / "python-client"),
-        str(_REPO_ROOT / "sdks" / "ui"),
+        str(_REPO_ROOT / "packages" / "sdk-python"),
+        str(_REPO_ROOT / "packages" / "sdk-ui"),
     ]
     if env.get("PYTHONPATH"):
         pythonpath.append(env["PYTHONPATH"])

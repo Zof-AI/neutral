@@ -15,7 +15,7 @@ survives intact, then age its activity and restart again to verify expiration.
 Run::
 
     ZOF_NEUTRAL_E2E_CODEX_NATIVE=1 \
-    .venv/bin/python -m pytest tests/e2e/test_codex_native_dir_gc_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_dir_gc_e2e.py -v
 """
 
 from __future__ import annotations

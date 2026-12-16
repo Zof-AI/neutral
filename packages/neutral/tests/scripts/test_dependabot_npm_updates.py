@@ -68,9 +68,9 @@ def reused_child_update(api, parent, section="dependencies", name="nanoid"):
             "specifier": "^5.0.0",
             "version": "5.0.0",
         }
-    api["files"]["web/package.json"] = tuple(
+    api["files"]["apps/web/package.json"] = tuple(
         json.dumps({**manifest, "dependencies": {**manifest["dependencies"], name: "^5.0.0"}})
-        for manifest in map(json.loads, api["files"]["web/package.json"])
+        for manifest in map(json.loads, api["files"]["apps/web/package.json"])
     )
     snapshot = after["snapshots"]["clsx@2.1.1"]
     if parent == "new":
@@ -279,7 +279,7 @@ def test_upgraded_parent_cannot_bypass_transitive_version_policy(
         for lock in (before, after):
             add_package(api, lock, "debug", old)
             add_package(api, lock, "nanoid", "5.0.0")
-            lock["importers"]["web/electron"] = {
+            lock["importers"]["apps/desktop"] = {
                 "dependencies": {"nanoid": {"specifier": "^5.0.0", "version": "5.0.0"}}
             }
             lock["snapshots"]["nanoid@5.0.0"] = {"dependencies": {"debug": old}}
@@ -357,11 +357,11 @@ def test_peer_context_changes_with_compatible_upgrades(evaluate_fixture, specifi
             "version": f"1.0.0(clsx@{pin})",
         }
     for index in (0, 1):
-        manifest = json.loads(api["files"]["web/package.json"][index])
+        manifest = json.loads(api["files"]["apps/web/package.json"][index])
         manifest["dependencies"]["consumer"] = specifier
-        files = list(api["files"]["web/package.json"])
+        files = list(api["files"]["apps/web/package.json"])
         files[index] = json.dumps(manifest)
-        api["files"]["web/package.json"] = tuple(files)
+        api["files"]["apps/web/package.json"] = tuple(files)
     if specifier == "catalog:":
         workspace = "packages: [web]\ncatalog: {consumer: 1.0.0}\n"
         api["files"]["pnpm-workspace.yaml"] = (workspace, workspace)
@@ -497,7 +497,7 @@ def test_web_can_upgrade_without_changing_another_consumers_old_version(evaluate
     after["packages"]["debug@4.0.0"] = copy.deepcopy(before["packages"]["debug@4.0.0"])
     after["snapshots"]["debug@4.0.0"] = {}
     for lock in (before, after):
-        lock["importers"]["web/electron"] = {
+        lock["importers"]["apps/desktop"] = {
             "dependencies": {"clsx": {"specifier": "^2.1.0", "version": "2.1.0"}}
         }
     save_locks(api, before, after)
@@ -538,7 +538,9 @@ def test_transitive_compatibility_overrides_remain_manual(
 def test_only_complete_web_graph_updates_qualify(evaluate_fixture, policy_module, fault):
     api, evaluate = evaluate_fixture
     before, after = graph_update(api)
-    old_manifest, new_manifest = (json.loads(text) for text in api["files"]["web/package.json"])
+    old_manifest, new_manifest = (
+        json.loads(text) for text in api["files"]["apps/web/package.json"]
+    )
     if fault == "direct_add":
         new_manifest["dependencies"]["picocolors"] = "^1.1.0"
         after["importers"]["web"]["dependencies"]["picocolors"] = {
@@ -554,7 +556,9 @@ def test_only_complete_web_graph_updates_qualify(evaluate_fixture, policy_module
         add_package(api, after, "nanoid", "5.0.0")
     else:
         del after["snapshots"]["picocolors@1.1.0"]
-    api["files"]["web/package.json"] = tuple(json.dumps(m) for m in (old_manifest, new_manifest))
+    api["files"]["apps/web/package.json"] = tuple(
+        json.dumps(m) for m in (old_manifest, new_manifest)
+    )
     save_locks(api, before, after)
     with pytest.raises(policy_module.NeedsReview):
         evaluate()
@@ -589,9 +593,9 @@ def test_added_transitive_versions_must_pass_merge_advisory_inventory(
 @pytest.mark.parametrize(
     "consumer",
     [
-        "web/electron",
-        "editors/vscode",
-        "sdks/web-extension",
+        "apps/desktop",
+        "apps/vscode",
+        "packages/web-extension",
         "examples/extensions/hello-page/web",
         "deploy/cloudflare",
         "shared",
@@ -603,11 +607,11 @@ def test_shared_workspace_update_requires_consuming_steps(
 ):
     api, evaluate = evaluate_fixture
     before, after = (yaml.safe_load(text) for text in api["files"]["pnpm-lock.yaml"])
-    consumers = ["web/electron", "editors/vscode"] if consumer == "shared" else [consumer]
+    consumers = ["apps/desktop", "apps/vscode"] if consumer == "shared" else [consumer]
     for importer in consumers:
         for lock in (before, after):
             lock["importers"][importer] = copy.deepcopy(lock["importers"]["web"])
-        api["files"][f"{importer}/package.json"] = api["files"]["web/package.json"]
+        api["files"][f"{importer}/package.json"] = api["files"]["apps/web/package.json"]
     if fault == "scripts":
         old_manifest, new_manifest = api["files"][f"{consumers[0]}/package.json"]
         changed = json.loads(new_manifest)
@@ -693,7 +697,7 @@ def test_catalog_and_override_pins_preserve_workspace_policy(
         yaml.safe_dump(workspace) for workspace in workspaces
     )
     manifest = json.dumps({"dependencies": {"clsx": "catalog:" + catalog}})
-    api["files"]["web/package.json"] = (manifest, manifest)
+    api["files"]["apps/web/package.json"] = (manifest, manifest)
     save_locks(api, *locks)
     if fault:
         reason = {
@@ -791,10 +795,10 @@ def test_shared_update_through_worker_checks_executed_consumer_step(
 ):
     _ecosystem, api = expanded_update
     before, after = (yaml.safe_load(text) for text in api["files"]["pnpm-lock.yaml"])
-    consumer = "editors/vscode"
+    consumer = "apps/vscode"
     for lock in (before, after):
         lock["importers"][consumer] = copy.deepcopy(lock["importers"]["web"])
-    api["files"][f"{consumer}/package.json"] = api["files"]["web/package.json"]
+    api["files"][f"{consumer}/package.json"] = api["files"]["apps/web/package.json"]
     save_locks(api, before, after)
     if stale:
         for name in ("web-tests.yml", "security-gate.yml"):

@@ -100,7 +100,7 @@ impl ProcSpec {
         }
     }
 
-    /// `pnpm install`, from `web/`. Run before Vite when deps are missing or
+    /// `pnpm install`, from `apps/web/`. Run before Vite when deps are missing or
     /// stale so Vite's dependency scan doesn't fail on an unresolved import.
     pub fn web_prepare(pod: &Pod) -> ProcSpec {
         if let Some(profile) = &pod.profile {
@@ -120,7 +120,7 @@ impl ProcSpec {
         }
     }
 
-    /// `pnpm run dev --host <host> --port <p> --strictPort`, from `web/`.
+    /// `pnpm run dev --host <host> --port <p> --strictPort`, from `apps/web/`.
     /// `ZOF_NEUTRAL_URL` (in the pod env) points Vite's proxy at this pod's backend.
     pub fn vite(pod: &Pod) -> ProcSpec {
         if let Some(profile) = &pod.profile {

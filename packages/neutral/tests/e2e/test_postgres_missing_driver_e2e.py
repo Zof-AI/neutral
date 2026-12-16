@@ -35,7 +35,7 @@ Expected behavior (the acceptance criteria) asserted here:
 
 Usage::
 
-    .venv/bin/python -m pytest tests/e2e/test_postgres_missing_driver_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_postgres_missing_driver_e2e.py -v
 """
 
 from __future__ import annotations

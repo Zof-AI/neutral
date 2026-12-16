@@ -31,7 +31,7 @@ fix lands (the fix step's fail→pass target).
 
 Usage::
 
-    pytest tests/e2e/test_codex_plugin_skill_name_mismatch_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_codex_plugin_skill_name_mismatch_e2e.py -v
 """
 
 from __future__ import annotations

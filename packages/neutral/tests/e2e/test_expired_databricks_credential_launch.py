@@ -36,7 +36,7 @@ the pre-flight already does when the credential chain resolves nothing.
 
 Usage::
 
-    python -m pytest tests/e2e/test_expired_databricks_credential_launch.py -v
+    python -m pytest packages/neutral/tests/e2e/test_expired_databricks_credential_launch.py -v
 """
 
 from __future__ import annotations
@@ -243,8 +243,8 @@ def _launch_env(home: Path) -> dict[str, str]:
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(_REPO_ROOT),
-            str(_REPO_ROOT / "sdks" / "python-client"),
-            str(_REPO_ROOT / "sdks" / "ui"),
+            str(_REPO_ROOT / "packages" / "sdk-python"),
+            str(_REPO_ROOT / "packages" / "sdk-ui"),
             env.get("PYTHONPATH", ""),
         ]
     )

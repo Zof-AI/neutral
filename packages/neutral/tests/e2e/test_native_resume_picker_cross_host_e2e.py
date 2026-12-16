@@ -52,7 +52,7 @@ from tests._helpers.live_server import find_free_port
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files, post_session_bundle
 
-# Worktree root: tests/e2e/<this file> -> parents[2]. Threaded onto every
+# Worktree root: packages/neutral/tests/e2e/<this file> -> parents[2]. Threaded onto every
 # subprocess PYTHONPATH so the spawned server / daemons / CLI import THIS
 # worktree's code, not a stale editable install.
 _REPO_ROOT = REPO_ROOT
@@ -100,8 +100,8 @@ def _subprocess_env(home: Path | None = None) -> dict[str, str]:
     env["no_proxy"] = "127.0.0.1,localhost"
     extra = (
         _REPO_ROOT,
-        _REPO_ROOT / "sdks" / "python-client",
-        _REPO_ROOT / "sdks" / "ui",
+        _REPO_ROOT / "packages" / "sdk-python",
+        _REPO_ROOT / "packages" / "sdk-ui",
     )
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(
@@ -111,7 +111,7 @@ def _subprocess_env(home: Path | None = None) -> dict[str, str]:
         env["HOME"] = str(home)
         # The host daemon's lifecycle lock is keyed by data_dir()/daemons,
         # and data_dir() prefers ZOF_NEUTRAL_DATA_DIR over $HOME. The test
-        # session sets one shared ZOF_NEUTRAL_DATA_DIR (see tests/conftest.py),
+        # session sets one shared ZOF_NEUTRAL_DATA_DIR (see packages/neutral/tests/conftest.py),
         # so without a per-role override both daemons — same server URL —
         # collide on one lock and the second exits before coming online.
         # Pin the data dir under this role's HOME to match its identity.

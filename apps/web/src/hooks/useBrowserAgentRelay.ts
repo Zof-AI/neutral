@@ -91,7 +91,7 @@ function getBrowserDesktop(): BrowserDesktopBridge | null {
 // app never downloads them. The relay starts loading the actions when it
 // registers, so the first action needn't wait.
 const loadRelayActions = loadOnce(() => import("@/components/BrowserPane/agentTools/relayActions"));
-const loadActionScript = loadOnce(() => import("../../electron/src/browserActionScript.mjs"));
+const loadActionScript = loadOnce(() => import("../../../desktop/src/browserActionScript.mjs"));
 
 /** What the agent hears when the app can't load the code to run its action. */
 export const RELAY_LOAD_ERROR =

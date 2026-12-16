@@ -18,7 +18,7 @@ Environment requirements (why this is opt-in, not pure-CI)
 * Run it like the host codex-native test::
 
     ZOF_NEUTRAL_E2E_CODEX_NATIVE=1 \
-    .venv/bin/python -m pytest tests/e2e/test_codex_native_cli_cwd_e2e.py \
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_codex_native_cli_cwd_e2e.py \
         --profile oss \
         --llm-api-key "$(databricks auth token -p oss \
             | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')" \
@@ -45,7 +45,7 @@ from tests.e2e._native_resume_helpers import (
     zof_neutral_console_script,
 )
 
-# ``resume_test_server`` is provided by tests/e2e/conftest.py (the allow-list-
+# ``resume_test_server`` is provided by packages/neutral/tests/e2e/conftest.py (the allow-list-
 # free server the CLI wrapper's self-spawned host daemon can register against).
 
 # Opt-in only — see module docstring. Binary presence is not a sufficient gate

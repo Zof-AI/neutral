@@ -10,7 +10,7 @@ User journey (native harness, e.g. kimi-native parking on ``Trust this folder?``
    error.`` -- the real transport exception text is thrown away, and the live
    terminal pane (the most diagnostic thing available) is never attached.
 
-The runner's proxy exception handler (``zof_neutral/runner/app.py``, the
+The runner's proxy exception handler (``packages/neutral/src/zof_neutral/runner/app.py``, the
 ``except (httpx.HTTPError, RuntimeError)`` arm of ``proxy_stream``) logs the real
 exception via ``_logger.exception()`` but builds a *fixed* user-visible payload::
 

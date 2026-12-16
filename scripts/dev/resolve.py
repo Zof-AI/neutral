@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Drive the resolve-agent (dev/resolve-agent) against a reproduced bug, in a worktree.
+"""Drive the resolve-agent (scripts/dev/resolve-agent) against a reproduced bug, in a worktree.
 
-Maintainer-only convenience wrapper — the step *after* ``dev/repro.py``. Where
+Maintainer-only convenience wrapper — the step *after* ``scripts/dev/repro.py``. Where
 repro.py produces a reproduction (a verdict + an e2e test on a ``repro/<slug>``
 branch), this feeds that reproduction to the resolve-agent, which either reviews
 an existing fix PR (running the repro test against it) or, when none exists,
@@ -11,7 +11,7 @@ and opens a PR.
 It takes a **pointer to a completed repro run**, not the bug itself:
 
   * a local repro **session** (link or bare id) — the common case, right after
-    ``dev/repro.py``; or
+    ``scripts/dev/repro.py``; or
   * a **--ci-link** (a CI run URL) — when repro-agent ran in throwaway CI and its
     worktree is gone.
 
@@ -29,17 +29,17 @@ this script confirms with you before launching it (skip with ``--yes``). The
 agent runs unattended after that.
 
 Usage (from the repo root):
-  python dev/resolve.py http://localhost:6767/c/dc59e331-...   # local session link
-  python dev/resolve.py dc59e331-...                           # bare session id
-  python dev/resolve.py --ci-link https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184
+  python scripts/dev/resolve.py http://localhost:6767/c/dc59e331-...   # local session link
+  python scripts/dev/resolve.py dc59e331-...                           # bare session id
+  python scripts/dev/resolve.py --ci-link https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184
 
   # Ticket-only mode: no reproduction run, the ticket itself is the brief.
   # --target-root points at the checkout the fix belongs in (default: this one).
-  python dev/resolve.py --bug-url https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145 \
+  python scripts/dev/resolve.py --bug-url https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145 \
       --target-root ../zof-neutral-internal
-  python dev/resolve.py <session> --yes                        # skip the confirm
-  python dev/resolve.py <session> --skip-push                  # author: commit locally, no push/PR
-"""
+  python scripts/dev/resolve.py <session> --yes                        # skip the confirm
+  python scripts/dev/resolve.py <session> --skip-push                  # author: commit locally, no push/PR
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ _REPO_ROOT = next(
     for p in Path(__file__).resolve().parents
     if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
 )
-_AGENT_REL = "dev/resolve-agent"
+_AGENT_REL = "scripts/dev/resolve-agent"
 
 
 def _die(msg: str) -> NoReturn:
@@ -66,7 +66,7 @@ def _die(msg: str) -> NoReturn:
     raise SystemExit(1)
 
 
-# --- pure helpers (unit-tested in tests/dev/test_resolve.py) ----------------
+# --- pure helpers (unit-tested in packages/neutral/tests/dev/test_resolve.py) ----------------
 
 
 def parse_session_ref(ref: str) -> str:
@@ -274,8 +274,8 @@ def _unique_branch(slug: str, root: Path = _REPO_ROOT, prefix: str = "fix") -> s
 
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        prog="dev/resolve.py",
-        description="Run dev/resolve-agent against a reproduced bug, in a worktree.",
+        prog="scripts/dev/resolve.py",
+        description="Run scripts/dev/resolve-agent against a reproduced bug, in a worktree.",
     )
     p.add_argument(
         "session",
@@ -373,7 +373,7 @@ def _confirm_launch(
 def main() -> None:
     args = _parse_args()
 
-    # Source-checkout guard: dev/resolve-agent must exist next to this script.
+    # Source-checkout guard: scripts/dev/resolve-agent must exist next to this script.
     agent_dir = _REPO_ROOT / _AGENT_REL
     if not (agent_dir / "config.yaml").is_file():
         _die(
@@ -434,7 +434,7 @@ def main() -> None:
     # Pass the agent by ABSOLUTE path from this (main) checkout. `zof-neutral run`
     # resolves a relative agent path against its cwd — which we set to the fresh
     # fix worktree below — but that worktree is a bare checkout of `main` and does
-    # not necessarily contain dev/resolve-agent (e.g. run before this lands, or
+    # not necessarily contain scripts/dev/resolve-agent (e.g. run before this lands, or
     # from an older base), so a relative path could 404. The main checkout always
     # has the agent files; cwd stays the worktree so the agent still edits there.
     agent_arg = str(_REPO_ROOT / _AGENT_REL)
@@ -443,7 +443,7 @@ def main() -> None:
         cmd += ["--server", args.server]
 
     # A Linear key must be mirrored and named for passthrough to reach the runner.
-    from dev.repro import _launch_env
+    from scripts.dev.repro import _launch_env
 
     env = _launch_env(args.bug_url or "")
     print(f"→ running: {' '.join(cmd)}")

@@ -662,7 +662,7 @@ already uploaded or registered an agent. The response is the full
     caller-managed compute — a host registered via `zof-neutral host`
     (pass `host_id`) or a caller-managed runner (no `host_id`).
     `"managed"`: the SERVER provisions a sandbox host from its
-    `sandbox:` config (see `zof_neutral/server/managed_hosts.py`),
+    `sandbox:` config (see `packages/neutral/src/zof_neutral/server/managed_hosts.py`),
     starts `zof-neutral host` inside it, binds the session to it, and
     launches the runner there. With `"managed"`, `workspace` must
     NOT be set (422) — the server chooses it — and `host_id`, when
@@ -1586,10 +1586,10 @@ same session receive the same events. The stream terminates with
 
 ### Stream Events
 
-**Single source of truth: [`openapi.json`](../../openapi.json)** at
+**Single source of truth: [`openapi.json`](../../../../../openapi.json)** at
 the repo root. Every SSE event the server emits to clients is
 modeled as a typed Pydantic class in
-`zof_neutral/server/schemas.py`; the discriminated union
+`packages/neutral/src/zof_neutral/server/schemas.py`; the discriminated union
 `ServerStreamEvent` ties them together, and `scripts/dump_openapi.py`
 materializes that union into the OpenAPI 3.2 spec under
 `components.schemas.ServerStreamEvent` (referenced from the SSE
@@ -1648,7 +1648,7 @@ multiplexes them; the per-response stream emits them directly.
 | `response.elicitation_request` | `ElicitationRequestEvent` |
 | `response.elicitation_resolved` | `ElicitationResolvedEvent` |
 
-See the per-class docstring in `zof_neutral/server/schemas.py` for
+See the per-class docstring in `packages/neutral/src/zof_neutral/server/schemas.py` for
 the canonical wire shape and field types of each `response.*` event.
 When a child/sub-agent elicitation is mirrored into an ancestor stream,
 `response.elicitation_request.params.target_session_id` is the child

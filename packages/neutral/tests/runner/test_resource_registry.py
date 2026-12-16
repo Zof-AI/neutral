@@ -3462,7 +3462,7 @@ def test_list_resources_includes_default_env_when_spec_has_os_env(
 def test_list_resources_includes_default_env_when_no_spec() -> None:
     """list_resources preserves legacy behaviour when agent_spec is None.
 
-    Callers that do not pass an agent_spec (dev/standalone mode) must still
+    Callers that do not pass an agent_spec (scripts/dev/standalone mode) must still
     see the default environment so the filesystem API is usable.
     """
     reg = SessionResourceRegistry()
@@ -3535,7 +3535,7 @@ def test_compute_default_env_root_runner_workspace_overrides_absolute_cwd(
     cwd, the runner workspace STILL wins.
 
     This is the new contract under
-    designs/SESSION_WORKSPACE_SELECTION.md: an absolute cwd in the
+    docs/design/SESSION_WORKSPACE_SELECTION.md: an absolute cwd in the
     spec is a session-create-time *boundary*, not a runtime
     override. Host-launched sessions pick a workspace inside the
     boundary and that pick — not the boundary itself — drives the

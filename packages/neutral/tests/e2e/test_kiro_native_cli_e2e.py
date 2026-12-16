@@ -9,7 +9,7 @@ the Zof Neutral conversation.
 Run locally with a logged-in Kiro CLI::
 
     ZOF_NEUTRAL_E2E_KIRO_NATIVE=1 \
-    .venv/bin/python -m pytest tests/e2e/test_kiro_native_cli_e2e.py -v
+    .venv/bin/python -m pytest packages/neutral/tests/e2e/test_kiro_native_cli_e2e.py -v
 
 The test is skipped by default because ``kiro-cli`` authentication is anchored
 to the developer's ambient Kiro login; a binary present on CI may still be

@@ -119,7 +119,13 @@ def test_repl_overview_terminal_visibility(
     )
 
     yaml_path = (
-        zof_neutral_repo_root / "tests" / "resources" / "examples" / "terminal_workers.yaml"
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "terminal_workers.yaml"
     )
 
     child = spawn_zof_neutral_run(

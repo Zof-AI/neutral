@@ -14,14 +14,14 @@ opportunities.
 ## Run locally
 
 Use macOS or Linux (including WSL2), following the repository's
-[development setup](../../../CONTRIBUTING.md#development-setup).
+[development setup](../../../../CONTRIBUTING.md#development-setup).
 
 ```bash
 ZOF_NEUTRAL_SKIP_WEB_UI=true uv sync --locked --group test
 pnpm install --frozen-lockfile --filter web
 pnpm --filter web run build
 uv run --no-sync playwright install chromium
-uv run --no-sync dev/benchmarks/ui/run.py --output-dir artifacts/ui-benchmark
+uv run --no-sync scripts/dev/benchmarks/ui/run.py --output-dir artifacts/ui-benchmark
 ```
 
 On Linux, install Chromium's system libraries with
@@ -30,7 +30,7 @@ On Linux, install Chromium's system libraries with
 For a quick functional smoke run (not statistically useful):
 
 ```bash
-uv run --no-sync dev/benchmarks/ui/run.py --runs 1 --iterations 10 --warmup 3
+uv run --no-sync scripts/dev/benchmarks/ui/run.py --runs 1 --iterations 10 --warmup 3
 ```
 
 With fewer than 20 iterations, paired comparisons confirm slowdowns using P50
@@ -41,7 +41,7 @@ To compare two revisions, build each checkout's SPA to a separate directory
 candidate's driver:
 
 ```bash
-uv run --no-sync dev/benchmarks/ui/run.py \
+uv run --no-sync scripts/dev/benchmarks/ui/run.py \
   --web-dist /tmp/ui-candidate --revision CANDIDATE_SHA \
   --baseline-dist /tmp/ui-base --baseline-revision BASE_SHA \
   --output-dir artifacts/ui-benchmark

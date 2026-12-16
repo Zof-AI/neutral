@@ -2,11 +2,11 @@
 Real-server guard: an init-container crash loop must reach the managed session's
 ``sandbox_status`` within seconds, naming ``workspace-prep`` and carrying its log
 tail (the clone error), instead of polling out ``pod_ready_timeout_s`` with Pod
-events only. The cluster is the stub replayed by ``tests/e2e/_k8s_crashloop_stub_sdk``;
+events only. The cluster is the stub replayed by ``packages/neutral/tests/e2e/_k8s_crashloop_stub_sdk``;
 see that module for the scenario. The server process, its config parsing, the
 managed-session HTTP journey, the launcher's start wait and the failure-message
 builder are real.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

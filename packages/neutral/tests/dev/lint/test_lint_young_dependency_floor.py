@@ -1,4 +1,4 @@
-"""Tests for ``dev/lint/lint_young_dependency_floor.py``.
+"""Tests for ``scripts/dev/lint/lint_young_dependency_floor.py``.
 
 Mirrors that embargo young releases resolve zof-neutral's declared requirements,
 not uv.lock, so a published floor that only a release inside the uv cooldown
@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-import dev.lint.lint_young_dependency_floor as lint
+import scripts.dev.lint.lint_young_dependency_floor as lint
 
 NOW = datetime(2026, 10, 22, 15, 12, tzinfo=UTC)
 YOUNG_UPLOAD = "2026-10-16T22:15:24Z"

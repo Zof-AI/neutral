@@ -665,7 +665,7 @@ overhead are not worth handling rare interruptions. Successfully armed loops
 survive server and runner restarts using existing timer rows and conversation
 labels. A candidate stays paused until the session names it, then becomes active.
 
-See [loop tradeoffs](../../../docs/AUTOMATIONS.md) for the
+See [loop tradeoffs](../../../../../../docs/AUTOMATIONS.md) for the
 accepted interruption cases and the recovery machinery they avoid. Successful
 cleanup permanently disables loops on the source session, including after resume;
 the successor starts with an empty slot.
@@ -1151,8 +1151,8 @@ tab, create one custom task and one template task, then cancel another form.
 Expect page views, one template click per selection, successful creation
 interactions and one server creation event per saved task, and no creation event
 for the cancelled form. Check task ID and owner against the store; delete the
-probe tasks afterward. Run `tests/server/integration/test_scheduled_tasks_routes.py`
-and `web/src/lib/scheduledTasksApi.test.ts` for rejected-create and attribution
+probe tasks afterward. Run `packages/neutral/tests/server/integration/test_scheduled_tasks_routes.py`
+and `apps/web/src/lib/scheduledTasksApi.test.ts` for rejected-create and attribution
 coverage.
 
 ## Code

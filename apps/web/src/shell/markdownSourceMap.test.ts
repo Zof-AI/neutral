@@ -9,9 +9,9 @@ import {
   remapMarkdownComment,
 } from "./TipTapEditorHelpers";
 import { markdownSourceMap } from "./markdownSourceMap";
-import callTable from "../../../tests/e2e_ui/comments/fixtures/call-table.md?raw";
-import mixedStructures from "../../../tests/e2e_ui/comments/fixtures/mixed-structures.md?raw";
-import escapedPipe from "../../../tests/e2e_ui/comments/fixtures/escaped-pipe.md?raw";
+import callTable from "../../../../packages/neutral/tests/e2e_ui/comments/fixtures/call-table.md?raw";
+import mixedStructures from "../../../../packages/neutral/tests/e2e_ui/comments/fixtures/mixed-structures.md?raw";
+import escapedPipe from "../../../../packages/neutral/tests/e2e_ui/comments/fixtures/escaped-pipe.md?raw";
 
 installMarkdownParserPatch();
 let editor: Editor;

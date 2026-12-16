@@ -4,7 +4,7 @@ The browser pane is desktop-only: ``AppShell`` marks the Browser rail tab
 available when ``supportsBrowser()`` is true, i.e. when the Electron preload
 exposes ``window.zofNeutralDesktop.kind === "electron"`` *and* the embedded-
 browser bridge method ``browserOpenOrNavigate`` (an older desktop build that
-predates the feature lacks it) — see ``web/src/lib/nativeBridge.ts``. Browser
+predates the feature lacks it) — see ``apps/web/src/lib/nativeBridge.ts``. Browser
 is offered only from ``+`` and opens as a closable soft tab; there is no fixed
 Browser navigation icon.
 

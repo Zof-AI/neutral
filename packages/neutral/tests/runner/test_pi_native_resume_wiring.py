@@ -1,4 +1,4 @@
-"""Tests for pi-native fork/resume wiring in ``zof_neutral/runner/app.py``.
+"""Tests for pi-native fork/resume wiring in ``packages/neutral/src/zof_neutral/runner/app.py``.
 
 Covers reading the fork labels into ``_PiNativeLaunchConfig`` and the
 ``_resolve_pi_resume_session`` decision (cold resume, fork rebuild, fresh).

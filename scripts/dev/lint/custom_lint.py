@@ -3,7 +3,7 @@
 One pre-commit hook (``custom-lint``) runs this, so adding a new project lint
 rule no longer means adding another hook — just register it in :data:`RULES`.
 
-A rule is a module in ``dev/lint/`` exposing:
+A rule is a module in ``scripts/dev/lint/`` exposing:
 
 * ``RULE_NAME: str`` — the short hyphenated id shown in output.
 * ``check() -> list[str]`` — runs the rule over its own surface and returns one
@@ -15,7 +15,7 @@ Each rule owns its own file scope inside ``check()`` (via ``git ls-files``), so
 this runner takes no filenames and always evaluates the full surface. It exits
 non-zero if any rule reports a violation.
 
-To add a rule: write ``dev/lint/lint_<name>.py`` with the interface above and
+To add a rule: write ``scripts/dev/lint/lint_<name>.py`` with the interface above and
 append it to :data:`RULES`.
 """
 
@@ -25,7 +25,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from dev.lint import (
+from scripts.dev.lint import (
     lint_control_plane_env,
     lint_floating_runner_image,
     lint_plane_imports,

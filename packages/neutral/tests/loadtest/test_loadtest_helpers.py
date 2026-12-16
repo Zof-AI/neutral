@@ -1,12 +1,12 @@
 """Unit tests for the Zof Neutral load test's pure helpers.
 
 Deterministic, no stack boot / no network — the fast regression net for the
-``dev/loadtest/`` tooling. A full boot-a-stack e2e (server + mock LLM + real
+``scripts/dev/loadtest/`` tooling. A full boot-a-stack e2e (server + mock LLM + real
 host + runner subprocesses) is far too heavy and flaky for CI for a dev-only
 tool; instead these cover the logic most likely to silently break under
 maintenance: locust argv wiring, the mock-reply builder, and result formatting
 (including the Aggregated-row dedupe). Mirrors
-``tests/benchmarks/test_benchmark_smoke.py``, which unit-tests its pure layers
+``packages/neutral/tests/benchmarks/test_benchmark_smoke.py``, which unit-tests its pure layers
 the same way.
 
 ``run.py`` is loaded by path (it's a script, not an importable package module);
@@ -25,11 +25,11 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 
-_RUN_PY = REPO_ROOT / "dev" / "loadtest" / "run.py"
+_RUN_PY = REPO_ROOT / "scripts" / "dev" / "loadtest" / "run.py"
 
 
 def _load_run_module():
-    """Import dev/loadtest/run.py as a module (top level is import-cheap)."""
+    """Import scripts/dev/loadtest/run.py as a module (top level is import-cheap)."""
     spec = importlib.util.spec_from_file_location("_loadtest_run", _RUN_PY)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

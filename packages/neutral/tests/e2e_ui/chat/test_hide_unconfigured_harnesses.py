@@ -1,7 +1,7 @@
 """E2E: the "Hide unconfigured harnesses" setting filters the New Chat picker.
 
 The landing composer (``NewChatLandingScreen`` in
-``web/src/shell/NewChatDialog.tsx``) lists every harness and badges the ones
+``apps/web/src/shell/NewChatDialog.tsx``) lists every harness and badges the ones
 that aren't set up on the selected host. The Settings → Appearance toggle
 ``HideUnconfiguredHarnessesControl`` (``pages/SettingsPage.tsx``) writes
 ``localStorage["zof-neutral:hide-unconfigured-harnesses"]``; when on, the picker's

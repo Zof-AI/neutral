@@ -12,11 +12,11 @@ opening and painting.
 
 The overview binding is ``Ctrl+O`` (it moved off ``Ctrl+G``, which
 Warp and some terminals intercept for their own search before the
-app sees it — see ``zof_neutral/repl/_repl.py`` "Why Ctrl+O and not
+app sees it — see ``packages/neutral/src/zof_neutral/repl/_repl.py`` "Why Ctrl+O and not
 Ctrl+G"). This file was renamed from ``test_repl_ctrl_g_overview``
 to match.
 
-Design reference: ``designs/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
+Design reference: ``docs/design/ZOF_NEUTRAL_INTEGRATION.md`` §Phase 0
 REPL pexpect suite — "debug overview".
 """
 
@@ -79,7 +79,15 @@ def test_repl_ctrl_o_overview_toggle(
         response queues.
     """
     configure_mock_llm(mock_llm_server_url, [{"text": "ok"}])
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

@@ -39,7 +39,7 @@ Three levels of abstraction are available:
 ### Install
 
 ```bash
-pip install -e sdks/python-client
+pip install -e packages/sdk-python
 ```
 
 ### Minimal invocation
@@ -95,7 +95,7 @@ Provides:
 ### Install
 
 ```bash
-pip install -e sdks/ui
+pip install -e packages/sdk-ui
 ```
 
 (Pulls in `zof-neutral-client` as a dependency.)
@@ -162,6 +162,6 @@ stream = pipe(
 
 ## Reference Implementation
 
-The built-in REPL at `zof_neutral/repl/` demonstrates all features:
+The built-in REPL at `packages/neutral/src/zof_neutral/repl/` demonstrates all features:
 streaming, tool calls, reasoning, slash commands, conversation
-switching, elapsed timer. See `zof_neutral/repl/_repl.py`.
+switching, elapsed timer. See `packages/neutral/src/zof_neutral/repl/_repl.py`.

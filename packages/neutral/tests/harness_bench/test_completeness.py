@@ -14,7 +14,7 @@ import sys
 
 import pytest
 
-from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.repo_paths import TESTS_PARENT
 from tests.harness_bench.__main__ import main
 from tests.harness_bench.bench import BenchMatrix, HarnessReport
 from tests.harness_bench.driver import TurnResult
@@ -162,7 +162,7 @@ def test_missing_cli_real_process(require_complete, tmp_path):
     result = subprocess.run(
         args,
         env=env,
-        cwd=REPO_ROOT,
+        cwd=TESTS_PARENT,
         text=True,
         capture_output=True,
         timeout=30,

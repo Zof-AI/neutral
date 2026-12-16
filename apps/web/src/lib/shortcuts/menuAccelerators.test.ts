@@ -16,7 +16,7 @@ import {
 
 const ELECTRON_SOURCES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../../electron/src",
+  "../../../../desktop/src",
 );
 
 // The global Show shortcut's setting has accelerator fields too, but no menu items.

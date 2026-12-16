@@ -13,7 +13,7 @@ harness for local execution.
 
 Usage::
 
-    pytest tests/e2e/test_coder_subagent.py -v
+    pytest packages/neutral/tests/e2e/test_coder_subagent.py -v
 """
 
 from __future__ import annotations

@@ -21,7 +21,7 @@ the Anthropic wire via the mock LLM's request capture.
 
 Usage::
 
-    pytest tests/e2e/test_web_search_claude_sdk_bare_model.py -v --timeout=300
+    pytest packages/neutral/tests/e2e/test_web_search_claude_sdk_bare_model.py -v --timeout=300
 """
 
 from __future__ import annotations

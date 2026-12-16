@@ -1201,7 +1201,7 @@ def test_render_startup_banner_contains_agent_name() -> None:
     """
     ansi = _render_startup_banner_ansi("hello world")
     # ``\x1b[1m`` is the SGR Bold sequence; the legacy banner
-    # builder wraps the agent label with it (zof_neutral/inner/
+    # builder wraps the agent label with it (packages/neutral/src/zof_neutral/inner/
     # cli.py:988-989). If the prefix is missing, the agent name
     # would render in the same weight as the dim hint line —
     # the typographic hierarchy that distinguishes them is gone.

@@ -98,7 +98,7 @@ def reminder_rig(tmp_path: Path, mock_llm_server_url: str) -> Iterator[_Rig]:
             if role == "ui":
                 argv = ["pnpm", "exec", "vite", "--host", "127.0.0.1"]
                 argv += ["--port", str(ports["ui"]), "--strictPort"]
-                cwd = _REPO_ROOT / "web"
+                cwd = _REPO_ROOT / "apps" / "web"
                 process_env = {
                     **env,
                     "ZOF_NEUTRAL_URL": urls["server"],

@@ -40,7 +40,7 @@ function fakeScript() {
   const result = spawnSync(
     PYTHON,
     ["-c", "from zof_neutral.server.dictation import FAKE_SCRIPT; print(FAKE_SCRIPT)"],
-    { encoding: "utf8", env: { ...process.env, PYTHONPATH: REPO_ROOT } },
+    { encoding: "utf8", env: { ...process.env, PYTHONPATH: path.join(REPO_ROOT, "packages", "neutral", "src") } },
   );
   assert.equal(result.status, 0, `could not read FAKE_SCRIPT: ${result.stderr}`);
   return result.stdout.trim();

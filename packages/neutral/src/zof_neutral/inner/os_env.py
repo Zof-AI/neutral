@@ -880,7 +880,7 @@ class _HelperProcessClient:
         sandbox = self.sandbox
         if sandbox.active:
             # Editable installs need the framework inside the helper's mount namespace.
-            sandbox = with_additional_read_roots(sandbox, [Path(__file__).resolve().parents[1]])
+            sandbox = with_additional_read_roots(sandbox, [_project_root()])
             if self._model_access is not None:
                 sandbox = self._model_access.protect_sources(sandbox, self.cwd)
         if self._copy_on_write_environment is not None:

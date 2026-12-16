@@ -17,7 +17,7 @@ fan-out with the guardrail configured — and this test FAILS.
 Registration and mock scripting mirror ``approval_session`` in the parent
 conftest (strict ``config.yaml`` bundle parser — the one that honors
 ``guardrails``) plus the two-file parent+child bundle shape of
-``tests/e2e/test_spawn_bounds_subagent_dispatch_e2e.py``.
+``packages/neutral/tests/e2e/test_spawn_bounds_subagent_dispatch_e2e.py``.
 """
 
 from __future__ import annotations

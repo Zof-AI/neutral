@@ -235,7 +235,7 @@ def _previous_release_service():
     from pathlib import Path
 
     shown = subprocess.run(
-        ["git", "show", "origin/main:zof_neutral/spaces/service.py"],
+        ["git", "show", "origin/main:packages/neutral/src/zof_neutral/spaces/service.py"],
         capture_output=True,
         text=True,
         check=False,

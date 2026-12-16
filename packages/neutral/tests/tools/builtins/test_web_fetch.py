@@ -381,7 +381,7 @@ def test_web_fetch_is_runner_dispatched() -> None:
     The Tool itself owns only the schema and the researcher
     sub-agent spec; the actual spawn runs through
     ``_execute_subagent_tool`` from
-    ``zof_neutral/runner/tool_dispatch.py``. If a future change
+    ``packages/neutral/src/zof_neutral/runner/tool_dispatch.py``. If a future change
     drops web_fetch from ``_ALL_LOCAL_TOOLS`` the LLM would call
     ``Tool.invoke`` which now raises ``NotImplementedError`` — a
     silent regression. Pinning the membership here keeps the two

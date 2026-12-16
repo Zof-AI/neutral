@@ -1,7 +1,7 @@
 # OpenCode v2 support for `opencode-native`
 
 **Status:** implemented · **Date:** 2026-09-25 · **Harness:** `opencode-native` ·
-**User guide:** [`docs/opencode-native.md`](../docs/opencode-native.md)
+**User guide:** [`docs/opencode-native.md`](../opencode-native.md)
 
 ## Goal
 

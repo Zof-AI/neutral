@@ -248,11 +248,11 @@ def test_set_current_test_publishes_and_clears_sidecar(
     """
     monkeypatch.setenv(_usage_observer._ENV_VAR, str(tmp_path / "tokens.json"))
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw2")
-    _usage_observer.set_current_test("tests/e2e/test_x.py::test_y")
+    _usage_observer.set_current_test("packages/neutral/tests/e2e/test_x.py::test_y")
     sidecar = tmp_path / "tokens-current-test-gw2.txt"
     # Worker id in the name keeps parallel xdist workers (each with its
     # own spawned server) from clobbering each other's attribution.
-    assert sidecar.read_text() == "tests/e2e/test_x.py::test_y"
+    assert sidecar.read_text() == "packages/neutral/tests/e2e/test_x.py::test_y"
     # ``.txt`` so neither the aggregator nor the artifact upload step
     # (both glob tokens*.json) picks the sidecar up as a usage file.
     assert list(tmp_path.glob("tokens*.json")) == []
@@ -277,10 +277,15 @@ def test_record_falls_back_to_sidecar_when_no_inprocess_nodeid(
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
     # _CURRENT_NODEID is None (autouse reset fixture); the sidecar
     # below simulates the parent test process having published one.
-    (tmp_path / "tokens-current-test-main.txt").write_text("tests/e2e/test_x.py::test_y")
+    (tmp_path / "tokens-current-test-main.txt").write_text(
+        "packages/neutral/tests/e2e/test_x.py::test_y"
+    )
     _usage_observer.notify(model="m", input_tokens=10, output_tokens=5, total_tokens=15)
     assert "<no-test>" not in _usage_observer._RECORDS
-    assert _usage_observer._RECORDS["tests/e2e/test_x.py::test_y"]["total_tokens"] == 15
+    assert (
+        _usage_observer._RECORDS["packages/neutral/tests/e2e/test_x.py::test_y"]["total_tokens"]
+        == 15
+    )
 
 
 def test_subprocess_attributes_usage_to_parent_test_via_sidecar(tmp_path: Path) -> None:
@@ -293,7 +298,9 @@ def test_subprocess_attributes_usage_to_parent_test_via_sidecar(tmp_path: Path) 
     by it.
     """
     target = tmp_path / "tokens.json"
-    (tmp_path / "tokens-current-test-main.txt").write_text("tests/e2e/test_x.py::test_y")
+    (tmp_path / "tokens-current-test-main.txt").write_text(
+        "packages/neutral/tests/e2e/test_x.py::test_y"
+    )
     script = (
         "from zof_neutral.llms import _usage_observer\n"
         "_usage_observer.notify(model='m', input_tokens=7, output_tokens=3, total_tokens=10)\n"
@@ -313,7 +320,7 @@ def test_subprocess_attributes_usage_to_parent_test_via_sidecar(tmp_path: Path) 
     # The nodeid crossed the process boundary: the child's bucket key
     # is the parent's test, not <no-test>. A <no-test> key here means
     # the sidecar read fell through and per-test attribution is lost.
-    assert payload["by_test"]["tests/e2e/test_x.py::test_y"]["total_tokens"] == 10
+    assert payload["by_test"]["packages/neutral/tests/e2e/test_x.py::test_y"]["total_tokens"] == 10
     assert "<no-test>" not in payload["by_test"]
 
 

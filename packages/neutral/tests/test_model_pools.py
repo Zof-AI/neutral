@@ -39,8 +39,12 @@ def test_spread_off_returns_input(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_spread_is_deterministic_and_in_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(_SPREAD_ENV, "1")
-    first = _model_pools.resolve_model("databricks-gpt-5-4", key="tests/foo.py::test_bar")
-    second = _model_pools.resolve_model("databricks-gpt-5-4", key="tests/foo.py::test_bar")
+    first = _model_pools.resolve_model(
+        "databricks-gpt-5-4", key="packages/neutral/tests/foo.py::test_bar"
+    )
+    second = _model_pools.resolve_model(
+        "databricks-gpt-5-4", key="packages/neutral/tests/foo.py::test_bar"
+    )
     # Same key -> same member; CI failures reproduce locally.
     assert first == second
     assert first in _GPT_POOL
@@ -49,7 +53,9 @@ def test_spread_is_deterministic_and_in_pool(monkeypatch: pytest.MonkeyPatch) ->
 def test_spread_distributes_across_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(_SPREAD_ENV, "1")
     resolved = {
-        _model_pools.resolve_model("databricks-claude-sonnet-4-6", key=f"tests/t{i}.py::test")
+        _model_pools.resolve_model(
+            "databricks-claude-sonnet-4-6", key=f"packages/neutral/tests/t{i}.py::test"
+        )
         for i in range(64)
     }
     # 64 keys must hit BOTH members, else the hash is degenerate.
@@ -100,14 +106,16 @@ def test_rotation_walks_full_provider_chain(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_pinned_context_disables_everything(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(_SPREAD_ENV, "1")
-    _model_pools.set_current_test("tests/foo.py::test_pinned", attempt=1, pinned=True)
+    _model_pools.set_current_test(
+        "packages/neutral/tests/foo.py::test_pinned", attempt=1, pinned=True
+    )
     # model_pinned wins over spread AND retry rotation.
     assert _model_pools.resolve_model("databricks-gpt-5-4") == "databricks-gpt-5-4"
 
 
 def test_context_supplies_default_key_and_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(_SPREAD_ENV, "1")
-    nodeid = "tests/foo.py::test_ctx"
+    nodeid = "packages/neutral/tests/foo.py::test_ctx"
     _model_pools.set_current_test(nodeid, attempt=0, pinned=False)
     via_context = _model_pools.resolve_model("databricks-gpt-5-4")
     # Implicit context key == passing the nodeid explicitly.

@@ -26,6 +26,6 @@ Helpers shared by multiple modules live in `_support.py`; helpers used by one
 module stay beside their tests. Search a retained test name to find an old failure:
 
 ```sh
-rg 'def test_name' tests/harnesses/codex_native/app_server
-uv run --no-sync pytest tests/harnesses/codex_native/app_server --reruns 0 -n 4 --dist loadfile
+rg 'def test_name' packages/neutral/tests/harnesses/codex_native/app_server
+uv run --no-sync pytest packages/neutral/tests/harnesses/codex_native/app_server --reruns 0 -n 4 --dist loadfile
 ```

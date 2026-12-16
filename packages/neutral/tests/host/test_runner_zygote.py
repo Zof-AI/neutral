@@ -1094,7 +1094,7 @@ def test_operator_malloc_override_wins_at_the_zygote_exec(monkeypatch, tmp_path)
 
 
 def test_zygote_boots_from_inside_an_zof_neutral_checkout(monkeypatch, tmp_path) -> None:
-    """A daemon whose cwd holds a ``zof_neutral/`` package still starts a zygote.
+    """A daemon whose cwd holds a ``packages/neutral/src/zof_neutral/`` package still starts a zygote.
 
     The zygote inherits the daemon's cwd, which ``python -m`` would prepend to
     ``sys.path``, so a daemon started inside a zof-neutral checkout would import
@@ -1103,7 +1103,7 @@ def test_zygote_boots_from_inside_an_zof_neutral_checkout(monkeypatch, tmp_path)
 
     :param monkeypatch: Fixture used to run from the poisoned directory.
     :param tmp_path: Temp dir holding the poisoned package and the zygote log.
-    """
+    """  # noqa: E501
     package = tmp_path / "zof_neutral"
     package.mkdir()
     (package / "__init__.py").write_text('raise ImportError("poisoned zof-neutral")\n')

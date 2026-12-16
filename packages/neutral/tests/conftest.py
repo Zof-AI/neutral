@@ -34,6 +34,12 @@ try:
 except OSError:
     _TEST_HARNESS_TMP_PARENT = Path(tempfile.mkdtemp(prefix="zof-neutral-h-"))
 os.environ["ZOF_NEUTRAL_HARNESS_TMP_PARENT"] = str(_TEST_HARNESS_TMP_PARENT)
+# Subprocesses import helpers as ``tests.*``. The editable install now adds only
+# packages/neutral/src to sys.path, so put the tests' parent on PYTHONPATH for them.
+_TESTS_PARENT = str(Path(__file__).resolve().parent.parent)
+os.environ["PYTHONPATH"] = os.pathsep.join(
+    p for p in (_TESTS_PARENT, os.environ.get("PYTHONPATH")) if p
+)
 # Provider-key Codex-native bridges otherwise land under the shared /var/tmp root.
 os.environ["ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"] = tempfile.mkdtemp(
     prefix="zof-neutral-codex-key-"
@@ -63,8 +69,8 @@ os.environ.setdefault("ZOF_NEUTRAL_DISABLE_CATALOG_LOOKUP", "1")
 # (401). An explicit AUTH_PROVIDER always wins over the enable switch, so
 # pinning it here keeps tests deterministic regardless of the ambient
 # shell. Accounts/OIDC-specific tests still opt in by monkeypatching the
-# vars inside their own fixtures (tests/server/test_accounts.py,
-# tests/server/test_oidc.py). Module-level setdefault rather than a fixture
+# vars inside their own fixtures (packages/neutral/tests/server/test_accounts.py,
+# packages/neutral/tests/server/test_oidc.py). Module-level setdefault rather than a fixture
 # so subprocess-spawning tests (e2e shells out to `zof-neutral run`) inherit
 # the pin via env.
 os.environ.setdefault("ZOF_NEUTRAL_AUTH_PROVIDER", "header")
@@ -139,7 +145,7 @@ def _run_test_environment_guardrails(config: pytest.Config) -> None:
     """Enforce test-environment guardrails at session start.
 
     Hard-fail: :func:`check_test_environment` raises on anything that
-    looks like a real (non-test) DB or a base URL aimed at a dev/prod host
+    looks like a real (non-test) DB or a base URL aimed at a scripts/dev/prod host
     or port. Set ``ZOF_NEUTRAL_DISABLE_TEST_GUARDRAILS=1`` to temporarily
     downgrade violations to warn-only for deliberate integration runs.
     """
@@ -369,8 +375,8 @@ def pytest_addoption(parser):
         default=None,
         help=(
             "LLM API key for integration / e2e tests. Required when running "
-            "tests/e2e/ (those tests assert it's non-None via the live_server "
-            "fixture); optional for tests/frontends/ integration tests "
+            "packages/neutral/tests/e2e/ (those tests assert it's non-None via the live_server "
+            "fixture); optional for packages/neutral/tests/frontends/ integration tests "
             "(those skip gracefully when the key is absent)."
         ),
     )
@@ -777,7 +783,7 @@ def cleanup_snapshot_failures(pytestconfig: pytest.Config) -> Generator[None, No
     ``mkdir(exist_ok=True)`` re-raises ``FileExistsError`` when another
     worker deletes the dir in the window between them, and that fixture error
     cascades to every test on the worker. This override (a conftest fixture
-    shadows the plugin fixture of the same name for the whole ``tests/`` tree)
+    shadows the plugin fixture of the same name for the whole ``packages/neutral/tests/`` tree)
     keys the leaf off ``PYTEST_XDIST_WORKER`` so no two workers ever touch the
     same directory — the race is gone by construction, with no retries or
     sleeps. The shared parent is only ever created (never deleted), so the
@@ -1090,9 +1096,9 @@ def lowered_idle_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
     that DO exercise markers can override locally with another
     ``monkeypatch.setattr``.
 
-    Shared between ``tests/inner/test_terminal.py`` (threaded /
+    Shared between ``packages/neutral/tests/inner/test_terminal.py`` (threaded /
     asyncio watcher mechanics) and
-    ``tests/tools/builtins/test_sys_terminal.py`` (AP-side
+    ``packages/neutral/tests/tools/builtins/test_sys_terminal.py`` (AP-side
     ``notify_when_idle`` end-to-end). Promoted to root conftest
     rather than duplicated per file so the threshold values stay
     in lockstep — a future tuning change touches one location.

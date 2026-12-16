@@ -122,59 +122,59 @@ No E2E test drives the page yet. For each sub-feature, the tests named first
 cover its logic, but not every label in this file or the Discard dialog. The
 manual steps after them check the labels.
 
-- `host-recovery`: `web/src/newPullRequestPage/shell/PullRequestPanel.test.tsx`.
+- `host-recovery`: `apps/web/src/newPullRequestPage/shell/PullRequestPanel.test.tsx`.
   Manually, stop the session's host, then open or reload the page. Confirm the
   reconnecting and **Can’t reach this session’s machine** states. Start the
   host again and choose **Check again**. The pull request shows. Then stop the
   host while the pull request shows: it stays, with the **Showing what was
   loaded before** notice.
-- `comment-recovery`: `web/src/pullRequestReviews/pendingComposer.test.ts` and
-  `web/src/pullRequestReviews/usePendingReview.host.test.tsx`.
-- `finish-review`: `web/src/pullRequestReviews/usePendingFinish.hosts.test.tsx`
-  and `web/src/pullRequestReviews/useReviewSubmit.host.test.tsx`. Manually,
+- `comment-recovery`: `apps/web/src/pullRequestReviews/pendingComposer.test.ts` and
+  `apps/web/src/pullRequestReviews/usePendingReview.host.test.tsx`.
+- `finish-review`: `apps/web/src/pullRequestReviews/usePendingFinish.hosts.test.tsx`
+  and `apps/web/src/pullRequestReviews/useReviewSubmit.host.test.tsx`. Manually,
   choose **Start a review** on a line comment, then add a second comment.
   Confirm **Finish review · 2**. Submit it and confirm one review on GitHub.
-- `discard-review`: `web/src/pullRequestReviews/pendingReviewChanges.host.test.tsx`
+- `discard-review`: `apps/web/src/pullRequestReviews/pendingReviewChanges.host.test.tsx`
   (“lets the owner delete a draft and discard the review”) and
-  `web/src/pullRequestReviews/usePendingFinish.hosts.test.tsx`. Manually, start
+  `apps/web/src/pullRequestReviews/usePendingFinish.hosts.test.tsx`. Manually, start
   a review with one comment, open the **Review** menu and choose **Discard
   review…**. Confirm the dialog names one comment. Choose **Discard review** and
   confirm that GitHub shows no pending review.
 - `commit-history`:
-  `web/src/pullRequestCommitHistory/PullRequestCommitHistory.test.tsx`.
+  `apps/web/src/pullRequestCommitHistory/PullRequestCommitHistory.test.tsx`.
   Manually, open Commits, type part of a commit SHA in **Find commits**, and
   open the matching card. Its changes show.
-- `changes-toolbar`: `web/src/components/diff-review/DiffReview.test.tsx`,
-  `web/src/components/diff-review/DiffReviewToolbar.test.tsx`,
-  `web/src/lib/fileViewPreferences.test.ts`, `web/src/shell/FileViewer.test.tsx`,
-  `tests/e2e_ui/github/test_new_pull_request_page.py` and
-  `tests/e2e_ui/sessions/test_workspace_sidebar_v2.py`. Manually, open Changes and
+- `changes-toolbar`: `apps/web/src/components/diff-review/DiffReview.test.tsx`,
+  `apps/web/src/components/diff-review/DiffReviewToolbar.test.tsx`,
+  `apps/web/src/lib/fileViewPreferences.test.ts`, `apps/web/src/shell/FileViewer.test.tsx`,
+  `packages/neutral/tests/e2e_ui/github/test_new_pull_request_page.py` and
+  `packages/neutral/tests/e2e_ui/sessions/test_workspace_sidebar_v2.py`. Manually, open Changes and
   confirm the filter, test-file and collapse buttons lead the toolbar before a
   divider. Open **Diff options**, choose **Side by side**: the diff splits and the
   panel stays open, and a second tab on the same review follows at once.
-- `changes-viewed-filter`: `web/src/components/diff-review/DiffReview.test.tsx`,
-  `web/src/components/diff-review/diffReviewModel.test.ts`,
-  `web/src/components/diff-review/diffReviewCommands.test.ts` and
-  `tests/e2e_ui/files/test_diffs_review.py`. Manually, mark a file **Viewed**, then
+- `changes-viewed-filter`: `apps/web/src/components/diff-review/DiffReview.test.tsx`,
+  `apps/web/src/components/diff-review/diffReviewModel.test.ts`,
+  `apps/web/src/components/diff-review/diffReviewCommands.test.ts` and
+  `packages/neutral/tests/e2e_ui/files/test_diffs_review.py`. Manually, mark a file **Viewed**, then
   turn off **Show viewed files** in the filter menu: the file leaves the list and
   the count notes how many are shown. Mark another file: it folds but stays until
   a filter changes.
-- `changes-viewed-progress`: `web/src/components/diff-review/DiffReview.test.tsx`,
-  `web/src/components/diff-review/viewedFiles.test.ts`,
-  `tests/e2e_ui/github/test_new_pull_request_page.py` and
-  `tests/e2e_ui/files/test_diffs_review.py`. Manually, open Changes and mark a file
+- `changes-viewed-progress`: `apps/web/src/components/diff-review/DiffReview.test.tsx`,
+  `apps/web/src/components/diff-review/viewedFiles.test.ts`,
+  `packages/neutral/tests/e2e_ui/github/test_new_pull_request_page.py` and
+  `packages/neutral/tests/e2e_ui/files/test_diffs_review.py`. Manually, open Changes and mark a file
   **Viewed**: the ring after the toolbar's filters fills by one file's share and the
   count goes up by one. Choose **Skip test files**: the count stays and notes how many are
   shown.
 - `header-account`: unit tests only, in
-  `web/src/pullRequestPage/PullRequestAccountTrigger.test.tsx` and the header's
-  account tests in `web/src/newPullRequestPage/shell/PullRequestPanel.test.tsx`.
+  `apps/web/src/pullRequestPage/PullRequestAccountTrigger.test.tsx` and the header's
+  account tests in `apps/web/src/newPullRequestPage/shell/PullRequestPanel.test.tsx`.
   Manually, open a pull request and confirm the top-right **@login** matches the
   account `gh` uses for that repository on the session's host.
 - `chat-link-menu`: see [Pull request conversations](./pull-request-conversations.md).
 
 The flag's default is covered by
-`tests/server/test_feature_flags.py::test_pull_requests_v2_is_opt_in_and_does_not_follow_workspace_sidebar_v2`.
+`packages/neutral/tests/server/test_feature_flags.py::test_pull_requests_v2_is_opt_in_and_does_not_follow_workspace_sidebar_v2`.
 
 ## Gotchas
 

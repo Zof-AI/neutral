@@ -13,7 +13,7 @@ from zof_neutral.server.bundles import validate_agent_bundle
 from zof_neutral.spec import load, materialize_bundle
 from zof_neutral.tools.builtins.load_skill import LoadSkillTool, list_skill_resources
 
-_AGENT = REPO_ROOT / "dev" / "resolve-agent"
+_AGENT = REPO_ROOT / "scripts" / "dev" / "resolve-agent"
 
 
 @pytest.mark.parametrize("target_repo", ["zof-neutral", "zof-neutral-internal"])

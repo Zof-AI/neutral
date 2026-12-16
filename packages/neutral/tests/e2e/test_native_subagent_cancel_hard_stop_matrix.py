@@ -15,7 +15,7 @@ Reproduced with a mock HTTP transport; no real harness binary is required.
 
 Usage::
 
-    pytest tests/e2e/test_native_subagent_cancel_hard_stop_matrix.py -v
+    pytest packages/neutral/tests/e2e/test_native_subagent_cancel_hard_stop_matrix.py -v
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@ files. A child with an intermediate message and no completion record stays
 unfinished after the five-second idle observation. The parent must not receive
 a "finished (completed)" inbox notification.
 
-Run: pytest tests/e2e_ui/agents/test_subagent_inactivity.py
+Run: pytest packages/neutral/tests/e2e_ui/agents/test_subagent_inactivity.py
 """
 
 from __future__ import annotations

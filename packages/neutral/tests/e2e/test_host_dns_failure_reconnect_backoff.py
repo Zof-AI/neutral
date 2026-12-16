@@ -22,8 +22,8 @@ grows past the 0.5s base.
 
 Run with::
 
-    python -m pytest tests/e2e/test_host_dns_failure_reconnect_backoff.py -v --timeout=180
-"""
+    python -m pytest packages/neutral/tests/e2e/test_host_dns_failure_reconnect_backoff.py -v --timeout=180
+"""  # noqa: E501
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ _REPO_ROOT = REPO_ROOT
 # The hostname the shim makes unresolvable; never touches real DNS.
 _UNRESOLVABLE_HOST = "vpn-only-server.zof-neutral-dns.invalid"
 
-# Mirrors _RECONNECT_BASE_S in zof_neutral/host/connect.py: the fixed
+# Mirrors _RECONNECT_BASE_S in packages/neutral/src/zof_neutral/host/connect.py: the fixed
 # interval the buggy path announces on every attempt. A working backoff
 # must announce something larger within a few attempts.
 _RECONNECT_BASE_S = 0.5

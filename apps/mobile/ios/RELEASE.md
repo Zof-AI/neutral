@@ -11,7 +11,7 @@ follow-up).
    (`xcode-select -p` should point at your Xcode).
 2. **Install fastlane** (pinned via `Gemfile`):
    ```sh
-   cd web/ios
+   cd apps/mobile/ios
    bundle install
    ```
 3. **Create the app record** in [App Store Connect](https://appstoreconnect.apple.com)
@@ -32,7 +32,7 @@ follow-up).
 ## Cutting a TestFlight build
 
 ```sh
-cd web/ios
+cd apps/mobile/ios
 bundle exec fastlane beta
 ```
 

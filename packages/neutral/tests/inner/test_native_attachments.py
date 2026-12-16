@@ -700,9 +700,9 @@ def test_client_server_filesystem_extension_parity() -> None:
     """Client and server default to the same filesystem attachment extensions."""
     from zof_neutral.inner.native_attachments import DEFAULT_FILESYSTEM_ATTACHMENT_EXTENSIONS
 
-    ts_path = REPO_ROOT / "web" / "src" / "lib" / "attachments.ts"
+    ts_path = REPO_ROOT / "apps" / "web" / "src" / "lib" / "attachments.ts"
     if not ts_path.exists():
-        pytest.skip("web/src/lib/attachments.ts not present (server-only checkout)")
+        pytest.skip("apps/web/src/lib/attachments.ts not present (server-only checkout)")
     block = ts_path.read_text().split("DEFAULT_FILESYSTEM_ATTACHMENT_EXTENSIONS = new Set([")[1]
     client_exts = set(re.findall(r'"(\.[a-z0-9]+)"', block.split("]")[0]))
 

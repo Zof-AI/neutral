@@ -12,7 +12,7 @@ binds its listener, so no login or model credentials are needed.
 
 Runs with only the ``codex`` CLI installed::
 
-    pytest tests/e2e/test_codex_native_orphaned_backfill_lease_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_codex_native_orphaned_backfill_lease_e2e.py -v
 """
 
 from __future__ import annotations

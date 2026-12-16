@@ -4,7 +4,7 @@ Read this before writing a page's script. `window.zofNeutral` is defined before 
 `await window.zofNeutral.connect()` resolves to the client, and repeated calls share one. Every promise
 rejects with a `ZofNeutralError`: check `window.zofNeutral.isZofNeutralError(error)`, then read `error.code`.
 
-The declarations below are the public types in `web/src/spaces/sdk/zofNeutralSdkTypes.ts`, without their
+The declarations below are the public types in `apps/web/src/spaces/sdk/zofNeutralSdkTypes.ts`, without their
 comments. A test keeps them identical to that file, so this reference changes with the SDK. Pages are
 plain JavaScript; the types show the signatures.
 

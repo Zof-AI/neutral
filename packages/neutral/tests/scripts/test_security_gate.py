@@ -415,7 +415,7 @@ def test_dependabot_diff_still_blocks_on_detector_findings(tmp_path, detector, p
     assert outputs["scan"] == "true"
     step = next(step for step in _steps("security-scan.yml", "scan") if step["name"] == detector)
     diff = tmp_path / "pr.diff"
-    diff.write_text(_diff("tests/test_dependency.py", [payload]))
+    diff.write_text(_diff("packages/neutral/tests/test_dependency.py", [payload]))
     result = subprocess.run(
         ["bash", "-eo", "pipefail", "-c", step["run"]],
         cwd=_ROOT,

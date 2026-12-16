@@ -45,31 +45,31 @@ and an isolated instance. Browser fixtures replace provider responses and do
 not contact Azure DevOps or invoke the Azure CLI.
 
 Shared render recovery has component coverage in
-`web/src/components/RenderErrorBoundary.test.tsx` and
-`web/src/shell/AppShell.pullRequestTabVisibility.test.tsx`. For each panel entry
+`apps/web/src/components/RenderErrorBoundary.test.tsx` and
+`apps/web/src/shell/AppShell.pullRequestTabVisibility.test.tsx`. For each panel entry
 above, inject a panel render exception, confirm chat and tab/Close controls
 remain usable, clear the fault, and choose **Try again**. Switching sessions
 should also recover. This is separate from provider authentication failures.
 
 - `desktop-rail`, `desktop-composer`, and `mobile-composer`:
-  `tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_devops_tab_shows_provider_repo_and_pull_request`
+  `packages/neutral/tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_devops_tab_shows_provider_repo_and_pull_request`
   opens Summary and Changes, then expands unchanged context. The rail variant
   also proves a signed-in credential works without the Azure CLI.
 - Associations:
-  `tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_link_select_unlink_explains_outside_workspace_diff`
+  `packages/neutral/tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_link_select_unlink_explains_outside_workspace_diff`
   links another repository's request, shows its diff limitation, switches
   selection and removes it.
 - Partial and unsupported states:
-  `tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_partial_results_keep_loaded_data_and_explain_unavailable_diff`
+  `packages/neutral/tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_partial_results_keep_loaded_data_and_explain_unavailable_diff`
   and
-  `tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_unsupported_remote_shows_empty_state_without_a_provider_name`
+  `packages/neutral/tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_unsupported_remote_shows_empty_state_without_a_provider_name`
   check visible explanations, including the Comments tab's incomplete-list
   notice, without implying an empty successful response.
 - `canvas`:
-  `tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_canvas_link_uses_provider_identity`
+  `packages/neutral/tests/e2e_ui/azure_devops/test_azure_devops_tab.py::test_azure_canvas_link_uses_provider_identity`
   checks the request's `!` number and exact external URL.
 - `agent-tool`: browser fixtures do not verify automatic tracking. Use a permitted
-  test repository and the [observer instructions](../docs/AZURE_DEVOPS.md#observer-limits);
+  test repository and the [observer instructions](../AZURE_DEVOPS.md#observer-limits);
   after a successful supported creation or update, confirm the resulting request
   appears in the panel. Reads and comments must not add an association.
 - Local review on `desktop-rail`, `desktop-composer`, `mobile-composer`, and

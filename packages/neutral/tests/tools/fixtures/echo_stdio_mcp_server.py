@@ -7,7 +7,7 @@ interpreter that can ``pip install mcp``.
 
 Usage:
 
-    python tests/tools/fixtures/echo_stdio_mcp_server.py
+    python packages/neutral/tests/tools/fixtures/echo_stdio_mcp_server.py
 
 ``FastMCP.run()`` defaults to stdio transport, so the process
 reads/writes MCP protocol frames on stdin/stdout.

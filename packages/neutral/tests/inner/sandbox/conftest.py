@@ -61,10 +61,10 @@ def _repo_root_for_pythonpath() -> str:
     repo root is on ``sys.path`` and visible inside the sandbox.
 
     :returns: Absolute path to the repository root containing the
-        ``zof_neutral/`` package.
+        ``packages/neutral/src/zof_neutral/`` package.
     """
-    # tests/inner/sandbox/conftest.py → tests/inner/sandbox/ →
-    # tests/inner/ → tests/ → repo root.
+    # packages/neutral/tests/inner/sandbox/conftest.py → packages/neutral/tests/inner/sandbox/ →
+    # packages/neutral/tests/inner/ → packages/neutral/tests/ → repo root.
     return str(REPO_ROOT)
 
 
@@ -183,7 +183,7 @@ def run_async(coro: Any) -> Any:
 
     Helper exposed at module level so tests can call it without a
     fixture. Mirrors the ``_run_async`` helper in
-    ``tests/inner/test_os_env.py`` so the migrated tests behave
+    ``packages/neutral/tests/inner/test_os_env.py`` so the migrated tests behave
     identically.
 
     :param coro: The coroutine to await.

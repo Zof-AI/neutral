@@ -328,7 +328,7 @@ def test_isolated_framework_bundle_carries_only_the_framework_skill(
     parent bundle.
 
     The seeding is a no-op in a source checkout (its skill source resolves
-    under ``zof_neutral/runner/onboarding``, which does not exist), so the
+    under ``packages/neutral/src/zof_neutral/runner/onboarding``, which does not exist), so the
     upper bound is asserted as a subset rather than an exact match.
     """
     root, _child = _bundle_with_child(tmp_path)

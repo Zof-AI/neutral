@@ -2,12 +2,12 @@
 
 The web-UI ``/compact`` command and compact button POST
 ``{"type": "compact"}`` to ``POST /v1/sessions/{id}/events``. Per
-``designs/CLAUDE_NATIVE.md`` ("Control events dispatch on the runner"),
+``docs/design/CLAUDE_NATIVE.md`` ("Control events dispatch on the runner"),
 the Zof Neutral server forwards the control to the bound runner and lets the
 runner's harness-specific handler own the operation.
 
 The runner's dispatch contract (verified in
-``tests/runner/test_app_sessions_native.py``):
+``packages/neutral/tests/runner/test_app_sessions_native.py``):
 
 * Native harnesses inject ``/compact`` into the vendor TUI and return
   **200** on success or **5xx** on failure.

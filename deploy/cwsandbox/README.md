@@ -305,5 +305,5 @@ Validate the API primitives directly (no Zof Neutral or SDK install needed — s
 
 ```bash
 export CWSANDBOX_API_KEY=...
-python tests/e2e/integrations/deploy/cwsandbox/smoke_test.py
+python packages/neutral/tests/e2e/integrations/deploy/cwsandbox/smoke_test.py
 ```

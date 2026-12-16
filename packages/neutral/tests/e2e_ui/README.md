@@ -43,6 +43,6 @@ shards and investigate retries separately before choosing scheduling changes.
 To record timings locally:
 
 ```sh
-uv run --no-sync pytest tests/e2e_ui -k TEST_NAME \
+uv run --no-sync pytest packages/neutral/tests/e2e_ui -k TEST_NAME \
   --ui-timing-output=/tmp/ui-timings.jsonl
 ```

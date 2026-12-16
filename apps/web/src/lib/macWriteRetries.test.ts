@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import settlement from "../../electron/test/fixtures/runGrantSettlementCases.json";
+import settlement from "../../../desktop/test/fixtures/runGrantSettlementCases.json";
 
 import {
   BULK_RETRY_LIMIT,

@@ -18,10 +18,10 @@ from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
 _REPOSITORY_ROOT = REPO_ROOT
 _APPLICATION_STORE_PATHS = [
-    *_REPOSITORY_ROOT.glob("zof_neutral/stores/*/sqlalchemy_store.py"),
-    _REPOSITORY_ROOT / "zof_neutral/stores/host_store.py",
-    _REPOSITORY_ROOT / "zof_neutral/server/accounts_store.py",
-    _REPOSITORY_ROOT / "zof_neutral/server/device_grant_store.py",
+    *_REPOSITORY_ROOT.glob("packages/neutral/src/zof_neutral/stores/*/sqlalchemy_store.py"),
+    _REPOSITORY_ROOT / "packages/neutral/src/zof_neutral/stores/host_store.py",
+    _REPOSITORY_ROOT / "packages/neutral/src/zof_neutral/server/accounts_store.py",
+    _REPOSITORY_ROOT / "packages/neutral/src/zof_neutral/server/device_grant_store.py",
 ]
 
 

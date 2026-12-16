@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
-from dev.repro_env.runtime import write_model_config
+from scripts.dev.repro_env.runtime import write_model_config
 from tests._helpers.mock_llm import advertised_tool_names, captured_tool_result
 from tests._helpers.native_session import create_native_session
 from tests._helpers.polling import poll_until

@@ -1,6 +1,6 @@
 ---
 name: cli-setup-verify
-description: Verify the Zof Neutral CLI's setup/onboarding flow, terminal UI/UX, and critical user journeys in a completely isolated, reproducible loop. Drives the real `zof-neutral` binary through a PTY (pexpect) inside a throwaway ZOF_NEUTRAL_CONFIG_HOME / ZOF_NEUTRAL_DATA_DIR sandbox that never touches the user's real ~/.zof-neutral, captures ANSI-stripped frames for UX inspection, and proves a change is verifiable via a before→fix→after baseline diff. Load when developing or reviewing a CLI setup/onboarding/REPL/picker change (zof_neutral/cli.py, zof_neutral/onboarding/*, zof_neutral/repl/*, scripts/install_oss.sh), reproducing a cold-start/first-run UX bug, or confirming a fix actually lands. Several agents can run it concurrently on separate worktrees.
+description: Verify the Zof Neutral CLI's setup/onboarding flow, terminal UI/UX, and critical user journeys in a completely isolated, reproducible loop. Drives the real `zof-neutral` binary through a PTY (pexpect) inside a throwaway ZOF_NEUTRAL_CONFIG_HOME / ZOF_NEUTRAL_DATA_DIR sandbox that never touches the user's real ~/.zof-neutral, captures ANSI-stripped frames for UX inspection, and proves a change is verifiable via a before→fix→after baseline diff. Load when developing or reviewing a CLI setup/onboarding/REPL/picker change (packages/neutral/src/zof_neutral/cli.py, packages/neutral/src/zof_neutral/onboarding/*, packages/neutral/src/zof_neutral/repl/*, scripts/install_oss.sh), reproducing a cold-start/first-run UX bug, or confirming a fix actually lands. Several agents can run it concurrently on separate worktrees.
 ---
 
 # Verifying the Zof Neutral CLI setup & UX in a closed loop
@@ -30,7 +30,7 @@ The real `~/.zof-neutral` here can be **many GB** (chat DB, runner logs, native
 harness state). The sandbox isolates every write three ways:
 
 - **`HOME` is redirected into the sandbox by default.** This is the load-bearing
-  one. `ZOF_NEUTRAL_CONFIG_HOME` / `ZOF_NEUTRAL_DATA_DIR` (`zof_neutral/cli.py`
+  one. `ZOF_NEUTRAL_CONFIG_HOME` / `ZOF_NEUTRAL_DATA_DIR` (`packages/neutral/src/zof_neutral/cli.py`
   `_CONFIG_HOME_ENV_VAR` / `_DATA_DIR_ENV_VAR`) redirect config + data — but the
   CLI's **diagnostics logger ignores them**: it writes a per-invocation
   `cli-*.log` under `state_dir()`, hardcoded to `Path.home()/.zof-neutral/logs`
@@ -154,13 +154,13 @@ already has complementary CUJ coverage — use both:
 
 - **Live setup/UX journeys → this skill's scenarios** (cold-start, setup,
   pickers, help, REPL discoverability).
-- **Deeper end-to-end journeys → `tests/e2e/test_journey_*.py`** (first session
+- **Deeper end-to-end journeys → `packages/neutral/tests/e2e/test_journey_*.py`** (first session
   to code, resume/disconnect, fork/explore, file upload, collaboration, …).
   Run a slice with the project's gated runner, e.g.
-  `uv run --frozen --group test python -m pytest tests/e2e/test_journey_first_session_to_code.py -q`.
-- **Reusable PTY helpers** live in `tests/e2e/zof_neutral/_pexpect_harness.py`
+  `uv run --frozen --group test python -m pytest packages/neutral/tests/e2e/test_journey_first_session_to_code.py -q`.
+- **Reusable PTY helpers** live in `packages/neutral/tests/e2e/zof_neutral/_pexpect_harness.py`
   (`spawn_zof_neutral_run`, `wait_for_ready`, `submit_prompt`, `await_turn_complete`,
-  `clean_exit`) and the snapshot comparator in `tests/e2e/zof_neutral/_snapshot.py`
+  `clean_exit`) and the snapshot comparator in `packages/neutral/tests/e2e/zof_neutral/_snapshot.py`
   — prefer extending those over re-inventing.
 
 To drive a surface this skill doesn't script yet, spawn it by hand with the
@@ -201,10 +201,10 @@ fix is provable as a single check flip.
 
 ## Code under test
 
-- First-run dispatch / no-arg routing: `zof_neutral/cli.py` (`run`, the first-run
+- First-run dispatch / no-arg routing: `packages/neutral/src/zof_neutral/cli.py` (`run`, the first-run
   plan, `_run_configure_harnesses_interactive`).
-- Onboarding: `zof_neutral/onboarding/*` (`setup.py`, `interactive.py`,
+- Onboarding: `packages/neutral/src/zof_neutral/onboarding/*` (`setup.py`, `interactive.py`,
   `configure_models.py`, `provider_selection.py`, `detected.py`).
-- TUI / REPL & pickers: `zof_neutral/repl/*` (`_repl.py`, `_theme_picker.py`,
-  `_resume_picker.py`), `zof_neutral/_terminal_picker_theme.py`.
+- TUI / REPL & pickers: `packages/neutral/src/zof_neutral/repl/*` (`_repl.py`, `_theme_picker.py`,
+  `_resume_picker.py`), `packages/neutral/src/zof_neutral/_terminal_picker_theme.py`.
 - Installer: `scripts/install_oss.sh`.

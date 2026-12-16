@@ -2,7 +2,7 @@ r"""UI journey: an unrecognized slash command sent from the web composer.
 
 A claude-native session is terminal-first: a web-composer message is injected
 into the real Claude Code TUI by the native bridge
-(``zof_neutral/claude_native_bridge.py``). The bridge escapes *known* built-in
+(``packages/neutral/src/zof_neutral/claude_native_bridge.py``). The bridge escapes *known* built-in
 commands it cannot drive (``/help``, ``/exit``, ...) but passes any *unknown*
 ``/name`` through verbatim on the assumption it is a skill. Claude Code
 rejects a slash command it does not recognize ("Unknown command: /<name>")

@@ -1,5 +1,5 @@
 """Structural test for the macOS-seatbelt-sandboxed os_env example
-(``tests/resources/examples/agent_with_os_env_seatbelt.yaml``).
+(``packages/neutral/tests/resources/examples/agent_with_os_env_seatbelt.yaml``).
 
 The macOS sibling of ``agent_with_os_env_bwrap``: same ``sys_os_*`` tools, but
 the helper subprocess runs under the ``darwin_seatbelt`` sandbox
@@ -22,8 +22,16 @@ from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
-# tests/e2e/zof_neutral/test_example_agent_with_os_env_seatbelt.py -> repo root 3 up.
-_SEATBELT_YAML = REPO_ROOT / "tests" / "resources" / "examples" / "agent_with_os_env_seatbelt.yaml"
+# packages/neutral/tests/e2e/zof_neutral/test_example_agent_with_os_env_seatbelt.py -> repo root 3 up.  # noqa: E501
+_SEATBELT_YAML = (
+    REPO_ROOT
+    / "packages"
+    / "neutral"
+    / "tests"
+    / "resources"
+    / "examples"
+    / "agent_with_os_env_seatbelt.yaml"
+)
 
 
 @pytest.fixture(scope="module")

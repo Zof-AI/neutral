@@ -1,6 +1,6 @@
 """End-to-end coverage for the REPL "!" shell passthrough.
 
-The unit suite (``tests/repl/test_bang_command.py``) covers the extracted
+The unit suite (``packages/neutral/tests/repl/test_bang_command.py``) covers the extracted
 helpers — the clip/context builders and the ``_run_bang_command`` runner. What
 it cannot reach is the wiring inside ``run_repl.on_input``: the ``!`` / ``!!`` /
 bare-``!`` dispatch and the buffer that folds a command's output into the *next*
@@ -67,7 +67,15 @@ def test_repl_bang_runs_and_folds_into_next_turn(
     """
     reset_mock_llm(mock_llm_server_url)
     configure_mock_llm(mock_llm_server_url, [{"text": "Understood."}])
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,
@@ -137,7 +145,15 @@ def test_repl_bang_bare_shows_hint_and_double_bang_escapes(
     """
     reset_mock_llm(mock_llm_server_url)
     configure_mock_llm(mock_llm_server_url, [{"text": "Ok."}])
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,
@@ -200,7 +216,15 @@ def test_repl_bang_buffer_dropped_on_new_conversation(
     """
     reset_mock_llm(mock_llm_server_url)
     configure_mock_llm(mock_llm_server_url, [{"text": "Ok."}])
-    yaml_path = zof_neutral_repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
+    yaml_path = (
+        zof_neutral_repo_root
+        / "packages"
+        / "neutral"
+        / "tests"
+        / "resources"
+        / "examples"
+        / "hello_world.yaml"
+    )
 
     child = spawn_zof_neutral_run(
         zof_neutral_python=zof_neutral_python,

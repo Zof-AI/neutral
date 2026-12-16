@@ -21,7 +21,7 @@ validates the launcher's SDK wiring in isolation. Pass
 image too.
 
     pip install 'zof-neutral[microsandbox]'
-    python tests/e2e/integrations/deploy/microsandbox/microsandbox_smoke_test.py \
+    python packages/neutral/tests/e2e/integrations/deploy/microsandbox/microsandbox_smoke_test.py \
         [--image REF] [--keep]
 
 Requires hardware virtualization (Apple Silicon macOS / KVM Linux).

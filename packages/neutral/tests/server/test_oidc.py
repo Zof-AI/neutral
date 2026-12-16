@@ -1,8 +1,8 @@
 """Unit tests for OIDC authentication: OIDCConfig, UnifiedAuthProvider,
 create_auth_provider factory, PKCE helpers, and session cookie utilities.
 
-Tests mirror the source at ``zof_neutral/server/oidc.py`` and
-``zof_neutral/server/auth.py``.
+Tests mirror the source at ``packages/neutral/src/zof_neutral/server/oidc.py`` and
+``packages/neutral/src/zof_neutral/server/auth.py``.
 """
 
 from __future__ import annotations

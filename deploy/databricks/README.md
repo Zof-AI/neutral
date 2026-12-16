@@ -163,7 +163,7 @@ after the redeploy:
 The Canvas page is off by default; include `canvas` in `--features` for the
 apps that should show it.
 
-See [`designs/FEATURE_FLAGS.md`](../../designs/FEATURE_FLAGS.md) for the current
+See [`docs/design/FEATURE_FLAGS.md`](../../docs/design/FEATURE_FLAGS.md) for the current
 inventory and rollback procedure. Runner overrides such as `-claude_osc_status`
 also need to be set on separately running hosts; restart their host/runners
 and launch fresh terminals.
@@ -348,7 +348,7 @@ image's built-in copy is older than the server.
 app integration](https://docs.databricks.com/aws/en/integrations/enable-disable-oauth)
 with the redirect URL `<server_url>/v1/connections/databricks/callback` and the
 scopes `all-apis offline_access` (see
-[DATABRICKS_CONNECT.md](../../designs/DATABRICKS_CONNECT.md)). Set its client id and
+[DATABRICKS_CONNECT.md](../../docs/design/DATABRICKS_CONNECT.md)). Set its client id and
 secret in `ZOF_NEUTRAL_DATABRICKS_CLIENT_ID` and `ZOF_NEUTRAL_DATABRICKS_CLIENT_SECRET`,
 and a credential-store key (`ZOF_NEUTRAL_CREDENTIAL_KMS_KEY_ID` or
 `ZOF_NEUTRAL_CREDENTIAL_VAULT_KEY`) to encrypt the stored tokens. The Apps entry

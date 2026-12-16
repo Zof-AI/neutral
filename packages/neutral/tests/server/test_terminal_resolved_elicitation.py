@@ -21,7 +21,7 @@ found the lone remaining ``Bash{pwd}`` sibling and wrongly cleared it.
 
 State isolation: ``_harness_parked_elicitations`` is reset between tests by
 the ``_reset_elicitation_state`` autouse fixture in
-``tests/server/conftest.py``; the ``_recent_mirrored_tool_calls`` cache is
+``packages/neutral/tests/server/conftest.py``; the ``_recent_mirrored_tool_calls`` cache is
 cleared per test below.
 """
 

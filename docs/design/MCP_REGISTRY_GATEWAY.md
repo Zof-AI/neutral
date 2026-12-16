@@ -6,7 +6,7 @@ The same selection works on a connected local machine, remote host or sandbox.
 Replacing the execution host does not require reconnecting the account.
 
 This describes the implemented prototype. Follow the
-[Docker/Colima walkthrough](../examples/mcp-registry/README.md) to run it.
+[Docker/Colima walkthrough](../../examples/mcp-registry/README.md) to run it.
 The [API and integration contract](MCP_REGISTRY_API.md) describes the HTTP surface,
 existing Python hooks, and options for bringing an external registry or gateway.
 
@@ -22,7 +22,7 @@ hello frames advertise `mcp_registry`; the server rejects incompatible registry
 launches, edits, bindings and dispatch with upgrade/restart guidance. Updating the
 server alone does not add managed MCP execution to an older runner. Plain
 sessions and direct HTTP/stdio MCPs keep their existing behavior. See the
-[deployment walkthrough](../examples/mcp-registry/README.md#server-and-execution-host-versions).
+[deployment walkthrough](../../examples/mcp-registry/README.md#server-and-execution-host-versions).
 
 ## Components and ownership
 
@@ -442,11 +442,11 @@ which issuer, audience, scopes and user delegation the external gateway requires
 
 ## Code and verification
 
-Start with [registry and OAuth resolution](../zof_neutral/server/mcp_registry.py),
-[gateway backend](../zof_neutral/server/mcp_gateway.py),
-[policy adapter](../zof_neutral/server/mcp_policy_adapter.py),
-[session selection](../zof_neutral/server/routes/session_mcp_servers.py) and
-[launch picker](../web/src/shell/McpRegistryLaunchPicker.tsx).
+Start with [registry and OAuth resolution](../../packages/neutral/src/zof_neutral/server/mcp_registry.py),
+[gateway backend](../../packages/neutral/src/zof_neutral/server/mcp_gateway.py),
+[policy adapter](../../packages/neutral/src/zof_neutral/server/mcp_policy_adapter.py),
+[session selection](../../packages/neutral/src/zof_neutral/server/routes/session_mcp_servers.py) and
+[launch picker](../../apps/web/src/shell/McpRegistryLaunchPicker.tsx).
 
 The walkthrough lists runnable tests and manual checks. Verify discovery **and**
 an allowed call, OAuth reuse across execution hosts, expiry refresh, a denied call,

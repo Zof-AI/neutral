@@ -2381,7 +2381,8 @@ def create_exec_launcher(
                     "Grant a dedicated scratch directory instead of the host temporary root."
                 )
         if sandbox.backend_type in _SPAWN_WRAP_BACKENDS:
-            sandbox = with_additional_read_roots(sandbox, [_project_root() / "zof_neutral"])
+            # The import root, not only the package: Python lists it to find ``zof_neutral``.
+            sandbox = with_additional_read_roots(sandbox, [_project_root()])
             # Path-based spawners may filter the launcher environment. Freeze
             # host-local choices here, immediately before encoding the policy.
             sandbox = get_backend(sandbox.backend_type).prepare_launcher_policy(sandbox)

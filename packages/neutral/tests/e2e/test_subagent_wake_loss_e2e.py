@@ -29,10 +29,10 @@ On a build with the stranding bug, no wake ever arrives after the restart and
 the assertion fails; the failure message includes proof that the payload was
 deliverable all along (a manual bump drains it via ``sys_read_inbox``).
 
-Excluded from default ``pytest`` runs via ``--ignore=tests/e2e``. Invoke
+Excluded from default ``pytest`` runs via ``--ignore=packages/neutral/tests/e2e``. Invoke
 with::
 
-    pytest tests/e2e/test_subagent_wake_loss_e2e.py -v --timeout=600
+    pytest packages/neutral/tests/e2e/test_subagent_wake_loss_e2e.py -v --timeout=600
 """
 
 from __future__ import annotations

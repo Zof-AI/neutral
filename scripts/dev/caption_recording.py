@@ -1,6 +1,6 @@
 """Burn agent-authored, timed captions below product footage using ffmpeg.
 
-See dev/recording-lanes.md for the cue format and evidence review requirements.
+See scripts/dev/recording-lanes.md for the cue format and evidence review requirements.
 Requires ffmpeg with drawtext, ffprobe, and the DejaVu Sans Mono font.
 """
 

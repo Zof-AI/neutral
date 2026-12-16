@@ -19,8 +19,8 @@ from unittest.mock import AsyncMock, call
 
 import pytest
 
-from dev.benchmarks.ui import run as ui_run
-from dev.benchmarks.ui.run import (
+from scripts.dev.benchmarks.ui import run as ui_run
+from scripts.dev.benchmarks.ui.run import (
     assess_reports,
     budget_failures,
     make_report,
@@ -28,7 +28,7 @@ from dev.benchmarks.ui.run import (
     parse_args,
     required_journeys,
 )
-from dev.benchmarks.zof_neutral import schema
+from scripts.dev.benchmarks.zof_neutral import schema
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._image_fixtures import _TINY_PNG_BASE64
 
@@ -563,7 +563,7 @@ def test_cli_records_ordinary_measurement_errors(
     output_dir = tmp_path / "results"
     script = """
 import sys
-from dev.benchmarks.ui import run
+from scripts.dev.benchmarks.ui import run
 
 async def failed_benchmark(args):
     raise RuntimeError('Synthetic measurement failure')
@@ -596,7 +596,7 @@ def test_sigterm_finishes_teardown_and_reports_error(
 import asyncio
 import sys
 from pathlib import Path
-from dev.benchmarks.ui import run
+from scripts.dev.benchmarks.ui import run
 
 root = Path(sys.argv[1])
 

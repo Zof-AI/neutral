@@ -25,19 +25,19 @@ cost SQLite doesn't have. See *Seeding* and *Backends* below.
 
 ```bash
 # All journeys, sequential latency (100 iterations × 3 runs each).
-uv run --no-sync dev/benchmarks/zof_neutral/run.py
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py
 
 # A subset, writing a report for CI artifact upload.
-uv run --no-sync dev/benchmarks/zof_neutral/run.py \
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py \
     --journeys list_sessions,load_conversation_history \
     --iterations 200 --runs 3 --output bench.json
 
 # Throughput mode: >1 concurrency drives concurrency-safe journeys as load.
-uv run --no-sync dev/benchmarks/zof_neutral/run.py \
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py \
     --requests 500 --concurrency 25 --runs 3
 
 # CI gating: exit 1 if a threshold is breached.
-uv run --no-sync dev/benchmarks/zof_neutral/run.py --max-p50-ms 25 --max-p99-ms 100
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py --max-p50-ms 25 --max-p99-ms 100
 ```
 
 `--no-sync` runs against the already-installed venv. (A bare `uv run` may try to
@@ -103,7 +103,7 @@ journey needs no server or runner; registering it here rides hook spawn cost
 on the same nightly/release regression comparison as everything else
 (`zof_neutral/__init__` re-exports lazily so this stays ~interpreter-sized). The
 import-graph side of the guarantee is pinned deterministically by
-`tests/harnesses/claude_native/test_claude_native_message_display_hook.py`.
+`packages/neutral/tests/harnesses/claude_native/test_claude_native_message_display_hook.py`.
 
 ### Full-turn (runner + mock LLM)
 
@@ -251,10 +251,10 @@ API (no HTTP, no runner) into the same DB the server then boots against:
 
 ```bash
 # Seed 5000 sessions × 50 items into a SQLite file, then benchmark against it.
-uv run --no-sync dev/benchmarks/zof_neutral/seed.py \
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/seed.py \
     --database-uri sqlite:////abs/path/bench.db --sessions 5000 --items-per-session 50 \
     --projects 20 --filed-fraction 0.5
-uv run --no-sync dev/benchmarks/zof_neutral/run.py \
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py \
     --database-uri sqlite:////abs/path/bench.db --output bench.json
 ```
 
@@ -384,7 +384,7 @@ couldn't be verified.
 | `debug_router.py` | CI-only `GET /debug/server-metrics` plugin router (never shipped in the wheel) |
 | `sample_output.json` | committed example of the JSON contract |
 
-The smoke test is `tests/benchmarks/test_benchmark_smoke.py` (boots the server
+The smoke test is `packages/neutral/tests/benchmarks/test_benchmark_smoke.py` (boots the server
 with tiny counts + a seeded-corpus unit test; runs on the normal CI lane, no
 creds).
 
@@ -430,7 +430,7 @@ seeding.
   parent's queue to emit the tool call and the child's queue to return a short
   reply, then poll for the child's marker. It needs the parent bundle to declare
   a sub-agent under `tools:` (extend `_agent_bundle`); the pattern is in
-  `tests/e2e/test_coder_subagent.py`.
+  `packages/neutral/tests/e2e/test_coder_subagent.py`.
 - **Excluded journeys** (agent-behaviour-dependent, deliberately not measured):
   multi-turn and tool-calling turns (dominated by the agent's own choices) and
   large-history turns (the O(N) `history_to_input_items` conversion is real app
@@ -466,7 +466,7 @@ and project count. Alphabetical/reset behavior and size limits remain covered
 by store/API tests. For a focused run:
 
 ```bash
-uv run --no-sync dev/benchmarks/zof_neutral/run.py \
+uv run --no-sync scripts/dev/benchmarks/zof_neutral/run.py \
   --journeys project_order_save_1000,project_order_get_custom_1000,project_order_projects_custom_1000,project_order_session_projects_custom_1000 \
   --iterations 100 --runs 3 --output /tmp/project-order-benchmark.json
 ```

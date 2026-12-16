@@ -10,7 +10,7 @@ persisted labels are unchanged afterward. A second test confirms that
 an ``LEVEL_EDIT`` caller still persists as before.
 
 Uses the shared ``mock_llm`` / ``runtime_init`` / ``db_uri`` fixtures
-from ``tests/server/conftest.py``.
+from ``packages/neutral/tests/server/conftest.py``.
 """
 
 from __future__ import annotations

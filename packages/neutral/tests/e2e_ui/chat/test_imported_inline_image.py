@@ -2,7 +2,7 @@
 
 A Codex rollout represents a pasted image as ``{"type": "input_image",
 "image_url": "data:image/png;base64,…"}`` — inline bytes, no ``file_id`` — and
-``zof_neutral/session_import/local.py`` preserves the block as-is. The web bubble
+``packages/neutral/src/zof_neutral/session_import/local.py`` preserves the block as-is. The web bubble
 used to read ``file_id`` unconditionally, so that one block threw while the
 user message rendered and took the whole transcript down: a blank page with
 ``Cannot read properties of undefined (reading 'startsWith')`` in the console.
@@ -11,7 +11,7 @@ A component test can prove the bubble renders, but not that the page survives:
 the throw happened inside React's render, so what actually regressed is the
 whole conversation route. This drives the real SPA and asserts both halves —
 the inline image paints, and the messages around it are still there.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

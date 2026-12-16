@@ -10,7 +10,7 @@ from zof_neutral.runtime.prompt import build_instructions
 from zof_neutral.spec import load
 from zof_neutral.tools.builtins.load_skill import LoadSkillTool
 
-_AGENT = REPO_ROOT / "dev" / "feature-agent"
+_AGENT = REPO_ROOT / "scripts" / "dev" / "feature-agent"
 _SHARED = _AGENT.parent / "agent-skills"
 _SHARED_SKILLS = (
     "otto-pr-review-loop",

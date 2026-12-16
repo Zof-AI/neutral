@@ -5,7 +5,7 @@ WebSocket/SSE transports are real. Only the model endpoint is scripted: it
 dispatches a child through the parent's tool and holds the child's response
 in flight. No session status, stop marker, disconnect or failure is injected.
 
-Run: uv run --no-sync pytest tests/e2e/test_parent_stop_subagents_e2e.py -v -s
+Run: uv run --no-sync pytest packages/neutral/tests/e2e/test_parent_stop_subagents_e2e.py -v -s
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import httpx
 import pytest
 import yaml
 
-from dev.repro_env.runtime import write_model_config
+from scripts.dev.repro_env.runtime import write_model_config
 from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner

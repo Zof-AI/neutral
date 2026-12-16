@@ -6,7 +6,7 @@ issues a server-side 302 to it. Without validation that is an open
 redirect — ``/auth/login?return_to=https://evil.example`` would land the
 user on an attacker page under the app's own domain.
 
-These tests pin both halves of the fix in ``zof_neutral/server/routes/auth.py``:
+These tests pin both halves of the fix in ``packages/neutral/src/zof_neutral/server/routes/auth.py``:
 
 1. **Ingest** (``/auth/login``): a malicious ``return_to`` is reduced to
    ``"/"`` *before* it is signed into the state cookie, so the cookie
@@ -19,7 +19,7 @@ These tests pin both halves of the fix in ``zof_neutral/server/routes/auth.py``:
 
 The callback path drives the real route; the external IdP token exchange
 and id_token→email resolution are the only mocked boundaries.
-"""
+"""  # noqa: E501
 
 from __future__ import annotations
 

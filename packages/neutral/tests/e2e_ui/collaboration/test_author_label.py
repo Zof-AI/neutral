@@ -2,7 +2,7 @@
 
 Guards the ``isSessionShared`` gate, the
 ``created_by`` persistence fix, and the avatar-badge UX
-rules from the presence work (``designs/UI/PRESENCE.md``):
+rules from the presence work (``docs/design/UI/PRESENCE.md``):
 
 - Another contributor's message carries an avatar circle
   (``data-testid="message-author"``, initials on a per-user color)

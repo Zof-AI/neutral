@@ -8,7 +8,7 @@ JSON Content-Type guard cannot protect, because multipart is
 CORS-safelisted).
 
 The full origin decision table is already covered by
-``tests/server/test_ws_origin.py`` against ``origin_allowed`` directly, so
+``packages/neutral/tests/server/test_ws_origin.py`` against ``origin_allowed`` directly, so
 these tests deliberately do NOT re-enumerate it. They verify only how the
 dependency wires that policy into an HTTP route:
 

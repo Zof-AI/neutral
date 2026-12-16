@@ -147,7 +147,7 @@ Choose Comments on any of these surfaces to see commit history.
 
 With a pointer, hovering the composer's PR link previews each PR's status. The
 icon beside each title opens that PR in a new browser tab without opening the
-panel. `tests/e2e_ui/github/test_composer_pr_status.py` covers the preview,
+panel. `packages/neutral/tests/e2e_ui/github/test_composer_pr_status.py` covers the preview,
 its links and the touch and keyboard paths.
 
 - `chat-transcript`: In a session whose checkout is on github.com, an agent reply,
@@ -163,19 +163,19 @@ Preconditions: Build this checkout and launch the isolated instance with
 [Verify Zof Neutral](skills/verify-zof-neutral/SKILL.md). No live GitHub credentials
 are needed for the browser journeys; their PR responses are stubbed.
 
-`tests/e2e_ui/github/test_github_tab.py::test_github_tab_shows_summary_checks_and_file_tree`
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_github_tab_shows_summary_checks_and_file_tree`
 covers single-PR details through `rail` and `canvas`.
-`tests/e2e_ui/github/test_github_tab.py::test_composer_pr_link_opens_github_tab`
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_composer_pr_link_opens_github_tab`
 covers single and multiple PRs through the desktop and mobile composers.
-`tests/e2e_ui/github/test_session_pr_selection.py::test_session_pr_selection_and_unlink`
+`packages/neutral/tests/e2e_ui/github/test_session_pr_selection.py::test_session_pr_selection_and_unlink`
 covers linking and unlinking across multiple, single and empty PR states.
-Row fields have component coverage in `web/src/shell/PullRequestPanel.test.tsx`
+Row fields have component coverage in `apps/web/src/shell/PullRequestPanel.test.tsx`
 (`row fields`). Manually, link PRs from a long non-github.com host such as
 `git.example.com`: each row shows its title first. Under **Show fields**, turn on
 Repository and turn off Status, relaunch the app and confirm the rows keep that
 choice, while hovering a row still shows its full identity and title.
 
-Run `tests/e2e_ui/github/test_github_tab.py::test_reply_to_inline_review_conversation`
+Run `packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_reply_to_inline_review_conversation`
 through the instance with recording enabled. Its four variants cover `rail`,
 `composer-desktop`, `composer-mobile` and `canvas`: a conversation renders inside
 the real diff, its draft survives the PR list, tabs and layout switching, preview
@@ -191,14 +191,14 @@ replacements, ordinary Markdown/code and unavailable context; mapping tests
 cover side/range selection, partial patches and historical coordinates.
 
 The existing
-`tests/e2e_ui/github/test_github_tab.py::test_post_top_level_pr_comment`
+`packages/neutral/tests/e2e_ui/github/test_github_tab.py::test_post_top_level_pr_comment`
 covers the separate Comments composer and interleaved commit/force-push history
 through all four entry points. Component and runner tests carry the
 pagination, old-side placement, revision, permission and failure matrices.
 
 Render recovery has component coverage in
-`web/src/components/RenderErrorBoundary.test.tsx` and
-`web/src/shell/AppShell.pullRequestTabVisibility.test.tsx`. Manually inject a
+`apps/web/src/components/RenderErrorBoundary.test.tsx` and
+`apps/web/src/shell/AppShell.pullRequestTabVisibility.test.tsx`. Manually inject a
 render exception in the panel and open it through each entry above. Confirm
 chat, Workspace tabs or mobile Close still work; clear the fault and choose
 **Try again**. Also navigate to another session and confirm recovery.
@@ -236,54 +236,54 @@ green addition rows to GitHub, including a multiline replacement. Expand an
 outdated thread and confirm the suggestion uses its labeled original context.
 
 Chat references have component coverage in
-`web/src/components/blocks/ChatMarkdown.prRefs.test.tsx`,
-`web/src/pages/ChatPage.userBubble.test.tsx` and
-`web/src/components/ai-elements/pullRequestRefs.test.ts`; the runner's workspace
-repo choice is in `tests/runner/test_pr_resource.py`. Manually, in a github.com
+`apps/web/src/components/blocks/ChatMarkdown.prRefs.test.tsx`,
+`apps/web/src/pages/ChatPage.userBubble.test.tsx` and
+`apps/web/src/components/ai-elements/pullRequestRefs.test.ts`; the runner's workspace
+repo choice is in `packages/neutral/tests/runner/test_pr_resource.py`. Manually, in a github.com
 checkout, send `See #4242 and acme/lib#7` and have the agent repeat it; both link
 to github.com when the session links #4242. A number the session doesn't link
 stays text. With #4242 linked, have the agent write "PR 4243": it links to pull
 4243 in #4242's repo by number range. Repeat in a side chat and through /btw.
 
-`chat-link-menu`: `web/src/shell/pullRequestLinks/ChatPullRequestLinkMenu.test.tsx`
+`chat-link-menu`: `apps/web/src/shell/pullRequestLinks/ChatPullRequestLinkMenu.test.tsx`
 covers the items, reasons, linking, side chats, Enterprise hosts, ⌘K and the
 title and branch it can copy, and
-`tests/e2e_ui/github/test_new_pull_request_page.py::test_a_chat_pull_request_link_opens_its_menu`
+`packages/neutral/tests/e2e_ui/github/test_new_pull_request_page.py::test_a_chat_pull_request_link_opens_its_menu`
 right-clicks an agent's PR link, opens the menu again with Shift+F10, and opens
 the PR in the workspace sidebar. Manually, with `pull_requests_v2` on, right-click
 a PR link in an agent reply and choose **Link to this session**; a toast confirms
 it and the Pull Requests tab shows the PR.
 
-`chat-link-card`: `web/src/shell/pullRequestReferences/ChatPullRequestReferenceScope.test.tsx`
+`chat-link-card`: `apps/web/src/shell/pullRequestReferences/ChatPullRequestReferenceScope.test.tsx`
 covers the read through the session's host, side chats, session switches, the flag, a
 host that can't look PRs up, the card's action, a PR the session already knows and a
-link whose reply is still streaming, `web/src/lib/pullRequestReferences/sessionLookups.test.ts`
+link whose reply is still streaming, `apps/web/src/lib/pullRequestReferences/sessionLookups.test.ts`
 covers those seeds, and
-`tests/e2e_ui/github/test_new_pull_request_page.py::test_a_chat_pull_request_link_shows_its_hover_card`
+`packages/neutral/tests/e2e_ui/github/test_new_pull_request_page.py::test_a_chat_pull_request_link_shows_its_hover_card`
 hovers an agent's PR link on a real host, checks the card and its Open on GitHub action,
 and checks a PR link in a table keeps its column. Manually, with
 `pull_requests_v2` on, hover a PR link in an agent reply: the card shows the PR's title
 and state.
 
-`chat-link-click`: `web/src/shell/pullRequestReferences/ChatPullRequestReferenceScope.test.tsx`
+`chat-link-click`: `apps/web/src/shell/pullRequestReferences/ChatPullRequestReferenceScope.test.tsx`
 covers the click before and after the PR's status arrives, side chats, tool output,
 modified and middle clicks, each choice against each policy, and a sidebar without PR
-tabs; `web/src/lib/pullRequestOpenDestination.test.ts` covers how the choice resolves,
-`web/src/shell/pullRequestLinks/pullRequestLinkOpening.test.ts` covers the command a click
+tabs; `apps/web/src/lib/pullRequestOpenDestination.test.ts` covers how the choice resolves,
+`apps/web/src/shell/pullRequestLinks/pullRequestLinkOpening.test.ts` covers the command a click
 runs and the card's other place, and
-`tests/e2e_ui/github/test_new_pull_request_page.py::test_a_plain_click_on_a_chat_pull_request_link_shows_it_in_the_sidebar`
+`packages/neutral/tests/e2e_ui/github/test_new_pull_request_page.py::test_a_plain_click_on_a_chat_pull_request_link_shows_it_in_the_sidebar`
 clicks an agent's PR link, checks the PR opens in the sidebar without a new window,
 then chooses GitHub, checks the same click opens a new window, and opens the sidebar
 from the card instead. Manually, with `pull_requests_v2` on, click a PR link in an
 agent reply.
 
-`pr-page-link-click`: `web/src/shell/pullRequestLinks/usePullRequestPageLinkBehavior.test.tsx`
+`pr-page-link-click`: `apps/web/src/shell/pullRequestLinks/usePullRequestPageLinkBehavior.test.tsx`
 covers description links and `#N`, the hint before and after the PR's status arrives,
 GitHub chosen with the card's sidebar action, Automatic's policy, modified and middle
 clicks, a sidebar without PR tabs and the flag off.
-`web/src/shell/pullRequestLinks/pullRequestLinkOpening.test.ts` covers how a click
-resolves, and `web/src/shell/workspaceTabs/workspaceTabsSessions.test.ts` covers a
-section link reaching a PR's tab that is already open, the selected one included. `tests/e2e_ui/github/test_new_pull_request_page.py::test_a_link_to_another_pr_in_a_description_opens_it_in_its_own_tab`
+`apps/web/src/shell/pullRequestLinks/pullRequestLinkOpening.test.ts` covers how a click
+resolves, and `apps/web/src/shell/workspaceTabs/workspaceTabsSessions.test.ts` covers a
+section link reaching a PR's tab that is already open, the selected one included. `packages/neutral/tests/e2e_ui/github/test_new_pull_request_page.py::test_a_link_to_another_pr_in_a_description_opens_it_in_its_own_tab`
 opens a PR whose description links another, clicks the link and checks the other PR
 opens in a new tab with no new window. It then clicks the link again from the first
 PR's tab and checks the same tab is selected. Manually, with `pull_requests_v2` on, open a PR

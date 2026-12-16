@@ -43,7 +43,7 @@ beside the Automations heading reopens it.
   status and run history. Link, Pause, Resume, Repair and Unlink stay in Connections.
   From an Automations row, choose Open watcher from its ⋯ menu or right-click menu.
   The Connections lifecycle and stored watcher ownership journeys in
-  `web/src/projectHome/FactorySmokeJourneys.test.tsx` cover the handoff and read-only
+  `apps/web/src/projectHome/FactorySmokeJourneys.test.tsx` cover the handoff and read-only
   controls for current and retiring watchers. Ordinary or unbound tasks keep their
   normal actions.
 
@@ -52,7 +52,7 @@ beside the Automations heading reopens it.
 Preconditions: use a fresh browser context with no saved introduction dismissal.
 No agent turn or provider credentials are needed.
 
-- `tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_automations_introduction_first_visit`
+- `packages/neutral/tests/e2e_ui/scheduled/test_scheduled_tasks_page.py::test_automations_introduction_first_visit`
   covers desktop sidebar entry, mobile direct entry, the examples and Back, all
   four steps, Done, focus returning to New automation, and after a reload,
   reopening from the info button and opening New automation.
@@ -61,7 +61,7 @@ No agent turn or provider credentials are needed.
 - For managed, repeat in a deployment containing this UI version. Check the
   deployment's branding, dialog styling, scrolling, and dismissal after reload.
   Component coverage in
-  `web/src/components/scheduled/AutomationsIntro.test.tsx` checks the embedded
+  `apps/web/src/components/scheduled/AutomationsIntro.test.tsx` checks the embedded
   portal, user/server/mount isolation, capabilities, storage failures, and every
   dismissal action; it does not prove a deployed managed build.
 

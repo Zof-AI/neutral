@@ -10,7 +10,7 @@ raw source — and because ``React.lazy`` caches a rejected import forever, ever
 diagram for the rest of the session degraded too, until a full page reload.
 
 The build folds streamdown's dist — facades included — into one statically
-loaded chunk (``web/vite.streamdown.ts``), so a diagram render never fetches a
+loaded chunk (``apps/web/vite.streamdown.ts``), so a diagram render never fetches a
 mermaid chunk: a valid diagram arriving while the chunk endpoint is failing
 must render, and so must every diagram after the outage passes. The
 route-abort below is the faithful stand-in for the redeploy / blip.

@@ -7,7 +7,7 @@ The stack each CUJ runs against:
   verdicts are fixed and the assertions can name exact arms and rationales.
 * :func:`routing_server` — a real ``zof-neutral server`` subprocess on a free
   port with a temp sqlite DB, whose ``routing:`` block points at the mock.
-  Modeled on ``tests/e2e/conftest.py``'s ``live_server``: health poll before
+  Modeled on ``packages/neutral/tests/e2e/conftest.py``'s ``live_server``: health poll before
   yielding, log tail on timeout, SIGTERM teardown.
 * :func:`routing_host` — a real ``zof-neutral host`` daemon registered against
   that server, under the developer's real ``$HOME`` (the ``claude`` / ``codex``

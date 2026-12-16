@@ -16,7 +16,7 @@ check the old bridge is reclaimed.
 Run::
 
     ZOF_NEUTRAL_E2E_ANTIGRAVITY_NATIVE=1 .venv/bin/python -m pytest \
-        tests/e2e/test_antigravity_native_dir_gc_e2e.py -v
+        packages/neutral/tests/e2e/test_antigravity_native_dir_gc_e2e.py -v
 """
 
 from __future__ import annotations

@@ -8,7 +8,7 @@ requires real network and a real LLM).
 
 Usage::
 
-    pytest tests/e2e/test_web_fetch_e2e.py -v
+    pytest packages/neutral/tests/e2e/test_web_fetch_e2e.py -v
 """
 
 from __future__ import annotations
