@@ -1103,6 +1103,14 @@ _APPROVAL_WORDS: dict[str, str] = {
 }
 
 
+def _rule_scope(policy_name: str | None) -> str:
+    """What "don't ask again" covers, in words: ``ask before commands`` reads ``commands``."""
+    name = visible_controls(policy_name or "", one_line=True).strip()
+    if name.lower().startswith("ask before "):
+        name = name[len("ask before ") :].strip()
+    return name or "this rule"
+
+
 def _approval_card_lines(
     ctx: ElicitationRequestCtx,
     fmt: RichBlockFormatter,
@@ -1126,8 +1134,6 @@ def _approval_card_lines(
         for row in visible_controls(ctx.content_preview).split("\n"):
             lines.append(Text("    " + row))
     facts = [f"rule: {ctx.policy_name}"] if ctx.policy_name else []
-    if ctx.phase:
-        facts.append(ctx.phase)
     if facts:
         lines.append(
             Text("    " + visible_controls(" · ".join(facts), one_line=True), style=fmt.muted)
@@ -1151,10 +1157,11 @@ def _approval_card(
     full_url: str | None,
     *,
     browser: bool | None = None,
+    allow_more: bool = True,
 ) -> Card:
     """The choices, No first and selected; a browser-only request offers its page, not Yes."""
     agent = visible_controls(fmt.agent_name or "the agent", one_line=True)
-    rule = visible_controls(ctx.policy_name or "this rule", one_line=True)
+    rule = _rule_scope(ctx.policy_name)
     needs_browser = full_url is not None if browser is None else browser
 
     def answer(verdict: _ApprovalVerdict, said: str) -> None:
@@ -1179,7 +1186,7 @@ def _approval_card(
             answer(_ApprovalVerdict.REFUSE, f"✗ Declined. Tell {agent} what to do instead:")
         elif letter == "y" and not needs_browser:
             answer(_ApprovalVerdict.APPROVE_ONCE, "✓ Yes, once: sent")
-        elif letter == "a" and not needs_browser:
+        elif letter == "a" and not needs_browser and allow_more:
             answer(
                 _ApprovalVerdict.APPROVE_ALWAYS,
                 f"✓ Yes, and not again for {rule} in this chat: sent",
@@ -1193,16 +1200,17 @@ def _approval_card(
             words={"no": "n", "refuse": "n", "open": "o"},
             blocked=dict.fromkeys([*_APPROVE_ONCE_TOKENS, *_APPROVE_ALWAYS_TOKENS], browser_only),
         )
-    return Card(
-        choices=[
-            ("n", "No"),
-            ("t", f"No, and tell {agent} what to do"),
-            ("y", "Yes, once"),
-            ("a", f"Yes, and don't ask again for {rule} in this chat"),
-        ],
-        on_choose=choose,
-        words=_APPROVAL_WORDS,
-    )
+    choices = [("n", "No"), ("t", f"No, and tell {agent} what to do"), ("y", "Yes, once")]
+    blocked: dict[str, str] = {}
+    if allow_more:
+        choices.append(("a", f"Yes, and don't ask again for {rule} in this chat"))
+    else:
+        # Since only the owner may allow more than one request, others aren't offered it.
+        owner_only = (
+            "Only the owner can allow more than this one request. You can still say yes once."
+        )
+        blocked = dict.fromkeys(_APPROVE_ALWAYS_TOKENS, owner_only)
+    return Card(choices=choices, on_choose=choose, words=_APPROVAL_WORDS, blocked=blocked)
 
 
 def _make_elicitation_prompt(
@@ -1210,6 +1218,7 @@ def _make_elicitation_prompt(
     fmt: RichBlockFormatter,
     state: _ApprovalState,
     server_url: str | None = None,
+    can_allow_more: Callable[[], Awaitable[bool]] | None = None,
 ) -> Callable[[ElicitationRequestCtx], Awaitable[bool]]:
     """
     Build the ``on_elicitation_request`` hook for the REPL.
@@ -1267,7 +1276,13 @@ def _make_elicitation_prompt(
         :returns: ``True`` on user accept (one or always);
             ``False`` otherwise.
         """
-        if state.is_pre_approved(ctx.policy_name, ctx.phase):
+        allow_more = True
+        if can_allow_more is not None:
+            try:
+                allow_more = await can_allow_more()
+            except Exception:  # noqa: BLE001 — unknown means not the owner: offer one request only
+                allow_more = False
+        if allow_more and state.is_pre_approved(ctx.policy_name, ctx.phase):
             # Audit line — don't be silent when auto-approving,
             # the user might have forgotten they flipped it on.
             host.output(
@@ -1301,7 +1316,9 @@ def _make_elicitation_prompt(
             elicitation_id=ctx.elicitation_id,
             url_mode=bool(_is_external_url),
         )
-        card = _approval_card(ctx, fmt, state, host, full_url, browser=bool(_is_external_url))
+        card = _approval_card(
+            ctx, fmt, state, host, full_url, browser=bool(_is_external_url), allow_more=allow_more
+        )
         host.open_card(card)
         # Only this question's card: a replaced question must not close the next one.
         future.add_done_callback(lambda _f: host.close_card() if host.card is card else None)
@@ -3673,9 +3690,21 @@ async def run_repl(
     field_input_state = _FieldInputState()
     # Approvals and form fields both take the next line as an answer, never a message.
     host.needs_you_getter = lambda: approval_state.pending or field_input_state.pending
+
+    async def _can_allow_more() -> bool:
+        """Whether this person may allow more than one request: the owner, or no sign-in."""
+        sid = session.session_id
+        if not sid:
+            return True
+        resp = await client._http.get(f"{client._base_url}/v1/sessions/{sid}", timeout=5.0)
+        if resp.status_code != 200:
+            return False
+        level = resp.json().get("permission_level")
+        return level is None or (isinstance(level, int) and level >= _LEVEL_OWNER)
+
     hooks = StreamHooks(
         on_elicitation_request=_make_elicitation_prompt(
-            host, fmt, approval_state, server_url=server_url
+            host, fmt, approval_state, server_url=server_url, can_allow_more=_can_allow_more
         ),
     )
     # Build the tool_callables map from the legacy ToolHandler
@@ -5262,6 +5291,10 @@ def _cmd(
 
     return _register
 
+
+# The server's owner level (zof_neutral.server.auth.LEVEL_OWNER); only the owner may allow
+# more than one request in a shared chat.
+_LEVEL_OWNER = 4
 
 # How often a room's agent list is refreshed while the chat is open.
 _ROOM_REFRESH_SECONDS = 5.0

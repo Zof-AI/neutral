@@ -134,12 +134,12 @@ APPROVE_80_TAIL = """\
   Runs a command in your project.
 
     npm test -- login --repeat 20
-    rule: ask before commands · tool_call
+    rule: ask before commands
 
   › n  No
     t  No, and tell Claude Code what to do
     y  Yes, once
-    a  Yes, and don't ask again for ask before commands in this chat
+    a  Yes, and don't ask again for commands in this chat
 
   ─ Your answer ──────────────────────────────────────────────────────────────
   ›
