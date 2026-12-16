@@ -465,11 +465,18 @@ def create_session_mcp_servers_router(
             if member.session_id in (None, room.id) or member.added_by != owner:
                 continue
             assert member.session_id is not None
-            await asyncio.to_thread(conversation_store.set_labels, member.session_id, updates)
             session = await asyncio.to_thread(
                 conversation_store.get_conversation, member.session_id
             )
-            if session is not None and session.agent_id is not None:
+            if session is None:
+                continue
+            # The label names the session; only one the owner really owns is changed.
+            if permission_store is not None and owner != await asyncio.to_thread(
+                session_owner_id, conversation_store, permission_store, session
+            ):
+                continue
+            await asyncio.to_thread(conversation_store.set_labels, session.id, updates)
+            if session.agent_id is not None:
                 await _reset_runner_session_agent_cache(
                     session.id, session.agent_id, runner_router
                 )
