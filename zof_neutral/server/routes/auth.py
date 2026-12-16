@@ -57,6 +57,7 @@ from zof_neutral.server.oidc import (
     mint_session_cookie,
 )
 from zof_neutral.server.oidc_access import OidcAdmissionPolicy, resolve_allowed_domains_path
+from zof_neutral.server.routes._browser_session import MEMBERS_PAGE, browser_refusal
 from zof_neutral.server.routes._oauth import NO_STORE_HEADERS, oauth_error
 from zof_neutral.server.routes.device_auth import (
     _generate_user_code,
@@ -700,6 +701,9 @@ def create_auth_router(
             ) or admin_list.is_admin(caller)
             if not effective_admin(is_admin):
                 return JSONResponse(status_code=403, content={"error": "admin only"})
+            refusal = browser_refusal(request, auth_provider, "invite someone", MEMBERS_PAGE)
+            if refusal is not None:
+                return JSONResponse(status_code=403, content={"error": refusal})
 
             token_id = secrets.token_urlsafe(32)
             now = int(time.time())
@@ -871,7 +875,11 @@ def create_auth_router(
             )
 
         session_iat = _session_iat(request, ticket_id)
-        if session_iat is None or session_iat < int(ticket.created_at):
+        if (
+            session_iat is None
+            or session_iat < int(ticket.created_at)
+            or not auth_provider.has_browser_session(request, user_id)
+        ):
             return _bounce_to_login(request, ticket_id, reauth=True)
 
         return HTMLResponse(
@@ -924,6 +932,16 @@ def create_auth_router(
                 ),
                 status_code=200,
                 headers=_CLI_BROWSER_HEADERS,
+            )
+        refusal = browser_refusal(
+            request,
+            auth_provider,
+            "approve this login",
+            f"/auth/cli-consent?ticket={quote(ticket_id)}",
+        )
+        if refusal is not None:
+            return HTMLResponse(
+                _cli_consent_html(error=refusal), status_code=403, headers=_CLI_BROWSER_HEADERS
             )
 
         ticket.token = mint_session_cookie(
@@ -1175,6 +1193,8 @@ def create_auth_router(
         return JSONResponse(
             status_code=200,
             content={
+                # The Members page offers invites only where this server takes them.
+                "invites_enabled": _invites_enabled,
                 "users": [
                     {
                         "id": u.id,
@@ -1184,7 +1204,7 @@ def create_auth_router(
                         "has_password": u.has_password,
                     }
                     for u in users
-                ]
+                ],
             },
         )
 

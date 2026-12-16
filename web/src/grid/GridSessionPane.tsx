@@ -749,6 +749,7 @@ function GridPermissionPicker({ permission }: { permission: GridPermissionContro
       value={chip.label || "Permission mode"}
       harness={permission.harness}
       selectedValue={chip.value}
+      note={chip.note}
       options={chip.options}
       disabled={!permission.owner || permission.unreachable || permission.busy}
       disabledReason={

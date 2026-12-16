@@ -502,3 +502,21 @@ def test_sub_agent_inherits_its_parents_current_permission_mode(
         terminal_launch_args=parent_launch_args,
     )
     assert _inherited_parent_permission_launch_args(parent, child_harness, None) == expected
+
+
+@pytest.mark.parametrize(
+    ("config", "headless", "expected"),
+    [
+        ({}, True, ["--auto"]),
+        ({}, False, None),
+        ({"permission_mode": "default"}, True, None),
+        ({"permission_mode": "skip"}, False, ["--auto"]),
+        ({"yolo": "False"}, True, None),
+        ({"yolo": "True"}, False, ["--auto"]),
+    ],
+)
+def test_opencode_worker_runs_unasked_unless_its_spec_says_so(
+    config: dict[str, object], headless: bool, expected: list[str] | None
+) -> None:
+    spec = _spec_with_config({"harness": "opencode-native", **config})
+    assert _derive_terminal_launch_args_from_spec(spec, headless_defaults=headless) == expected

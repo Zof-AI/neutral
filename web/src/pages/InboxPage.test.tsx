@@ -1595,7 +1595,9 @@ describe("InboxPage replies", () => {
     await screen.findByTestId("inbox-unread");
     const item = expandUnread();
     const box = await typeAndSend(item, "Ship it");
-    expect(await within(item).findByRole("alert")).toHaveTextContent("Failed to fetch");
+    expect(await within(item).findByRole("alert")).toHaveTextContent(
+      "Couldn't reach the server. Try again once Neutral reconnects.",
+    );
     fireEvent.click(within(item).getByRole("button", { name: "Send" }));
     expect(await within(item).findByRole("alert")).toHaveTextContent(
       "The runner didn't come online",

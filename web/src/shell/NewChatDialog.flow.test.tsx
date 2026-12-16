@@ -3250,12 +3250,8 @@ describe("NewChatLandingScreen create flow", () => {
     expect(screen.queryByTestId("new-chat-landing-permission-option-bypass")).toBeNull();
   });
 
-  it("posts no launch args for opencode-native, even after a codex full-access pick", async () => {
-    // OpenCode declares no mode capability (no permission picker) — `opencode
-    // attach` has no permission/sandbox CLI flag, and emitting Codex's
-    // `--sandbox`/`--ask-for-approval` presets is exactly what crashed the TUI.
-    // So a "Full access" pick on Codex must NOT bleed into OpenCode's launch:
-    // switching to OpenCode posts no terminal_launch_args at all.
+  it("never sends a codex full-access pick to opencode-native", async () => {
+    // Codex's `--sandbox`/`--ask-for-approval` args crash OpenCode, so it gets its own mode.
     setAgents([
       agent({ id: "ag_codex", name: "codex-native-ui", display_name: "Codex" }),
       agent({ id: "ag_opencode", name: "opencode-native-ui", display_name: "OpenCode" }),
@@ -3269,8 +3265,6 @@ describe("NewChatLandingScreen create flow", () => {
     await waitForWorkspaceSeed();
     pickPermissionOption("full-access");
 
-    // Switch to OpenCode by clicking its row. It has no mode knobs, so no gear
-    // shows for it — its launch posts no terminal_launch_args.
     selectAgent("ag_opencode");
 
     typeMessage("go");
@@ -3279,7 +3273,7 @@ describe("NewChatLandingScreen create flow", () => {
     const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string);
     expect(body.labels?.["zof_neutral.wrapper"]).toBe("opencode-native-ui");
-    expect(body.terminal_launch_args).toBeUndefined();
+    expect(body.terminal_launch_args).toEqual([]);
   });
 
   it("records the launched harness so the picker can promote it later", async () => {
@@ -3330,7 +3324,7 @@ describe("NewChatLandingScreen create flow", () => {
     expect(localStorage.getItem("zof-neutral:recent-harnesses")).toBeNull();
   });
 
-  it("omits terminal_launch_args when permission mode is left at default for claude-native", async () => {
+  it("launches claude-native in the Manual mode the picker shows when it is left untouched", async () => {
     setAgents([agent({ id: "ag_native", name: "claude-native-ui", display_name: "Claude Code" })]);
     vi.mocked(authenticatedFetch).mockResolvedValueOnce({
       ok: true,
@@ -3348,12 +3342,29 @@ describe("NewChatLandingScreen create flow", () => {
     await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
     const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string);
-    // Anchor on the wrapper label so the absence check below isn't vacuous
-    // against a malformed body.
     expect(body.labels?.["zof_neutral.wrapper"]).toBe("claude-code-native-ui");
-    // "Default" → no flag persisted (undefined is dropped by JSON.stringify),
-    // so the runner launches claude with its own default.
-    expect(body.terminal_launch_args).toBeUndefined();
+    // Without the flag Claude follows its own settings, which may edit without asking.
+    expect(body.terminal_launch_args).toEqual(["--permission-mode", "default"]);
+  });
+
+  it("launches devin-native in the Normal mode the picker shows when it is left untouched", async () => {
+    setAgents([agent({ id: "ag_devin", name: "devin-native-ui", display_name: "Devin" })]);
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ id: "conv_devin" }),
+    } as unknown as Response);
+
+    renderLanding();
+    await waitForWorkspaceSeed();
+    typeMessage("go");
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+
+    await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
+    const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string).terminal_launch_args).toEqual([
+      "--permission-mode",
+      "normal",
+    ]);
   });
 
   it("posts --dangerously-skip-permissions when the bypass is picked for antigravity-native", async () => {
@@ -3383,6 +3394,28 @@ describe("NewChatLandingScreen create flow", () => {
         "antigravity-native"
       ]?.mode,
     ).toBe("skip");
+  });
+
+  it.each([
+    [null, "Asks before edits", []],
+    ["skip", "Doesn’t ask", ["--auto"]],
+  ])("starts OpenCode in the mode on screen (picked: %s)", async (pick, label, args) => {
+    setAgents([agent({ id: "ag_oc", name: "opencode-native-ui", display_name: "OpenCode" })]);
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ id: "conv_oc" }),
+    } as unknown as Response);
+
+    renderLanding();
+    await waitForWorkspaceSeed();
+    if (pick) pickPermissionOption(pick);
+    expect(screen.getByTestId("new-chat-landing-permission-chip").textContent).toContain(label);
+    typeMessage("go");
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+
+    await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
+    const [, init] = vi.mocked(authenticatedFetch).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string).terminal_launch_args).toEqual(args);
   });
 
   it("remembers the launched execution mode for cursor-native", async () => {

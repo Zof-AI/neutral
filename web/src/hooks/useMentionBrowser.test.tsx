@@ -711,6 +711,41 @@ describe("useMentionBrowser room members", () => {
     expect(result.current.browser.mentionTokens).toEqual([]);
   });
 
+  it("picks the name that starts with what was typed, also while typing on", () => {
+    const agents: RoomMention[] = ["Claude Code", "Codex", "Claude Code · Menu finisher"].map(
+      (name) => ({ id: name, name, kind: "agent", harness: "claude-native" }),
+    );
+    const { result, rerender } = renderHook(
+      ({ query }: { query: string }) =>
+        useMentionBrowser({
+          mention: { query, start: 0, end: query.length + 1 },
+          setMention: () => {},
+          mentionEntries: [],
+          roomMentions: agents,
+          text: `@${query}`,
+          setText: () => {},
+          textareaRef: { current: null },
+        }),
+      { initialProps: { query: "" } },
+    );
+    const top = (query: string) => {
+      rerender({ query });
+      return result.current.roomRows[result.current.mentionIndex]?.name;
+    };
+    // "Claude Code" contains "cod" too, and was the highlighted row at "@C".
+    expect([top("C"), top("Co"), top("Cod")]).toEqual(["Claude Code", "Codex", "Codex"]);
+    expect(result.current.roomRows.map((member) => member.name)).toEqual([
+      "Codex",
+      "Claude Code",
+      "Claude Code · Menu finisher",
+    ]);
+    expect(top("men")).toBe("Claude Code · Menu finisher");
+    // An arrow key's choice stays until more is typed.
+    top("C");
+    act(() => void result.current.handleKeyDown(key("ArrowDown")));
+    expect(top("C")).toBe("Codex");
+  });
+
   it("filters members by the typed text and keeps files after them", () => {
     const { result } = renderRoomBrowser("@the");
     expect(result.current.browser.roomRows.map((member) => member.name)).toEqual(["Theo Vale"]);

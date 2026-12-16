@@ -1471,6 +1471,12 @@ class ElicitationResult(BaseModel):
 # ── Sessions (/v1/sessions) ────────────────────────────────────
 
 
+class ElicitationAnswer(ElicitationResult):
+    """A person's reply, naming the exact request their card showed."""
+
+    request_digest: str | None = None
+
+
 class SessionEventInput(BaseModel):
     """
     A single client-submitted event/input item for a session.
@@ -2222,10 +2228,17 @@ class SessionLabelsResponse(BaseModel):
     :param id: Session identifier, e.g. ``"conv_abc123"``.
     :param labels: Session-scoped guardrails labels. Empty dict when
         no labels have been written.
+    :param starts_turns: Whether the session's runner may start a turn by
+        itself, e.g. after a reconnect. ``False`` while the session takes
+        turns only from its room; ``None`` when that can't be told yet.
+    :param typing_closed: Whether the session takes input only from its
+        room, so its runner keeps its terminals closed to typing.
     """
 
     id: str
     labels: dict[str, str] = Field(default_factory=dict)
+    starts_turns: bool | None = True
+    typing_closed: bool = False
 
 
 # Stages of a managed-sandbox launch, in pipeline order: the sandbox
@@ -2764,7 +2777,9 @@ class UpdateSessionRequest(BaseModel):
         fields here the switch is applied by the live TUI, so a failure
         to reach the mode is surfaced as an error rather than persisted.
         Omitted leaves unchanged.
-    :param approval_mode: Codex-native approval mode to switch a running
+    :param approval_mode: For an OpenCode session, ``"default"`` (asks before edits and
+        commands) or ``"skip"`` (doesn't ask), applied by the server to the next tool
+        call. Otherwise the Codex-native approval mode to switch a running
         session to, one of ``"ask-for-approval"``, ``"approve-for-me"``,
         ``"full-access"``, ``"read-only"`` — Codex's own ``/permissions``
         presets (the set is codex-version-dependent, so an older build may not
@@ -4783,6 +4798,7 @@ class SessionCollaborationModeEvent(_SSEEventBase):
     :param conversation_id: Session identifier, e.g. ``"conv_abc123"``.
     :param mode: The active collaboration mode string, e.g. ``"plan"`` or
         ``"default"``.
+    :param reported: Whether Codex only reported it, unverified, on a server with sign-in.
 
     Category: **transient** (SSE-only). The server also writes
     ``zof_neutral.codex_native.collaboration_mode`` on the conversation labels,
@@ -4792,6 +4808,7 @@ class SessionCollaborationModeEvent(_SSEEventBase):
     type: Literal["session.collaboration_mode"]
     conversation_id: str
     mode: str
+    reported: bool = False
 
 
 class SessionPermissionModeEvent(_SSEEventBase):
@@ -4806,6 +4823,8 @@ class SessionPermissionModeEvent(_SSEEventBase):
     :param type: Always ``"session.permission_mode"``.
     :param conversation_id: Session identifier, e.g. ``"conv_abc123"``.
     :param permission_mode: The active mode, e.g. ``"auto"`` or ``"plan"``.
+    :param reported: Whether the harness only reported it, unverified, on a server with
+        sign-in. The label is then ``zof_neutral.claude_native.reported_permission_mode``.
 
     Category: **transient** (SSE-only). The server also writes
     ``zof_neutral.claude_native.permission_mode`` on the conversation labels, so
@@ -4815,6 +4834,7 @@ class SessionPermissionModeEvent(_SSEEventBase):
     type: Literal["session.permission_mode"]
     conversation_id: str
     permission_mode: str
+    reported: bool = False
 
 
 class SessionCodexApprovalModeEvent(_SSEEventBase):
@@ -4831,6 +4851,8 @@ class SessionCodexApprovalModeEvent(_SSEEventBase):
     :param conversation_id: Session identifier, e.g. ``"conv_abc123"``.
     :param approval_mode: The active mode, one of ``"ask-for-approval"``,
         ``"approve-for-me"``, ``"full-access"``, ``"read-only"``.
+    :param reported: Whether Codex only reported it, unverified, on a server with
+        sign-in. The label is then ``zof_neutral.codex_native.reported_approval_mode``.
 
     Category: **transient** (SSE-only). The server also writes
     ``zof_neutral.codex_native.approval_mode`` on the conversation labels (and
@@ -4841,6 +4863,7 @@ class SessionCodexApprovalModeEvent(_SSEEventBase):
     type: Literal["session.codex_approval_mode"]
     conversation_id: str
     approval_mode: str
+    reported: bool = False
 
 
 class SessionBackgroundTasksEvent(_SSEEventBase):

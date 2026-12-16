@@ -326,7 +326,7 @@ import {
 } from "@/lib/claudePermissionMode";
 import {
   AGY_NATIVE_DEFAULT_SKIP_MODE,
-  AGY_NATIVE_SKIP_MODES,
+  skipPermissionModes,
   AGY_NATIVE_SKIP_VALUE,
   AUTO_PERMISSION_MODE,
   nativePermissionOptions,
@@ -4246,7 +4246,8 @@ function NewChatLandingContent({
     }
     if (supportsAgySkipPermissions) {
       const skipValue =
-        AGY_NATIVE_SKIP_MODES.find((m) => m.value === agySkipMode)?.label ?? agySkipMode;
+        skipPermissionModes(selectedNativeHarness).find((m) => m.value === agySkipMode)?.label ??
+        agySkipMode;
       return [{ label: "Permission mode", value: skipValue }, ...routingRow];
     }
     if (supportsDevinPermission) {
@@ -4820,7 +4821,9 @@ function NewChatLandingContent({
   );
   const directModeOptions = smartRoutingHarnessSelected
     ? []
-    : nativePermissionOptions(selectedNativeHarness);
+    : supportsAgySkipPermissions
+      ? skipPermissionModes(selectedNativeHarness)
+      : nativePermissionOptions(selectedNativeHarness);
   // Unsaved custom agents launch through the host runners route, which cannot
   // refuse a host too old to start Codex in Plan mode.
   const codexPlanLaunchEnabled = isFeatureEnabled(info, "codex_plan_at_launch");
@@ -5053,7 +5056,9 @@ function NewChatLandingContent({
     } else if (supportsCursorMode) {
       setCursorExecMode(resolve(CURSOR_NATIVE_EXEC_MODES, CURSOR_NATIVE_DEFAULT_EXEC_MODE));
     } else if (supportsAgySkipPermissions) {
-      setAgySkipMode(resolve(AGY_NATIVE_SKIP_MODES, AGY_NATIVE_DEFAULT_SKIP_MODE));
+      setAgySkipMode(
+        resolve(skipPermissionModes(selectedNativeHarness), AGY_NATIVE_DEFAULT_SKIP_MODE),
+      );
     } else if (supportsDevinPermission) {
       setDevinPermissionMode(
         resolve(DEVIN_NATIVE_PERMISSION_MODES, DEVIN_NATIVE_DEFAULT_PERMISSION_MODE),
@@ -6893,20 +6898,25 @@ function NewChatLandingContent({
             [CLIENT_CREATE_TOKEN_LABEL]: createToken,
           },
           // Permission / approval / cursor mode → CLI flag pair, persisted as
-          // terminal_launch_args. Omitted for the default and non-native agents.
+          // terminal_launch_args. Omitted for non-native agents, and for a
+          // "Default" that names the CLI's own settings. A named mode is always
+          // sent: those settings may otherwise start the session in another one.
           terminal_launch_args: smartRoutingHarnessSelected
             ? undefined
-            : agentSupportsPermissionMode &&
-                permissionMode !== CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE
+            : agentSupportsPermissionMode
               ? ["--permission-mode", permissionMode]
               : agentSupportsApprovalMode && approvalMode !== CODEX_NATIVE_DEFAULT_APPROVAL_MODE
                 ? (CODEX_NATIVE_APPROVAL_MODES.find((m) => m.value === approvalMode)?.args ?? [])
                 : agentSupportsCursorMode && cursorExecMode !== CURSOR_NATIVE_DEFAULT_EXEC_MODE
                   ? (CURSOR_NATIVE_EXEC_MODES.find((m) => m.value === cursorExecMode)?.args ?? [])
-                  : agentSupportsAgySkip && agySkipMode !== AGY_NATIVE_DEFAULT_SKIP_MODE
-                    ? (AGY_NATIVE_SKIP_MODES.find((m) => m.value === agySkipMode)?.args ?? [])
-                    : agentSupportsDevinPermission &&
-                        devinPermissionMode !== DEVIN_NATIVE_DEFAULT_PERMISSION_MODE
+                  : agentSupportsAgySkip &&
+                      // OpenCode's default asks, so it is sent too: an agent's own spec may not.
+                      (nativeAgent?.harness === "opencode-native" ||
+                        agySkipMode !== AGY_NATIVE_DEFAULT_SKIP_MODE)
+                    ? (skipPermissionModes(nativeAgent?.harness).find(
+                        (m) => m.value === agySkipMode,
+                      )?.args ?? [])
+                    : agentSupportsDevinPermission
                       ? (DEVIN_NATIVE_PERMISSION_MODES.find((m) => m.value === devinPermissionMode)
                           ?.args ?? [])
                       : undefined,
@@ -8389,7 +8399,7 @@ function NewChatLandingContent({
                                   : approvalMode
                                 : selectedNativeHarness === "cursor-native"
                                   ? cursorExecMode
-                                  : selectedNativeHarness === "antigravity-native"
+                                  : supportsAgySkipPermissions
                                     ? agySkipMode
                                     : selectedNativeHarness === "devin-native"
                                       ? devinPermissionMode
@@ -8693,8 +8703,9 @@ function NewChatLandingContent({
               >
                 <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  Danger: this session runs Antigravity with all tool permission prompts disabled.
-                  It can edit any file and run any command without asking.
+                  {selectedNativeHarness === "opencode-native"
+                    ? "OpenCode will change files and run commands without asking."
+                    : "Danger: this session runs Antigravity with all tool permission prompts disabled. It can edit any file and run any command without asking."}
                 </span>
               </div>
             )}

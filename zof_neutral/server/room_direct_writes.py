@@ -2,29 +2,45 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import logging
 from collections.abc import Iterator, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cachetools
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     AGENT_LABEL_PREFIX,
     HANDED_OFF_LABEL,
     MEMBER_ROOM_LABEL,
+    ROOM_SUB_AGENT_LABEL,
+    has_room_agents,
 )
+
+if TYPE_CHECKING:
+    from zof_neutral.entities import Conversation
+    from zof_neutral.stores import ConversationStore
+
+_logger = logging.getLogger(__name__)
 
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
+ROOM_SETTINGS_CLOSED = "Change an agent's settings in its own session, not in the room."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
 ROOM_AUTOMATION_COPY_CLOSED = (
     "Automations can't start from a room with agents. Start one in a new session instead."
 )
 ROOM_SIDE_CHAT_CLOSED = "Side chats aren't available in a room. Tag an agent in the room instead."
+ROOM_SUB_AGENT_STOPPED = (
+    "This sub-agent stopped when other agents joined its room. Tag an agent in the room instead."
+)
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
 ROOM_JOINING = "An agent is joining this room. Send it again in a moment."
 # Longer than any agent's name, so a longer value is damaged.
@@ -95,12 +111,17 @@ def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -
 
 
 def handed_off(labels: Mapping[str, str]) -> bool:
-    """Whether this agent session handed its work on; even its own runner may not write then."""
-    return HANDED_OFF_LABEL in labels
+    """Whether this agent session handed its work on; even its own runner may not write then.
+
+    So did a sub-agent of a closed room's agent: the agents that joined do its work now.
+    """
+    return HANDED_OFF_LABEL in labels or ROOM_SUB_AGENT_LABEL in labels
 
 
 def handed_off_sentence(labels: Mapping[str, str]) -> str:
     """What a write to a handed-off agent's session is told; an unreadable name stays generic."""
+    if ROOM_SUB_AGENT_LABEL in labels and HANDED_OFF_LABEL not in labels:
+        return ROOM_SUB_AGENT_STOPPED
     successor = labels.get(HANDED_OFF_LABEL) or ""
     if not successor.strip() or not successor.isprintable() or len(successor) > _NAME_CHARS:
         return "This agent handed its work to another agent. Tag that agent in the room instead."
@@ -110,6 +131,131 @@ def handed_off_sentence(labels: Mapping[str, str]) -> str:
 def room_closed_sentence(labels: Mapping[str, str], closed: str) -> str:
     """The refusal for a closed session: the hand-off one, else the room's *closed* sentence."""
     return handed_off_sentence(labels) if handed_off(labels) else closed
+
+
+def room_may_start_turns(app_state: object, store: Any, session_id: str) -> bool | None:
+    """Whether *session_id*'s agent may start a turn by itself, e.g. as its runner comes back.
+
+    A closed room's agent may not, nor may its sub-agents, which work in the same folder. The
+    session is read now. ``None``: not while it can't be read or an agent is joining.
+    """
+    if not collaboration_on(app_state):
+        return True
+    seen: set[str] = set()
+    current: str | None = session_id
+    try:
+        while current is not None and current not in seen:
+            seen.add(current)
+            if room_is_joining(current):
+                return None
+            stored = store.get_conversation(current)
+            if (
+                stored is None
+                or handed_off_here(current) is not None
+                or room_closed_to_direct_writes(app_state, stored.labels)
+            ):
+                return False
+            current = stored.parent_conversation_id
+    except Exception:
+        _logger.warning("Could not read room state before a turn", exc_info=True)
+        return None
+    return True
+
+
+def room_typing_refusal(app_state: object, conv: Any) -> str | None:
+    """Why a prompt typed into *conv*'s own agent is refused, or ``None`` while typing is open."""
+    if not collaboration_on(app_state):
+        return None
+    if room_is_joining(conv.id):
+        return ROOM_JOINING
+    if (successor := handed_off_here(conv.id)) is not None:
+        return handed_off_sentence({HANDED_OFF_LABEL: successor})
+    if room_closed_to_direct_writes(app_state, conv.labels):
+        return room_closed_sentence(conv.labels, ROOM_TERMINAL_CLOSED)
+    return None
+
+
+async def refuse_new_sub_agent(app_state: object, store: ConversationStore, parent: str) -> None:
+    """Refuse a sub-agent for a session that takes no turns: it would work in the same folder."""
+    if not collaboration_on(app_state):
+        return
+    allowed = await asyncio.to_thread(room_may_start_turns, app_state, store, parent)
+    if allowed is None:
+        raise RetryLater(ROOM_JOINING)
+    if not allowed:
+        raise ZofNeutralError(
+            "This room's agents work in their own copies. Tag one in the room instead.",
+            code=ErrorCode.CONFLICT,
+        )
+
+
+async def settle_sub_agent(
+    app_state: object, store: ConversationStore, conv: Conversation
+) -> Conversation:
+    """*conv*, closed or opened as the room above it is now, for a sub-agent of a room's agent.
+
+    A lost step can leave it wrong, and so can agents that joined or a sub-agent that started
+    while rooms were off.
+    """
+    if getattr(conv, "parent_conversation_id", None) is None or not collaboration_on(app_state):
+        return conv
+    return await asyncio.to_thread(settled_sub_agent, app_state, store, conv)
+
+
+def settled_sub_agent(
+    app_state: object, store: ConversationStore, conv: Conversation
+) -> Conversation:
+    """As :func:`settle_sub_agent`, for a caller already off the event loop."""
+    if getattr(conv, "parent_conversation_id", None) is None or not collaboration_on(app_state):
+        return conv
+    marked = conv.labels.get(ROOM_SUB_AGENT_LABEL)
+    if marked is not None and (room_is_joining(marked) or store.get_conversation(marked) is None):
+        return conv
+    room = _room_with_agents_above(store, conv)
+    if (room is None) == (marked is None):
+        return conv
+    if room is None:
+        store.delete_label(conv.id, ROOM_SUB_AGENT_LABEL)
+    else:
+        store.set_labels(conv.id, {ROOM_SUB_AGENT_LABEL: room})
+    return store.get_conversation(conv.id) or conv
+
+
+def _room_with_agents_above(store: ConversationStore, conv: Conversation) -> str | None:
+    """The room whose own agent started *conv*, at any depth, if other agents joined it."""
+    seen = {conv.id}
+    current = getattr(conv, "parent_conversation_id", None)
+    while current is not None and current not in seen:
+        seen.add(current)
+        above = store.get_conversation(current)
+        # An agent that joined works in its own copy, and so do its sub-agents.
+        if above is None or above.labels.get(MEMBER_ROOM_LABEL):
+            return None
+        if has_room_agents(above.labels):
+            return above.id
+        current = getattr(above, "parent_conversation_id", None)
+    return None
+
+
+async def refuse_closed_settings(
+    app_state: object, headers: Mapping[str, str], store: ConversationStore, session_id: str
+) -> None:
+    """Refuse a change to the agent of a closed session, which reaches it like a message.
+
+    :raises ZofNeutralError: 409 once closed; a retryable 503 while the first agent joins.
+    """
+    if not collaboration_on(app_state):
+        return
+    conv = await asyncio.to_thread(store.get_conversation, session_id)
+    # Its own runner only reports what the terminal already runs.
+    if conv is None or has_bound_runner_authority(headers, conv):
+        return
+    if room_is_joining(conv.id):
+        raise RetryLater(ROOM_JOINING)
+    if room_closed_to_direct_writes(app_state, conv.labels):
+        raise ZofNeutralError(
+            room_closed_sentence(conv.labels, ROOM_SETTINGS_CLOSED), code=ErrorCode.CONFLICT
+        )
 
 
 def has_bound_runner_authority(headers: Mapping[str, str], conv: Any) -> bool:
