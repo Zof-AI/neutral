@@ -285,7 +285,6 @@ def test_render_history_item_assistant_message_renders_body_as_markdown_paragrap
     the body.
     """
     from rich.markdown import Markdown
-    from rich.padding import Padding
 
     host = _CapturingHost()
     item = {
@@ -304,22 +303,15 @@ def test_render_history_item_assistant_message_renders_body_as_markdown_paragrap
         ],
     }
     _render_history_item(item, host)
-    md_panels = [
-        out
-        for out in host.outputs
-        if isinstance(out, Padding) and isinstance(out.renderable, Markdown)
-    ]
-    # 2 = one ``Padding(Markdown)`` per non-empty paragraph. If 0,
-    # the body regressed to the muted-Text rendering and the user
-    # sees gray text again. If 1, paragraph splitting broke and
-    # the two paragraphs render as one combined block (changes
-    # spacing). If >2, blank-paragraph filtering broke.
-    assert len(md_panels) == 2, (
-        f"Expected 2 Padding(Markdown) panels (one per paragraph), got "
-        f"{len(md_panels)}. captured outputs: {host.outputs!r}. If 0, "
-        f"the assistant body reverted to muted-gray Text rendering — "
-        f"the user-reported 'agent text is gray' regression."
-    )
+    plain = host.render_plain()
+    # The agent's name line, then both paragraphs as Markdown in the default foreground.
+    assert "  claude" in plain
+    assert plain.index("first paragraph") < plain.index("second paragraph follows")
+    groups = [out for out in host.outputs if hasattr(out, "renderables")]
+    assert groups, f"expected the agent message as one name line and body; got {host.outputs!r}"
+    assert any(
+        isinstance(getattr(part, "_body", None), Markdown) for part in groups[0].renderables
+    ), "the body must render as Markdown, not muted text"
 
 
 def test_render_history_item_assistant_message_empty_body_is_silently_skipped() -> None:
