@@ -310,7 +310,7 @@ def test_render_history_item_assistant_message_renders_body_as_markdown_paragrap
     groups = [out for out in host.outputs if hasattr(out, "renderables")]
     assert groups, f"expected the agent message as one name line and body; got {host.outputs!r}"
     assert any(
-        isinstance(getattr(part, "_body", None), Markdown) for part in groups[0].renderables
+        isinstance(getattr(part, "renderable", None), Markdown) for part in groups[0].renderables
     ), "the body must render as Markdown, not muted text"
 
 
