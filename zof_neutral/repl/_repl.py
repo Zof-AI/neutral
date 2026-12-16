@@ -1104,7 +1104,11 @@ _APPROVAL_WORDS: dict[str, str] = {
 
 
 def _approval_card_lines(
-    ctx: ElicitationRequestCtx, fmt: RichBlockFormatter, full_url: str | None
+    ctx: ElicitationRequestCtx,
+    fmt: RichBlockFormatter,
+    full_url: str | None,
+    *,
+    browser: bool = False,
 ) -> list[Text]:
     """The question printed into history: heading, one-line reason, the whole request, the rule."""
     agent = fmt.agent_name or "The agent"
@@ -1132,6 +1136,10 @@ def _approval_card_lines(
         lines.append(Text(""))
         lines.append(Text("  This needs your browser, so the terminal can't say yes. Open:"))
         lines.append(Text("  " + visible_controls(full_url, one_line=True)))
+    elif browser:
+        lines.append(Text(""))
+        lines.append(Text("  This needs your browser, so the terminal can't say yes."))
+        lines.append(Text("  Answer it in Neutral on the web."))
     return lines
 
 
@@ -1141,10 +1149,13 @@ def _approval_card(
     state: _ApprovalState,
     host: TerminalHost,
     full_url: str | None,
+    *,
+    browser: bool | None = None,
 ) -> Card:
     """The choices, No first and selected; a browser-only request offers its page, not Yes."""
     agent = visible_controls(fmt.agent_name or "the agent", one_line=True)
     rule = visible_controls(ctx.policy_name or "this rule", one_line=True)
+    needs_browser = full_url is not None if browser is None else browser
 
     def answer(verdict: _ApprovalVerdict, said: str) -> None:
         if state.resolve_verdict(verdict):
@@ -1166,18 +1177,18 @@ def _approval_card(
             answer(_ApprovalVerdict.REFUSE, "✗ Declined")
         elif letter == "t":
             answer(_ApprovalVerdict.REFUSE, f"✗ Declined. Tell {agent} what to do instead:")
-        elif letter == "y" and full_url is None:
-            answer(_ApprovalVerdict.APPROVE_ONCE, "✓ Approved once")
-        elif letter == "a" and full_url is None:
+        elif letter == "y" and not needs_browser:
+            answer(_ApprovalVerdict.APPROVE_ONCE, "✓ Yes, once: sent")
+        elif letter == "a" and not needs_browser:
             answer(
                 _ApprovalVerdict.APPROVE_ALWAYS,
-                f"✓ Approved; won't ask again for {rule} in this chat",
+                f"✓ Yes, and not again for {rule} in this chat: sent",
             )
 
-    if full_url is not None:
+    if needs_browser:
         browser_only = "Nothing was approved. It needs your browser."
         return Card(
-            choices=[("o", "Open the page"), ("n", "No")],
+            choices=[("o", "Open the page"), ("n", "No")] if full_url else [("n", "No")],
             on_choose=choose,
             words={"no": "n", "refuse": "n", "open": "o"},
             blocked=dict.fromkeys([*_APPROVE_ONCE_TOKENS, *_APPROVE_ALWAYS_TOKENS], browser_only),
@@ -1273,12 +1284,16 @@ def _make_elicitation_prompt(
             and not ctx.url.startswith("/approve/")
             and server_url is not None
         )
+        # Only a path on our own server may be opened or shown as the place to answer.
+        on_our_server = (
+            isinstance(ctx.url, str) and ctx.url.startswith("/") and not ctx.url.startswith("//")
+        )
         full_url = (
             f"{server_url.rstrip('/')}{ctx.url}"
-            if _is_external_url and server_url is not None and isinstance(ctx.url, str)
+            if _is_external_url and on_our_server and server_url is not None
             else None
         )
-        for line in _approval_card_lines(ctx, fmt, full_url):
+        for line in _approval_card_lines(ctx, fmt, full_url, browser=bool(_is_external_url)):
             host.output(line)
         future = state.begin(
             ctx.policy_name,
@@ -1286,8 +1301,10 @@ def _make_elicitation_prompt(
             elicitation_id=ctx.elicitation_id,
             url_mode=bool(_is_external_url),
         )
-        host.open_card(_approval_card(ctx, fmt, state, host, full_url))
-        future.add_done_callback(lambda _f: host.close_card())
+        card = _approval_card(ctx, fmt, state, host, full_url, browser=bool(_is_external_url))
+        host.open_card(card)
+        # Only this question's card: a replaced question must not close the next one.
+        future.add_done_callback(lambda _f: host.close_card() if host.card is card else None)
         return await future
 
     return _on_elicitation_request
