@@ -1,6 +1,6 @@
 # Install today's release the documented way, use it, then upgrade to the new layout with its own command.
 set -uo pipefail
-export HOME=/tmp/home UV_LINK_MODE=copy; mkdir -p $HOME; export PATH="$HOME/.local/bin:$PATH"; unset ZOF_NEUTRAL_SKIP_WEB_UI
+export HOME=/tmp/home UV_LINK_MODE=copy UV_NO_GITHUB_FAST_PATH=1; mkdir -p $HOME; export PATH="$HOME/.local/bin:$PATH"; unset ZOF_NEUTRAL_SKIP_WEB_UI
 R=/tmp/r.git; U=https://github.com/Zof-AI/zof-neutral.git; step(){ echo "INSTALL $*"; }
 git config --global user.name t; git config --global user.email t@example.invalid; git config --global protocol.file.allow always
 git init -q --bare -b main $R; git init -q -b main /tmp/w; cd /tmp/w; git remote add o $R
