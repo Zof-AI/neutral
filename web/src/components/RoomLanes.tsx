@@ -23,7 +23,7 @@ const waiting = (count: number) => `${count} ${count === 1 ? "message" : "messag
 /** What the strip says in one line: "2 agents working · 1 message waiting". */
 export function lanesSummary(list: readonly RoomAgent[]): string {
   const working = list.filter((agent) => agent.status === "working").length;
-  const queued = list.reduce((total, agent) => total + agent.waiting, 0);
+  const queued = list.reduce((total, agent) => total + (agent.waiting ?? 0), 0);
   return [
     working > 0 ? `${agents(working)} working` : "No agent is working",
     ...(queued > 0 ? [waiting(queued)] : []),
@@ -49,7 +49,7 @@ function Lanes({ room }: { room: string }) {
   const [error, setError] = useState<string | null>(null);
   if (!members) return null;
 
-  const busy = members.agents.filter((agent) => agent.status === "working" || agent.waiting > 0);
+  const busy = members.agents.filter((agent) => agent.status === "working" || (agent.waiting ?? 0) > 0);
   const stoppable = busy.filter((agent) => agent.status === "working" && agent.stoppable);
   const stop = async (keys: string[], action: () => Promise<unknown>) => {
     setStopping((current) => [...current, ...keys]);
@@ -164,10 +164,10 @@ function Lane({
       >
         {shortAgentName(agent.name)} <span className="text-muted-foreground">{doing}</span>
       </span>
-      {agent.waiting > 0 && (
-        <span className="shrink-0 text-muted-foreground">{waiting(agent.waiting)}</span>
+      {(agent.waiting ?? 0) > 0 && (
+        <span className="shrink-0 text-muted-foreground">{waiting(agent.waiting ?? 0)}</span>
       )}
-      {working && agent.startedAt !== null && <Elapsed since={agent.startedAt} />}
+      {working && agent.startedAt != null && <Elapsed since={agent.startedAt} />}
       {working && agent.stoppable && (
         <StopButton label="Stop" name={`Stop ${agent.name}`} busy={stopping} onClick={onStop} />
       )}

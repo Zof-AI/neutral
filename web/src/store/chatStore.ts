@@ -10179,7 +10179,8 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
           waiting: event.waiting,
         });
         // The live event names no file; the members list names it to those who may open it.
-        void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });
+        if (event.activity?.endsWith(" a file"))
+          void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });
       }
       return;
     case "room_land_ended": {

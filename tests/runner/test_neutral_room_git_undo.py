@@ -18,6 +18,7 @@ from zof_neutral.runner.neutral_room_git import (
     snapshot,
     undo_work,
 )
+from zof_neutral.server.feature_flags import FeatureFlags
 
 
 def _undo(tree, folder, commit, paths, key="claude"):
@@ -137,7 +138,7 @@ def test_route_is_off_without_collaboration(room):
     async def workspace_for(session_id):
         return str(claude)
 
-    for features, status in ((None, 409), (ROOM_ON, 200)):
+    for features, status in ((FeatureFlags(), 409), (ROOM_ON, 200)):
         app = FastAPI()
         register_neutral_room_routes(app, workspace_for, features=features)
         answer = TestClient(app).post("/v1/sessions/s/neutral/undo_work", json=body)

@@ -20,7 +20,7 @@ export interface RoomChangeAuthor {
   /** The viewer added this agent and nobody else's work would be lost, so may put its files back. */
   canUndo: boolean;
   /** The server's reason undo is off for the viewer, shown on the disabled control. */
-  undoBlocked: string | null;
+  undoBlocked?: string | null;
   files: number;
   /** Files past the server's listing limit. */
   more: number;

@@ -3,7 +3,6 @@ import { authenticatedFetch } from "./identity";
 import { apiErrorFromResponse } from "./sessionsApi";
 import {
   parseRoomAgentActivity,
-  type ReplySpeaker,
   type RoomAgentActivity,
 } from "./conversationItems";
 import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
@@ -18,7 +17,7 @@ export interface RoomPerson {
   role: string | null;
 }
 
-export interface RoomAgent extends RoomAgentActivity {
+export interface RoomAgent extends Partial<RoomAgentActivity> {
   key: string;
   name: string;
   harness: string;
@@ -33,7 +32,7 @@ export interface RoomAgent extends RoomAgentActivity {
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
   /** The viewer added it or owns the room, so may stop its turn. */
-  stoppable: boolean;
+  stoppable?: boolean;
 }
 
 export interface RoomAgentChoice {
