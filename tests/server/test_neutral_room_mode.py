@@ -13,7 +13,11 @@ from tests.server.test_neutral_rooms import (
     _FolderRoom,
     _host,
 )
-from zof_neutral.harness_plugins import CLAUDE_NATIVE_CODING_AGENT, OPENCODE_NATIVE_CODING_AGENT
+from zof_neutral.harness_plugins import (
+    CLAUDE_NATIVE_CODING_AGENT,
+    CODEX_NATIVE_CODING_AGENT,
+    OPENCODE_NATIVE_CODING_AGENT,
+)
 from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
 from zof_neutral.server.neutral_room_mode import member_start
 from zof_neutral.server.neutral_rooms import RoomAgent, encode_member, member_label
@@ -89,6 +93,19 @@ def _room(store, labels=None, args=None, agent=CLAUDE_NATIVE_CODING_AGENT):
 def test_member_starts_in_the_rooms_mode(store, labels, args, target, started):
     launch_args, mode_labels = member_start(_room(store, labels, args), target)
     assert (launch_args, mode_labels) == started
+
+
+def test_a_codex_room_in_its_flag_free_default_never_leaves_codex_to_its_own_config(store):
+    room = _room(store, {CODEX_MODE: "default"}, agent=CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+
+
+def test_the_rooms_own_agent_keeps_the_rooms_exact_mode_in_its_own_copy(store):
+    room = _room(store, {CLAUDE_MODE: "bypassPermissions"})
+    assert member_start(room, "claude-native", exact=True) == (
+        ["--permission-mode", "bypassPermissions"],
+        {CLAUDE_MODE: "bypassPermissions"},
+    )
 
 
 def test_an_opencode_room_that_asks_starts_claude_asking(store):
