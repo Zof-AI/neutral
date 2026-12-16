@@ -376,7 +376,7 @@ def test_repl_survives_transient_transport_error_on_elicitation_resolve(
         dimensions=(40, 120),
     )
     try:
-        child.expect("❯", timeout=90)
+        child.expect("›", timeout=90)
         child.send("Hello there\r")
         child.expect("approval required", timeout=60)
         child.send("y\r")

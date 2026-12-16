@@ -63,7 +63,7 @@ def test_repl_cancel_re_arms_for_next_turn(
         timeout=_SPAWN_TIMEOUT,
     )
     try:
-        child.expect(r"❯ ", timeout=_BOOT_TIMEOUT)
+        child.expect(r"› ", timeout=_BOOT_TIMEOUT)
         submit_prompt(child, _LONG_PROMPT)
         child.expect("working", timeout=_INITIAL_RUNNING_BUDGET)
         # A spinner can precede runner startup; wait for the model request itself.
@@ -91,9 +91,9 @@ def test_repl_cancel_re_arms_for_next_turn(
 
     observed: dict[str, Any] = {
         "exit_code": exit_code,
-        "follow_up_assistant_response_rendered": "◆" in followup_output
+        "follow_up_assistant_response_rendered": "○ ready" in followup_output
         and _FOLLOW_UP_REPLY in followup_output,
-        "follow_up_user_prompt_echoed": "❯" in followup_output
+        "follow_up_user_prompt_echoed": "You" in followup_output
         and _FOLLOW_UP_PROMPT in followup_output,
     }
     diffs = compare_snapshot("test_repl_ctrl_c_interrupt", observed)

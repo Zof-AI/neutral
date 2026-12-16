@@ -3466,6 +3466,7 @@ async def run_repl(
     ui_name = _humanize_agent_name(agent_name)
     theme = _load_startup_theme()
     fmt = TimedFormatter(show_agent_labels=True, theme=theme)
+    fmt.agent_name = ui_name
     # Pass ``WELCOME_HINTS`` for the bottom toolbar. Without
     # this the bar only showed "esc cancel · ctrl+c exit",
     # leaving ``/help`` and the Ctrl+O overlay invisible to
@@ -3529,6 +3530,7 @@ async def run_repl(
     # normal prompt_toolkit input path avoids the stdin /
     # patch_stdout fight that a direct input() call produced.
     approval_state = _ApprovalState()
+    host.needs_you_getter = lambda: approval_state.pending
     field_input_state = _FieldInputState()
     hooks = StreamHooks(
         on_elicitation_request=_make_elicitation_prompt(
@@ -5078,6 +5080,21 @@ def _cmd(
     return _register
 
 
+# Keys shown at the top of /help and ``?``; every one already works in the chat.
+_HELP_KEYS: tuple[tuple[str, str], ...] = (
+    ("Enter", "send"),
+    ("Ctrl+J", "new line (also Shift+Enter, Esc Enter, \\ Enter)"),
+    ("Esc", "stop the reply"),
+    ("Ctrl+R", "search what you typed before"),
+    ("Ctrl+T", "show or hide tool output"),
+    ("Ctrl+O", "overview of this chat"),
+    ("↓", "sub-agents, when there are any"),
+    ("@", "attach a file"),
+    ("!", "run a shell command on this computer"),
+    ("Ctrl+C", "twice to leave; the agent keeps working"),
+)
+
+
 @_cmd("/help", "Show this help")
 async def _cmd_help(
     arg: str,  # noqa: ARG001 — dispatch-contract params (see COMMANDS docstring)
@@ -5105,7 +5122,9 @@ async def _cmd_help(
         groups.append(("Other", leftover))
 
     name_width = max((len(n) for n in visible), default=0)
-    lines: list[str] = []
+    lines: list[str] = [f"  [{fmt.muted}]Keys[/{fmt.muted}]"]
+    for key, desc in _HELP_KEYS:
+        lines.append(f"    {key.ljust(name_width)}  [{fmt.muted}]{desc}[/{fmt.muted}]")
     for title, names in groups:
         rows = [(n, visible[n]) for n in names if n in visible]
         if not rows:
@@ -6263,6 +6282,7 @@ async def _refresh_session_metadata(
     new_name = session.model
     if new_name != old_name:
         host.set_model_name(_humanize_agent_name(new_name))
+        fmt.agent_name = _humanize_agent_name(new_name)
         host.output(
             Text.from_markup(
                 f"  [{fmt.muted}]Agent switched: {_humanize_agent_name(old_name)} → "
