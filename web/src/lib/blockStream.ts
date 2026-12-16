@@ -1030,6 +1030,7 @@ function* processEvent(
         ...(event.requestDigest ? { requestDigest: event.requestDigest } : {}),
         ...(event.requestShortened ? { requestShortened: true } : {}),
         ...(event.wholeFormDigest ? { wholeFormDigest: event.wholeFormDigest } : {}),
+        ...(event.answeredBy ? { answeredBy: event.answeredBy } : {}),
         codexCommand: event.codexCommand,
         allowAllEdits: event.allowAllEdits,
         allowAutoMode: event.allowAutoMode,

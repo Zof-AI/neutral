@@ -181,6 +181,7 @@ export type RenderItem =
       requestDigest?: string;
       requestShortened?: boolean;
       wholeFormDigest?: string;
+      answeredBy?: string;
       cwd?: string | null;
       codexCommand?: {
         command: string;
@@ -2043,6 +2044,7 @@ function buildAssistantItems(
         ...(b.requestDigest ? { requestDigest: b.requestDigest } : {}),
         ...(b.requestShortened ? { requestShortened: true } : {}),
         ...(b.wholeFormDigest ? { wholeFormDigest: b.wholeFormDigest } : {}),
+        ...(b.answeredBy ? { answeredBy: b.answeredBy } : {}),
         codexCommand: b.codexCommand,
         allowAllEdits: b.allowAllEdits,
         allowAutoMode: b.allowAutoMode,

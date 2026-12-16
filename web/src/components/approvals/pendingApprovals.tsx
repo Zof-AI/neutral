@@ -285,6 +285,7 @@ export function PendingApprovalCard({
       requestDigest={item.elicitation.requestDigest}
       requestShortened={item.elicitation.requestShortened}
       wholeFormDigest={item.elicitation.wholeFormDigest}
+      answeredBy={item.elicitation.answeredBy}
       requestSessionId={item.resolveSessionId}
       nativeDelivery={
         verdict && item.elicitation.nativeDelivery

@@ -739,6 +739,8 @@ export interface ElicitationBlock {
   requestShortened?: boolean;
   /** Approves a shortened request from a card that draws all of it, such as a whole diff or plan. */
   wholeFormDigest?: string;
+  /** The one person who may accept, e.g. a shared chat's owner for a connected app. */
+  answeredBy?: string;
   /** Working directory the gated tool runs in, when the producer sent one (Claude prompts). */
   cwd?: string | null;
   codexCommand?: {

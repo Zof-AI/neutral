@@ -1229,6 +1229,7 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       ...(typeof p.whole_form_digest === "string" && p.whole_form_digest
         ? { wholeFormDigest: p.whole_form_digest }
         : {}),
+      ...(typeof p.answered_by === "string" && p.answered_by ? { answeredBy: p.answered_by } : {}),
       codexCommand:
         phase === "codex_command_approval" && typeof command === "string" && command
           ? {
