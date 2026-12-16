@@ -5030,7 +5030,7 @@ def _session_with_history(
     reply, and waits on its tool call. With ``finished=False`` the session holds
     only the first turn's message, with no reply yet.
     """
-    from zof_neutral.entities import FunctionCallData, NewConversationItem
+    from zof_neutral.stores.entities import FunctionCallData, NewConversationItem
 
     session_id = _owned_session(db_uri, owner, **fields)
     items = [_message("user", "resp_1", "summarize the alerts")]
@@ -5052,7 +5052,7 @@ def _session_with_history(
 
 
 def _message(role: str, response_id: str, text: str) -> Any:
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     part = "input_text" if role == "user" else "output_text"
     return NewConversationItem(
@@ -5203,7 +5203,7 @@ async def test_create_from_a_session_copies_it_for_the_runs(
 async def test_a_running_sessions_newest_reply_stays_out_of_the_copy(
     auth_client: httpx.AsyncClient, db_uri: str, live_status: str, last_copied: str
 ) -> None:
-    from zof_neutral.entities import FunctionCallOutputData, NewConversationItem
+    from zof_neutral.stores.entities import FunctionCallOutputData, NewConversationItem
 
     source_id = _session_with_history(db_uri)
     store = SqlAlchemyConversationStore(db_uri)
@@ -6035,8 +6035,8 @@ async def test_the_copy_carries_history_for_its_own_agent_not_the_tasks(
 async def test_runs_need_an_agent_that_can_open_the_sessions_file_attachments(
     auth_client: httpx.AsyncClient, db_uri: str
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.native.native_coding_agents import PI_NATIVE_AGENT_NAME
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     source_id = _owned_session(db_uri)
     stored = SqlAlchemyFileStore(db_uri).create(

@@ -17,7 +17,6 @@ from zof_neutral.db.account_authority import (
     target_account_scope,
 )
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.project_settings import factory_settings
 from zof_neutral.planes.api import (
@@ -33,6 +32,7 @@ from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.conversation_store import (
     PROJECT_IDENTITY_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.util.session_lifecycle import is_session_closed
 
 _logger = logging.getLogger(__name__)
@@ -73,8 +73,8 @@ async def withdraw_link_forwards(
     Only a validated forward is saved with a cap, which clients can't set, so an input
     is dropped only when it has one and its text begins as a forward through this link.
     """
-    from zof_neutral.entities import ConversationItem, MessageData
     from zof_neutral.factory.session_messaging import came_through_link
+    from zof_neutral.stores.entities import ConversationItem, MessageData
 
     conv = await asyncio.to_thread(
         inputs.conversations.get_conversation, session_id, label_keys=()
@@ -160,8 +160,8 @@ class InProcessSessionEvents:
         from datetime import date
 
         from zof_neutral.db.account_authority import account_authority_scope
-        from zof_neutral.entities import Conversation
         from zof_neutral.factory.runtime import SessionCostDelta, SessionTurnEnd
+        from zof_neutral.stores.entities import Conversation
 
         with workspace_scope(request.workspace_id):
             for event in request.events:

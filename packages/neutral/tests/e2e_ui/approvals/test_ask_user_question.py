@@ -330,7 +330,7 @@ def test_answered_question_survives_a_reload(
     gated turn — a refresh reads history, so history is the whole input.
     """
     from tests.e2e_ui.conftest import seed_committed_items
-    from zof_neutral.entities import (
+    from zof_neutral.stores.entities import (
         FunctionCallData,
         FunctionCallOutputData,
         MessageData,

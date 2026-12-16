@@ -15,11 +15,11 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from zof_neutral.entities import NewConversationItem, ResourceEventData
-from zof_neutral.entities.session_journal import JournalEntry
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.schemas import OutputItemDoneEvent
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import NewConversationItem, ResourceEventData
+from zof_neutral.stores.entities.session_journal import JournalEntry
 
 _logger = logging.getLogger(__name__)
 

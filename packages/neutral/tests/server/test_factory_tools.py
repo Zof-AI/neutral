@@ -33,11 +33,6 @@ from zof_neutral.factory.identity_store import REVIEWER_SETTING, SqlAlchemyProje
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 from zof_neutral.factory.share_provider import SqlProjectShareProvider
 from zof_neutral.factory.tools import TOOLS, FactoryTools
-from zof_neutral.mcp_selection import (
-    FACTORY_MCP_SELECTION,
-    FACTORY_MCP_SERVICE,
-    MCP_SELECTION_HEADER,
-)
 from zof_neutral.runner.identity import (
     ORCHESTRATION_SOURCE_HEADER,
     RUNNER_TUNNEL_TOKEN_HEADER,
@@ -50,6 +45,11 @@ from zof_neutral.server.schemas import ProjectSessionCreateRequest
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.mcp_selection import (
+    FACTORY_MCP_SELECTION,
+    FACTORY_MCP_SERVICE,
+    MCP_SELECTION_HEADER,
+)
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

@@ -18,8 +18,8 @@ from zof_neutral.server.room_direct_writes import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation, ConversationItem
     from zof_neutral.stores import ConversationStore
+    from zof_neutral.stores.entities import Conversation, ConversationItem
 
 _logger = logging.getLogger(__name__)
 

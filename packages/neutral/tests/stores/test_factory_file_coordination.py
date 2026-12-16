@@ -12,11 +12,11 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from tests._helpers.factory_files import file_lifecycle_project, register_file
-from zof_neutral.entities import StoredFile
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.factory import file_lifecycle
 from zof_neutral.factory.file_lifecycle import FactoryFileLifecycle, scope
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
+from zof_neutral.stores.entities import StoredFile
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore, merge_file_metadata
 
 

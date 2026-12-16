@@ -12,7 +12,6 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.datastructures import State
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_plugins import CODEX_NATIVE_CODING_AGENT
 from zof_neutral.host.frames import (
@@ -44,6 +43,7 @@ from zof_neutral.server.schemas import (
     UpdateCodexGoalStatusRequest,
 )
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.permission_store import PermissionStore
 
 _logger = logging.getLogger(__name__)

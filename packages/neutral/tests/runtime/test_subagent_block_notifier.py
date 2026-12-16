@@ -22,7 +22,6 @@ from typing import Any
 import pytest
 import pytest_asyncio
 
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.runtime import pending_elicitations, subagent_block_notifier
 from zof_neutral.runtime.subagent_block_notifier import (
     SubagentBlockNotifier,
@@ -32,6 +31,7 @@ from zof_neutral.runtime.subagent_block_notifier import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities.conversation import Conversation
 
 # Wall-clock ceiling for polling the recording dispatch. The notifier
 # hops through ``run_coroutine_threadsafe`` and an escalation sleep, so

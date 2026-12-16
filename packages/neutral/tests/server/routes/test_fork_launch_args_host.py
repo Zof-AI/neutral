@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.server.routes._sessions.helpers import _drop_claude_launch_args_from_another_host
 from zof_neutral.stores.conversation_store import (
     FORK_SOURCE_LABEL_KEY,
@@ -12,6 +11,7 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 
 _SOURCE_HOST = "1a2b3c4d5e6f40718293a4b5c6d7e8f9"
 _OTHER_HOST = "9f8e7d6c5b4a40392817a6b5c4d3e2f1"

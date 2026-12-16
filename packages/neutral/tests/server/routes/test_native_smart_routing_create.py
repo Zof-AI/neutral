@@ -2360,8 +2360,8 @@ def test_routed_spelling_types_a_managed_picker_row_verbatim() -> None:
     ``/model`` takes verbatim. Alias pins spell none of them, so the router's
     pick was recorded as "not applied" and the pane kept its launch model.
     """
-    from zof_neutral.entities import Conversation
     from zof_neutral.server.routes._sessions import orchestration as _orchestration
+    from zof_neutral.stores.entities import Conversation
 
     conv = Conversation(
         id="conv_managed",

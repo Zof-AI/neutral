@@ -7,12 +7,12 @@ from unittest.mock import Mock
 import pytest
 
 from tests.debug_log_helpers import capture_debug_rows
-from zof_neutral.entities import Conversation
 from zof_neutral.server import session_metadata_logging as metadata
 from zof_neutral.stores.conversation_store import (
     CREATED_BY_SESSION_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation
 
 
 @pytest.fixture(autouse=True)

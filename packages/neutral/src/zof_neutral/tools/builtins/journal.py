@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from zof_neutral.entities.session_journal import (
+from zof_neutral.stores.entities.session_journal import (
     JOURNAL_KINDS,
     NOTE_BODY_MAX_BYTES,
     PLAN_DESCRIPTION_MAX_CHARS,
@@ -29,8 +29,11 @@ from zof_neutral.entities.session_journal import (
     STEP_ID_MAX_CHARS,
     STEP_STATUSES,
 )
-from zof_neutral.entities.workflow import WORKFLOW_DESCRIPTION_MAX_CHARS, WORKFLOW_NAME_MAX_CHARS
-from zof_neutral.entities.workflow_questions import OPTIONS_MAX, OPTIONS_MIN, QUESTIONS_MAX
+from zof_neutral.stores.entities.workflow import (
+    WORKFLOW_DESCRIPTION_MAX_CHARS,
+    WORKFLOW_NAME_MAX_CHARS,
+)
+from zof_neutral.stores.entities.workflow_questions import OPTIONS_MAX, OPTIONS_MIN, QUESTIONS_MAX
 from zof_neutral.tools.base import Tool
 
 # The most entries one sys_journal_read returns.

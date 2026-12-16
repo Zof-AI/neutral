@@ -49,8 +49,8 @@ import httpx
 import pytest
 
 from tests.e2e._harness_probes import cli_unavailable_reason
-from zof_neutral.entities.conversation import CompactionData
 from zof_neutral.harnesses.codex_native.main import _ensure_local_codex_resume_rollout
+from zof_neutral.stores.entities.conversation import CompactionData
 
 _THREAD_ID = "019e96aa-0be2-7343-8d3b-6f914d60936b"
 _SESSION_ID = "conv_cold_resume_compaction"

@@ -23,7 +23,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 from zof_neutral.server.auth import (
@@ -37,6 +36,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     SqlAlchemyPermissionStore,
 )

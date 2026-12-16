@@ -9,7 +9,6 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import restart_on_stale_cursor
 from zof_neutral.runtime.policies.builder import load_session_usage_and_tree
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
@@ -21,6 +20,7 @@ from zof_neutral.server.routes._sessions.helpers import (
 )
 from zof_neutral.server.schemas import DailyCost, SessionUsage, UsageReport
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import Conversation
 
 # The daily rollup floor for an "all-time" sum: earlier than any real row, so
 # ``sum_daily_cost`` with this lower bound totals every recorded day.

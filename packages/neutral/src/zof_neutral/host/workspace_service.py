@@ -81,7 +81,6 @@ from zof_neutral.api.workspace.v1alpha1.workspace_pb2 import (
     StatPathRequest,
     StatPathResponse,
 )
-from zof_neutral.entities.pagination import PagedList
 from zof_neutral.host import workspace_fuzzy
 from zof_neutral.host.frames import HostWorkspaceCallFrame, HostWorkspaceReplyFrame
 from zof_neutral.host.workspace_binding import WorkspaceSocketBinding, bind_workspace_socket
@@ -111,6 +110,7 @@ from zof_neutral.host.workspace_search import search_files, search_text
 from zof_neutral.host.workspace_tokens import WorkspaceGrant, verify_token
 from zof_neutral.inner.async_utils import run_sync_on_thread
 from zof_neutral.inner.session_user import expand_user_path
+from zof_neutral.stores.entities.pagination import PagedList
 from zof_neutral.util.uvicorn_server import NoSignalServer
 from zof_neutral.workspace.fs import ListedEntry, WorkspaceReader, WorkspaceReaderError
 

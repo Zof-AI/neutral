@@ -37,26 +37,6 @@ from zof_neutral.db.utils import (
     shared_read_scope,
 )
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache, WorkspaceScopedSet
-from zof_neutral.entities import (
-    Agent,
-    CommentsFingerprint,
-    Conversation,
-    ConversationItem,
-    ErrorData,
-    MessageData,
-    NewConversationItem,
-    ResourceEventData,
-    SlashCommandData,
-    TerminalCommandData,
-)
-from zof_neutral.entities.conversation import (
-    FunctionCallData,
-    FunctionCallOutputData,
-    TerminalCommandSubmission,
-    external_item_id,
-    parse_item_data,
-)
-from zof_neutral.entities.permission import SessionPermission
 from zof_neutral.errors import (
     ElicitationDeclinedError,
     ErrorCode,
@@ -84,7 +64,6 @@ from zof_neutral.host.frames import (
     workspace_missing_message as _workspace_missing_message,
 )
 from zof_neutral.inner._subprocess_lifecycle import await_joined, to_thread_joined
-from zof_neutral.mcp_selection import mcp_selection_revision, selected_mcp_spec
 from zof_neutral.models.model_metadata import concrete_reported_model
 from zof_neutral.native.failure_telemetry import (
     FailureContext,
@@ -508,8 +487,29 @@ from zof_neutral.stores.conversation_store import (
     pinned_label_key,
     runner_seen_is_fresh,
 )
+from zof_neutral.stores.entities import (
+    Agent,
+    CommentsFingerprint,
+    Conversation,
+    ConversationItem,
+    ErrorData,
+    MessageData,
+    NewConversationItem,
+    ResourceEventData,
+    SlashCommandData,
+    TerminalCommandData,
+)
+from zof_neutral.stores.entities.conversation import (
+    FunctionCallData,
+    FunctionCallOutputData,
+    TerminalCommandSubmission,
+    external_item_id,
+    parse_item_data,
+)
+from zof_neutral.stores.entities.permission import SessionPermission
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
+from zof_neutral.stores.mcp_selection import mcp_selection_revision, selected_mcp_spec
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.project_store import ProjectStore
 from zof_neutral.stores.sandbox_profile_store import PROFILE_LABEL_PREFIX, public_profile
@@ -533,8 +533,8 @@ from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
 from zof_neutral.zof import claims_server_event
 
 if TYPE_CHECKING:
-    from zof_neutral.entities.workflow import Workflow
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
+    from zof_neutral.stores.entities.workflow import Workflow
     from zof_neutral.tools.connectors.policy import PolicyDecision
 
 
@@ -14405,8 +14405,8 @@ async def _create_session_from_existing_agent(
 
     registry_labels: dict[str, str] = {}
     if body.mcp_registry_services:
-        from zof_neutral.mcp_selection import registry_selection_labels
         from zof_neutral.server.routes.session_mcp_servers import _require_registry_service
+        from zof_neutral.stores.mcp_selection import registry_selection_labels
 
         if body.sub_agent_name:
             raise ZofNeutralError(

@@ -25,11 +25,11 @@ from zof_neutral.spec import AgentSpec
 from zof_neutral.stores.conversation_store import SIDE_CHAT_LABEL_KEY, SIDE_CHAT_SOURCE_LABEL_KEY
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.transports.ws_tunnel.registry import RunnerSession, TunnelRegistry
     from zof_neutral.runtime.agent_cache import AgentCache
     from zof_neutral.server.host_registry import HostRegistry
     from zof_neutral.stores import AgentStore, ConversationStore
+    from zof_neutral.stores.entities import Conversation
     from zof_neutral.stores.host_store import HostStore
 
 

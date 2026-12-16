@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.comment import Comment, CommentsFingerprint
 from zof_neutral.stores.comment_store import CommentStore
+from zof_neutral.stores.entities.comment import Comment, CommentsFingerprint
 from zof_neutral.tools.base import ToolContext
 from zof_neutral.tools.builtins.update_comment import UpdateCommentTool
 

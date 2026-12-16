@@ -23,11 +23,11 @@ from tests.codex_parity.helpers import (
 from tests.codex_parity.helpers import (
     run_turn as _run_turn,
 )
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.inner.codex_executor import CodexExecutor
 from zof_neutral.server import app as app_module
 from zof_neutral.server.routes.sessions import create_sessions_router
+from zof_neutral.stores.entities import Conversation
 
 
 def _app_session_for_test(executor: CodexExecutor) -> Any:

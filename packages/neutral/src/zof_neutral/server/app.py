@@ -265,11 +265,11 @@ from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
 if TYPE_CHECKING:
     from zof_neutral.db.utils import SchemaOptions
-    from zof_neutral.entities import Agent, Conversation
     from zof_neutral.inner.native_attachments import FilesystemAttachmentPolicy
     from zof_neutral.onboarding.acp_auth import AcpAgentEntry
     from zof_neutral.planes.api import RoleSessions, SessionEvents, TurnDelivery
     from zof_neutral.server.zof_console_connection import ZofConsoleConnection
+    from zof_neutral.stores.entities import Agent, Conversation
 
 _logger = logging.getLogger(__name__)
 
@@ -6051,7 +6051,6 @@ def create_app(
 
     async def _on_runner_connect(runner_id: str, connection: RunnerSession) -> None:
         """Attach bound streams, then recover independent session trees concurrently."""
-        from zof_neutral.entities import Conversation
         from zof_neutral.harnesses.codex_native.side_chat import is_side_chat_child
         from zof_neutral.server.child_session_recovery import (
             RECOVERY_STORE_CONCURRENCY,
@@ -6071,6 +6070,7 @@ def create_app(
             _publish_sandbox_status,
             prefetch_session_routing_catalogs,
         )
+        from zof_neutral.stores.entities import Conversation
 
         if tunnel_registry.get(runner_id) is not connection:
             return

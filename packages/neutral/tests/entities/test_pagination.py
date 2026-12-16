@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.pagination import PagedList, paginate_in_memory
+from zof_neutral.stores.entities.pagination import PagedList, paginate_in_memory
 
 # ── PagedList ─────────────────────────────────────────
 

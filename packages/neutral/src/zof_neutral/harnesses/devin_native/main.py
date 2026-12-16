@@ -20,7 +20,6 @@ from zof_neutral._runner_startup import RunnerStartupProgress, runner_startup_pr
 from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE as _WRAPPER_LABEL_VALUE
 from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY as _WRAPPER_LABEL_KEY
 from zof_neutral.conversation_browser import conversation_url, open_conversation_link_if_enabled
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.devin_native.bridge import DEVIN_EFFORTS
 from zof_neutral.host.daemon_launch import (
     error_text,
@@ -46,6 +45,7 @@ from zof_neutral.native.native_terminal import (
 from zof_neutral.native.native_terminal import bind_session_runner as _bind_session_runner
 from zof_neutral.native.native_terminal import end_if_typing_closed, url_component
 from zof_neutral.native.native_terminal import normalize_extra_args as _normalize_extra_args
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 from zof_neutral.util.platform import resolve_cli_binary
 

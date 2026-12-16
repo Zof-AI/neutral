@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import ScheduledTask
+    from zof_neutral.stores.entities import ScheduledTask
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.ticket_store import parse_id

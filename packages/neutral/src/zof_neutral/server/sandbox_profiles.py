@@ -30,8 +30,8 @@ from zof_neutral.stores.sandbox_profile_store import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.stores.conversation_store import ConversationStore
+    from zof_neutral.stores.entities import Conversation
     from zof_neutral.stores.host_store import HostStore
 
 

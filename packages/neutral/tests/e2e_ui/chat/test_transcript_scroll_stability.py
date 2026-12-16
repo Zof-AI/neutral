@@ -97,10 +97,10 @@ _READING = """
 
 def _seed_turns(session_id: str) -> None:
     """Seed long settled history for the retained streaming integration test."""
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     items: list[NewConversationItem] = []
     for turn in range(_TURNS):
@@ -349,13 +349,13 @@ def _seed_tool_heavy_turns(session_id: str) -> None:
 
     :param session_id: Session to append to, e.g. ``"conv_abc123"``.
     """
-    from zof_neutral.entities import (
+    from zof_neutral.stores.conversation_store import sqlalchemy_store
+    from zof_neutral.stores.entities import (
         FunctionCallData,
         FunctionCallOutputData,
         MessageData,
         NewConversationItem,
     )
-    from zof_neutral.stores.conversation_store import sqlalchemy_store
 
     items: list[NewConversationItem] = []
     for turn in range(_TOOL_TURNS + 1):

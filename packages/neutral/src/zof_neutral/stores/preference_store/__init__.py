@@ -3,7 +3,7 @@
 from typing import Protocol
 
 from zof_neutral.configuration_profile import ConfigurationSave, ConfigurationSnapshot
-from zof_neutral.preference_sync import (
+from zof_neutral.stores.preference_sync import (
     PREFERENCE_PAGE_SIZE,
     PreferenceMutation,
     PreferenceNamespace,

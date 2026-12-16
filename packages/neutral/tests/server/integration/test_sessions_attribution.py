@@ -22,7 +22,6 @@ import pytest
 from fastapi import FastAPI
 
 from tests.server.helpers import create_test_agent
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
@@ -41,6 +40,7 @@ from zof_neutral.stores.conversation_store import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     SqlAlchemyPermissionStore,

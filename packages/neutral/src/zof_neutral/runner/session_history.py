@@ -11,13 +11,13 @@ from typing import Any, Protocol, cast
 
 import httpx
 
-from zof_neutral.entities.conversation import COMPACTION_SUMMARY_REPLAY_PROMPT
 from zof_neutral.inner.executor import INTERRUPTION_MARKER_TEXT
 from zof_neutral.runner.app_support import (
     _resolve_forwarded_message_content,
     _SpecEntry,
 )
 from zof_neutral.runner.native import _unwrap_resolved_spec
+from zof_neutral.stores.entities.conversation import COMPACTION_SUMMARY_REPLAY_PROMPT
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 

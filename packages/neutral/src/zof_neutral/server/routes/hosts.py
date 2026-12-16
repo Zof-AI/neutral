@@ -32,7 +32,6 @@ from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.db.utils import now_epoch
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness, harness_account_key
 from zof_neutral.host.disk_status import DISK_STATUS_INTERVAL_S, disk_level
@@ -97,6 +96,7 @@ from zof_neutral.server.routes._workspace_validation import (
 )
 from zof_neutral.server.schemas import SessionGitOptions
 from zof_neutral.stores import AgentStore, ConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.telemetry.debug_logging import (

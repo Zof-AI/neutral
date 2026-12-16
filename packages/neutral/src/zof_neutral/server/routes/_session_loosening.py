@@ -10,7 +10,6 @@ from functools import partial
 from sqlalchemy.exc import IntegrityError
 
 from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
-from zof_neutral.entities import Conversation, Policy
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
 from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_HARNESS,
@@ -37,6 +36,7 @@ from zof_neutral.stores.conversation_store import (
     CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY,
     FORK_SOURCE_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation, Policy
 
 _logger = logging.getLogger(__name__)
 
@@ -72,9 +72,7 @@ def _mode_loosens(session: Conversation, harness: str, requested: str) -> bool:
         # The server asks for OpenCode itself, so a session of unknown mode never asks.
         return False
     current = confirmed_permission_mode(session, harness)
-    return loosens_permission_mode(
-        harness, current, requested
-    )
+    return loosens_permission_mode(harness, current, requested)
 
 
 def _policies_may_read_labels(

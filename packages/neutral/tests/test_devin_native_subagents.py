@@ -148,7 +148,7 @@ class TestTranscriptItems:
         # leaving the child with only the (repeated) task. A reasoning node is
         # included because ReasoningData requires `summary` — a content-only
         # reasoning item is exactly the bug this guards.
-        from zof_neutral.entities.conversation import parse_item_data
+        from zof_neutral.stores.entities.conversation import parse_item_data
 
         chain = [
             {"chat_message": {"role": "user", "content": "do the thing"}},

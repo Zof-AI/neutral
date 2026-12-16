@@ -41,17 +41,6 @@ from zof_neutral.db.utils import (
     rollback_shared_reads,
     shared_read_scope,
 )
-from zof_neutral.entities import (
-    Agent,
-    CommentsFingerprint,
-    Conversation,
-    ScheduledTask,
-    StoredFile,
-    synthesize_conversation_title,
-)
-from zof_neutral.entities.conversation import MessageData
-from zof_neutral.entities.pagination import PagedList
-from zof_neutral.entities.permission import SessionPermission
 from zof_neutral.errors import (
     ErrorCategory,
     ErrorCode,
@@ -365,6 +354,17 @@ from zof_neutral.stores.conversation_store import (
 from zof_neutral.stores.conversation_store import (
     CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY as _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY,
 )
+from zof_neutral.stores.entities import (
+    Agent,
+    CommentsFingerprint,
+    Conversation,
+    ScheduledTask,
+    StoredFile,
+    synthesize_conversation_title,
+)
+from zof_neutral.stores.entities.conversation import MessageData
+from zof_neutral.stores.entities.pagination import PagedList
+from zof_neutral.stores.entities.permission import SessionPermission
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.host_store import host_is_live
 from zof_neutral.stores.permission_store import PermissionStore, read_all_grants
@@ -2773,8 +2773,11 @@ def register_core_routes(
         )
 
         if parsed_metadata.mcp_registry_services:
-            from zof_neutral.mcp_selection import registry_selection_labels, selected_mcp_spec
             from zof_neutral.server.routes.session_mcp_servers import _require_registry_service
+            from zof_neutral.stores.mcp_selection import (
+                registry_selection_labels,
+                selected_mcp_spec,
+            )
 
             for service_id in parsed_metadata.mcp_registry_services:
                 _require_registry_service(request, service_id, user_id)
@@ -6447,7 +6450,7 @@ def register_core_routes(
         # otherwise ride along as stale metadata that could hydrate a wrong mode
         # in generic native-wrapper UI state. Drop it whenever the agent changes.
         if switching_agent:
-            from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
+            from zof_neutral.stores.mcp_selection import MCP_SELECTION_PREFIX
 
             dropped_label_keys_set |= {
                 _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,

@@ -71,7 +71,6 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import ScheduledTask, ScheduledTaskRun
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.server.scheduled.run_reconciler import (
@@ -92,6 +91,7 @@ from zof_neutral.server.scheduled.schedule import (
     scheduled_trigger_key,
     trigger_kind,
 )
+from zof_neutral.stores.entities import ScheduledTask, ScheduledTaskRun
 from zof_neutral.stores.host_store import delete_unused_host_in_session
 from zof_neutral.stores.scheduled_task_store import (
     AdoptOutcome,

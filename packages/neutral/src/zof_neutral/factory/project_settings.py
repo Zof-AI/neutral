@@ -43,7 +43,6 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.file_lifecycle import FILES_DELETING
 from zof_neutral.factory.helper_limit import (
@@ -92,6 +91,7 @@ from zof_neutral.factory.work_rules import (
     validate_work_rules,
 )
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store import FACTORY_CONFIG_KEY
 from zof_neutral.stores.project_store.access import GRANTABLE_LEVELS
 from zof_neutral.stores.project_store.sqlalchemy_store import (

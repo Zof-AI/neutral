@@ -41,11 +41,6 @@ from tests.runner.conftest import (
     _sse,
 )
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities.session_resources import (
-    SessionResourceView,
-    terminal_resource_id,
-    terminal_resource_view,
-)
 from zof_neutral.harnesses.claude_native import bridge
 from zof_neutral.harnesses.claude_native.bridge import (
     BRIDGE_ID_LABEL_KEY,
@@ -59,6 +54,11 @@ from zof_neutral.runner.native import orchestration as native_runtime
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.scheduled_context import SCHEDULED_RUN_HEADER
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, MCPServerConfig, ToolsConfig
+from zof_neutral.stores.entities.session_resources import (
+    SessionResourceView,
+    terminal_resource_id,
+    terminal_resource_view,
+)
 from zof_neutral.terminals import TerminalListEntry, TerminalRegistry
 from zof_neutral.terminals.pane_reaper import PaneRef
 
@@ -2079,9 +2079,9 @@ async def test_ask_zof_cold_claude_native_relay_requires_a_causal_input_receipt(
     from tests._helpers.native_bridge import isolate_native_bridge_roots
     from tests._helpers.polling import poll_until_async
     from tests.runner.conftest import _build_app_for_spec
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.session_init_protocol import build_runner_session_init_payload
     from zof_neutral.server.zof_turn import ZOF_TURNS_LABEL
+    from zof_neutral.stores.entities import Conversation
 
     isolate_native_bridge_roots(tmp_path, monkeypatch)
     monkeypatch.setattr(bridge, "_TRUSTED_PARENT", tmp_path)

@@ -10,11 +10,11 @@ strip.
 
 from __future__ import annotations
 
-from zof_neutral.entities import Conversation
 from zof_neutral.server.routes._sessions.helpers import (
     _child_session_summary_from_conversation,
 )
 from zof_neutral.stores.conversation_store import muted_label_key, pinned_label_key
+from zof_neutral.stores.entities import Conversation
 
 
 def _child(labels: dict[str, str]) -> Conversation:

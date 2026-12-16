@@ -15,7 +15,6 @@ import pytest
 from pydantic import create_model
 
 from tests.server.helpers import create_test_agent
-from zof_neutral.entities import Conversation
 from zof_neutral.runner.session_init_protocol import (
     SESSION_INIT_PAYLOAD_KEY,
     RunnerSessionInitEnvelope,
@@ -29,6 +28,7 @@ from zof_neutral.server.session_instructions import (
     register_session_instructions_provider,
     with_session_instructions,
 )
+from zof_neutral.stores.entities import Conversation
 
 
 class _Provider:

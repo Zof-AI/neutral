@@ -6,7 +6,7 @@ one encrypted secret blob + non-secret metadata per
 only thing encrypted (via a
 :class:`~zof_neutral.stores.credential_store.secret_cipher.SecretCipher`);
 it is the sole place ciphertext ⇄ plaintext crosses, so callers work with plain
-:class:`~zof_neutral.entities.ProviderConnection` entities. Provider-specific
+:class:`~zof_neutral.stores.entities.ProviderConnection` entities. Provider-specific
 typed façades (e.g. :class:`~zof_neutral.connections.github.GithubConnectionStore`)
 sit on top of this. See ``designs/CREDENTIAL_STORE.md``.
 """
@@ -31,9 +31,9 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities import ProviderConnection
 from zof_neutral.stores.credential_store.azure_cipher import check_azure_replacement
 from zof_neutral.stores.credential_store.secret_cipher import SecretCipher, SecretTooLargeError
+from zof_neutral.stores.entities import ProviderConnection
 
 _logger = logging.getLogger(__name__)
 

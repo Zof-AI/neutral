@@ -46,7 +46,7 @@ Priority order (highest first), per product direction:
 The exploration of the current codebase established the following, which every
 requirement below builds on:
 
-- **Session = `Conversation`** (`zof_neutral/entities/conversation.py`). Key fields:
+- **Session = `Conversation`** (`zof_neutral/stores/entities/conversation.py`). Key fields:
   `id`, `title`, `runner_id`, `host_id`, `workspace` (absolute path, **immutable
   after creation**), `git_branch`, `model_override`, `reasoning_effort`,
   `harness_override`, `cost_control_mode_override`, `labels`, `session_state`,
@@ -64,7 +64,7 @@ requirement below builds on:
   project-level memory** and no shared context store.
 - **Permissions**: per-`(user_id, conversation_id)` rows with levels
   read(1)/edit(2)/manage(3)/owner(4) (`zof_neutral/db/db_models.py`,
-  `zof_neutral/entities/permission.py`). `__public__` sentinel grants public read.
+  `zof_neutral/stores/entities/permission.py`). `__public__` sentinel grants public read.
   No org/team model. `workspace_id` is a multi-tenancy partition key, not a
   user-facing grouping.
 - **Projects v1 already exists**: reserved label `zof_neutral_project` in

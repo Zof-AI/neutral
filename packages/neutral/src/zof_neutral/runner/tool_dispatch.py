@@ -56,10 +56,6 @@ if TYPE_CHECKING:
 
 import httpx
 
-from zof_neutral.entities.scheduled_task import (
-    DEFAULT_AUTOMATION_PROJECT_NAME,
-    create_uses_default_automation_project,
-)
 from zof_neutral.harness_aliases import (
     canonicalize_harness,
     is_native_harness,
@@ -86,6 +82,10 @@ from zof_neutral.runner.session_requests import remember_session_host
 from zof_neutral.runner.space_tools import SPACE_TOOL_NAMES, execute_space_tool
 from zof_neutral.runtime.mcp_tool_result import encode_mcp_image_result, native_image_payload
 from zof_neutral.spec.types import MEMORY_TOOL_NAMES
+from zof_neutral.stores.entities.scheduled_task import (
+    DEFAULT_AUTOMATION_PROJECT_NAME,
+    create_uses_default_automation_project,
+)
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.tools import ToolManager
 from zof_neutral.tools.base import Tool, ToolContext
@@ -9496,7 +9496,7 @@ async def _execute_os_env_tool(
         if needs_shared_environment:
             if resource_registry is None or conversation_id is None:
                 raise ValueError("copy_on_write tools require a session resource registry")
-            from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
+            from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
 
             os_env = resource_registry.resolve_environment(
                 conversation_id, DEFAULT_ENVIRONMENT_ID, agent_spec
@@ -10149,7 +10149,7 @@ async def _publish_terminal_created_event(
         observe the launched terminal as auxiliary.
     :param publish_event: The runner's per-session SSE emitter.
     """
-    from zof_neutral.entities.session_resources import session_resource_view_to_dict
+    from zof_neutral.stores.entities.session_resources import session_resource_view_to_dict
 
     instance = terminal_registry.get(conversation_id, terminal_name, session_key)
     if instance is None:
@@ -10173,7 +10173,7 @@ async def _publish_terminal_created_event(
             return
         resource = session_resource_view_to_dict(view)
     else:
-        from zof_neutral.entities.session_resources import terminal_resource_view
+        from zof_neutral.stores.entities.session_resources import terminal_resource_view
         from zof_neutral.terminals.registry import TerminalListEntry
 
         entry = TerminalListEntry(
@@ -10231,7 +10231,7 @@ def _publish_terminal_deleted_event(
     :param session_key: Per-launch session key, e.g. ``"s1"``.
     :param publish_event: The runner's per-session SSE emitter.
     """
-    from zof_neutral.entities.session_resources import terminal_resource_id
+    from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
     publish_event(
         conversation_id,

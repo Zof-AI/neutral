@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from zof_neutral.connections import ConnectionStore
-from zof_neutral.entities import GithubConnection, ProviderConnection
 from zof_neutral.server.github_app import GitHubTokenSet
+from zof_neutral.stores.entities import GithubConnection, ProviderConnection
 
 
 class GithubConnectionStore(ConnectionStore[GithubConnection]):

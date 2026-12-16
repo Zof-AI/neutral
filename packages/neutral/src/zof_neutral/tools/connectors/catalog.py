@@ -7,9 +7,9 @@ from collections.abc import Sequence
 
 from pydantic import HttpUrl, ValidationError
 
-from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server.mcp_registry import McpRegistryConfig, McpService
 from zof_neutral.stores.connector_store import ConnectorStore
+from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.tools.connectors.egress import EgressBoundary, plain_http_allowed
 from zof_neutral.tools.connectors.templates import ConnectorTemplate, load_templates
 from zof_neutral.tools.connectors.types import (

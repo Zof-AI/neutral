@@ -35,7 +35,6 @@ from tests.server.helpers import (
     handed_off_state,
     room_state,
 )
-from zof_neutral.entities import Conversation, SessionPermission
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner.routing import RunnerRouter
 from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
@@ -59,6 +58,7 @@ from zof_neutral.server.auth import (
 from zof_neutral.server.host_registry import HostRegistry
 from zof_neutral.server.room_direct_writes import ROOM_TERMINAL_CLOSED
 from zof_neutral.server.routes.terminal_attach import create_terminal_attach_router
+from zof_neutral.stores.entities import Conversation, SessionPermission
 from zof_neutral.terminals import TerminalRegistry
 from zof_neutral.terminals.ws_common import WS_CLOSE_INTERNAL_ERROR, WS_CLOSE_WRONG_REPLICA
 
@@ -925,7 +925,7 @@ async def test_attach_terminal_await_launch_gives_up_on_a_runner_that_never_conn
     """Past the launch wait, an unavailable runner still closes 1013 for a re-dial."""
     monkeypatch.setattr("zof_neutral.server.routes.terminal_attach._RUNNER_WS_RETRY_S", 0.01)
     monkeypatch.setattr(
-        "zof_neutral.entities.session_resources.TERMINAL_LAUNCH_ATTACH_WAIT_S", 0.1
+        "zof_neutral.stores.entities.session_resources.TERMINAL_LAUNCH_ATTACH_WAIT_S", 0.1
     )
     attempts: list[str] = []
 
@@ -1164,7 +1164,7 @@ async def test_attach_terminal_local_fallback_await_launch_waits_for_registratio
         "zof_neutral.server.routes.terminal_attach.bridge_tmux_control_to_websocket",
         fake_control,
     )
-    from zof_neutral.entities import session_resources
+    from zof_neutral.stores.entities import session_resources
 
     real_lookup = session_resources.resolve_terminal_entry_by_resource_id
     lookups: list[str] = []

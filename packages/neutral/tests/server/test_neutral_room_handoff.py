@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from tests.server.test_neutral_rooms import OTHER_HOST, ROOM_HOST, _host, _registered
-from zof_neutral.entities.conversation import ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_brief import estimate_tokens
@@ -32,6 +31,7 @@ from zof_neutral.server.neutral_rooms import (
 from zof_neutral.server.room_direct_writes import handed_off_sentence, room_closed_to_direct_writes
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import ResourceEventData
 
 COMMIT = "c" * 40
 HEAD = "a" * 40
@@ -417,11 +417,11 @@ def test_a_failed_successor_start_reopens_the_source(store, monkeypatch):
 
 
 def _save_input(store, session):
-    from zof_neutral.entities.conversation import MessageData
     from zof_neutral.stores.conversation_store import (
         PENDING_INPUT_RESPONSE_ID,
         NewConversationItem,
     )
+    from zof_neutral.stores.entities.conversation import MessageData
 
     store.append(
         session,

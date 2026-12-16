@@ -36,13 +36,13 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities.workflow import (
+from zof_neutral.server.auth import RESERVED_USER_LOCAL
+from zof_neutral.stores.entities.workflow import (
     WORKFLOW_NAME_MAX_CHARS,
     InvalidWorkflowError,
     Workflow,
     normalize_workflow,
 )
-from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.util.uuid import InvalidUuidError, uuid_to_bytes
 
 _logger = logging.getLogger(__name__)

@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 from sqlalchemy.exc import StatementError
 
-from zof_neutral.entities import Conversation, ConversationItem, MessageData, PagedList
 from zof_neutral.host.frames import RUNNER_LOG_TAIL_HEADING
 from zof_neutral.native.native_coding_agents import (
     CLAUDE_NATIVE_CODING_AGENT,
@@ -34,6 +33,7 @@ from zof_neutral.server.routes.sessions import (
 )
 from zof_neutral.server.schemas import SessionResponse
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities import Conversation, ConversationItem, MessageData, PagedList
 
 
 async def _drain_model_options(session_id: str) -> None:
@@ -3592,8 +3592,8 @@ def test_truncate_error_message_label_short_report_unchanged() -> None:
 def test_status_error_identity_requires_an_unambiguous_response(
     response_id: str | None, names: list[str], expected: str | None
 ) -> None:
-    from zof_neutral.entities import MessageData
     from zof_neutral.server.routes._sessions.helpers import _response_agent_name_from_store
+    from zof_neutral.stores.entities import MessageData
 
     items = [
         SimpleNamespace(

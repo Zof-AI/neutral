@@ -16,8 +16,8 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e import test_runner_tunnel_mid_turn_reconnect_grace_e2e as rig
 from tests.e2e.conftest import lookup_agent_id, register_inline_agent
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 
 _READ_OUTAGE_BOOTSTRAP = """
 import sys

@@ -6,7 +6,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.runtime import pending_inputs, session_stream
 from zof_neutral.server.routes._sessions.orchestration import (
     _persist_external_conversation_item,
@@ -16,6 +15,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.telemetry.debug_logging import record_to_row
 
 
@@ -409,10 +409,10 @@ async def test_receipt_expiry_publishes_its_persisted_error_without_failing_a_la
     import asyncio
 
     from tests._helpers.polling import poll_until_async
-    from zof_neutral.entities.conversation import ErrorData
     from zof_neutral.server import startup_inputs
     from zof_neutral.server.host_registry import HostRegistry
     from zof_neutral.server.startup_inputs import ManagedStartupInputs, restore_pending_inputs
+    from zof_neutral.stores.entities.conversation import ErrorData
 
     assert startup_inputs._RECEIPT_TIMEOUT_S == 600.0
     real_asyncio = asyncio

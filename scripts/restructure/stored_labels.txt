@@ -40,6 +40,7 @@ zof_neutral.client.websocket.connections
 zof_neutral.client.websocket.disconnections
 zof_neutral.client_create_token
 zof_neutral.client_surface
+zof_neutral.client_tools
 zof_neutral.closed
 zof_neutral.codex_native.agent_nickname
 zof_neutral.codex_native.agent_role
@@ -146,6 +147,8 @@ zof_neutral.loader
 zof_neutral.loader.load_agent_def
 zof_neutral.localtest.me
 zof_neutral.loop_timer.reserved
+zof_neutral.mcp_disabled_servers
+zof_neutral.mcp_inheritance
 zof_neutral.mcp_service.github
 zof_neutral.mcp_service.jira
 zof_neutral.mcp_service.linear

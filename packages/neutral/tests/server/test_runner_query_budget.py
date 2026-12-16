@@ -21,7 +21,6 @@ from tests.budgets import budget
 from tests.server.helpers import build_agent_bundle
 from tests.server.integration.test_runner_tunnel_route import _connect_route, _send_hello
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities.conversation import Conversation, MessageData, NewConversationItem
 from zof_neutral.runner import create_runner_app
 from zof_neutral.runtime import get_artifact_store, pending_inputs
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -35,6 +34,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import Conversation, MessageData, NewConversationItem
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

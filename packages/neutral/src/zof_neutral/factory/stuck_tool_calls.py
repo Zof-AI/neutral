@@ -14,7 +14,6 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
-from zof_neutral.entities import Conversation, ConversationItem
 from zof_neutral.factory.background import background_scope
 from zof_neutral.factory.identity_store import (
     IDENTITY_PAGE_MAX,
@@ -34,6 +33,7 @@ from zof_neutral.stores.conversation_store import (
     DeliveryClaim,
     stuck_tool_call_labels_are_valid,
 )
+from zof_neutral.stores.entities import Conversation, ConversationItem
 from zof_neutral.util.session_lifecycle import CLOSED_LABEL_KEY, is_session_closed
 
 _logger = logging.getLogger(__name__)

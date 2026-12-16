@@ -31,7 +31,6 @@ from tests.runner.conftest import (
     _sse,
 )
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_native.bridge import CODEX_NATIVE_BRIDGE_ID_LABEL_KEY
 from zof_neutral.inference_config import ModelNotAllowedError
@@ -52,6 +51,7 @@ from zof_neutral.runner.resource_registry import (
     SessionResourceRegistry,
 )
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, LocalToolInfo
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 from zof_neutral.telemetry.debug_logging import record_to_row
 
 

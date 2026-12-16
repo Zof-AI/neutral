@@ -17,7 +17,6 @@ from mcp.types import Tool, ToolAnnotations
 from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import SqlConnector, workspace_scope
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server import mcp_registry as mcp_registry_module
 from zof_neutral.server.mcp_registry import (
     SHARED_ACCOUNT_USER,
@@ -32,6 +31,7 @@ from zof_neutral.server.routes.connectors import create_connectors_router
 from zof_neutral.server.routes.mcp_registry import create_mcp_registry_router
 from zof_neutral.stores.connector_store import ConnectorStore
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
+from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.tools.connectors.catalog import ConnectorCatalog
 from zof_neutral.tools.connectors.egress import EgressBoundary, plain_http_allowed
 from zof_neutral.tools.connectors.probe import ProbeResult

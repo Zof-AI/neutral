@@ -13,11 +13,6 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import NAMESPACE_OID, uuid5
 
-from zof_neutral.entities.conversation import (
-    ConversationItem,
-    NewConversationItem,
-    ResourceEventData,
-)
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.shown_requests import (
     DIGEST_KEY,
@@ -25,12 +20,17 @@ from zof_neutral.server.shown_requests import (
     REQUEST_NOT_NAMED,
     request_digest,
 )
+from zof_neutral.stores.entities.conversation import (
+    ConversationItem,
+    NewConversationItem,
+    ResourceEventData,
+)
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
 if TYPE_CHECKING:
-    from zof_neutral.entities.conversation import Conversation
     from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
     from zof_neutral.stores import ConversationStore
+    from zof_neutral.stores.entities.conversation import Conversation
 
 REQUEST_EVENT = "neutral.room.request"
 REQUEST_RESOURCE = "room_request"

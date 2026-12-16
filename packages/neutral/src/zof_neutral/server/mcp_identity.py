@@ -2,11 +2,11 @@
 
 from fastapi import Request
 
-from zof_neutral.entities import Conversation
 from zof_neutral.factory.notifications import LEVEL_CAP_ACTOR_KEY
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.routes._sessions.common import _TURN_ACTOR_LABEL, _TURN_LEVEL_CAP_LABEL
 from zof_neutral.server.routes._sessions.helpers import _build_actor
+from zof_neutral.stores.entities import Conversation
 
 
 def runner_authorized(

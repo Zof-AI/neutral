@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from zof_neutral.entities import InboxItem
+from zof_neutral.stores.entities import InboxItem
 from zof_neutral.stores.inbox_item_store import SERVER_CARD_KEY_PREFIX, InboxItemStore
 
 _logger = logging.getLogger(__name__)

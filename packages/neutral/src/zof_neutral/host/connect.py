@@ -40,7 +40,6 @@ import websockets.asyncio.client
 from websockets.exceptions import ConnectionClosed, InvalidStatus, InvalidURI
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.errors import (
     ErrorCategory,
     ErrorImpact,
@@ -241,6 +240,7 @@ from zof_neutral.runtime.websocket_metrics import (
     websocket_close_reason,
 )
 from zof_neutral.scheduled_context import current_scheduled_run, scheduled_run_scope
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.telemetry.debug_logging import (
     ORIGIN_WORKSPACE_ID_ENV_VAR,
     PRIMARY_SESSION_ID_ENV_VAR,

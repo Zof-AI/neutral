@@ -19,10 +19,10 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from zof_neutral.entities import Project
 from zof_neutral.server import session_sharing
 from zof_neutral.server.auth import LEVEL_READ, SharingMode, workspace_sharing_blocked
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store.access import (
     GRANTABLE_LEVELS,
     Grant,

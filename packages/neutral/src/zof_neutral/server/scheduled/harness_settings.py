@@ -8,7 +8,6 @@ from collections.abc import Sequence
 from typing import Any
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities import Conversation, ScheduledTask
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness, is_native_harness
 from zof_neutral.native.permission_modes import (
@@ -34,6 +33,7 @@ from zof_neutral.stores.conversation_store import (
     SCHEDULED_TASK_LAUNCH_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation, ScheduledTask
 
 _logger = logging.getLogger(__name__)
 

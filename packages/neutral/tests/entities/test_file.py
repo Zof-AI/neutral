@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.file import StoredFile
+from zof_neutral.stores.entities.file import StoredFile
 
 
 def test_stored_file_minimal() -> None:

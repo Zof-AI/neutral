@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from zof_neutral.entities.conversation import ConversationItem
 from zof_neutral.server.neutral_rooms import _item_text
+from zof_neutral.stores.entities.conversation import ConversationItem
 
 BRIEF_CAP = 12_000
 CUT = "(cut)"

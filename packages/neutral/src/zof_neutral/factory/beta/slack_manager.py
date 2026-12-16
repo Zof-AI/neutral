@@ -37,8 +37,8 @@ from zof_neutral.server.routes.scheduled_task_permissions import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Project, ScheduledTask
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Project, ScheduledTask
     from zof_neutral.stores.permission_store import PermissionStore
     from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
 

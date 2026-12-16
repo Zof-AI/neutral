@@ -18,8 +18,6 @@ import pytest
 from tests.debug_log_helpers import capture_debug_rows
 from tests.server.helpers import SessionStreamCollector, start_session_stream_collector
 from tests.server.test_factory_beta import make as beta_make
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.scheduled_context import (
     SCHEDULED_RUN_HEADER,
     add_scheduled_run_header,
@@ -30,6 +28,8 @@ from zof_neutral.server.scheduled.telemetry import fire_stage
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
 factory_app = beta_make
 
@@ -735,10 +735,10 @@ async def test_relay_text_flush_publishes_persisted_item(
 async def test_relay_output_free_failure_captures_input_before_queued_hooks_run(
     factory_app: Any, db_uri: str
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.runtime import session_stream
     from zof_neutral.server import session_hooks
     from zof_neutral.server.routes._sessions.orchestration import _relay_runner_stream_once
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     app, _, _, session_id = await factory_app("factory", opted_in=True)
     store = SqlAlchemyConversationStore(db_uri)
@@ -4546,8 +4546,8 @@ async def test_native_policy_notice_logs_its_persisted_cause_once(
     """A durable policy notice has one warning with the same session, code and cause."""
     from unittest.mock import Mock
 
-    from zof_neutral.entities import ErrorData
     from zof_neutral.server.routes._sessions import helpers
+    from zof_neutral.stores.entities import ErrorData
 
     store = SqlAlchemyConversationStore(db_uri)
     conversation = store.create_conversation()
@@ -4575,8 +4575,12 @@ async def test_relay_persist_error_once_emits_debug_row() -> None:
     """_relay_persist_error_once logs an error_item_persisted debug row on success."""
     from unittest.mock import MagicMock
 
-    from zof_neutral.entities.conversation import ConversationItem, ErrorData, NewConversationItem
     from zof_neutral.server.routes._sessions.helpers import _relay_persist_error_once
+    from zof_neutral.stores.entities.conversation import (
+        ConversationItem,
+        ErrorData,
+        NewConversationItem,
+    )
 
     # Minimal fake store: list_items returns nothing (no duplicate), append returns
     # a list with one ConversationItem so the function can complete.

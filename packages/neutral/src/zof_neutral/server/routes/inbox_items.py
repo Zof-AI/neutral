@@ -19,7 +19,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from zof_neutral.db.db_models import INBOX_MAX_STORED_BYTES
-from zof_neutral.entities import InboxItem
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime.workflow import _find_spec_by_name
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
@@ -36,6 +35,7 @@ from zof_neutral.server.inbox_media import MAX_MEDIA_BLOCKS, InboxMediaBlock, st
 from zof_neutral.server.routes._agent_origin import require_agent_origin
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.stores import AgentStore, ConversationStore, PermissionStore
+from zof_neutral.stores.entities import InboxItem
 from zof_neutral.stores.inbox_item_store import (
     INBOX_ITEMS_PER_SESSION,
     DuplicateInboxItemError,

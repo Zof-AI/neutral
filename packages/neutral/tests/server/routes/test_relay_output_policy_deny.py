@@ -30,13 +30,13 @@ from unittest.mock import patch
 
 import pytest
 
-from zof_neutral.entities import Conversation, ConversationItem
 from zof_neutral.server.routes._sessions.common import _llm_response_denied_turns
 from zof_neutral.server.routes._sessions.helpers import _evaluate_output_policy, _flush_relay_text
 from zof_neutral.stores.conversation_store import DeliveryClaim
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation, ConversationItem
 
 pytestmark = pytest.mark.asyncio
 

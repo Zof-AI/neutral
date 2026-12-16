@@ -7,7 +7,7 @@ server-wide default policies (``session_id IS NULL``).
 from abc import ABC, abstractmethod
 from typing import Any
 
-from zof_neutral.entities import Policy
+from zof_neutral.stores.entities import Policy
 
 
 class PolicyStore(ABC):

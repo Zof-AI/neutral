@@ -60,14 +60,14 @@ def _seed_history_with_duplicate_output(database_uri: str, session_id: str) -> N
     """Seed one function_call plus two function_call_output items for one call_id,
     the history left behind when the pi extension mirrors a tool result twice.
     """
-    from zof_neutral.entities import (
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+    from zof_neutral.stores.entities import (
         FunctionCallData,
         FunctionCallOutputData,
         MessageData,
         NewConversationItem,
-    )
-    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
-        SqlAlchemyConversationStore,
     )
 
     store = SqlAlchemyConversationStore(database_uri)

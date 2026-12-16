@@ -23,7 +23,6 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 
 from zof_neutral.db.account_authority import current_account_user, target_account_scope
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities import Agent, Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.access import FactoryAccess, FactoryCaller, factory_for
 from zof_neutral.factory.agent_rules import require_agent_keeps_approval, usable_by_identities
@@ -48,6 +47,7 @@ from zof_neutral.server.auth import LEVEL_MANAGE, RESERVED_USER_LOCAL
 from zof_neutral.stores.conversation_store import (
     PROJECT_IDENTITY_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Agent, Conversation
 from zof_neutral.telemetry.surface import resolve_session_surface
 from zof_neutral.tools.browser_agent_tools import (
     BROWSER_AGENT_TOOLS_LABEL,

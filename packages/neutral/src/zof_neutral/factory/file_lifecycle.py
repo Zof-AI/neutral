@@ -25,9 +25,9 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities import StoredFile
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.stores.artifact_store import ArtifactStore
+from zof_neutral.stores.entities import StoredFile
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.file_store.sqlalchemy_store import _effective_blob_key, _to_entity
 from zof_neutral.stores.project_store import FACTORY_CONFIG_KEY

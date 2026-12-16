@@ -284,7 +284,7 @@ def test_adopted_preferences_flow_from_yaml_to_launch_without_rewriting_files(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from zof_neutral.harness_startup_config import resolve_harness_args, resolve_harness_config
-    from zof_neutral.preferences import (
+    from zof_neutral.stores.preferences import (
         PluginIdentity,
         PreferenceContext,
         PreferenceIdentity,
@@ -384,7 +384,7 @@ def test_cli_and_runtime_preserve_legacy_resolution(monkeypatch):
 
 
 def test_preference_adoption_requires_context_and_owns_project_layer():
-    from zof_neutral.preferences import (
+    from zof_neutral.stores.preferences import (
         PreferenceContext,
         PreferenceIdentity,
         PreferenceLayer,
@@ -421,7 +421,7 @@ def test_preference_adoption_requires_context_and_owns_project_layer():
 )
 def test_adopted_preferences_keep_legacy_project_clears(harness, project):
     from zof_neutral.harness_startup_config import resolve_harness_args
-    from zof_neutral.preferences import (
+    from zof_neutral.stores.preferences import (
         PreferenceContext,
         PreferenceIdentity,
         PreferenceLayer,

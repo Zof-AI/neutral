@@ -14,8 +14,6 @@ from fastapi import Request
 
 from zof_neutral.db.account_authority import account_generation
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.inner._subprocess_lifecycle import to_thread_joined
@@ -51,6 +49,8 @@ from zof_neutral.server.zof_workspace_answers import (
 from zof_neutral.session_level_cap import ZOF_SPEAKER_CLAIM
 from zof_neutral.stores.agent_store import AgentStore
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID, ConversationStore
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 from zof_neutral.zof.copilot_client import (

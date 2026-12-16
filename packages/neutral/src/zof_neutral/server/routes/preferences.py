@@ -8,13 +8,6 @@ from pydantic import TypeAdapter, ValidationError
 
 from zof_neutral.configuration_profile import ConfigurationSave, ConfigurationSnapshot
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.preference_sync import (
-    PREFERENCE_PAGE_SIZE,
-    Name,
-    PreferenceMutation,
-    PreferencePage,
-    PreferenceResult,
-)
 from zof_neutral.server.auth import AuthProvider
 from zof_neutral.server.preference_requests import (
     DEFAULT_PREFERENCE_POLICY,
@@ -24,6 +17,13 @@ from zof_neutral.server.preference_requests import (
 )
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.stores.preference_store import PreferenceStore
+from zof_neutral.stores.preference_sync import (
+    PREFERENCE_PAGE_SIZE,
+    Name,
+    PreferenceMutation,
+    PreferencePage,
+    PreferenceResult,
+)
 
 _USER_ID = TypeAdapter(Name)
 

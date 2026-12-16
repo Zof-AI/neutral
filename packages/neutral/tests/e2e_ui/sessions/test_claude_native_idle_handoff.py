@@ -34,11 +34,11 @@ from tests.e2e_ui.conftest import (
     open_right_rail,
     set_fallback_mock_llm,
 )
-from zof_neutral.entities import ResourceEventData
 from zof_neutral.onboarding.ambient import CLAUDE_CODE_MANAGED_SETTINGS_PATHS
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 from zof_neutral.server.routes.sessions import RUNNER_DISCONNECT_GRACE_S
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import ResourceEventData
 
 _REPO = REPO_ROOT
 _MODEL = "claude-sonnet-4-20250514"

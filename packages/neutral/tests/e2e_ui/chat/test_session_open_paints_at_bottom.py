@@ -112,7 +112,7 @@ def _reply(kind: str, token: str, rng: random.Random) -> str:
 
 def _seed_session(session_id: str, name: str) -> str:
     """Seed ``_TURNS`` mixed exchanges; returns the newest reply's text."""
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     rng = random.Random(name)
     items: list[NewConversationItem] = []

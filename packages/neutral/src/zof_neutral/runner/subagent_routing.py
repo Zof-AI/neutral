@@ -65,7 +65,7 @@ from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     import httpx
 
-    from zof_neutral.entities.conversation import RoutingDecisionData
+    from zof_neutral.stores.entities.conversation import RoutingDecisionData
 
 _logger = logging.getLogger(__name__)
 
@@ -455,7 +455,7 @@ def decision_record(
     :param decision: The verdict returned to the hook.
     :returns: Item data ready for :func:`persist_subagent_decision`.
     """
-    from zof_neutral.entities.conversation import RoutingDecisionData
+    from zof_neutral.stores.entities.conversation import RoutingDecisionData
 
     # No routed model means the verdict left ``tool_input`` alone, so the spawn
     # runs on whatever it asked for and only then on the inherited model.
@@ -945,8 +945,8 @@ async def persist_subagent_decision(
     :param conversation_store: Store exposing ``append``.
     :param record: Decision payload.
     """
-    from zof_neutral.entities.conversation import NewConversationItem
     from zof_neutral.runtime import session_stream
+    from zof_neutral.stores.entities.conversation import NewConversationItem
 
     item_data = record.model_dump()
     item = NewConversationItem(

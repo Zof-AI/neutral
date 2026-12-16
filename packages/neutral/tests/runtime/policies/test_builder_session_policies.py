@@ -18,7 +18,6 @@ from typing import Any
 import cachetools
 import pytest
 
-from zof_neutral.entities import Policy as StoredPolicy
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.policies.function import FunctionPolicy
 from zof_neutral.policies.registry import load_registry
@@ -43,6 +42,7 @@ from zof_neutral.spec.types import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Policy as StoredPolicy
 from zof_neutral.stores.policy_store.sqlalchemy_store import SqlAlchemyPolicyStore
 
 # Handlers attached by these fixtures. They are declared in this module's

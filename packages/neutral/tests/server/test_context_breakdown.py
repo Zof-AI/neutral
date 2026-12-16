@@ -8,20 +8,6 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from zof_neutral.entities import ConversationItem
-from zof_neutral.entities.conversation import (
-    COMPACTION_SUMMARY_REPLAY_PROMPT,
-    CompactionData,
-    FunctionCallData,
-    FunctionCallOutputData,
-    ItemData,
-    MessageData,
-    NativeToolData,
-    ReasoningData,
-    external_item_id,
-)
-from zof_neutral.entities.file import StoredFile
-from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX, selected_mcp_spec
 from zof_neutral.runner.session_history import build_session_history
 from zof_neutral.runtime.context_breakdown import IMAGE_TOKEN_ESTIMATE, estimate_text_tokens
 from zof_neutral.runtime.prompt import (
@@ -40,6 +26,20 @@ from zof_neutral.server.schemas import (
     SessionContextBreakdown,
 )
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig, SkillSpec
+from zof_neutral.stores.entities import ConversationItem
+from zof_neutral.stores.entities.conversation import (
+    COMPACTION_SUMMARY_REPLAY_PROMPT,
+    CompactionData,
+    FunctionCallData,
+    FunctionCallOutputData,
+    ItemData,
+    MessageData,
+    NativeToolData,
+    ReasoningData,
+    external_item_id,
+)
+from zof_neutral.stores.entities.file import StoredFile
+from zof_neutral.stores.mcp_selection import MCP_SELECTION_PREFIX, selected_mcp_spec
 
 
 def _item(item_id: str, item_type: str, data: ItemData) -> ConversationItem:

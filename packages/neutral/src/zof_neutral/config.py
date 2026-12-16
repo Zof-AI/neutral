@@ -12,7 +12,7 @@ from typing import TypeAlias
 
 import yaml
 
-from zof_neutral.preferences import (
+from zof_neutral.stores.preferences import (
     PreferenceContext,
     PreferenceKey,
     PreferenceKind,

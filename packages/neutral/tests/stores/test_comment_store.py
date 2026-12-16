@@ -14,8 +14,8 @@ import pytest
 from sqlalchemy import event
 
 from zof_neutral.db.db_models import workspace_scope
-from zof_neutral.entities.comment import CommentsFingerprint
 from zof_neutral.stores.comment_store.sqlalchemy_store import SqlAlchemyCommentStore
+from zof_neutral.stores.entities.comment import CommentsFingerprint
 
 
 @pytest.fixture()
@@ -906,7 +906,7 @@ def test_get_comments_fingerprints_reflects_delete_of_older_comment(
 
 def test_pr_anchor_persists_through_comment_lifecycle(store: SqlAlchemyCommentStore) -> None:
     """PR context is immutable across edits, status changes and store reloads."""
-    from zof_neutral.entities.comment import PullRequestCommentAnchor
+    from zof_neutral.stores.entities.comment import PullRequestCommentAnchor
 
     anchor = PullRequestCommentAnchor(
         "https://github.com/acme/app/pull/1", "LEFT", 9, 7, "a" * 40, "b" * 40

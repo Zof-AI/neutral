@@ -335,11 +335,11 @@ def test_resolve_session_provider_entry_does_not_expand_user_bundle_env(
     """
     from types import SimpleNamespace
 
-    from zof_neutral.entities.agent import Agent
     from zof_neutral.server.routes._sessions.orchestration import (
         _resolve_session_provider_entry,
     )
     from zof_neutral.spec.types import AgentSpec, ExecutorSpec, ProviderAuth
+    from zof_neutral.stores.entities.agent import Agent
 
     spec = AgentSpec(
         spec_version=1,

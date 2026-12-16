@@ -80,7 +80,7 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.entities.conversation import MessageData
+from zof_neutral.stores.entities.conversation import MessageData
 
 _HARNESS = "antigravity"
 

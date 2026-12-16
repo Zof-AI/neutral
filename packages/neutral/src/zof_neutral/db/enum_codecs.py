@@ -21,7 +21,7 @@ existing int-coded ``session_permissions.level``.
 
 from __future__ import annotations
 
-from zof_neutral.entities.conversation import ITEM_TYPE_TO_DATA_CLS
+from zof_neutral.stores.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 
 # ── Code tables (name → stable int code) ───────────────
 

@@ -33,7 +33,6 @@ from starlette.datastructures import UploadFile
 from starlette.types import Message
 
 from zof_neutral.db.utils import builtin_agent_id, installed_agent_id
-from zof_neutral.entities import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.agent_config import agent_config_object, edit_agent_bundle
@@ -57,6 +56,7 @@ from zof_neutral.server.schemas import (
 from zof_neutral.spec import AgentSpec
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
+from zof_neutral.stores.entities import Agent
 from zof_neutral.zof.copilot_client import load_settings as load_zof_settings
 
 _logger = logging.getLogger(__name__)

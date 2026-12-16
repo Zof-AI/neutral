@@ -15,8 +15,8 @@ from sqlalchemy import Update, event, select
 from zof_neutral.db import compression
 from zof_neutral.db.db_models import MAX_STORED_VALUE_BYTES, SqlPreference, SqlWorkflow
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities.workflow import InvalidWorkflowError, Workflow
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
+from zof_neutral.stores.entities.workflow import InvalidWorkflowError, Workflow
 from zof_neutral.stores.workflow_store import (
     WorkflowNameTakenError,
     WorkflowStore,

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities.session_journal import InvalidJournalEntryError
-from zof_neutral.entities.workflow_questions import (
+from zof_neutral.stores.entities.session_journal import InvalidJournalEntryError
+from zof_neutral.stores.entities.workflow_questions import (
     answers_from_content,
     normalize_questions,
     question_form,

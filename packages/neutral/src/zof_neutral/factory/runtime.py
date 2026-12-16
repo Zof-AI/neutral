@@ -34,7 +34,6 @@ from zof_neutral.db.account_authority import (
 )
 from zof_neutral.db.db_models import SqlProject, current_workspace_id
 from zof_neutral.db.utils import get_or_create_engine, make_named_managed_session_maker, now_epoch
-from zof_neutral.entities import Agent, Conversation, Project, ScheduledTask
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.agent_rules import (
     find_agent,
@@ -74,6 +73,7 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
     DeletedConversation,
 )
+from zof_neutral.stores.entities import Agent, Conversation, Project, ScheduledTask
 from zof_neutral.stores.project_store import FACTORY_CONFIG_KEY, ProjectStore
 from zof_neutral.stores.project_store.access import (
     GRANTABLE_LEVELS,

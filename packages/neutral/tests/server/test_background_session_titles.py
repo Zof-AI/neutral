@@ -7,7 +7,6 @@ import uuid
 import pytest
 
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.runner.background_titles.service import (
     BACKGROUND_TITLE_MAX_PROMPT_CHARS,
     CAP_LONG_BACKGROUND_TITLE_INSTRUCTIONS,
@@ -35,6 +34,7 @@ from zof_neutral.server.routes._sessions.common import _session_status_cache
 from zof_neutral.server.schemas import BackgroundSessionTitleRequest, SessionEventInput
 from zof_neutral.server.server_config import SESSION_TITLE_INSTRUCTIONS_MAX_CHARS
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 
 pytestmark = pytest.mark.asyncio
 

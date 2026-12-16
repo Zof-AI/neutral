@@ -15,8 +15,8 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from zof_neutral.entities import ScheduledTask, ScheduledTaskRun
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.stores.entities import ScheduledTask, ScheduledTaskRun
 
 # Sentinel meaning "caller did not supply this argument; leave the column unchanged."
 # Distinct from None, which means "set the column to NULL."

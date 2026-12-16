@@ -16,7 +16,6 @@ import jsonschema
 import pytest
 
 from tests._helpers.polling import poll_until_async
-from zof_neutral.entities.workflow_questions import workflow_elicitation_id
 from zof_neutral.runner import journal_tools, pending_approvals
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER, RUNNER_TUNNEL_TOKEN_HEADER
 from zof_neutral.runner.journal_tools import (
@@ -34,6 +33,7 @@ from zof_neutral.runner.tool_dispatch import (
 from zof_neutral.runtime import pending_elicitations
 from zof_neutral.spec.parser import parse_tool_groups
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.entities.workflow_questions import workflow_elicitation_id
 from zof_neutral.tools import ToolManager
 from zof_neutral.tools.builtins.journal import JOURNAL_TOOLS
 

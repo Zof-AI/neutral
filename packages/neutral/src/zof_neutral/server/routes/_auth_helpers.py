@@ -26,8 +26,6 @@ from fastapi import Request
 from starlette.requests import HTTPConnection
 
 from zof_neutral.db.utils import rollback_shared_reads, shared_read_scope
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.agent import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
@@ -45,6 +43,8 @@ from zof_neutral.server.permissions import (
     resolved_level,
 )
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.agent import Agent
 from zof_neutral.stores.permission_store import PermissionStore
 
 _logger = logging.getLogger(__name__)

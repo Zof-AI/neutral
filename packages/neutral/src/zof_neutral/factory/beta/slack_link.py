@@ -30,7 +30,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from zof_neutral.db.envelope import EnvelopeCipherUnavailableError
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.errors import ErrorCode, WrongReplicaError, ZofNeutralError
 from zof_neutral.factory.beta.routes import BetaCaller, BetaGate
 from zof_neutral.factory.beta.store import (
@@ -52,6 +51,7 @@ from zof_neutral.server.routes.scheduled_task_permissions import (
     owns_scheduled_task,
     scheduled_task_owner_id,
 )
+from zof_neutral.stores.entities import ScheduledTask
 
 _logger = logging.getLogger(__name__)
 

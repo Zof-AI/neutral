@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from tests.server.test_factory_instructions import _app_without_factory, _init_body, _launch_text
-from zof_neutral.entities import Conversation
 from zof_neutral.runner import session_instructions as runner_instructions
 from zof_neutral.runner.session_init_protocol import (
     SESSION_INIT_PAYLOAD_KEY,
@@ -27,6 +26,7 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.host_store import HostStore
 
 

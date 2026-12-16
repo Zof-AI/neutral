@@ -13,13 +13,13 @@ import pytest
 from sqlalchemy import event, text
 
 from zof_neutral.db.db_models import SqlSessionPermission, workspace_scope
-from zof_neutral.entities import NewConversationItem
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.runner.tool_dispatch import dispatch_tool_locally
 from zof_neutral.server.routes._sessions.orchestration import _forward_event_to_runner
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.spec.types import AgentSpec, LocalToolInfo
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import NewConversationItem
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.tools.base import ToolContext
 from zof_neutral.tools.builtins.search_conversations import SearchConversationsTool
 

@@ -14,12 +14,12 @@ from tests.server.routes.test_sessions_mcp_execution_detach import (
     _AllowPolicyEngine,
     _ConversationStore,
 )
-from zof_neutral.entities import Conversation
 from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.mcp_identity import request_carried_turn_ids, request_turn_id
 from zof_neutral.server.routes import sessions as sessions_mod
 from zof_neutral.server.routes.sessions import _handle_mcp_tools_call
+from zof_neutral.stores.entities import Conversation
 
 _BOUND_TOKEN = "binding-token-for-tests"
 

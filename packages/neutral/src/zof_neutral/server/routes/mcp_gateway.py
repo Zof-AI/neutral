@@ -6,7 +6,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 
-from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server.agent_session_scope import require_session_scope
 from zof_neutral.server.mcp_policy_adapter import McpPolicyAdapter
 from zof_neutral.server.mcp_registry import McpUpstreamError
@@ -14,6 +13,7 @@ from zof_neutral.server.mcp_validation import validate_rpc_header, validate_tool
 from zof_neutral.server.routes._content_type import require_json_content_type
 from zof_neutral.server.routes._sessions.helpers import _mcp_error_response, _mcp_ok_response
 from zof_neutral.server.routes.connections_base import ConnectionError
+from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 
 McpSessionId = Annotated[
     str, Header(alias="X-Zof-Neutral-Session-Id", min_length=1, max_length=128)

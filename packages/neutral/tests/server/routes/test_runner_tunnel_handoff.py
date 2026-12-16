@@ -8,11 +8,11 @@ from typing import cast
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.server import shutdown_state
 from zof_neutral.server.routes import sessions
 from zof_neutral.server.routes._sessions import orchestration
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities import Conversation
 
 _RUNNER = "runner_0123456789abcdef"
 

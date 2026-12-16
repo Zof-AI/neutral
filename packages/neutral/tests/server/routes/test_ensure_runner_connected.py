@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import WORKSPACE_MISSING_ERROR_CODE as _WORKSPACE_MISSING_ERROR_CODE
 from zof_neutral.server.routes._sessions import orchestration
+from zof_neutral.stores.entities.conversation import Conversation
 
 
 def _conv(**kwargs: Any) -> Conversation:

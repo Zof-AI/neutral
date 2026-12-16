@@ -45,8 +45,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NotRequired, TypeAlias, TypedDict, cast
 
-from zof_neutral.entities.environment_filesystem import FilesystemEntry, InvalidPath
-from zof_neutral.entities.pagination import PagedList, paginate_in_memory
 from zof_neutral.runner import github_review_fields as review_fields
 from zof_neutral.runner import pr_resource
 from zof_neutral.runner.environment_filesystem import (
@@ -63,6 +61,8 @@ from zof_neutral.runtime.filesystem_registry import (
     GitStatusUnavailable,
     create_filesystem_registry,
 )
+from zof_neutral.stores.entities.environment_filesystem import FilesystemEntry, InvalidPath
+from zof_neutral.stores.entities.pagination import PagedList, paginate_in_memory
 from zof_neutral.workspace.file_search import walk_search
 
 # Match the runner's caps so a host-served read is truncated identically.

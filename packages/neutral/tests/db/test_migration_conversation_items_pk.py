@@ -55,10 +55,10 @@ def test_downgrade_restores_prior_conversation_items_pk(tmp_path: Path) -> None:
 
 def test_items_round_trip_via_store(tmp_path: Path) -> None:
     """Append + list still works with conversation_id in the PK."""
-    from zof_neutral.entities.conversation import MessageData, NewConversationItem
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
+    from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 
     uri = f"sqlite:///{tmp_path / 'roundtrip.db'}"
     engine = get_or_create_engine(uri)

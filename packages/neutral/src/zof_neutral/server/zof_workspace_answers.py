@@ -17,12 +17,6 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities.conversation import (
-    ConversationItem,
-    MessageData,
-    NewConversationItem,
-    ResourceEventData,
-)
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_READ, AuthProvider, UnifiedAuthProvider
 from zof_neutral.server.permissions import check_session_access
@@ -34,6 +28,12 @@ from zof_neutral.server.zof_console_connection import (
 )
 from zof_neutral.server.zof_workspace import ID, ConsoleTurns, WorkspaceUnavailable
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities.conversation import (
+    ConversationItem,
+    MessageData,
+    NewConversationItem,
+    ResourceEventData,
+)
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.zof.copilot_client import GENERIC_NOTICE as GENERIC_NOTICE
 from zof_neutral.zof.copilot_client import MAX_MESSAGE_CHARS, message_units

@@ -30,9 +30,9 @@ from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, runtime_checkable
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ
+from zof_neutral.stores.entities import Project
 
 # The project levels, all grantable to anyone but the owner, whose MANAGE isn't a grant.
 GRANTABLE_LEVELS: tuple[int, ...] = (LEVEL_READ, LEVEL_EDIT, LEVEL_MANAGE)

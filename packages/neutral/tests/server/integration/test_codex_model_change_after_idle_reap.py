@@ -28,7 +28,6 @@ from tests.runner.conftest import (
 from tests.runner.helpers import make_test_terminal_instance
 from tests.runner.native_helpers import _harness_spec
 from tests.server.helpers import create_test_agent
-from zof_neutral.entities.session_resources import SessionResourceView, terminal_resource_id
 from zof_neutral.harnesses.codex_native import app_server, bridge
 from zof_neutral.native import native_cost_popup
 from zof_neutral.runner import app as runner_app
@@ -38,6 +37,7 @@ from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.routes.sessions import routes_core
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.session_resources import SessionResourceView, terminal_resource_id
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.terminals.pane_reaper import NativePaneReaper
 from zof_neutral.terminals.registry import TerminalRegistry

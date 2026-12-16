@@ -28,7 +28,6 @@ from tests.runner.conftest import (
     _ScriptedHarnessClient,
 )
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.antigravity_native.bridge import (
     ANTIGRAVITY_NATIVE_BRIDGE_ID_LABEL_KEY,
@@ -97,6 +96,7 @@ from zof_neutral.runtime.prompt import (
 )
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, ToolGroupsConfig
 from zof_neutral.stores.conversation_store import FORK_CARRY_HISTORY_LABEL_KEY, SIDE_CHAT_LABEL_KEY
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 from zof_neutral.terminals import TerminalRegistry
 
 _PI_SESSION_ID = "47f049b9d13df4db397c7f46859b825f"

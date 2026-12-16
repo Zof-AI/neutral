@@ -169,10 +169,10 @@ def _seed_history(database_uri: str, session_id: str, n_items: int) -> None:
     :param session_id: Conversation to append to.
     :param n_items: Number of alternating user/assistant messages.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     store = SqlAlchemyConversationStore(database_uri)
     items = []

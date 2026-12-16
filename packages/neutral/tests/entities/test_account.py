@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.account import Account, AccountToken
+from zof_neutral.stores.entities.account import Account, AccountToken
 
 # ── Account ───────────────────────────────────────────
 

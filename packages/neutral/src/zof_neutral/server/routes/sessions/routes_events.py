@@ -28,14 +28,6 @@ from starlette.types import Message, Receive, Scope, Send
 
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities import (
-    Conversation,
-    ErrorData,
-    NewConversationItem,
-)
-from zof_neutral.entities.conversation import (
-    parse_item_data,
-)
 from zof_neutral.errors import ErrorCode, WrongReplicaError, ZofNeutralError
 from zof_neutral.harness_aliases import is_native_harness
 from zof_neutral.harness_plugins import NativeCodingAgent
@@ -54,7 +46,6 @@ from zof_neutral.host.frames import (
     workspace_missing_message as _workspace_missing_message,
 )
 from zof_neutral.inner.native_attachments import parse_data_uri
-from zof_neutral.mcp_selection import mcp_selection_revision, selected_mcp_spec
 from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.runner.identity import (
     ORCHESTRATION_SOURCE_HEADER,
@@ -391,8 +382,11 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
     runner_seen_is_fresh,
 )
+from zof_neutral.stores.entities import Conversation, ErrorData, NewConversationItem
+from zof_neutral.stores.entities.conversation import parse_item_data
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.host_store import host_is_live
+from zof_neutral.stores.mcp_selection import mcp_selection_revision, selected_mcp_spec
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.session_pull_request_store import UnreadablePullRequestsError
 from zof_neutral.telemetry import emit as _tel_emit

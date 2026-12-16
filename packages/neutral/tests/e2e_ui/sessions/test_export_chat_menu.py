@@ -33,7 +33,7 @@ _MARKERS_IN_ORDER = (_PROMPT_ONE, _CODE_LINE, _PROMPT_TWO, _LINK_URL)
 @pytest.fixture
 def transcript_session(seeded_session: tuple[str, str]) -> tuple[str, str]:
     """Seed a settled two-turn transcript (code block + link) to export."""
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     base_url, session_id = seeded_session
     seed_committed_items(

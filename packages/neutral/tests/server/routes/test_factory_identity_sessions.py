@@ -23,7 +23,6 @@ from tests._helpers.session import bundle_files
 from tests._helpers.statements import recorded_statements
 from tests.factory.test_session_ids import DECIMAL, OWNER, _project
 from tests.server.routes.test_factory_routes import AS_BOB, BOB, _from_agent, _share, _token_only
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.identity_store import LEAD_IDENTITY_UUID, SqlAlchemyProjectIdentityStore
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
@@ -62,6 +61,7 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
@@ -3970,9 +3970,9 @@ async def test_role_clear_and_rewind_transfer_the_active_identity_before_handoff
     failure: str | None,
 ) -> None:
     from tests.server.integration._session_continuation import _RUNNER_ID, install_live_runner
-    from zof_neutral.entities import NewConversationItem
     from zof_neutral.factory.instructions import FactoryInstructionsProvider
     from zof_neutral.server import session_instructions
+    from zof_neutral.stores.entities import NewConversationItem
 
     client = client_for("factory")
     app = client._transport.app

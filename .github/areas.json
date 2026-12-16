@@ -294,7 +294,7 @@
       "weight_source": "editorial",
       "definition": "Entity models: the core data model for agents, sessions, and related objects.",
       "paths": [
-        "packages/neutral/src/zof_neutral/entities/"
+        "packages/neutral/src/zof_neutral/stores/entities/"
       ],
       "owners": []
     },

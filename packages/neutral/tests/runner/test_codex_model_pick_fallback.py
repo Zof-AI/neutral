@@ -22,7 +22,6 @@ from tests.runner.conftest import (
     REAL_CODEX_REPROBED_LAUNCH_CATALOG,
     REAL_DATABRICKS_PROFILE_CODEX_MODELS,
 )
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.harnesses.codex_native import app_server as codex_app
 from zof_neutral.harnesses.codex_native import bridge as codex_native_bridge
 from zof_neutral.models import model_catalog_store
@@ -30,6 +29,7 @@ from zof_neutral.runner.app import ResolvedSpec
 from zof_neutral.runner.native import orchestration as runner_native
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 
 _CODEX_PATH = "/missing-test-bin/codex"
 _SESSION_ID = "c91a9d508b344ad59c65628ed80b5230"
@@ -911,12 +911,12 @@ async def test_first_message_does_not_reintroduce_retired_prelaunch_override(
 ) -> None:
     """An ordinary queued message keeps the working fallback even with an old snapshot."""
     from zof_neutral._wrapper_labels import CODEX_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
-    from zof_neutral.entities.conversation import Conversation
     from zof_neutral.runtime.harnesses._scaffold import MessageEvent
     from zof_neutral.server.routes._sessions.orchestration import (
         _build_native_terminal_message_event,
     )
     from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.stores.entities.conversation import Conversation
 
     harness = codex_launch_harness
     stale_snapshot = Conversation(

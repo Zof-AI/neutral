@@ -18,9 +18,9 @@ from zof_neutral.db.db_models import (
     SqlConversationMetadata,
     current_workspace_id,
 )
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 
 
 @pytest.fixture(params=["conversation_store", "split_db_conversation_store"])

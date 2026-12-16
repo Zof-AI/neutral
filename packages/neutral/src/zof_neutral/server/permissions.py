@@ -15,10 +15,10 @@ from typing import Protocol
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from zof_neutral.entities import Conversation, ResolvedAccess
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, effective_admin
 from zof_neutral.server.sharing_settings import effective_public_level
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities import Conversation, ResolvedAccess
 from zof_neutral.stores.permission_store import PermissionStore
 
 

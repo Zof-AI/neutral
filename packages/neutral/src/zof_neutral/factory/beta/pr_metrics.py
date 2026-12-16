@@ -22,7 +22,6 @@ from zof_neutral.db.db_models import (
     workspace_scope,
 )
 from zof_neutral.db.envelope import FACTORY_ENVELOPE_DOMAIN, seal
-from zof_neutral.entities import ResolvedAccess
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.factory.beta.routes import BetaCaller, BetaGate
 from zof_neutral.factory.beta.store import (
@@ -45,12 +44,13 @@ from zof_neutral.server.auth import (
     effective_admin,
 )
 from zof_neutral.server.permissions import resolved_allows
+from zof_neutral.stores.entities import ResolvedAccess
 from zof_neutral.stores.session_pull_request_store import _RELATIONSHIP_RANK
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Project
     from zof_neutral.factory.beta.tools import BetaToolCall
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Project
     from zof_neutral.stores.session_pull_request_store import StoredPullRequest
 
 #: Source limits per refresh. Reaching one refuses the rebuild instead of publishing

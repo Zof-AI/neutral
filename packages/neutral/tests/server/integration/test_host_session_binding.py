@@ -31,8 +31,6 @@ from tests.server.helpers import (
 )
 from tests.server.helpers import websocket_scope as _websocket_scope
 from zof_neutral.cli_auth import ZOF_NEUTRAL_SLICE_KEY_HEADER
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.conversation import ErrorData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import (
     HostHelloFrame,
@@ -65,6 +63,8 @@ from zof_neutral.stores.conversation_store import SIDE_CHAT_LABEL_KEY, Conversat
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.conversation import ErrorData
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 

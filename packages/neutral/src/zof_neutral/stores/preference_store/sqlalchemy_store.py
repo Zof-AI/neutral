@@ -29,7 +29,8 @@ from zof_neutral.db.utils import (
     schema_options,
 )
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.preference_sync import (
+from zof_neutral.server.auth import RESERVED_USER_LOCAL
+from zof_neutral.stores.preference_sync import (
     MAX_CONFLICTS,
     MAX_KEYS,
     MAX_OPERATIONS,
@@ -44,7 +45,6 @@ from zof_neutral.preference_sync import (
     SharedPreferenceEntry,
     Version,
 )
-from zof_neutral.server.auth import RESERVED_USER_LOCAL
 
 _PREFIX = "shared.v1."
 _META = _PREFIX + "meta"

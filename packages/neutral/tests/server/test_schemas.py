@@ -681,16 +681,16 @@ def test_session_create_git_requires_host_id() -> None:
 
 def test_session_title_request_limits() -> None:
     """User titles allow 200 characters, while default generated titles allow 100."""
-    from zof_neutral.entities import (
-        DEFAULT_GENERATED_TITLE_MAX_CHARS,
-        USER_SESSION_TITLE_MAX_CHARS,
-    )
     from zof_neutral.server.schemas import (
         AutomaticSessionRenameRequest,
         SessionCreateMetadata,
         SessionCreateRequest,
         SessionForkRequest,
         UpdateSessionRequest,
+    )
+    from zof_neutral.stores.entities import (
+        DEFAULT_GENERATED_TITLE_MAX_CHARS,
+        USER_SESSION_TITLE_MAX_CHARS,
     )
 
     user_title = "x" * USER_SESSION_TITLE_MAX_CHARS

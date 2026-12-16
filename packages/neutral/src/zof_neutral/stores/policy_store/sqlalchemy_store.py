@@ -29,7 +29,7 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import Policy
+from zof_neutral.stores.entities import Policy
 from zof_neutral.stores.policy_store import PolicyStore
 
 

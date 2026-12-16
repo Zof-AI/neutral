@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any, Literal, TypeAlias, overload
 
 import httpx
 
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.errors import (
     CodexSignerConfigurationError,
     HarnessConfigurationError,
@@ -27,6 +26,7 @@ from zof_neutral.inner.sandbox import HarnessSandboxValidationError
 from zof_neutral.models.model_resolver import ModelResolutionError
 from zof_neutral.runner.native import ResolvedSpec
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.telemetry.process_logging import process_log_reference
 from zof_neutral.util.json_types import JsonObject as _JsonObject

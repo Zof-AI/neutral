@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from zof_neutral.entities.conversation import (
+from zof_neutral.stores.entities.conversation import (
     ITEM_TYPE_TO_DATA_CLS,
     NON_CONTENT_ITEM_TYPES,
     CompactionData,

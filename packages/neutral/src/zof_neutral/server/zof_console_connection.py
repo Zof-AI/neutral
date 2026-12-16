@@ -16,10 +16,10 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 
 from zof_neutral.db.account_authority import account_generation
-from zof_neutral.entities import ProviderConnection
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.stores.credential_store import build_secret_cipher
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialChanged, CredentialStore
+from zof_neutral.stores.entities import ProviderConnection
 from zof_neutral.zof.copilot_client import _untraced_send
 from zof_neutral.zof.human_input import browser_identity
 

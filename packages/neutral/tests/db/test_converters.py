@@ -13,7 +13,7 @@ from zof_neutral.db.converters import sql_agent_to_entity
 from zof_neutral.db.db_models import SqlAgent
 from zof_neutral.db.enum_codecs import encode_agent_kind
 from zof_neutral.db.utils import get_or_create_engine, make_managed_session_maker
-from zof_neutral.entities import Agent
+from zof_neutral.stores.entities import Agent
 
 AGENT_KIND_SERVER = encode_agent_kind("server")
 AGENT_KIND_USER = encode_agent_kind("user")

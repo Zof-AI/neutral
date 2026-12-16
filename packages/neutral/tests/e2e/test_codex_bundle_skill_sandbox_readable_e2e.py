@@ -51,13 +51,13 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import bwrap_namespace_unavailable_reason, cli_unavailable_reason
-from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
 from zof_neutral.inner.bwrap_sandbox import BwrapSandboxBackend
 from zof_neutral.inner.codex_executor import _CodexAppServerSession
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, WritePathSpec
 from zof_neutral.inner.os_env import CallerProcessOSEnvironment
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
 
 pytestmark = [
     pytest.mark.skipif(

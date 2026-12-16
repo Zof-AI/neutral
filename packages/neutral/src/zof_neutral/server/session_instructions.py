@@ -28,7 +28,7 @@ from zof_neutral.runner.session_init_protocol import SESSION_INIT_PAYLOAD_KEY
 from zof_neutral.util.http_retry import jittered_retry_delay
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
+    from zof_neutral.stores.entities import Conversation
 
 _logger = logging.getLogger(__name__)
 _clock = time.monotonic

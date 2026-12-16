@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.conversation import (
+from zof_neutral.stores.entities.conversation import (
     FunctionCallData,
     FunctionCallOutputData,
     MessageData,

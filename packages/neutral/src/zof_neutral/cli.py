@@ -183,7 +183,7 @@ def _resolve_server_configuration(
     if authority_id is not None:
         from pydantic import TypeAdapter, ValidationError
 
-        from zof_neutral.preference_sync import Name
+        from zof_neutral.stores.preference_sync import Name
 
         try:
             authority_id = TypeAdapter(Name).validate_python(authority_id)
@@ -7574,7 +7574,6 @@ def import_session_command(
 
     from zof_neutral.chat import _remote_headers
     from zof_neutral.conversation_browser import conversation_url
-    from zof_neutral.entities import NewConversationItem
     from zof_neutral.session_import import (
         ImportSource,
         SessionImportNotFoundError,
@@ -7586,6 +7585,7 @@ def import_session_command(
         list_recent_sessions_across_harnesses,
         load_local_session,
     )
+    from zof_neutral.stores.entities import NewConversationItem
 
     if (source_session_id is None) == (recent_session_count is None):
         raise click.UsageError("Provide exactly one of --session or --last.")
@@ -8076,7 +8076,7 @@ def _import_agent_aliased_types() -> frozenset[str]:
     :returns: Item-type strings whose ``model`` export must map back to
         ``agent`` on import, e.g. ``{"message", "function_call", ...}``.
     """
-    from zof_neutral.entities.conversation import ITEM_TYPE_TO_DATA_CLS
+    from zof_neutral.stores.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 
     aliased: set[str] = set()
     for item_type, cls in ITEM_TYPE_TO_DATA_CLS.items():
@@ -8100,7 +8100,7 @@ def _import_item_payload(item: Mapping[str, object]) -> dict[str, object]:
     :raises click.ClickException: If the item has no ``type`` or its payload
         does not validate for that type.
     """
-    from zof_neutral.entities.conversation import parse_item_data
+    from zof_neutral.stores.entities.conversation import parse_item_data
 
     item_type = item.get("type")
     if not isinstance(item_type, str) or not item_type:

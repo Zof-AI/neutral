@@ -24,17 +24,11 @@ from tests.server.helpers import create_test_agent, create_test_session
 from tests.server.test_factory_lifecycle import FACTORY_TABLES, _app
 from zof_neutral.db.account_authority import account_authority_scope, current_account_user
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.beta import tools as beta_tools
 from zof_neutral.factory.notifications import FactoryNotifications, TurnActor
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 from zof_neutral.factory.share_provider import SqlProjectShareProvider
-from zof_neutral.mcp_selection import (
-    FACTORY_MCP_SELECTION,
-    FACTORY_MCP_SERVICE,
-    MCP_SELECTION_HEADER,
-)
 from zof_neutral.planes.api import TurnDeliveryRequest
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -54,7 +48,13 @@ from zof_neutral.server.session_mcp_selection import RegistryMcpSelection
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
+from zof_neutral.stores.mcp_selection import (
+    FACTORY_MCP_SELECTION,
+    FACTORY_MCP_SERVICE,
+    MCP_SELECTION_HEADER,
+)
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

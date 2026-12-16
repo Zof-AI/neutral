@@ -35,7 +35,6 @@ from tests.server.integration._session_continuation import (
     live_runner as live_runner,
 )
 from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY
-from zof_neutral.entities import USER_SESSION_TITLE_MAX_CHARS, MessageData, NewConversationItem
 from zof_neutral.server.auth import LEVEL_EDIT
 from zof_neutral.server.managed_hosts import REQUESTED_HOST_ID_LABEL_KEY, managed_repo_labels
 from zof_neutral.server.routes.sessions import routes_core
@@ -43,6 +42,11 @@ from zof_neutral.stores.conversation_store import (
     FORK_CARRY_HISTORY_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import (
+    USER_SESSION_TITLE_MAX_CHARS,
+    MessageData,
+    NewConversationItem,
+)
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
 pytestmark = pytest.mark.asyncio

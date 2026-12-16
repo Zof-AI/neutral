@@ -460,7 +460,7 @@ def build_native_controls(
 
     async def _ready_codex_bridge_for_settings(conv_id: str) -> CodexNativeBridgeState | None:
         """Bound cold terminal creation separately from its thread-discovery wait."""
-        from zof_neutral.entities.session_resources import terminal_resource_id
+        from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
         terminal_registry = resource_registry.terminal_registry
         if terminal_registry is not None:
@@ -494,12 +494,12 @@ def build_native_controls(
         failed_backend: CodexNativeAppServer | None,
     ) -> bool:
         """Retire the same stopped, owned launch whose listener refused this connection."""
-        from zof_neutral.entities.session_resources import terminal_resource_id
         from zof_neutral.harnesses.codex_native.bridge import read_bridge_state
         from zof_neutral.runner.native.orchestration import (
             _AUTO_CODEX_APP_SERVERS,
             teardown_codex_native_app_server,
         )
+        from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
         registry = resource_registry.terminal_registry
         if registry is None:
@@ -1145,8 +1145,8 @@ def build_native_controls(
         return Response(status_code=204)
 
     async def _teardown_session_terminals(conv_id: str) -> None:
-        from zof_neutral.entities.session_resources import terminal_resource_id
         from zof_neutral.runner.tool_dispatch import _publish_terminal_deleted_event
+        from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
         terminal_registry = resource_registry.terminal_registry
         if terminal_registry is None:

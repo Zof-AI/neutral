@@ -18,12 +18,12 @@ import pytest
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.conftest import _FakeProcessManager, _runner_client, _ScriptedHarnessClient
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.harnesses.claude_native import bridge
 from zof_neutral.harnesses.claude_native import main as claude_native
 from zof_neutral.models import model_catalog_store
 from zof_neutral.runner import create_runner_app
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 
 pytestmark = [
     pytest.mark.skipif(

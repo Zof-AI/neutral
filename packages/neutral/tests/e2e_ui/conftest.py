@@ -721,7 +721,7 @@ def seed_committed_items(
     indistinguishable from a real turn's (same shape, ids, FTS rows).
 
     :param session_id: Session to append to, e.g. ``"conv_abc123"``.
-    :param items: ``zof_neutral.entities.NewConversationItem`` values, in
+    :param items: ``zof_neutral.stores.entities.NewConversationItem`` values, in
         transcript order.
     :param database_uri: Store of a server the test started itself, e.g.
         ``"sqlite:////tmp/server.db"``; defaults to ``live_server``'s.
@@ -762,7 +762,7 @@ def seed_committed_turn(
         actions pass it as the turn anchor (e.g. a fork's truncation point).
     :param database_uri: Passed to :func:`seed_committed_items`.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     seed_committed_items(
         session_id,

@@ -14,10 +14,6 @@ from fastapi import (
 from fastapi.responses import Response
 
 from zof_neutral.db.account_authority import target_account_scope
-from zof_neutral.entities import (
-    Agent,
-    SessionPermission,
-)
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_agent_name
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -79,6 +75,7 @@ from zof_neutral.spec.types import (
     PolicySpec,
 )
 from zof_neutral.stores import AgentStore, ConversationStore
+from zof_neutral.stores.entities import Agent, SessionPermission
 from zof_neutral.stores.permission_store import (
     MAX_GRANTS_PAGE_SIZE,
     PermissionStore,
@@ -522,7 +519,7 @@ def _to_agent_object(
                 if s.user_invocable
             ]
             loads_user_settings = loaded.spec.loads_user_settings
-            from zof_neutral.mcp_selection import selected_mcp_spec
+            from zof_neutral.stores.mcp_selection import selected_mcp_spec
 
             mcp_servers = [
                 MCPServerSummary(

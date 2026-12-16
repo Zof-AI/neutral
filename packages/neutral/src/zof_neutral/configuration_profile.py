@@ -8,8 +8,8 @@ from typing import Annotated, Self
 
 from pydantic import Field, StrictBool, StrictStr, field_validator, model_validator
 
-from zof_neutral.preference_sync import Name, PreferenceNamespace, ProtocolModel, Version
-from zof_neutral.preferences import PreferenceKey, PreferenceKind
+from zof_neutral.stores.preference_sync import Name, PreferenceNamespace, ProtocolModel, Version
+from zof_neutral.stores.preferences import PreferenceKey, PreferenceKind
 
 MAX_CONFIGURATION_BYTES = 12000
 

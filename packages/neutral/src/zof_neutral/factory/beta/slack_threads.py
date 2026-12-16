@@ -19,9 +19,9 @@ from zof_neutral.factory.beta.store import CLAIM_HOLDER_KEY, WORKSPACE_SCOPE, Be
 from zof_neutral.factory.ticket_store import parse_id
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Project
     from zof_neutral.factory.beta.tools import BetaToolCall
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Project
 
 THREAD_LABEL = "slack-thread"
 _PERMALINK = re.compile(

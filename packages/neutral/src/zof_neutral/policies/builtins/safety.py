@@ -13,10 +13,6 @@ import json as _json
 import re as _re
 from typing import Literal
 
-from zof_neutral.entities.scheduled_task import (
-    DEFAULT_AUTOMATION_PROJECT_NAME,
-    create_uses_default_automation_project,
-)
 from zof_neutral.native.permission_modes import (
     AGENT_DEFAULT_PERMISSION_MODE_HINT,
     APPROVAL_SKIPPING_PERMISSION_MODES,
@@ -29,6 +25,10 @@ from zof_neutral.policies.schema import (
     PolicyResponse,
     request_attachments,
     request_user_text,
+)
+from zof_neutral.stores.entities.scheduled_task import (
+    DEFAULT_AUTOMATION_PROJECT_NAME,
+    create_uses_default_automation_project,
 )
 
 _ALLOW: PolicyResponse = {"result": "ALLOW"}

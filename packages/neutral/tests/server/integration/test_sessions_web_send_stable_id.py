@@ -19,12 +19,12 @@ import pytest
 from fastapi import FastAPI
 
 from tests.server.helpers import create_test_agent
-from zof_neutral.entities import NewConversationItem
-from zof_neutral.entities.conversation import ConversationItem
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.routes._sessions.helpers import _stable_id_reuse_is_exact_retry
 from zof_neutral.server.routes.sessions import _build_new_item
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.stores.entities import NewConversationItem
+from zof_neutral.stores.entities.conversation import ConversationItem
 
 _STABLE_ID = "0f" * 16  # 32 lowercase hex chars, the shape web clients mint
 _TEXT = "summarize the deploy status"

@@ -165,7 +165,7 @@ def test_assistant_bubble_timestamp_tracks_latest_turn_activity(
     the latest item's minute.
     """
     from zof_neutral.db.db_models import uuid_to_bytes
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     base_url, session_id = seeded_session
     response_id = "resp_ts_latest_activity"

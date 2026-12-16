@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.server.routes.sessions.routes_events import _session_offline_host_id
+from zof_neutral.stores.entities.conversation import Conversation
 from zof_neutral.stores.host_store import HOST_LIVENESS_TTL_S, Host
 
 pytestmark = pytest.mark.asyncio

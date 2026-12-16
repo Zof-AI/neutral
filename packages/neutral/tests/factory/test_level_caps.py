@@ -2,12 +2,12 @@
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.factory.notifications import read_level_cap
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, LEVEL_READ
 from zof_neutral.server.session_level_cap import continuation_level_cap
 from zof_neutral.session_level_cap import TURN_LEVEL_CAP_LABEL
+from zof_neutral.stores.entities import Conversation
 
 
 @pytest.mark.parametrize("cap", [LEVEL_READ, LEVEL_EDIT])

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import event
 
 from zof_neutral.db.utils import run_write_transaction
-from zof_neutral.entities import StoredFile
+from zof_neutral.stores.entities import StoredFile
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore, merge_file_metadata
 
 # Files are always listed per session, so pagination/ordering tests

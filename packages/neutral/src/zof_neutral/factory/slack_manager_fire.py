@@ -15,7 +15,7 @@ from zof_neutral.server.routes.scheduled_task_permissions import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import ScheduledTask
+    from zof_neutral.stores.entities import ScheduledTask
     from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
 
 _logger = logging.getLogger(__name__)

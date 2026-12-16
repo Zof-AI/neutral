@@ -14,12 +14,12 @@ from pydantic import ValidationError
 from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server import mcp_registry
 from zof_neutral.server.mcp_registry import McpRegistry, McpRegistryConfig, McpService
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.stores.connector_store import ConnectorStore
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
+from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.tools.connectors.catalog import ConnectorCatalog, ConnectorIdError
 from zof_neutral.tools.connectors.templates import ConnectorTemplate
 from zof_neutral.tools.connectors.types import (

@@ -108,10 +108,10 @@ def _seed_large_history(database_uri: str, session_id: str) -> None:
     :param database_uri: The spawned server's SQLite URI.
     :param session_id: Conversation to append to.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     store = SqlAlchemyConversationStore(database_uri)
     chunk = "x" * 15000

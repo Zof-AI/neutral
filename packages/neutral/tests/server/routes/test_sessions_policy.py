@@ -15,9 +15,6 @@ from unittest.mock import patch
 
 import pytest
 
-from zof_neutral.entities import Conversation, ConversationItem
-from zof_neutral.entities.agent import Agent, LoadedAgent
-from zof_neutral.entities.conversation import FunctionCallData
 from zof_neutral.policies.types import EvaluationContext, PolicyAction, PolicyResult
 from zof_neutral.server.routes._sessions.orchestration import (
     _evaluate_policy_with_fresh_engine,
@@ -33,6 +30,9 @@ from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.spec import AgentSpec
 from zof_neutral.spec.types import Phase, PolicySpec
 from zof_neutral.stores.conversation_store import DeliveryClaim
+from zof_neutral.stores.entities import Conversation, ConversationItem
+from zof_neutral.stores.entities.agent import Agent, LoadedAgent
+from zof_neutral.stores.entities.conversation import FunctionCallData
 
 # ── Stub stores ──────────────────────────────────────────────
 

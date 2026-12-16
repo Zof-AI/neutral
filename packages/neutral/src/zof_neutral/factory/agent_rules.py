@@ -14,7 +14,6 @@ from collections.abc import Mapping
 from typing import Any, Protocol
 
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
-from zof_neutral.entities import Agent, Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.ticket_store import parse_id
 from zof_neutral.harness_aliases import canonicalize_harness
@@ -25,6 +24,7 @@ from zof_neutral.server.auth import RESERVED_USER_LOCAL, local_single_user_enabl
 from zof_neutral.spec import AgentSpec
 from zof_neutral.stores import AgentStore
 from zof_neutral.stores.agent_store import is_original_agent
+from zof_neutral.stores.entities import Agent, Project
 
 # SDK modes must preserve their harness's permission or server-policy approval path.
 _DEFAULT_SDK_ROLE_MODES: frozenset[str | None] = frozenset({None, "default"})

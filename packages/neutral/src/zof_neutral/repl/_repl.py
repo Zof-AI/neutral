@@ -7451,7 +7451,7 @@ async def _typing_closed_reason(
     from urllib.parse import quote
 
     from zof_neutral.cli_diagnostics import printable
-    from zof_neutral.entities.session_resources import terminal_resource_id
+    from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
     terminal = quote(terminal_resource_id(name, session), safe="")
     path = f"/v1/sessions/{quote(conv_id, safe='')}/resources/terminals/{terminal}"

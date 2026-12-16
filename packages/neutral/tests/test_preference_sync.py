@@ -5,7 +5,11 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zof_neutral.preference_sync import MAX_VALUE_BYTES, PreferenceMutation, SharedPreferenceKey
+from zof_neutral.stores.preference_sync import (
+    MAX_VALUE_BYTES,
+    PreferenceMutation,
+    SharedPreferenceKey,
+)
 
 
 @pytest.mark.parametrize(

@@ -85,9 +85,9 @@ from zof_neutral.db.utils import (
     now_epoch,
     strip_nul_bytes,
 )
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.server.auth import LEVEL_OWNER, RESERVED_USER_LOCAL
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

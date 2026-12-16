@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.server.routes._sessions import helpers as sessions_helpers
 from zof_neutral.server.routes._sessions.helpers import _owns_host_runner
+from zof_neutral.stores.entities import Conversation
 
 _HOST_ID = "host-a"
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from zof_neutral.entities import ConversationItem, MessageData, PagedList, SlashCommandData
-from zof_neutral.entities.pagination import paginate_in_memory
 from zof_neutral.runtime.workflow import _load_initial_history
+from zof_neutral.stores.entities import ConversationItem, MessageData, PagedList, SlashCommandData
+from zof_neutral.stores.entities.pagination import paginate_in_memory
 
 
 class _ConversationStore:

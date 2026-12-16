@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 from fastapi import Request
 
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.runtime import FactoryRuntime
 from zof_neutral.factory.ticket_store import EventActor
@@ -22,6 +21,7 @@ from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes._browser_session import project_page, require_browser_session
 from zof_neutral.server.routes.scheduled_task_permissions import request_from_agent
 from zof_neutral.stores import ConversationStore, PermissionStore
+from zof_neutral.stores.entities import Project
 
 #: How each level is shown to people.
 LEVEL_NAMES = {

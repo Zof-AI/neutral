@@ -39,8 +39,8 @@ from tests.e2e.conftest import (
     release_mock_gate,
     reset_mock_llm,
 )
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.opencode_native import bridge as opencode_bridge
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 pytestmark = [
     pytest.mark.timeout(600),

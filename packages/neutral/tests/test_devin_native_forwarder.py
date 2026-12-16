@@ -360,7 +360,7 @@ async def test_reasoning_and_usage_come_from_the_atif_export(tmp_path: Path) -> 
     # required). Posting only `content` 400s the /events POST and kills the
     # forwarder mid-turn — no text mirrored, no sub-agent child. Validate the exact
     # payload the way the server's post_event does so that regression fails here.
-    from zof_neutral.entities.conversation import ReasoningData, parse_item_data
+    from zof_neutral.stores.entities.conversation import ReasoningData, parse_item_data
 
     assert isinstance(
         parse_item_data("reasoning", {"type": "reasoning", **reasoning}), ReasoningData

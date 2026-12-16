@@ -9,7 +9,6 @@ from fastapi import APIRouter, FastAPI
 from fastapi.responses import JSONResponse
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.auth import LEVEL_EDIT
@@ -17,6 +16,7 @@ from zof_neutral.server.zof_direct import register_direct_zof_route
 from zof_neutral.server.zof_turn import register_zof_turn
 from zof_neutral.server.zof_workspace_answers import GENERIC_NOTICE
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.zof.copilot_client import ADVISORY_NOTICE, ZofCopilotError
 

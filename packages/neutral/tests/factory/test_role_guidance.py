@@ -8,7 +8,6 @@ from collections.abc import Iterator
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.helper_limit import (
     DEFAULT_MAX_CONCURRENT_HELPERS,
@@ -30,6 +29,7 @@ from zof_neutral.factory.role_guidance import (
 )
 from zof_neutral.factory.runtime import FactoryRuntime
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.project_store.access import DefaultProjectAccessProvider
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

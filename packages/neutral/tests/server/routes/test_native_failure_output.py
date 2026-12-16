@@ -7,11 +7,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from zof_neutral.entities import ConversationItem, MessageData, PagedList
 from zof_neutral.server.routes._sessions.orchestration import (
     _enrich_terminal_status_with_subagent_output,
 )
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities import ConversationItem, MessageData, PagedList
 
 
 def _message(role: str, text: str, response_id: str, *, is_meta: bool = False) -> ConversationItem:

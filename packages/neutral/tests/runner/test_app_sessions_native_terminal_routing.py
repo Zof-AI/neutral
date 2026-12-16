@@ -18,7 +18,6 @@ from tests.runner.conftest import (
     _ScriptedHarnessClient,
 )
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities.session_resources import SessionResourceView, terminal_resource_id
 from zof_neutral.harnesses.codex_native import bridge as codex_native_bridge
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner import create_runner_app
@@ -31,6 +30,7 @@ from zof_neutral.runner.resource_registry import (
     SessionResourceRegistry,
 )
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities.session_resources import SessionResourceView, terminal_resource_id
 from zof_neutral.telemetry.process_logging import display_log_path
 from zof_neutral.terminals import TerminalRegistry
 

@@ -54,7 +54,7 @@ def _seed_long_history(session_id: str) -> None:
 
     :param session_id: Session to append to, e.g. ``"conv_abc123"``.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     items = []
     for i in range(_N_ITEMS):

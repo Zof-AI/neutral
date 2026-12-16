@@ -271,11 +271,11 @@ def test_only_an_older_runner_loading_the_spec_gets_the_tool_group_opt_out_dropp
     import yaml
 
     from zof_neutral.automations_availability import ACCEPTED_TOOL_GROUPS_HEADER
-    from zof_neutral.mcp_selection import MCP_SELECTION_HEADER
     from zof_neutral.runner.identity import (
         RUNNER_TUNNEL_TOKEN_HEADER,
         ZOF_NEUTRAL_INTERNAL_WS_ORIGIN,
     )
+    from zof_neutral.stores.mcp_selection import MCP_SELECTION_HEADER
 
     monkeypatch.setattr(routes_agent, "local_single_user_enabled", lambda: False)
     uri = f"sqlite:///{tmp_path / 'agent-bundle.db'}"

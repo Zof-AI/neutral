@@ -30,9 +30,6 @@ from zof_neutral._wrapper_labels import (
 )
 from zof_neutral.db.db_models import LABEL_VALUE_MAX_LEN
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache, WorkspaceScopedSet
-from zof_neutral.entities.conversation import (
-    ITEM_TYPE_TO_DATA_CLS,
-)
 from zof_neutral.errors import WrongReplicaError
 from zof_neutral.harness_capabilities import ForkHistory
 from zof_neutral.harness_plugins import (
@@ -67,6 +64,7 @@ from zof_neutral.stores.conversation_store import (
     RUNNER_LIVENESS_TTL_S,
     ConversationStore,
 )
+from zof_neutral.stores.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 from zof_neutral.util.platform import normalize_interactive_shells
 
 # Pinned to the historical module path so log records keep landing on the

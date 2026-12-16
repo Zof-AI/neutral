@@ -13,12 +13,12 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, local_single_user_enabled
 from zof_neutral.server.proactive_agent import PROACTIVE_AGENT_ID, find_proactive_task
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.stores import PermissionStore
+from zof_neutral.stores.entities import ScheduledTask
 from zof_neutral.stores.proactive_agent_settings_store import (
     MAX_PROMPT_OVERRIDE_BYTES,
     ProactiveAgentSettingsStore,

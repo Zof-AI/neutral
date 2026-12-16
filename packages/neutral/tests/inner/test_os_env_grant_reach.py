@@ -27,7 +27,6 @@ from unittest.mock import patch
 
 import pytest
 
-from zof_neutral.entities.environment_filesystem import PathUnreachable
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import _handle_helper_request, create_os_environment
 from zof_neutral.inner.sandbox import (
@@ -39,6 +38,7 @@ from zof_neutral.inner.sandbox import (
     resolve_sandbox,
 )
 from zof_neutral.runner.environment_filesystem import resolve_browse_target
+from zof_neutral.stores.entities.environment_filesystem import PathUnreachable
 
 
 def _grant_policy(

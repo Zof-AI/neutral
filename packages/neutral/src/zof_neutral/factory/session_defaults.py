@@ -9,7 +9,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from zof_neutral.entities import Agent, Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.access import FactoryAccess, FactoryCaller, factory_for, not_found
 from zof_neutral.factory.agent_rules import usable_by_identities
@@ -22,6 +21,7 @@ from zof_neutral.server.routes._session_create_validation import (
     validate_acp_spec_models,
     validate_session_model_metadata,
 )
+from zof_neutral.stores.entities import Agent, Project
 from zof_neutral.stores.host_store import host_is_live
 
 _logger = logging.getLogger(__name__)

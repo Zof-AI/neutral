@@ -18,11 +18,11 @@ import pytest
 from fastapi import FastAPI
 
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import OSEnvironment, create_os_environment
 from zof_neutral.runner import create_runner_app
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
+from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
 
 _SECRET = "TOP-SECRET-CREDENTIAL-do-not-leak"
 _BASE = f"/v1/sessions/conv_iso/resources/environments/{DEFAULT_ENVIRONMENT_ID}"

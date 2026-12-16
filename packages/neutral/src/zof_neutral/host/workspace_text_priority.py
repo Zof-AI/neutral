@@ -27,7 +27,6 @@ from zof_neutral.api.workspace.v1alpha1.workspace_pb2 import (
     ListWorkingCopyChangesRequest,
     SearchTextRequest,
 )
-from zof_neutral.entities.environment_filesystem import InvalidPath
 from zof_neutral.host.workspace_git.runner import (
     GitError,
     start_owned_process,
@@ -40,6 +39,7 @@ from zof_neutral.runner.environment_filesystem import (
     lstat_beneath,
     read_regular_file_beneath,
 )
+from zof_neutral.stores.entities.environment_filesystem import InvalidPath
 from zof_neutral.workspace.content_search import literal_glob
 
 MAX_FOCUSED_FILES = 16

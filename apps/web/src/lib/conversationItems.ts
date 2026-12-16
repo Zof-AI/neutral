@@ -5,7 +5,7 @@
 // specific fields directly alongside the common ones (`id`, `type`,
 // `response_id`, `status`), with no nested `{type, data}` wrapper.
 //
-// Source of truth for the shape: `zof_neutral/entities/conversation.py`
+// Source of truth for the shape: `zof_neutral/stores/entities/conversation.py`
 // + `zof_neutral/server/routes/conversations.py:54-67` (`to_api_dict`).
 //
 // We model only the fields the renderer needs. Unknown future types are

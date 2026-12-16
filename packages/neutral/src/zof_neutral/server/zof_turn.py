@@ -10,13 +10,13 @@ from fastapi import Request
 
 from zof_neutral.db.account_authority import account_generation
 from zof_neutral.db.db_models import LABEL_VALUE_MAX_LEN
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.auth import LEVEL_EDIT
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.session_level_cap import ZOF_TURNS_LABEL
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.stores.permission_store import PermissionStore
 
 

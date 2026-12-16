@@ -6,7 +6,6 @@ from unittest.mock import Mock
 import pytest
 from sqlalchemy import event
 
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.server.routes._sessions.orchestration import (
     _persist_external_conversation_item,
     _persist_external_conversation_items,
@@ -14,6 +13,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.server.subagent_activity import record_subagent_activity
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 
 
 @pytest.mark.parametrize("explicit_turn", [False, True])

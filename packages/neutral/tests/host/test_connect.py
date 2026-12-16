@@ -1517,8 +1517,8 @@ async def test_handle_launch_attributes_spawn_failure_to_host(
 ) -> None:
     """A spawn OSError (e.g. a full disk) is a host fault, not an unattributed one."""
     from tests.debug_log_helpers import capture_debug_rows
-    from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
     from zof_neutral.host.frames import decode_host_frame, encode_host_frame
+    from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
     host = _make_host_process()
 
@@ -2572,7 +2572,7 @@ async def test_watch_runner_reports_unexpected_exit(
     monkeypatch.setattr(Path, "home", classmethod(lambda _cls: tmp_path))
     monkeypatch.setattr("zof_neutral.host.connect._RUNNER_WATCH_INTERVAL_S", 0.01)
     from tests.debug_log_helpers import capture_debug_rows
-    from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
+    from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
     host = _make_host_process()
     maintenance_reasons: list[str] = []

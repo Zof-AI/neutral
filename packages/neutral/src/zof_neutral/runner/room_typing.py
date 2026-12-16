@@ -16,11 +16,11 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.native import policy_allow_cache
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_terminal_name
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, ROOMS_ON_HEADER
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.terminals.typing_closure import (
     close_terminal_typing,
     disconnect_writers,

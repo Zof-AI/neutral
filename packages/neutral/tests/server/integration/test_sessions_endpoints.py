@@ -31,13 +31,6 @@ from starlette.datastructures import Headers
 
 from tests.debug_log_helpers import capture_debug_rows
 from tests.server.helpers import create_test_agent, register_test_runner
-from zof_neutral.entities import (
-    USER_SESSION_TITLE_MAX_CHARS,
-    ErrorData,
-    FunctionCallData,
-    MessageData,
-    NewConversationItem,
-)
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.claude_native import forwarder
 from zof_neutral.host.frames import HostHelloFrame
@@ -59,6 +52,13 @@ from zof_neutral.session_recovery import SessionRecovery
 from zof_neutral.spec.types import SkillSpec
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
+)
+from zof_neutral.stores.entities import (
+    USER_SESSION_TITLE_MAX_CHARS,
+    ErrorData,
+    FunctionCallData,
+    MessageData,
+    NewConversationItem,
 )
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore

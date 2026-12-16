@@ -96,12 +96,12 @@ def test_custom_codex_profiles_are_not_assumed_safe() -> None:
 async def test_rejected_permission_reports_write_nothing(
     harness: str, role: dict[str, str]
 ) -> None:
-    from zof_neutral.entities.conversation import Conversation
     from zof_neutral.server.routes._sessions.helpers import (
         _persist_external_codex_approval_mode_change,
         _persist_external_permission_mode_change,
     )
     from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.stores.entities.conversation import Conversation
 
     args = role_permission_args(harness, None)
     session = Conversation(
@@ -157,7 +157,6 @@ async def test_rejected_permission_reports_write_nothing(
 async def test_codex_reports_persist_explicit_role_permissions(
     mode: str | None, profile: bool, reviewer: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zof_neutral.entities.conversation import Conversation
     from zof_neutral.harnesses.codex_native.forwarder import (
         _codex_terminal_launch_args_from_settings,
     )
@@ -165,6 +164,7 @@ async def test_codex_reports_persist_explicit_role_permissions(
         _persist_external_codex_approval_mode_change,
     )
     from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.stores.entities.conversation import Conversation
 
     settings = {
         "approvalPolicy": "on-request",

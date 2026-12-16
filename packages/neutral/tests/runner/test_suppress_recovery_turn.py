@@ -143,7 +143,7 @@ def _session_init_payload(
     suppress_recovery_turn: bool,
     server_version: str = "0.0.0-test",
 ) -> dict[str, Any]:
-    from zof_neutral.entities import Conversation
+    from zof_neutral.stores.entities import Conversation
 
     conv = Conversation(
         id=SESSION_ID,

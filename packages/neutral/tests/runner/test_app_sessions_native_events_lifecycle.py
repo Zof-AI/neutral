@@ -28,7 +28,6 @@ from tests.runner.conftest import (
 )
 from tests.runner.helpers import NullServerClient
 from tests.runner.native_helpers import _harness_spec
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 from zof_neutral.harnesses.claude_native.bridge import (
     bridge_dir_for_conversation_id,
@@ -49,6 +48,7 @@ from zof_neutral.runner.resource_registry import (
     TerminalLifecycle,
 )
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 from zof_neutral.terminals import TerminalRegistry
 
 

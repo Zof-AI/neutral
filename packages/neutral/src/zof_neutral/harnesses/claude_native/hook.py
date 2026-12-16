@@ -571,7 +571,7 @@ def _create_clear_replacement_session(
         )
         bind_resp.raise_for_status()
 
-    from zof_neutral.entities.session_resources import terminal_resource_id
+    from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
     terminal_id = terminal_resource_id("claude", "main")
     transfer_resp = client.post(
@@ -653,7 +653,7 @@ def _create_fork_replacement_session(
         )
         bind_resp.raise_for_status()
 
-    from zof_neutral.entities.session_resources import terminal_resource_id
+    from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
     terminal_id = terminal_resource_id("claude", "main")
     transfer_resp = client.post(

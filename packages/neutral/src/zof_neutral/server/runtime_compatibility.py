@@ -10,13 +10,13 @@ from zof_neutral.host.frames import CAP_MCP_REGISTRY, CAP_TCP_EGRESS
 from zof_neutral.inner.datamodel import OSEnvSpec
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.routing import RunnerRouter
     from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
     from zof_neutral.runtime.agent_cache import AgentCache
     from zof_neutral.server.host_registry import HostRegistry
     from zof_neutral.spec import AgentSpec
     from zof_neutral.stores import AgentStore
+    from zof_neutral.stores.entities import Conversation
 
 
 class RuntimeSupportError(ZofNeutralError):
@@ -100,7 +100,7 @@ def require_session_runtime_support(
             "be loaded. Restore or replace the bundle and retry.",
             code=exc.code if isinstance(exc, ZofNeutralError) else ErrorCode.CONFLICT,
         ) from exc
-    from zof_neutral.mcp_selection import selected_mcp_spec
+    from zof_neutral.stores.mcp_selection import selected_mcp_spec
 
     require_registry_mcp_support(
         registry_services(selected_mcp_spec(spec, conversation.labels)),

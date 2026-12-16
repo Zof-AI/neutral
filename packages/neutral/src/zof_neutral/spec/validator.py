@@ -319,7 +319,7 @@ def _validate_mcp_servers(spec: AgentSpec, result: ValidationResult) -> None:
     :param spec: The agent spec to check.
     :param result: Accumulator for any validation errors found.
     """
-    from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
+    from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 
     seen_names: set[str] = set()
     for i, mcp in enumerate(spec.mcp_servers):

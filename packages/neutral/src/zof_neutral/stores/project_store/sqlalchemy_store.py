@@ -47,9 +47,9 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store import (
     FACTORY_CONFIG_KEY,
     ProjectOrderPreference,

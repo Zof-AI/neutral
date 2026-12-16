@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities.agent import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
@@ -32,6 +31,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities.agent import Agent
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     SqlAlchemyPermissionStore,
 )

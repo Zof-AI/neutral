@@ -10,12 +10,12 @@ from typing import Any
 
 from fastapi import Request
 
-from zof_neutral.entities import Conversation
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, local_single_user_enabled
 from zof_neutral.server.mcp_gateway import gateway_backend
 from zof_neutral.server.mcp_registry import McpRegistry, McpService, McpUpstreamError
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.tools.connectors.catalog import ConnectorCatalog
 from zof_neutral.tools.connectors.policy import PolicyDecision, PolicyInput, resolve_tool_policy
 from zof_neutral.tools.connectors.types import (

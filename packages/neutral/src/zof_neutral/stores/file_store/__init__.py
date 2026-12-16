@@ -6,7 +6,7 @@ import builtins
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
-from zof_neutral.entities import PagedList, StoredFile
+from zof_neutral.stores.entities import PagedList, StoredFile
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine

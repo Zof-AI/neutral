@@ -9,11 +9,6 @@ from typing import Any
 import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
-from zof_neutral.entities import ConversationItem, StoredFile
-from zof_neutral.entities.conversation import (
-    FunctionCallData,
-    MessageData,
-)
 from zof_neutral.inner.native_attachments import (
     DEFAULT_FILESYSTEM_ATTACHMENT_POLICY,
     FilesystemAttachmentPolicy,
@@ -22,6 +17,8 @@ from zof_neutral.runtime.content_resolver import (
     extract_text_attachments,
     resolve_content_references,
 )
+from zof_neutral.stores.entities import ConversationItem, StoredFile
+from zof_neutral.stores.entities.conversation import FunctionCallData, MessageData
 
 # ── Fake stores ──────────────────────────────────────────────────────
 

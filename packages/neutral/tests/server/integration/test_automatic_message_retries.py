@@ -12,13 +12,13 @@ from fastapi import FastAPI
 
 from tests.runner.test_routing import _FakeWebSocket
 from tests.server.helpers import create_test_agent
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.runner import create_runner_app, journal_tools, pending_approvals, subagent_work
 from zof_neutral.runner.transports.ws_tunnel.frames import HelloFrame
 from zof_neutral.runtime.harnesses.process_manager import HarnessProcessManager
 from zof_neutral.scheduled_context import scheduled_run_scope
 from zof_neutral.server.scheduled import fire
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
 
 @pytest.mark.asyncio

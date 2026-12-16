@@ -51,20 +51,6 @@ from pydantic import ValidationError
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import (
-    Agent,
-    CommentsFingerprint,
-    Conversation,
-    ErrorData,
-    NewConversationItem,
-    StoredFile,
-    synthesize_conversation_title,
-)
-from zof_neutral.entities.conversation import (
-    parse_item_data,
-)
-from zof_neutral.entities.permission import SessionPermission
-from zof_neutral.entities.session_resources import session_resource_view_to_dict
 from zof_neutral.errors import ElicitationDeclinedError, ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_native.elicitation import codex_elicitation_id
 from zof_neutral.host.frames import (
@@ -162,6 +148,18 @@ from zof_neutral.server.routes._content_type import (
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._origin import require_trusted_origin
 from zof_neutral.server.session_pull_requests import PullRequestRefresher
+from zof_neutral.stores.entities import (
+    Agent,
+    CommentsFingerprint,
+    Conversation,
+    ErrorData,
+    NewConversationItem,
+    StoredFile,
+    synthesize_conversation_title,
+)
+from zof_neutral.stores.entities.conversation import parse_item_data
+from zof_neutral.stores.entities.permission import SessionPermission
+from zof_neutral.stores.entities.session_resources import session_resource_view_to_dict
 from zof_neutral.util.cost_plan import (
     reserved_cost_control_keys,
 )

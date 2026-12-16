@@ -68,7 +68,6 @@ from zof_neutral.api.workspace.v1alpha1.workspace_pb2 import (
     WorkingCopySnapshot,
     WorkingFileMetadata,
 )
-from zof_neutral.entities.environment_filesystem import InvalidPath
 from zof_neutral.host.workspace_git.files import is_inside
 from zof_neutral.host.workspace_git.runner import (
     LISTING_OUTPUT_BYTES,
@@ -83,6 +82,7 @@ from zof_neutral.host.workspace_git.runner import (
 )
 from zof_neutral.inner.async_utils import run_sync_on_thread
 from zof_neutral.runner.environment_filesystem import _validate_path, lstat_beneath
+from zof_neutral.stores.entities.environment_filesystem import InvalidPath
 from zof_neutral.workspace.fs import guess_content_type
 
 LISTING_DEADLINE_S = 20.0

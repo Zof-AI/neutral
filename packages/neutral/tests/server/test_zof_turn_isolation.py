@@ -11,7 +11,6 @@ from fastapi import Request
 from tests.server.helpers import install_recording_runner
 from tests.server.test_accounts import _build_accounts_app
 from zof_neutral.db.db_models import LABEL_VALUE_MAX_LEN
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
@@ -30,6 +29,7 @@ from zof_neutral.server.zof_turn import (
     require_zof_turn_actor,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 

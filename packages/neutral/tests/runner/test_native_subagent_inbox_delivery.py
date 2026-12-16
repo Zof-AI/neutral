@@ -1015,8 +1015,8 @@ async def test_recovered_child_continues_same_dispatch_before_delivering_result(
     from unittest.mock import AsyncMock
 
     from tests.runner.conftest import _sse
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.session_init_protocol import build_runner_session_init_payload
+    from zof_neutral.stores.entities import Conversation
 
     monkeypatch.setattr(runner_app, "_launch_native_terminal", AsyncMock(return_value=True))
     monkeypatch.setattr(runner_app, "_resolve_native_spawn_env", AsyncMock(return_value={}))

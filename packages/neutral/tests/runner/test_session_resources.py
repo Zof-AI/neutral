@@ -24,14 +24,6 @@ from tests._helpers.polling import poll_until_async
 from tests.budgets import budget
 from tests.runner.conftest import _FakeProcessManager, _ScriptedHarnessClient
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
-from zof_neutral.entities.session_resources import (
-    SessionResourceView,
-    default_environment_resource,
-    environment_safety_metadata,
-    terminal_resource_id,
-    terminal_resource_view,
-)
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
 from zof_neutral.inner.os_env import EditEntry, OpResult, OSEnvironment, create_os_environment
 from zof_neutral.inner.terminal import TerminalInstance
@@ -45,6 +37,14 @@ from zof_neutral.runner.resource_registry import (
     SessionResourceRegistry,
 )
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
+from zof_neutral.stores.entities.session_resources import (
+    SessionResourceView,
+    default_environment_resource,
+    environment_safety_metadata,
+    terminal_resource_id,
+    terminal_resource_view,
+)
 from zof_neutral.terminals import TerminalListEntry, TerminalRegistry
 from zof_neutral.terminals.shell_inspection import ShellInspection, ShellState
 

@@ -45,7 +45,7 @@ import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import ScheduledTaskRun
+    from zof_neutral.stores.entities import ScheduledTaskRun
     from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
 
 _logger = logging.getLogger(__name__)

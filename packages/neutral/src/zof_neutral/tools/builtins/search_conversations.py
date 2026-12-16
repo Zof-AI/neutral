@@ -155,11 +155,7 @@ def _extract_text(item: Any) -> str:
     :param item: A ConversationItem.
     :returns: The extracted text, or empty string.
     """
-    from zof_neutral.entities import (
-        FunctionCallData,
-        FunctionCallOutputData,
-        MessageData,
-    )
+    from zof_neutral.stores.entities import FunctionCallData, FunctionCallOutputData, MessageData
 
     if isinstance(item.data, MessageData):
         parts = []

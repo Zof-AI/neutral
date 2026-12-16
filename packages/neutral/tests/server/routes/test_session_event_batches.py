@@ -21,8 +21,6 @@ from fastapi.testclient import TestClient
 
 import zof_neutral.server.routes._sessions.orchestration as orchestration_mod
 import zof_neutral.server.routes.sessions.routes_events as routes_events_mod
-from zof_neutral.entities import NewConversationItem
-from zof_neutral.entities.conversation import Conversation, ConversationItem
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime import pending_inputs
 from zof_neutral.server._elicitation_registry import (
@@ -31,6 +29,8 @@ from zof_neutral.server._elicitation_registry import (
 )
 from zof_neutral.server.routes.sessions import create_sessions_router
 from zof_neutral.stores.conversation_store import DeliveryClaim
+from zof_neutral.stores.entities import NewConversationItem
+from zof_neutral.stores.entities.conversation import Conversation, ConversationItem
 
 _SESSION_ID = "conv_test"
 

@@ -8,9 +8,9 @@ from urllib.parse import quote
 from fastapi import Request
 from starlette.requests import HTTPConnection
 
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import AuthProvider, UnifiedAuthProvider, auth_mode
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store import ProjectStore
 
 SHARING_PAGE = "/settings/sharing"

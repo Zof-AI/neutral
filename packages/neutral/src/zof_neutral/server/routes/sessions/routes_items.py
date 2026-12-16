@@ -12,8 +12,6 @@ from fastapi import (
     Request,
 )
 
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 from zof_neutral.errors import StaleCursorError
 from zof_neutral.runtime.policies.approval import _ELICITATION_MODE
 from zof_neutral.server._elicitation_registry import (
@@ -70,6 +68,8 @@ from zof_neutral.server.schemas import (
 from zof_neutral.server.terminal_addresses import hide_closed_item_addresses
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.conversation_store import SPAWN_TREE_READ_CAP, runner_seen_is_fresh
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 from zof_neutral.stores.permission_store import PermissionStore
 
 # ``?descendants=true`` depth: the default matches the CLI tree and the web

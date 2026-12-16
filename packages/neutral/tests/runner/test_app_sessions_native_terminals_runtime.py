@@ -29,7 +29,6 @@ from tests.runner.conftest import (
     _sse,
 )
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.harnesses.antigravity_native.bridge import (
     is_placeholder_conversation_id as bridge_mod_is_placeholder,
 )
@@ -61,6 +60,7 @@ from zof_neutral.runner.session_init_protocol import (
 from zof_neutral.runtime.prompt import WORKSPACE_IMAGE_INSTRUCTION
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
 from zof_neutral.stores.conversation_store import CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 from zof_neutral.terminals import TerminalRegistry
 
 # Synthetic id of the session whose Codex bridge a rotated session shares.

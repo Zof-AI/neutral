@@ -38,7 +38,6 @@ from tests.server.helpers import (
     install_fake_openshell_launcher,
 )
 from zof_neutral.db.utils import builtin_agent_id, generate_agent_id, now_epoch
-from zof_neutral.entities.agent import Agent
 from zof_neutral.onboarding.sandboxes.base import (
     SandboxGoneError,
     SandboxHostLauncher,
@@ -93,6 +92,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store import DeliveryClaim
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.agent import Agent
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import Host, HostStore
 

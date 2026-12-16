@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from zof_neutral.db.db_models import SqlAgent
 from zof_neutral.db.enum_codecs import AGENT_KIND, decode_agent_kind
-from zof_neutral.entities import Agent
+from zof_neutral.stores.entities import Agent
 
 
 def sql_agent_to_entity(row: SqlAgent, session_id: str | None = None) -> Agent:

@@ -21,7 +21,6 @@ from typing import Any
 
 from fastapi import APIRouter, Query, Request
 
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import AuthProvider
 from zof_neutral.server.routes._auth_helpers import require_user
@@ -39,6 +38,7 @@ from zof_neutral.server.schemas import (
 )
 from zof_neutral.server.session_orchestration import require_named_source_private
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.project_store import (
     ProjectOrderPreference,

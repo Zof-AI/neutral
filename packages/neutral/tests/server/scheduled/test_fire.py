@@ -45,13 +45,6 @@ from tests.server.helpers import (
 from zof_neutral.db.account_authority import account_checks_scope
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import (
-    ScheduledTask,
-    ScheduledTaskPermission,
-    ScheduledTaskRun,
-    SessionPermission,
-    StoredFile,
-)
 from zof_neutral.server.auth import (
     LEVEL_OWNER,
     LEVEL_READ,
@@ -98,6 +91,13 @@ from zof_neutral.stores.conversation_store import (
     muted_label_key,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import (
+    ScheduledTask,
+    ScheduledTaskPermission,
+    ScheduledTaskRun,
+    SessionPermission,
+    StoredFile,
+)
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
@@ -496,7 +496,7 @@ class FakePermissionStore:
         return self.users is None or user_id in self.users
 
     def get_user(self, user_id: str):
-        from zof_neutral.entities.account import Account
+        from zof_neutral.stores.entities.account import Account
 
         return Account(user_id, False, None, None, False) if self.user_exists(user_id) else None
 
@@ -5487,7 +5487,7 @@ async def test_a_run_copies_no_attachment_the_deployment_now_refuses(
 
 @pytest.mark.asyncio
 async def test_a_run_needs_an_agent_that_opens_the_files_its_source_gained(tmp_path: Path) -> None:
-    from zof_neutral.entities import MessageData
+    from zof_neutral.stores.entities import MessageData
 
     class _ZipFileStore:
         def list(self, session_id: str, **kwargs: Any) -> SimpleNamespace:
@@ -6051,7 +6051,7 @@ async def test_an_automation_saved_continuing_a_session_runs_its_workflow_prompt
 async def test_a_run_copied_from_its_source_session_starts_as_a_run_of_the_workflow(
     db_uri: str,
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conversations = SqlAlchemyConversationStore(db_uri)
     workflow = open_workflow_store(conversations).create(

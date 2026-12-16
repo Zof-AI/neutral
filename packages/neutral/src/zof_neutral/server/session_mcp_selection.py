@@ -18,13 +18,13 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.mcp_selection import (
+from zof_neutral.server.schemas import MAX_MCP_REGISTRY_SERVICES, MCP_REGISTRY_SERVICE_ID_PATTERN
+from zof_neutral.stores.mcp_selection import (
     FACTORY_MCP_SELECTION,
     FACTORY_MCP_SERVICE,
     MCP_SELECTION_PREFIX,
     registry_selection_labels,
 )
-from zof_neutral.server.schemas import MAX_MCP_REGISTRY_SERVICES, MCP_REGISTRY_SERVICE_ID_PATTERN
 
 if TYPE_CHECKING:
     from fastapi import Request

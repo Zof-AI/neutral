@@ -42,8 +42,6 @@ from tests.server.integration.test_session_worktree_create import (
 from tests.server.integration.test_session_worktree_create import (
     register_worktree_host as register_worktree_host,
 )
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.host.frames import CAP_CODEX_SIDE_CHAT_RESUME, HostHelloFrame
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 from zof_neutral.runtime import session_stream
@@ -53,6 +51,8 @@ from zof_neutral.stores.conversation_store import ROLE_APPROVAL_REQUIRED_LABEL_K
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.util.session_lifecycle import CLOSED_LABEL_KEY, CLOSED_LABEL_VALUE
 
 pytestmark = pytest.mark.asyncio

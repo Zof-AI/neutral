@@ -31,7 +31,6 @@ from tests.server.helpers import (
     create_test_agent,
     start_session_stream_collector,
 )
-from zof_neutral.entities import SessionPermission
 from zof_neutral.host.frames import HostHelloFrame
 from zof_neutral.runtime import inflight_text, session_stream
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -44,6 +43,7 @@ from zof_neutral.stores.comment_store.sqlalchemy_store import SqlAlchemyCommentS
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import SessionPermission
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
@@ -649,10 +649,10 @@ async def test_context_breakdown_requires_read_access(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The context breakdown is readable with a read grant and hidden otherwise."""
-    from zof_neutral.entities import NewConversationItem
-    from zof_neutral.entities.conversation import MessageData
-    from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
     from zof_neutral.server.routes.sessions import routes_context
+    from zof_neutral.stores.entities import NewConversationItem
+    from zof_neutral.stores.entities.conversation import MessageData
+    from zof_neutral.stores.mcp_selection import MCP_SELECTION_PREFIX
 
     agent = await create_test_agent(auth_client, user="bryan")
     session_id = (await _create_session_as(auth_client, agent["id"], "user-a"))["id"]
@@ -752,9 +752,9 @@ async def test_context_breakdown_reads_one_item_past_the_scan_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The last page is trimmed to the cap plus one item that marks the history partial."""
-    from zof_neutral.entities import NewConversationItem
-    from zof_neutral.entities.conversation import MessageData
     from zof_neutral.server.routes.sessions import routes_context
+    from zof_neutral.stores.entities import NewConversationItem
+    from zof_neutral.stores.entities.conversation import MessageData
 
     agent = await create_test_agent(auth_client, user="bryan")
     session_id = (await _create_session_as(auth_client, agent["id"], "user-a"))["id"]

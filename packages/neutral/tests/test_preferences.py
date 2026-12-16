@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from zof_neutral.preferences import (
+from zof_neutral.stores.preferences import (
     PluginIdentity,
     PreferenceContext,
     PreferenceIdentity,

@@ -102,7 +102,7 @@ from zof_neutral.terminals.ws_common import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
+    from zof_neutral.stores.entities import Conversation
 
 _logger = logging.getLogger(__name__)
 # How often an open write attach re-reads its session, so a hand-off stops its typing.
@@ -168,7 +168,7 @@ def create_terminal_attach_router(
         :param await_launch: Wait briefly for a terminal whose create request
             is still in flight instead of closing as not found.
         """
-        from zof_neutral.entities.session_resources import (
+        from zof_neutral.stores.entities.session_resources import (
             resolve_terminal_entry_by_resource_id,
             wait_for_terminal_entry_by_resource_id,
         )
@@ -556,7 +556,7 @@ async def _wait_for_runner_ws(ws_factory: Callable[[str], Any], runner_path: str
     The create may be waking the session's runner, so an unavailable tunnel
     is retried until :data:`TERMINAL_LAUNCH_ATTACH_WAIT_S` instead of closing.
     """
-    from zof_neutral.entities import session_resources
+    from zof_neutral.stores.entities import session_resources
 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + session_resources.TERMINAL_LAUNCH_ATTACH_WAIT_S

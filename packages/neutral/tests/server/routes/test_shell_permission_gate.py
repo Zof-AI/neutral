@@ -51,7 +51,6 @@ from tests.host.test_workspace_methods import (
     _PULL_REQUEST_OWNER_METHODS,
     _PULL_REQUEST_OWNER_STREAMS,
 )
-from zof_neutral.entities import Conversation, ResolvedAccess, SessionPermission
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime import _globals, set_runner_client, set_runner_router
 from zof_neutral.server.auth import (
@@ -65,6 +64,7 @@ from zof_neutral.server.auth import (
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
 from zof_neutral.server.routes.sessions import create_sessions_router
+from zof_neutral.stores.entities import Conversation, ResolvedAccess, SessionPermission
 
 # The server route is mounted under /v1 and proxies to the runner at the
 # same path, so the client URL and the recorded runner path are identical.

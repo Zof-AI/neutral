@@ -15,7 +15,6 @@ from typing import Literal
 from cachetools import LRUCache
 
 from zof_neutral.db.db_models import workspace_scope
-from zof_neutral.entities import ScheduledTask, ScheduledTaskRun
 from zof_neutral.server.scheduled.config import (
     DEFAULT_SCHEDULER_CONFIG,
     ScheduledTaskSchedulerConfig,
@@ -42,6 +41,7 @@ from zof_neutral.server.scheduled.telemetry import (
     scheduled_run_scope,
     startup_failure_stage,
 )
+from zof_neutral.stores.entities import ScheduledTask, ScheduledTaskRun
 from zof_neutral.stores.scheduled_task_store.dispatch import (
     DeletedTaskCursor,
     DispatchCursor,

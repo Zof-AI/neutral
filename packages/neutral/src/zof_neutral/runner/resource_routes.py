@@ -26,14 +26,6 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.responses import RangeNotSatisfiable
 
-from zof_neutral.entities.session_resources import (
-    DEFAULT_ENVIRONMENT_ID,
-    SessionResourceView,
-    resolve_terminal_entry_by_resource_id,
-    session_resource_view_to_dict,
-    terminal_resource_id,
-    wait_for_terminal_entry_by_resource_id,
-)
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import native_terminal_name
 from zof_neutral.native.native_coding_agents import (
@@ -76,6 +68,14 @@ from zof_neutral.runner.resource_registry import (
 )
 from zof_neutral.runner.slow_io import run_provider_cli, run_slow_io
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.entities.session_resources import (
+    DEFAULT_ENVIRONMENT_ID,
+    SessionResourceView,
+    resolve_terminal_entry_by_resource_id,
+    session_resource_view_to_dict,
+    terminal_resource_id,
+    wait_for_terminal_entry_by_resource_id,
+)
 from zof_neutral.terminals.control_bridge import bridge_tmux_control_to_websocket
 from zof_neutral.terminals.shell_inspection import (
     TERMINAL_SHELL_NOT_FOUND,
@@ -89,9 +89,9 @@ from zof_neutral.util.json_types import JsonObject as _JsonObject
 from zof_neutral.util.platform import normalize_interactive_shells
 
 if TYPE_CHECKING:
-    from zof_neutral.entities.environment_filesystem import FilesystemEntry
     from zof_neutral.runner.environment_filesystem import CallerProcessFilesystem
     from zof_neutral.runtime.filesystem_registry import FilesystemRegistry
+    from zof_neutral.stores.entities.environment_filesystem import FilesystemEntry
 
 _logger = logging.getLogger("zof_neutral.runner.app")
 
@@ -204,7 +204,7 @@ def register_resource_routes(
         order: str = Query(default="desc", pattern="^(asc|desc)$"),
         type: str | None = Query(default=None),
     ) -> JSONResponse:
-        from zof_neutral.entities.pagination import paginate_in_memory
+        from zof_neutral.stores.entities.pagination import paginate_in_memory
 
         spec = await _resolve_session_agent_spec(session_id)
         full = resource_registry.list_resources(
@@ -241,7 +241,7 @@ def register_resource_routes(
         before: str | None = None,
         order: str = "desc",
     ) -> JSONResponse:
-        from zof_neutral.entities.pagination import paginate_in_memory
+        from zof_neutral.stores.entities.pagination import paginate_in_memory
 
         filtered = resource_registry.list_resources(
             session_id,
@@ -1549,8 +1549,8 @@ def register_resource_routes(
         await _ensure_session_registered(session_id)
         session_registry = await _changes_registry(session_id, environment_id, agent_spec)
 
-        from zof_neutral.entities.environment_filesystem import InvalidPath
         from zof_neutral.runner.environment_filesystem import _validate_path
+        from zof_neutral.stores.entities.environment_filesystem import InvalidPath
 
         try:
             relative_path = _validate_path(relative_path)
@@ -2203,8 +2203,8 @@ def register_resource_routes(
         relative_path: str,
         request: Request,
     ) -> JSONResponse:
-        from zof_neutral.entities.environment_filesystem import TextEditRequest
         from zof_neutral.runner.environment_filesystem import CallerProcessFilesystem
+        from zof_neutral.stores.entities.environment_filesystem import TextEditRequest
 
         agent_spec = await _require_os_env(session_id)
         env = resource_registry.resolve_environment(

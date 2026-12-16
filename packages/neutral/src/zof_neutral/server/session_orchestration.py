@@ -5,7 +5,6 @@ from typing import Any
 from fastapi import Request
 
 from zof_neutral.db.db_models import normalize_uuid
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import (
     ORCHESTRATION_SOURCE_HEADER,
@@ -22,6 +21,7 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
     ConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.tools.builtins.session_message import (
     INVALID_SESSION_MESSAGE_TARGET,

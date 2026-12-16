@@ -56,9 +56,9 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import Account, AccountToken
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, RESERVED_USER_PUBLIC
+from zof_neutral.stores.entities import Account, AccountToken
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     delete_deleted_account_grants,
     delete_deleted_account_workflow_grants,

@@ -7,7 +7,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import ValidationError
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import board_reads
 from zof_neutral.factory.access import (
@@ -23,6 +22,7 @@ from zof_neutral.server.mcp_identity import mcp_policy_actor
 from zof_neutral.server.routes._agent_origin import require_agent_origin
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes.scheduled_task_permissions import request_from_agent
+from zof_neutral.stores.entities import Conversation
 
 
 @dataclass(frozen=True)

@@ -24,16 +24,9 @@ from zof_neutral.automations_availability import (
     SPACES_HEADER,
     USER_INBOX_HEADER,
 )
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import SESSION_AGENT_MISSING_MESSAGE, ErrorCode, ZofNeutralError
 from zof_neutral.factory.role_launch import role_requires_approval
 from zof_neutral.host.identity import MANAGED_HOST_TOKEN_HEADER
-from zof_neutral.mcp_selection import (
-    FACTORY_MCP_SELECTION,
-    MCP_SELECTION_HEADER,
-    MCP_SELECTION_PREFIX,
-    selected_mcp_spec,
-)
 from zof_neutral.memory_availability import MEMORY_HEADER, MEMORY_SEARCH_HEADER
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_agent_name
 from zof_neutral.policies.registry import LOCAL_SINGLE_USER_HEADER, POLICY_MODULES_HEADER
@@ -115,6 +108,13 @@ from zof_neutral.server.schemas import (
 )
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.mcp_selection import (
+    FACTORY_MCP_SELECTION,
+    MCP_SELECTION_HEADER,
+    MCP_SELECTION_PREFIX,
+    selected_mcp_spec,
+)
 from zof_neutral.stores.permission_store import PermissionStore
 
 # User-Agent products of Zof Neutral clients that read bundles as written (see agent/contents).

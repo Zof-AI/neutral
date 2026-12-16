@@ -18,7 +18,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
-from zof_neutral.entities.conversation import NewConversationItem, ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
 from zof_neutral.runtime import session_stream
@@ -37,11 +36,12 @@ from zof_neutral.server.neutral_rooms import (
     conflict_notice,
     encode_landed,
 )
+from zof_neutral.stores.entities.conversation import NewConversationItem, ResourceEventData
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
 if TYPE_CHECKING:
-    from zof_neutral.entities.conversation import Conversation
     from zof_neutral.server.neutral_rooms import RoomService
+    from zof_neutral.stores.entities.conversation import Conversation
 
 _logger = logging.getLogger(__name__)
 

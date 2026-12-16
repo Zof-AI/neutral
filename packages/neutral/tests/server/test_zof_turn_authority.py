@@ -5,7 +5,6 @@ from fastapi import Request
 
 from tests.server.test_accounts import _build_accounts_app
 from zof_neutral.db.account_authority import account_authority_scope
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
@@ -14,6 +13,7 @@ from zof_neutral.server.passwords import hash_password
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.server.zof_turn import finish_zof_turn, register_zof_turn, require_zof_turn_actor
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.zof.human_input import browser_chat_actor, person_wrote
 

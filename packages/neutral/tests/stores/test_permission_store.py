@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 
 from zof_neutral.db.account_authority import account_checks_scope
 from zof_neutral.db.db_models import SqlWorkflowShare, workspace_scope
-from zof_neutral.entities import ScheduledTaskPermission, SessionPermission, WorkflowPermission
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server import session_sharing
 from zof_neutral.server.auth import (
@@ -32,6 +31,11 @@ from zof_neutral.server.auth import (
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
+)
+from zof_neutral.stores.entities import (
+    ScheduledTaskPermission,
+    SessionPermission,
+    WorkflowPermission,
 )
 from zof_neutral.stores.permission_store import (
     MAX_GRANTS_PAGE_SIZE,

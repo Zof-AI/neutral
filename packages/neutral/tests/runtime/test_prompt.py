@@ -7,7 +7,6 @@ from typing import cast
 import pytest
 
 from tests._image_fixtures import _TINY_PNG_BASE64
-from zof_neutral.entities import ConversationItem, FunctionCallOutputData, MessageData
 from zof_neutral.harness_capabilities import InstructionDelivery
 from zof_neutral.runner.subagent_work import (
     _format_subagent_wake_notice,
@@ -28,6 +27,7 @@ from zof_neutral.runtime.prompt import (
 )
 from zof_neutral.spec import AgentSpec
 from zof_neutral.spec.types import SkillSpec
+from zof_neutral.stores.entities import ConversationItem, FunctionCallOutputData, MessageData
 
 _DEFAULT_FRAMEWORK_INSTRUCTIONS = (
     f"{EMBEDDED_BROWSER_PRIORITY_INSTRUCTION}\n\n{WORKSPACE_IMAGE_INSTRUCTION}"
@@ -132,8 +132,8 @@ def test_authored_notice_cannot_be_loaded_as_message_data() -> None:
 def test_authored_notice_cannot_be_loaded_in_compaction() -> None:
     from pydantic import ValidationError
 
-    from zof_neutral.entities import CompactionData
     from zof_neutral.inner.native_attachments import framework_notice_block
+    from zof_neutral.stores.entities import CompactionData
 
     with pytest.raises(ValidationError, match="reserved"):
         CompactionData(

@@ -19,15 +19,6 @@ from starlette.requests import Request
 
 from zof_neutral.db.account_authority import account_authority_scope, account_generation
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
-from zof_neutral.entities.conversation import (
-    Conversation,
-    ConversationItem,
-    ErrorData,
-    MessageData,
-    NewConversationItem,
-    SlashCommandData,
-    StartupInputOptions,
-)
 from zof_neutral.errors import ErrorCode, StaleCursorError, ZofNeutralError
 from zof_neutral.inner._subprocess_lifecycle import await_joined, to_thread_joined
 from zof_neutral.runtime import pending_inputs
@@ -56,6 +47,15 @@ from zof_neutral.stores.conversation_store import (
     ConversationStore,
     DeliveryClaim,
     runner_seen_is_fresh,
+)
+from zof_neutral.stores.entities.conversation import (
+    Conversation,
+    ConversationItem,
+    ErrorData,
+    MessageData,
+    NewConversationItem,
+    SlashCommandData,
+    StartupInputOptions,
 )
 from zof_neutral.stores.host_store import host_is_live
 from zof_neutral.util.backoff import retry_delay

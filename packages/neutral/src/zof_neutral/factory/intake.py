@@ -8,7 +8,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zof_neutral.entities import Conversation, Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import board_reads, redaction, tickets
 from zof_neutral.factory.access import not_found, project_access
@@ -18,6 +17,7 @@ from zof_neutral.factory.runtime import FactoryRuntime
 from zof_neutral.factory.stages import project_stages
 from zof_neutral.factory.ticket_store import EventActor, parse_id
 from zof_neutral.server.auth import LEVEL_EDIT
+from zof_neutral.stores.entities import Conversation, Project
 
 AUDIT_STREAM = "ticket_intakes"
 

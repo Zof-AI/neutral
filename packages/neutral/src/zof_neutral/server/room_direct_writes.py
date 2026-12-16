@@ -25,8 +25,8 @@ from zof_neutral.server.neutral_rooms import (
 from zof_neutral.server.sharing_settings import rooms_enabled
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.stores import ConversationStore
+    from zof_neutral.stores.entities import Conversation
 
 _logger = logging.getLogger(__name__)
 

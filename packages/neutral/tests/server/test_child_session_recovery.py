@@ -15,7 +15,6 @@ import pytest
 
 from tests.budgets import budget
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import Conversation
 from zof_neutral.server.child_session_recovery import (
     RECOVERY_STORE_CONCURRENCY,
     restore_active_children,
@@ -23,6 +22,7 @@ from zof_neutral.server.child_session_recovery import (
 from zof_neutral.server.runner_session_init import RunnerSessionInitializer
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 
 
 @pytest.fixture

@@ -32,7 +32,6 @@ from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
-from zof_neutral.entities import ConversationItem, MessageData
 from zof_neutral.repl._resume_picker import (
     _extract_text_from_content_blocks,
     _last_message_preview_from_dicts,
@@ -46,6 +45,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import ConversationItem, MessageData
 
 
 @dataclass

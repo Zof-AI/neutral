@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-from zof_neutral.entities.pagination import PagedList
+from zof_neutral.stores.entities.pagination import PagedList
 from zof_neutral.terminals.registry import TerminalListEntry
 
 if TYPE_CHECKING:

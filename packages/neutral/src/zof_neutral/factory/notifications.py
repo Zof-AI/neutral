@@ -99,9 +99,9 @@ from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
 from zof_neutral.util.backoff import retry_delay
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation, Project
     from zof_neutral.factory.identity_store import ProjectIdentity
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Conversation, Project
 
 _logger = logging.getLogger(__name__)
 

@@ -47,7 +47,7 @@ from zof_neutral.db.utils import (
     shared_read_scope,
     strip_nul_bytes,
 )
-from zof_neutral.entities.conversation import (
+from zof_neutral.stores.entities.conversation import (
     ErrorData,
     NewConversationItem,
     ResourceEventData,
@@ -1000,7 +1000,7 @@ def test_item_type_id_and_data_registries_cover_the_same_types() -> None:
     how ``resource_event`` slipped through (added to the data map, forgotten in
     the id map)."""
     from zof_neutral.db.utils import _ITEM_TYPES
-    from zof_neutral.entities.conversation import ITEM_TYPE_TO_DATA_CLS
+    from zof_neutral.stores.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 
     assert set(_ITEM_TYPES) == set(ITEM_TYPE_TO_DATA_CLS), (
         "item-type registries diverged — "

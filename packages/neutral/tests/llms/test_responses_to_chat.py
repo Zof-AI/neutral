@@ -32,13 +32,13 @@ def test_instructions_become_system_message() -> None:
 
 @pytest.mark.parametrize("provider", ["anthropic", "bedrock", "gemini", "databricks"])
 def test_resize_notice_stays_system_context_across_providers(provider: str) -> None:
-    from zof_neutral.entities import ConversationItem, MessageData
     from zof_neutral.inner.native_attachments import framework_notice_block, resize_notice
     from zof_neutral.llms.adapters.anthropic import _chat_to_anthropic
     from zof_neutral.llms.adapters.bedrock import _messages_to_converse
     from zof_neutral.llms.adapters.databricks import DatabricksAdapter
     from zof_neutral.llms.adapters.gemini import _chat_to_gemini
     from zof_neutral.runtime.prompt import history_to_input_items
+    from zof_neutral.stores.entities import ConversationItem, MessageData
 
     dimensions = {"width": 6000, "height": 4000}
     notice = resize_notice(dimensions)

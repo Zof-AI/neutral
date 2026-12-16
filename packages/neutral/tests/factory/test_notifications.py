@@ -25,7 +25,6 @@ from zof_neutral.db.db_models import (
     current_workspace_id,
     workspace_scope,
 )
-from zof_neutral.entities import Project
 from zof_neutral.factory import notifications, ticket_store, tickets
 from zof_neutral.factory.access import FactoryCaller
 from zof_neutral.factory.identity_store import (
@@ -69,6 +68,7 @@ from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ
 from zof_neutral.server.feature_flags import FEATURES_ENV_VAR, Feature, resolve_feature_flags
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 
 OWNER = "owner@example.com"

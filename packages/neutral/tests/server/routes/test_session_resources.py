@@ -29,7 +29,6 @@ from tests._helpers.polling import poll_until_async
 from tests.budgets import budget
 from tests.debug_log_helpers import capture_debug_rows
 from tests.server.routes.test_shell_permission_gate import _StubPermissionStore
-from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID, Conversation, ConversationItem, PagedList
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import HOST_CAPABILITIES, HostHelloFrame
 from zof_neutral.host.workspace_tokens import TOKEN_TTL_S, WorkspaceGrant, verify_token
@@ -61,6 +60,12 @@ from zof_neutral.server.routes.sessions import _ancestor_session_ids, create_ses
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import DeliveryClaim
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import (
+    DEFAULT_ENVIRONMENT_ID,
+    Conversation,
+    ConversationItem,
+    PagedList,
+)
 from zof_neutral.stores.host_store import HostStore
 
 
@@ -264,7 +269,7 @@ class _ConversationStore:
         """
         import time
 
-        from zof_neutral.entities import ConversationItem
+        from zof_neutral.stores.entities import ConversationItem
 
         result = []
         for item in items:
@@ -9126,8 +9131,8 @@ async def test_native_dispatch_records_same_error_after_recovery_boundary() -> N
     retry should record a new visible error instead of being suppressed
     by the previous failure.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.server.routes.sessions import _dispatch_session_event_to_runner
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     store = _ConversationStore()
     conv = store.get_conversation("64a784c3aa907d1774f44313546947c6")
@@ -11044,7 +11049,7 @@ class _SubagentTerminalStore:
         type: str,
     ) -> Any:
         """Return a one-item assistant page (or empty) as a real PagedList."""
-        from zof_neutral.entities import ConversationItem, MessageData, PagedList
+        from zof_neutral.stores.entities import ConversationItem, MessageData, PagedList
 
         del conversation_id, limit, order, type
         if self._assistant_text is None:
@@ -12257,7 +12262,7 @@ async def test_native_send_rechecks_runtime_after_upload(
     retained_history: bool,
 ) -> None:
     """A downgrade/fork binding rejects incoming and retained files before dispatch."""
-    from zof_neutral.entities import MessageData
+    from zof_neutral.stores.entities import MessageData
 
     session_id = "64a784c3aa907d1774f44313546947c6"
     runner = _FakeRunnerClient(payload={})
@@ -12312,11 +12317,11 @@ async def test_native_send_requires_delivery_support_for_new_types(
 
     A recorded file in retained history still needs filesystem attachment support.
     """
-    from zof_neutral.entities import MessageData
     from zof_neutral.inner.native_attachments import (
         CAP_FILESYSTEM_ATTACHMENTS,
         FilesystemAttachmentPolicy,
     )
+    from zof_neutral.stores.entities import MessageData
 
     session_id = "64a784c3aa907d1774f44313546947c6"
     runner = _FakeRunnerClient(payload={})

@@ -12,18 +12,6 @@ from dataclasses import dataclass, field
 from pathlib import PurePath
 from typing import Any
 
-from zof_neutral.entities import ConversationItem
-from zof_neutral.entities.conversation import (
-    COMPACTION_SUMMARY_REPLAY_PROMPT,
-    CompactionData,
-    FunctionCallData,
-    FunctionCallOutputData,
-    MessageData,
-    NativeToolData,
-    external_item_id,
-    is_omitted_binary_payload,
-)
-from zof_neutral.entities.file import StoredFile
 from zof_neutral.harness_aliases import canonicalize_harness, is_native_harness
 from zof_neutral.harness_capabilities import InstructionDelivery
 from zof_neutral.inner.native_attachments import decode_data_uri, uses_filesystem_delivery
@@ -45,6 +33,18 @@ from zof_neutral.server.schemas import (
     SessionContextBreakdown,
 )
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.entities import ConversationItem
+from zof_neutral.stores.entities.conversation import (
+    COMPACTION_SUMMARY_REPLAY_PROMPT,
+    CompactionData,
+    FunctionCallData,
+    FunctionCallOutputData,
+    MessageData,
+    NativeToolData,
+    external_item_id,
+    is_omitted_binary_payload,
+)
+from zof_neutral.stores.entities.file import StoredFile
 
 # Most recent items read per breakdown, so a very long session stays cheap.
 MAX_SCANNED_ITEMS = 2_000

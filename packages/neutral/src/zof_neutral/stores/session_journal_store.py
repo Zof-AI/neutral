@@ -46,7 +46,8 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities.session_journal import (
+from zof_neutral.errors import StaleCursorError
+from zof_neutral.stores.entities.session_journal import (
     IDEMPOTENCY_KEY_MAX_CHARS,
     JOURNAL_KINDS,
     JOURNAL_MAX_ENTRIES,
@@ -62,7 +63,6 @@ from zof_neutral.entities.session_journal import (
     normalize_content,
     normalize_step_id,
 )
-from zof_neutral.errors import StaleCursorError
 from zof_neutral.util.uuid import InvalidUuidError, uuid_to_bytes
 
 _PLAN_KIND = encode_journal_entry_kind("plan")
@@ -416,9 +416,9 @@ class SessionJournalStore:
         """Append an entry to the session's journal.
 
         :param conversation_id: The session, e.g. ``"0123…cdef"``.
-        :param kind: One of :data:`~zof_neutral.entities.session_journal.JOURNAL_KINDS`.
+        :param kind: One of :data:`~zof_neutral.stores.entities.session_journal.JOURNAL_KINDS`.
         :param content: The kind's fields, checked with
-            :func:`~zof_neutral.entities.session_journal.normalize_content`. A plan's
+            :func:`~zof_neutral.stores.entities.session_journal.normalize_content`. A plan's
             version increments here; its graph revision changes only for a new
             invocation or changed step dependencies.
         :param idempotency_key: Names the write, e.g. ``"tool:toolu_01…"``. A
@@ -436,7 +436,7 @@ class SessionJournalStore:
         :raises InvalidJournalEntryError: If a field is invalid.
         :raises JournalEntryTooLargeError: If the stored content is too large.
         :raises JournalFullError: If the journal already holds
-            :data:`~zof_neutral.entities.session_journal.JOURNAL_MAX_ENTRIES` entries.
+            :data:`~zof_neutral.stores.entities.session_journal.JOURNAL_MAX_ENTRIES` entries.
         :raises StepNotReadyError: If a status names a step whose dependencies in
             the current plan aren't all done.
         :raises JournalSessionNotFoundError: If the session doesn't exist.
@@ -665,7 +665,7 @@ class SessionJournalStore:
 
         :param conversation_id: The session.
         :param limit: Page size, 1 to
-            :data:`~zof_neutral.entities.session_journal.JOURNAL_PAGE_MAX`.
+            :data:`~zof_neutral.stores.entities.session_journal.JOURNAL_PAGE_MAX`.
         :param order: ``"asc"`` (oldest first) or ``"desc"`` (newest first).
         :param after: An entry ID; only entries after it in sort order.
         :param before: An entry ID; only entries before it in sort order.
@@ -866,7 +866,7 @@ class SessionJournalStore:
 
         :param workflow_id: The workflow, e.g. ``"0123…cdef"``.
         :param limit: Page size, 1 to
-            :data:`~zof_neutral.entities.session_journal.JOURNAL_PAGE_MAX`.
+            :data:`~zof_neutral.stores.entities.session_journal.JOURNAL_PAGE_MAX`.
         :param before: The previous page's ``next_cursor``.
         :raises ValueError: If an argument is invalid.
         """

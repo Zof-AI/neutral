@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from zof_neutral.entities import Conversation
 from zof_neutral.runner.identity import EXECUTION_SOURCES
+from zof_neutral.stores.entities import Conversation
 
 SessionInitProtocolVersion: TypeAlias = Literal[2]
 SESSION_INIT_PROTOCOL_VERSION: SessionInitProtocolVersion = 2

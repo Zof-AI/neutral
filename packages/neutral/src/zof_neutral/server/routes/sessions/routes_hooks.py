@@ -18,7 +18,6 @@ from fastapi import (
 )
 from fastapi.responses import Response
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ElicitationDeclinedError, ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness, harness_account_key
 from zof_neutral.harnesses.codex_native.elicitation import codex_elicitation_id
@@ -119,6 +118,7 @@ from zof_neutral.spec.types import (
     PolicyAction,
 )
 from zof_neutral.stores import AgentStore, ConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
 from zof_neutral.telemetry.debug_logging import add_audit_attrs
@@ -1173,7 +1173,7 @@ def register_hooks_routes(
             expand_env=agent.operator_authored,
         )
 
-        from zof_neutral.mcp_selection import selected_mcp_spec
+        from zof_neutral.stores.mcp_selection import selected_mcp_spec
 
         selected = selected_mcp_spec(loaded.spec, conv.labels)
         session_harness = await asyncio.to_thread(

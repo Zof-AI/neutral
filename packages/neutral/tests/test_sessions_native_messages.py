@@ -5,8 +5,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.stores.entities.conversation import Conversation
 
 
 def _conversation_with_wrapper(wrapper: str) -> Conversation:

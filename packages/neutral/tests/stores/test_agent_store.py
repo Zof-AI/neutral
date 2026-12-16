@@ -15,7 +15,6 @@ from sqlalchemy.exc import IntegrityError
 
 from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities import Agent, PagedList
 from zof_neutral.errors import StaleCursorError
 from zof_neutral.stores.agent_store import AgentStore
 from zof_neutral.stores.agent_store.sqlalchemy_store import (
@@ -25,6 +24,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Agent, PagedList
 
 
 def test_create_and_get(agent_store: SqlAlchemyAgentStore) -> None:
