@@ -15,18 +15,16 @@ Unreleased until it ships to `main`.
 - A Connectors menu in the composer turns connectors on or off for a chat that
   has already started.
 - An allowlist can admit a plain-HTTP MCP server running on your own machine.
-- Room collaboration, still behind a flag that is off by default: a Land button
-  that puts the agents' combined work in the room's folder after Zof's check
-  passes, a conflict check on your computer after every turn, handing work to
+- Rooms with several coding agents, now on by default: a Land button that puts
+  the agents' combined work in the room's folder after Zof's check passes, a conflict check on your computer after every turn, handing work to
   another agent on the same branch, and agents starting each turn from the
   latest landed work.
 - A local model relay that Codex, OpenCode and Pi can use, so the model
   credential stays out of the agent's process. It is off unless you configure
   it.
-- Land works without Zof, still behind the room collaboration flag. Neutral
-  checks the agents' work for conflicts on your computer, shows you what will
-  land, and lands it once you confirm. The room always says the work was not
-  checked by Zof. Where Zof is connected, its check is still required.
+- Land works without Zof. Neutral checks the agents' work for conflicts on your
+  computer, shows you what will land, and lands it once you confirm. The room
+  always says the work was not checked by Zof. Where Zof is connected, its check is still required.
 - In a room with agents, a message to an agent someone else added waits for that
   person. They see the exact text and approve or decline it; an approval runs it
   once on their account. Still behind the room collaboration flag. Turning
@@ -116,11 +114,13 @@ Unreleased until it ships to `main`.
   during the update. A script that answers approvals must send the card's
   `params.request_digest` back as `request_digest`. A long request shows only
   its start, and can be approved once its full text is opened.
-- One switch for rooms. `room_collaboration` on the server now decides for
+- Rooms with several coding agents are on by default, and the server decides for
   every agent's computer, so hosts need no setting. If a computer is too old,
-  Neutral says to update it before an agent is added. Turning rooms off leaves each
-  room an ordinary chat with its own agent. The other agents keep their chats,
-  copies and branches. While rooms are off, nobody can add an agent.
+  Neutral says to update it before an agent is added.
+- Admins can turn rooms off in Settings > Sharing, without a restart. Each room
+  becomes an ordinary chat with its own agent, and the other agents keep their
+  chats, copies and branches. `ZOF_NEUTRAL_FEATURES=-room_collaboration` turns
+  them off for the whole deployment.
 
 ### Fixed
 

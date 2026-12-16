@@ -49,7 +49,7 @@ from zof_neutral.runner.neutral_room_git import (
 )
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
-from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.feature_flags import FeatureFlags
 from zof_neutral.server.neutral_room_folder import (
     FOLDER_LABEL,
     NOT_CONNECTED,
@@ -68,6 +68,7 @@ from zof_neutral.server.neutral_room_folder import (
 from zof_neutral.server.neutral_room_requests import NEEDS_SIGN_IN, needs_ok, request_item
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.server.sharing_settings import rooms_enabled
 from zof_neutral.stores.conversation_store import (
     PENDING_INPUT_RESPONSE_ID,
     STARTUP_LABEL,
@@ -972,7 +973,7 @@ class RoomService:
         # Off where nobody could prove they approved, so such messages are refused at once.
         self.can_decide_requests = can_decide_requests
         # No flags given leaves collaboration off, the safe answer for tests and callers.
-        self.collaboration = (features or FeatureFlags()).enabled(Feature.ROOM_COLLABORATION)
+        self.features = features or FeatureFlags()
         self.file_store = file_store
         self.permissions = permissions
         self.start_posted_check = start_posted_check
@@ -1001,6 +1002,11 @@ class RoomService:
         self._conflicts: dict[str, list[dict[str, Any]] | None] = {}
         # With sharing off, the last local combined check is the room's conflict state.
         self._local_conflicts: dict[str, list[dict[str, Any]] | None] = {}
+
+    @property
+    def collaboration(self) -> bool:
+        """Whether rooms are on now; an admin can turn them off while the server runs."""
+        return rooms_enabled(self.features)
 
     # -- membership -------------------------------------------------------
 
@@ -2176,10 +2182,11 @@ class RoomService:
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
     ) -> None:
+        was_on = self.collaboration
         try:
             async with self._turn_locks.setdefault(room, asyncio.Lock()):
                 await self._run_turns(
-                    app, room, turns, actor, source, default, members, files or []
+                    app, room, turns, actor, source, default, members, files or [], was_on=was_on
                 )
         finally:
             await self._settle_room(room)
@@ -2208,6 +2215,8 @@ class RoomService:
         default: RoomAgent | None,
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
+        *,
+        was_on: bool = False,
     ) -> None:
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -2215,6 +2224,11 @@ class RoomService:
         for index, turn in enumerate(turns):
             try:
                 if not await asyncio.to_thread(self._still_allowed, actor, room):
+                    return
+                if was_on and not self.collaboration:
+                    # A step already running finishes; the rest don't start.
+                    reason = "rooms were turned off on this server"
+                    await self.post_zof(room, skipped_notice(turns[index:], agents, reason))
                     return
                 handed = agents.get(turn.target) if turn.kind == "agent" else None
                 if handed is not None and handed.idle:

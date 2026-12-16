@@ -16565,6 +16565,17 @@
             ],
             "title": "Public Sharing Max Level"
           },
+          "rooms": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rooms"
+          },
           "sharing_mode": {
             "anyOf": [
               {

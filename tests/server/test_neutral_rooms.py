@@ -1362,7 +1362,7 @@ class _LocalShareRoom(_ShareRoom):
 
     def __init__(self, store, runner, main="main-lane"):
         super().__init__(store, runner)
-        self.collaboration = True
+        self.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
         self.main = main
 
     def room_agents(self, conv):  # type: ignore[override]
@@ -1539,7 +1539,7 @@ def test_a_partial_local_check_never_says_clear(store):
 def test_flag_off_push_off_runs_no_check(store):
     room, member = _room_with_members(store, push=False)
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
-    service.collaboration = False
+    service.features = FeatureFlags()
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths"]
     assert _room_texts(store, room) == []
@@ -1548,7 +1548,7 @@ def test_flag_off_push_off_runs_no_check(store):
 def test_flag_off_folder_without_a_remote_stops_after_the_notice(store):
     room, member = _room_with_members(store, push=True)
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
-    service.collaboration = False
+    service.features = FeatureFlags()
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths", "publish"]
     assert _room_texts(store, room) == [
@@ -2721,7 +2721,7 @@ class _LaneRoom(_FolderRoom):
 
     def __init__(self, store, answers=(_FOLDER,), features=COLLABORATION):
         super().__init__(store, list(answers))
-        self.collaboration = features.enabled(Feature.ROOM_COLLABORATION)
+        self.features = features
         self.runs: list[tuple[list[Turn], RoomAgent | None]] = []
 
     def owner(self, room):  # type: ignore[override]
@@ -3921,7 +3921,7 @@ def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeyp
     claude = RoomAgent("claude", "claude-native", "theo", member)
     store.set_labels(room, {member_label("claude"): encode_member(claude)})
     service = _TurnRoom(store, _snapshots("a" * 40))
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     removals: list[asyncio.Task] = []
     stopped: list[str | None] = []
@@ -3978,7 +3978,7 @@ def test_an_agent_that_handed_off_never_takes_the_turn_it_was_about_to_get(store
     claude = RoomAgent("claude", "claude-native", "theo", member)
     store.set_labels(room, {member_label("claude"): encode_member(claude)})
     service = _TurnRoom(store, _snapshots("a" * 40))
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     stopped: list[str | None] = []
 
@@ -4025,7 +4025,7 @@ def test_a_hand_off_after_the_turn_keeps_its_reply(store, monkeypatch):
             room, {member_label("claude"): encode_member(handed)}
         ),
     )
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     assert (
         asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila")) is None
@@ -4055,7 +4055,7 @@ def test_an_agent_removed_during_its_turn_is_stopped_and_posts_no_reply(
         _snapshots("a" * 40),
         during=lambda session: store.delete_label(room, member_label("claude")),
     )
-    service.collaboration = True
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
     monkeypatch.setattr(service, "owner", lambda session: "theo")
     stopped = []
 

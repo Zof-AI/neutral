@@ -503,11 +503,12 @@ def _fits_close_reason(reason: str) -> str:
 def _room_typing_gate(
     websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
 ) -> Callable[[], Awaitable[str | None]] | None:
-    """Re-check an open write attach, so a hand-off after it opened stops its typing.
+    """Re-check an open write attach, so a hand-off or rooms turned on since stop its typing.
 
-    Every frame asks this process's hand-off marks, with no I/O; the label is re-read at most
-    every :data:`_ROOM_RECHECK_SECONDS`, for a hand-off made on another server.
+    Every frame asks this process's hand-off marks, with no I/O; the rooms switch and the label
+    are re-read at most every :data:`_ROOM_RECHECK_SECONDS`, for a change made since or elsewhere.
     """
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
     from zof_neutral.server.neutral_rooms import HANDED_OFF_LABEL
     from zof_neutral.server.room_direct_writes import (
         collaboration_on,
@@ -515,18 +516,21 @@ def _room_typing_gate(
         handed_off_sentence,
     )
 
-    if not collaboration_on(websocket.app.state):
+    flags = getattr(websocket.app.state, "feature_flags", None)
+    if not isinstance(flags, FeatureFlags) or not flags.enabled(Feature.ROOM_COLLABORATION):
+        # The deployment turned rooms off, which no admin can change while this is open.
         return None
     checked = time.monotonic()
 
     async def refusal() -> str | None:
         nonlocal checked
-        if (successor := handed_off_here(session_id)) is not None:
-            return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
+        successor = handed_off_here(session_id)
         now = time.monotonic()
-        if now - checked < _ROOM_RECHECK_SECONDS:
+        if successor is None and now - checked < _ROOM_RECHECK_SECONDS:
             return None
         checked = now
+        if successor is not None:
+            return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
         conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
         return _room_typing_refusal(websocket.app.state, conv)
 

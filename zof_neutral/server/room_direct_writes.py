@@ -22,6 +22,7 @@ from zof_neutral.server.neutral_rooms import (
     ROOM_SUB_AGENT_LABEL,
     has_room_agents,
 )
+from zof_neutral.server.sharing_settings import rooms_enabled
 
 if TYPE_CHECKING:
     from zof_neutral.entities import Conversation
@@ -90,9 +91,9 @@ def room_is_joining(room: str) -> bool:
 
 
 def collaboration_on(app_state: object) -> bool:
-    """Whether the server's ``room_collaboration`` feature is on."""
+    """Whether rooms are on here: the server's flag, unless an admin turned them off."""
     flags = getattr(app_state, "feature_flags", None)
-    return isinstance(flags, FeatureFlags) and flags.enabled(Feature.ROOM_COLLABORATION)
+    return isinstance(flags, FeatureFlags) and rooms_enabled(flags)
 
 
 def room_closed_to_direct_writes(app_state: object, labels: Mapping[str, str]) -> bool:

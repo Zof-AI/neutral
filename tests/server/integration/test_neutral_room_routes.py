@@ -405,6 +405,12 @@ async def test_add_agent_with_name(collaboration, accounts_app, db_uri, monkeypa
     assert native_inputs == []
 
 
+@pytest.fixture(autouse=True)
+def _rooms_off(monkeypatch):
+    """Off unless a test asks for ``collaboration``, which runs after this."""
+    monkeypatch.setenv("ZOF_NEUTRAL_FEATURES", "-room_collaboration")
+
+
 @pytest.fixture
 def collaboration(monkeypatch):
     """Turn rooms on for the app the next fixture builds, on a computer that can run them."""
@@ -414,7 +420,7 @@ def collaboration(monkeypatch):
 
 async def _add_codex(client, db_uri, base, cookies, adder):
     """Add Codex; with rooms off it was added before they were turned off."""
-    if "room_collaboration" in os.environ.get("ZOF_NEUTRAL_FEATURES", ""):
+    if os.environ["ZOF_NEUTRAL_FEATURES"] == "room_collaboration":
         added = await client.post(
             f"{base}/agents", headers=cookies[adder], json={"harness": "codex-native"}
         )
@@ -623,6 +629,51 @@ async def test_rooms_off_leaves_an_ordinary_chat_and_says_so_once(
     # Codex is still recorded, so turning rooms on again brings it back.
     labels = SqlAlchemyConversationStore(db_uri).get_conversation(base.rsplit("/", 1)[1]).labels
     assert [agent.key for agent in room_members(labels)] == ["codex"]
+
+
+async def test_an_admin_turns_rooms_off_and_on_without_a_restart(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila = "leila@example.test"
+    off_text = "Room collaboration is turned off on this server."
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
+
+        async def keys():
+            members = await client.get(f"{base}/members", headers=cookies[leila])
+            return [agent["key"] for agent in members.json()["agents"]]
+
+        async def switch(on, who="admin"):
+            return await client.put("/v1/sharing", headers=cookies[who], json={"rooms": on})
+
+        assert (await switch(False, leila)).status_code == 403
+        assert await keys() == ["claude", "codex"]
+
+        off = await switch(False)
+        assert (off.json()["rooms_enabled"], off.json()["rooms_editable"]) == (False, True)
+        info = (await client.get("/v1/info", headers=cookies[leila])).json()
+        assert info["features"]["room_collaboration"] is False
+        assert await keys() == ["claude"]
+        refused = await client.post(
+            f"{base}/agents", headers=cookies[leila], json={"harness": "codex-native"}
+        )
+        assert refused.status_code == 409 and off_text in refused.text
+
+        assert (await switch(True)).json()["rooms_enabled"] is True
+        assert await keys() == ["claude", "codex"]
+
+
+async def test_an_admin_cannot_turn_on_rooms_the_deployment_turned_off(
+    accounts_app, db_uri, monkeypatch
+):
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        _, cookies, _ = await _shared_advisory_room(client, db_uri, "claude-native", [])
+        state = (await client.get("/v1/sharing", headers=cookies["admin"])).json()
+        assert (state["rooms_enabled"], state["rooms_editable"]) == (False, False)
+        refused = await client.put("/v1/sharing", headers=cookies["admin"], json={"rooms": True})
+        assert refused.status_code == 403, refused.text
 
 
 async def test_add_agent_answers_a_retryable_reason_when_the_folder_step_breaks(

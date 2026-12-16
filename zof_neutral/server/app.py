@@ -3577,6 +3577,7 @@ def create_app(
         PublicSharingPolicyMiddleware,
         public_sharing_max_level_env_default,
         read_public_sharing_max_level_override,
+        rooms_enabled,
     )
 
     app.state.public_edit_available = (
@@ -4741,6 +4742,10 @@ def create_app(
         current_harness_install_enabled = harness_install_enabled(app.state.harness_install)
         frontend_features = app.state.feature_flags.frontend_dict()
         frontend_features[Feature.HARNESS_INSTALL.value] = current_harness_install_enabled
+        # An admin can turn rooms off while the server runs.
+        frontend_features[Feature.ROOM_COLLABORATION.value] = rooms_enabled(
+            app.state.feature_flags
+        )
         # The flag alone doesn't mount the space routes; the web reads this to show spaces.
         frontend_features[Feature.SPACES.value] = app.state.spaces_available()
         # installable_harnesses: the exact harness ids the install route accepts

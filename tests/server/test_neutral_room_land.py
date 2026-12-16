@@ -6,6 +6,7 @@ import pytest
 
 from tests.server.test_neutral_rooms import _bind, _CheckRoom, _room_texts
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
     LAND_CHANGED,
@@ -62,7 +63,11 @@ class _LandRoom(_CheckRoom):
 
     def __init__(self, store, runner, check_states, *, collaboration=True):
         super().__init__(store, runner, check_states)
-        self.collaboration = collaboration
+        self.features = (
+            FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+            if collaboration
+            else FeatureFlags()
+        )
 
     def room_agents(self, conv):
         return [
