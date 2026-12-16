@@ -19,7 +19,7 @@ function harness({
   let stored = { ...settings };
   const confirmation = createQuitConfirmation({
     isMac,
-    appName: () => "Zof Neutral",
+    appName: () => "Neutral",
     loadSettings: () => ({ ...stored }),
     saveSettings: (next) => {
       if (saveFails) throw new Error("EACCES: permission denied");
@@ -56,11 +56,11 @@ describe("quitPromptDetail", () => {
     );
     assert.equal(
       quitPromptDetail({ hosts: 0, localServer: true }),
-      "The local Zof Neutral server will stop.",
+      "The local Neutral server will stop.",
     );
     assert.equal(
       quitPromptDetail({ hosts: 1, localServer: true }),
-      "Sessions running on this computer will go offline, and the local Zof Neutral server will stop.",
+      "Sessions running on this computer will go offline, and the local Neutral server will stop.",
     );
   });
 });
@@ -139,7 +139,7 @@ describe("quit menu items", () => {
     assert.equal(h.settings()[CONFIRM_BEFORE_QUIT_SETTING], true);
 
     assert.equal(quit.id, "quit");
-    assert.equal(quit.label, "Quit Zof Neutral");
+    assert.equal(quit.label, "Quit Neutral");
     assert.equal(quit.accelerator, "CmdOrCtrl+Q");
     quit.click();
     assert.equal(h.calls.asked.length, 1);

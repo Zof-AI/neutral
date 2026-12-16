@@ -1,7 +1,7 @@
 # Managed Preferences (macOS)
 
 Administrators can use macOS MDM Managed Preferences to provide server URLs to
-Zof Neutral Desktop. People can then choose their organization’s server instead of
+Neutral Desktop. People can then choose their organization’s server instead of
 typing it.
 
 The preference domain is the desktop bundle identifier:
@@ -28,7 +28,7 @@ Entries with the same origin are collapsed, keeping the first. An invalid type,
 an insecure or malformed entry, or more than 10 entries rejects the whole list.
 
 To give a server a display name, add a `zofNeutralServerName` query parameter
-to its entry. Zof Neutral removes the parameter before connecting:
+to its entry. Neutral removes the parameter before connecting:
 
 ```text
 https://my-workspace.cloud.databricks.com/?o=123&zofNeutralServerName=Engineering
@@ -44,7 +44,7 @@ dropdown and in the in-app server switcher.
 Managed servers appear under **Provided by your organization** on the connect
 screen and in the in-app server switcher. They are offered, not enforced:
 
-- Zof Neutral does not connect automatically.
+- Neutral does not connect automatically.
 - People can still enter another server URL.
 - Managed values are read from macOS on demand rather than copied wholesale
   into `settings.json`.
@@ -73,7 +73,7 @@ the SSH field under **Connect a host** is hidden and the app refuses an SSH
 connect. Everywhere else, including flagged Macs on a self-hosted server, the
 SSH field stays.
 
-Remote hosts need their own renewable **Zof Neutral** OAuth grant. Desktop browser
+Remote hosts need their own renewable **Neutral** OAuth grant. Desktop browser
 sign-in does not replace it. During explicit runner setup, an
 authentication-required result starts the CLI's `login <server-url>` on the cloud
 workspace and retries the noninteractive host command once after sign-in. The connect
@@ -124,7 +124,7 @@ this as a custom settings or managed preferences payload.
         </dict>
       </dict>
       <key>PayloadDisplayName</key>
-      <string>Zof Neutral Desktop Managed Preferences</string>
+      <string>Neutral Desktop Managed Preferences</string>
       <key>PayloadIdentifier</key>
       <string>com.example.zof_neutral.preferences</string>
       <key>PayloadType</key>
@@ -136,7 +136,7 @@ this as a custom settings or managed preferences payload.
     </dict>
   </array>
   <key>PayloadDisplayName</key>
-  <string>Zof Neutral Desktop</string>
+  <string>Neutral Desktop</string>
   <key>PayloadIdentifier</key>
   <string>com.example.zof_neutral</string>
   <key>PayloadScope</key>

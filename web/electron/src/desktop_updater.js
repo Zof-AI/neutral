@@ -413,21 +413,21 @@ function createDesktopUpdater({
 
     const copy = {
       download: {
-        message: "Download a Zof Neutral update?",
+        message: "Download a Neutral update?",
         detail:
-          `${host} wants to download a desktop update for this Zof Neutral app.\n\n` +
+          `${host} wants to download a desktop update for this Neutral app.\n\n` +
           `Only allow servers you trust.`,
       },
       install: {
-        message: "Restart Zof Neutral to install an update?",
+        message: "Restart Neutral to install an update?",
         detail:
-          `${host} wants to restart Zof Neutral and install the downloaded desktop update.\n\n` +
+          `${host} wants to restart Neutral and install the downloaded desktop update.\n\n` +
           `Only allow servers you trust.`,
       },
       config: {
-        message: "Change Zof Neutral update settings?",
+        message: "Change Neutral update settings?",
         detail:
-          `${host} wants to change how this Zof Neutral app checks for and installs updates.\n\n` +
+          `${host} wants to change how this Neutral app checks for and installs updates.\n\n` +
           `Only allow servers you trust.`,
       },
     }[action];
@@ -437,7 +437,7 @@ function createDesktopUpdater({
     const { response } = await dialog.showMessageBox(win, {
       type: "warning",
       icon: icon.isEmpty() ? undefined : icon,
-      title: "Zof Neutral",
+      title: "Neutral",
       message: copy.message,
       detail: copy.detail,
       buttons: ["Don't Allow", "Allow Once"],

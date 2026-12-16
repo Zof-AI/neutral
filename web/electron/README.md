@@ -1,7 +1,7 @@
-# Zof Neutral Desktop (Electron)
+# Neutral Desktop (Electron)
 
 A thin [Electron](https://www.electronjs.org) desktop shell around the
-existing Zof Neutral web UI. It shows the **same** UI you get in a browser, but
+existing Neutral web UI. It shows the **same** UI you get in a browser, but
 adds native niceties:
 
 - **OS-native desktop notifications** (via the main-process `Notification`
@@ -26,7 +26,7 @@ adds native niceties:
   frontmost app _can_ produce: it **bounces the macOS dock icon** (or flashes
   the taskbar frame on Windows/Linux), and on macOS it **plays the chosen sound
   itself** (via `afplay`) instead of the suppressed notification sound. Because
-  the shell plays it, the alert is audible **whether Zof Neutral is backgrounded or
+  the shell plays it, the alert is audible **whether Neutral is backgrounded or
   in front** — and the toast's own sound is muted so the cue never doubles.
 - **Multiple windows** (**Server → New Window**, `Cmd/Ctrl+N`). Each window is
   an independent view, opening on the current window's URL so you can then
@@ -50,7 +50,7 @@ adds native niceties:
   C, V, X, Z — work inside the webview's text fields. **Settings…** uses the
   native `Cmd+,` accelerator on macOS (`Ctrl+,` elsewhere) and routes the
   focused connected window through the SPA without reloading it. On macOS,
-  **About Zof Neutral** opens a shell-owned modal showing the platform app and
+  **About Neutral** opens a shell-owned modal showing the platform app and
   detected CLI versions; the CLI section points users to `zof-neutral update`.
   **Check for Updates…** in
   the Server menu opens the same modal and starts a check. **Update now** in the
@@ -104,7 +104,7 @@ shell-owned pages for connecting to a server and native utilities such as the
 About modal. On launch:
 
 1. If no server URL is saved yet, it shows the setup page (one input +
-   Connect). You enter your Zof Neutral server URL (default
+   Connect). You enter your Neutral server URL (default
    `http://localhost:8000`).
 2. It persists that URL to the per-user app data dir (`settings.json` under
    Electron's `userData` path) and **loads the server's own origin**, where
@@ -165,7 +165,7 @@ setup page with the reason.
 For the packaged macOS app, explicitly roll back to embedded Databricks sign-in:
 
 ```bash
-# Quit Zof Neutral first, then set the preference and reopen it.
+# Quit Neutral first, then set the preference and reopen it.
 defaults write ai.zof.neutral DatabricksBrowserAuthEnabled -bool false
 ```
 
@@ -174,7 +174,7 @@ renewal, and the existing embedded login/return-banner behavior. It is not a
 fallback after a browser-auth failure. The preference is read once per process;
 restart the app after changing it. It does not delete saved credentials.
 
-To restore browser authentication, quit Zof Neutral and remove the override:
+To restore browser authentication, quit Neutral and remove the override:
 
 ```bash
 defaults delete ai.zof.neutral DatabricksBrowserAuthEnabled
@@ -203,7 +203,7 @@ node --test --test-name-pattern='interactive OAuth cancellation' web/electron/te
 
 - Run `just electron-dev`, use **Server → Change Server…**, and connect to an
   OAuth-enabled Databricks test workspace. Complete system-browser sign-in and
-  confirm the desktop opens Zof Neutral. Terminal output must include
+  confirm the desktop opens Neutral. Terminal output must include
   `databricks session: signed in to ...`; merely reaching a login page is not success.
 - Before completing browser sign-in, click the trailing **×** beside
   **Authenticating…**. The form should immediately return to Connect with the
@@ -238,7 +238,7 @@ Diagnostics…**. This works in packaged builds without Developer Mode or a
 terminal. It saves a bounded JSON Lines file (current log plus two rotated
 files, up to 3 MiB) from Electron's per-user logs directory, including desktop
 connection and authentication milestones. On macOS the directory is under
-`~/Library/Logs/Zof Neutral/` (or `Zof Neutral Dev` for development). This is an
+`~/Library/Logs/Neutral/` (or `Neutral Dev` for development). This is an
 application log, **not** the macOS Unified Log or a collection of system-wide
 logs. The export excludes renderer console, CLI/server output, cookies and token
 stores; it does not include server-side diagnostics. The native Server menu is
@@ -274,7 +274,7 @@ logs separately.
 
 ## OIDC sign-in through the system browser
 
-Zof Neutral servers that sign in with OIDC (`ZOF_NEUTRAL_AUTH_PROVIDER=oidc`) open
+Neutral servers that sign in with OIDC (`ZOF_NEUTRAL_AUTH_PROVIDER=oidc`) open
 their identity provider in your **system browser**, not inside the app window.
 Google sign-in (which rejects embedded browsers), passkeys, password managers,
 and the browser's existing IdP session all work there.
@@ -329,7 +329,7 @@ sign-in has a passkey step), then `just electron-dev`:
 
 1. **Server → Change Server…**, enter the server URL, and select **Connect**.
    The setup page shows **Authenticating…**, your browser opens the IdP, and
-   after sign-in the browser tab says "Return to Zof Neutral". The app comes to the
+   after sign-in the browser tab says "Return to Neutral". The app comes to the
    front, signed in. The IdP page never appears inside the app.
 2. Select the × during **Authenticating…**: the form returns to Connect. Retry
    works.
@@ -346,7 +346,7 @@ sign-in has a passkey step), then `just electron-dev`:
 ## Debugging a packaged macOS build
 
 Developer Tools are disabled by default in the production app. To opt in, quit
-Zof Neutral, set its macOS user default, and reopen it:
+Neutral, set its macOS user default, and reopen it:
 
 ```bash
 defaults write ai.zof.neutral DeveloperMode -bool true
@@ -354,7 +354,7 @@ defaults write ai.zof.neutral DeveloperMode -bool true
 
 The packaged app then exposes **Debug → Authentication** session/token
 simulations, **Debug → Custom Request Headers…** and **Debug → Developer Tools**. To turn production debugging off
-again, quit Zof Neutral and remove the override:
+again, quit Neutral and remove the override:
 
 ```bash
 defaults delete ai.zof.neutral DeveloperMode
@@ -502,7 +502,7 @@ positioned over a placeholder `<div>` the SPA measures — not an in-page elemen
 ```mermaid
 sequenceDiagram
     participant A as Agent (runner — any host)
-    participant S as Zof Neutral server
+    participant S as Neutral server
     participant R as Renderer / BrowserPane (this PR)
     participant V as WebContentsView (local Chromium)
 
@@ -572,7 +572,7 @@ When such a session first opens a localhost page (address bar, link, or
 agent), a shell-owned dialog names the destination and asks whether its
 sessions may access this computer's localhost ports, including forwarded ones.
 **Allow** opens the page after any required verification; **Not now** keeps
-that host's localhost pages blocked until Zof Neutral restarts. The answer lasts
+that host's localhost pages blocked until Neutral restarts. The answer lasts
 for this app run and only while the host's recorded destination is unchanged
 (`src/sshPreviewHosts.js`). Failed verification also stays blocked until restart.
 Agent screenshots, snapshots, clicks, and typing revalidate the session host;
@@ -595,7 +595,7 @@ On a managed server with the managed features enabled, a cloud workspace session
 can open and inspect an app through a forwarded port using the existing browser
 tools and tool approval or autoapproval policy.
 Provide the actual forwarded URL to the agent; its local port may differ from
-the app's remote port. Zof Neutral does not establish or verify forwarding or
+the app's remote port. Neutral does not establish or verify forwarding or
 prove that the local endpoint belongs to that host.
 
 The desktop captures the remote daemon's exact host ID during its existing
@@ -649,9 +649,9 @@ preserving any other settings:
 ```
 
 The file lives in the desktop user-data directory: on macOS,
-`~/Library/Application Support/Zof Neutral/settings.json`; on Linux,
-`~/.config/Zof Neutral/settings.json`; on Windows, `%APPDATA%/Zof Neutral/settings.json`.
-Development builds use `Zof Neutral Dev` instead of `Zof Neutral`. Hand-editing it
+`~/Library/Application Support/Neutral/settings.json`; on Linux,
+`~/.config/Neutral/settings.json`; on Windows, `%APPDATA%/Neutral/settings.json`.
+Development builds use `Neutral Dev` instead of `Neutral`. Hand-editing it
 remains the fallback: save the file and retry the preview; restarting is
 unnecessary. A denied agent loopback preview gives the exact entry to add.
 
@@ -666,7 +666,7 @@ the host identity does change, the old entry no longer matches and trust
 lapses. Removing the entry blocks future requests and revokes agent access
 to the loaded page on its next operation. Both the desktop and server's web app
 must support this feature; older web apps cannot use the grant.
-The remote app's port must already be forwarded to the desktop; Zof Neutral does
+The remote app's port must already be forwarded to the desktop; Neutral does
 not establish or verify forwarding. The URL restrictions described above still
 apply.
 
@@ -1028,7 +1028,7 @@ pnpm install     # installs electron + electron-builder
 pnpm start        # launches the Electron shell
 ```
 
-The shell opens on the bundled setup page. Point it at a running Zof Neutral
+The shell opens on the bundled setup page. Point it at a running Neutral
 server (see below), Connect, and you're in.
 
 > Note: this loads the UI from whatever server URL you give it — it does
@@ -1075,11 +1075,11 @@ pnpm run build:linux       # AppImage + .deb
 pnpm run build:win         # NSIS installer
 ```
 
-Local packages use the `ai.zof.neutral-dev` app ID and the **Zof Neutral Dev**
+Local packages use the `ai.zof.neutral-dev` app ID and the **Neutral Dev**
 name; output lands in `electron/dist-dev/` (the DMG is named
-`Zof Neutral Dev-<version>-<arch>.dmg`). They keep their own app data and do not
+`Neutral Dev-<version>-<arch>.dmg`). They keep their own app data and do not
 install production desktop updates. `build:mac:release` retains
-`ai.zof.neutral`, **Zof Neutral**, and `electron/dist/`. For the full
+`ai.zof.neutral`, **Neutral**, and `electron/dist/`. For the full
 cross-platform publishing and update-feed checklist, see [the desktop release
 runbook](RELEASING.md).
 
@@ -1103,12 +1103,12 @@ Two consequences to know about:
 - `NODE_EXTRA_CA_CERTS` no longer adds a certificate authority to the main
   process's own requests (sign-in, server checks). Pages in the app's windows
   never used that variable.
-- Local **Zof Neutral Dev** packages (`pnpm run build`, `build:mac`, `build:linux`,
+- Local **Neutral Dev** packages (`pnpm run build`, `build:mac`, `build:linux`,
   `build:win`) keep `--inspect`, which Playwright needs to drive a packaged
   binary. They are a different app (`ai.zof.neutral-dev`), so a grant made
-  to the release app never covers them. A grant made to Zof Neutral Dev itself is
+  to the release app never covers them. A grant made to Neutral Dev itself is
   open to anyone who can attach that debugger, so choose **Allow**, not
-  **Always Allow**, in Zof Neutral Dev. Every other fuse is the same.
+  **Always Allow**, in Neutral Dev. Every other fuse is the same.
 
 Unpackaged development (`pnpm start`) runs the stock Electron binary and is not
 affected.
@@ -1121,7 +1121,7 @@ saved server still reconnects on launch.
 
 Unpackaged `pnpm start` / `just electron-dev` runs inside Electron's own macOS
 bundle, but reads local preferences from `ai.zof.neutral-dev` explicitly
-and stores settings in **Zof Neutral Dev** app data. To try a managed preference,
+and stores settings in **Neutral Dev** app data. To try a managed preference,
 use the packaged local build instead (see `docs/managed-preferences.md`).
 
 ## macOS code signing & notarization
@@ -1195,7 +1195,7 @@ to add a few minutes per architecture (Apple-side processing). Verify the
 result with:
 
 ```bash
-spctl -a -vv "dist/mac-arm64/Zof Neutral.app"   # → "accepted, source=Notarized Developer ID"
+spctl -a -vv "dist/mac-arm64/Neutral.app"   # → "accepted, source=Notarized Developer ID"
 codesign --verify --verbose=2 dist/Zof-Neutral-*-arm64.dmg
 xcrun stapler validate -v dist/Zof-Neutral-*-arm64.dmg
 ```
@@ -1206,7 +1206,7 @@ so a release artifact can't silently ship unsigned or unnotarized.
 
 ## Getting a server to point at
 
-Any reachable Zof Neutral server works. For a quick local target, run the
+Any reachable Neutral server works. For a quick local target, run the
 server from this repo:
 
 ```bash
@@ -1279,7 +1279,7 @@ menu (when starting a chat) tags this machine and offers to connect it. Choosing
 it calls `controlHost("start")` over the bridge. Because that call originates in
 server-served code, the main process does not treat it as the user's consent: on
 the first `start`/`restart` for a server origin it shows a **native confirmation
-dialog** ("Allow _host_ to manage Zof Neutral on this machine?") with **Don't Allow**
+dialog** ("Allow _host_ to manage Neutral on this machine?") with **Don't Allow**
 (default) / **Allow Once** / **Always Allow**. Only after approval does it — once
 the CLI is authenticated for the server (remote only; local needs none) — either
 adopt a daemon already serving that server (one you started by hand) or spawn
@@ -1364,7 +1364,7 @@ hand-add its origin to `settings.json`:
 ```
 
 (`settings.json` lives in Electron's per-user `userData` dir — on macOS,
-`~/Library/Application Support/Zof Neutral/settings.json`.)
+`~/Library/Application Support/Neutral/settings.json`.)
 
 ## Multiple servers
 
@@ -1444,7 +1444,7 @@ The decision logic (parse + window selection) is pure and unit-tested in
 When a conversation link opens in an ordinary browser while the desktop app is
 running, the page hands the conversation to the app instead of leaving the user
 in the browser. This is the same idea as a deep link, without the browser's
-"Open Zof Neutral?" prompt and without guessing whether the app is installed.
+"Open Neutral?" prompt and without guessing whether the app is installed.
 
 **How it works.** The app listens on `127.0.0.1`, on the first free port of
 `28417`, `28418`, `28419` (several, so a taken port or a development build beside

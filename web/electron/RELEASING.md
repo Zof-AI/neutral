@@ -15,9 +15,9 @@ From the repository root, with Node.js 22.13 or newer and the repo's pnpm:
 pnpm install --frozen-lockfile --filter ./web --filter ./web/electron
 cd web/electron
 pnpm run build:overlay
-# Release build (Zof Neutral, ai.zof.neutral) into dist/, no signing, no publishing:
+# Release build (Neutral, ai.zof.neutral) into dist/, no signing, no publishing:
 pnpm exec electron-builder --win --publish never -c.mac.identity=null   # or --mac / --linux
-# Development build (Zof Neutral Dev, ai.zof.neutral-dev) into dist-dev/:
+# Development build (Neutral Dev, ai.zof.neutral-dev) into dist-dev/:
 pnpm run build:win   # or build:mac / build:linux
 ```
 

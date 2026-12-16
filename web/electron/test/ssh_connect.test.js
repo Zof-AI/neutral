@@ -638,7 +638,7 @@ describe("runSshConnect", () => {
 
     assert.equal(
       (await runSshConnect(ctx)).error,
-      "Starting the Zof Neutral host on my-ec2 failed: not signed in",
+      "Starting the Neutral host on my-ec2 failed: not signed in",
     );
   });
 });
@@ -886,7 +886,7 @@ describe("createSshSession", () => {
 
     assert.deepEqual(result, {
       ok: false,
-      error: "Starting the Zof Neutral host on my-ec2 failed: the connection closed",
+      error: "Starting the Neutral host on my-ec2 failed: the connection closed",
     });
     assert.ok(spawned.some((line) => line.includes("zof-neutral login")));
     assert.ok(!spawned.some((line) => line.includes("zof-neutral host")), spawned.join("\n"));

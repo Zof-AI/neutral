@@ -581,7 +581,7 @@ describe("desktop_updater — IPC trust + consent", () => {
     h.updater.registerIpc();
     await h.ipcHandlers.get("zof-neutral:update-download")(h.event);
     assert.equal(h.calls.showMessageBox.length, 1);
-    assert.equal(h.calls.showMessageBox[0].options.message, "Download a Zof Neutral update?");
+    assert.equal(h.calls.showMessageBox[0].options.message, "Download a Neutral update?");
     assert.equal(h.calls.downloadUpdate, 1);
 
     // set-config
@@ -589,7 +589,7 @@ describe("desktop_updater — IPC trust + consent", () => {
     h.updater.init();
     h.updater.registerIpc();
     await h.ipcHandlers.get("zof-neutral:set-update-config")(h.event, { mode: "manual" });
-    assert.equal(h.calls.showMessageBox[0].options.message, "Change Zof Neutral update settings?");
+    assert.equal(h.calls.showMessageBox[0].options.message, "Change Neutral update settings?");
     assert.equal(h.readSettings().update_mode, "manual");
   });
 

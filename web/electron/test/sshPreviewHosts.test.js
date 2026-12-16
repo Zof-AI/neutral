@@ -127,7 +127,7 @@ describe("localhost previews for hosts reached over SSH", () => {
       assert.equal(proofs, 1);
       assert.equal(records, failure === "storage" ? 1 : 0);
       assert.equal(warnings.mock.callCount(), failure === "storage" ? 1 : 0);
-      assert.match(previews.hint(SERVER, HOST), /restart Zof Neutral/);
+      assert.match(previews.hint(SERVER, HOST), /restart Neutral/);
     });
   }
 
