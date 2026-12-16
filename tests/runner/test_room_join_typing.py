@@ -375,27 +375,6 @@ async def _all_left(people: list[_Person]) -> None:
     raise AssertionError("someone is still attached")
 
 
-async def _debug_clients(room: _Room) -> str:
-    inst = room.instance()
-    try:
-        ver = subprocess.run(["tmux", "-V"], capture_output=True, text=True).stdout.strip()
-    except Exception as e:
-        ver = repr(e)
-    try:
-        clients = await inst._tmux_output("list-clients", "-F", "#{client_name} ro=#{client_readonly} kt=#{client_key_table}")
-    except Exception as e:
-        clients = repr(e)
-    try:
-        panes = await inst._tmux_output("list-panes", "-a", "-F", "#{pane_id} off=#{pane_input_off}")
-    except Exception as e:
-        panes = repr(e)
-    try:
-        opts = await inst._tmux_output("show-options", "-g", "key-table")
-    except Exception as e:
-        opts = repr(e)
-    return f"ver={ver} clients=[{clients}] panes=[{panes}] keytable=[{opts}] typed={room.typed()!r}"
-
-
 async def _nobody_can_type(room: _Room, people: list[_Person]) -> None:
     """Keys, a paste and tmux's own shortcuts all reach nothing, and the first one leaves."""
     paste = "\x1b[200~echo after-join >> typed\x1b[201~"
@@ -403,10 +382,7 @@ async def _nobody_can_type(room: _Room, people: list[_Person]) -> None:
         for person in people:
             person.type(keys)
         await asyncio.sleep(0.2)
-    try:
-        await _all_left(people)
-    except AssertionError:
-        raise AssertionError("someone is still attached: " + await _debug_clients(room))
+    await _all_left(people)
     assert "after-join" not in room.typed()
     assert await room.instance()._tmux_output("list-panes", "-a", "-F", "#{pane_input_off}") == (
         "1\n"

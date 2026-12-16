@@ -32,7 +32,12 @@ def typing_stopped(room: str) -> str:
 
 
 def _leave_command(room: str) -> list[str]:
-    return ["-E", f"printf '%s\\n' {shlex.quote(typing_stopped(room))}"]
+    # Double quotes, not single: the tmux command parser on older releases
+    # (3.4) drops the detach when this is nested inside its own quoting.
+    text = typing_stopped(room)
+    for char in ("\\", '"', "$", "`"):
+        text = text.replace(char, "\\" + char)
+    return ["-E", f'printf "%s\\n" "{text}"']
 
 
 async def _set_pane_input(instance: TerminalInstance, *, on: bool) -> bool:
@@ -51,7 +56,8 @@ async def close_terminal_typing(instance: TerminalInstance, room: str) -> bool:
     someone attached still presses makes them leave, with the reason.
     """
     detach = shlex.join(["detach-client", *_leave_command(room)])
-    leave = f'if-shell -F "#{{client_readonly}}" "" {shlex.quote(detach)}'
+    # "run-shell true", not "": older tmux releases refuse the empty command.
+    leave = f'if-shell -F "#{{client_readonly}}" "run-shell true" {shlex.quote(detach)}'
     try:
         await instance._tmux_output("bind-key", "-T", _KEYS, "Any", leave)
         await instance._tmux_output("set-option", "-g", "key-table", _KEYS)
