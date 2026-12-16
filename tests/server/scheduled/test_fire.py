@@ -18,6 +18,7 @@ unit-tested without a live host/runner.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import threading
@@ -1330,7 +1331,7 @@ def _claude_agent_deps(
         ("cursor-native", "ask", ["--mode", "ask"], False),
         ("cursor-native", "yolo", ["--yolo"], False),
         ("antigravity-native", "skip", ["--dangerously-skip-permissions"], False),
-        ("devin-native", "normal", None, False),
+        ("devin-native", "normal", ["--permission-mode", "normal"], False),
         ("devin-native", "accept-edits", ["--permission-mode", "accept-edits"], False),
         ("devin-native", "smart", ["--permission-mode", "smart"], False),
         ("devin-native", "dangerous", ["--permission-mode", "dangerous"], False),
@@ -4021,6 +4022,63 @@ async def test_a_prompt_is_never_sent_into_a_room_that_gained_agents() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "state, meanwhile, sent",
+    [
+        ("no_members", "joined", False),
+        ("no_members", "joining", False),
+        ("no_members", "joining as it is sent", False),
+        ("no_members", "unreadable", False),
+        ("no_members", "nothing", True),
+        ("flag_off", "joined", True),
+    ],
+)
+async def test_an_agent_joining_while_the_runner_starts_stops_the_prompt(
+    monkeypatch: pytest.MonkeyPatch, state: str, meanwhile: str, sent: bool
+) -> None:
+    """The runner can take a while to wake, and the prompt would go straight to it after."""
+    from types import SimpleNamespace
+
+    from zof_neutral.server.room_direct_writes import room_joining
+    from zof_neutral.server.routes import sessions
+
+    app_state = SimpleNamespace()
+    conv = _continued_session(labels=room_state(app_state, state))
+    conv_store = _ExistingConversationStore(conv)
+    confirmed: list[bool] = []
+    with contextlib.ExitStack() as stack:
+
+        async def start(*_args: Any, **kwargs: Any) -> None:
+            confirmed.append(kwargs["confirm_recovery_turn"])
+            if meanwhile == "joined":
+                joined = _continued_session(labels=room_state(SimpleNamespace(), "closed"))
+                monkeypatch.setattr(conv_store, "get_conversation", lambda _id: joined)
+            elif meanwhile == "joining":
+                stack.enter_context(room_joining(conv.id))
+            elif meanwhile == "unreadable":
+                monkeypatch.setattr(conv_store, "get_conversation", Mock(side_effect=OSError))
+
+        async def record() -> None:
+            if meanwhile == "joining as it is sent":
+                stack.enter_context(room_joining(conv.id))
+
+        dispatch = AsyncMock()
+        monkeypatch.setattr(sessions, "_ensure_runner_session_initialized", start)
+        monkeypatch.setattr(sessions, "_dispatch_session_event_to_runner", dispatch)
+        monkeypatch.setattr(fire_mod, "_agent_revision", AsyncMock(return_value=None))
+        token = fire_mod._PROMPT_SEND_PROGRESS.set(fire_mod._PromptSendProgress(record))
+        stack.callback(fire_mod._PROMPT_SEND_PROGRESS.reset, token)
+        deps = _deps(
+            FakeScheduledTaskStore(rows={}), conversation_store=conv_store, app_state=app_state
+        )
+        refused = contextlib.nullcontext() if sent else pytest.raises(RuntimeError, match="room")
+        with refused:
+            await fire_mod._send_prompt(deps, conv, object(), _continuing_task())
+    assert dispatch.await_count == (1 if sent else 0)
+    assert confirmed == [state != "flag_off"]
+
+
+@pytest.mark.asyncio
 async def test_an_automation_never_continues_an_agent_that_handed_off() -> None:
     """Its worktree is now its successor's, so neither the run's check nor the send goes on."""
     from types import SimpleNamespace
@@ -4216,7 +4274,7 @@ async def test_a_continued_dispatch_that_fails_keeps_the_label_honest(
     store = FakeScheduledTaskStore(rows=tasks)
     sent: list[str] = []
 
-    async def _runner_start(conv_id: str, *args: Any) -> None:
+    async def _runner_start(conv_id: str, *args: Any, **kwargs: Any) -> None:
         if failure == "after_a_later_stamp":
             real.set_labels(conv_id, {SCHEDULED_TASK_RUN_LABEL_KEY: run_c})
         if failure == "cancelled_before_send":

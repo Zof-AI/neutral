@@ -18,7 +18,11 @@ from zof_neutral.native import native_policy_hook, turn_identity
 from zof_neutral.native.turn_identity import (
     CARRIED_TURN_IDS_PARAM,
     MAX_CARRIED_TURN_IDS,
+    RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY,
+    RUNNER_CARRIED_TURN_IDS_PARAM,
     RUNNER_START_TURN,
+    RUNNER_TURN_ID_CONTEXT_KEY,
+    RUNNER_TURN_ID_PARAM,
     TURN_ID_PARAM,
     ensure_native_turn_id,
     name_runner_turn,
@@ -588,6 +592,59 @@ def test_a_repeated_message_never_drops_a_named_turn(
         assert "turn_flagged" in name_runner_turn(tmp_path)[1]
 
 
+def test_the_runner_names_turns_for_a_harness_that_keeps_none(tmp_path: Path) -> None:
+    def named() -> tuple[str | None, tuple[str, ...]]:
+        # Whatever the agent writes, the turn comes from memory.
+        write_native_turn_id(tmp_path, uuid.uuid4().hex)
+        return name_runner_turn(tmp_path, runner_named=True)
+
+    first, carried = named()
+    assert first is not None and carried == (RUNNER_START_TURN,)
+    assert named() == (first, carried)
+    _person_message(tmp_path)
+    second, carried = named()
+    assert second != first and carried == (RUNNER_START_TURN, first)
+    _person_message(tmp_path)
+    assert named()[1] == (second,)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("runner_names_turns", [True, False])
+async def test_a_turn_the_runner_names_itself_is_sent_where_older_servers_read_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_names_turns: bool
+) -> None:
+    """A server that predates these keys sees no turn, so it treats the result as untrusted."""
+    import asyncio
+
+    from tests.harnesses.claude_native.test_claude_native_bridge import (
+        _hook_relay,
+        _ScriptedPolicyClient,
+    )
+
+    client = _ScriptedPolicyClient({"result": "POLICY_ACTION_ALLOW"})
+    relay, bridge_dir = _hook_relay(
+        tmp_path, monkeypatch, client, runner_names_turns=runner_names_turns
+    )
+    body = _relayed_result("opencode-native", None)
+    # The agent can post any context to the relay.
+    cast(dict[str, Any], body["event"])["context"].update(
+        {RUNNER_TURN_ID_CONTEXT_KEY: "turn_forged", RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY: ["t"]}
+    )
+    try:
+        await asyncio.to_thread(_relay_post, bridge_dir, "/policies/evaluate", body)
+    finally:
+        relay.close()
+    [context] = _forwarded_contexts(client.bodies)
+    assert "turn_id" not in context and "carried_turn_ids" not in context
+    if runner_names_turns:
+        turn, carried = name_runner_turn(bridge_dir, runner_named=True)
+        assert context[RUNNER_TURN_ID_CONTEXT_KEY] == turn != "turn_forged"
+        assert context[RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY] == list(carried)
+    else:
+        assert RUNNER_TURN_ID_CONTEXT_KEY not in context
+        assert RUNNER_CARRIED_TURN_IDS_CONTEXT_KEY not in context
+
+
 def test_a_persons_turns_drop_a_named_turn_after_one_more(tmp_path: Path) -> None:
     _flagged_then_forged(tmp_path)
     _person_message(tmp_path)
@@ -862,6 +919,24 @@ async def test_proxy_call_names_the_carried_turns() -> None:
     )
     await manager.call_tool(_make_spec("github"), "github__search", {})
     assert transport.calls[0].body["params"][CARRIED_TURN_IDS_PARAM] == ["t1"]
+
+
+@pytest.mark.asyncio
+async def test_proxy_call_sends_a_turn_the_runner_named_where_older_servers_read_none() -> None:
+    transport = _StubTransport([_ok(1)])
+    client = httpx.AsyncClient(transport=transport, base_url="http://ap-server")
+    manager = ProxyMcpManager(
+        session_id="conv_test",
+        ap_client=client,
+        turn_id="t2",
+        carried_turn_ids=("t1",),
+        runner_named_turn=True,
+    )
+    await manager.call_tool(_make_spec("github"), "github__search", {})
+    params = transport.calls[0].body["params"]
+    assert TURN_ID_PARAM not in params and CARRIED_TURN_IDS_PARAM not in params
+    assert params[RUNNER_TURN_ID_PARAM] == "t2"
+    assert params[RUNNER_CARRIED_TURN_IDS_PARAM] == ["t1"]
 
 
 @pytest.mark.asyncio

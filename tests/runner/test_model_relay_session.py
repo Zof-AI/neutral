@@ -287,7 +287,7 @@ async def test_a_broken_config_file_names_the_file_and_never_its_content(
 
     message = refused.value.message
     assert refused.value.relay_code is RefusalCode.MODEL_RELAY_MISCONFIGURED
-    assert message.startswith(f"Zof Neutral couldn't read {path}")
+    assert message.startswith(f"Neutral couldn't read {path}")
     assert message.endswith(": fix it, then retry.")
     assert ("line " in message and ", column " in message) is (where is not None)
     # A file that may hold no relay at all gets no relay wording, and no value leaks.
@@ -326,7 +326,7 @@ def test_a_config_under_home_is_shown_from_home(
         load_model_relay_settings()
 
     assert str(error.value) == (
-        "Zof Neutral couldn't read ~/.zof-neutral/config.yaml: fix it, then retry."
+        "Neutral couldn't read ~/.zof-neutral/config.yaml: fix it, then retry."
     )
 
 
@@ -739,16 +739,16 @@ async def test_runner_lifespan_starts_one_forwarder_only_with_the_block(
     [
         (
             RefusalCode.MODEL_RELAY_UNAVAILABLE,
-            "Zof Neutral's model relay isn't running on this host; start it, then retry.",
+            "Neutral's model relay isn't running on this host; start it, then retry.",
         ),
         (
             RefusalCode.MODEL_RELAY_MISCONFIGURED,
-            "Zof Neutral's model relay settings on this host are invalid; fix the model_relay "
+            "Neutral's model relay settings on this host are invalid; fix the model_relay "
             "block or this harness's inference binding, then retry.",
         ),
         (
             RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS,
-            "This harness can't run while Zof Neutral's model relay is on; use Codex, OpenCode "
+            "This harness can't run while Neutral's model relay is on; use Codex, OpenCode "
             "or Pi on this host.",
         ),
     ],
@@ -770,4 +770,4 @@ def test_unreadable_config_card_headline_does_not_repeat_its_detail() -> None:
     refused = ModelRelayLaunchRefused(RefusalCode.MODEL_RELAY_MISCONFIGURED, detail)
 
     assert refused.message == detail
-    assert refused.title == "Zof Neutral can't read config.yaml on this host; fix it, then retry."
+    assert refused.title == "Neutral can't read config.yaml on this host; fix it, then retry."

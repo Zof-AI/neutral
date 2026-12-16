@@ -156,6 +156,36 @@ async def test_import_session_creates_normal_session_and_blocks_duplicate(
     assert [item["type"] for item in items.json()["data"]] == ["message", "message"]
 
 
+async def test_an_imported_opencode_chat_asks_before_edits(
+    client: httpx.AsyncClient, db_uri: str
+) -> None:
+    from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
+
+    SqlAlchemyAgentStore(db_uri).create(
+        builtin_agent_id("opencode-native-ui"), "opencode-native-ui", "agents/opencode-native-ui"
+    )
+    message = {
+        "type": "message",
+        "response_id": "opencode:turn-1",
+        "data": {"role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+    }
+    created = await client.post(
+        "/v1/imports",
+        json={
+            "source": "opencode",
+            "external_session_id": "ses_1",
+            "workspace": "/repo",
+            "items": [message],
+        },
+    )
+    assert created.status_code == 201, created.text
+    conversation = SqlAlchemyConversationStore(db_uri).get_conversation(
+        created.json()["session_id"]
+    )
+    assert conversation is not None
+    assert conversation.labels[OPENCODE_NATIVE_MODE_LABEL_KEY] == "default"
+
+
 async def test_import_takes_the_browser_tools_mode_from_the_request_header(
     client: httpx.AsyncClient,
     db_uri: str,

@@ -235,6 +235,7 @@ describe("Composer status line (branch + context ring)", () => {
       sessionReasoningEffort: null,
       codexModelOptions: [],
       codexPlanMode: false,
+      codexPlanReported: false,
       nativeVendorOwnsModel: false,
       sessionHarness: null,
       subAgentName: null,
@@ -354,6 +355,15 @@ describe("Composer status line (branch + context ring)", () => {
 
     expect(statusLine()).not.toBeNull();
     expect(screen.getByTestId("composer-plan-mode")).toHaveTextContent("Plan mode");
+  });
+
+  it.each([
+    [true, "Plan mode (reported)"],
+    [false, "Plan mode off (reported)"],
+  ])("names a Plan mode change Codex only reported (on: %s)", (codexPlanMode, text) => {
+    useChatStore.setState({ codexPlanMode, codexPlanReported: true });
+    renderComposer();
+    expect(screen.getByTestId("composer-plan-mode")).toHaveTextContent(text);
   });
 
   // "Plan mode left of the context ring" retired: the ring moved to the

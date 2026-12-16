@@ -1991,7 +1991,7 @@ export function PullRequestPanelDetails({
         <PullRequestEmptyState
           icon={DownloadIcon}
           title="Update your host to use the Pull Requests tab"
-          hint="The Pull Requests tab needs the host running Zof Neutral 0.13.0 or later. Update the host, then reconnect the session."
+          hint="The Pull Requests tab needs the host running Neutral 0.13.0 or later. Update the host, then reconnect the session."
         >
           {emptyStateAction}
         </PullRequestEmptyState>
@@ -2024,11 +2024,11 @@ export function PullRequestPanelDetails({
           hint={
             panelState.remoteHost ? (
               <>
-                Zof Neutral couldn’t identify the git provider for{" "}
+                Neutral couldn’t identify the git provider for{" "}
                 <span className="font-mono">{panelState.remoteHost}</span>.
               </>
             ) : (
-              "Zof Neutral couldn’t identify this workspace’s git provider."
+              "Neutral couldn’t identify this workspace’s git provider."
             )
           }
           note={
@@ -2041,8 +2041,8 @@ export function PullRequestPanelDetails({
                 for GitLab or{" "}
                 <span className="font-mono">gh auth login --hostname {panelState.remoteHost}</span>{" "}
                 for GitHub Enterprise. For a GitHub SSH alias, run{" "}
-                <span className="font-mono">git config --local zof-neutral.gitprovider github</span> in
-                this checkout, then refresh for installation or sign-in help.
+                <span className="font-mono">git config --local zof-neutral.gitprovider github</span>{" "}
+                in this checkout, then refresh for installation or sign-in help.
               </>
             )
           }

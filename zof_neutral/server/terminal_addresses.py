@@ -8,12 +8,13 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, ROOM_SUB_AGENT_LABEL
 from zof_neutral.server.room_direct_writes import (
+    ROOM_TERMINAL_CLOSED,
     collaboration_on,
-    handed_off_here,
     has_bound_runner_authority,
-    room_closed_to_direct_writes,
-    room_is_joining,
+    room_typing_refusal,
+    settled_sub_agent,
 )
 
 if TYPE_CHECKING:
@@ -47,18 +48,19 @@ def has_terminal_address(value: object) -> bool:
     return False
 
 
-def without_terminal_address(value: Any) -> Any:
-    """A copy of *value* with every terminal address taken out."""
+def without_terminal_address(value: Any, why: Mapping[str, str] | None = None) -> Any:
+    """A copy of *value* with every terminal address taken out; *why* is added where one was."""
     if isinstance(value, str):
         return _text_without_address(value) if _names_address(value) else value
     if isinstance(value, Mapping):
-        return {
-            key: without_terminal_address(item)
+        kept = {
+            key: without_terminal_address(item, why)
             for key, item in value.items()
             if key not in _ADDRESS_KEYS
         }
+        return {**kept, **(why or {})} if len(kept) < len(value) else kept
     if isinstance(value, (list, tuple)):
-        return [without_terminal_address(item) for item in value]
+        return [without_terminal_address(item, why) for item in value]
     return value
 
 
@@ -91,19 +93,20 @@ def _without_socket_paths(text: str) -> str:
     return "".join(kept)
 
 
-def _open_session(
+def _closed_note(
     app_state: object, store: ConversationStore, session_id: str, headers: Mapping[str, str]
-) -> Conversation | None:
-    """*session_id* if the caller may see its terminals' addresses, else ``None``."""
+) -> tuple[Conversation | None, dict[str, str]]:
+    """*session_id* if the caller may see its terminals' addresses, else why and where to type."""
     conv = store.get_conversation(session_id)
-    if conv is None or has_bound_runner_authority(headers, conv):
-        return conv
-    closed = (
-        room_closed_to_direct_writes(app_state, conv.labels)
-        or room_is_joining(session_id)
-        or handed_off_here(session_id) is not None
-    )
-    return None if closed else conv
+    if conv is None:
+        return None, {"typing_closed": ROOM_TERMINAL_CLOSED}
+    conv = settled_sub_agent(app_state, store, conv)
+    reason = room_typing_refusal(app_state, conv)
+    if reason is None or has_bound_runner_authority(headers, conv):
+        return conv, {}
+    labels = conv.labels
+    room = labels.get(MEMBER_ROOM_LABEL) or labels.get(ROOM_SUB_AGENT_LABEL) or conv.id
+    return None, {"typing_closed": reason, "room_session_id": room}
 
 
 async def _read_open_session(
@@ -111,15 +114,14 @@ async def _read_open_session(
     store: ConversationStore | None,
     session_id: str,
     headers: Mapping[str, str],
-) -> Conversation | None:
-    """As :func:`_open_session`, read now; a session that can't be read counts as closed."""
-    if store is None:
-        return None
-    try:
-        return await asyncio.to_thread(_open_session, app_state, store, session_id, headers)
-    except Exception:
-        _logger.warning("Could not read room state for a terminal address", exc_info=True)
-        return None
+) -> tuple[Conversation | None, dict[str, str]]:
+    """As :func:`_closed_note`, read now; a session that can't be read counts as closed."""
+    if store is not None:
+        try:
+            return await asyncio.to_thread(_closed_note, app_state, store, session_id, headers)
+        except Exception:
+            _logger.warning("Could not read room state for a terminal address", exc_info=True)
+    return None, {"typing_closed": ROOM_TERMINAL_CLOSED}
 
 
 async def hide_closed_terminal_address(
@@ -129,12 +131,18 @@ async def hide_closed_terminal_address(
     payload: Any,
     *,
     headers: Mapping[str, str],
+    explain: bool = False,
 ) -> Any:
-    """*payload*, without any terminal address if typing into *session_id* is closed."""
+    """*payload*, without any terminal address if typing into *session_id* is closed.
+
+    With *explain*, each terminal says why and which room to type in instead.
+    """
     if not collaboration_on(app_state) or not has_terminal_address(payload):
         return payload
-    conv = await _read_open_session(app_state, store, session_id, headers)
-    return payload if conv is not None else without_terminal_address(payload)
+    conv, why = await _read_open_session(app_state, store, session_id, headers)
+    if conv is not None:
+        return payload
+    return without_terminal_address(payload, why if explain else None)
 
 
 async def hide_closed_item_addresses(
@@ -157,7 +165,7 @@ async def hide_closed_item_addresses(
     named = [has_terminal_address(each) for each in data]
     if not any(named):
         return items
-    conv = await _read_open_session(app_state, store, session_id, headers)
+    conv, _ = await _read_open_session(app_state, store, session_id, headers)
     return [
         item.model_copy(
             update={"data": type(item.data).model_validate(without_terminal_address(each))}

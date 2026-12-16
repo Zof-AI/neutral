@@ -193,7 +193,7 @@ describe("UI feature overrides", () => {
     },
   );
 
-  it("opens pull requests in Zof Neutral with a browser's Pull Requests v2, as the server would", () => {
+  it("opens pull requests in Neutral with a browser's Pull Requests v2, as the server would", () => {
     // The server's v2 is off and its click policy follows it.
     const reported = info({
       quick_pick_palette: true,

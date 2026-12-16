@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "@/lib/routing";
 import { Button } from "@/components/ui/button";
+import { useBranding } from "@/lib/branding";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import {
   adminGeneralSettingsAvailable,
@@ -299,6 +300,7 @@ export function SettingsSidebarBody({
 }) {
   const { section } = useSettingsRoute();
   const groups = useSettingsNavGroups(harnessesOffered);
+  const branding = useBranding();
 
   return (
     <>
@@ -389,6 +391,9 @@ export function SettingsSidebarBody({
             </div>
           ))}
         </nav>
+      )}
+      {branding.powered_by && (
+        <p className="shrink-0 px-5 py-3 text-xs text-muted-foreground">Neutral by Zof</p>
       )}
     </>
   );

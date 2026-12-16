@@ -450,7 +450,7 @@ class ChromeBrowserHost:
                 self._profile_lock.acquire()
             except Timeout:
                 raise ChromeProfileInUseError(
-                    f"Another Zof Neutral host on this machine owns the Chrome browser profile "
+                    f"Another Neutral host on this machine owns the Chrome browser profile "
                     f"in {self._root}, so this host runs without its own Chrome. Stop that "
                     "host to give this one the Chrome browser tab."
                 ) from None

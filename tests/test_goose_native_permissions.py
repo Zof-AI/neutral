@@ -43,6 +43,21 @@ def test_parses_three_item_prompt_and_deny_index() -> None:
     assert prompt.block_hash
 
 
+def test_the_card_shows_every_line_of_a_long_command() -> None:
+    lines = [f"│ line {number}" for number in range(20)]
+    lines += ["│ > /etc/hosts", "│ Cancel everything"]
+    prompt = parse_goose_approval_prompt(
+        "\n".join(lines) + "\n◆ do you allow?\n│ ● Allow\n│ ○ Deny\n"
+    )
+    assert prompt is not None
+    assert prompt.preview.splitlines() == [
+        "The start of this request may be above what Goose's terminal shows.",
+        *(f"line {number}" for number in range(20)),
+        "> /etc/hosts",
+        "Cancel everything",
+    ]
+
+
 def test_parses_two_item_prompt_and_deny_index() -> None:
     prompt = parse_goose_approval_prompt(_TWO_ITEM)
     assert prompt is not None

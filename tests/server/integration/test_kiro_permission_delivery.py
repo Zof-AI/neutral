@@ -260,7 +260,7 @@ async def test_kiro_delivery_stays_pending_and_retries_only_the_current_attempt(
         unsupported = await client.post(resolve_url, json={"action": "accept"})
         assert unsupported.status_code == 400
         assert (
-            "Update Zof Neutral or answer in the terminal"
+            "Update Neutral or answer in the terminal"
             in unsupported.json()["error"]["message"]
         )
         assert not retry.done()

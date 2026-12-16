@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Any
 
 import pytest
 from prompt_toolkit.document import Document
@@ -2919,6 +2920,37 @@ async def test_sessions_adapter_retries_transient_elicitation_resolution() -> No
     await adapter._handle_elicitation("conv_abc", event)
 
     assert client.sessions.resolve_elicitation.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_sessions_adapter_shows_the_page_when_only_a_browser_may_approve() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from zof_neutral_client import StreamHooks, ZofNeutralError
+
+    refusal = (
+        "Codex wants to step outside its sandbox. "
+        "Approve this in the browser: https://neutral.example.com/approve/conv_abc/elicit_abc"
+    )
+    client = MagicMock()
+    client.sessions.resolve_elicitation = AsyncMock(
+        side_effect=ZofNeutralError(refusal, code="forbidden", status_code=403)
+    )
+    adapter = _SessionsChatReplAdapter(
+        client=client,
+        agent_name="test-agent",
+        hooks=StreamHooks(on_elicitation_request=AsyncMock(return_value=True)),
+        session_id="conv_abc",
+    )
+    shown: list[Any] = []
+    adapter._on_event = shown.append
+    await adapter._handle_elicitation(
+        "conv_abc", SimpleNamespace(elicitation_id="elicit_abc", requested_schema={})
+    )
+    # Said once, and the request is neither retried nor declined: it is still open.
+    assert client.sessions.resolve_elicitation.await_count == 1
+    assert [event.error.message for event in shown] == [refusal]
 
 
 @pytest.mark.asyncio

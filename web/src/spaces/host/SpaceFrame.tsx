@@ -596,7 +596,7 @@ export function SpaceFrame({
       if (!claimGesture()) {
         throw new BridgeError(
           "PERMISSION_DENIED",
-          "Zof Neutral runs an action only right after a click in the space.",
+          "Neutral runs an action only right after a click in the space.",
         );
       }
       return requestSpaceAction(
@@ -850,7 +850,7 @@ export function SpaceFrame({
       if (!claimGesture()) {
         throw new BridgeError(
           "PERMISSION_DENIED",
-          "Zof Neutral shows a session's input only right after a click in the space.",
+          "Neutral shows a session's input only right after a click in the space.",
         );
       }
       if (!pendingLatestRef.current.sidebar) {
@@ -1200,7 +1200,7 @@ export function SpaceFrame({
       )}
       {closedReason === "protocol_violations" && (
         <Alert>
-          <AlertTitle>Zof Neutral stopped answering this space</AlertTitle>
+          <AlertTitle>Neutral stopped answering this space</AlertTitle>
           <AlertDescription>
             It sent too many invalid requests. Reload the page to try again.
           </AlertDescription>
@@ -1208,7 +1208,7 @@ export function SpaceFrame({
       )}
       {closedReason === "navigated" && (
         <Alert>
-          <AlertTitle>This space tried to leave its page, so Zof Neutral stopped it</AlertTitle>
+          <AlertTitle>This space tried to leave its page, so Neutral stopped it</AlertTitle>
           <AlertDescription>
             <p>
               Leaving its page can send what the space could read to another site. Ask its session
@@ -1298,11 +1298,11 @@ export function SpaceFrame({
             <DialogTitle>Let this space see your sessions?</DialogTitle>
             <DialogDescription>
               {app.name} wants to see the titles, status and activity details (agent, times, whether
-              they are working) of your Zof Neutral sessions while this page is open, and which
-              sessions your Inbox lists as waiting for your answer, including any shared with you
-              there. Its code could save them where other people with access to this space can see
-              them, or send them out of Zof Neutral. Whether you allow this or not, space code can also
-              send out records and other data it reads.
+              they are working) of your Neutral sessions while this page is open, and which sessions
+              your Inbox lists as waiting for your answer, including any shared with you there. Its
+              code could save them where other people with access to this space can see them, or
+              send them out of Neutral. Whether you allow this or not, space code can also send out
+              records and other data it reads.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

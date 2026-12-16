@@ -28,17 +28,21 @@ from zof_neutral.server.auth import (
     effective_admin,
     local_single_user_enabled,
 )
+from zof_neutral.server.feature_flags import Feature
 from zof_neutral.server.routes._auth_helpers import get_user_id
+from zof_neutral.server.routes._browser_session import SHARING_PAGE, require_person
 from zof_neutral.server.sharing_settings import (
     DefaultPublicSessions,
     PublicSharingMaxLevel,
     SiblingSessionDestinations,
     peer_session_messaging_available,
     peer_session_messaging_enabled,
+    rooms_enabled,
     write_default_public_sessions_override,
     write_peer_session_messaging_override,
     write_public_sharing_max_level_override,
     write_public_sharing_override,
+    write_rooms_override,
     write_sharing_mode_override,
     write_sibling_session_destinations_override,
 )
@@ -65,6 +69,7 @@ class SetSharingRequest(BaseModel):
     public_sharing_max_level: str | None = None
     default_public_sessions: str | None = None
     peer_session_messaging: StrictBool | None = None
+    rooms: StrictBool | None = None
     sibling_session_destinations: str | None = None
 
 
@@ -98,6 +103,8 @@ def _state_response(request: Request) -> dict[str, Any]:
         "default_public_sessions_options": [p.value for p in DefaultPublicSessions],
         "peer_session_messaging_enabled": peer_session_messaging_enabled(state.feature_flags),
         "peer_session_messaging_editable": peer_session_messaging_available(state.feature_flags),
+        "rooms_enabled": rooms_enabled(state.feature_flags),
+        "rooms_editable": state.feature_flags.enabled(Feature.ROOM_COLLABORATION),
         "sibling_session_destinations": state.sibling_session_destinations().value,
         "sibling_session_destinations_editable": True,
         "sibling_session_destinations_options": [p.value for p in SiblingSessionDestinations],
@@ -150,6 +157,9 @@ def create_sharing_router(
         the deployment manages itself (not file-backed) with 403.
         """
         await _require_admin(request, auth_provider, permission_store)
+        require_person(
+            request, auth_provider, "change this server's sharing settings", SHARING_PAGE
+        )
         state = request.app.state
         if (
             body.sharing_mode is None
@@ -157,6 +167,7 @@ def create_sharing_router(
             and body.public_sharing_max_level is None
             and body.default_public_sessions is None
             and body.peer_session_messaging is None
+            and body.rooms is None
             and body.sibling_session_destinations is None
         ):
             raise ZofNeutralError(
@@ -235,6 +246,10 @@ def create_sharing_router(
                 "Messaging other sessions is disabled by this deployment.",
                 code=ErrorCode.FORBIDDEN,
             )
+        if body.rooms is not None and not state.feature_flags.enabled(Feature.ROOM_COLLABORATION):
+            raise ZofNeutralError(
+                "Rooms are turned off by this deployment.", code=ErrorCode.FORBIDDEN
+            )
         sibling_destinations: SiblingSessionDestinations | None = None
         if body.sibling_session_destinations is not None:
             try:
@@ -262,6 +277,8 @@ def create_sharing_router(
             await asyncio.to_thread(
                 write_peer_session_messaging_override, body.peer_session_messaging
             )
+        if body.rooms is not None:
+            await asyncio.to_thread(write_rooms_override, body.rooms)
         if sibling_destinations is not None:
             await asyncio.to_thread(
                 write_sibling_session_destinations_override, sibling_destinations

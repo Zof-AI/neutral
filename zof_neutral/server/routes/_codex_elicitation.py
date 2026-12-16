@@ -40,6 +40,27 @@ class _CodexElicitationAdapter:
     build_response: _CodexResponseBuilder
 
 
+# What the command card shows, plus the ids and timings that don't change what runs.
+_COMMAND_CARD_FIELDS = frozenset(
+    {
+        "approvalId",
+        "availableDecisions",
+        "callId",
+        "command",
+        "commandActions",
+        "conversationId",
+        "cwd",
+        "itemId",
+        "parsedCmd",
+        "proposedExecpolicyAmendment",
+        "reason",
+        "startedAtMs",
+        "threadId",
+        "turnId",
+    }
+)
+
+
 @dataclass(frozen=True)
 class CodexElicitationRequest:
     """
@@ -67,6 +88,13 @@ class CodexElicitationRequest:
         :returns: Codex JSON-RPC ``result`` payload.
         """
         return self.response_builder(result, self.method, self.codex_params)
+
+    @property
+    def card_hides_details(self) -> bool:
+        """Whether a command card leaves out something Codex asks for, such as more access."""
+        return self.params.phase == "codex_command_approval" and any(
+            value and key not in _COMMAND_CARD_FIELDS for key, value in self.codex_params.items()
+        )
 
     @property
     def interrupts_on_decline(self) -> bool:
@@ -824,16 +852,16 @@ def _codex_command_preview(params: dict[str, Any]) -> str | None:
 
 def _json_preview(value: Any) -> str:
     """
-    Return a bounded JSON preview for an elicitation payload.
+    Return the whole JSON payload; publishing shortens what the card shows.
 
     :param value: JSON-like value to preview.
-    :returns: Preview string capped at 1024 characters.
+    :returns: Preview string.
     """
     try:
         preview = json.dumps(value, ensure_ascii=False)
     except (TypeError, ValueError):
         preview = repr(value)
-    return preview[:1024]
+    return preview
 
 
 _CODEX_ELICITATION_ADAPTERS: dict[str, _CodexElicitationAdapter] = {

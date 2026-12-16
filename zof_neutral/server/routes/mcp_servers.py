@@ -26,6 +26,7 @@ from zof_neutral.server.feature_flags import (
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
 from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import INTEGRATIONS_PAGE, require_browser_session
 from zof_neutral.server.routes._host_launch import host_absent_error, resolve_host_owner
 from zof_neutral.stores.host_store import HostStore
 
@@ -133,8 +134,10 @@ def create_mcp_servers_router(
             resolve_host_owner, user_id=user_id, host_id=host_id, host_store=host_store
         )
         if body.server == "zof-neutral":
-            raise HTTPException(
-                status_code=422, detail="Zof Neutral's MCP relay cannot be toggled"
+            raise HTTPException(status_code=422, detail="Neutral's MCP relay cannot be toggled")
+        if body.enabled:
+            require_browser_session(
+                request, auth_provider, "turn on an MCP server", INTEGRATIONS_PAGE
             )
         conn = host_registry.get(host_id)
         if conn is None:

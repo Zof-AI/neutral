@@ -4934,9 +4934,9 @@ describe("CreateScheduledTaskDialog trigger template", () => {
       "an older host",
       { session_message_max_chars: 32_000 },
       false,
-      'Update Zof Neutral on "laptop" and keep it online to allow up to 16,000.',
+      'Update Neutral on "laptop" and keep it online to allow up to 16,000.',
     ],
-    ["an older server", {}, true, "Update the Zof Neutral server to allow up to 16,000."],
+    ["an older server", {}, true, "Update the Neutral server to allow up to 16,000."],
   ])(
     "keeps the 2,000-character instructions limit on %s",
     async (_case, extraInfo, hostSupported, upgradeHint) => {
@@ -5080,7 +5080,7 @@ describe("CreateScheduledTaskDialog trigger template", () => {
 
     await pickTarget("sandbox");
     expect(submit).toBeDisabled();
-    expect(notice()).toHaveTextContent("Run it on a host with the current Zof Neutral");
+    expect(notice()).toHaveTextContent("Run it on a host with the current Neutral");
     await pickTarget("laptop");
     expect(submit).toBeEnabled();
     expect(notice()).toBeNull();
@@ -5156,7 +5156,7 @@ describe("CreateScheduledTaskDialog trigger template", () => {
     await pickTarget("old-box");
     expect(submit).toBeDisabled();
     expect(screen.getByTestId("task-trigger-instructions-too-long-notice")).toHaveTextContent(
-      'Update Zof Neutral on "old-box" and keep it online to allow up to 16,000.',
+      'Update Neutral on "old-box" and keep it online to allow up to 16,000.',
     );
     expect(screen.getByTestId("task-trigger-instructions")).toHaveValue("x".repeat(9_000));
 

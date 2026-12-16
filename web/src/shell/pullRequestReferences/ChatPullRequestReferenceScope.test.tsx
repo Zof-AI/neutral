@@ -676,7 +676,10 @@ describe("a plain click on a chat PR link", () => {
   it.each([
     ["GitHub is chosen", { stored: "github", automatic: "zof-neutral", tabs: true }],
     ["Automatic gives GitHub", { stored: null, automatic: "github", tabs: true }],
-    ["the sidebar shows no PR tabs", { stored: "zof-neutral", automatic: "zof-neutral", tabs: false }],
+    [
+      "the sidebar shows no PR tabs",
+      { stored: "zof-neutral", automatic: "zof-neutral", tabs: false },
+    ],
   ] as const)("opens the link on its host when %s", (_case, { stored, automatic, tabs }) => {
     if (stored !== null)
       window.localStorage.setItem(PULL_REQUEST_OPEN_DESTINATION_STORAGE_KEY, stored);
@@ -689,7 +692,7 @@ describe("a plain click on a chat PR link", () => {
     expect(window.open).toHaveBeenCalled();
   });
 
-  it("opens it in the sidebar when Zof Neutral is chosen, whatever Automatic gives", () => {
+  it("opens it in the sidebar when Neutral is chosen, whatever Automatic gives", () => {
     window.localStorage.setItem(PULL_REQUEST_OPEN_DESTINATION_STORAGE_KEY, "zof-neutral");
     host.automatic = "github";
     renderChat({ chatText: true, chatViewer: tabsViewer() });

@@ -553,14 +553,14 @@ async def test_revoke_is_unaffected_by_read_only(db_uri: str, tmp_path: Path) ->
             SharingMode.READ_ONLY,
             True,
             LEVEL_EDIT,
-            "Sharing is limited to read-only access on this Zof Neutral server.",
+            "Sharing is limited to read-only access on this Neutral server.",
         ),
         # The OFF refusal (403) wins over the public kill switch (403).
         (
             SharingMode.OFF,
             False,
             LEVEL_READ,
-            "Sharing has been disabled for this Zof Neutral server.",
+            "Sharing has been disabled for this Neutral server.",
         ),
     ],
 )

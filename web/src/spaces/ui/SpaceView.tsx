@@ -134,7 +134,7 @@ function PublishedSpace({
     return (
       <SpaceErrorNotice
         className="m-3"
-        title="This space needs a newer version of Zof Neutral"
+        title="This space needs a newer version of Neutral"
         error="Its page was written for an SDK this app doesn’t support yet."
       />
     );

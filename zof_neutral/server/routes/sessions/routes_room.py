@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,25 +16,25 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     AuthProvider,
     UnifiedAuthProvider,
-    auth_mode,
 )
 from zof_neutral.server.neutral_free_flow import PERSON_ONLY as FREE_FLOW_PERSON_ONLY
 from zof_neutral.server.neutral_free_flow import start_free_flow, stop_free_flow
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
-    PERSON_ONLY,
     HandoffTarget,
     handoff_draft,
 )
-from zof_neutral.server.neutral_room_land import LAND_PERSON_ONLY, RoomLand
+from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
-from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id,
     require_access,
     require_workspace_files,
 )
+from zof_neutral.server.routes._agent_origin import is_agent_connection
+from zof_neutral.server.routes._browser_session import require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
@@ -93,6 +93,20 @@ class HandoffDraft(BaseModel):
     brief: str
     chars: int
     tokens: int
+
+
+class DecideRequest(BaseModel):
+    """The answer of the person who added the agent; the server runs the text it stored."""
+
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "decline"]
+    # The digest on the card the person answered.
+    request_digest: str | None = Field(default=None, max_length=64)
+
+
+class RequestDecided(BaseModel):
+    id: str
+    status: Literal["approved", "declined"]
 
 
 class StartHandoff(BaseModel):
@@ -154,13 +168,29 @@ def register_room_routes(
         if not rooms.collaboration:
             raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
 
+    def person_decides(request: Request, session_id: str, action: str) -> None:
+        require_person(request, auth, action, session_page(session_id))
+
     async def person_in_room(request: Request, session_id: str) -> tuple[Any, str]:
-        # An agent's request never starts a hand-off, even with its person's sign-in.
-        if is_agent_connection(request):
-            raise ZofNeutralError(PERSON_ONLY, code=ErrorCode.FORBIDDEN)
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        person_decides(request, session_id, "hand off an agent's work")
         if user_id is None:
             raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
+        return conv, user_id
+
+    async def person_in_browser(request: Request, session_id: str) -> tuple[Any, str]:
+        """The signed-in person, proven by their browser's own sign-in.
+
+        Agents, runners and command-line tools can hold a token for the same person, so a
+        token is never enough to approve work that runs on that person's account.
+        """
+        conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        if (
+            is_agent_connection(request)
+            or not isinstance(auth, UnifiedAuthProvider)
+            or not auth.has_browser_session(request, user_id)
+        ):
+            raise ZofNeutralError(APPROVE_IN_BROWSER, code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
     @router.get("/sessions/{session_id}/members")
@@ -186,6 +216,7 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to add an agent.", code=ErrorCode.FORBIDDEN)
+        person_decides(request, session_id, "add an agent to this room")
         require_rooms()
         agent = await rooms.add(
             conv,
@@ -219,6 +250,7 @@ def register_room_routes(
         request: Request, session_id: str, body: RoomSettingsPatch
     ) -> dict[str, Any]:
         conv, _ = await room_for(request, session_id, LEVEL_MANAGE)
+        person_decides(request, session_id, "change this room's settings")
         require_rooms()
         settings = await rooms.update_settings(
             conv,
@@ -266,19 +298,24 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_MANAGE)
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
+        person_decides(request, session_id, "land this room's work")
         confirm = body.confirm if body is not None else None
-        if confirm is not None and (
-            is_agent_connection(request)
-            or (
-                auth_mode(auth) in ("accounts", "oidc")
-                and isinstance(auth, UnifiedAuthProvider)
-                and not auth.has_browser_session(request, user_id)
-            )
-        ):
-            # An agent or runner can hold its person's token, so a token can't OK unchecked work.
-            raise ZofNeutralError(LAND_PERSON_ONLY, code=ErrorCode.FORBIDDEN)
         run = await land.start(request.app, conv, user_id, confirm)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.post("/sessions/{session_id}/requests/{request_id}")
+    async def decide_room_request(
+        request: Request, session_id: str, request_id: str, body: DecideRequest
+    ) -> RequestDecided:
+        """Approve or decline a teammate's message to an agent, for the person who added it only.
+
+        An approval runs the stored message once, on that person's computer and account.
+        """
+        conv, user_id = await person_in_browser(request, session_id)
+        decided = await RoomRequests(rooms).decide(
+            request, conv, request_id, body.decision, user_id, body.request_digest
+        )
+        return RequestDecided(**decided)
 
     @router.get("/sessions/{session_id}/agents/{key}/handoff")
     async def room_agent_handoff_draft(
