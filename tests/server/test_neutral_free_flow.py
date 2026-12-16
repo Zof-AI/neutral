@@ -9,6 +9,7 @@ import pytest
 
 from tests._helpers.polling import poll_until_async
 from zof_neutral.server import neutral_free_flow as flow
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_free_flow import (
     FREE_FLOW_LABEL,
     MAX_TURNS,
@@ -578,3 +579,62 @@ def test_go_needs_two_agents(store, monkeypatch):
             flow.start_free_flow(service, request, store.get_conversation(room), "theo", "G")
         )
     assert not free_flow_running(room)
+
+
+def test_go_by_someone_else_than_the_rooms_owner_is_refused(store, monkeypatch):
+    # #252: a turn of another person's agent waits for their OK, and a run can't stop to
+    # ask, so only the person whose account runs the room's agent may press Go.
+    room = _room(store)
+    service = _Flow(store)
+    service.permissions = SimpleNamespace(
+        list_for_session=lambda *a, **k: ([], None),
+        is_admin=lambda _user: False,
+        check_access=lambda _user, _room, _level: True,
+    )
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    monkeypatch.setattr(flow, "default_agent", lambda conv, owner: CLAUDE)
+    monkeypatch.setattr(flow, "ready_harnesses", lambda app, conv, actor: ["codex-native"])
+    service._other_host = lambda app, conv, actor: None
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+    with pytest.raises(flow.ZofNeutralError, match="only the owner") as refused:
+        asyncio.run(
+            flow.start_free_flow(service, request, store.get_conversation(room), "mia", "G")
+        )
+    assert refused.value.code == flow.ErrorCode.FORBIDDEN
+    assert not free_flow_running(room)
+    assert service.order == []
+
+
+def test_a_handoff_to_another_persons_agent_leaves_the_run(store):
+    # The successor runs on its adder's account, which the run has no OK for.
+    successor = RoomAgent("claude-2", "claude-native", "mia", "s3")
+    service = _Flow(store, ["Plan.\nStatus: working", "UI.\nStatus: working"])
+    service.permissions = SimpleNamespace(
+        list_for_session=lambda *a, **k: ([], None),
+        is_admin=lambda _user: False,
+        check_access=lambda _user, _room, _level: True,
+    )
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    room = _room(store)
+
+    def hand_off():
+        if service.order == ["claude", "codex"]:
+            handed = RoomAgent(
+                "codex", "codex-native", "theo", "s2", idle=True, handed_to="claude-2"
+            )
+            store.set_labels(
+                room,
+                {
+                    member_label("codex"): encode_member(handed),
+                    member_label("claude-2"): encode_member(successor),
+                },
+            )
+            follow_handoff(room, "codex", "claude-2", "Keep the retries idempotent.")
+
+    service.after_turn = hand_off
+    service.replies += ["API.\nStatus: done"]
+    _run(service, store, room=room)
+    assert "claude-2" not in service.order
+    assert "Claude Code 2 runs on another person's account, so it's out of this run." in (
+        service.zof
+    )

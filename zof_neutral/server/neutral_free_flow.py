@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from urllib.parse import quote
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.server.neutral_room_requests import needs_ok
 from zof_neutral.server.neutral_rooms import (
     MEMBER_ROOM_LABEL,
     RoomAgent,
@@ -56,6 +57,18 @@ _stops: dict[str, asyncio.Event] = {}
 # custom-lint: disable-next=workspace-scoped-cache -- room ids are globally unique
 _handoffs: dict[str, dict[str, tuple[str, str]]] = {}
 _Result = TypeVar("_Result")
+
+
+NEEDS_OWNER = (
+    "Free Flow runs the room's agent on the room owner's account, so only the owner can start it."
+)
+
+
+def needs_their_ok(service: Any, agent: RoomAgent, actor: str) -> bool:
+    """Whether *agent*'s turn needs its adder's OK, which a run can't stop to ask for."""
+    if not service.collaboration or service.permissions is None:
+        return False
+    return needs_ok(agent, actor)
 
 
 def free_flow_running(room: str) -> bool:
@@ -314,7 +327,14 @@ async def run_free_flow(
                 continue
             now = present.get(agent.key)
             successor = present.get(now.handed_to or "") if now and now.idle else None
-            if successor is not None and successor.key in handed:
+            if successor is not None and needs_their_ok(service, successor, actor):
+                await service.post_zof(
+                    room,
+                    f"{successor.name} runs on another person's account, so it's out of this run.",
+                )
+                drop(agent)
+                changed = True
+            elif successor is not None and successor.key in handed:
                 await service.post_zof(
                     room, f"{successor.name} takes {agent.name}'s place in Free Flow."
                 )
@@ -501,6 +521,8 @@ async def start_free_flow(
             raise ZofNeutralError(
                 "Free Flow needs a room with a coding agent.", code=ErrorCode.INVALID_INPUT
             )
+        if needs_their_ok(service, default, actor):
+            raise ZofNeutralError(NEEDS_OWNER, code=ErrorCode.FORBIDDEN)
         # Zof combines every change on the room's computer, so the agents must run there.
         refusal = await asyncio.to_thread(service._other_host, app, fresh, actor)
         if refusal is not None:
