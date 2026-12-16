@@ -97,3 +97,52 @@ def test_after_a_restart_the_room_gets_the_reply_and_its_card_once(store, monkey
     assert service.posted_changes == 1
     assert len(store.list_items(room).data) == before + 1
     assert not any(k.startswith(TURN_LABEL_PREFIX) for k in store.get_conversation(room).labels)
+
+
+def _cut_off_with_reply(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room, member, codex = _room(store)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(_CutOff(store, _snapshots("a" * 40)).agent_turn(None, room, codex, "go", "x"))
+    reply = _say(store, member, "assistant", "Added the test.", agent="codex-native-ui")
+    return room, codex, reply
+
+
+def test_two_servers_recovering_at_once_post_the_reply_once(store, monkeypatch):
+    room, _codex, reply = _cut_off_with_reply(store, monkeypatch)
+
+    class _Restarted(_TurnRoom):
+        async def _wait_turn(self, session, cursor, sent=None):
+            return [reply]
+
+    async def both():
+        conv = store.get_conversation(room)
+        first, second = (_Restarted(store, _snapshots("a" * 40)) for _ in range(2))
+        # Neither has removed the record yet when the other looks.
+        await first.recover_turns(conv)
+        await second.recover_turns(conv)
+        await asyncio.gather(*first._tasks, *second._tasks)
+
+    asyncio.run(both())
+    assert _room_texts(store, room).count("Added the test.") == 1
+
+
+def test_recovery_posts_nothing_once_the_adder_lost_access(store, monkeypatch):
+    room, _codex, reply = _cut_off_with_reply(store, monkeypatch)
+
+    class _Restarted(_TurnRoom):
+        async def _wait_turn(self, session, cursor, sent=None):
+            return [reply]
+
+        def _still_allowed(self, actor, room):
+            return False
+
+    service = _Restarted(store, _snapshots("a" * 40))
+
+    async def recover():
+        await service.recover_turns(store.get_conversation(room))
+        await asyncio.gather(*service._tasks)
+
+    asyncio.run(recover())
+    assert "Added the test." not in _room_texts(store, room)
+    assert not any(k.startswith(TURN_LABEL_PREFIX) for k in store.get_conversation(room).labels)
