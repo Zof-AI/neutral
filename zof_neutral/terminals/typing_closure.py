@@ -58,21 +58,13 @@ async def close_terminal_typing(instance: TerminalInstance, room: str) -> bool:
     detach = shlex.join(["detach-client", *_leave_command(room)])
     # "run-shell true", not "": older tmux releases refuse the empty command.
     leave = f'if-shell -F "#{{client_readonly}}" "run-shell true" {shlex.quote(detach)}'
-    # Older tmux (3.4) never fires an "Any" binding in a custom key table, so someone
-    # attaching after the close would stay. The hook turns them away as they arrive.
-    named = shlex.join(["detach-client", "-t", "#{client_name}", *_leave_command(room)])
-    arrived = (
-        f'if-shell -F "#{{||:#{{client_readonly}},#{{client_control_mode}}}}"'
-        f' "run-shell true" {shlex.quote(named)}'
-    )
     try:
         await instance._tmux_output("bind-key", "-T", _KEYS, "Any", leave)
         await instance._tmux_output("set-option", "-g", "key-table", _KEYS)
-        await instance._tmux_output("set-hook", "-g", "client-attached", arrived)
         if not await _set_pane_input(instance, on=False):
             return False
         for _ in range(_SWEEPS):
-            if not await _disconnect_writers(instance, room):
+            if not await disconnect_writers(instance, room):
                 break
         return True
     except _TmuxTargetGoneError:
@@ -82,7 +74,7 @@ async def close_terminal_typing(instance: TerminalInstance, room: str) -> bool:
         return False
 
 
-async def _disconnect_writers(instance: TerminalInstance, room: str) -> bool:
+async def disconnect_writers(instance: TerminalInstance, room: str) -> bool:
     """Disconnect everyone but viewers, telling them why; whether anyone was there."""
     listed = await instance._tmux_output(
         "list-clients", "-F", f"{_VIEWER} #{{client_control_mode}} #{{client_name}}"
@@ -104,8 +96,6 @@ async def reopen_terminal_typing(instance: TerminalInstance) -> bool:
     """Undo :func:`close_terminal_typing`; whether people can type again."""
     try:
         await instance._tmux_output("set-option", "-gu", "key-table")
-        with contextlib.suppress(RuntimeError):
-            await instance._tmux_output("set-hook", "-gu", "client-attached")
         return await _set_pane_input(instance, on=True)
     except _TmuxTargetGoneError:
         return True

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
 import time
@@ -22,6 +23,7 @@ from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, ROOMS_ON_HEAD
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
 from zof_neutral.terminals.typing_closure import (
     close_terminal_typing,
+    disconnect_writers,
     press_in_closed_terminal,
     reopen_terminal_typing,
 )
@@ -37,6 +39,8 @@ _CHECK_AFTER_S = 60.0
 _MAX_RETRY_S = 60.0
 _ASKED_AT_ONCE = 8
 _BETWEEN_KEYS_S = 0.5
+# Detaching every writer at once is lossy on older tmux (3.4), so sweep again soon.
+_SWEEP_EVERY_S = 1.0
 
 
 class RoomTyping:
@@ -51,6 +55,7 @@ class RoomTyping:
         self._server = server_client
         self._locks: dict[str, asyncio.Lock] = {}
         self._checks: dict[str, asyncio.Task[None]] = {}
+        self._sweeps: dict[str, asyncio.Task[None]] = {}
         self._closed_at: dict[str, float] = {}
         # The folder of a session's prompt hook, by its agent's terminal name.
         self.hook_dir: Callable[[str, str], Awaitable[Path | None]] | None = None
@@ -84,6 +89,7 @@ class RoomTyping:
             terminals.set_typing_closed(session_id, True, room=room)
             self._closed_at[session_id] = time.monotonic()
             self._check_later(session_id)
+            self._sweep_later(session_id)
             closed: list[str] = []
             done = True
             for entry in self._entries(session_id):
@@ -148,6 +154,7 @@ class RoomTyping:
             return False
         terminals.set_typing_closed(session_id, False)
         self._closed_at.pop(session_id, None)
+        self._stop_sweep(session_id)
         # Again, for an agent's terminal that started meanwhile and was closed as it did.
         if not await self._open_terminals(session_id):
             terminals.set_typing_closed(session_id, True)
@@ -173,6 +180,40 @@ class RoomTyping:
                 else None
             )
         )
+
+    def _sweep_later(self, session_id: str) -> None:
+        """Start turning away late attachers, replacing an earlier sweep."""
+        earlier = self._sweeps.pop(session_id, None)
+        if earlier is not None and earlier is not asyncio.current_task():
+            earlier.cancel()
+        task = asyncio.create_task(self._sweep(session_id), name=f"room-typing-sweep-{session_id}")
+        self._sweeps[session_id] = task
+        task.add_done_callback(
+            lambda done: (
+                self._sweeps.pop(session_id, None)
+                if self._sweeps.get(session_id) is done
+                else None
+            )
+        )
+
+    def _stop_sweep(self, session_id: str) -> None:
+        task = self._sweeps.pop(session_id, None)
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _sweep(self, session_id: str) -> None:
+        """Disconnect writers who attached after the close, until the session reopens."""
+        terminals = self._resources.terminal_registry
+        while terminals is not None and terminals.typing_closed(session_id):
+            await asyncio.sleep(_SWEEP_EVERY_S)
+            async with self._lock(session_id):
+                if not terminals.typing_closed(session_id):
+                    return
+                room = terminals.typing_room(session_id) or session_id
+                for entry in self._entries(session_id):
+                    if self._is_own(session_id, entry):
+                        with contextlib.suppress(Exception):
+                            await disconnect_writers(entry.instance, room)
 
     async def _check(self, session_id: str) -> None:
         """Ask until the server says; while it can't, the session stays closed."""
