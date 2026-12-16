@@ -307,11 +307,14 @@ def _patch_allow_cache(
 
 
 async def test_no_policy_allow_carries_configured_cache_window(
+    app: Any,
     client: httpx.AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """With no policies, ALLOW tells the runner how long it may reuse the answer."""
+    """With no policies and rooms off, ALLOW tells the runner how long it may reuse the answer."""
     _patch_allow_cache(monkeypatch, lambda: 30.0)
+    # With rooms on every call is asked about (test_with_rooms_on_no_answer_opens_the_allow_cache).
+    room_state(app.state, "flag_off")
     agent = await create_test_agent(client)
     session_id = await _create_session(client, agent["id"])
 

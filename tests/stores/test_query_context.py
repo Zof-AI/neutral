@@ -172,6 +172,8 @@ def test_conversation_store_names_create_and_get_queries(
             "zof_neutral.conversation_store.insert_conversation",
             "zof_neutral.conversation_store.insert_conversation",
             "zof_neutral.conversation_store.insert_conversation",
+            # Whether the parent holds outside content, which the child then carries.
+            "zof_neutral.conversation_store.insert_conversation",
             "zof_neutral.conversation_store.insert_conversation_metadata",
         ]
 

@@ -161,7 +161,9 @@ export function UpdateBanner({ variant = "floating" }: { variant?: "floating" | 
                 </p>
               )}
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Updating won’t interrupt existing sessions.
+                {visibleStatus.manualDownload
+                  ? "This copy can’t update itself. Download the new one and replace it; your settings stay."
+                  : "Updating won’t interrupt existing sessions."}
               </p>
             </>
           )}
@@ -224,7 +226,7 @@ export function UpdateBanner({ variant = "floating" }: { variant?: "floating" | 
                 onClick={() => void onDownload()}
                 loading={busyAction === "download"}
               >
-                Update now
+                {visibleStatus.manualDownload ? "Open downloads page" : "Update now"}
               </Button>
               <Button
                 variant="outline"

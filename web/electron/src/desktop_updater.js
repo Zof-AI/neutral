@@ -135,6 +135,10 @@ function describeUpdateError(err) {
  * @param {boolean} [deps.forceDevUpdateConfig] Enable the development update
  *   config in an unpackaged build (main.js sets this from !app.isPackaged).
  * @param {boolean} [deps.updatesEnabled] Disable the production feed for dev packages.
+ * @param {boolean} [deps.preview] Whether this is an unsigned preview build.
+ * @param {boolean} [deps.canSelfInstall] False when the OS would refuse an in-place
+ *   update (macOS without our signature); a new version then opens its download page.
+ * @param {() => Promise<void>} [deps.openDownloadPage] Open the page new versions are on.
  * @param {() => string} [deps.getCurrentVersion] Version shown in update UI.
  *   Defaults to Electron's real app version.
  * @param {(installReady: boolean) => void} [deps.onInstallReadyChange]
@@ -165,11 +169,19 @@ function createDesktopUpdater({
   iconPath,
   forceDevUpdateConfig = false,
   updatesEnabled = true,
+  preview = false,
+  canSelfInstall = true,
+  openDownloadPage = async () => {},
   getCurrentVersion = () => app.getVersion(),
   onInstallReadyChange = () => {},
 }) {
   let updateCheckTimer = null;
-  let currentUpdateStatus = { state: "idle" };
+  // Sent with every status so the update UI can say how this build gets new versions.
+  const installFacts = {
+    ...(preview ? { preview: true } : {}),
+    ...(canSelfInstall ? {} : { manualDownload: true }),
+  };
+  let currentUpdateStatus = { state: "idle", ...installFacts };
   let installPending = false;
   // A user-initiated ("Check for Updates…") check in flight — lets the error
   // handler surface a failure to the user only when they explicitly asked.
@@ -201,7 +213,8 @@ function createDesktopUpdater({
     return currentUpdateStatus;
   }
 
-  function broadcast(status) {
+  function broadcast(nextStatus) {
+    const status = { ...nextStatus, ...installFacts };
     const wasInstallReady = currentUpdateStatus.state === "downloaded";
     currentUpdateStatus = status;
     const installReady = status.state === "downloaded";
@@ -376,6 +389,7 @@ function createDesktopUpdater({
       reportUnavailableInDev();
       return Promise.reject(unavailableInDevError());
     }
+    if (!canSelfInstall) return openDownloadPage();
     // Enter the progress state immediately instead of waiting for the first
     // provider event. Fast downloads and slow-loading About windows then still
     // get a truthful starting state from the cached updater snapshot.
@@ -477,6 +491,11 @@ function createDesktopUpdater({
       if (!canUseFeed()) {
         reportUnavailableInDev();
         throw unavailableInDevError();
+      }
+      // Opening our own download page changes nothing on this computer.
+      if (!canSelfInstall) {
+        await downloadUpdate();
+        return;
       }
       const win = BrowserWindow.fromWebContents(event.sender);
       if (!(await confirmControl(win, "download"))) {

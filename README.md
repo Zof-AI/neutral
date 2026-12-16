@@ -514,8 +514,9 @@ To open it in the Neutral desktop app instead, use `--open-in-desktop` or set
 `ZOF_NEUTRAL_HOST_OPEN_IN_DESKTOP=1`; it falls back to the browser if the app is
 not installed, too old to accept the request, or does not respond within five
 seconds. URLs with base paths or query/fragment selectors stay in the browser
-to preserve their destination. There is no packaged desktop app yet; build one
-from [web/electron](web/electron/README.md).
+to preserve their destination. To install the desktop app, see
+[the unsigned preview](docs/desktop-preview.md): downloads, the warning each system
+shows, and how to check the checksum.
 
 ### Automations
 
