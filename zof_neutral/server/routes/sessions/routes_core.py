@@ -146,11 +146,14 @@ from zof_neutral.server.room_direct_writes import (
     ROOM_SIDE_CHAT_CLOSED,
     collaboration_on,
     refuse_closed_settings,
+    refuse_new_sub_agent,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_continuation_closed,
     room_label_keys,
     room_may_start_turns,
+    room_typing_refusal,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import SessionAccess, keep_signed_in
@@ -2722,6 +2725,9 @@ def register_core_routes(
                 conversation_store=conversation_store,
                 runner_router=runner_router,
             )
+            await refuse_new_sub_agent(
+                request.app.state, conversation_store, parsed_metadata.parent_session_id
+            )
 
         sandbox_profile = await prepare_profile(
             request,
@@ -3338,6 +3344,7 @@ def register_core_routes(
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
         if conv is None:
             raise _session_not_found()
+        conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         return SessionLabelsResponse(
             id=conv.id,
             # Collapse per-user pin keys for this caller (never leak another
@@ -3346,6 +3353,7 @@ def register_core_routes(
             starts_turns=await asyncio.to_thread(
                 room_may_start_turns, request.app.state, conversation_store, conv.id
             ),
+            typing_closed=room_typing_refusal(request.app.state, conv) is not None,
         )
 
     # ── GET /sessions ───────────────────────────────────────────

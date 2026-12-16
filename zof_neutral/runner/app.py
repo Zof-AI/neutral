@@ -3512,6 +3512,8 @@ def create_runner_app(
             session_id,
             init_context.envelope.execution_source if init_context.envelope is not None else None,
         )
+        if init_context.envelope is not None and _room_typing is not None:
+            await _room_typing.starting(session_id, init_context.envelope.snapshot.labels)
         if init_context.envelope is not None and _note_session_harness_override(
             session_id, init_context.envelope.snapshot.harness_override
         ):
@@ -6268,6 +6270,9 @@ def create_runner_app(
         entry = get_subagent_work(conv_id)
         return entry.work_id if entry is not None else None
 
+    from zof_neutral.runner.room_typing import RoomTyping
+
+    _room_typing = RoomTyping(resource_registry, server_client) if resource_registry else None
     _native_interrupt_runner = NativeInterruptRunner(
         server_client=server_client,
         resource_registry=resource_registry,
@@ -6278,6 +6283,7 @@ def create_runner_app(
         client_safe_error_detail=_client_safe_error_detail,
         logger=_logger,
         subagent_work_id_for_session=_subagent_work_id_for_session,
+        press_closed=_room_typing.press if _room_typing is not None else None,
     )
 
     def _discard_comment_relay(session_id: str, relay: ClaudeNativeToolRelay) -> None:
@@ -10461,6 +10467,21 @@ def create_runner_app(
 
     register_neutral_room_routes(app, _session_workspace_value)
 
+    from zof_neutral.runner.room_typing import register_room_typing_routes
+
+    async def _prompt_hook_dir(session_id: str, terminal_name: str) -> Path | None:
+        """Only these agents' hooks may reuse an earlier answer."""
+        if terminal_name == "claude":
+            return await _claude_prompt_bridge_dir(session_id)
+        if terminal_name == "codex":
+            return await _codex_native_bridge_dir_for_session(session_id)
+        return None
+
+    if _room_typing is not None:
+        _room_typing.hook_dir = _prompt_hook_dir
+    app.state.room_typing = _room_typing
+    register_room_typing_routes(app, _room_typing)
+
     register_mcp_routes(
         app,
         _publish_event=_publish_event,
@@ -10520,6 +10541,8 @@ def create_runner_app(
                     exc_info=True,
                     extra={"session_id": runner_primary_session_id()},
                 )
+        if _room_typing is not None:
+            await _room_typing.server_is_back()
         # A server outage at child-completion time fails the wake POST past its
         # bounded retries; the server is reachable again now, so re-deliver
         # those stranded wakes or the parent never learns its child finished.

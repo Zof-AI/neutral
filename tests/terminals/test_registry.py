@@ -380,6 +380,26 @@ def test_transfer_moves_terminal_without_closing_tmux(tmp_path: Path) -> None:
     assert reg.active_conversation_ids() == ["conv_new"]
 
 
+@pytest.mark.parametrize("closed", ["conv_old", "conv_new"])
+def test_a_terminal_closed_to_typing_never_moves(tmp_path: Path, closed: str) -> None:
+    """It takes no input, and would lock the chat it moved to."""
+    reg = TerminalRegistry()
+    instance = TerminalInstance(
+        name="claude",
+        session_key="main",
+        socket_path=tmp_path / "claude.sock",
+        private_dir=tmp_path / "claude",
+        running=True,
+    )
+    reg._by_conversation["conv_old"] = {("claude", "main"): instance}
+    reg.set_typing_closed(closed, True)
+    with pytest.raises(RuntimeError, match="Type in the room"):
+        reg.transfer("conv_old", "conv_new", "claude", "main")
+    assert reg.active_conversation_ids() == ["conv_old"]
+    reg.set_typing_closed(closed, False)
+    assert reg.transfer("conv_old", "conv_new", "claude", "main")
+
+
 def test_transfer_rejects_target_collision_without_moving_source(tmp_path: Path) -> None:
     """
     Transfer refuses to overwrite an existing target terminal.

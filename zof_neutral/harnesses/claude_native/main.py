@@ -27,6 +27,7 @@ import time
 import uuid
 
 from zof_neutral.llms.adapters._content import redact_binary_payloads
+from zof_neutral.native.native_terminal import end_if_typing_closed
 from zof_neutral.runtime.tool_result_replay import (
     blocks_from_parsed_list,
     image_payloads_in_blocks,
@@ -7616,6 +7617,7 @@ async def _read_claude_terminal_tmux(
     metadata = resp.json().get("metadata")
     if not isinstance(metadata, dict):
         return _ClaudeTerminalTmux(socket=None, target=None)
+    end_if_typing_closed(metadata)
     raw_socket = metadata.get("tmux_socket")
     raw_target = metadata.get("tmux_target")
     socket = Path(raw_socket) if isinstance(raw_socket, str) and raw_socket else None
