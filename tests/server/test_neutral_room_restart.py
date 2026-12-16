@@ -1,0 +1,100 @@
+"""A turn a server restart cuts off still reaches the room, exactly once."""
+
+import asyncio
+
+import pytest
+
+from tests.server.test_neutral_rooms import (
+    _room_texts,
+    _say,
+    _snapshots,
+    _Startup,
+    _TurnRoom,
+)
+from zof_neutral.server.neutral_rooms import (
+    MEMBER_KEY_LABEL,
+    MEMBER_ROOM_LABEL,
+    TURN_LABEL_PREFIX,
+    RoomAgent,
+    encode_member,
+    member_label,
+)
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+
+
+@pytest.fixture
+def store(tmp_path):
+    return SqlAlchemyConversationStore(f"sqlite:///{tmp_path / 'rooms.db'}")
+
+
+def _room(store):
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Codex").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "codex"})
+    codex = RoomAgent("codex", "codex-native", "theo", member, added_at=1)
+    store.set_labels(room, {member_label("codex"): encode_member(codex)})
+    return room, member, codex
+
+
+class _CutOff(_TurnRoom):
+    """The server goes down while the agent works: the turn's task is cancelled."""
+
+    async def _wait_turn(self, session, cursor, sent=None):
+        raise asyncio.CancelledError
+
+
+def test_a_turn_cut_off_by_a_restart_is_remembered(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room, _member, codex = _room(store)
+    service = _CutOff(store, _snapshots("a" * 40))
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(service.agent_turn(None, room, codex, "@Codex add a test", "leila"))
+    labels = store.get_conversation(room).labels
+    assert TURN_LABEL_PREFIX + "codex" in labels
+
+
+def test_a_finished_turn_leaves_nothing_to_recover(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room, _member, codex = _room(store)
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    asyncio.run(service.agent_turn(None, room, codex, "@Codex add a test", "leila"))
+    assert not any(k.startswith(TURN_LABEL_PREFIX) for k in store.get_conversation(room).labels)
+
+
+def test_after_a_restart_the_room_gets_the_reply_and_its_card_once(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room, member, codex = _room(store)
+    asyncio.run(
+        _TurnRoom(store, _snapshots("a" * 40)).agent_turn(None, room, codex, "hi", "leila")
+    )
+    # As agent_turn leaves it when the server stops mid-turn.
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(_CutOff(store, _snapshots("a" * 40)).agent_turn(None, room, codex, "go", "x"))
+    reply = _say(store, member, "assistant", "Added the test.", agent="codex-native-ui")
+    before = len(store.list_items(room).data)
+
+    class _Restarted(_TurnRoom):
+        posted_changes = 0
+
+        async def _wait_turn(self, session, cursor, sent=None):
+            return [reply]
+
+        async def _post_changes(self, room, agent, start=None):
+            self.posted_changes += 1
+            return None
+
+    service = _Restarted(store, _snapshots("a" * 40))
+
+    async def recover_twice():
+        conv = store.get_conversation(room)
+        await service.recover_turns(None, conv)
+        await service.recover_turns(None, conv)
+        await asyncio.gather(*service._tasks)
+        # A second server process (or a reload after the first finished) changes nothing.
+        await _Restarted(store, _snapshots("a" * 40)).recover_turns(None, conv)
+
+    asyncio.run(recover_twice())
+    assert _room_texts(store, room).count("Added the test.") == 1
+    assert service.posted_changes == 1
+    assert len(store.list_items(room).data) == before + 1
+    assert not any(k.startswith(TURN_LABEL_PREFIX) for k in store.get_conversation(room).labels)
