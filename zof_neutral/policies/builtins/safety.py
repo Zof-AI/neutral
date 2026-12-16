@@ -386,7 +386,7 @@ _OPENCODE_ACTIONS_WITHOUT_ASKING = frozenset(
     }
 )
 # Neutral's own tools have their own rules, except the ones that write files, run commands,
-# or start or drive another session or automation, which may not ask.
+# or start or drive another session, which may not ask. Automations have their own review.
 _OPENCODE_RELAY_CHANGES = frozenset(
     {
         f"{OPENCODE_OWN_TOOL_PREFIX}{tool}"
@@ -404,8 +404,6 @@ _OPENCODE_RELAY_CHANGES = frozenset(
             "sys_session_message",
             "sys_session_send",
             "sys_session_update",
-            "sys_scheduled_task_create",
-            "sys_scheduled_task_update",
         )
     }
 )

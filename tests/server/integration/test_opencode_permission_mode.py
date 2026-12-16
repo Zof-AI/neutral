@@ -112,8 +112,6 @@ async def test_neutrals_own_check_of_a_tool_does_not_ask_twice(
         "sys_session_message",
         "sys_session_send",
         "sys_session_update",
-        "sys_scheduled_task_create",
-        "sys_scheduled_task_update",
     ],
 )
 async def test_neutral_tools_that_write_files_or_run_commands_ask(
