@@ -558,6 +558,14 @@ def _render_startup_banner_ansi(
         else server_version
     )
 
+    from zof_neutral_ui_sdk.terminal._linkify import visible_controls
+
+    # An agent's name, model and folder can be anyone's text.
+    ui_name = visible_controls(ui_name, one_line=True)
+
+    def _row(text: str) -> BannerLine:
+        return BannerLine(visible_controls(text, one_line=True), dim=True)
+
     if header is None:
         banner = startup_banner_strings(
             ui_name,
@@ -568,18 +576,18 @@ def _render_startup_banner_ansi(
 
     info_lines: list[BannerLine] = []
     if header.description:
-        info_lines.append(BannerLine(header.description, dim=True))
+        info_lines.append(_row(header.description))
     # Model + credential on one row: "<model>  ·  <glyph credential>".
     # Either part may be absent (a subscription with no pinned model shows
     # just the credential; a remote target with no local harness shows
     # neither, so the row is skipped).
     if header.model_label and header.credential:
-        info_lines.append(BannerLine(f"{header.model_label}  ·  {header.credential}", dim=True))
+        info_lines.append(_row(f"{header.model_label}  ·  {header.credential}"))
     elif header.credential:
-        info_lines.append(BannerLine(header.credential, dim=True))
+        info_lines.append(_row(header.credential))
     elif header.model_label:
-        info_lines.append(BannerLine(header.model_label, dim=True))
-    info_lines.append(BannerLine(header.folder, dim=True))
+        info_lines.append(_row(header.model_label))
+    info_lines.append(_row(header.folder))
     # Server URL + installed version on one row: "<url>  ·  server <ver>".
     # The URL is shown for ANY server target, loopback included — a local
     # dev server (``http://127.0.0.1:<port>``) is meaningful context here,
@@ -591,9 +599,9 @@ def _render_startup_banner_ansi(
         url_row = display_url
         if version:
             url_row = f"{display_url}  ·  server {version}"
-        info_lines.append(BannerLine(url_row, dim=True))
+        info_lines.append(_row(url_row))
     elif version:
-        info_lines.append(BannerLine(f"server {server_version}", dim=True))
+        info_lines.append(_row(f"server {server_version}"))
 
     banner = startup_banner_strings(ui_name, info_lines=info_lines, art_color="#F43BA6")
     if header.creds_line:
@@ -605,7 +613,7 @@ def _render_startup_banner_ansi(
         return (
             f"{banner.ansi}\n\n"
             f"  {_ANSI_DIM}{lead}{_ANSI_RESET}\n"
-            f"  {_ANSI_DIM}{header.creds_line}{_ANSI_RESET}"
+            f"  {_ANSI_DIM}{visible_controls(header.creds_line, one_line=True)}{_ANSI_RESET}"
         )
     return banner.ansi
 
@@ -1171,16 +1179,14 @@ def _make_elicitation_prompt(
         if ctx.message:
             host.output(
                 Text.from_markup(
-                    f"   [{fmt.muted}]reason: {ctx.message}[/{fmt.muted}]",
+                    f"   [{fmt.muted}]reason: {escape(ctx.message)}[/{fmt.muted}]",
                 ),
             )
         if ctx.content_preview:
-            preview = ctx.content_preview
-            if len(preview) > 200:
-                preview = preview[:200] + "…"
+            # Whole and literal: the answer covers all of it, and markup in it could hide text.
             host.output(
                 Text.from_markup(
-                    f"   [{fmt.muted}]preview:[/{fmt.muted}] {preview}",
+                    f"   [{fmt.muted}]request:[/{fmt.muted}] {escape(ctx.content_preview)}",
                 ),
             )
         _is_external_url = (
@@ -1336,6 +1342,8 @@ def _server_event_to_sdk_event(event: object) -> object | None:
             # verdict is POSTed back to the child that parked on it, not
             # the ancestor stream the event was relayed onto.
             target_session_id=params.target_session_id,
+            request_digest=(params.model_extra or {}).get("request_digest"),
+            request_shortened=bool((params.model_extra or {}).get("request_shortened")),
         )
     if isinstance(event, CompactionInProgressEvent):
         return CompactionInProgress()
@@ -2139,6 +2147,21 @@ class _SessionsChatReplAdapter:
             )
         )
 
+    def _emit_browser_approval(self, message: str) -> None:
+        """Show the page where the open request can be approved."""
+        if self._on_event is None:
+            return
+
+        from zof_neutral.server.schemas import ErrorEvent, RetryErrorDetail
+
+        self._on_event(
+            ErrorEvent(
+                type="response.error",
+                source="execution",
+                error=RetryErrorDetail(code="approve_in_browser", message=message),
+            )
+        )
+
     def _emit_elicitation_resolve_error(self, exc: Exception) -> None:
         """
         Render an undeliverable elicitation verdict in the error panel.
@@ -2750,6 +2773,15 @@ class _SessionsChatReplAdapter:
         from zof_neutral_client._tool_handler import ElicitationRequestCtx
 
         elicitation_id = getattr(event, "elicitation_id", "")
+        preview = getattr(event, "content_preview", "")
+        digest = getattr(event, "request_digest", None)
+        if getattr(event, "request_shortened", False):
+            try:
+                full = await self._client.sessions.get_elicitation(session_id, elicitation_id)
+            except Exception:  # noqa: BLE001 — the card's own digest can still decline
+                full = {}
+            preview = str(full.get("full_request") or preview)
+            digest = full.get("request_digest") or digest
         hook = self._hooks.on_elicitation_request
         if hook is None:
             action = "decline"
@@ -2761,9 +2793,10 @@ class _SessionsChatReplAdapter:
                 mode=getattr(event, "mode", "form"),
                 phase=getattr(event, "phase", ""),
                 policy_name=getattr(event, "policy_name", ""),
-                content_preview=getattr(event, "content_preview", ""),
+                content_preview=preview,
                 response_id=self._current_response_id or "",
                 url=getattr(event, "url", None),
+                request_digest=digest,
             )
             try:
                 result = hook(ctx)
@@ -2808,12 +2841,19 @@ class _SessionsChatReplAdapter:
                     session_id,
                     elicitation_id,
                     resolve_payload,
+                    request_digest=digest,
                 )
                 return
             except ZofNeutralError as exc:
                 if exc.code == "not_found":
                     # Another client may have resolved it while the terminal
                     # prompt was open, or the first POST reached the server.
+                    return
+                if exc.code == "conflict" or (
+                    exc.code == "forbidden" and resolve_payload["action"] == "accept"
+                ):
+                    # Still open on the server; the turn goes on once it is approved there.
+                    self._emit_browser_approval(str(exc))
                     return
                 raise
             except Exception as exc:
@@ -7404,6 +7444,29 @@ def _reconstruct_terminals_from_items(
     return list(live.values())
 
 
+async def _typing_closed_reason(
+    client: ZofNeutralClient, conv_id: str, name: str, session: str
+) -> str | None:
+    """Why nobody types into this terminal, or ``None``; one that can't be checked is closed."""
+    from urllib.parse import quote
+
+    from zof_neutral.cli_diagnostics import printable
+    from zof_neutral.entities.session_resources import terminal_resource_id
+
+    terminal = quote(terminal_resource_id(name, session), safe="")
+    path = f"/v1/sessions/{quote(conv_id, safe='')}/resources/terminals/{terminal}"
+    try:
+        resp = await client._http.get(f"{client._base_url}{path}", timeout=5.0)
+        if resp.status_code == 404:
+            return None
+        if resp.status_code == 200:
+            reason = resp.json()["metadata"].get("typing_closed")
+            return printable(reason) if isinstance(reason, str) and reason else None
+    except Exception:  # noqa: BLE001 — any unreadable answer opens it read-only, never writable
+        _log.debug("could not check whether a terminal takes typing", exc_info=True)
+    return "Couldn't check whether this terminal belongs to a room."
+
+
 async def _open_terminal_in_tmux(
     target: OverlayTarget,
     *,
@@ -7466,6 +7529,10 @@ async def _open_terminal_in_tmux(
         # ``O`` / ``R`` on the main / sub-agent rows is harmless.
         return
     conv_id, name, session = decoded
+    from zof_neutral_ui_sdk.terminal._linkify import visible_controls
+
+    # The agent chose this name.
+    label = visible_controls(target.label, one_line=True)
 
     if not os.environ.get("TMUX"):
         # Outside tmux there's no host session for the new
@@ -7496,7 +7563,7 @@ async def _open_terminal_in_tmux(
         import sys as _sys
 
         print(
-            f"\nCan't open attach for {target.label}: items fetch failed.\n",
+            f"\nCan't open attach for {label}: items fetch failed.\n",
             file=_sys.stderr,
         )
         return
@@ -7506,11 +7573,17 @@ async def _open_terminal_in_tmux(
         for info in _reconstruct_terminals_from_items(items, conv_id=conv_id)
         if info.name == name and info.session == session
     ]
+    closed = None
+    if not (read_only and matches):
+        closed = await _typing_closed_reason(client, conv_id, name, session)
+    if not matches and closed is not None:
+        print(f"\n{closed}\n", file=sys.stderr)
+        return
     if not matches:
         import sys as _sys
 
         print(
-            f"\nCan't open attach for {target.label}: terminal is no longer "
+            f"\nCan't open attach for {label}: terminal is no longer "
             f"live (closed since the sidebar was built).\n",
             file=_sys.stderr,
         )
@@ -7528,7 +7601,7 @@ async def _open_terminal_in_tmux(
     # opens just to error and close).
     if not _tmux_session_alive(info.socket, info.target):
         print(
-            f"\nCan't open attach for {target.label}: tmux session is gone "
+            f"\nCan't open attach for {label}: tmux session is gone "
             f"(user likely exited the shell on a previous attach, killing "
             f"the agent's pane → window → session → tmux server). The "
             f"sidebar still shows it as live because no sys_terminal_close "
@@ -7538,6 +7611,9 @@ async def _open_terminal_in_tmux(
         )
         return
 
+    if closed is not None:
+        print(f"\n{closed} Opening it read-only.\n", file=_sys.stderr)
+        read_only = True
     # ``tmux new-window`` runs inside the user's existing tmux
     # session ($TMUX picks it up). The argument is the shell
     # command that the new window's pane will run — we hand
@@ -7556,8 +7632,7 @@ async def _open_terminal_in_tmux(
         )
     except (FileNotFoundError, _subprocess.CalledProcessError, _subprocess.TimeoutExpired):
         print(
-            f"\nCan't open attach for {target.label}: tmux new-window failed. "
-            f"Run manually: {inner}\n",
+            f"\nCan't open attach for {label}: tmux new-window failed. Run manually: {inner}\n",
             file=_sys.stderr,
         )
 

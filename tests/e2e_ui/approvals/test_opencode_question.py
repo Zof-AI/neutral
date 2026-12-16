@@ -11,6 +11,7 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.approvals import shown_answer
 from zof_neutral.harnesses.opencode_native.client import OpenCodeEvent
 from zof_neutral.harnesses.opencode_native.forwarder import OpenCodeNativeForwarder
 
@@ -106,7 +107,12 @@ def test_opencode_question_round_trips_through_web(
                     f"{base_url}/v1/sessions/{session_id}/events",
                     json={
                         "type": "approval",
-                        "data": {"elicitation_id": "frm_e2e", "action": "decline"},
+                        "data": {
+                            "elicitation_id": "frm_e2e",
+                            **shown_answer(
+                                httpx, session_id, "frm_e2e", "decline", base_url=base_url
+                            ),
+                        },
                     },
                     timeout=10.0,
                 ).raise_for_status()

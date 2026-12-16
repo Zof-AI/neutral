@@ -96,6 +96,7 @@ from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.terminals.control_bridge import bridge_tmux_control_to_websocket
 from zof_neutral.terminals.ws_common import (
     WS_CLOSE_INTERNAL_ERROR,
+    WS_CLOSE_TERMINAL_DETACHED,
     WS_CLOSE_TERMINAL_NOT_FOUND,
     WS_CLOSE_WRONG_REPLICA,
 )
@@ -106,6 +107,8 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 # How often an open write attach re-reads its session, so a hand-off stops its typing.
 _ROOM_RECHECK_SECONDS = 1.0
+# How long a refused attach waits for the client to be ready to show why.
+_FIRST_FRAME_WAIT_S = 2.0
 
 _WS_CLOSE_TERMINAL_NOT_FOUND: Final[int] = WS_CLOSE_TERMINAL_NOT_FOUND
 _WS_CLOSE_INTERNAL_ERROR: Final[int] = WS_CLOSE_INTERNAL_ERROR
@@ -180,7 +183,10 @@ def create_terminal_attach_router(
         )
         typing_gate = None
         if not read_only:
-            await _refuse_room_typing(websocket, session_id, conversation_store)
+            refused = await _room_typing_closed(websocket, session_id, conversation_store)
+            if refused is not None:
+                await _end_closed_attach(websocket, refused)
+                return
             typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
@@ -429,26 +435,47 @@ async def _authorize_terminal_attach(
     return user_id
 
 
-async def _refuse_room_typing(
+async def _room_typing_closed(
     websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
-) -> None:
-    """Keystrokes land in the room's folder, which only Land changes once agents join.
+) -> str | None:
+    """Why typing is refused, or ``None``.
 
+    Keystrokes land in the room's folder, which only Land changes once agents join.
     With collaboration on, a session whose room state can't be read is refused too.
     """
     from zof_neutral.server.room_direct_writes import collaboration_on
 
     if not collaboration_on(websocket.app.state):
-        return
-    conv = None
-    if conversation_store is not None:
-        try:
-            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
-        except Exception:
-            _logger.warning("Could not read room state for terminal attach", exc_info=True)
-    reason = _room_typing_refusal(websocket.app.state, conv)
-    if reason is not None:
-        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
+        return None
+    conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
+    return _room_typing_refusal(websocket.app.state, conv)
+
+
+async def _read_room_state(
+    app_state: object, session_id: str, conversation_store: ConversationStore | None
+) -> Conversation | None:
+    """The session as its room is now, or ``None`` when it can't be read."""
+    from zof_neutral.server.room_direct_writes import settle_sub_agent
+
+    if conversation_store is None:
+        return None
+    try:
+        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        return conv and await settle_sub_agent(app_state, conversation_store, conv)
+    except Exception:
+        _logger.warning("Could not read room state for terminal attach", exc_info=True)
+        return None
+
+
+async def _end_closed_attach(websocket: WebSocket, reason: str) -> None:
+    """Show *reason* and close as "detached"; terminal launchers retry every other refusal."""
+    await websocket.accept()
+    with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+        await websocket.send_bytes(f"\r\n{reason}\r\n".encode())
+        # A launcher sends its size before it starts printing; closed sooner, it shows nothing.
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(websocket.receive(), _FIRST_FRAME_WAIT_S)
+        await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=reason)
 
 
 def _room_typing_refusal(app_state: object, conv: Conversation | None) -> str | None:
@@ -500,12 +527,7 @@ def _room_typing_gate(
         if now - checked < _ROOM_RECHECK_SECONDS:
             return None
         checked = now
-        conv = None
-        if conversation_store is not None:
-            try:
-                conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
-            except Exception:
-                _logger.warning("Could not re-read room state for terminal attach", exc_info=True)
+        conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
         return _room_typing_refusal(websocket.app.state, conv)
 
     return refusal
@@ -593,7 +615,7 @@ async def _shuttle_ws_frames(
                 text = msg.get("text")
                 data = msg.get("bytes")
                 if may_type is not None and (refused := await may_type()) is not None:
-                    raise _RunnerWSClosed(status.WS_1008_POLICY_VIOLATION, refused)
+                    raise _RunnerWSClosed(WS_CLOSE_TERMINAL_DETACHED, refused)
                 if text is not None:
                     await runner_ws.send(text)  # type: ignore[attr-defined]
                 elif data is not None:

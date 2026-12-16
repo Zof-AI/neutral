@@ -23,7 +23,21 @@ unambiguous and catches a subtle regex break in one shot.
 
 from __future__ import annotations
 
-from zof_neutral_ui_sdk.terminal._linkify import linkify_ansi
+import io
+import re
+from typing import Any
+
+import pytest
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.text import Text
+from zof_neutral_ui_sdk.terminal._linkify import (
+    LinkifyingConsole,
+    SafeConsole,
+    linkify_ansi,
+    visible_controls,
+)
 
 # OSC 8 escape components — duplicated here from the module
 # (deliberately) so the test fails loudly if the module's
@@ -280,3 +294,37 @@ def test_linkify_mixed_rich_osc_8_and_bare_url() -> None:
     assert rich_block in out, f"Rich OSC 8 block was mutated. Output: {out!r}"
     # Bare URL wrapped.
     assert _wrap("https://bare.example.com") in out, f"Bare URL was not wrapped. Output: {out!r}"
+
+
+_HOSTILE = "hi\x1b[2J\x1b]0;title\x07 a\x9b31m \u202etxt.exe\u2066"
+
+
+@pytest.mark.parametrize("console_type", [SafeConsole, LinkifyingConsole])
+@pytest.mark.parametrize(
+    "wrap", [Text, Markdown, lambda text: Panel(Text(text)), lambda text: Text(text, style="bold")]
+)
+def test_text_from_others_prints_as_text(console_type: Any, wrap: Any) -> None:
+    """A message, name or file can't clear the screen, set the title or reorder a line."""
+    out = io.StringIO()
+    console_type(file=out, force_terminal=True, width=80, highlight=False).print(wrap(_HOSTILE))
+    shown = re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue())
+    assert not set(shown) & set("\x1b\x07\x9b\u202e\u2066")
+    assert "hi\u241b[2J\u241b]0;title" in shown and "txt.exe" in shown
+
+
+def test_ordinary_text_styles_and_links_are_unchanged() -> None:
+    """Languages, emoji, colours, tabs and links print exactly as a plain Rich console does."""
+    text = Text("héllo 你好 שלום 👩\u200d💻\tend\nnext", style="bold red")
+    text.append(" docs", style="link https://example.com/a")
+    printed = []
+    for console_type in (Console, SafeConsole):
+        out = io.StringIO()
+        console_type(file=out, force_terminal=True, width=80, highlight=False).print(text)
+        printed.append(re.sub(r"id=\d+", "", out.getvalue()))
+    assert printed[0] == printed[1]
+
+
+def test_a_label_prints_on_one_row_with_its_controls_as_marks() -> None:
+    assert visible_controls("tests: page-2 ✓", one_line=True) == "tests: page-2 ✓"
+    shown = visible_controls("t\x01\x1b]0;x\x07\x02\nnext", one_line=True)
+    assert shown == "t\u2401\u241b]0;x\u2407\u2402\u240anext"

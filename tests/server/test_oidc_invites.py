@@ -203,8 +203,8 @@ def test_redeem_admit_chain(tmp_path: Path, db_uri: str) -> None:
 def oidc_invite_client(tmp_path: Path, db_uri: str) -> Iterator[tuple[TestClient, str, AdminList]]:
     """OIDC router with invites enabled, mounted on a TestClient.
 
-    Yields the client, the admin's session JWT (for the Authorization
-    header), and the admin list (so tests can list/clear admins).
+    Yields the client, the admin's browser session JWT (for the cookie), and
+    the admin list (so tests can list/clear admins).
     """
     perm_store = SqlAlchemyPermissionStore(db_uri)
     account_store = SqlAlchemyAccountStore(db_uri)
@@ -228,6 +228,7 @@ def oidc_invite_client(tmp_path: Path, db_uri: str) -> Iterator[tuple[TestClient
         cookie_secret=config.cookie_secret,
         ttl_hours=8,
         provider="oidc",
+        browser_session=True,
     )
     with TestClient(app) as client:
         yield client, admin_jwt, admin_list
@@ -238,7 +239,8 @@ def test_invite_route_admin_mints_link(
 ) -> None:
     """An admin gets a usable invite URL pointing at /auth/login?invite=."""
     client, admin_jwt, _ = oidc_invite_client
-    resp = client.post("/auth/invite", headers={"Authorization": f"Bearer {admin_jwt}"})
+    client.cookies.set("ap_session", admin_jwt)
+    resp = client.post("/auth/invite")
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["invite_url"].startswith("http://localhost:8000/auth/login?invite=")

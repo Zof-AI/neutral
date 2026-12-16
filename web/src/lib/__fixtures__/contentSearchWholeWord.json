@@ -67,7 +67,7 @@
       "regex": false,
       "caseSensitive": true,
       "wholeWord": true,
-      "pattern": "\\bcaf(?:[\\x{E9}&&\\w]\\b|[\\x{E9}&&\\W])",
+      "pattern": "\\bcaf(?:[\\x{10FFFF}[\\x{E9}&&\\w]]\\b|[\\x{10FFFF}[\\x{E9}&&\\W]])",
       "sentRegex": true,
       "lines": [8]
     },
@@ -77,7 +77,7 @@
       "regex": false,
       "caseSensitive": true,
       "wholeWord": true,
-      "pattern": "\\bcafe(?:[\\x{301}&&\\w]\\b|[\\x{301}&&\\W])",
+      "pattern": "\\bcafe(?:[\\x{10FFFF}[\\x{301}&&\\w]]\\b|[\\x{10FFFF}[\\x{301}&&\\W]])",
       "sentRegex": true,
       "lines": [9]
     },
@@ -87,7 +87,7 @@
       "regex": false,
       "caseSensitive": true,
       "wholeWord": true,
-      "pattern": "(?:\\b[\\x{438}&&\\w]|[\\x{438}&&\\W])гл(?:[\\x{430}&&\\w]\\b|[\\x{430}&&\\W])",
+      "pattern": "(?:\\b[\\x{10FFFF}[\\x{438}&&\\w]]|[\\x{10FFFF}[\\x{438}&&\\W]])гл(?:[\\x{10FFFF}[\\x{430}&&\\w]]\\b|[\\x{10FFFF}[\\x{430}&&\\W]])",
       "sentRegex": true,
       "lines": [11]
     },
@@ -207,7 +207,7 @@
       "regex": false,
       "caseSensitive": true,
       "wholeWord": true,
-      "pattern": "(?:\\b[\\x{1E6C0}&&\\w]\\b|[\\x{1E6C0}&&\\W])",
+      "pattern": "(?:\\b[\\x{10FFFF}[\\x{1E6C0}&&\\w]]\\b|[\\x{10FFFF}[\\x{1E6C0}&&\\W]])",
       "sentRegex": true,
       "lines": [25]
     },
@@ -217,7 +217,7 @@
       "regex": false,
       "caseSensitive": true,
       "wholeWord": true,
-      "pattern": "(?:\\b[\\x{AB}&&\\w]|[\\x{AB}&&\\W])quote(?:[\\x{BB}&&\\w]\\b|[\\x{BB}&&\\W])",
+      "pattern": "(?:\\b[\\x{10FFFF}[\\x{AB}&&\\w]]|[\\x{10FFFF}[\\x{AB}&&\\W]])quote(?:[\\x{10FFFF}[\\x{BB}&&\\w]]\\b|[\\x{10FFFF}[\\x{BB}&&\\W]])",
       "sentRegex": true,
       "lines": [26]
     }

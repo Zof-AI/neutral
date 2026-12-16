@@ -43,6 +43,7 @@ import copy
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from cachetools import LRUCache
@@ -63,6 +64,25 @@ _pending: WorkspaceScopedCache[str, dict[str, dict[str, Any]]] = WorkspaceScoped
 # snapshot can skip other trees' sessions unread. Dropped with the session's
 # ``_pending`` entry.
 _roots: WorkspaceScopedCache[str, str] = WorkspaceScopedCache()
+
+
+@dataclass(frozen=True)
+class FullRequest:
+    """The whole text of a prompt, with the digest that approves it and the one its card has."""
+
+    digest: str
+    text: str
+    shown: str
+
+
+# A longer request can't be shown whole, so its card can only be turned down.
+_MAX_FULL_REQUEST_CHARS = 8 * 1024 * 1024
+# Full prompt texts stay off the stream, where a large input would reach every viewer.
+_full_requests: WorkspaceScopedCache[tuple[str, str], FullRequest] = WorkspaceScopedCache(
+    lambda: LRUCache(
+        maxsize=64 * _MAX_FULL_REQUEST_CHARS // 8, getsizeof=lambda full: len(full.text) + 256
+    )
+)
 # Absence from the pending index is not proof of confirmation. Keep recent
 # resolution evidence for polling clients, bounded across all workspaces.
 _native_resolutions: WorkspaceScopedCache[tuple[str, str], Literal["unanswered", "confirmed"]] = (
@@ -241,6 +261,7 @@ def resolve(conversation_id: str, elicitation_id: str) -> None:
         if ids is None:
             return
         removed = ids.pop(elicitation_id, None) is not None
+        _full_requests.pop((conversation_id, elicitation_id), None)
         count = len(ids)
         if not ids:
             _pending.pop(conversation_id, None)
@@ -503,6 +524,22 @@ def lookup(
     return None
 
 
+def remember_full_request(
+    conversation_id: str, elicitation_id: str, *, digest: str, text: str, shown: str
+) -> None:
+    """Keep the whole text of a prompt about to be published, until it is resolved."""
+    with _lock:
+        _full_requests.pop((conversation_id, elicitation_id), None)
+        if len(text) <= _MAX_FULL_REQUEST_CHARS:
+            _full_requests[(conversation_id, elicitation_id)] = FullRequest(digest, text, shown)
+
+
+def full_request_for(conversation_id: str, elicitation_id: str) -> FullRequest | None:
+    """Return the whole text of a waiting prompt, or ``None`` when it isn't held."""
+    with _lock:
+        return _full_requests.get((conversation_id, elicitation_id))
+
+
 def native_resolution_for(
     conversation_id: str, elicitation_id: str
 ) -> Literal["unanswered", "confirmed"] | None:
@@ -524,6 +561,7 @@ def reset_for_tests() -> None:
     global _observer
     with _lock:
         _pending.clear()
+        _full_requests.clear()
         _roots.clear()
         _native_resolutions.clear()
         _revisions.clear()

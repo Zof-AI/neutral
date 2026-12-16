@@ -102,6 +102,7 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
     native_coding_agent_for_wrapper_label,
 )
+from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
@@ -137,6 +138,7 @@ from zof_neutral.runtime.policies.approval import (
     resolve_ask_timeout,
 )
 from zof_neutral.runtime.policies.builder import (
+    OPENCODE_MODE_POLICY_NAME,
     _sum_subtree_usage,
     ancestor_ids_from_tree,
     load_session_tree,
@@ -195,6 +197,7 @@ from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     SessionAccess,
     require_access_and_level_sync,
+    workspace_files_shared,
 )
 from zof_neutral.server.routes._auth_helpers import (
     attribution_user as _attribution_user,
@@ -239,6 +242,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _RUNNER_FORWARD_TIMEOUT,
     _RUNNER_RELAY_READY_TIMEOUT_S,
     _RUNNER_SESSION_INIT_TIMEOUT_S,
+    _SERVER_ISSUED_PROMPT_ID_RE,
     _SUBAGENT_FORWARD_RECONNECT_WAIT_S,
     _TERMINAL_RESPONSE_EVENT_TYPES,
     _TURN_ACTOR_LABEL,
@@ -283,6 +287,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _unbound_managed_launch_tasks,
     get_caps,
     get_server_runner_router,
+    note_prompt_kind,
     session_stream,
     set_server_runner_router,
 )
@@ -461,6 +466,7 @@ from zof_neutral.server.session_mcp_selection import (
     worker_sandbox,
 )
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.server.shown_requests import may_open, seal_request, shown_digest
 from zof_neutral.server.startup_inputs import (
     STARTUP_LABEL,
     StartupInputContext,
@@ -473,6 +479,7 @@ from zof_neutral.server.subagent_activity import (
     record_claude_subagent_return,
     record_subagent_activity,
 )
+from zof_neutral.server.terminal_addresses import hide_closed_item_addresses
 from zof_neutral.session_event_batch import MAX_SESSION_EVENT_REQUEST_BYTES
 from zof_neutral.session_level_cap import ZOF_TURNS_LABEL
 from zof_neutral.spec.types import (
@@ -523,6 +530,7 @@ from zof_neutral.util.session_lifecycle import (
     title_without_closed_marker,
 )
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
+from zof_neutral.zof import claims_server_event
 
 if TYPE_CHECKING:
     from zof_neutral.entities.workflow import Workflow
@@ -544,12 +552,57 @@ def _harness_elicitation_request_fingerprint(params: ElicitationRequestParams) -
     :returns: A sha256 hex digest of the canonicalized params, e.g.
         ``"9f86d081..."``.
     """
+    dumped = params.model_dump(mode="json")
+    # Server-added keys (shown_requests) land after some callers build their
+    # params, so they must not split one card's fingerprint in two.
+    for key in ("request_digest", "request_shortened", "whole_form_digest", "target_session_id"):
+        dumped.pop(key, None)
     canonical = json.dumps(
-        params.model_dump(mode="json"),
+        dumped,
         sort_keys=True,
         separators=(",", ":"),
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+_UNKNOWN_APPROVAL = (
+    "Elicitation not found or already resolved. The server may have restarted, or another copy "
+    "of it holds the request. Run the tool again to ask again."
+)
+
+
+def _streamed_prompt_is_new(session_id: str, event: Mapping[str, Any]) -> bool:
+    """Whether a sealed, streamed prompt may be shown: it can't replace one still open."""
+    elicitation_id = event.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return False
+    shown = pending_elicitations.lookup(elicitation_id, conversation_id=session_id)
+    if shown is not None:
+        # A stream that reconnects repeats its own prompt unchanged.
+        return shown_digest(shown[1]) == shown_digest(event)
+    return (
+        elicitation_id not in _pending_policy_ask_writes
+        and elicitation_id not in _harness_elicitation_owners
+    )
+
+
+def _note_streamed_prompt(
+    session_id: str, event: Mapping[str, Any], own_computer: Mapping[str, Any]
+) -> None:
+    """Remember the kind of a prompt this session's runner streamed from an in-app harness."""
+    elicitation_id = event.get("elicitation_id")
+    try:
+        params = ElicitationRequestParams.model_validate(event.get("params"))
+    except ValidationError:
+        return
+    if isinstance(elicitation_id, str):
+        note_prompt_kind(
+            session_id,
+            elicitation_id,
+            _harness_elicitation_request_fingerprint(params),
+            own_computer.get("tool_name"),
+            own_computer.get("leaves_sandbox") is not False,
+        )
 
 
 async def _publish_and_wait_for_harness_elicitation(
@@ -562,6 +615,12 @@ async def _publish_and_wait_for_harness_elicitation(
     elicitation_id: str | None = None,
     tool_name: str | None = None,
     tool_input: dict[str, Any] | None = None,
+    server_issued: bool = False,
+    own_computer_tool: str | None = None,
+    source: str = "hook",
+    effect: Any = None,
+    asked_by: str | None = None,
+    card_hides_details: bool = False,
 ) -> ElicitationResult | None:
     """
     Publish one harness-originated elicitation and wait for web verdict.
@@ -605,11 +664,48 @@ async def _publish_and_wait_for_harness_elicitation(
     :param tool_input: Gated tool input, e.g. ``{"command": "ls"}``,
         used with ``tool_name`` to disambiguate the result when several
         same-named prompts are parked at once.
+    :param server_issued: The ask is the server's own, so it may use an id the server minted.
+    :param own_computer_tool: The tool, when the prompt only concerns the agent's computer.
+    :param source: What opened the prompt; another source can't take over its id.
+    :param effect: What the caller will act on, when ``params`` alone doesn't say it all.
+    :param asked_by: The signed-in caller the agent asked as, when known.
+    :param card_hides_details: The card leaves something out, so it can't approve by itself.
+    :raises ZofNeutralError: 400 when a harness prompt uses an id kept for the server's asks.
     :returns: Web verdict, or ``None`` on terminal-side resolution,
         timeout, or disconnect.
     """
+    conversation = (
+        await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        if conversation_store is not None
+        else None
+    )
+    # Nothing may yield from here until the prompt is registered, or two could claim one id.
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    elif (
+        _harness_elicitation_owners.get(elicitation_id) not in (None, session_id)
+        or (
+            not server_issued
+            and (
+                _SERVER_ISSUED_PROMPT_ID_RE.fullmatch(elicitation_id)
+                or elicitation_id in _pending_policy_ask_writes
+            )
+        )
+        or not may_open(session_id, elicitation_id, source)
+    ):
+        raise ZofNeutralError("This elicitation id is taken.", code=ErrorCode.INVALID_INPUT)
+    event_payload = seal_request(
+        session_id,
+        ElicitationRequestEvent(
+            type="response.elicitation_request", elicitation_id=elicitation_id, params=params
+        ).model_dump(),
+        source=source,
+        agent_id=conversation.agent_id if conversation is not None else None,
+        asked_by=asked_by,
+        effect={"tool": tool_name, "input": tool_input, "request": effect},
+        card_hides_details=card_hides_details,
+    )
+    params = ElicitationRequestParams.model_validate(event_payload["params"])
     future: asyncio.Future[ElicitationResult] = asyncio.get_running_loop().create_future()
     # ``resolved_elsewhere`` is set when a native-side signal proves the
     # prompt was answered outside the web UI: either a mirrored tool
@@ -642,12 +738,7 @@ async def _publish_and_wait_for_harness_elicitation(
         if tombstone is not None:
             # Verdict from the un-parked gap; None = terminal answered (fail-ask).
             return tombstone.result
-        event = ElicitationRequestEvent(
-            type="response.elicitation_request",
-            elicitation_id=elicitation_id,
-            params=params,
-        )
-        event_payload = event.model_dump()
+        note_prompt_kind(session_id, elicitation_id, request_fingerprint, own_computer_tool, False)
         session_stream.publish(session_id, event_payload)
         published_request = True
         if conversation_store is not None:
@@ -703,6 +794,9 @@ async def _publish_and_wait_for_harness_elicitation(
             settled = True
             verdict = future.result()
             settled_action = getattr(verdict, "action", None)
+            if server_issued:
+                # This answer is now spent: the stored copy must not allow a second run.
+                _harness_pre_resolved_elicitations.pop(elicitation_id, None)
             return verdict
         settled = parked.resolved_elsewhere.is_set()
         return None
@@ -3270,13 +3364,25 @@ async def _hold_native_ask_gate_impl(
     """
     tool_name = data.get("name")
     tool_input = data.get("arguments")
+    message = result.reason or "Approval required"
+    card: dict[str, Any] = {"content_preview": json.dumps(data)}
+    asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
+    if asks_for_opencode:
+        from zof_neutral.harnesses.opencode_native.permissions import approval_card
+
+        # The card already names OpenCode, so the policy's own name would only be noise.
+        message = message.removeprefix(f"{OPENCODE_MODE_POLICY_NAME}: ")
+        card |= (
+            approval_card(str(tool_name), tool_input if isinstance(tool_input, dict) else {}) or {}
+        )
+    card["content_preview"] = card["content_preview"][:1024]
     params = ElicitationRequestParams(
         mode="form",
-        message=result.reason or "Approval required",
+        message=message,
         requestedSchema={},
         phase=phase.value,
         policy_name=result.deciding_policy or "unknown",
-        content_preview=json.dumps(data)[:1024],
+        **card,
     )
     # Per-policy ``ask_timeout`` override wins over the spec-level default.
     timeout_s = float(resolve_ask_timeout(engine, result))
@@ -3285,9 +3391,11 @@ async def _hold_native_ask_gate_impl(
     # this ASK in the native terminal before parking on the web verdict.
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
-    _spawn_native_approval_popup_forward(
-        session_id, elicitation_id, params.message, result.deciding_policy
-    )
+    # OpenCode's terminal already shows its own question for these.
+    if not asks_for_opencode:
+        _spawn_native_approval_popup_forward(
+            session_id, elicitation_id, params.message, result.deciding_policy
+        )
     verdict = await _publish_and_wait_for_harness_elicitation(
         request,
         session_id=session_id,
@@ -3297,6 +3405,9 @@ async def _hold_native_ask_gate_impl(
         conversation_store=conversation_store,
         tool_name=tool_name if isinstance(tool_name, str) else None,
         tool_input=tool_input if isinstance(tool_input, dict) else None,
+        server_issued=True,
+        source="policy",
+        effect=data,
     )
     # Explicit user decline → raise so callers can abort the turn rather
     # than feeding a DENY message to the LLM and letting it continue.
@@ -7443,6 +7554,7 @@ async def _ensure_runner_session_initialized(
     suppress_recovery_turn: bool = False,
     require_success: bool = False,
     trigger: str = "session_ensure",
+    confirm_recovery_turn: bool = False,
 ) -> bool:
     """
     Drive — and wait for — the runner's session-init handshake.
@@ -7493,6 +7605,8 @@ async def _ensure_runner_session_initialized(
         finishes.
     :param require_success: Raise ``runner_unavailable`` when the handshake
         fails instead of using the message path's best-effort fallback.
+    :param confirm_recovery_turn: Without an *initializer*, which decides this itself: whether
+        the runner asks the server once more before it resumes a turn.
     :returns: ``True`` when a current runner explicitly confirmed its native
         terminal is ready; ``False`` for legacy or non-native responses.
     """
@@ -7516,6 +7630,7 @@ async def _ensure_runner_session_initialized(
                             conv,
                             server_version=VERSION,
                             suppress_recovery_turn=suppress_recovery_turn,
+                            confirm_recovery_turn=confirm_recovery_turn,
                         ),
                         conv,
                     ),
@@ -11164,6 +11279,9 @@ async def _relay_runner_stream_once(
                         event = json.loads(payload)
                     except json.JSONDecodeError:
                         continue
+                    if claims_server_event(event):
+                        _logger.warning("Relay: dropped a room event session=%s", session_id)
+                        continue
                     evt_type = event.get("type", "")
                     status_intake = _next_status_intake() if evt_type == "session.status" else None
                     status_at_intake = _session_status_cache.get(session_id)
@@ -11938,6 +12056,26 @@ async def _relay_runner_stream_once(
                                 },
                             }
                     if evt_type == "response.elicitation_request":
+                        _asking = await asyncio.to_thread(
+                            conversation_store.get_conversation, session_id
+                        )
+                        event = seal_request(
+                            session_id,
+                            event,
+                            source="runner",
+                            agent_id=_asking.agent_id if _asking is not None else None,
+                        )
+                        if not _streamed_prompt_is_new(session_id, event):
+                            _logger.warning(
+                                "Dropped a streamed prompt that reuses an open id: session=%s",
+                                session_id,
+                                extra={"session_id": session_id},
+                            )
+                            continue
+                        _params = event.get("params")
+                        _prompt = isinstance(_params, dict) and _params.get("own_computer")
+                        if isinstance(_prompt, dict):
+                            _note_streamed_prompt(session_id, event, _prompt)
                         session_stream.publish(session_id, event)
                         await asyncio.to_thread(
                             _publish_elicitation_request_to_ancestors,
@@ -12222,8 +12360,13 @@ async def _ensure_runner_relay_ready_impl(
 async def _register_policy_elicitation(
     session_id: str,
     result: PolicyResult,
-    arguments_preview: str,
+    *,
+    tool_name: str,
+    arguments: object,
+    agent_id: str | None,
     conversation_store: ConversationStore,
+    actor: str | None = None,
+    credential_user: str | None = None,
 ) -> str:
     """
     Publish an elicitation request event on the session stream.
@@ -12238,8 +12381,12 @@ async def _register_policy_elicitation(
         e.g. ``"conv_abc123"``.
     :param result: The :class:`PolicyResult` with action=ASK,
         carrying the reason and deciding_policy fields.
-    :param arguments_preview: Truncated argument string for
-        the elicitation UI preview (max ~1024 chars).
+    :param tool_name: The tool as it will run, with its connector,
+        e.g. ``"jira__delete_issue"``.
+    :param arguments: What the tool will run with.
+    :param agent_id: The agent asking.
+    :param actor: The user the agent acts for.
+    :param credential_user: Whose connector account the call uses.
     :param conversation_store: Store used to mirror child-session
         prompts into ancestor streams.
     :returns: The generated elicitation id,
@@ -12251,7 +12398,7 @@ async def _register_policy_elicitation(
         requested_schema={},
         phase=Phase.TOOL_CALL.value,
         policy_names=result.deciding_policies or ["unknown"],
-        content_preview=arguments_preview[:1024],
+        content_preview=f"{tool_name}({json.dumps(arguments, ensure_ascii=False)})",
     )
     # Approval state lives on the runner (in-memory
     # _pending_approvals dict of elicitation_id → Future).
@@ -12259,8 +12406,13 @@ async def _register_policy_elicitation(
     # returns the elicitation_id. The runner parks on the
     # Future; the client's approval event is forwarded to the
     # runner which resolves it. No server-side state needed.
-    _elicit_event = build_elicitation_request_event(
-        elicitation_id, elicitation, session_id=session_id
+    _elicit_event = seal_request(
+        session_id,
+        build_elicitation_request_event(elicitation_id, elicitation, session_id=session_id),
+        source="policy",
+        agent_id=agent_id,
+        asked_by=actor,
+        effect={"tool": tool_name, "arguments": arguments, "credential_user": credential_user},
     )
     session_stream.publish(session_id, _elicit_event)
     await asyncio.to_thread(
@@ -12378,8 +12530,11 @@ async def _evaluate_tool_call_policy(
     elicitation_id = await _register_policy_elicitation(
         session_id=session_id,
         result=result,
-        arguments_preview=arguments_str,
+        tool_name=tool_name,
+        arguments=args_payload,
+        agent_id=conv.agent_id,
         conversation_store=conversation_store,
+        actor=(actor or {}).get("run_as"),
     )
     # The deciding policy's writes (e.g. a cost-budget checkpoint via
     # ``state_updates``) must land ONLY on approve. This relay path returns
@@ -12569,6 +12724,7 @@ async def _wake_parent_for_blocked_child(
     conversation_store: ConversationStore,
     runner_router: RunnerRouter | None,
     agent_store: AgentStore | None = None,
+    may_start_turns: Callable[[str], bool | None] | None = None,
 ) -> bool:
     """
     Deliver a parent-wake notice when a sub-agent blocks on an approval.
@@ -12593,7 +12749,10 @@ async def _wake_parent_for_blocked_child(
         consulted as a fallback).
     :param agent_store: Resolves the parent agent's current bundle, so a
         reinstall since the parent's last turn reaches this wake turn too.
-    :returns: ``True`` when the notice was dispatched to the parent's runner;
+    :param may_start_turns: Blocking; whether the parent may start a turn nobody sent, e.g.
+        not in a room whose agents work in their own copies. ``None`` lets every parent.
+    :returns: ``True`` when the notice was dispatched to the parent's runner, or the
+        parent takes no turns, so trying again would change nothing;
         ``False`` when delivery could not happen (parent gone, no runner bound,
         or the forward raised a transport error).
     """
@@ -12606,6 +12765,10 @@ async def _wake_parent_for_blocked_child(
             child.id,
         )
         return False
+    if may_start_turns is not None:
+        allowed = await asyncio.to_thread(may_start_turns, parent_id)
+        if not allowed:
+            return allowed is False
     runner_client = await _get_runner_client(parent_id, runner_router)
     if runner_client is None:
         # WARNING (not DEBUG): an unbound parent is the transient-miss case the
@@ -12669,6 +12832,7 @@ def configure_subagent_block_notifier(
     conversation_store: ConversationStore,
     runner_router: RunnerRouter | None,
     agent_store: AgentStore | None = None,
+    may_start_turns: Callable[[str], bool | None] | None = None,
 ) -> Callable[[], None]:
     """
     Install the parent-wake notifier on the elicitation publish path.
@@ -12688,6 +12852,7 @@ def configure_subagent_block_notifier(
     :param runner_router: Router used by the wake to reach the parent's
         bound runner. ``None`` in in-process setups.
     :param agent_store: Lets each wake name the parent agent's current bundle.
+    :param may_start_turns: See :func:`_wake_parent_for_blocked_child`.
     :returns: A callable that uninstalls the observer and cancels any
         in-flight wake futures. Call from the lifespan teardown.
     """
@@ -12714,6 +12879,7 @@ def configure_subagent_block_notifier(
             conversation_store=conversation_store,
             runner_router=runner_router,
             agent_store=agent_store,
+            may_start_turns=may_start_turns,
         )
 
     notifier = SubagentBlockNotifier(
@@ -13949,6 +14115,9 @@ async def _create_session_from_existing_agent(
             permission_store,
             conversation_store,
         )
+        from zof_neutral.server.room_direct_writes import refuse_new_sub_agent
+
+        await refuse_new_sub_agent(request.app.state, conversation_store, body.parent_session_id)
 
     from zof_neutral.factory.role_launch import (
         require_role_labels,
@@ -14634,6 +14803,15 @@ async def _create_session_from_existing_agent(
     initial_labels.update(automation_permission_labels)
     initial_labels.update(creator_permission_labels)
     initial_labels.update(inherited_mcp_labels)
+    # Nobody watches an automation, so its sessions ask only when the automation says so.
+    if launched_by_scheduled_task_id is None and created_by_scheduled_task_id is None:
+        initial_labels.update(
+            opencode_mode_labels(
+                selected_harness,
+                validated_launch_args,
+                *(s.labels for s in (_parent_for_routing, created_by) if s is not None),
+            )
+        )
     if created_worktree_path is not None:
         from zof_neutral.server.routes._host_worktree import (
             WORKTREE_ROOT_LABEL_KEY,
@@ -15180,6 +15358,13 @@ def _create_session_from_bundle(
         if terminal_launch_args is not None:
             metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
 
+    if mode_labels := opencode_mode_labels(
+        _spec_harness(spec),
+        metadata.terminal_launch_args,
+        parent.labels if parent is not None else None,
+    ):
+        metadata = metadata.model_copy(update={"labels": {**metadata.labels, **mode_labels}})
+
     if agent_store is not None and metadata.parent_session_id is None:
         agent = uploaded_agent_for(
             agent_store,
@@ -15339,16 +15524,11 @@ async def _handle_mcp_tools_call(
         unavailable, or the underlying MCP call fails.
     """
 
-    from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+    from zof_neutral.native.turn_identity import TURN_PARAMS, requested_turn
 
-    raw_turn_id = params.get(TURN_ID_PARAM)
-    raw_carried_turn_ids = params.get(CARRIED_TURN_IDS_PARAM)
+    raw_turn_id, raw_carried_turn_ids = requested_turn(params, params=True)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
-    params = {
-        key: value
-        for key, value in params.items()
-        if key not in (TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM)
-    }
+    params = {key: value for key, value in params.items() if key not in TURN_PARAMS}
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")
@@ -15479,7 +15659,7 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(rpc_id, -32000, "Invalid elicitation id")
         pending = _pending_policy_ask_writes.get(elicitation_id_from_state)
         if pending is None:
-            return _mcp_error_response(rpc_id, -32000, "Elicitation not found or already resolved")
+            return _mcp_error_response(rpc_id, -32000, _UNKNOWN_APPROVAL)
         identity = (session_id, namespaced_name, (actor or {}).get("run_as"), credential_user)
         if not pending.from_mcp or pending.mcp_call_identity != identity:
             return _mcp_error_response(rpc_id, -32000, "Approval does not match this call")
@@ -15487,9 +15667,22 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(
                 rpc_id, -32000, "Retry arguments do not match the approved request"
             )
+        # What the caller says about the answer counts only when it turns the call down.
         approval = input_responses.get(elicitation_id_from_state) or {}
         if approval.get("action") != "accept":
             return _mcp_error_response(rpc_id, -32000, "Tool call denied by user")
+        if pending.answer is None:
+            return _mcp_error_response(
+                rpc_id,
+                -32000,
+                "Nobody has approved this tool call here. If someone did, another copy of the "
+                "server took the answer. Run the tool again to ask again.",
+            )
+        if not pending.answer.allows_run():
+            _pending_policy_ask_writes.pop(elicitation_id_from_state, None)
+            return _mcp_error_response(
+                rpc_id, -32000, "The approval was declined or has expired. Run the tool again."
+            )
 
         # A connector rule tightened while the card was open still wins over the approval.
         connector_action, connector_reason = await _connector_action()
@@ -15521,6 +15714,15 @@ async def _handle_mcp_tools_call(
                 rpc_id,
                 -32000,
                 retry_result.denial_message,
+            )
+
+        if retry_result.data != pending.transformed_arguments:
+            _pending_policy_ask_writes.pop(elicitation_id_from_state, None)
+            return _mcp_error_response(
+                rpc_id,
+                -32000,
+                "A policy changed what this call would run since it was approved. "
+                "Run the tool again to ask again.",
             )
 
         # Recheck after policy evaluation yields: another retry may have consumed it.
@@ -15612,8 +15814,13 @@ async def _handle_mcp_tools_call(
             elicitation_id = await _register_policy_elicitation(
                 session_id,
                 call_result,
-                json.dumps(arguments)[:1024],
-                conversation_store,
+                tool_name=namespaced_name,
+                # A policy may have rewritten the arguments; the card shows what will run.
+                arguments=arguments if call_result.data is None else call_result.data,
+                agent_id=conv.agent_id,
+                conversation_store=conversation_store,
+                actor=(actor or {}).get("run_as"),
+                credential_user=credential_user,
             )
             # Keep the reviewed call and deferred writes together until approval.
             _pending_policy_ask_writes[elicitation_id] = _PendingPolicyAskWrites(
@@ -16708,6 +16915,10 @@ async def _get_session_snapshot(
         response.labels["zof_neutral.codex_native.side_chat_resume"] = (
             "true" if supported else "false"
         )
+    if request is not None:
+        response.items = await hide_closed_item_addresses(
+            request.app.state, conv_store, session_id, response.items, headers=request.headers
+        )
     response.inference_configured = inference_configured
     response.inference_error = inference_error
     response.usage_included = include_usage
@@ -16768,6 +16979,10 @@ def _read_session_snapshot_inputs(
             conv = conversation_store.get_conversation(session_id)
         if conv is None:
             raise _session_not_found()
+        # The page offers the files this person can open, so it needs the deciding chat's answer.
+        conv = dataclasses.replace(
+            conv, share_workspace_files=workspace_files_shared(conv, conversation_store)
+        )
         agent: Agent | None = None
         if conv.agent_id is not None:
             try:

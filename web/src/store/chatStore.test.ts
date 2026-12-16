@@ -2547,6 +2547,17 @@ describe("chatStore — handleSessionEvent (session.* events)", () => {
       expect(useChatStore.getState().codexApprovalMode).toBe("approve-for-me");
     });
 
+    it("keeps a reported mode beside the chosen one until a switch is confirmed", () => {
+      useChatStore.setState({ conversationId: "conv_abc", codexApprovalMode: "read-only" });
+      const event = { type: "session_codex_approval_mode", conversationId: "conv_abc" } as const;
+      handleSessionEvent({ ...event, approvalMode: "full-access", reported: true });
+      expect(useChatStore.getState().codexApprovalMode).toBe("read-only");
+      expect(useChatStore.getState().reportedPermissionMode).toBe("full-access");
+      handleSessionEvent({ ...event, approvalMode: "ask-for-approval" });
+      expect(useChatStore.getState().codexApprovalMode).toBe("ask-for-approval");
+      expect(useChatStore.getState().reportedPermissionMode).toBe("");
+    });
+
     it("ignores an approval-mode event from a different session", () => {
       useChatStore.setState({ conversationId: "conv_open", codexApprovalMode: "ask-for-approval" });
       handleSessionEvent({
@@ -4796,6 +4807,37 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
 });
 
 describe("chatStore — submitApproval", () => {
+  it("says the request changed when the card was replaced before the answer arrived", async () => {
+    bindConversationForTest("conv_abc");
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      blocks: [{ ...elicitationBlock("elic_xyz"), requestDigest: "shown" }],
+    });
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+        action: "accept",
+        request_digest: "shown",
+      });
+      // The stream put the replacing request on the card while the answer was on its way.
+      useChatStore.setState({
+        blocks: [{ ...elicitationBlock("elic_xyz"), requestDigest: "replaced" }],
+      });
+      return new Response(JSON.stringify({ error: { code: "conflict", message: "Reload" } }), {
+        status: 409,
+      });
+    });
+
+    await useChatStore
+      .getState()
+      .submitApproval("elic_xyz", "accept", undefined, undefined, undefined, "shown");
+
+    expect(useChatStore.getState().blocks[0]).toMatchObject({
+      requestDigest: "replaced",
+      status: "pending",
+      sendFailure: { reason: "changed", action: "accept" },
+    });
+  });
+
   it("keeps Kiro pending, deduplicates clicks and ignores a late failed POST after receipt", async () => {
     bindConversationForTest("conv_kiro");
     useChatStore.setState({

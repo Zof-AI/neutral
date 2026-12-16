@@ -42,6 +42,7 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.approvals import shown_answer
 from zof_neutral.harnesses.cursor_native.permissions import (
     CursorPendingToolCall,
     _run_one_question,
@@ -175,7 +176,12 @@ def test_cursor_multiselect_question_renders_checkboxes(
                     f"{base_url}/v1/sessions/{session_id}/events",
                     json={
                         "type": "approval",
-                        "data": {"elicitation_id": elicitation_id, "action": "decline"},
+                        "data": {
+                            "elicitation_id": elicitation_id,
+                            **shown_answer(
+                                httpx, session_id, elicitation_id, "decline", base_url=base_url
+                            ),
+                        },
                     },
                     timeout=10.0,
                 ).raise_for_status()

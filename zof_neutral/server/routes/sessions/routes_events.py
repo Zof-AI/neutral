@@ -149,11 +149,15 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
+    collaboration_on,
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
+    room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
+    room_may_start_turns,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -175,6 +179,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import needs_browser_session
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -290,7 +295,9 @@ from zof_neutral.server.routes._sessions.helpers import (
     _publish_session_superseded,
     _publish_status,
     _query_host_runner_status,
+    _record_approval_answer,
     _remove_session_worktree_best_effort,
+    _require_answerable,
     _require_external_status_forward,
     _require_filesystem_attachment_harness,
     _resolve_harness,
@@ -303,6 +310,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _stop_superseded_loops,
     _stream_live_events,
     _wait_for_runner_client,
+    note_browser_answer,
     reconcile_orphaned_running_status,
     require_filesystem_attachment_runtime,
 )
@@ -366,6 +374,7 @@ from zof_neutral.server.session_orchestration import (
     peer_message_context,
     require_orchestration_source,
 )
+from zof_neutral.server.shown_requests import seal_request
 from zof_neutral.server.startup_inputs import StartupDispatch, StartupInputContext, session_inputs
 from zof_neutral.server.subagent_activity import (
     native_subagent_terminal_status,
@@ -410,6 +419,7 @@ from zof_neutral.util.session_lifecycle import (
     is_session_closed,
     title_without_closed_marker,
 )
+from zof_neutral.zof import reject_server_event
 from zof_neutral.zof.human_input import browser_chat_actor, person_wrote
 
 # custom-lint: disable-next=workspace-scoped-cache -- lock; collision only serializes
@@ -1383,6 +1393,11 @@ def register_events_routes(
         reporting_runner = _reporting_runner_id(request)
         if reporting_runner is not None and reporting_runner != conv.runner_id:
             raise ZofNeutralError("session is not bound to this runner", code=ErrorCode.FORBIDDEN)
+        # Asked again here, as an agent may have joined since the runner was told to resume.
+        if not await asyncio.to_thread(
+            room_may_start_turns, request.app.state, conversation_store, session_id
+        ):
+            return {"admitted": False}
         recoverer = getattr(request.app.state, "host_session_recoverer", None)
         admitted = recoverer is not None and await asyncio.to_thread(
             recoverer.admit_turn, session_id, recovery_id
@@ -1925,6 +1940,24 @@ def register_events_routes(
             )
             == "claude-sdk"
         )
+        conv = await settle_sub_agent(request.app.state, conversation_store, conv)
+        if (
+            starts_turn
+            and body.data.get("role") != "assistant"
+            and collaboration_on(request.app.state)
+            and _has_bound_runner_authority(request, conv)
+        ):
+            # A timer, a saved prompt or a finished sub-agent: in a closed room the runner keeps
+            # its authority to report, not to start a turn.
+            allowed = await asyncio.to_thread(
+                room_may_start_turns, request.app.state, conversation_store, session_id
+            )
+            if allowed is False:
+                raise ZofNeutralError(
+                    room_closed_sentence(conv.labels, ROOM_AGENT_STOPPED), code=ErrorCode.CONFLICT
+                )
+            if allowed is None or room_is_joining(session_id):
+                raise RetryLater(ROOM_JOINING)
         # Checked and marked with no await between, so an input and a
         # ``/clear`` moving the session cannot both proceed. Covers saved
         # startup inputs too, which are dispatched without ``in_flight``.
@@ -2048,6 +2081,7 @@ def register_events_routes(
             _EXTERNAL_CODEX_COLLABORATION_MODE_CHANGE_TYPE,
             _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE,
         ):
+            reject_server_event(body.type, body.data)
             try:
                 parse_item_data(body.type, {"type": body.type, **body.data})
             except (ValueError, TypeError) as exc:
@@ -2918,11 +2952,20 @@ def register_events_routes(
             # to the runner for runner-side (policy) elicitations.
             # The dedicated URL endpoint (``.../elicitations/{eid}/
             # resolve``) routes through the same helper.
-            await _resolve_elicitation(session_id, body.data, runner_router, conversation_store)
+            if not isinstance(request, Request):
+                raise ZofNeutralError("An approval can't be queued", code=ErrorCode.FORBIDDEN)
+            if not isinstance(body.data.get("elicitation_id", ""), str):
+                raise ZofNeutralError("Invalid elicitation id", code=ErrorCode.INVALID_INPUT)
+            verdict = await _require_answerable(
+                request, user_id, auth_provider, conv, conversation_store, body.data
+            )
+            note_browser_answer(request, auth_provider, session_id, verdict)
+            _record_approval_answer(session_id, verdict, user_id)
+            await _resolve_elicitation(session_id, verdict, runner_router, conversation_store)
             # Apply any policy writes deferred by the relay tool-call ASK gate
             # (e.g. a cost-budget checkpoint) now that the verdict is in.
             await _apply_pending_policy_ask_writes(
-                session_id, conv, conversation_store, agent_store, body.data
+                session_id, conv, conversation_store, agent_store, verdict
             )
             return {"queued": False}
         if body.type == _MCP_ELICITATION_TYPE:
@@ -2947,7 +2990,13 @@ def register_events_routes(
                 elicitation_id=elicit_id,
                 params=elicit_params,
             )
-            _mcp_elicit_payload = event.model_dump()
+            _mcp_elicit_payload = seal_request(
+                session_id,
+                event.model_dump(),
+                source="mcp_server",
+                agent_id=conv.agent_id,
+                asked_by=user_id,
+            )
             from zof_neutral.server.routes import sessions as _sessions_facade
 
             _sessions_facade.session_stream.publish(session_id, _mcp_elicit_payload)
@@ -3750,6 +3799,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TITLE_TYPE:
@@ -3777,6 +3827,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE:
@@ -3785,6 +3836,7 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
+                unverified=needs_browser_session(request, auth_provider),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TODOS_TYPE:
@@ -4942,6 +4994,7 @@ def register_events_routes(
                 # the CHILD conversation's stream, and per-conversation
                 # scoping would hide co-viewers on other agents.
                 presence_root_id=conv.root_conversation_id,
+                conversation_store=conversation_store,
             ),
             media_type="text/event-stream",
             headers={

@@ -4255,6 +4255,7 @@ async def test_elicitation_choice_handler_asks_for_one_button_per_option() -> No
         "Ran command",
         {"command": "ls"},
         ["Allow", "Allow this session", "Reject"],
+        ["Allow", "Reject"],
     )
 
     assert chosen == "Allow this session"
@@ -4270,6 +4271,7 @@ async def test_elicitation_choice_handler_asks_for_one_button_per_option() -> No
     assert "Ran command" in params.message
     assert params.content_preview == 'Ran command({"command": "ls"})'
     assert params.phase == "tool_call"
+    assert (params.model_extra or {})["one_time_choices"] == ["Allow", "Reject"]
     assert not ctx.cancelled.was_set
 
 
@@ -4284,7 +4286,8 @@ async def test_elicitation_choice_handler_declines_on_a_dismissed_card() -> None
     adapter._current_ctx = ctx  # type: ignore[assignment]
 
     assert (
-        await adapter._stable_elicitation_choice_handler("shell", {}, ["Allow", "Reject"]) is None
+        await adapter._stable_elicitation_choice_handler("shell", {}, ["Allow", "Reject"], [])
+        is None
     )
     assert ctx.cancelled.was_set
 
@@ -4298,7 +4301,8 @@ async def test_elicitation_choice_handler_declines_without_a_turn() -> None:
     assert adapter._current_ctx is None
 
     assert (
-        await adapter._stable_elicitation_choice_handler("shell", {}, ["Allow", "Reject"]) is None
+        await adapter._stable_elicitation_choice_handler("shell", {}, ["Allow", "Reject"], [])
+        is None
     )
 
 

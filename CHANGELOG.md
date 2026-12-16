@@ -27,9 +27,22 @@ Unreleased until it ships to `main`.
   checks the agents' work for conflicts on your computer, shows you what will
   land, and lands it once you confirm. The room always says the work was not
   checked by Zof. Where Zof is connected, its check is still required.
+- In a room with agents, a message to an agent someone else added waits for that
+  person. They see the exact text and approve or decline it; an approval runs it
+  once on their account. Still behind the room collaboration flag. Turning
+  rooms off expires every request still waiting.
+- Once a room has agents, its own agent starts no turn by itself, typing into
+  its terminals is refused, and its sub-agents stop with it when another agent
+  joins.
 
 ### Changed
 
+- Codex, OpenCode and Pi no longer ask before every connector write. They ask
+  once a tool from outside Neutral has returned something, and a tool server
+  that copies Neutral's name counts as outside.
+- New OpenCode chats ask before editing files or running commands, and the
+  composer shows the mode. The owner can let OpenCode run without asking. Chats
+  that already exist keep running without asking, and now say so.
 - The cards under "See what Zof can test" now say **Learn more** and explain the
   test in a window over the page, with one next step: Connect Zof, or the Zof
   console once it is connected.
@@ -37,13 +50,69 @@ Unreleased until it ships to `main`.
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with
   room collaboration on).
+- Only a session's owner can allow more than one request — switch to auto
+  mode, allow all edits or directories, or answer "always allow" for later
+  requests. Everyone else can still approve each request once.
 - Creating an invite or resetting a member's password needs a browser sign-in.
   A script that does either with a token now gets a 403: "sign in to the web app
   with your password to do this". Use **Settings → Members** instead.
   `zof-neutral login` works as before.
+- On servers with sign-in (accounts or OIDC), anything that lets agents do more
+  now needs a person signed in to the web app. With a bearer token these answer
+  403 and say which page to open:
+  - looser connector tool rules, for the workspace or for yourself; adding,
+    refreshing or disabling a connector, and setting its shared account, its
+    sign-in app or your own account; turning on an MCP server on a computer
+    (**Settings → Integrations**);
+  - changing server policies (**Settings → Policies**), or changing or removing a
+    session's policies;
+  - invites on OIDC servers, now on **Settings → Members**, and approving another
+    device or command line;
+  - switching a running session to a looser permission mode, changing its launch
+    options (also when you resume it from the command line with other options; start
+    a new session instead), replacing its agent, or changing an agent that sessions
+    are using.
+
+  The desktop app on OIDC servers and the iOS app sign in with a token, so make
+  these changes in a browser for now. A token can still make rules stricter, switch
+  a session to its strictest mode, and add built-in session policies that only
+  block or ask. Scripted servers set their policies in the config file before
+  the first start; see [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies).
+  Servers without sign-in work as before.
+- On those servers, a mode you switch to inside Claude Code's or Codex's own
+  terminal shows as "(reported)" and isn't kept when the session restarts. Choose
+  it in the web app to keep it.
+- On servers with sign-in, a session keeps its policies through `/clear` and
+  `/rewind`, also when you type `/clear` in the harness's own terminal.
+- A session started from one that has read outside content asks before connector
+  writes too.
+- With accounts or OIDC sign-in, some decisions now need a person signed in to
+  the web app: changing the server's sharing settings; sharing a session,
+  automation, workflow, space or project, or raising someone's level; letting
+  viewers browse a session's files; moving work into a shared project; changing
+  where a shared automation runs; turning Factory on or letting other projects
+  read a board; and, in a room, adding an agent, handing off, landing and
+  changing the room's settings. A script or an agent's share tool that does one
+  of these with a token gets a 403 with a link to the page where a person can do
+  it. This includes the token `zof-neutral login` saves, client-credentials
+  tokens, and the desktop and mobile apps' OIDC sign-in. A token can still
+  remove access, or lower it on a session or space. On every server, sharing,
+  landing, hand-offs, adding agents and changing a room's settings are refused
+  when an agent asks. Otherwise servers without Neutral's sign-in work as
+  before; the deploy guide says what that means behind a sign-in proxy.
 - After a tool returns outside content, connector writes keep asking until you
-  send new messages from the web app. On a server without sign-in they keep
-  asking for the rest of that session.
+  send new messages from the web app. Without sign-in, or behind a proxy header
+  or custom sign-in, they keep asking for the rest of that session.
+- With sign-in, approving a connector write or anything a server policy asks
+  about needs the web app. The command-line chat, the terminal pop-up and Slack
+  show the link, and can still decline. Claude Code's ordinary prompts about
+  commands and files can still be approved from the command line.
+- An answer to an approval now names the exact request it was given for. If the
+  request changed in the meantime, the answer is refused with "This request
+  changed. Reload to see the current request." Reload web tabs that were open
+  during the update. A script that answers approvals must send the card's
+  `params.request_digest` back as `request_digest`. A long request shows only
+  its start, and can be approved once its full text is opened.
 - One switch for rooms. `room_collaboration` on the server now decides for
   every agent's computer, so hosts need no setting. If a computer is too old,
   Neutral says to update it before an agent is added. Turning rooms off leaves each

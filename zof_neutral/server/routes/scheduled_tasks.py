@@ -68,6 +68,7 @@ from zof_neutral.server.room_direct_writes import (
 )
 from zof_neutral.server.routes._agent_origin import require_agent_origin
 from zof_neutral.server.routes._auth_helpers import require_access_and_level, require_user
+from zof_neutral.server.routes._browser_session import require_person_to_share_into
 from zof_neutral.server.routes._host_launch import resolve_host_owner
 from zof_neutral.server.routes._session_create_validation import (
     validate_existing_host_workspace,
@@ -999,8 +1000,19 @@ def create_scheduled_tasks_router(
         # Match /v1/projects owner scoping ("local" in single-user mode).
         return None if auth_provider is None else owner
 
-    async def _owned_project_id(project_owner: str | None, project_id: str) -> str:
-        """Return *project_id* if it is one of the owner's projects, else a 404."""
+    async def _owned_project_id(
+        request: Request,
+        project_owner: str | None,
+        project_id: str,
+        *,
+        moves_from: str | None = None,
+        moves: str | None = None,
+    ) -> str:
+        """Return *project_id* if it is one of the owner's projects, else a 404.
+
+        :param moves: What existing work goes there, e.g. ``"this automation"``; a token may
+            not put it in a shared project unless it is there already (*moves_from*).
+        """
         if project_store is None:
             raise ZofNeutralError(
                 "projects are not available on this server", code=ErrorCode.NOT_FOUND
@@ -1008,6 +1020,10 @@ def create_scheduled_tasks_router(
         project = await asyncio.to_thread(project_store.get, project_id, user_id=project_owner)
         if project is None:
             raise ZofNeutralError("Project not found", code=ErrorCode.NOT_FOUND)
+        if moves is not None and project.id != moves_from:
+            await require_person_to_share_into(
+                request, auth_provider, project, f"move {moves} into a shared project"
+            )
         return project.id
 
     async def _bind_agent(agent: Agent, owner_id: str | None) -> Agent:
@@ -1849,7 +1865,13 @@ def create_scheduled_tasks_router(
                 registration = lock
                 try:
                     if body.project_id is not None:
-                        project_id = await _owned_project_id(project_owner, body.project_id)
+                        project_id = await _owned_project_id(
+                            request,
+                            project_owner,
+                            body.project_id,
+                            moves_from=source.project_id if source is not None else None,
+                            moves="this session's history" if source is not None else None,
+                        )
                     if source is not None:
                         source_copy = await _copy_source_session(
                             source,
@@ -2831,7 +2853,9 @@ def create_scheduled_tasks_router(
         project_owner = _project_owner(owner)
         cancellation: asyncio.CancelledError | None = None
         # Rechecked under the task's lock, so a grant made meanwhile counts.
-        shared_target_guard = agent_shared_target_guard(request, fields, permission_store)
+        shared_target_guard = agent_shared_target_guard(
+            request, fields, permission_store, auth_provider
+        )
 
         def guard(locked: ScheduledTask) -> None:
             if manager_guard is not None:
@@ -2891,11 +2915,15 @@ def create_scheduled_tasks_router(
                     )
                 # On the derived fields, so a session the update clears counts as a change.
                 await require_agent_keeps_shared_target(
-                    request, fields, existing, permission_store
+                    request, fields, existing, permission_store, auth_provider
                 )
                 if fields.get("project_id") is not None:
                     fields["project_id"] = await _owned_project_id(
-                        project_owner, fields["project_id"]
+                        request,
+                        project_owner,
+                        fields["project_id"],
+                        moves_from=existing.project_id,
+                        moves="this automation",
                     )
                 # Off the event loop: a deployment's store may call out while it writes.
                 updating = asyncio.ensure_future(

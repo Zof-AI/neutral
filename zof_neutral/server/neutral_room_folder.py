@@ -13,6 +13,7 @@ MAX_LABEL_CHARS = 256
 NOT_CONNECTED = "The room's computer isn't connected, so agents can't get their own copy yet."
 WAKING = "The room's computer is waking up. Try again in a moment."
 UNREACHABLE = "Zof couldn't reach the room's computer. Try again in a moment."
+OUTDATED = "Update Neutral on the room's computer, then add the agent again."
 RETRY_AFTER_S = 5
 
 
