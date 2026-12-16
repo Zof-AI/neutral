@@ -42,9 +42,8 @@ def _refused(room, status, **kwargs):
     return str(refused.value)
 
 
-@pytest.mark.parametrize("viewer", ["theo", "leila"])
-def test_the_adder_or_owner_undoes_one_agents_work(room, viewer):
-    done = asyncio.run(_undo(room, viewer=viewer))
+def test_the_adder_undoes_one_agents_work(room):
+    done = asyncio.run(_undo(room, viewer="theo"))
 
     assert sorted(done.undone) == ["new.py", "pay.py"]
     assert (room.copy("codex") / "pay.py").read_text() == "one\n"
@@ -65,8 +64,50 @@ def test_undo_recorded_in_feed_and_said_in_the_room(room):
     assert git(room.copy("codex"), "show", f"{label}:pay.py") == "one"
 
 
-def test_undo_only_adder_or_owner(room):
-    assert "Only the person who added" in _refused(room, 403, viewer="sam")
+@pytest.mark.parametrize("viewer", ["sam", "leila"])
+def test_undo_only_by_the_person_who_added_the_agent(room, viewer):
+    # Not even the room's owner: the work is the adder's, and undo would lose it.
+    assert "Only the person who added" in _refused(room, 403, viewer=viewer)
+
+
+def _handed_to_codex(room, adder):
+    from zof_neutral.server.neutral_rooms import RoomAgent
+
+    old = RoomAgent("cursor", "cursor-native", adder, None, idle=True, handed_to="codex")
+    room.store.set_labels(room.room, {member_label("cursor"): encode_member(old)})
+
+
+def test_undo_refused_when_the_copy_holds_someone_elses_handed_on_work(room):
+    _handed_to_codex(room, "sam")
+    assert "handed on" in _refused(room, 409)
+    shown = asyncio.run(RoomChangesReader(room).changes(room.conversation(), "theo"))
+    codex = next(a for a in shown.authors if a.key == "codex")
+    assert (codex.can_undo, "handed on" in (codex.undo_blocked or "")) == (False, True)
+
+
+def test_undo_allowed_when_the_handed_on_work_was_the_adders_own(room):
+    _handed_to_codex(room, "theo")
+    assert sorted(asyncio.run(_undo(room)).undone) == ["new.py", "pay.py"]
+
+
+def test_the_listing_says_why_undo_is_off(room):
+    def blocked(viewer, refusal=None):
+        shown = asyncio.run(
+            RoomChangesReader(room).changes(room.conversation(), viewer, refusal=refusal)
+        )
+        codex = next(a for a in shown.authors if a.key == "codex")
+        return codex.can_undo, codex.undo_blocked
+
+    assert blocked("theo") == (True, None)
+    assert blocked("theo", "Undo in the browser, signed in.") == (
+        False,
+        "Undo in the browser, signed in.",
+    )
+    can, why = blocked("leila")
+    assert not can and "Only the person who added" in why
+    room._working[(room.room, "codex")] = 1
+    can, why = blocked("theo")
+    assert not can and "is working" in why
 
 
 def test_the_listing_says_who_may_undo_each_agents_work(room):
@@ -76,7 +117,7 @@ def test_the_listing_says_who_may_undo_each_agents_work(room):
 
     # Claude Code is the room's own, so its adder is the owner.
     assert [may(v) for v in ("leila", "theo", "sam", None)] == [
-        [True, True],
+        [True, False],
         [False, True],
         [False, False],
         [False, False],

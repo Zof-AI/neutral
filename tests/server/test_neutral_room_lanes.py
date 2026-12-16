@@ -104,6 +104,18 @@ def test_describe_says_what_a_working_agent_is_doing(rooms):
     assert rooms.shown(claude)["activity"] is None
 
 
+def test_a_viewer_who_cant_open_files_sees_no_file_names(rooms, published):
+    claude, _ = rooms.agents
+    rooms.working(claude)
+    rooms._paths[rooms.room] = {"claude": ["web/a.ts"]}
+    rooms.lanes.note(claude.session_id, [_call("Edit", file_path="/work/copy/web/pay.ts")])
+    shown = rooms.describe(rooms.room, claude, "sam", "leila", files=False)
+    assert (shown["activity"], shown["paths"]) == ("editing a file", [])
+    # The live event reaches everyone in the room, so it never names a file.
+    assert "pay.ts" not in str(published)
+    assert rooms.shown(claude)["activity"] == "editing web/pay.ts"
+
+
 @pytest.mark.parametrize(
     ("call", "line"),
     [
@@ -125,7 +137,7 @@ def test_activity_event_throttled(rooms, published):
     rooms.working(claude)
     for name in ("a.py", "b.py", "c.py"):
         rooms.lanes.note(claude.session_id, [_call("Edit", file_path=f"/work/copy/{name}")])
-    assert [event["activity"] for event in published] == ["editing a.py"]
+    assert [event["activity"] for event in published] == ["editing a file"]
 
 
 def test_waiting_counts_the_messages_behind_a_running_turn(rooms, published):

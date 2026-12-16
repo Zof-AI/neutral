@@ -183,3 +183,11 @@ def test_a_handoff_is_recorded_once_it_is_done(rooms, monkeypatch):
     (entry,) = _feed(rooms).entries
     assert (entry.kind, entry.person) == ("handed_off", "Leila Arden")
     assert [agent.name for agent in entry.agents] == ["Claude Code", "Codex"]
+
+
+def test_feed_names_no_file_to_a_viewer_who_cant_open_them(rooms):
+    _changed(rooms, "claude", "Claude Code", "api/pay.py", "api/new.py")
+    conv = rooms.store.get_conversation(rooms.room)
+    (entry,) = room_feed(rooms, conv, None, files=False).entries
+    assert (entry.files, entry.more_files) == ([], 2)
+    assert "pay.py" not in entry.model_dump_json()
