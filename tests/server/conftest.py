@@ -14,7 +14,7 @@ import contextlib
 import logging
 import sqlite3
 import threading
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -774,3 +774,33 @@ async def auth_client(
     """HTTP client wired to the auth-enabled app."""
     async with _app_client(auth_app, mock_llm, tmp_path) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def _answers_name_the_shown_request(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Answer like a client that just read the card, for tests about something else.
+
+    A test that marks ``names_its_request`` gets the real check with nothing filled in.
+    """
+    if request.node.get_closest_marker("names_its_request"):
+        return
+    from zof_neutral.runtime import pending_elicitations
+    from zof_neutral.server.routes._sessions import helpers
+    from zof_neutral.server.shown_requests import DIGEST_KEY, shown_digest
+
+    check = helpers.require_shown_request
+
+    def answer_what_is_shown(
+        session_id: str, elicitation_id: object, answer: Mapping[str, Any]
+    ) -> None:
+        if DIGEST_KEY not in answer and isinstance(elicitation_id, str):
+            full = pending_elicitations.full_request_for(session_id, elicitation_id)
+            found = pending_elicitations.lookup(elicitation_id, conversation_id=session_id)
+            if found is not None:
+                digest = full.digest if full is not None else shown_digest(found[1])
+                answer = {**answer, DIGEST_KEY: digest}
+        check(session_id, elicitation_id, answer)
+
+    monkeypatch.setattr(helpers, "require_shown_request", answer_what_is_shown)

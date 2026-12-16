@@ -3,7 +3,7 @@ import { clearLocalReviewContexts, usePendingLocalReviewContexts } from "@/lib/l
 import { serviceSettingsPath } from "@/lib/integrationsPaths";
 import { buildOutgoingMessage, carriesMessageContext } from "@/lib/outgoingComposerMessage";
 import { useWarmSwitchConversationId } from "@/lib/warmSessionSwitch";
-import { ApprovalAnswerableContext } from "@/components/blocks/ApprovalCard";
+import { ApprovalAnswerableContext, ApprovalOwnerContext } from "@/components/blocks/ApprovalCard";
 import { SelectionPopup } from "@/components/chat/SelectionPopup";
 import {
   EditSentMessageContext,
@@ -376,6 +376,7 @@ import { modelPickerKindForConv, type NativeModelPickerKind } from "@/lib/compos
 
 import { isClaudeNativeSession } from "@/lib/claudePermissionMode";
 import { isCodexNativeSession } from "@/lib/codexPlanMode";
+import { isOpenCodeNativeSession } from "@/lib/openCodeMode";
 import {
   isPermissionModeCycleKey,
   nextCycledPermissionMode,
@@ -2014,20 +2015,22 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
           alone — this surface's composer and chrome below bail out. */}
           <EditSentMessageContext.Provider value={composerReadOnly ? null : editSentMessage}>
             <ApprovalAnswerableContext.Provider value={canAnswerApprovals}>
-              <Transcript
-                setConversationEl={setConversationEl}
-                containerEl={containerEl}
-                scroller={scroller}
-                setScroller={setScroller}
-                sendScrollNonce={sendScrollNonce}
-                hasMoreHistory={hasMoreHistory}
-                loadingMoreHistory={loadingMoreHistory}
-                isMobileViewport={isMobileViewport}
-                showsWorking={showsWorking}
-                agentsError={agentsError}
-                sandboxLaunching={sandboxLaunching}
-                spacerMeasureRef={spacerMeasureRef}
-              />
+              <ApprovalOwnerContext.Provider value={isOwnerLevel(permissionLevel)}>
+                <Transcript
+                  setConversationEl={setConversationEl}
+                  containerEl={containerEl}
+                  scroller={scroller}
+                  setScroller={setScroller}
+                  sendScrollNonce={sendScrollNonce}
+                  hasMoreHistory={hasMoreHistory}
+                  loadingMoreHistory={loadingMoreHistory}
+                  isMobileViewport={isMobileViewport}
+                  showsWorking={showsWorking}
+                  agentsError={agentsError}
+                  sandboxLaunching={sandboxLaunching}
+                  spacerMeasureRef={spacerMeasureRef}
+                />
+              </ApprovalOwnerContext.Provider>
             </ApprovalAnswerableContext.Provider>
           </EditSentMessageContext.Provider>
           {/* Floating reply button — scoped to the conversation container.
@@ -2535,10 +2538,12 @@ export {
 function ComposerStatusLine() {
   const conversationId = useChatStore((s) => s.conversationId);
   const codexPlanMode = useChatStore((s) => s.codexPlanMode);
+  const codexPlanReported = useChatStore((s) => s.codexPlanReported);
 
   // The PR link, context ring, and goal indicator live in the workspace bar;
   // this line carries only the plan-mode marker.
-  const showPlanMode = !!conversationId && codexPlanMode;
+  const showPlanMode = !!conversationId && (codexPlanMode || codexPlanReported);
+  const planLabel = codexPlanMode ? "Plan mode" : "Plan mode off";
   if (!showPlanMode) return null;
 
   return (
@@ -2557,7 +2562,7 @@ function ComposerStatusLine() {
             className="inline-flex items-center gap-1 text-sm font-medium text-foreground"
           >
             <FileTextIcon className="ui-icon" />
-            <span>Plan mode</span>
+            <span>{codexPlanReported ? `${planLabel} (reported)` : planLabel}</span>
           </span>
         )}
       </div>
@@ -2988,6 +2993,7 @@ function ComposerImpl(
   const composerBranch = useChatStore((s) => s.gitBranch);
   const claudePermissionMode = useChatStore((s) => s.claudePermissionMode);
   const codexApprovalMode = useChatStore((s) => s.codexApprovalMode);
+  const reportedPermissionMode = useChatStore((s) => s.reportedPermissionMode);
   const [configBusy, setConfigBusy] = useState(false);
   const configBusyRef = useRef(false);
   // The active conversation's picker props; ChatPage's fallbacks arrive through the inputs.
@@ -3063,11 +3069,18 @@ function ComposerImpl(
   // normal / accept-edits / smart / dangerous, cycled in the TUI.
   let permissionKind: PermissionChipKind = "codex";
   if (showClaudePermissionMode) permissionKind = modelPickerKind === "devin" ? "devin" : "claude";
+  else if (isOpenCodeNativeSession(composerSession)) permissionKind = "opencode";
   const {
     options: permissionOptions,
     label: permissionLabel,
     value: selectedPermissionMode,
-  } = permissionChip(permissionKind, claudePermissionMode, codexApprovalMode);
+    note: permissionNote,
+  } = permissionChip(
+    permissionKind,
+    claudePermissionMode,
+    codexApprovalMode,
+    reportedPermissionMode,
+  );
   const permissionControlInteractive =
     (showClaudePermissionMode || showCodexApprovalMode) &&
     !isReadOnly &&
@@ -5649,6 +5662,7 @@ function ComposerImpl(
                     value={permissionLabel || "Permission mode"}
                     harness={sessionHarness}
                     selectedValue={selectedPermissionMode}
+                    note={permissionNote}
                     options={permissionOptions}
                     disabled={!permissionControlInteractive || configBusy}
                     disabledReason={
@@ -6205,19 +6219,19 @@ export function shouldShowPermissionModeControl(
 }
 
 /**
- * True when the codex-native approval-mode picker should be visible.
+ * True when the approval-mode picker should be visible.
  *
- * Codex-native sessions only: the switch drives Codex's own approval/sandbox
- * presets (the ``/permissions`` popup), which no other harness has.
+ * Codex sessions, where the switch drives Codex's own ``/permissions`` popup, and
+ * OpenCode sessions, where the server decides which calls ask.
  *
  * :param conv: Session-like object carrying `labels`; a missing session or
  *     missing labels fails closed.
- * :returns: True only for sessions running the codex-native wrapper.
+ * :returns: True only for sessions running the codex-native or opencode-native wrapper.
  */
 export function shouldShowCodexApprovalModeControl(
   conv: { labels?: Record<string, string | null> | null } | null | undefined,
 ): boolean {
-  return isCodexNativeSession(conv);
+  return isCodexNativeSession(conv) || isOpenCodeNativeSession(conv);
 }
 
 /**

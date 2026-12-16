@@ -50,7 +50,7 @@ from wcwidth import wcswidth
 from zof_neutral_client import TERMINAL_TASK_STATUSES, child_session_busy
 
 from ._formatter import FormattedItem, StreamingText, StreamLive, StreamReplace
-from ._linkify import LinkifyingConsole, linkify_ansi
+from ._linkify import LinkifyingConsole, SafeConsole, linkify_ansi, visible_controls
 from ._theme import LIGHT_THEME, TerminalTheme, get_theme
 
 _log = logging.getLogger(__name__)
@@ -2276,7 +2276,7 @@ class TerminalHost:
             window = targets[offset : offset + visible]
             rows: list[str] = []
             if targets_error is not None:
-                rows.append(f"\x1b[31m{targets_error}\x1b[0m")
+                rows.append(f"\x1b[31m{visible_controls(targets_error, one_line=True)}\x1b[0m")
             for window_idx, t in enumerate(window):
                 i = offset + window_idx
                 is_selected = i == selected_index[0]
@@ -2298,7 +2298,7 @@ class TerminalHost:
                 # ``⌨`` that wcswidth says is 1 cell but
                 # terminals render as 2).
                 icon = f"{t.icon} " if t.icon is not None else ""
-                raw_label = f"{marker}{icon}{t.label}"
+                raw_label = f"{marker}{icon}{visible_controls(t.label, one_line=True)}"
                 pad_len = overlay.sidebar_width - _display_width(raw_label)
                 if pad_len < 0:
                     raw_label = raw_label[: overlay.sidebar_width]
@@ -2786,14 +2786,15 @@ class TerminalHost:
             result = await overlay.builder(target)
         except Exception as exc:
             _log.exception("Overlay builder failed")
-            return f"Overlay builder raised {type(exc).__name__}: {exc}"
+            return visible_controls(f"Overlay builder raised {type(exc).__name__}: {exc}")
         if isinstance(result, str):
-            return result
+            # Keeps the builder's own colours, and shows any other sequence as text.
+            result = Text.from_ansi(result)
         buf = io.StringIO()
         pane_width = _term_width()
         if overlay.targets_builder is not None:
             pane_width = max(20, pane_width - overlay.sidebar_width - 1)
-        temp = Console(
+        temp = SafeConsole(
             file=buf,
             force_terminal=True,
             width=pane_width,

@@ -14,7 +14,7 @@ vi.mock("@/store/chatStore", () => {
 });
 
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useApproveHotkey } from "@/hooks/useApproveHotkey";
+import { useApprovalPromptOnScreen, useApproveHotkey } from "@/hooks/useApproveHotkey";
 
 import { MarkdownComposer } from "./MarkdownComposer";
 
@@ -36,6 +36,7 @@ const onSubmit = vi.fn();
 function Host({ markdown, disabled = false }: { markdown: string; disabled?: boolean }) {
   // jsdom isn't a Mac, so the chord is Ctrl+Enter here.
   useApproveHotkey(false);
+  useApprovalPromptOnScreen("e1", true, { approvable: true });
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

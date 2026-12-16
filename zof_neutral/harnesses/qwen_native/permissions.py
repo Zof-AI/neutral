@@ -62,7 +62,6 @@ _POLL_INTERVAL_S = 0.4
 # past any realistic wait, so the runner's POST never abandons a live prompt.
 _POST_TIMEOUT_S = 86400.0
 #: Cap on a preview string POSTed to the card (server truncates too).
-_PREVIEW_MAX = 1024
 
 
 @dataclass(frozen=True)
@@ -117,13 +116,22 @@ def _preview_for(tool_name: str, tool_input: object) -> str:
     """
     if isinstance(tool_input, dict):
         command = tool_input.get("command")
-        if isinstance(command, str) and command.strip():
-            return command.strip()[:_PREVIEW_MAX]
+        # The command alone only when nothing else would go unseen, such as another folder.
+        if (
+            isinstance(command, str)
+            and command.strip()
+            and set(tool_input)
+            <= {
+                "command",
+                "description",
+            }
+        ):
+            return command.strip()
         try:
-            return json.dumps(tool_input, ensure_ascii=False)[:_PREVIEW_MAX]
+            return json.dumps(tool_input, ensure_ascii=False)
         except (TypeError, ValueError):
             pass
-    return tool_name[:_PREVIEW_MAX]
+    return tool_name
 
 
 def parse_can_use_tool(event: dict[str, object]) -> QwenApprovalRequest | None:

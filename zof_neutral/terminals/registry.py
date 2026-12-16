@@ -58,6 +58,11 @@ from zof_neutral.inner.terminal import (
     build_terminal_os_env_spec,
     create_terminal_instance,
 )
+from zof_neutral.terminals.typing_closure import (
+    TYPING_CLOSED,
+    close_terminal_typing,
+    reopen_terminal_typing,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +243,9 @@ class TerminalRegistry:
         # Threading lock — see module docstring for the rationale.
         # Protects both ``_by_conversation`` and ``_instance_locks``.
         self._lock = threading.Lock()
+        # Conversations that take input only from their room, and that room. Kept in memory, as
+        # terminals end with this process.
+        self._typing_closed: dict[str, str] = {}
         self.environment_resolver: Callable[[str, OSEnvSpec], OSEnvironment] | None = None
         self.model_access_resolver: (
             Callable[[str, Path], Awaitable[ClaudeModelAccess | None]] | None
@@ -315,6 +323,8 @@ class TerminalRegistry:
             tool wraps in a JSON error envelope.
         """
         key = (terminal_name, session_key)
+        if not agent_cli and self.typing_closed(conversation_id):
+            raise RuntimeError(TYPING_CLOSED)
         with self._lock:
             existing = self._by_conversation.get(conversation_id, {}).get(key)
         if existing is not None and existing.running:
@@ -484,10 +494,12 @@ class TerminalRegistry:
             # ours and return the racer's. Avoids two live tmux
             # sessions for the same key.
             racer = slot.get(key)
-            if racer is not None and racer.running:
+            # Typing closed while this shell started, so it is closed like a race loser.
+            refused = not agent_cli and conversation_id in self._typing_closed
+            if refused or (racer is not None and racer.running):
                 # Close ours outside the lock; racer wins.
                 instance_to_close: TerminalInstance | None = created.instance
-                winning_instance = racer
+                winning_instance = racer if racer is not None else created.instance
             else:
                 slot[key] = created.instance
                 instance_to_close = None
@@ -510,6 +522,24 @@ class TerminalRegistry:
                     session_key,
                     conversation_id,
                 )
+        if refused:
+            raise RuntimeError(TYPING_CLOSED)
+        if agent_cli and self.typing_closed(conversation_id):
+            # Typing may reopen or close again meanwhile, so the terminal ends as the session is.
+            closed, settled = True, False
+            while not settled:
+                done = (
+                    await close_terminal_typing(
+                        winning_instance, self.typing_room(conversation_id)
+                    )
+                    if closed
+                    else await reopen_terminal_typing(winning_instance)
+                )
+                now_closed = self.typing_closed(conversation_id)
+                settled, closed = now_closed is closed, now_closed
+            if not done:
+                await self.close(conversation_id, terminal_name, session_key)
+                raise RuntimeError(TYPING_CLOSED)
         return winning_instance
 
     def get_instance_lock(
@@ -664,12 +694,18 @@ class TerminalRegistry:
         :returns: ``True`` when an entry was moved, ``False`` when the
             source entry did not exist.
         :raises RuntimeError: If the target conversation already has an
-            entry with the same terminal name and session key.
+            entry with the same terminal name and session key, or typing
+            into either conversation is closed.
         """
         key = (terminal_name, session_key)
         source_lock_key = (source_conversation_id, terminal_name, session_key)
         target_lock_key = (target_conversation_id, terminal_name, session_key)
         with self._lock:
+            if not self._typing_closed.keys().isdisjoint(
+                {source_conversation_id, target_conversation_id}
+            ):
+                # A terminal that takes no input would go with the move.
+                raise RuntimeError(TYPING_CLOSED)
             source_slot = self._by_conversation.get(source_conversation_id)
             if source_slot is None:
                 return False
@@ -692,6 +728,35 @@ class TerminalRegistry:
             lock = self._instance_locks.pop(source_lock_key, None)
             self._instance_locks[target_lock_key] = lock or threading.Lock()
         return True
+
+    def typing_closed(self, conversation_id: str) -> bool:
+        """Whether nobody may type into *conversation_id*'s terminals by hand."""
+        with self._lock:
+            return conversation_id in self._typing_closed
+
+    def typing_closed_sessions(self) -> list[str]:
+        """The conversations :meth:`typing_closed` is true for."""
+        with self._lock:
+            return sorted(self._typing_closed)
+
+    def typing_room(self, conversation_id: str) -> str:
+        """Where to write instead of *conversation_id*'s terminals."""
+        with self._lock:
+            return self._typing_closed.get(conversation_id, conversation_id)
+
+    def set_typing_closed(
+        self, conversation_id: str, closed: bool, *, room: str | None = None
+    ) -> None:
+        """Refuse new shells and typing attaches in *conversation_id*, or allow them again.
+
+        :param room: Where to write instead, when that isn't the conversation itself.
+        """
+        with self._lock:
+            if closed:
+                kept = self._typing_closed.get(conversation_id, conversation_id)
+                self._typing_closed[conversation_id] = room or kept
+            else:
+                self._typing_closed.pop(conversation_id, None)
 
     async def close(
         self,
@@ -838,8 +903,7 @@ class TerminalRegistry:
     def active_conversation_ids(self) -> list[str]:
         """Return ids of conversations with at least one registered terminal.
 
-        Used by tests. Snapshot semantics — the list reflects state
-        at call time.
+        Snapshot semantics — the list reflects state at call time.
 
         :returns: List of conversation ids currently in the registry.
         """

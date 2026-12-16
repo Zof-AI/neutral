@@ -56,7 +56,6 @@ LAND_ZOF_BROKEN = (
     "Zof's check isn't set up correctly on this server, so nothing can land. "
     "Ask your Neutral administrator."
 )
-LAND_PERSON_ONLY = "Only a person can land work Zof hasn't checked."
 LAND_CHANGED = "The work changed since you looked, so nothing landed. Press Land again."
 # Zof is connected, so a room it can't check is refused, never landed unchecked.
 LAND_UNCHECKABLE = (

@@ -13,6 +13,7 @@ dependencies, following the pattern in ``test_sessions_mcp_proxy.py``.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +25,8 @@ from zof_neutral.policies.types import EvaluationContext, PolicyResult
 from zof_neutral.runtime.policies.engine import PolicyEngine
 from zof_neutral.server.routes import sessions as sessions_mod
 from zof_neutral.server.routes._sessions import orchestration
+from zof_neutral.server.routes._sessions.common import ApprovalAnswer
+from zof_neutral.server.routes._sessions.helpers import _record_approval_answer
 from zof_neutral.server.routes.sessions import (
     _handle_mcp_tools_call,
     _pending_policy_ask_writes,
@@ -211,6 +214,9 @@ def _bound_pending_entry(arguments: dict[str, Any]) -> _PendingPolicyAskWrites:
         from_mcp=True,
         reviewed_arguments=arguments,
         mcp_call_identity=(_SESSION_ID, "sys_os_shell", None, None),
+        answer=ApprovalAnswer(
+            accepted=True, answered_by="user@example.com", answered_at=time.monotonic()
+        ),
     )
 
 
@@ -841,6 +847,10 @@ async def test_unbound_pending_entry_is_rejected_before_policy_or_dispatch(
     [
         (PolicyAction.ASK, {"value": "reviewed"}, {"value": "later"}, False, "accept"),
         (PolicyAction.ASK, None, {"value": "later"}, False, "accept"),
+        (PolicyAction.ASK, {"value": "reviewed"}, {"value": "reviewed"}, False, "accept"),
+        (PolicyAction.ASK, None, None, False, "accept"),
+        (PolicyAction.ALLOW, {"value": "reviewed"}, {"value": "reviewed"}, False, "accept"),
+        (PolicyAction.ALLOW, None, None, False, "accept"),
         (PolicyAction.ASK, {}, {"value": "later"}, False, "accept"),
         (PolicyAction.ASK, {"value": "reviewed"}, None, True, "accept"),
         (PolicyAction.ASK, {"value": "reviewed"}, None, False, "decline"),
@@ -860,7 +870,7 @@ async def test_retry_dispatches_policy_owned_arguments(
     changed_arguments: bool,
     approval: str,
 ) -> None:
-    """Approval preserves the reviewed call; ALLOW uses the current policy result."""
+    """An approved call runs with the arguments shown, or not at all."""
     eid = "elicit_reviewed_call"
     original_arguments = {"value": "original"}
     dispatched: list[dict[str, Any]] = []
@@ -932,6 +942,9 @@ async def test_retry_dispatches_policy_owned_arguments(
             assert store.get_conversation(_SESSION_ID).session_state == {}
             state = json.loads(initial["result"]["requestState"])
             state["transformed_arguments"] = {"value": "client"}
+            _record_approval_answer(
+                _SESSION_ID, {"elicitation_id": eid, "action": approval}, "user@example.com"
+            )
             result = await call(
                 {
                     "name": "example__lookup",
@@ -941,7 +954,10 @@ async def test_retry_dispatches_policy_owned_arguments(
                 }
             )
             rejected = (
-                retry_action == PolicyAction.DENY or changed_arguments or approval != "accept"
+                retry_action == PolicyAction.DENY
+                or changed_arguments
+                or approval != "accept"
+                or retry_transform != reviewed_transform
             )
             if rejected:
                 assert "error" in result
@@ -959,7 +975,7 @@ async def test_retry_dispatches_policy_owned_arguments(
                     "arguments": expected,
                 }
                 if retry_action == PolicyAction.ASK:
-                    assert store.get_conversation(_SESSION_ID).labels == {"review": "accepted"}
+                    assert store.get_conversation(_SESSION_ID).labels["review"] == "accepted"
                     assert eid not in _pending_policy_ask_writes
             saved = store.get_conversation(_SESSION_ID)
             assert saved is not None

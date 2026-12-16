@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlencode
@@ -109,6 +110,7 @@ def create_connection_router(
     *,
     auth_provider: AuthProvider | None = None,
     extra_routes: Any = None,
+    before_connect: Callable[[Request], None] | None = None,
 ) -> APIRouter:
     """Build the shared ``/connections/{provider}/*`` router for *hooks*.
 
@@ -116,6 +118,7 @@ def create_connection_router(
     :param auth_provider: Identity resolution, or ``None`` (single-user/local).
     :param extra_routes: Optional ``(router) -> None`` to mount provider-only
         endpoints (e.g. GitHub's repo/branch listing) on the same router.
+    :param before_connect: Called before a sign-in starts; raises to refuse.
     :returns: A FastAPI router with status / connect / callback / disconnect.
     """
     provider = hooks.provider
@@ -146,6 +149,8 @@ def create_connection_router(
     async def connect(request: Request, return_to: str | None = None) -> RedirectResponse:
         """Redirect the user into the provider's authorization flow."""
         user_id = _current_user(request)
+        if before_connect is not None:
+            before_connect(request)
         clamped = sanitize_return_to(return_to)
 
         def build_state(extra_claims: dict[str, Any]) -> str:

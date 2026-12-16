@@ -56,7 +56,7 @@ import type {
   UserMessageBlock,
 } from "@/lib/blocks";
 import { userInputElicitationKey } from "@/lib/askUserQuestion";
-import { type ApprovalSendFailure, approvalSendFailureReason } from "@/lib/approvalSendFailure";
+import { type ApprovalSendFailure, describeApprovalFailure } from "@/lib/approvalSendFailure";
 import { clearAskUserQuestionDraft } from "@/lib/askUserQuestionDrafts";
 import {
   itemIdsShownBy,
@@ -123,6 +123,10 @@ import {
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
+import {
+  recordRoomRequestDecision,
+  recordRoomRequestDecisionsFromItems,
+} from "@/store/roomRequestStore";
 import { isRetryableRequestError, queryRetryDelay } from "@/lib/queryRetry";
 import { conversationRegistry, type ConversationEntry } from "./conversationRegistry";
 import {
@@ -214,9 +218,17 @@ import { sendVerdictFromServer, snapshotRefusesSend } from "@/lib/userInputDeliv
 import type { ActiveResponse, UploadFailure } from "./types";
 import { supportsEffortControl } from "@/lib/sessionCapabilities";
 import { fetchHarnessCatalog, type HarnessCatalog } from "@/lib/agentLabels";
-import { claudePermissionModeFromSession } from "@/lib/claudePermissionMode";
+import {
+  claudePermissionModeFromSession,
+  reportedPermissionModeFromSession,
+} from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
-import { codexPlanModeFromSession, isCodexNativeSession } from "@/lib/codexPlanMode";
+import {
+  codexPlanModeFromSession,
+  codexPlanReportedFromSession,
+  isCodexNativeSession,
+} from "@/lib/codexPlanMode";
+import { isOpenCodeNativeSession, openCodeModeFromSession } from "@/lib/openCodeMode";
 import {
   getCurrentAuthorId,
   getCurrentUserId,
@@ -1045,6 +1057,8 @@ export interface ConversationState {
    * web toggle or native Codex TUI events. False for non-Codex sessions.
    */
   codexPlanMode: boolean;
+  /** Plan mode is on or off only by Codex's own report, which a program could send too. */
+  codexPlanReported: boolean;
   /**
    * Permission mode of a running claude-native session, e.g. ``"auto"``.
    * Hydrated from ``zofNeutral.claude_native.permission_mode`` on bind
@@ -1064,6 +1078,11 @@ export interface ConversationState {
    * (non-codex session, or not yet observed).
    */
   codexApprovalMode: string;
+  /**
+   * A different mode the harness's own terminal reported, on a server with sign-in, where a
+   * report can't be told from a program's. Empty when it agrees with the mode above.
+   */
+  reportedPermissionMode: string;
   /**
    * True when older items exist before the loaded history window. Binds
    * hydrate only the most recent page (see `fetchSessionItemsPage`);
@@ -1561,6 +1580,8 @@ export interface ChatActions {
     // the active conversation; a side-chat approval card passes its child id so
     // the verdict resolves the CHILD's elicitation, not the main conversation's.
     conversationId?: string,
+    // The request the card showed; the server refuses an answer to any other.
+    requestDigest?: string,
   ) => Promise<void>;
   /**
    * Set the effort of *sessionId*, or of the active session when omitted.
@@ -2642,8 +2663,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   costControlModeOverride: null,
   subagentRoutingOverride: null,
   codexPlanMode: false,
+  codexPlanReported: false,
   claudePermissionMode: "",
   codexApprovalMode: "",
+  reportedPermissionMode: "",
   hasMoreHistory: false,
   loadingMoreHistory: false,
   oldestItemId: null,
@@ -4198,7 +4221,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     }
   },
 
-  submitApproval: async (elicitationId, action, content, meta, conversationId) => {
+  submitApproval: async (elicitationId, action, content, meta, conversationId, requestDigest) => {
     // Operate on the passed conversation (a side-chat child) or the active one.
     // A side-chat pane renders the same approval card but its elicitation lives
     // in the CHILD's entry, so reading/writing the active conversation's blocks
@@ -4272,6 +4295,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { _meta: meta }),
+        ...(requestDigest === undefined ? {} : { request_digest: requestDigest }),
       });
       acknowledgeLocalElicitationResolution(elicitationId, holdToken);
       clearAskUserQuestionDraft(elicitationId);
@@ -4287,11 +4311,18 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       // reopen an unrelated chat's card while leaving this one wrongly
       // answered.
       const sendFailure: ApprovalSendFailure = {
-        reason: approvalSendFailureReason(error),
+        ...describeApprovalFailure(error, content, meta),
         action,
         ...(content === undefined ? {} : { content }),
         ...(meta === undefined ? {} : { meta }),
       };
+      // The card already shows the request that replaced the answered one, so say why it's back.
+      const answeredAnotherRequest = (b: AnyBlock): b is ElicitationBlock =>
+        sendFailure.reason === "changed" &&
+        b.type === "elicitation" &&
+        b.elicitationId === elicitationId &&
+        b.status === "pending" &&
+        b.requestDigest !== originalBlock?.requestDigest;
       write((s) => ({
         blocks: s.blocks.map((b) =>
           b.type === "elicitation" &&
@@ -4304,9 +4335,15 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
                 sendFailure,
                 ...(b.nativeDelivery ? { nativeDelivery: originalBlock?.nativeDelivery } : {}),
               }
-            : b,
+            : answeredAnotherRequest(b)
+              ? { ...b, sendFailure: changedRequestFailure(sendFailure) }
+              : b,
         ),
       }));
+      // Put the request that is waiting now on the card, so it can be answered without a reload.
+      if (sendFailure.reason === "changed") {
+        void recheckAnsweredElicitation(sessionId, elicitationId);
+      }
     } finally {
       elicitationVerdictsInFlight.delete(elicitationId);
       elicitationRechecksAfterVerdict.delete(elicitationId);
@@ -4606,15 +4643,18 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
   setCodexPlanMode: async (enabled) => {
     const { conversationId } = get();
     if (!conversationId) return;
-    const previous = get().codexPlanMode;
+    const { codexPlanMode, codexPlanReported } = get();
     // Pinned for the same reason as `setCostControlMode` — see there.
     const patchSet = setterFor(conversationId);
-    patchSet({ codexPlanMode: enabled });
+    patchSet({ codexPlanMode: enabled, codexPlanReported: false });
     try {
       const session = await updateSession(conversationId, { codexPlanMode: enabled });
-      patchSet({ codexPlanMode: codexPlanModeFromSession(session) });
+      patchSet({
+        codexPlanMode: codexPlanModeFromSession(session),
+        codexPlanReported: codexPlanReportedFromSession(session),
+      });
     } catch (err) {
-      patchSet({ codexPlanMode: previous });
+      patchSet({ codexPlanMode, codexPlanReported });
       throw err;
     }
   },
@@ -4630,7 +4670,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ claudePermissionMode: mode });
     try {
       const session = await updateSession(conversationId, { claudePermissionMode: mode });
-      patchSet({ claudePermissionMode: claudePermissionModeFromSession(session) ?? "" });
+      patchSet({
+        claudePermissionMode: claudePermissionModeFromSession(session) ?? "",
+        reportedPermissionMode: reportedPermissionModeFromSession(session),
+      });
     } catch (err) {
       patchSet({ claudePermissionMode: previous });
       throw err;
@@ -4648,7 +4691,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ codexApprovalMode: mode });
     try {
       const session = await updateSession(conversationId, { codexApprovalMode: mode });
-      patchSet({ codexApprovalMode: codexApprovalModeFromSession(session) ?? "" });
+      patchSet({
+        codexApprovalMode: approvalModeFromSession(session),
+        reportedPermissionMode: reportedPermissionModeFromSession(session),
+      });
     } catch (err) {
       patchSet({ codexApprovalMode: previous });
       throw err;
@@ -4685,6 +4731,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       });
       if (stale()) return;
       recordRoomLandEndsFromItems(conversationId, items);
+      recordRoomRequestDecisionsFromItems(items);
       const newBlocks = itemsToBlocks(items, conversationId);
       pageSet((state) => {
         // Rebind hydration resets the cursor to the fresh window's top while
@@ -5134,6 +5181,12 @@ async function settledSessionSetting(
   } catch {
     return pick.confirmed();
   }
+}
+
+/** The approval mode a Codex or OpenCode session is in; empty when unknown or another agent's. */
+function approvalModeFromSession(session: Session): string {
+  if (isOpenCodeNativeSession(session)) return openCodeModeFromSession(session);
+  return isCodexNativeSession(session) ? (codexApprovalModeFromSession(session) ?? "") : "";
 }
 
 /**
@@ -5695,8 +5748,10 @@ function sessionBindingPatch(
   | "costControlModeOverride"
   | "subagentRoutingOverride"
   | "codexPlanMode"
+  | "codexPlanReported"
   | "claudePermissionMode"
   | "codexApprovalMode"
+  | "reportedPermissionMode"
   | "contextWindow"
   | "gitBranch"
   | "codexModelOptions"
@@ -5729,12 +5784,12 @@ function sessionBindingPatch(
     costControlModeOverride: session.costControlModeOverride ?? null,
     subagentRoutingOverride: session.subagentRoutingOverride ?? null,
     codexPlanMode: codexPlanModeFromSession(session),
+    codexPlanReported: codexPlanReportedFromSession(session),
     claudePermissionMode: isNativeTerminalSessionFn(session)
       ? (claudePermissionModeFromSession(session) ?? "")
       : "",
-    codexApprovalMode: isCodexNativeSession(session)
-      ? (codexApprovalModeFromSession(session) ?? "")
-      : "",
+    codexApprovalMode: approvalModeFromSession(session),
+    reportedPermissionMode: reportedPermissionModeFromSession(session),
     contextWindow: session.contextWindow ?? null,
     gitBranch: session.gitBranch ?? null,
     codexModelOptions: session.codexModelOptions ?? [],
@@ -6081,6 +6136,7 @@ async function bindStream(
     const effectiveEffort = canApplyEffort ? (session.reasoningEffort ?? null) : null;
 
     recordRoomLandEndsFromItems(id, items);
+    recordRoomRequestDecisionsFromItems(items);
     const snapshotBlocks = itemsToBlocks(items, id);
     // Replay outstanding elicitation prompts from the snapshot.
     // The live SSE stream has no buffer, so a prompt that fired
@@ -6890,10 +6946,9 @@ function reconcileElicitationBlocks(
       currentDelivery !== undefined &&
       !b.nativeDelivery &&
       preGapCards.get(b.elicitationId) === b &&
-      currentDelivery.codexCommand?.requestFingerprint &&
-      currentDelivery.codexCommand.requestFingerprint !== b.codexCommand?.requestFingerprint
+      namesAnotherRequest(currentDelivery, b)
     ) {
-      // A reused id now carries a different Codex command request.
+      // A reused id now carries a different request.
       changed = true;
       return { ...currentDelivery, ctx: b.ctx };
     }
@@ -7069,6 +7124,7 @@ async function rehydrateWindowOnReconnect(
   const snapshotNativeMessageIds = nativeCompletedMessageIds(fresh.items);
   snapshotNativeMessageIds.forEach((messageId) => ignoredNativeMessageIds.add(messageId));
   recordRoomLandEndsFromItems(id, fresh.items);
+  recordRoomRequestDecisionsFromItems(fresh.items);
   const freshBlocks = itemsToBlocks(fresh.items, id);
   const snapshotPending = pendingElicitationBlocksFromSnapshot(session);
   const freshItemIds = new Set(fresh.items.map((it) => it.id));
@@ -7310,6 +7366,7 @@ async function reconcileOnReconnect(
 
   // A Land end sent while the stream was down only comes back as an item.
   recordRoomLandEndsFromItems(id, items);
+  recordRoomRequestDecisionsFromItems(items);
   const snapshotBlocks = itemsToBlocks(items, id);
   const snapshotPending = pendingElicitationBlocksFromSnapshot(session);
   const snapshotItemIds = new Set(items.map((it) => it.id));
@@ -8518,6 +8575,20 @@ async function recheckAnsweredElicitation(
   if (current) revivePendingElicitationBlock(setterFor(conversationId), elicitationId, current);
 }
 
+/** The server asks for a reload, but this card has already been brought up to date. */
+function changedRequestFailure(failure: ApprovalSendFailure): ApprovalSendFailure {
+  return { reason: "changed", action: failure.action };
+}
+
+/** Whether two requests under one id differ, so the card must show the incoming one. */
+function namesAnotherRequest(incoming: ElicitationBlock, shown: ElicitationBlock): boolean {
+  const incomingCodex = incoming.codexCommand?.requestFingerprint;
+  return (
+    (incoming.requestDigest !== undefined && incoming.requestDigest !== shown.requestDigest) ||
+    (Boolean(incomingCodex) && incomingCodex !== shown.codexCommand?.requestFingerprint)
+  );
+}
+
 /**
  * Flip a responded ApprovalCard back to answerable, in place, when the
  * server re-publishes `response.elicitation_request` for its id; see
@@ -8540,17 +8611,16 @@ function revivePendingElicitationBlock(
       const updated = { ...incoming, ctx: target.ctx };
       return { blocks: [...s.blocks.slice(0, idx), updated, ...s.blocks.slice(idx + 1)] };
     }
-    // A reused id carrying a different Codex command request replaces the card,
-    // including a pending card or one with an in-flight verdict for the old request.
-    const changedCodexRequest =
-      incoming.codexCommand?.requestFingerprint &&
-      incoming.codexCommand.requestFingerprint !== target.codexCommand?.requestFingerprint;
-    if (changedCodexRequest) {
+    // A reused id carrying a different request replaces the card, including a
+    // pending card or one with an in-flight verdict for the old request.
+    if (namesAnotherRequest(incoming, target)) {
+      const refused = target.sendFailure?.reason === "changed" ? target.sendFailure : null;
       const updated: ElicitationBlock = {
         ...incoming,
         ctx: target.ctx,
         status: "pending",
         response: null,
+        ...(refused ? { sendFailure: changedRequestFailure(refused) } : {}),
       };
       return { blocks: [...s.blocks.slice(0, idx), updated, ...s.blocks.slice(idx + 1)] };
     }
@@ -10018,17 +10088,23 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       });
       return;
     case "session_permission_mode":
-      // Pane-driven (in-TUI shift+tab) or UI-driven; either way the server
-      // has confirmed this is the session's live mode.
-      applyToNamedConversation(event.conversationId, {
-        claudePermissionMode: event.permissionMode,
-      });
+      // Pane-driven (in-TUI shift+tab) or UI-driven. A reported one is shown beside
+      // the confirmed mode, never as it.
+      applyToNamedConversation(
+        event.conversationId,
+        event.reported
+          ? { reportedPermissionMode: event.permissionMode }
+          : { claudePermissionMode: event.permissionMode, reportedPermissionMode: "" },
+      );
       return;
     case "session_collaboration_mode":
       // A Codex /plan switch made in either the web UI or native TUI.
       // Guard by conversation id so a late frame from an aborted stream
       // cannot paint Plan mode onto the newly-opened conversation.
-      applyToNamedConversation(event.conversationId, { codexPlanMode: event.mode === "plan" });
+      applyToNamedConversation(event.conversationId, {
+        codexPlanMode: event.mode === "plan",
+        codexPlanReported: event.reported === true,
+      });
       return;
     case "session_background_tasks":
       // Tasks that changed between turns (codex-native background terminals).
@@ -10041,9 +10117,12 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
     case "session_codex_approval_mode":
       // A Codex approval switch made in the web picker or the native TUI's
       // /permissions popup; the server has confirmed it's the live mode.
-      applyToNamedConversation(event.conversationId, {
-        codexApprovalMode: event.approvalMode,
-      });
+      applyToNamedConversation(
+        event.conversationId,
+        event.reported
+          ? { reportedPermissionMode: event.approvalMode }
+          : { codexApprovalMode: event.approvalMode, reportedPermissionMode: "" },
+      );
       return;
     case "room_agent_status":
       if (event.conversationId === sourceConversationId && queryClient)
@@ -10054,6 +10133,9 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       if (room) recordRoomLandEnd(room, event);
       return;
     }
+    case "room_request_decided":
+      recordRoomRequestDecision(event.decision);
+      return;
     case "room_members_changed":
       if (event.conversationId === sourceConversationId && queryClient)
         void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });

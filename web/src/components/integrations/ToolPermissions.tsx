@@ -11,6 +11,7 @@ import {
   setWorkspaceRules,
   type ToolRule,
 } from "@/lib/connectorsApi";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { cn } from "@/lib/utils";
 import { INTEGRATION_DETAIL_ENTRY } from "@/pages/settings/search/catalog/integrations";
 import { settingsControlProps } from "@/pages/settings/search/settingsControl";
@@ -193,6 +194,8 @@ export function ToolPermissions({
   isAdmin: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const server = useServerInfo();
+  const noSignIn = server !== "loading" && server.login_url === null;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,6 +242,12 @@ export function ToolPermissions({
       <div>
         <h3 className="text-sm font-medium">What agents can do</h3>
         {tools.length > 0 && <p className="text-xs text-muted-foreground">{note}</p>}
+        {tools.length > 0 && noSignIn && (
+          <p className="text-xs text-muted-foreground">
+            This server has no sign-in, so Ask is only a reminder: an agent on this machine could
+            approve its own request. Use Block for anything it must not do.
+          </p>
+        )}
       </div>
       {tools.length >= SEARCH_FROM && (
         <div className="relative">
