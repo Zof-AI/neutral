@@ -2,6 +2,7 @@
 // package.json (electron-builder's config) and dev-app-update.yml.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -15,10 +16,10 @@ const UPSTREAM_RE = new RegExp(["om", "ni", "gent"].join(""), "i");
 describe("release config", () => {
   const build = pkg.build;
 
-  it("names the app Zof Neutral with the ai.zof.neutral id", () => {
+  it("names the app Neutral with the ai.zof.neutral id", () => {
     assert.equal(build.appId, "ai.zof.neutral");
-    assert.equal(build.productName, "Zof Neutral");
-    assert.equal(pkg.productName, "Zof Neutral");
+    assert.equal(build.productName, "Neutral");
+    assert.equal(pkg.productName, "Neutral");
   });
 
   it("names every installer Zof-Neutral-*", () => {
@@ -140,6 +141,32 @@ describe("release signing config", () => {
     );
     const { AZURE_TRUSTED_SIGNING_PUBLISHER: _p, ...partialWin } = WIN_ENV;
     assert.throws(() => releaseConfig(pkg.build, partialWin), /AZURE_TRUSTED_SIGNING_PUBLISHER/);
+  });
+
+  it("builds unsigned with half-configured signing when the run publishes nothing", () => {
+    const { AZURE_TRUSTED_SIGNING_PUBLISHER: _p, ...partialWin } = WIN_ENV;
+    const env = { ...partialWin, CSC_LINK: "cert" };
+    const config = releaseConfig(pkg.build, env, { allowPartial: true });
+    assert.equal(config.win.azureSignOptions, undefined);
+    assert.equal(config.mac.identity, null);
+    assert.equal(config.mac.notarize, false);
+    const problems = (requireSigning) =>
+      releaseProblems({ platform: "win", env, requireSigning, ref: "", version: VERSION });
+    assert.deepEqual(problems(false), []);
+    assert.match(problems(true)[0], /win signing is half configured.*PUBLISHER/);
+  });
+
+  it("allows half-configured signing only when the workflow says it publishes nothing", () => {
+    const file = path.join(ROOT, "build", "release.config.js");
+    const load = (PUBLISH) => {
+      const env = { PATH: process.env.PATH, CSC_LINK: "cert" };
+      if (PUBLISH !== undefined) env.PUBLISH = PUBLISH;
+      return spawnSync(process.execPath, [file], { env, encoding: "utf8" });
+    };
+    assert.equal(load("false").status, 0);
+    for (const publish of ["true", "", undefined]) {
+      assert.match(load(publish).stderr, /mac signing is half configured/, String(publish));
+    }
   });
 
   it("treats blank values as missing", () => {

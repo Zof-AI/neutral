@@ -18,7 +18,7 @@ const UNIVERSAL = 4;
 function packedApp(root, arch, bindings, platform = "darwin") {
   const unpacked = path.join(
     root,
-    "Zof Neutral.app",
+    "Neutral.app",
     "Contents",
     "Resources",
     "app.asar.unpacked",
@@ -35,7 +35,7 @@ function packedApp(root, arch, bindings, platform = "darwin") {
     electronPlatformName: platform,
     arch,
     appOutDir: root,
-    packager: { appInfo: { productFilename: "Zof Neutral" } },
+    packager: { appInfo: { productFilename: "Neutral" } },
   };
 }
 
@@ -66,7 +66,7 @@ describe("afterPack", () => {
       // The upstream dynamic icon (Assets.car) is no longer copied in; the
       // bundle uses the Zof icon.icns that electron-builder installs.
       assert.equal(
-        fs.existsSync(path.join(root, "Zof Neutral.app", "Contents", "Resources", "Assets.car")),
+        fs.existsSync(path.join(root, "Neutral.app", "Contents", "Resources", "Assets.car")),
         false,
       );
     } finally {

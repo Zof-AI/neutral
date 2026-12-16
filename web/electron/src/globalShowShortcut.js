@@ -23,7 +23,7 @@ const GLOBAL_SHORTCUTS = Object.freeze({
 const unavailableError = (label) =>
   `Couldn't use ${label}. It may be invalid or already in use by another app.`;
 const notWorkingError = (label) => `${label} isn't working. Another app may be using it.`;
-const CLAIMED_ERROR = "Another Zof Neutral shortcut already uses that chord. Choose a different one.";
+const CLAIMED_ERROR = "Another Neutral shortcut already uses that chord. Choose a different one.";
 const SAVE_ERROR = "Couldn't save the shortcut. Try again.";
 
 /**

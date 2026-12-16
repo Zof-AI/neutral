@@ -113,7 +113,7 @@ ZOF_NEUTRAL_PYTHON="$PWD/.venv/bin/python" \
 
 Run on an interactive desktop and keep the test app foregrounded for its native
 focus assertions. `ZOF_NEUTRAL_DESKTOP_EXECUTABLE` may point to a packaged
-**Zof Neutral Dev** binary (`pnpm run build`); a release build accepts no debugger,
+**Neutral Dev** binary (`pnpm run build`); a release build accepts no debugger,
 so Playwright can't attach to it.
 `ZOF_NEUTRAL_DESKTOP_COMPOSITED_VIDEO=1` records the native window on macOS (requires
 Screen Recording permission). Set `ZOF_NEUTRAL_DESKTOP_RECORD_DIR` outside the

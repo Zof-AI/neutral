@@ -15,9 +15,9 @@ From the repository root, with Node.js 22.13 or newer and the repo's pnpm:
 pnpm install --frozen-lockfile --filter ./web --filter ./web/electron
 cd web/electron
 pnpm run build:overlay
-# Release build (Zof Neutral, ai.zof.neutral) into dist/, no signing, no publishing:
+# Release build (Neutral, ai.zof.neutral) into dist/, no signing, no publishing:
 pnpm exec electron-builder --win --publish never -c.mac.identity=null   # or --mac / --linux
-# Development build (Zof Neutral Dev, ai.zof.neutral-dev) into dist-dev/:
+# Development build (Neutral Dev, ai.zof.neutral-dev) into dist-dev/:
 pnpm run build:win   # or build:mac / build:linux
 ```
 
@@ -66,7 +66,8 @@ present (`build/releaseConfig.js`). On a `desktop-v<version>` tag it then:
    manifests under `releases/<version>/`, and uploads `latest*.yml` **last**,
    so clients never see a manifest before its files.
 
-A manual run on a branch builds and signs what it can and publishes nothing,
+A manual run on a branch builds and signs what it can and publishes nothing
+(a platform whose signing is only partly set up is built unsigned, with a warning),
 so Windows signing can be tested before the Apple account exists. Linux builds
 are not signed; the sha512 in `latest-linux.yml` is their integrity check.
 

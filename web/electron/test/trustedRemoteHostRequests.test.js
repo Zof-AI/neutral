@@ -51,7 +51,7 @@ describe("trusted remote host requests", () => {
       false,
     );
     assert.equal(approvals, 1);
-    assert.match(requests.hint(SERVER, HOST), /restart Zof Neutral/);
+    assert.match(requests.hint(SERVER, HOST), /restart Neutral/);
     assert.equal(requests.hint(SERVER, "other-host"), null);
     trusted = true;
     assert.equal(

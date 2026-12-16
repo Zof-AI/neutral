@@ -258,9 +258,9 @@ function describeConnectFailure(run) {
       ok: false,
       errorKind: "missing-remote-cli",
       error:
-        "The Zof Neutral CLI isn't available on the cloud workspace. " +
+        "The Neutral CLI isn't available on the cloud workspace. " +
         "Check its setup in a terminal there and try again.",
-      errorMessage: "The Zof Neutral CLI isn't available on the cloud workspace.",
+      errorMessage: "The Neutral CLI isn't available on the cloud workspace.",
       errorAction: "Check its setup in a terminal there and try again.",
     };
   }

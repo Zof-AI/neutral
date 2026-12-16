@@ -94,7 +94,7 @@ const STATUS_TEXT = {
   "waiting-for-browser": () =>
     "Finish signing in in your browser. This window updates when you're done.",
   "confirm-code": (status) => `Confirm this code in your browser: ${status.code}`,
-  "starting-host": () => `Starting the Zof Neutral host on ${destination}...`,
+  "starting-host": () => `Starting the Neutral host on ${destination}...`,
 };
 
 function showStatus(kind, text) {

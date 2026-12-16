@@ -434,15 +434,15 @@ async function runInteractiveLogin(origin, { signal } = {}) {
     pages: {
       received: [
         "Databricks sign-in received",
-        "Return to Zof Neutral to finish connecting, then close this tab.",
+        "Return to Neutral to finish connecting, then close this tab.",
       ],
       failed: [
         "Databricks sign-in was not completed",
-        "Close this tab and try connecting again in Zof Neutral.",
+        "Close this tab and try connecting again in Neutral.",
       ],
       incomplete: [
         "Databricks sign-in could not be completed",
-        "Close this tab and try connecting again in Zof Neutral.",
+        "Close this tab and try connecting again in Neutral.",
       ],
     },
     signal,

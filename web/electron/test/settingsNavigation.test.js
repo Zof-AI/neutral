@@ -35,7 +35,7 @@ describe("Settings native menu item", () => {
 
   it("opens the custom About window and keeps Settings in the macOS app menu", () => {
     let opened = 0;
-    const about = aboutMenuItem("Zof Neutral", () => {
+    const about = aboutMenuItem("Neutral", () => {
       opened += 1;
     });
     const settings = settingsMenuItem(() => {});
@@ -52,7 +52,7 @@ describe("Settings native menu item", () => {
     assert.equal(menu.label, "Electron");
     assert.deepEqual(menu.submenu.slice(0, 3), [about, checkForUpdates, restartToUpdate]);
     assert.equal(about.id, "open_about");
-    assert.equal(about.label, "About Zof Neutral");
+    assert.equal(about.label, "About Neutral");
     about.click();
     assert.equal(opened, 1);
     assert.equal(menu.submenu[4], settings);

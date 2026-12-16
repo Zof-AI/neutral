@@ -621,7 +621,7 @@ describe("createGlobalShortcuts", () => {
     on = true;
     s.floatingComposer.apply();
     assert.deepEqual(s.registered(), ["CommandOrControl+Shift+Space"]);
-    assert.match(s.floatingComposer.current().error, /Another Zof Neutral shortcut/);
+    assert.match(s.floatingComposer.current().error, /Another Neutral shortcut/);
     s.press("CommandOrControl+Shift+Space");
     assert.deepEqual(s.pressed, { show: 1, floatingComposer: 0 });
   });
@@ -668,7 +668,7 @@ describe("createGlobalShortcuts", () => {
     };
     const taken = await s.show.set({ enabled: true, accelerator: "Control+Shift+Space" }, approve);
     assert.equal(taken.ok, false);
-    assert.match(taken.error, /Another Zof Neutral shortcut/);
+    assert.match(taken.error, /Another Neutral shortcut/);
     assert.equal(asked, 0);
     const free = await s.show.set({ enabled: true, accelerator: "Super+Shift+Space" }, approve);
     assert.equal(free.ok, true);
@@ -711,7 +711,7 @@ describe("createGlobalShortcuts", () => {
         if (held === "registered") s.floatingComposer.apply();
         let asked = false;
         const result = await s.show.set({ enabled: true, accelerator }, async () => (asked = true));
-        assert.match(result.error, /Another Zof Neutral shortcut/);
+        assert.match(result.error, /Another Neutral shortcut/);
         assert.equal(asked, false);
         assert.equal(s.saved().global_shortcut, undefined);
       });
@@ -727,11 +727,11 @@ describe("createGlobalShortcuts", () => {
       { enabled: true, accelerator: "Shift+Command+Space" },
       async () => (asked = true),
     );
-    assert.match(result.error, /Another Zof Neutral shortcut/);
+    assert.match(result.error, /Another Neutral shortcut/);
     assert.equal(asked, false);
   });
 
-  it("proposes no replacement the other Zof Neutral shortcut holds", () => {
+  it("proposes no replacement the other Neutral shortcut holds", () => {
     const s = shortcuts(
       {
         global_shortcut: { enabled: true, accelerator: "Alt+K" },
@@ -785,7 +785,7 @@ describe("createGlobalShortcuts", () => {
       });
       s.show.apply();
       s.floatingComposer.apply();
-      assert.match(s.floatingComposer.current().error, /Another Zof Neutral shortcut/);
+      assert.match(s.floatingComposer.current().error, /Another Neutral shortcut/);
       assert.equal((await s.show.set(change, async () => true)).ok, true);
       assert.equal(s.floatingComposer.current().error, undefined);
       assert.ok(s.registered().includes("CommandOrControl+Shift+Space"));
@@ -798,7 +798,7 @@ describe("createGlobalShortcuts", () => {
       await s.floatingComposer.set({ enabled: true, accelerator: "Alt+K" }, async () => true);
       return true;
     });
-    assert.match(result.error, /Another Zof Neutral shortcut/);
+    assert.match(result.error, /Another Neutral shortcut/);
     assert.deepEqual(s.registered(), ["Alt+K"]);
     assert.equal(s.saved().global_shortcut, undefined);
   });
@@ -826,7 +826,7 @@ describe("createGlobalShortcuts", () => {
       });
       for (const id of order) s[id].apply();
       assert.deepEqual(s.registered(), ["Shift+Command+Space"]);
-      assert.match(s.floatingComposer.current().error, /Another Zof Neutral shortcut/);
+      assert.match(s.floatingComposer.current().error, /Another Neutral shortcut/);
       assert.equal(s.show.current().error, undefined);
     });
   }
@@ -843,7 +843,7 @@ describe("createGlobalShortcuts", () => {
       for (const id of order) s[id].apply();
       assert.deepEqual(s.registered(), ["Alt+K"]);
       assert.equal(s.show.current().error, undefined);
-      assert.match(s.floatingComposer.current().error, /Another Zof Neutral shortcut/);
+      assert.match(s.floatingComposer.current().error, /Another Neutral shortcut/);
     });
   }
 });

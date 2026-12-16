@@ -9,8 +9,8 @@ const pkg = require("../package.json");
 const UPSTREAM_RE = new RegExp(["om", "ni", "gent"].join(""), "i");
 
 describe("branding", () => {
-  it("names the product Zof Neutral", () => {
-    assert.equal(PRODUCT_NAME, "Zof Neutral");
+  it("names the product Neutral", () => {
+    assert.equal(PRODUCT_NAME, "Neutral");
     assert.equal(APP_ID, "ai.zof.neutral");
   });
 
@@ -21,8 +21,8 @@ describe("branding", () => {
   });
 
   it("marks dev builds apart from release builds", () => {
-    assert.equal(appDisplayName(false), "Zof Neutral");
-    assert.equal(appDisplayName(true), "Zof Neutral Dev");
+    assert.equal(appDisplayName(false), "Neutral");
+    assert.equal(appDisplayName(true), "Neutral Dev");
     assert.equal(appIdFor(false), "ai.zof.neutral");
     assert.equal(appIdFor(true), "ai.zof.neutral-dev");
   });
@@ -31,12 +31,12 @@ describe("branding", () => {
     for (const name of ["build", "build:mac", "build:linux", "build:win"]) {
       const script = pkg.scripts[name];
       assert.match(script, /-c\.appId=ai\.zof\.neutral-dev\b/, name);
-      assert.match(script, /-c\.productName="Zof Neutral Dev"/, name);
+      assert.match(script, /-c\.productName="Neutral Dev"/, name);
       assert.doesNotMatch(script, UPSTREAM_RE, name);
     }
   });
 
-  it("keeps settings in a Zof Neutral folder, separate for dev", () => {
+  it("keeps settings in the Zof Neutral folder after the rename, separate for dev", () => {
     const appData = path.join("C:", "Users", "u", "AppData", "Roaming");
     assert.equal(userDataDir(appData, false), path.join(appData, "Zof Neutral"));
     assert.equal(userDataDir(appData, true), path.join(appData, "Zof Neutral Dev"));
