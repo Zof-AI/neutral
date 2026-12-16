@@ -860,11 +860,13 @@ class Card:
     :param choices: ``(letter, label)`` pairs, the safe choice first.
     :param on_choose: Called with the confirmed letter.
     :param words: Whole typed words that also confirm a choice, e.g. ``{"yes": "y"}``.
+    :param blocked: Typed words that can't be answered here, with the sentence saying why.
     """
 
     choices: list[tuple[str, str]]
     on_choose: Callable[[str], None]
     words: dict[str, str] = field(default_factory=dict)
+    blocked: dict[str, str] = field(default_factory=dict)
     selected: int = 0
     opened_at: float = 0.0
 
@@ -3816,6 +3818,10 @@ class TerminalHost:
         if card is None:
             return False
         if _time.monotonic() - card.opened_at < CARD_SETTLE_SECONDS:
+            return True
+        refusal = card.blocked.get(typed.strip().lower())
+        if refusal is not None:
+            self.card_note(refusal)
             return True
         letter = card.letter_for(typed) if typed.strip() else card.choices[card.selected][0]
         if letter is None:

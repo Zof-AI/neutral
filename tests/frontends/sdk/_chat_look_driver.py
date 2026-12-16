@@ -42,6 +42,8 @@ async def _drive(host: TerminalHost, fmt: RichBlockFormatter, state: str) -> Non
         _look.elapsed = lambda _secs: "12s"  # a still clock for a stable capture
         host._stream_start = time.monotonic() - 12
         host._tasks.append(asyncio.create_task(asyncio.sleep(3600)))
+    elif state in ("approve", "approve-browser"):
+        _show_approval(host, fmt, browser=state == "approve-browser")
     elif state == "room":
         _show_room(host, fmt)
     elif state == "needs":
@@ -109,6 +111,29 @@ def _show_room(host: TerminalHost, fmt: RichBlockFormatter) -> None:
         return (target.name, note, target.slot) if target else None
 
     host.recipient_getter = recipient
+
+
+def _show_approval(host: TerminalHost, fmt: RichBlockFormatter, *, browser: bool) -> None:
+    from zof_neutral_client import ElicitationRequestCtx
+
+    from zof_neutral.repl import _repl
+
+    ctx = ElicitationRequestCtx(
+        elicitation_id="e1",
+        message="Runs a command in your project.",
+        requested_schema={},
+        mode="url" if browser else "form",
+        phase="tool_call",
+        policy_name="ask before commands",
+        content_preview="npm test -- login --repeat 20",
+        response_id="r1",
+    )
+    url = "https://neutral.example/approve/e1" if browser else None
+    for line in _repl._approval_card_lines(ctx, fmt, url):
+        host.output(line)
+    state = _repl._ApprovalState()
+    state.begin(ctx.policy_name, ctx.phase, elicitation_id="e1", url_mode=browser)
+    host.open_card(_repl._approval_card(ctx, fmt, state, host, url))
 
 
 def _report(task: asyncio.Task[None]) -> None:
