@@ -17,6 +17,8 @@ from zof_neutral.server.auth import (
     AuthProvider,
     UnifiedAuthProvider,
 )
+from zof_neutral.server.neutral_free_flow import PERSON_ONLY as FREE_FLOW_PERSON_ONLY
+from zof_neutral.server.neutral_free_flow import start_free_flow, stop_free_flow
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
     HandoffTarget,
@@ -123,6 +125,13 @@ class StartHandoff(BaseModel):
     stop_background: bool = False
 
 
+class StartFreeFlow(BaseModel):
+    """A person's Go: one goal for the room's agents."""
+
+    model_config = ConfigDict(extra="forbid")
+    goal: str = Field(min_length=1, max_length=2000)
+
+
 class RoomSettingsPatch(BaseModel):
     """A change to the room's settings; a field left out keeps its value."""
 
@@ -196,7 +205,9 @@ def register_room_routes(
             host_store=getattr(request.app.state, "host_store", None),
         )
         # No agent can join while rooms are off, and there is no agents' work to share.
-        return members if on else {**members, "addable": [], "can_manage": False}
+        if on:
+            return members
+        return {**members, "addable": [], "can_manage": False, "free_flow": None}
 
     @router.post("/sessions/{session_id}/agents", status_code=201)
     async def add_room_agent(
@@ -336,3 +347,35 @@ def register_room_routes(
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)
+
+    async def person_runs_free_flow(request: Request, session_id: str) -> tuple[Any, str]:
+        # An agent's request never starts or stops a run, even with its person's sign-in.
+        if is_agent_connection(request):
+            raise ZofNeutralError(FREE_FLOW_PERSON_ONLY, code=ErrorCode.FORBIDDEN)
+        conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        if user_id is None:
+            raise ZofNeutralError("Sign in to run Free Flow.", code=ErrorCode.FORBIDDEN)
+        require_rooms()
+        return conv, user_id
+
+    @router.post("/sessions/{session_id}/free-flow", status_code=201)
+    async def start_room_free_flow(
+        request: Request, session_id: str, body: StartFreeFlow
+    ) -> dict[str, Any]:
+        """Give the room's agents one goal; they plan and hand over among themselves.
+
+        Zof checks the combined change at the end; nothing lands or merges by itself.
+        """
+        conv, user_id = await person_runs_free_flow(request, session_id)
+        agents = await start_free_flow(rooms, request, conv, user_id, body.goal)
+        return {"state": "running", "agents": agents}
+
+    @router.delete("/sessions/{session_id}/free-flow", status_code=204)
+    async def stop_room_free_flow(request: Request, session_id: str) -> Response:
+        """Stop the room's Free Flow, its current turn included."""
+        conv, _ = await person_runs_free_flow(request, session_id)
+        if not stop_free_flow(conv.id):
+            raise ZofNeutralError(
+                "Free Flow isn't running in this room.", code=ErrorCode.NOT_FOUND
+            )
+        return Response(status_code=204)

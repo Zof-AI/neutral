@@ -63,8 +63,23 @@ describe("parseRoomMembers", () => {
       // Sharing stays off, and settings locked, unless the server says otherwise.
       settings: { push: false, base: null },
       canManage: false,
+      // No Free Flow has run here.
+      freeFlow: null,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
+  });
+
+  it("reads the room's Free Flow run, and drops one it can't read", () => {
+    const base = { people: [], agents: [], zof: false };
+    expect(
+      parse({ ...base, free_flow: { state: "running", turn: 2, max: 12, agent: "Codex" } })
+        .freeFlow,
+    ).toEqual({ state: "running", turn: 2, max: 12, agent: "Codex" });
+    expect(
+      parse({ ...base, free_flow: { state: "done", turn: 3, max: 12, agent: null } }).freeFlow,
+    ).toEqual({ state: "done", turn: 3, max: 12, agent: null });
+    expect(parse({ ...base, free_flow: { state: "odd", turn: 1, max: 12 } }).freeFlow).toBeNull();
+    expect(parse({ ...base, free_flow: { state: "running" } }).freeFlow).toBeNull();
   });
 
   it("reads the room's settings and whether the viewer may change them", () => {

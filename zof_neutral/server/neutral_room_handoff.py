@@ -209,6 +209,11 @@ async def start_handoff(
         notice = await rooms.post_zof(
             room, f"{person} handed {source.name}'s work to {created.name}."
         )
+    from zof_neutral.server.neutral_free_flow import follow_handoff
+
+    if follow_handoff(room, source.key, created.key, brief):
+        # A Free Flow run takes the new agent in the old one's place, with this brief.
+        return created
     task = asyncio.create_task(
         rooms._run(
             app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]

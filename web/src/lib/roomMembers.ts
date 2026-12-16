@@ -45,6 +45,15 @@ export interface RoomSettings {
 }
 
 /** Who is in a shared room: people, coding agents, whether Zof answers, and agents one can add. */
+/** The room's Free Flow run: one goal the agents work on by themselves. */
+export interface FreeFlowState {
+  state: "running" | "done" | "stopped";
+  turn: number;
+  max: number;
+  /** The agent whose turn it is, while running. */
+  agent: string | null;
+}
+
 export interface RoomMembers {
   people: RoomPerson[];
   agents: RoomAgent[];
@@ -53,6 +62,15 @@ export interface RoomMembers {
   settings?: RoomSettings;
   /** The viewer owns or manages the room, so may change its settings. */
   canManage?: boolean;
+  freeFlow?: FreeFlowState | null;
+}
+
+function parseFreeFlow(raw: unknown): FreeFlowState | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const { state, turn, max, agent } = raw as Record<string, unknown>;
+  if (state !== "running" && state !== "done" && state !== "stopped") return null;
+  if (typeof turn !== "number" || typeof max !== "number") return null;
+  return { state, turn, max, agent: nonEmpty(agent) ? agent : null };
 }
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -112,6 +130,7 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
     }),
     settings: parseRoomSettings(body.settings),
     canManage: body.can_manage === true,
+    freeFlow: parseFreeFlow(body.free_flow),
   };
 }
 
@@ -151,6 +170,24 @@ export async function removeRoomAgent(sessionId: string, key: string): Promise<v
     `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}`,
     { method: "DELETE" },
   );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Give the room's agents one goal; only a person who may edit the room can. */
+export async function startFreeFlow(sessionId: string, goal: string): Promise<void> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/free-flow`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ goal }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Stop the room's Free Flow, its current turn included. */
+export async function stopFreeFlow(sessionId: string): Promise<void> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/free-flow`, {
+    method: "DELETE",
+  });
   if (!response.ok) throw await apiErrorFromResponse(response);
 }
 

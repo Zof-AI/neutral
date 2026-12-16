@@ -17065,6 +17065,23 @@
         "title": "SpacePermissionObject",
         "type": "object"
       },
+      "StartFreeFlow": {
+        "additionalProperties": false,
+        "description": "A person's Go: one goal for the room's agents.",
+        "properties": {
+          "goal": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Goal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal"
+        ],
+        "title": "StartFreeFlow",
+        "type": "object"
+      },
       "StartHandoff": {
         "additionalProperties": false,
         "description": "A person's Start: the next agent and the brief they reviewed.",
@@ -27088,6 +27105,95 @@
           }
         },
         "summary": "Get Session Context Breakdown",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/free-flow": {
+      "delete": {
+        "description": "Stop the room's Free Flow, its current turn included.",
+        "operationId": "stop_room_free_flow_v1_sessions__session_id__free_flow_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Room Free Flow",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "description": "Give the room's agents one goal; they plan and hand over among themselves.\n\nZof checks the combined change at the end; nothing lands or merges by itself.",
+        "operationId": "start_room_free_flow_v1_sessions__session_id__free_flow_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFreeFlow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Room Free Flow V1 Sessions  Session Id  Free Flow Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Room Free Flow",
         "tags": [
           "sessions"
         ]
