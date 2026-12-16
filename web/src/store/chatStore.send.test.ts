@@ -2544,7 +2544,7 @@ describe("chatStore — stop", () => {
     useChatStore.getState().stop();
     await tick();
     expect(calls()).toBe(1);
-    handleSessionEvent({ type: "session_interrupted", responseId: undefined }, "conv_abc");
+    handleSessionEvent({ type: "session_interrupted", requestedAt: 1, responseId: "resp_1" }, "conv_abc");
     handleSessionEvent({
       type: "session_status",
       conversationId: "conv_abc",
