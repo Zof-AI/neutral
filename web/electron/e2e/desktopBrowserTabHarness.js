@@ -144,12 +144,17 @@ async function openSessionRail(window, serverUrl, sessionId) {
   }
 }
 
-/** Open a session and add a Browser tab from the workspace rail's "Open new" menu. */
+/** The workspace shows tabs by default: "+" opens a New tab page that lists Browser. */
+async function openNewBrowserTab(window) {
+  await window.getByRole("button", { name: "New tab", exact: true }).click();
+  await window.getByRole("option", { name: /^Browser/ }).click();
+}
+
+/** Open a session and add a Browser tab from the workspace strip's "New tab" page. */
 async function openSessionBrowserTab(window, serverUrl, sessionId) {
   await openSessionRail(window, serverUrl, sessionId);
   try {
-    await window.getByRole("button", { name: "Open new", exact: true }).click();
-    await window.getByRole("menuitem", { name: "Browser", exact: true }).click();
+    await openNewBrowserTab(window);
   } catch (error) {
     // Name what the page offered instead, so a renamed control is obvious from the log.
     const offered = await window
@@ -168,6 +173,7 @@ async function openSessionBrowserTab(window, serverUrl, sessionId) {
 module.exports = {
   THIS_MACHINE_HOST_ID,
   launchThisMachineDesktop,
+  openNewBrowserTab,
   openSessionBrowserTab,
   openSessionRail,
 };

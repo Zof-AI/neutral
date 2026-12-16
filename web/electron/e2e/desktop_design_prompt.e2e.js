@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { desktopDepsAvailable, saveRecording } = require("./desktopHarness");
+const { openNewBrowserTab } = require("./desktopBrowserTabHarness");
 const {
   MOCK_REPLY,
   eventually,
@@ -120,8 +121,7 @@ async function openBrowserTab(window, backend) {
   if (await expand.isVisible()) await expand.click();
   const sidebar = window.getByRole("button", { name: "Close sidebar", exact: true });
   if (await sidebar.isVisible()) await sidebar.click();
-  await window.getByRole("button", { name: "Open new", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Browser", exact: true }).click();
+  await openNewBrowserTab(window);
 }
 
 /** Load `url` in the Browser tab; its embedded page. */
