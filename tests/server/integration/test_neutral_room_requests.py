@@ -261,7 +261,7 @@ async def _removes_agent(room):
     gone = await room.client.delete(f"{room.base}/agents/codex", headers=room.cookies[LEILA])
     assert gone.status_code == 204
     # A new agent with the same name isn't the one that was asked.
-    await asyncio.sleep(1.1)
+    await asyncio.sleep(1.1)  # custom-lint: disable=sleep-then-assert -- next whole second
     back = await room.client.post(
         f"{room.base}/agents", headers=room.cookies[LEILA], json={"harness": "codex-native"}
     )
