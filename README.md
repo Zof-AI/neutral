@@ -99,8 +99,8 @@ These steps run Neutral from source on your own machine. They were checked on ma
 ### 1. Install
 
 ```bash
-git clone https://github.com/Zof-AI/zof-neutral.git
-cd zof-neutral
+git clone https://github.com/Zof-AI/neutral.git
+cd neutral
 uv sync --extra all --group dev
 ```
 
@@ -108,7 +108,7 @@ uv sync --extra all --group dev
 
 ### 2. Run it
 
-Use two terminals, both in the `zof-neutral` folder.
+Use two terminals, both in the `neutral` folder.
 
 ```bash
 # Terminal 1: the server, with accounts turned on
@@ -713,7 +713,7 @@ release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 <summary>Uninstalling</summary>
 
 From a source checkout, stop the server and host, then delete the
-`zof-neutral` folder. Your local history, credentials and settings live in
+`neutral` folder. Your local history, credentials and settings live in
 `~/.zof-neutral`. To remove them too, preview first, then purge (Neutral backs
 the folder up outside it before deleting):
 
@@ -998,7 +998,7 @@ Neutral is early. New work lands on the `dev` branch first.
 - A plain reply that explains how to check a commit when you type its ID.
 - Several coding agents and people in one room: add Claude Code or Codex from the agent list, tag them in order in one message, and ask `@Zof` to test their combined change. See [docs/agents-in-rooms/DESIGN.md](docs/agents-in-rooms/DESIGN.md).
 
-**Next** (tracked in [issue #49](https://github.com/Zof-AI/zof-neutral/issues/49)):
+**Next** (tracked in [issue #49](https://github.com/Zof-AI/neutral/issues/49)):
 
 - The room's verdict comes from the company's policy in the Zof Control Plane, with the receipt as evidence.
 - The **Connect to Zof** button for workspace admins in Neutral.

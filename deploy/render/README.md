@@ -4,9 +4,9 @@ Deploy Zof Neutral to Render in one click. Render provisions the app and a
 managed Postgres database, assigns an HTTPS URL on `*.onrender.com`, and
 handles SSL automatically. No local tooling required.
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Zof-AI/zof-neutral)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Zof-AI/neutral)
 
-> **Note:** The button points at the public repo `github.com/Zof-AI/zof-neutral`.
+> **Note:** The button points at the public repo `github.com/Zof-AI/neutral`.
 > It goes live once that repo **and** the `ghcr.io/zof-ai/zof-neutral-server`
 > package are public; until then it only works if you connect Render to the
 > (private) repo in the dashboard first.
