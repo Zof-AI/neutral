@@ -1036,6 +1036,9 @@ def create_workflows_router(
         return await asyncio.to_thread(page, journal)
 
     register_workflow_permissions_routes(
-        router, load_owned_workflow=_load_owned, permission_store=permission_store
+        router,
+        load_owned_workflow=_load_owned,
+        permission_store=permission_store,
+        auth_provider=auth_provider,
     )
     return router

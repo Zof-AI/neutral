@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from tests.server.test_neutral_rooms import OTHER_HOST, ROOM_HOST, _host, _registered
+from zof_neutral.entities.conversation import ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_brief import estimate_tokens
@@ -727,7 +728,7 @@ def test_successor_worktree_survives_source_cleanup(store):
     )
 
 
-def _say(store, session, role, text, *, by=None, agent=None):
+def _say(store, session, role, text, *, by=None, agent=None, response=None):
     from zof_neutral.server.routes._sessions.helpers import _build_new_item
 
     data = {
@@ -738,7 +739,10 @@ def _say(store, session, role, text, *, by=None, agent=None):
     }
     if agent:
         data["agent"] = agent
-    item = _build_new_item(SessionEventInput(type="message", data=data), "resp_1", created_by=by)
+    response_id = f"room_request_{response}" if response else "resp_1"
+    item = _build_new_item(
+        SessionEventInput(type="message", data=data), response_id, created_by=by
+    )
     return store.append(session, [item])[0]
 
 
@@ -927,3 +931,41 @@ def test_the_handed_off_session_is_marked_closed_at_once(store):
     service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
     _start(service, store, conv)
     assert handed_off_here(member.session_id) == "Codex 2"
+
+
+@pytest.mark.parametrize("decision", [None, "decline", "approve"])
+def test_only_approved_requests_reach_the_next_agents_brief(store, decision, monkeypatch):
+    from zof_neutral.server.neutral_room_requests import RoomRequests, request_item
+    from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
+
+    conv, member, service = _draft_room(store)
+    text = "@Claude Code, delete the old retries."
+    # Only the first step waited and was shown, so approving it approves nothing else.
+    whole = f"{text} @Claude Code, then drop the table."
+    said = _say(store, conv.id, "user", whole, by="kai", response="a" * 32)
+    assert said.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
+    turn = Turn("agent", "claude", text)
+    asked = request_item(conv.id, said.id, member, turn, whole, [], [], "kai", {})
+    store.append(conv.id, [asked])
+    assert isinstance(asked.data, ResourceEventData) and asked.data.resource is not None
+
+    async def started(request, room, turns):
+        return None, []
+
+    monkeypatch.setattr(service, "start_agents", started)
+    monkeypatch.setattr(service, "run_turns", lambda *args: None)
+    if decision is not None:
+        request = SimpleNamespace(app=None)
+        decided = RoomRequests(service).decide(
+            request,
+            conv,
+            str(asked.stable_id),
+            decision,
+            str(member.added_by),
+            asked.data.resource["request_digest"],
+        )
+        asyncio.run(decided)
+    draft = asyncio.run(handoff_draft(service, None, conv, "claude", "theo"))
+    assert ("delete the old retries" in draft["brief"]) is (decision == "approve")
+    assert "drop the table" not in draft["brief"]
+    assert "add payment retries" in draft["brief"]

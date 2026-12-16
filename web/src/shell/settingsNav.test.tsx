@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   agentInstall: false,
   enabledConnections: [] as string[],
   appName: "",
+  poweredBy: true,
   nestedAgents: false,
   advisor: false,
 }));
@@ -36,7 +37,7 @@ vi.mock("@/lib/CapabilitiesContext", () => ({
     single_user: mocks.singleUser,
     agent_install: mocks.agentInstall,
     enabled_connections: mocks.enabledConnections,
-    branding: { app_name: mocks.appName },
+    branding: { app_name: mocks.appName, powered_by: mocks.poweredBy },
     sibling_sessions: mocks.nestedAgents,
     proactive_agent_available: mocks.advisor,
   }),
@@ -75,6 +76,7 @@ beforeEach(() => {
   mocks.agentInstall = false;
   mocks.enabledConnections = [];
   mocks.appName = "";
+  mocks.poweredBy = true;
   mocks.nestedAgents = false;
   mocks.advisor = false;
 });
@@ -227,7 +229,7 @@ describe("SettingsSidebarBody", () => {
     [false, false, false],
     [false, true, true],
   ])(
-    "shows Admin General when only Zof Neutral Advisor is offered, for admin=%s, single user=%s",
+    "shows Admin General when only Neutral Advisor is offered, for admin=%s, single user=%s",
     (isAdmin, singleUser, visible) => {
       mocks.isAdmin = isAdmin;
       mocks.singleUser = singleUser;
@@ -446,7 +448,7 @@ describe("useSettingsRoute", () => {
     });
   });
 
-  it("accepts the admin general route on a Zof Neutral Advisor-only deploy", () => {
+  it("accepts the admin general route on a Neutral Advisor-only deploy", () => {
     mocks.advisor = true;
     expect(routeHook("/settings/admin")).toEqual({ inSettings: true, section: "admin" });
   });
@@ -617,5 +619,18 @@ describe("custom agent settings availability", () => {
       section: "custom-agents",
       agentId: "agent-1",
     });
+  });
+});
+
+describe("product credit", () => {
+  it("shows one small credit under the settings sections", () => {
+    renderBody();
+    expect(screen.getAllByText("Neutral by Zof")).toHaveLength(1);
+  });
+
+  it("follows the operator's branding setting", () => {
+    mocks.poweredBy = false;
+    renderBody();
+    expect(screen.queryByText("Neutral by Zof")).not.toBeInTheDocument();
   });
 });

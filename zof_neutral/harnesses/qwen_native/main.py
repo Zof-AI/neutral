@@ -58,10 +58,10 @@ from zof_neutral.native.native_terminal import (
     DAEMON_TERMINAL_READY_TIMEOUT_S as _DAEMON_TERMINAL_READY_TIMEOUT_S,
 )
 from zof_neutral.native.native_terminal import bind_session_runner as _bind_session_runner
+from zof_neutral.native.native_terminal import end_if_typing_closed, url_component
 from zof_neutral.native.native_terminal import (
     normalize_extra_args as _normalize_extra_args,
 )
-from zof_neutral.native.native_terminal import url_component
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 _DEFAULT_QWEN_COMMAND = "qwen"
@@ -522,6 +522,7 @@ def _launched_qwen_terminal_from_payload(payload: object) -> LaunchedQwenTermina
     tmux_socket: Path | None = None
     tmux_target: str | None = None
     if isinstance(metadata, dict):
+        end_if_typing_closed(metadata)
         raw_socket = metadata.get("tmux_socket")
         raw_target = metadata.get("tmux_target")
         if isinstance(raw_socket, str) and raw_socket:

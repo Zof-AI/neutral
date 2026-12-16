@@ -260,12 +260,12 @@ def test_kiro_two_tabs_cannot_repeat_an_old_retry(
     retry = page.get_by_role("button", name="Retry sending approval")
     expect(retry).to_be_visible(timeout=12_000)
 
-    stale_detail = page.request.get(detail_url).json()
+    stale_detail = page.request.get(f"{detail_url}?full=true").json()
     held_requests: list[Route] = []
     other = page.context.new_page()
     try:
         # Keep the second tab on an old poll response while the server advances.
-        other.route(detail_url, lambda route: route.fulfill(json=stale_detail))
+        other.route(f"{detail_url}*", lambda route: route.fulfill(json=stale_detail))
         other.goto(f"{base_url}/approve/{session_id}/{eid}")
         other_retry = other.get_by_role("button", name="Retry sending approval")
         expect(other_retry).to_be_visible()
@@ -307,7 +307,7 @@ def test_kiro_two_tabs_cannot_repeat_an_old_retry(
         assert enters_file.read_text().splitlines() == [first_id, first_id]
         assert _recorder_response_ids(record_file) == set()
 
-        other.unroute(detail_url)
+        other.unroute(f"{detail_url}*")
         other.reload()
         expect(other_retry).to_be_visible()
         other_retry.click()

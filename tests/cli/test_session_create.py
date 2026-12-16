@@ -225,7 +225,7 @@ def test_another_host_needs_a_server_to_reach_it(
     result = _invoke(["--agent", "claude", "--host-id", "host_remote", "--workspace", "/srv"])
 
     assert result.exit_code == 1
-    assert "No Zof Neutral server to create the session on" in result.stderr
+    assert "No Neutral server to create the session on" in result.stderr
 
 
 def test_a_refused_create_reports_the_server_reason_and_sends_nothing(

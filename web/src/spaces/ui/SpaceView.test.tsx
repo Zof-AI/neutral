@@ -605,7 +605,7 @@ describe("a space beside a session", () => {
     });
     renderView();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This space needs a newer version of Zof Neutral",
+      "This space needs a newer version of Neutral",
     );
     expect(screen.queryByTestId("space-frame")).toBeNull();
     expect(useSpaceRailRequest.getState().opening).toBeNull();

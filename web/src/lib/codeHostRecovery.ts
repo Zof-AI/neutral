@@ -186,12 +186,12 @@ function desktopRecoveryCopy(
   recovery: CodeHostRecovery,
   device: string,
 ): { title: string; hint: string } {
-  const notYet = `Zof Neutral can’t load pull requests with ${device}’s GitHub account yet.`;
+  const notYet = `Neutral can’t load pull requests with ${device}’s GitHub account yet.`;
   switch (recovery.kind) {
     case "not-signed-in-or-unchecked":
       return {
         title: "Can’t load this session’s pull requests",
-        hint: `The GitHub CLI on the session’s host has no working sign-in, or Zof Neutral couldn’t check it. ${notYet}`,
+        hint: `The GitHub CLI on the session’s host has no working sign-in, or Neutral couldn’t check it. ${notYet}`,
       };
     case "sign-in-not-working":
       return {
@@ -223,7 +223,7 @@ function webRecoveryCopy(recovery: CodeHostRecovery): { title: string; hint: str
     case "not-signed-in-or-unchecked":
       return {
         title: "Sign in to GitHub on the host",
-        hint: `The GitHub CLI on the session’s host has no working sign-in, or Zof Neutral couldn’t check it. Run \`${githubSignInCommand(recovery.signInHost)}\` on the host, then check again.`,
+        hint: `The GitHub CLI on the session’s host has no working sign-in, or Neutral couldn’t check it. Run \`${githubSignInCommand(recovery.signInHost)}\` on the host, then check again.`,
       };
     case "sign-in-not-working":
       return {

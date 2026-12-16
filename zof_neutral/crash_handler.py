@@ -451,7 +451,7 @@ def _issue_body(exc: BaseException, tb_text: str, *, truncated: bool = False) ->
         else ""
     )
     return _scrub(
-        "This crash was auto-reported by Zof Neutral's crash handler.\n\n"
+        "This crash was auto-reported by Neutral's crash handler.\n\n"
         f"**Exception:** `{exc_type}: {msg}`\n\n"
         "**Command:**\n"
         f"```\n{_command_line()}\n```\n\n"

@@ -5,8 +5,8 @@ mode-agnostic ``permission_store.is_admin`` — reads require auth, writes
 require admin — so it works under OIDC exactly as under accounts. These
 tests pin that end-to-end: a real ``create_app`` wired with an OIDC
 provider + permission store + policy store, driven by presenting an OIDC
-session JWT as a Bearer token (the same mechanism ``test_oidc_admin_users``
-uses).
+session JWT as the web app's cookie for writes, which need a person, and as a
+Bearer token elsewhere.
 
 Unlike Members (read-only under OIDC — no password actions), Policies is
 fully functional: an OIDC admin can list, create, toggle, and delete.
@@ -75,6 +75,13 @@ def _bearer(user_id: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _browser(user_id: str) -> dict[str, str]:
+    """The cookie header of *user_id* signed in to the web app; only a person may write."""
+    config = _oidc_config()
+    cookie = mint_session_cookie(user_id, _TEST_SECRET, 8, "oidc", browser_session=True)
+    return {"Cookie": f"{config.session_cookie_name}={cookie}"}
+
+
 @pytest.fixture()
 def oidc_policy_app(runtime_init: None, db_uri: str, tmp_path: Path) -> FastAPI:
     """A create_app instance with OIDC auth + permission store + policy store.
@@ -134,7 +141,7 @@ async def test_oidc_admin_can_crud_default_policies(
     oidc_policy_client: httpx.AsyncClient,
 ) -> None:
     """An OIDC admin can create, list, toggle, and delete global policies."""
-    headers = _bearer(_ADMIN)
+    headers = _browser(_ADMIN)
 
     # Create.
     create = await oidc_policy_client.post("/v1/policies", json=_policy_payload(), headers=headers)
@@ -192,7 +199,7 @@ async def test_oidc_non_admin_cannot_delete(
     """A non-admin can't delete a policy an admin created (403)."""
     pid = (
         await oidc_policy_client.post(
-            "/v1/policies", json=_policy_payload(), headers=_bearer(_ADMIN)
+            "/v1/policies", json=_policy_payload(), headers=_browser(_ADMIN)
         )
     ).json()["id"]
 

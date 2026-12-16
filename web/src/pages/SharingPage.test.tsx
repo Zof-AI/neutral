@@ -64,6 +64,8 @@ function state(overrides: Partial<SharingState> = {}): SharingState {
     default_public_sessions_options: ["off", "sandbox", "all"],
     peer_session_messaging_enabled: true,
     peer_session_messaging_editable: true,
+    rooms_enabled: true,
+    rooms_editable: true,
     sibling_session_destinations: "any_host",
     sibling_session_destinations_editable: true,
     sibling_session_destinations_options: [
@@ -629,6 +631,35 @@ describe("SharingPage", () => {
   });
 });
 
+describe("rooms switch", () => {
+  const TOGGLE = "Agents working together";
+
+  it.each([true, false])("turns rooms the other way (on=%s)", async (on) => {
+    setSharingState(state({ rooms_enabled: on }));
+    renderPage();
+    const toggle = await screen.findByRole("switch", { name: TOGGLE });
+    expect(toggle).toHaveAttribute("aria-checked", String(on));
+    expect(toggle).toHaveAccessibleDescription(/keep their chats and their work/);
+    fireEvent.click(toggle);
+    expect(setModeMutate).toHaveBeenCalledWith({ rooms: !on }, expect.anything());
+  });
+
+  it("can't be changed where the deployment turned rooms off", async () => {
+    setSharingState(state({ rooms_enabled: false, rooms_editable: false }));
+    renderPage();
+    const toggle = await screen.findByRole("switch", { name: TOGGLE });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAccessibleDescription(/Disabled by this deployment/);
+  });
+
+  it("is hidden on a server without the setting", async () => {
+    setSharingState(state({ rooms_enabled: undefined, rooms_editable: undefined }));
+    renderPage();
+    await screen.findByRole("combobox", { name: "Session sharing mode" });
+    expect(screen.queryByRole("switch", { name: TOGGLE })).not.toBeInTheDocument();
+  });
+});
+
 describe("SharingPage Settings rows", () => {
   it("renders each row from its Settings catalog entry", async () => {
     setSharingState(state({ sharing_mode: "on", default_public_sessions: "sandbox" }));
@@ -640,6 +671,7 @@ describe("SharingPage Settings rows", () => {
       "public-max-permission",
       "default-public-sessions",
       "peer-session-messaging",
+      "rooms",
     ]) {
       expect(document.querySelector(`[data-settings-item="${id}"]`)).not.toBeNull();
     }

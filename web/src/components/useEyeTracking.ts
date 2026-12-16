@@ -10,7 +10,7 @@ export interface EyeGeometry {
   pupilSelector: string;
 }
 
-interface ScreenPoint {
+export interface ScreenPoint {
   x: number;
   y: number;
 }
@@ -139,6 +139,139 @@ function caretPointFor(field: HTMLElement): ScreenPoint | null {
 }
 
 /**
+ * Reports what the person last moved: the pointer, or the caret of the focused text field.
+ * At most one report per frame, and none until they move something.
+ */
+export function watchAttention(onLook: (target: ScreenPoint | null) => void): () => void {
+  let frame = 0;
+  let pointer: ScreenPoint | null = null;
+  // The focused text field whose caret the mascot can watch, or null when no
+  // tracked field is focused.
+  let activeField: HTMLElement | null = null;
+  // What the user last moved decides where the mascot looks. null (nothing yet)
+  // keeps the pupils centered; tracking only starts on the first
+  // genuine activity, never on mount or on the composer's autofocus alone.
+  let source: "pointer" | "caret" | null = null;
+
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(apply);
+  };
+
+  const apply = () => {
+    frame = 0;
+    // React can unmount the focused field (route change, conditional render)
+    // without always delivering a matching focusout, leaving activeField
+    // pointing at a detached node whose rect measures as (0,0), so the gaze would
+    // aim at the top-left corner. Drop a disconnected field back to the
+    // pointer so the pupils rest centered instead.
+    if (activeField && !activeField.isConnected) {
+      activeField = null;
+      if (source === "caret") source = "pointer";
+    }
+    // Follow the last-moved source; if the caret can't be resolved, fall
+    // back to the pointer. Neither source yet → leave the pupils centered.
+    const target =
+      source === "caret" && activeField
+        ? (caretPointFor(activeField) ?? pointer)
+        : source === "pointer"
+          ? pointer
+          : null;
+    // Nothing to aim at yet (e.g. blurred before the mouse ever moved) reports null. On
+    // mount (source === null) nothing is reported, so the mascot stays untouched.
+    if (source !== null) onLook(target);
+  };
+
+  const onMove = (e: PointerEvent) => {
+    pointer = { x: e.clientX, y: e.clientY };
+    // The mouse just moved, so the mascot watches the pointer — even if a text
+    // field is focused.
+    source = "pointer";
+    schedule();
+  };
+
+  // Focusing a field only makes it eligible for caret-tracking; it must NOT
+  // move the gaze itself, or the composer's autofocus on mount would steal
+  // it before the user does anything.
+  const onFocusIn = (e: FocusEvent) => {
+    if (isTrackedTextField(e.target)) {
+      activeField = e.target as HTMLElement;
+    }
+  };
+
+  const onFocusOut = (e: FocusEvent) => {
+    if (e.target === activeField) {
+      activeField = null;
+      if (source === "caret") {
+        source = "pointer";
+        schedule();
+      }
+    }
+  };
+
+  // A genuine user-initiated caret move within the focused field (typing,
+  // paste/delete, arrow/Home/End navigation, click-to-reposition): pull
+  // the gaze to it. Scoped to the active field so input/click elsewhere
+  // (a button, another field) while it's focused doesn't hijack the gaze.
+  const onCaretMoved = (e: Event) => {
+    const t = e.target;
+    if (activeField && t instanceof Node && (t === activeField || activeField.contains(t))) {
+      source = "caret";
+      schedule();
+    }
+  };
+
+  const CARET_NAV_KEYS = new Set([
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "ArrowDown",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+  ]);
+  // Read after the key so selectionStart reflects the new caret position.
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (CARET_NAV_KEYS.has(e.key)) onCaretMoved(e);
+  };
+
+  // Keep the caret in view as its field scrolls or the layout shifts, but
+  // only while the mascot is actually watching the caret.
+  const onCaretMaybeShifted = () => {
+    if (source === "caret" && activeField) schedule();
+  };
+
+  // The composer autofocuses before this effect attaches its focusin
+  // listener, so that first focusin is missed. Adopt an already-focused
+  // field here so the first keystroke tracks the caret. Deliberately does
+  // NOT set `source` or schedule — the pupils stay centered until the user
+  // actually moves the mouse or the caret.
+  if (isTrackedTextField(document.activeElement)) {
+    activeField = document.activeElement;
+  }
+
+  window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("focusin", onFocusIn);
+  window.addEventListener("focusout", onFocusOut);
+  document.addEventListener("input", onCaretMoved, true);
+  document.addEventListener("keyup", onKeyUp, true);
+  document.addEventListener("click", onCaretMoved, true);
+  window.addEventListener("scroll", onCaretMaybeShifted, true);
+  window.addEventListener("resize", onCaretMaybeShifted);
+  return () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("focusin", onFocusIn);
+    window.removeEventListener("focusout", onFocusOut);
+    document.removeEventListener("input", onCaretMoved, true);
+    document.removeEventListener("keyup", onKeyUp, true);
+    document.removeEventListener("click", onCaretMoved, true);
+    window.removeEventListener("scroll", onCaretMaybeShifted, true);
+    window.removeEventListener("resize", onCaretMaybeShifted);
+    if (frame) cancelAnimationFrame(frame);
+  };
+}
+
+/**
  * Slides a mascot's pupils toward whatever the user last moved: the pointer,
  * or the caret of the focused text field. Pupils rest centered until the first
  * real activity, and stay centered under `prefers-reduced-motion`. Updates are
@@ -160,47 +293,9 @@ export function useEyeTracking(svgRef: RefObject<SVGSVGElement | null>, geometry
       pupil.style.willChange = "transform";
     }
 
-    let frame = 0;
-    let pointer: ScreenPoint | null = null;
-    // The focused text field whose caret the mascot can watch, or null when no
-    // tracked field is focused.
-    let activeField: HTMLElement | null = null;
-    // What the user last moved decides where the mascot looks. null (nothing yet)
-    // keeps the pupils centered; tracking only starts on the first
-    // genuine activity, never on mount or on the composer's autofocus alone.
-    let source: "pointer" | "caret" | null = null;
-
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(apply);
-    };
-
-    const apply = () => {
-      frame = 0;
-      // React can unmount the focused field (route change, conditional render)
-      // without always delivering a matching focusout, leaving activeField
-      // pointing at a detached node whose rect measures as (0,0), so the gaze would
-      // aim at the top-left corner. Drop a disconnected field back to the
-      // pointer so the pupils rest centered instead.
-      if (activeField && !activeField.isConnected) {
-        activeField = null;
-        if (source === "caret") source = "pointer";
-      }
-      // Follow the last-moved source; if the caret can't be resolved, fall
-      // back to the pointer. Neither source yet → leave the pupils centered.
-      const target =
-        source === "caret" && activeField
-          ? (caretPointFor(activeField) ?? pointer)
-          : source === "pointer"
-            ? pointer
-            : null;
+    return watchAttention((target) => {
       if (!target) {
-        // Tracking started but there's nothing to aim at yet (e.g. blurred
-        // before the mouse ever moved): rest the pupils centered rather than
-        // leaving them stuck at the last offset. On mount (source === null)
-        // nothing is written, so the pupils stay untouched.
-        if (source !== null) {
-          for (const pupil of pupils) pupil.style.transform = "translate(0px, 0px)";
-        }
+        for (const pupil of pupils) pupil.style.transform = "translate(0px, 0px)";
         return;
       }
       const rect = svg.getBoundingClientRect();
@@ -226,95 +321,6 @@ export function useEyeTracking(svgRef: RefObject<SVGSVGElement | null>, geometry
         const ty = (dy / dist) * maxOffset;
         pupil.style.transform = `translate(${tx.toFixed(3)}px, ${ty.toFixed(3)}px)`;
       });
-    };
-
-    const onMove = (e: PointerEvent) => {
-      pointer = { x: e.clientX, y: e.clientY };
-      // The mouse just moved, so the mascot watches the pointer — even if a text
-      // field is focused.
-      source = "pointer";
-      schedule();
-    };
-
-    // Focusing a field only makes it eligible for caret-tracking; it must NOT
-    // move the gaze itself, or the composer's autofocus on mount would steal
-    // it before the user does anything.
-    const onFocusIn = (e: FocusEvent) => {
-      if (isTrackedTextField(e.target)) {
-        activeField = e.target as HTMLElement;
-      }
-    };
-
-    const onFocusOut = (e: FocusEvent) => {
-      if (e.target === activeField) {
-        activeField = null;
-        if (source === "caret") {
-          source = "pointer";
-          schedule();
-        }
-      }
-    };
-
-    // A genuine user-initiated caret move within the focused field (typing,
-    // paste/delete, arrow/Home/End navigation, click-to-reposition): pull
-    // the gaze to it. Scoped to the active field so input/click elsewhere
-    // (a button, another field) while it's focused doesn't hijack the gaze.
-    const onCaretMoved = (e: Event) => {
-      const t = e.target;
-      if (activeField && t instanceof Node && (t === activeField || activeField.contains(t))) {
-        source = "caret";
-        schedule();
-      }
-    };
-
-    const CARET_NAV_KEYS = new Set([
-      "ArrowLeft",
-      "ArrowRight",
-      "ArrowUp",
-      "ArrowDown",
-      "Home",
-      "End",
-      "PageUp",
-      "PageDown",
-    ]);
-    // Read after the key so selectionStart reflects the new caret position.
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (CARET_NAV_KEYS.has(e.key)) onCaretMoved(e);
-    };
-
-    // Keep the caret in view as its field scrolls or the layout shifts, but
-    // only while the mascot is actually watching the caret.
-    const onCaretMaybeShifted = () => {
-      if (source === "caret" && activeField) schedule();
-    };
-
-    // The composer autofocuses before this effect attaches its focusin
-    // listener, so that first focusin is missed. Adopt an already-focused
-    // field here so the first keystroke tracks the caret. Deliberately does
-    // NOT set `source` or schedule — the pupils stay centered until the user
-    // actually moves the mouse or the caret.
-    if (isTrackedTextField(document.activeElement)) {
-      activeField = document.activeElement;
-    }
-
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("focusin", onFocusIn);
-    window.addEventListener("focusout", onFocusOut);
-    document.addEventListener("input", onCaretMoved, true);
-    document.addEventListener("keyup", onKeyUp, true);
-    document.addEventListener("click", onCaretMoved, true);
-    window.addEventListener("scroll", onCaretMaybeShifted, true);
-    window.addEventListener("resize", onCaretMaybeShifted);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("focusin", onFocusIn);
-      window.removeEventListener("focusout", onFocusOut);
-      document.removeEventListener("input", onCaretMoved, true);
-      document.removeEventListener("keyup", onKeyUp, true);
-      document.removeEventListener("click", onCaretMoved, true);
-      window.removeEventListener("scroll", onCaretMaybeShifted, true);
-      window.removeEventListener("resize", onCaretMaybeShifted);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    });
   }, [svgRef, geometry]);
 }

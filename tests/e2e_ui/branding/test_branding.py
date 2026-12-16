@@ -121,5 +121,5 @@ def test_unbranded_keeps_defaults_and_hides_credit(page: Page, live_server: str)
 
     expect(page.get_by_role("heading", name="What should we build?")).to_be_visible()
     # Exact, so a project another test created can't match.
-    expect(page.get_by_role("link", name="Zof Neutral", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="Neutral", exact=True)).to_be_visible()
     expect(page.get_by_test_id("powered-by-zof-neutral")).to_have_count(0)

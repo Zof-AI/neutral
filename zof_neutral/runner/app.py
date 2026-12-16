@@ -467,7 +467,7 @@ def _resolve_human_wait_hold_s() -> float:
 
 _PROMPT_WAIT_EXPIRED_MESSAGE = (
     "The terminal prompt this message was waiting behind went unanswered, so "
-    "Zof Neutral stopped waiting and the message was not sent. Answer the prompt in "
+    "Neutral stopped waiting and the message was not sent. Answer the prompt in "
     "the terminal, then send the message again."
 )
 
@@ -2596,7 +2596,7 @@ def create_runner_app(
         terminal = _TERMINAL_DISPLAY_NAMES.get(event.terminal_name, event.terminal_name)
         message = (
             f"{terminal} terminal did not become ready before the message delivery timed "
-            "out, so Zof Neutral closed it and the message was not delivered. Relaunch the "
+            "out, so Neutral closed it and the message was not delivered. Relaunch the "
             "terminal to continue this conversation."
         )
         if event.last_output:
@@ -3512,6 +3512,8 @@ def create_runner_app(
             session_id,
             init_context.envelope.execution_source if init_context.envelope is not None else None,
         )
+        if init_context.envelope is not None and _room_typing is not None:
+            await _room_typing.starting(session_id, init_context.envelope.snapshot.labels)
         if init_context.envelope is not None and _note_session_harness_override(
             session_id, init_context.envelope.snapshot.harness_override
         ):
@@ -4091,6 +4093,14 @@ def create_runner_app(
             history = []
         else:
             history = await _load_history_as_input(session_id)
+        if (
+            init_context.envelope is not None
+            and init_context.envelope.confirm_recovery_turn
+            and not _suppress_recovery
+            and await _may_start_turn(session_id) is not True
+        ):
+            # An agent joined its room, or its parent's, while this session was starting.
+            _suppress_recovery, recovery_id = True, None
         # A runner-connect init carries no suppress flag, yet the server may
         # forward the first message concurrently. A forward already past its
         # active-turn check starts the turn itself; a recovery turn started now
@@ -5935,6 +5945,29 @@ def create_runner_app(
 
     app.state.check_and_start_next_turn = _check_and_start_next_turn
 
+    async def _may_start_turn(session_id: str) -> bool | None:
+        """Whether *session_id* may start a turn nobody sent; ``None`` if the server can't say.
+
+        Its room may have closed it since this runner last heard from the server.
+        """
+        for attempt in range(_subagent_work._WAKE_POST_MAX_ATTEMPTS):
+            if attempt:
+                await _subagent_work._wake_retry_sleep(
+                    _subagent_work._WAKE_POST_RETRY_BASE_DELAY_S * 2 ** (attempt - 1)
+                )
+            try:
+                response = await server_client.get(
+                    f"/v1/sessions/{session_id}/labels", timeout=10.0
+                )
+                if response.status_code == 200:
+                    # A server without this answer lets every session, as before.
+                    allowed = response.json().get("starts_turns", True)
+                    if isinstance(allowed, bool):
+                        return allowed
+            except (TimeoutError, httpx.HTTPError, RuntimeError, ValueError, AttributeError):
+                _logger.debug("Could not ask about session %s", session_id, exc_info=True)
+        return None
+
     async def _post_subagent_wake_notice(
         parent_id: str,
         notice: str,
@@ -5943,13 +5976,19 @@ def create_runner_app(
         *,
         delivery: _InboxWakeDelivery,
     ) -> None:
-        delivered = await _deliver_subagent_wake_post(
+        allowed = await _may_start_turn(parent_id)
+        delivered = allowed is True and await _deliver_subagent_wake_post(
             server_client, parent_id, notice, created_by=created_by, stable_id=delivery.stable_id
         )
         # A delayed reply from an older episode must not clear its recovery wake.
         if _stranded_wake_kinds.get(parent_id) is not delivery:
             return
-        if delivered:
+        if allowed is False:
+            # The result stays in the inbox; the agent reads it if it is given a turn again.
+            _subagent_wake_pending.discard(parent_id)
+            _stranded_wake_parents.discard(parent_id)
+            _stranded_wake_kinds.pop(parent_id, None)
+        elif delivered:
             _stranded_wake_parents.discard(parent_id)
             _stranded_wake_kinds.pop(parent_id, None)
             if delivery.is_rewake:
@@ -6231,6 +6270,9 @@ def create_runner_app(
         entry = get_subagent_work(conv_id)
         return entry.work_id if entry is not None else None
 
+    from zof_neutral.runner.room_typing import RoomTyping
+
+    _room_typing = RoomTyping(resource_registry, server_client) if resource_registry else None
     _native_interrupt_runner = NativeInterruptRunner(
         server_client=server_client,
         resource_registry=resource_registry,
@@ -6241,6 +6283,7 @@ def create_runner_app(
         client_safe_error_detail=_client_safe_error_detail,
         logger=_logger,
         subagent_work_id_for_session=_subagent_work_id_for_session,
+        press_closed=_room_typing.press if _room_typing is not None else None,
     )
 
     def _discard_comment_relay(session_id: str, relay: ClaudeNativeToolRelay) -> None:
@@ -6454,6 +6497,10 @@ def create_runner_app(
         # ponytail: one lock per relay; split by path only if recovery contention matters.
         _native_file_changes_lock = asyncio.Lock()
 
+        # OpenCode and Pi have no hook that marks their turns, so this process names them.
+        _relay_harness = _session_harness_name(session_id, spec=_unwrap_resolved_spec(spec_entry))
+        _runner_names_turns = _relay_harness in ("opencode-native", "pi-native")
+
         async def _relay_tool_executor(
             name: str,
             arguments: _JsonObject,
@@ -6462,7 +6509,9 @@ def create_runner_app(
                 return {"error": "Zof requires a current authenticated chat message."}
             from zof_neutral.native.turn_identity import name_runner_turn
 
-            relay_turn, relay_carried = await asyncio.to_thread(name_runner_turn, bridge_dir)
+            relay_turn, relay_carried = await asyncio.to_thread(
+                name_runner_turn, bridge_dir, runner_named=_runner_names_turns
+            )
 
             result_str = await ProxyMcpManager(
                 _captured_session_id,
@@ -6477,6 +6526,7 @@ def create_runner_app(
                 # responses are not native turns.
                 turn_id=relay_turn,
                 carried_turn_ids=relay_carried,
+                runner_named_turn=_runner_names_turns,
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))
@@ -6596,6 +6646,8 @@ def create_runner_app(
                         policy_client=server_client,
                         session_id=session_id,
                         file_change_observer=_observe_native_file_changes,
+                        runner_names_turns=_runner_names_turns,
+                        source_named_by_harness=_relay_harness == "pi-native",
                     )
         except (OSError, RuntimeError):
             _logger.warning(
@@ -10415,6 +10467,21 @@ def create_runner_app(
 
     register_neutral_room_routes(app, _session_workspace_value)
 
+    from zof_neutral.runner.room_typing import register_room_typing_routes
+
+    async def _prompt_hook_dir(session_id: str, terminal_name: str) -> Path | None:
+        """Only these agents' hooks may reuse an earlier answer."""
+        if terminal_name == "claude":
+            return await _claude_prompt_bridge_dir(session_id)
+        if terminal_name == "codex":
+            return await _codex_native_bridge_dir_for_session(session_id)
+        return None
+
+    if _room_typing is not None:
+        _room_typing.hook_dir = _prompt_hook_dir
+    app.state.room_typing = _room_typing
+    register_room_typing_routes(app, _room_typing)
+
     register_mcp_routes(
         app,
         _publish_event=_publish_event,
@@ -10474,6 +10541,8 @@ def create_runner_app(
                     exc_info=True,
                     extra={"session_id": runner_primary_session_id()},
                 )
+        if _room_typing is not None:
+            await _room_typing.server_is_back()
         # A server outage at child-completion time fails the wake POST past its
         # bounded retries; the server is reachable again now, so re-deliver
         # those stranded wakes or the parent never learns its child finished.
@@ -10482,7 +10551,7 @@ def create_runner_app(
             if _is_native_harness(session_id):
                 continue
             try:
-                after_id = _last_server_item_id.get(session_id)
+                seen_id = after_id = _last_server_item_id.get(session_id)
                 all_new: list[_JsonObject] = []
                 while True:
                     params: dict[str, str] = {
@@ -10512,11 +10581,26 @@ def create_runner_app(
                 if not all_new:
                     continue
                 new_items = _convert_raw_items_to_input(all_new)
+                may_start: bool | None = False
+                if (
+                    session_id not in _active_turns
+                    and new_items
+                    and new_items[-1].get("role") == "user"
+                ):
+                    may_start = await _may_start_turn(session_id)
+                    if may_start is None:
+                        # Left unread, so the next reconnect finds them again.
+                        if seen_id is None:
+                            _last_server_item_id.pop(session_id, None)
+                        else:
+                            _last_server_item_id[session_id] = seen_id
+                        continue
                 _session_histories.setdefault(session_id, []).extend(
                     new_items,
                 )
                 if (
-                    session_id not in _active_turns
+                    may_start
+                    and session_id not in _active_turns
                     and new_items
                     and new_items[-1].get("role") == "user"
                 ):

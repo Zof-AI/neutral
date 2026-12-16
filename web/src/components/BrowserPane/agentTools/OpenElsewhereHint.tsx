@@ -13,7 +13,7 @@ const RECHECK_MS = 1500;
 const FIRST_CHECK_MS = 250;
 
 export const OPEN_ELSEWHERE_HINT =
-  "This tab's page is open in another Zof Neutral window. Switch to that window to see it.";
+  "This tab's page is open in another Neutral window. Switch to that window to see it.";
 
 /** A counter that ticks every `intervalMs` while the window is visible, and once on return. */
 function useVisibleTick(intervalMs: number): number {

@@ -6,10 +6,12 @@ import pytest
 
 from zof_neutral.native.permission_modes import (
     APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
     created_session_launch_args,
     inherited_permission_mode,
+    opencode_mode_labels,
 )
 
 _GATED = [
@@ -31,6 +33,14 @@ def test_modes_that_keep_approval_use_the_automation_launch_args(harness: str, m
     assert created_session_launch_args(harness, mode) == (
         list(PERMISSION_LAUNCH_ARGS[harness][mode]) or None
     )
+
+
+@pytest.mark.parametrize(
+    ("harness", "mode"), [("claude-native", "default"), ("devin-native", "normal")]
+)
+def test_a_named_default_mode_is_passed_to_the_cli(harness: str, mode: str) -> None:
+    # Left out, the CLI follows its own settings, which may not be the mode shown.
+    assert PERMISSION_LAUNCH_ARGS[harness][mode] == ["--permission-mode", mode]
 
 
 @pytest.mark.parametrize(("harness", "mode"), _SKIPPING)
@@ -99,3 +109,19 @@ def test_a_mode_that_skips_approval_is_not_inherited(
     harness: str, mode: str, child_harness: str
 ) -> None:
     assert inherited_permission_mode(harness, mode, child_harness) is None
+
+
+@pytest.mark.parametrize(
+    ("harness", "args", "labels"),
+    [
+        ("opencode-native", None, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}),
+        ("opencode-native", ["--prompt", "hi"], {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}),
+        ("opencode-native", ["--auto"], {OPENCODE_NATIVE_MODE_LABEL_KEY: "skip"}),
+        ("codex-native", ["--auto"], {}),
+        (None, None, {}),
+    ],
+)
+def test_opencode_mode_labels(
+    harness: str | None, args: list[str] | None, labels: dict[str, str]
+) -> None:
+    assert opencode_mode_labels(harness, args) == labels

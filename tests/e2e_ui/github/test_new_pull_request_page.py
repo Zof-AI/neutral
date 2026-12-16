@@ -843,7 +843,7 @@ def test_a_plain_click_on_a_chat_pull_request_link_shows_it_in_the_sidebar(
 
     page.goto(f"{session.base_url}/settings/general#pull-request-open-destination")
     select = page.get_by_test_id("pull-request-open-destination-select")
-    expect(select).to_have_text("Automatic (Zof Neutral)", timeout=30_000)
+    expect(select).to_have_text("Automatic (Neutral)", timeout=30_000)
     select.click()
     page.get_by_test_id("pull-request-open-destination-github").click()
     expect(select).to_have_text("GitHub")

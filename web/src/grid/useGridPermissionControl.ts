@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useConversationEntryState } from "@/hooks/useConversationEntryState";
 import {
+  chipUsesApprovalMode,
   nextPermissionModePress,
   permissionChip,
   permissionChipKind,
@@ -28,7 +29,12 @@ export function useGridPermissionControl(
   const chip =
     kind === null
       ? null
-      : permissionChip(kind, entry.claudePermissionMode, entry.codexApprovalMode);
+      : permissionChip(
+          kind,
+          entry.claudePermissionMode,
+          entry.codexApprovalMode,
+          entry.reportedPermissionMode,
+        );
   const owner = isOwnerLevel(permissionLevel);
   const [busy, setBusy] = useState(false);
   // Refs gate a second press in the same tick, before the busy state re-renders.
@@ -39,7 +45,7 @@ export function useGridPermissionControl(
   const liveMode = (): string => {
     const state = sessionId === null ? undefined : conversationRegistry.peek(sessionId)?.getState();
     if (state === undefined) return "";
-    return kind === "codex" ? state.codexApprovalMode : state.claudePermissionMode;
+    return chipUsesApprovalMode(kind) ? state.codexApprovalMode : state.claudePermissionMode;
   };
 
   /** Switches the cell's session to *mode*; resolves whether it landed there. */
@@ -49,7 +55,7 @@ export function useGridPermissionControl(
     setBusy(true);
     try {
       const store = useChatStore.getState();
-      if (kind === "codex") await store.setCodexApprovalMode(mode, sessionId);
+      if (chipUsesApprovalMode(kind)) await store.setCodexApprovalMode(mode, sessionId);
       else await store.setClaudePermissionMode(mode, sessionId);
       const landed = liveMode() === mode;
       if (landed) missRef.current = null;

@@ -29,7 +29,7 @@ function breakdown(overrides: Partial<SessionContextBreakdown> = {}): SessionCon
   return {
     measured: { totalTokens: 20_000, contextWindow: 100_000 },
     categories: [
-      row("system_prompt", 2_000, { detail: "Agent instructions and Zof Neutral guidance" }),
+      row("system_prompt", 2_000, { detail: "Agent instructions and Neutral guidance" }),
       row("tools", null, { detail: "MCP: github, slack · 1 built-in tool" }),
       row("history", 10_000, { count: 8, detail: "8 messages and tool calls" }),
       row("other", 8_000, {
@@ -131,7 +131,7 @@ describe("ComposerContextBreakdown", () => {
     expect(prompt).toHaveAttribute("data-source", "estimated");
     expect(prompt).toHaveTextContent("System prompt");
     expect(prompt).toHaveTextContent("~2K");
-    expect(prompt).toHaveTextContent("Agent instructions and Zof Neutral guidance");
+    expect(prompt).toHaveTextContent("Agent instructions and Neutral guidance");
     const free = screen.getByTestId("context-row-free");
     expect(free).toHaveAttribute("data-source", "measured");
     expect(free).toHaveTextContent("80K");

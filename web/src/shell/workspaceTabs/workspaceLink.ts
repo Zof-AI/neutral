@@ -259,7 +259,7 @@ function parsePlace(kind: string, id: string | undefined, params: Params): Works
       return url === null ? { kind } : { kind, url: parseWebUrl(url) };
     }
     default:
-      refuse(`Zof Neutral has no workspace place “${kind}”.`);
+      refuse(`Neutral has no workspace place “${kind}”.`);
   }
 }
 

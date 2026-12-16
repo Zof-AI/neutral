@@ -139,6 +139,10 @@ class _FakeSessionClient:
         self.created: list[dict[str, Any]] = []
         self.forked: list[tuple[str, str | None]] = []
         self.seeded: list[tuple[str, str]] = []
+        self.permissions: list[tuple[str, Any]] = []
+
+    async def set_permissions(self, session_id: str, permissions: Any) -> None:
+        self.permissions.append((session_id, permissions))
 
     async def get_session(self, session_id: str) -> OpenCodeSession | None:
         return OpenCodeSession(id=session_id) if session_id == self._existing else None
@@ -175,6 +179,7 @@ async def _resolve(
     *,
     fork_source_session_id: str | None = None,
     fresh: bool = False,
+    user_rules: list[dict[str, str]] | None = None,
 ) -> str:
     return await _resolve_opencode_session(
         client=client,  # type: ignore[arg-type]
@@ -184,13 +189,38 @@ async def _resolve(
         server_client=_FakeServerClient(_ITEMS),  # type: ignore[arg-type]
         fork_source_session_id=fork_source_session_id,
         fresh=fresh,
+        user_rules=user_rules,
     )
+
+
+@pytest.mark.parametrize(
+    ("existing", "fork_source", "session_id"),
+    [("ses_old", None, "ses_old"), (None, "ses_src", "ses_forked"), (None, None, "ses_new")],
+    ids=["resumed", "copied", "new"],
+)
+async def test_resolve_applies_the_persons_own_denials(
+    existing: str | None, fork_source: str | None, session_id: str
+) -> None:
+    deny = {"action": "shell", "resource": "rm *", "effect": "deny"}
+    client = _FakeSessionClient(existing=existing)
+    resolved = await _resolve(
+        client,
+        _config(external_session_id=existing, fork_carry_history=fork_source is not None),
+        fork_source_session_id=fork_source,
+        user_rules=[deny],
+    )
+    assert resolved == session_id
+    rules = [*ASK_ALL_PERMISSIONS, deny]
+    if session_id == "ses_new":
+        assert client.created[0]["permissions"] == rules
+    else:
+        assert client.permissions == [(session_id, rules)]
 
 
 async def test_resolve_resumes_existing_session() -> None:
     client = _FakeSessionClient(existing="ses_old")
     assert await _resolve(client, _config(external_session_id="ses_old")) == "ses_old"
-    assert client.created == [] and client.seeded == []
+    assert client.created == [] and client.seeded == [] and client.permissions == []
 
 
 async def test_resolve_lost_session_creates_and_seeds() -> None:
