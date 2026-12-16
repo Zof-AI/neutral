@@ -26,7 +26,7 @@ comments.
 
 ## Where it runs
 
-- **Server** (`zof_neutral/spaces/`, routes under `/v1/spaces`, feature `spaces`): the
+- **Server** (`zof_neutral/workspace/spaces/`, routes under `/v1/spaces`, feature `spaces`): the
   service, record rules, action progress, comments, shelf, and sharing routes
   (`/v1/spaces/{id}/permissions`, the same shape as workflow sharing).
 - **Agents** get `sys_space_*` builtin tools from the runner, which call those routes as the

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-import zof_neutral.spaces.changes as changes_module
+import zof_neutral.workspace.spaces.changes as changes_module
 from tests.spaces.conftest import READ, Fixture, person
 from tests.spaces.test_space_viewer_scope import call, publish
-from zof_neutral.spaces.changes import ChangeLog
-from zof_neutral.spaces.documents import ImmutableDocumentStore, StoreLimits
-from zof_neutral.spaces.service import SpaceService, SpaceViewer
 from zof_neutral.stores.space_store import Conflict, NotFound, SpaceFiles
 from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.changes import ChangeLog
+from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore, StoreLimits
+from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
 CATALOG_PROGRESS = {
     "catalog": {"type": "object", "properties": {"title": {"type": "string"}}},

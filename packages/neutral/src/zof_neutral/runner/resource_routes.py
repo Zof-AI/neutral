@@ -1674,7 +1674,7 @@ def register_resource_routes(
     @app.get("/v1/sessions/{session_id}/resources/repository-branches")
     async def get_repository_branches(session_id: str, repositories: str) -> JSONResponse:
         """Inspect server-provided repository targets in the existing workspace."""
-        from zof_neutral.workspace_fs import WorkspaceReaderError, read_repository_branches
+        from zof_neutral.workspace.fs import WorkspaceReaderError, read_repository_branches
 
         root = await _github_workspace_root(session_id)
         try:

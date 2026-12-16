@@ -3868,7 +3868,7 @@ async def _serve_fs_requests(
 ) -> None:
     """Answer the host's ``host.fs_request`` round-trips from a real dir.
 
-    Runs the production :class:`zof_neutral.workspace_fs.WorkspaceReader`
+    Runs the production :class:`zof_neutral.workspace.fs.WorkspaceReader`
     against ``workspace_root`` — a real on-disk directory the test
     controls — for each fs request the server proxies, replying with the
     same ``host.fs_result`` shape the real host daemon sends. This is the
@@ -3885,7 +3885,7 @@ async def _serve_fs_requests(
     from pathlib import Path
 
     from zof_neutral.host.frames import HostFsRequestFrame, HostFsResultFrame
-    from zof_neutral.workspace_fs import WorkspaceReader, WorkspaceReaderError
+    from zof_neutral.workspace.fs import WorkspaceReader, WorkspaceReaderError
 
     reader = WorkspaceReader(Path(workspace_root))
     deadline = Deadline(30.0)

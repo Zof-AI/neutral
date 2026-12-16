@@ -43,7 +43,7 @@ from zof_neutral.runner.environment_filesystem import CallerProcessFilesystem, s
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.runtime.filesystem_registry import GitFilesystemRegistry
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
-from zof_neutral.workspace_file_search import walk_search
+from zof_neutral.workspace.file_search import walk_search
 
 
 @pytest.fixture
@@ -2635,7 +2635,7 @@ async def test_content_search_keeps_matches_with_unicode_line_separators(
 @pytest.mark.parametrize("mode", ["missing", "timeout", "long-line"])
 def test_content_search_process_boundaries(tmp_path: Path, mode: str) -> None:
     """Exercise the sandbox script with controlled executables and a bounded timeout."""
-    from zof_neutral.workspace_content_search import _SEARCH_SCRIPT, collect_records
+    from zof_neutral.workspace.content_search import _SEARCH_SCRIPT, collect_records
 
     if mode != "missing":
         executable = tmp_path / "rg"
@@ -4049,7 +4049,7 @@ async def test_runner_listing_matches_the_host_reader(
     client: httpx.AsyncClient, workspace: Path, directory: str
 ) -> None:
     """The workspace API lists through the host's reader, so it must answer like the runner."""
-    from zof_neutral.workspace_fs import WorkspaceReader
+    from zof_neutral.workspace.fs import WorkspaceReader
 
     tree = workspace / "tree"
     (tree / "sub").mkdir(parents=True)

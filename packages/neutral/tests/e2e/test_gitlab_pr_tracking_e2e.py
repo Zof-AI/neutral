@@ -16,7 +16,7 @@ from zof_neutral.git_providers import reset_for_tests
 from zof_neutral.harnesses.claude_native import bridge
 from zof_neutral.native.tool_observer_hook import hook_settings
 from zof_neutral.runner.session_prs import SessionPrRegistry
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 URL = "https://gitlab.com/team/sub/project/-/merge_requests/7"
 

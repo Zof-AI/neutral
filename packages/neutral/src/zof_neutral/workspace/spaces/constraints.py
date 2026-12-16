@@ -67,7 +67,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from zof_neutral.spaces.documents import (
+from zof_neutral.stores.space_store import SpaceFiles
+from zof_neutral.workspace.spaces.documents import (
     DEFAULT_LIMITS,
     CapacityExceeded,
     Conflict,
@@ -78,7 +79,6 @@ from zof_neutral.spaces.documents import (
     NotFound,
     StoreLimits,
 )
-from zof_neutral.stores.space_store import SpaceFiles
 
 MAX_GUIDE_BYTES = 16 * 1024
 MAX_CONSTRAINTS = 16

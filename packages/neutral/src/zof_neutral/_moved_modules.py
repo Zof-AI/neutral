@@ -18,6 +18,10 @@ MOVED_MODULES: dict[str, str] = {
     "zof_neutral.debug_logging": "zof_neutral.telemetry.debug_logging",
     "zof_neutral.diagnostics": "zof_neutral.telemetry.diagnostics",
     "zof_neutral.process_logging": "zof_neutral.telemetry.process_logging",
+    "zof_neutral.spaces": "zof_neutral.workspace.spaces",
+    "zof_neutral.workspace_content_search": "zof_neutral.workspace.content_search",
+    "zof_neutral.workspace_file_search": "zof_neutral.workspace.file_search",
+    "zof_neutral.workspace_fs": "zof_neutral.workspace.fs",
 }
 
 

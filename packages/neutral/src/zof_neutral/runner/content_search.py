@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from zof_neutral.runner.environment_filesystem import _python_script_command
-from zof_neutral.workspace_content_search import (
+from zof_neutral.workspace.content_search import (
     COULD_NOT_RUN,
     MAX_SCRIPT_OUTPUT,
     SCRIPT_TIMEOUT_S,

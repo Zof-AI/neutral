@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.spaces.frame_errors import (
+from zof_neutral.stores.space_store import InvalidInput
+from zof_neutral.workspace.spaces.frame_errors import (
     FRAME_ERROR_DETAILS,
     ReportRateLimiter,
     frame_error_fields,
 )
-from zof_neutral.stores.space_store import InvalidInput
 
 
 def test_every_category_is_listed_with_its_details() -> None:

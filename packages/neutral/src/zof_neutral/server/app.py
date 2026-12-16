@@ -211,8 +211,6 @@ from zof_neutral.server.server_config import (
 from zof_neutral.server.session_instructions import register_session_instructions_provider
 from zof_neutral.server.web_ui_freshness import stale_web_ui_warning, with_stale_notice
 from zof_neutral.server.ws_origin import WebSocketOriginMiddleware
-from zof_neutral.spaces.access import PermissionStoreSpaceAccess, SpaceAccess
-from zof_neutral.spaces.accounts import DeletedAccountSpaces
 from zof_neutral.stores import (
     AgentStore,
     ArtifactStore,
@@ -262,6 +260,8 @@ from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.checkout import source_checkout_root
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
 from zof_neutral.util.platform import resolve_repo_symlink
+from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess, SpaceAccess
+from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
 if TYPE_CHECKING:
     from zof_neutral.db.utils import SchemaOptions

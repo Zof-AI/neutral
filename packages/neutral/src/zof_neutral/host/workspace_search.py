@@ -75,7 +75,7 @@ from zof_neutral.runner.environment_filesystem import (
     paths_under,
     search_indexed_paths,
 )
-from zof_neutral.workspace_content_search import (
+from zof_neutral.workspace.content_search import (
     MAX_MATCHES,
     MAX_QUERY_LENGTH,
     MAX_SCRIPT_OUTPUT,
@@ -87,7 +87,7 @@ from zof_neutral.workspace_content_search import (
     literal_glob,
     parse_record,
 )
-from zof_neutral.workspace_file_search import walk_search
+from zof_neutral.workspace.file_search import walk_search
 
 _logger = logging.getLogger(__name__)
 

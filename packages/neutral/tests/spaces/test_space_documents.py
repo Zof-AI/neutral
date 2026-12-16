@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 import zof_neutral.stores.space_store.local as local_module
-from zof_neutral.spaces.documents import ImmutableDocumentStore, StoreLimits, WriteOutcome
 from zof_neutral.stores.space_store import (
     CapacityExceeded,
     Conflict,
@@ -21,6 +20,11 @@ from zof_neutral.stores.space_store import (
     SpaceFiles,
 )
 from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.documents import (
+    ImmutableDocumentStore,
+    StoreLimits,
+    WriteOutcome,
+)
 
 ACTOR = "alice@example.com"
 SMALL = StoreLimits(

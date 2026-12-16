@@ -39,7 +39,7 @@ from zof_neutral.host.workspace_service import (
 )
 from zof_neutral.host.workspace_tokens import mint_token
 from zof_neutral.server.workspace_api import HostTarget, HostWorkspaceService, PullRequestRoute
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="stores use POSIX locks")
 

@@ -59,7 +59,6 @@ from zof_neutral.db.utils import (
 from zof_neutral.entities import Account, AccountToken
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, RESERVED_USER_PUBLIC
-from zof_neutral.spaces.access import workspace_registration
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     delete_deleted_account_grants,
     delete_deleted_account_workflow_grants,
@@ -68,6 +67,7 @@ from zof_neutral.stores.permission_store.sqlalchemy_store import (
     holds_scheduled_task_grants,
     holds_workflow_grants,
 )
+from zof_neutral.workspace.spaces.access import workspace_registration
 
 _logger = logging.getLogger(__name__)
 
@@ -273,7 +273,7 @@ class SqlAlchemyAccountStore:
     def attach_spaces(self, spaces: DeletedAccountResources) -> None:
         """Delete a deleted account's spaces too, which live outside this database.
 
-        :param spaces: Usually :class:`zof_neutral.spaces.accounts.DeletedAccountSpaces`.
+        :param spaces: Usually :class:`zof_neutral.workspace.spaces.accounts.DeletedAccountSpaces`.
         """
         self._spaces = spaces
 

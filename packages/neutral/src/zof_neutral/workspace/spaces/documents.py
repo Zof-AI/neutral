@@ -114,7 +114,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
 
-from zof_neutral.spaces.changes import ChangeLog
 from zof_neutral.stores.space_store import (
     CapacityExceeded,
     Conflict,
@@ -124,6 +123,7 @@ from zof_neutral.stores.space_store import (
     SpaceFiles,
     StoreError,
 )
+from zof_neutral.workspace.spaces.changes import ChangeLog
 
 __all__ = [
     "DEFAULT_LIMITS",

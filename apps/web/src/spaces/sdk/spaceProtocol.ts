@@ -188,7 +188,7 @@ export const SPACE_ERROR_CODES: ReadonlySet<string> = new Set<SpaceErrorCode>([
 /**
  * In-frame errors a frame or its host reports to the server. Each category lists the details it
  * may carry; a category with none takes no detail. The server accepts exactly these values, so
- * a report never carries content. Keep `server` in `zof_neutral/spaces/frame_errors.py` in step.
+ * a report never carries content. Keep `server` in `zof_neutral/workspace/spaces/frame_errors.py` in step.
  */
 export const SPACE_FRAME_ERROR_DETAILS = {
   /** An uncaught error or rejected promise in the frame's script, by its error name. */

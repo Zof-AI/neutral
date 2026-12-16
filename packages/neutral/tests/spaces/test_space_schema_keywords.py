@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from tests._helpers.repo_paths import REPO_ROOT
-from zof_neutral.spaces.service import _SCHEMA_KEYS
+from zof_neutral.workspace.spaces.service import _SCHEMA_KEYS
 
 _KEYWORDS_FILE = REPO_ROOT / "apps/web/src/spaces/templates/spaceSchemaKeywords.json"
 

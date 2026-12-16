@@ -56,7 +56,7 @@ from zof_neutral.server.read_only_code_hosts import READ_ONLY_CODE_HOST_MESSAGE
 from zof_neutral.server.workspace_access import METHOD_GATES, WorkspaceGate, callable_methods
 from zof_neutral.stores.session_pull_request_store import SessionPullRequests
 from zof_neutral.util.tunnel_limits import RUNNER_TUNNEL_MAX_MESSAGE_BYTES
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 _SESSION = service_tests._SESSION
 _PR = "https://github.com/example/app/pull/7"

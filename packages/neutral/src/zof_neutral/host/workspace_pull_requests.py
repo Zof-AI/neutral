@@ -27,7 +27,7 @@ from zof_neutral.runner.pull_request_errors import (
     PullRequestError,
     UnknownOutcomeError,
 )
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 
 @dataclass(frozen=True)

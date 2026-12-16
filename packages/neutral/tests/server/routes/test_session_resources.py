@@ -11220,7 +11220,7 @@ async def test_workspace_scope_keeps_host_fallback_confined(
     tmp_path: Path,
 ) -> None:
     from zof_neutral.server.routes import _host_filesystem
-    from zof_neutral.workspace_fs import WorkspaceReader, WorkspaceReaderError
+    from zof_neutral.workspace.fs import WorkspaceReader, WorkspaceReaderError
 
     workspace = tmp_path / "workspace"
     workspace.mkdir()

@@ -29,7 +29,7 @@ from zof_neutral.api.workspace.v1alpha1.workspace_pb2 import (
 from zof_neutral.host.frames import HostWorkspaceCallFrame
 from zof_neutral.host.workspace_service import serve_tunnel_call, start_workspace_socket
 from zof_neutral.host.workspace_tokens import mint_token
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 pytestmark = pytest.mark.skipif(
     not hasattr(socket, "AF_UNIX") or sys.platform == "win32", reason="needs Unix sockets"

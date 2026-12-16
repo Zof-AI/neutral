@@ -51,7 +51,7 @@ from zof_neutral.runner.pull_request_errors import (
     UnknownOutcomeError,
 )
 from zof_neutral.runner.session_prs import PullRequestRef, SessionPrRegistry
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 _SESSION = "conv_prs"
 _PR = "https://github.com/example/app/pull/7"

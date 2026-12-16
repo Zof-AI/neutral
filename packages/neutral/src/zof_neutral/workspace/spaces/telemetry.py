@@ -24,8 +24,8 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from zof_neutral.spaces.actions import ACTION_STATES
 from zof_neutral.telemetry.debug_logging import add_audit_attrs
+from zof_neutral.workspace.spaces.actions import ACTION_STATES
 
 _IDENTIFIER: Final = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 _MAX_COUNT: Final = 1_000_000

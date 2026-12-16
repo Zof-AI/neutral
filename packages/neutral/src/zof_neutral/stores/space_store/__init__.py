@@ -3,7 +3,7 @@
 A space's metadata (owner and name) is one small record. Everything else a
 space holds (published revisions, publication, records, comments, the action
 ledger and rule state) lives in create-only JSON files under its own scope, which
-:mod:`zof_neutral.spaces.documents` builds revisioned records on. Each user also
+:mod:`zof_neutral.workspace.spaces.documents` builds revisioned records on. Each user also
 has a file scope of their own: their shelf (pins and the spaces shown beside each
 of their sessions), and what they keep for each space they worked on (drafts,
 their records of its viewer collections, their space session).
