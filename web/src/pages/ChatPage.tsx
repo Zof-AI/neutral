@@ -310,7 +310,8 @@ import {
   SlashCommandMenu,
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
-import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
+import { RoomLanes } from "@/components/RoomLanes";
+import { RoomOverlapWarning } from "@/components/RoomMembers";
 import {
   composerMentionTargets,
   roomTagsOf,
@@ -5262,7 +5263,7 @@ function ComposerImpl(
           bottom corners when the surface below is at least as wide,
           otherwise page background shows and the tray floats detached. */}
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
-        <RoomTypingIndicator sessionId={conversationId} />
+        <RoomLanes sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
         {held && recipient && (
           <RoomUnknownName

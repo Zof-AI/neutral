@@ -5,6 +5,7 @@ import type {
   RoomReplyAgent,
   RoomAgentChanges,
   TerminalCommandSubmission,
+  RoomAgentActivity,
 } from "./conversationItems";
 import type { NativePermissionDelivery } from "./nativePermissionDelivery";
 import type { JournalEntry } from "./sessionJournal";
@@ -1021,6 +1022,13 @@ export interface RoomAgentStatusEvent {
   status: "working" | "idle";
 }
 
+/** `room.agent_activity` — what a room's agent is doing, or how many messages wait for it. */
+export interface RoomAgentActivityEvent extends RoomAgentActivity {
+  type: "room_agent_activity";
+  conversationId: string;
+  agentKey: string;
+}
+
 /** `room.land_ended` — a Land run in a room ended: it landed, or Zof said why not. */
 export interface RoomLandEndedEvent {
   type: "room_land_ended";
@@ -1167,6 +1175,7 @@ export type StreamEvent =
   | SessionModelOptionsEvent
   | SessionPresenceEvent
   | RoomAgentStatusEvent
+  | RoomAgentActivityEvent
   | RoomMembersChangedEvent
   | RoomLandEndedEvent
   | SessionBtwSidechatEvent

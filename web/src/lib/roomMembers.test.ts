@@ -55,6 +55,10 @@ describe("parseRoomMembers", () => {
           removable: true,
           // Only the adder sees the session, so only they may hand its work off.
           canHandOff: false,
+          activity: null,
+          startedAt: null,
+          waiting: 0,
+          stoppable: false,
           handedOff: false,
         },
       ],
@@ -62,7 +66,9 @@ describe("parseRoomMembers", () => {
       addable: [{ harness: "claude-native", name: "Claude Code" }],
       // Sharing stays off, and settings locked, unless the server says otherwise.
       settings: { push: false, base: null },
+      folder: null,
       canManage: false,
+      canStopAll: false,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
   });
