@@ -25,3 +25,7 @@ python3 scripts/restructure/group.py --residue | tail -40 | sed 's/^/RESIDUE /'
 python3 "$GITHUB_WORKSPACE/ci/tokens.py" | tail -80
 python scripts/dev/lint/lint_plane_imports.py 2>&1 | tail -5 | sed 's/^/PLANES /'
 python -m pytest -q -n 4 -p no:cacheprovider --timeout=200 packages/neutral/tests/restructure packages/neutral/tests/scripts/test_restructure_*.py 2>&1 | grep -E '^(E  |FAILED|ERROR|[0-9]+ )' | cut -c1-260 | head -50 | sed 's/^/OLDPATHS /'
+cd "$GITHUB_WORKSPACE/after"; export PATH="$PWD/.venv/bin:$PATH0"
+echo "OLDADDR git $(git ls-remote https://github.com/Zof-AI/zof-neutral.git HEAD | cut -c1-12)"
+echo "OLDADDR api $(curl -s -o /dev/null -L -w '%{http_code} %{url_effective}' https://api.github.com/repos/Zof-AI/zof-neutral)"
+python -c "from zof_neutral.update_check import _latest_nightly_version as v; print('OLDADDR nightly', v('https://github.com/Zof-AI/zof-neutral'), v('https://github.com/Zof-AI/neutral'))"
