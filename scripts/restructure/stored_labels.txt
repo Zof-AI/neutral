@@ -81,6 +81,7 @@ zof_neutral.database.ensure_fts_table
 zof_neutral.database.run_migrations
 zof_neutral.database.select_current_revision
 zof_neutral.database.transaction.retries
+zof_neutral.databricks_ai_gateway
 zof_neutral.datamodel.AgentDef
 zof_neutral.datamodel.ExecutorSpec
 zof_neutral.debug_logging
@@ -114,6 +115,7 @@ zof_neutral.fork.source_external_session_id
 zof_neutral.fork.source_id
 zof_neutral.forkPushTokenFile
 zof_neutral.frames
+zof_neutral.gateway_inference
 zof_neutral.git.worktree_root_sha256
 zof_neutral.harness_logging_test
 zof_neutral.host_store
@@ -123,6 +125,7 @@ zof_neutral.identity_migration.remap_identities
 zof_neutral.import.external_session_id
 zof_neutral.import.source
 zof_neutral.inbox_item_store
+zof_neutral.inference_config
 zof_neutral.info
 zof_neutral.instance_credential
 zof_neutral.kimi_native_bridge
@@ -144,6 +147,7 @@ zof_neutral.last_task_error_title
 zof_neutral.latest_activity_error
 zof_neutral.latest_activity_error_response
 zof_neutral.live_access
+zof_neutral.llms
 zof_neutral.loader
 zof_neutral.loader.load_agent_def
 zof_neutral.localtest.me
