@@ -13,6 +13,8 @@ const PRODUCT_NAME = "Neutral";
 const DEV_PRODUCT_NAME = `${PRODUCT_NAME} Dev`;
 const APP_ID = "ai.zof.neutral";
 const DEV_APP_ID = `${APP_ID}-dev`;
+// Where new versions are published; a copy that can't update itself sends people here.
+const RELEASES_URL = "https://github.com/Zof-AI/neutral/releases";
 // The settings folder keeps the app's first name, so renaming it loses no saved servers.
 const SETTINGS_FOLDER = "Zof Neutral";
 
@@ -42,6 +44,7 @@ function userDataDir(appData, isDevBuild) {
 module.exports = {
   PRODUCT_NAME,
   DEV_PRODUCT_NAME,
+  RELEASES_URL,
   APP_ID,
   DEV_APP_ID,
   appDisplayName,
