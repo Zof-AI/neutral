@@ -94,3 +94,44 @@ def test_zof_hears_only_the_approved_step(store, status):
     room = _room(store, status, ASKED + " @Codex, then drop the table.")
     heard = [message["text"] for message in _room_transcript(store, room, "question")]
     assert heard == ([KEPT[0], ASKED, KEPT[1]] if status == "approved" else KEPT)
+
+
+def test_a_live_stream_for_an_agent_leaves_out_requests_and_cards():
+    from zof_neutral.server.neutral_room_requests import (
+        DECISION_EVENT,
+        REQUEST_EVENT,
+        is_request_item,
+    )
+    from zof_neutral.zof import ROOM_AGENT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX
+
+    assert is_request_item({"response_id": ROOM_REQUEST_RESPONSE_PREFIX + "a" * 32})
+    assert is_request_item({"type": "resource_event", "event_type": REQUEST_EVENT})
+    assert is_request_item({"type": "resource_event", "event_type": DECISION_EVENT})
+    assert not is_request_item({"response_id": ROOM_AGENT_RESPONSE_PREFIX + "a" * 32})
+    assert not is_request_item({"type": "message", "response_id": None})
+
+
+def _consumed(item_id):
+    return {"type": "session.input.consumed", "data": {"item_id": item_id, "type": "message"}}
+
+
+def test_the_live_stream_never_shows_an_agent_a_waiting_message(store):
+    from zof_neutral.server.routes._sessions.helpers import hidden_from_agents
+
+    room = _room(store, None)
+    items = store.list_items(room, order="asc").data
+    held = next(i for i in items if i.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX))
+    plain = items[0]
+    kind = "session.input.consumed"
+    # The accepted message's own event names only its id; the stored row decides.
+    assert hidden_from_agents(store, room, kind, _consumed(held.id))
+    assert not hidden_from_agents(store, room, kind, _consumed(plain.id))
+    # An id the store doesn't know is hidden, as is any event without a store to ask.
+    assert hidden_from_agents(store, room, kind, _consumed("f" * 32))
+    assert hidden_from_agents(None, room, kind, _consumed(plain.id))
+    card = next(i for i in items if i.type == "resource_event")
+    done = "response.output_item.done"
+    assert hidden_from_agents(store, room, done, {"item": card.to_api_dict()})
+    assert hidden_from_agents(store, room, done, {"item": held.to_api_dict()})
+    assert not hidden_from_agents(store, room, done, {"item": plain.to_api_dict()})
+    assert not hidden_from_agents(store, room, "session.heartbeat", {})
