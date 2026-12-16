@@ -1,11 +1,13 @@
 """Compare two sets of junit files by test, ignoring where the tests folder sits."""
 import pathlib, re, sys, xml.etree.ElementTree as ET
 
+KIND = sys.argv[1] if len(sys.argv) > 1 else "suite"
+
 def load(side):
     out = {}
-    for f in sorted(pathlib.Path("results").glob(f"suite-{side}-*/junit.xml")):
+    for f in sorted(pathlib.Path("results").glob(f"{KIND}-{side}-*/junit.xml")):
         for c in ET.parse(f).getroot().iter("testcase"):
-            name = re.sub(r"^packages\.neutral\.", "", c.get("classname") or "") + "::" + (c.get("name") or "")
+            name = re.sub(r"^(packages\.neutral\.|apps/web/|web/)", "", c.get("classname") or "") + "::" + (c.get("name") or "")
             kinds = {e.tag for e in c}
             msg = next(((e.get("message") or "")[:300] for e in c if e.tag in ("failure", "error")), "")
             out[name] = ("fail" if kinds & {"failure", "error"} else "skip" if "skipped" in kinds else "pass", msg)
@@ -14,7 +16,7 @@ def load(side):
 before, after = load("before"), load("after")
 for side, d in (("before", before), ("after", after)):
     n = {k: sum(v[0] == k for v in d.values()) for k in ("pass", "fail", "skip")}
-    print("TOTAL", side, len(d), n, "files", len(list(pathlib.Path("results").glob(f"suite-{side}-*/junit.xml"))))
+    print("TOTAL", side, len(d), n, "files", len(list(pathlib.Path("results").glob(f"{KIND}-{side}-*/junit.xml"))))
 gone = sorted(before.keys() - after.keys()); new = sorted(after.keys() - before.keys())
 print("ONLY-BEFORE", len(gone)); print("\n".join(f"  - {x}" for x in gone[:80]))
 print("ONLY-AFTER", len(new)); print("\n".join(f"  + {x} {after[x][0]}" for x in new[:80]))

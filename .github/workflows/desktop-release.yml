@@ -11,6 +11,7 @@ on:
       suite: { description: "run the unit suite (yes/no)", default: "yes" }
       tests: { description: "only these test ids, three times each", default: "" }
       docker: { description: "build the Docker images of both sides (yes/no)", default: "no" }
+      web: { description: "type-check and run every web test on both sides (yes/no)", default: "no" }
       note: { description: "what this run is for", default: "" }
 permissions:
   contents: read
@@ -76,6 +77,38 @@ jobs:
         with: { name: tree, path: tree }
       - run: bash ci/fetch.sh ${{ matrix.side }}
       - run: bash ci/docker.sh
+  web:
+    needs: build
+    if: "!cancelled() && needs.build.result != 'failure' && inputs.web == 'yes'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { side: [before, after], shard: [1, 2, 3, 4] } }
+    env: { NODE_OPTIONS: "--max-old-space-size=12288" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with: { version: 11.15.1 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v7
+        if: inputs.after == ''
+        with: { name: tree, path: tree }
+      - run: bash ci/fetch.sh ${{ matrix.side }}
+      - run: bash ci/web.sh ${{ matrix.shard }} 4
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "web-${{ matrix.side }}-${{ matrix.shard }}", path: "junit.xml", retention-days: 7 }
+  webcompare:
+    needs: web
+    if: "!cancelled() && needs.web.result != 'skipped'"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v7
+        with: { pattern: "web-*", path: results }
+      - run: python3 ci/compare.py web
   suite:
     needs: build
     if: "!cancelled() && needs.build.result != 'failure' && inputs.suite == 'yes'"
