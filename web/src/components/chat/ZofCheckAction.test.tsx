@@ -547,6 +547,9 @@ it("reacts once to the result of a check you watched, and stays calm when shown 
 
   rerender(room(false));
   rerender(room(true));
-  expect(screen.getByRole("region", { name: "Zof verification result" })).toBeInTheDocument();
+  // The transcript refetches on mount before it shows the result again.
+  expect(
+    await screen.findByRole("region", { name: "Zof verification result" }),
+  ).toBeInTheDocument();
   expect(scenes()).toEqual([]);
 });
