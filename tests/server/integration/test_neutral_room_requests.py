@@ -61,6 +61,13 @@ class _Room:
         )
 
 
+@pytest.fixture(autouse=True)
+def _typing_closes(monkeypatch):
+    # Joining closes the room's terminals on its runner, which these tests don't have.
+    if hasattr(RoomService, "_close_room_typing"):
+        monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
+
+
 @pytest.fixture
 async def room(accounts_app, db_uri, monkeypatch):
     runs, made = [], []
@@ -660,9 +667,14 @@ async def test_an_agent_reading_the_session_snapshot_never_sees_a_waiting_reques
         room.base, headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
     )
     assert snapshot.status_code == 200, snapshot.text
-    assert ASKED not in _said(snapshot.json()["items"])
+    assert ASKED not in _said_in_snapshot(snapshot.json()["items"])
     shown = await room.client.get(room.base, headers=room.cookies["admin"])
-    assert ASKED in _said(shown.json()["items"])
+    assert ASKED in _said_in_snapshot(shown.json()["items"])
+
+
+def _said_in_snapshot(items):
+    # A snapshot's items keep their content under ``data``.
+    return _said([item.get("data") or {} for item in items])
 
 
 async def test_an_agent_paging_past_a_waiting_request_still_gets_a_page(collaboration, room):
