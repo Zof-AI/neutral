@@ -678,6 +678,8 @@ def _room_event(kind):
 MAIN = [("agent", "claude")]
 ZOF = [("zof", "zof")]
 RUNNER = None
+# Nobody here has the name, and Zof isn't connected to say so.
+UNKNOWN_NAME = "unknown_room_name"
 
 
 KINDS = [
@@ -688,7 +690,7 @@ KINDS = [
     ("@Zof review this diff", MAIN, RUNNER),
     ("@Zof test this change", ZOF, ZOF),
     ("@Zof hi", ZOF, ZOF),
-    ("@Cursor, help with this", MAIN, RUNNER),
+    ("@Cursor, help with this", UNKNOWN_NAME, RUNNER),
 ]
 
 
@@ -713,8 +715,11 @@ async def _send_room_kind(app, db_uri, monkeypatch, kind, expected):
                 json=_room_event(kind),
             )
             # Never refused as several messages: only real multi-block messages are.
-            assert sent.status_code == 202, sent.text
-    if expected is RUNNER:
+            assert sent.status_code == (400 if expected is UNKNOWN_NAME else 202), sent.text
+    if expected is UNKNOWN_NAME:
+        assert sent.json()["error"]["code"] == UNKNOWN_NAME
+        assert runs == [] and _messages(native_inputs) == []
+    elif expected is RUNNER:
         assert runs == []
         assert len(_messages(native_inputs)) == 1
     else:
@@ -1613,6 +1618,116 @@ async def test_an_input_saved_before_the_handoff_is_never_delivered(
             with pytest.raises(ZofNeutralError, match=HANDED_OFF):
                 await session_inputs(app).dispatch(saved, session.rsplit("/", 1)[1], event)
     assert _messages(native_inputs) == []
+
+
+@pytest.mark.parametrize("on", [True, False])
+async def test_a_named_agents_kind_is_held_only_while_rooms_are_on(
+    on, request, db_uri, monkeypatch
+):
+    if on:
+        request.getfixturevalue("collaboration")
+    app = request.getfixturevalue("accounts_app").app
+    leila, theo = "leila@example.test", "theo@example.test"
+    runs, native_inputs = [], []
+
+    async def run(self, app, room, turns, actor, source, default, members, files=None):
+        runs.append([(turn.kind, turn.target) for turn in turns])
+
+    async def on_native(sent):
+        body = json.loads(sent.content)
+        if body.get("type") == "message":
+            native_inputs.append(body)
+        return httpx.Response(202, json={"queued": True})
+
+    monkeypatch.setattr(RoomService, "_run", run)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        named = RoomAgent("menu", "cursor-native", leila, "s9", added_at=2, label="Menu finisher")
+        SqlAlchemyConversationStore(db_uri).set_labels(
+            base.rsplit("/", 1)[1], {member_label("menu"): encode_member(named)}
+        )
+        async with install_recording_runner(monkeypatch, on_native).client:
+            sent = await client.post(
+                f"{base}/events", headers=cookies[theo], json=message("@Cursor fix the menu")
+            )
+        assert runs == []
+        if on:
+            assert sent.status_code == 400, sent.text
+            assert sent.json()["error"]["code"] == "unknown_room_name"
+            assert "Menu finisher?" in sent.json()["error"]["message"]
+            assert native_inputs == []
+        else:
+            # An ordinary chat again, so its own agent gets the message.
+            assert sent.status_code == 202, sent.text
+            assert len(native_inputs) == 1
+
+
+async def test_a_message_to_a_name_nobody_has_is_refused_and_not_kept(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    app = accounts_app.app
+    runs, native_inputs = [], []
+
+    async def run(self, app, room, turns, actor, source, default, members, files=None):
+        runs.append([(turn.kind, turn.target) for turn in turns])
+
+    async def created(self, request, conv, agent):
+        return RoomAgent(
+            agent.key, agent.harness, leila, "member-session", added_at=agent.added_at
+        )
+
+    async def on_native(request):
+        body = json.loads(request.content)
+        # Starting the agent's terminal posts here too; only messages count.
+        if body.get("type") == "message":
+            native_inputs.append(body)
+        return httpx.Response(202, json={"queued": True})
+
+    monkeypatch.setattr(RoomService, "_run", run)
+    monkeypatch.setattr(RoomService, "_create_member", created)
+    monkeypatch.setattr(
+        RoomService,
+        "_create_main_lane",
+        AsyncMock(
+            return_value=RoomAgent("claude", "claude-native", leila, "lane", main_lane=True)
+        ),
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        async with install_recording_runner(monkeypatch, on_native).client:
+
+            async def send(text, who=theo):
+                return await client.post(
+                    f"{base}/events", headers=cookies[who], json=message(text)
+                )
+
+            before = (await client.get(f"{base}/items", headers=cookies[theo])).json()["data"]
+            refused = await send("@Codx fix the menu")
+            assert refused.status_code == 400, refused.text
+            assert refused.json()["error"] == {
+                "code": "unknown_room_name",
+                "message": "No one here is called @Codx. Did you mean @Codex? To send it as "
+                'typed, start it with an agent\'s name, like "@Claude Code @Codx …".',
+            }
+            after = (await client.get(f"{base}/items", headers=cookies[theo])).json()["data"]
+            assert after == before and runs == [] and native_inputs == []
+
+            # Starting with an agent's name sends it, and other uses of @ are just text.
+            # Sent by each agent's adder, so nothing waits for an OK (#252).
+            assert (await send("@Codex @Codx fix the menu", leila)).status_code == 202
+            assert runs == [[("agent", "codex")]]
+            for text in (
+                "mail leila@example.test about the menu",
+                "@app.route('/menu') returns 500",
+                "@property\ndef total(self): ...",
+                "@Leila can you look?",
+            ):
+                sent = await send(text, "admin")
+                assert sent.status_code == 202, (text, sent.text)
+            assert runs[1:] == [[("agent", "claude")]] * 4 and native_inputs == []
 
 
 _SETTINGS = [{"model_override": "claude-opus-4-7"}, {"reasoning_effort": "high"}]
