@@ -85,7 +85,7 @@ def test_once_set_a_request_without_the_secret_is_refused(monkeypatch, headers):
     monkeypatch.setenv(SECRET_ENV, SECRET)
     client = _client(_header_auth())
     pairs = headers.items() if isinstance(headers, dict) else headers
-    raw = [(name.encode(), value.encode()) for name, value in pairs]
+    raw = httpx.Headers([(name.encode(), value.encode()) for name, value in pairs])
     for method in ("GET", "POST"):
         answer = client.request(method, "/v1/me", headers=raw)
         assert answer.status_code == 401
