@@ -27,6 +27,8 @@ GATED = [
     "combine_local",
     "file_at",
     "rooms_ready",
+    "room_work",
+    "undo_work",
 ]
 UNGATED = ["snapshot", "diff", "paths", "publish", "trial_merge", "combine", "room_folder"]
 
