@@ -97,7 +97,7 @@ export function RoomChangesReview({
     });
   const one =
     applied.kind === "agent"
-      ? changes.authors.find((author) => author.key === applied.key && author.canUndo)
+      ? changes.authors.find((author) => author.key === applied.key)
       : undefined;
   const undoAllBlocked = one ? undoBlocked(one, members, listed.length + one.more) : null;
   return (
@@ -151,6 +151,7 @@ function undoBlocked(
   files: number,
 ): string | null {
   const agent = members?.agents.find((member) => member.key === author.key);
+  if (!author.canUndo) return author.undoBlocked ?? "You can't undo this agent's work.";
   if (agent?.status === "working") return `Undo when ${author.name}'s turn ends`;
   if (files > MAX_UNDO_FILES) return `Over ${MAX_UNDO_FILES} files: undo them one by one`;
   return null;
@@ -299,7 +300,7 @@ function RoomDiff({
   const fileActions = (file: DiffReviewFile): DiffReviewFileAction[] => {
     const row = listed.find(({ path }) => path === file.path);
     const author = row && names.get(row.shown.key);
-    if (!row || !author?.canUndo) return [];
+    if (!row || !author) return [];
     const blocked = undoBlocked(author, members, 1);
     return [
       {

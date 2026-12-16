@@ -17,8 +17,10 @@ export interface RoomChangeAuthor {
   addedByName: string | null;
   /** The work listed, which an undo names so it never touches anything newer. */
   commit: string | null;
-  /** The viewer added this agent or owns the room, so may put its files back. */
+  /** The viewer added this agent and nobody else's work would be lost, so may put its files back. */
   canUndo: boolean;
+  /** The server's reason undo is off for the viewer, shown on the disabled control. */
+  undoBlocked: string | null;
   files: number;
   /** Files past the server's listing limit. */
   more: number;
@@ -84,6 +86,11 @@ export function parseRoomChanges(raw: unknown): RoomChanges | null {
             addedByName: text(author.added_by_name) ? author.added_by_name : null,
             commit: text(author.commit) ? author.commit : null,
             canUndo: author.can_undo === true,
+            undoBlocked: text(author.undo_blocked)
+              ? author.undo_blocked
+              : author.can_undo === true
+                ? null
+                : "You can't undo this agent's work.",
             files: count(author.files) ?? 0,
             more: count(author.more) ?? 0,
           }

@@ -242,8 +242,13 @@ def build_entries(items: list[ConversationItem], names: _Names) -> list[FeedEntr
     return entries
 
 
-def room_feed(rooms: RoomService, conv: Conversation, after: str | None = None) -> RoomFeed:
-    """A page of the room's activity, from its own events only, never an agent's session."""
+def room_feed(
+    rooms: RoomService, conv: Conversation, after: str | None = None, *, files: bool = True
+) -> RoomFeed:
+    """A page of the room's activity, from its own events only, never an agent's session.
+
+    Without *files*, for a viewer who may not open the room's files, entries only count them.
+    """
     if not rooms.collaboration:
         raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
     if after is not None and (
@@ -266,6 +271,12 @@ def room_feed(rooms: RoomService, conv: Conversation, after: str | None = None) 
     by = [found[1].get("by") for item in items if (found := _event(item)) is not None]
     ids = {agent.added_by for agent in agents} | set(by)
     people = _display_names(rooms.permissions, sorted(i for i in ids if isinstance(i, str) and i))
-    return RoomFeed(
-        entries=build_entries(items, _Names(agents, people)), next=cursor if more else None
-    )
+    entries = build_entries(items, _Names(agents, people))
+    if not files:
+        entries = [
+            entry.model_copy(
+                update={"files": [], "more_files": len(entry.files) + entry.more_files}
+            )
+            for entry in entries
+        ]
+    return RoomFeed(entries=entries, next=cursor if more else None)

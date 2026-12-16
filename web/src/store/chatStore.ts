@@ -10172,12 +10172,15 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       }
       return;
     case "room_agent_activity":
-      if (event.conversationId === sourceConversationId && queryClient)
+      if (event.conversationId === sourceConversationId && queryClient) {
         applyRoomAgentActivity(queryClient, event.conversationId, event.agentKey, {
           activity: event.activity,
           startedAt: event.startedAt,
           waiting: event.waiting,
         });
+        // The live event names no file; the members list names it to those who may open it.
+        void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });
+      }
       return;
     case "room_land_ended": {
       const room = event.conversationId ?? sourceConversationId;

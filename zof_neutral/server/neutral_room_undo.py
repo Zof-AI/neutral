@@ -35,6 +35,25 @@ class RoomUndo(BaseModel):
     undone: list[str]
 
 
+ONLY_ADDER = "Only the person who added this agent can undo its work."
+
+
+def undo_blocked(agents: list[RoomAgent], agent: RoomAgent, viewer: str | None) -> str | None:
+    """Why *viewer* may not undo *agent*'s work, or ``None``; undo never loses another's work."""
+    if viewer is None or viewer != agent.added_by:
+        # The work is its adder's; even the room's owner would be losing someone else's work.
+        return ONLY_ADDER
+    if agent.idle:
+        return f"{agent.name} handed its work on. Undo it from the agent that has it now."
+    handed = [a for a in agents if a.handed_to == agent.key and a.added_by != viewer]
+    if handed:
+        return (
+            f"{agent.name} carries work handed on from {handed[0].name}, added by someone else, "
+            "so undo could lose it."
+        )
+    return None
+
+
 async def undo_agent_work(
     rooms: RoomService,
     app: Any,
@@ -85,17 +104,11 @@ async def _allowed(rooms: RoomService, conv: Conversation, key: str, viewer: str
     agent = next((a for a in agents if a.key == key), None)
     if agent is None:
         raise ZofNeutralError("That agent isn't in this room.", code=ErrorCode.NOT_FOUND)
-    owner = await asyncio.to_thread(rooms.owner, conv.id)
-    if viewer not in {agent.added_by, owner}:
-        raise ZofNeutralError(
-            "Only the person who added this agent or the room's owner can undo its work.",
-            code=ErrorCode.FORBIDDEN,
-        )
-    if agent.idle:
-        raise ZofNeutralError(
-            f"{agent.name} handed its work on. Undo it from the agent that has it now.",
-            code=ErrorCode.CONFLICT,
-        )
+    blocked = undo_blocked(agents, agent, viewer)
+    if blocked == ONLY_ADDER:
+        raise ZofNeutralError(blocked, code=ErrorCode.FORBIDDEN)
+    if blocked is not None:
+        raise ZofNeutralError(blocked, code=ErrorCode.CONFLICT)
     if agent.session_id is None or agent.session_id == conv.id:
         raise ZofNeutralError(f"{agent.name} has no work to undo yet.", code=ErrorCode.CONFLICT)
     if not await rooms._genuine(conv.id, agent):

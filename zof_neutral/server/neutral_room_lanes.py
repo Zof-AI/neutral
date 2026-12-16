@@ -17,7 +17,7 @@ from zof_neutral.entities.conversation import FunctionCallData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
 from zof_neutral.runtime import session_stream
-from zof_neutral.server.neutral_room_activity import activity_line
+from zof_neutral.server.neutral_room_activity import activity_line, without_path
 
 if TYPE_CHECKING:
     from zof_neutral.entities import Conversation
@@ -96,7 +96,8 @@ class RoomLanes:
                 "type": ACTIVITY_EVENT,
                 "conversation_id": room,
                 "agent_key": key,
-                "activity": lane.activity if lane else None,
+                # Everyone in the room gets this, so it never names a file.
+                "activity": without_path(lane.activity) if lane else None,
                 "started_at": lane.started_at if lane else None,
                 "waiting": self.waiting(room, key),
             },

@@ -49,8 +49,8 @@ from zof_neutral.runner.neutral_room_git import (
 )
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
-from zof_neutral.server.feature_flags import Feature, FeatureFlags
-from zof_neutral.server.neutral_room_activity import fold_paths
+from zof_neutral.server.feature_flags import FeatureFlags
+from zof_neutral.server.neutral_room_activity import fold_paths, without_path
 from zof_neutral.server.neutral_room_folder import (
     FOLDER_LABEL,
     NOT_CONNECTED,
@@ -66,8 +66,8 @@ from zof_neutral.server.neutral_room_folder import (
     stored_folder,
     worktree_sentence,
 )
-from zof_neutral.server.neutral_room_requests import NEEDS_SIGN_IN, needs_ok, request_item
 from zof_neutral.server.neutral_room_lanes import RoomLanes
+from zof_neutral.server.neutral_room_requests import NEEDS_SIGN_IN, needs_ok, request_item
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.server.sharing_settings import rooms_enabled
@@ -1072,8 +1072,15 @@ class RoomService:
         )
 
     def describe(
-        self, room: str, agent: RoomAgent, viewer: str | None, owner: str | None
+        self,
+        room: str,
+        agent: RoomAgent,
+        viewer: str | None,
+        owner: str | None,
+        *,
+        files: bool = True,
     ) -> dict[str, Any]:
+        """*files* is whether *viewer* may open the room's files; without, no path is named."""
         names = _display_names(self.permissions, [agent.added_by] if agent.added_by else [])
         lane = self.lanes.running(agent.session_id)
         may_manage = viewer is not None and viewer in {agent.added_by, owner}
@@ -1091,10 +1098,12 @@ class RoomService:
             "session_id": agent.session_id if viewer == agent.added_by else None,
             "removable": not agent.default and may_manage,
             # Only the tool's kind and a path in the repository, never a command or its output.
-            "activity": lane.activity if lane else None,
+            "activity": (lane.activity if files else without_path(lane.activity))
+            if lane
+            else None,
             "started_at": lane.started_at if lane else None,
             "waiting": self.lanes.waiting(room, agent.key),
-            "paths": fold_paths(self._paths.get(room, {}).get(agent.key, [])),
+            "paths": fold_paths(self._paths.get(room, {}).get(agent.key, [])) if files else [],
             "stoppable": self.collaboration and may_manage,
         }
 
@@ -1105,6 +1114,7 @@ class RoomService:
         *,
         agent_store: Any = None,
         host_store: Any = None,
+        files: bool = True,
     ) -> dict[str, Any]:
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -1115,7 +1125,9 @@ class RoomService:
         host = host_store.get_host(conv.host_id) if host_store and conv.host_id else None
         return {
             "people": self.people(conv.id),
-            "agents": [self.describe(conv.id, agent, viewer, owner) for agent in agents],
+            "agents": [
+                self.describe(conv.id, agent, viewer, owner, files=files) for agent in agents
+            ],
             "zof": load_settings() is not None or _verification_configured(),
             "addable": [
                 {
@@ -1128,7 +1140,7 @@ class RoomService:
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
             "can_stop_all": self.collaboration and viewer is not None and viewer == owner,
-            "folder": stored_folder(conv.labels),
+            "folder": stored_folder(conv.labels) if files else None,
         }
 
     def can_manage(self, conv: Conversation, viewer: str | None) -> bool:

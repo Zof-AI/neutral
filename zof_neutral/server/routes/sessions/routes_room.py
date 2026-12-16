@@ -34,12 +34,12 @@ from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomReq
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
 from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
+from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id,
     require_access,
     require_workspace_files,
 )
-from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._browser_session import needs_person, require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
@@ -195,9 +195,7 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
-    async def person_acting(
-        request: Request, session_id: str, action: str
-    ) -> tuple[Any, str]:
+    async def person_acting(request: Request, session_id: str, action: str) -> tuple[Any, str]:
         """A signed-in person with edit access, never an agent's or a program's token."""
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         person_decides(request, session_id, action)
@@ -238,6 +236,7 @@ def register_room_routes(
             user_id,
             agent_store=getattr(request.app.state, "agent_store", None),
             host_store=getattr(request.app.state, "host_store", None),
+            files=await files_allowed(user_id, conv),
         )
         # No agent can join while rooms are off, and there is no agents' work to share.
         return members if on else {**members, "addable": [], "can_manage": False}
@@ -317,9 +316,7 @@ def register_room_routes(
                 code=ErrorCode.FORBIDDEN,
             )
         # Undo needs a signed-in person in the browser, as Land does; a token only reads.
-        refusal = (
-            "Undo in the browser, signed in." if needs_person(request, auth) else None
-        )
+        refusal = "Undo in the browser, signed in." if needs_person(request, auth) else None
         return await changes.changes(conv, user_id, refusal=refusal)
 
     @router.get("/sessions/{session_id}/changes/file")

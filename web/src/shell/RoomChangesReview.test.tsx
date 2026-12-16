@@ -30,6 +30,7 @@ const author = (key: string, name: string, person: string) => ({
   added_by_name: person,
   commit: "a".repeat(40),
   can_undo: key === "codex",
+  undo_blocked: key === "codex" ? null : "Only the person who added this agent can undo its work.",
   files: 1,
   more: 0,
 });
@@ -201,14 +202,20 @@ describe("undoing an agent's work", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("changed since you looked");
   });
 
-  it("is offered only for agents the viewer may undo, one file at a time too", async () => {
+  it("is disabled with the server's reason where the viewer may not undo", async () => {
     serve(listing);
     show();
     await pick("Claude Code");
     await waitFor(() => expect(files()).toHaveLength(1));
-    expect(screen.queryByRole("button", { name: /^Undo all/ })).toBeNull();
+    const all = await screen.findByRole("button", { name: "Undo all of Claude Code's changes" });
+    expect(all).toBeDisabled();
+    expect(
+      screen.getByText("Only the person who added this agent can undo its work."),
+    ).toBeInTheDocument();
     const file = (path: string) => captured.review!.files.find((listed) => listed.path === path)!;
-    expect(captured.review!.fileActions!(file("pay.ts"))).toEqual([]);
+    expect(captured.review!.fileActions!(file("pay.ts"))).toMatchObject([
+      { id: "undo", disabledReason: "Only the person who added this agent can undo its work." },
+    ]);
 
     await pick("Codex");
     await waitFor(() => expect(files()).toHaveLength(2));
