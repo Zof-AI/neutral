@@ -1110,10 +1110,14 @@ class TerminalHost:
                     event.app.exit(result=_SUBAGENT_SELECT_SENTINEL + selected)
                 return
             buf = event.current_buffer
+            if self.card is not None and self._card_settling():
+                # Too soon after the card appeared: the key was meant for something else.
+                return
             if self.card is not None and self._card_enter(buf.text):
                 buf.reset()
                 return
             if self.card is not None and buf.text.strip():
+                self.card.selected = 0
                 # A sentence never answers a question: it stays here as a draft.
                 self._card_note = (
                     "Nothing was answered. Choose with ↑↓ and Enter; your text stays here."
@@ -1264,8 +1268,10 @@ class TerminalHost:
             @self._kb.add(letter, filter=card_keys)
             def _move_to(event: KeyPressEvent) -> None:
                 card = self.card
-                letters = [k for k, _ in card.choices] if card else []
-                if card is None or letter not in letters:
+                if card is None or self._card_settling():
+                    return
+                letters = [k for k, _ in card.choices]
+                if letter not in letters:
                     event.current_buffer.insert_text(letter)
                     return
                 card.selected = letters.index(letter)
@@ -1278,7 +1284,7 @@ class TerminalHost:
         @self._kb.add("down", filter=card_keys)
         def _card_arrow(event: KeyPressEvent) -> None:
             card = self.card
-            if card is None:
+            if card is None or self._card_settling():
                 return
             step = -1 if event.key_sequence[0].key == Keys.Up else 1
             card.selected = (card.selected + step) % len(card.choices)
@@ -1344,6 +1350,7 @@ class TerminalHost:
             completer=completer,
             reserve_space_for_menu=0,
         )
+        self._prompt.default_buffer.on_text_changed += self._on_text_for_card
 
         # ----------------------------------------------------------
         # Layout patches.
@@ -3812,12 +3819,11 @@ class TerminalHost:
 
     def _card_enter(self, typed: str) -> bool:
         """Confirm the selected choice, or the one an exact typed letter or word names."""
-        import time as _time
 
         card = self.card
         if card is None:
             return False
-        if _time.monotonic() - card.opened_at < CARD_SETTLE_SECONDS:
+        if self._card_settling():
             return True
         refusal = card.blocked.get(typed.strip().lower())
         if refusal is not None:
@@ -3828,6 +3834,17 @@ class TerminalHost:
             return False
         card.on_choose(letter)
         return True
+
+    def _card_settling(self) -> bool:
+        import time as _time
+
+        card = self.card
+        return card is not None and _time.monotonic() - card.opened_at < CARD_SETTLE_SECONDS
+
+    def _on_text_for_card(self, buf: Any) -> None:
+        # Typing a draft puts the choice back on the safe one, so a later bare Enter can't approve.
+        if self.card is not None and buf.text:
+            self.card.selected = 0
 
     def _card_rows(self) -> list[list[tuple[str, str]]]:
         card = self.card

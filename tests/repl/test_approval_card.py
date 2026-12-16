@@ -169,3 +169,103 @@ async def test_keys_while_a_card_waits(settled: None) -> None:
     assert bar.startswith("  ! needs you")
     assert bar.rstrip().endswith("↑↓ choose   Enter confirm")
     assert "Your answer" in to_plain_text(host.build_prompt())
+
+
+def _press(host: TerminalHost, *keys: str) -> list[str]:
+    """Feed real key presses through the prompt's key bindings; return what Enter submitted."""
+    from prompt_toolkit.application.current import set_app
+    from prompt_toolkit.key_binding.key_processor import KeyPress
+    from prompt_toolkit.keys import Keys
+
+    app = host._prompt.app
+    buf = host._prompt.default_buffer
+    submitted: list[str] = []
+    buf.validate_and_handle = lambda: submitted.append(buf.text)  # type: ignore[method-assign]
+    named = {
+        "enter": (Keys.ControlM, "\r"),
+        "up": (Keys.Up, ""),
+        "down": (Keys.Down, ""),
+        "c-u": (Keys.ControlU, ""),
+    }
+    with set_app(app):
+        for key in keys:
+            if key in named:
+                app.key_processor.feed(KeyPress(*named[key]))
+            else:
+                for ch in key:
+                    app.key_processor.feed(KeyPress(ch, ch))
+            app.key_processor.process_keys()
+    return submitted
+
+
+@pytest.mark.asyncio
+async def test_keys_right_after_the_card_appears_do_nothing() -> None:
+    host, card, state, future = _setup()
+    _press(host, "y", "down", "enter")
+    assert card.selected == 0 and host._prompt.default_buffer.text == ""
+    assert state.pending and not future.done()
+
+
+@pytest.mark.asyncio
+async def test_a_letter_moves_and_enter_confirms(settled: None) -> None:
+    host, card, _state, future = _setup()
+    _press(host, "y")
+    assert card.selected == 2 and not future.done()
+    _press(host, "enter")
+    assert future.result() is True
+
+
+@pytest.mark.asyncio
+async def test_typing_a_sentence_puts_the_choice_back_on_no(settled: None) -> None:
+    host, card, state, future = _setup()
+    _press(host, "y", "eah, but only the tests")
+    assert card.selected == 0
+    assert host._prompt.default_buffer.text == "eah, but only the tests"
+    _press(host, "enter")
+    assert state.pending and not future.done()
+    _press(host, "c-u", "enter")
+    assert future.result() is False
+
+
+@pytest.mark.asyncio
+async def test_arrows_move_the_choice(settled: None) -> None:
+    host, card, _state, _future = _setup()
+    _press(host, "down", "down")
+    assert card.selected == 2
+    _press(host, "up")
+    assert card.selected == 1
+
+
+@pytest.mark.asyncio
+async def test_letters_type_normally_without_a_card() -> None:
+    host = TerminalHost(model_name="Claude Code")
+    _press(host, "yes")
+    assert host._prompt.default_buffer.text == "yes"
+
+
+@pytest.mark.asyncio
+async def test_a_replaced_question_keeps_the_new_card() -> None:
+    host = TerminalHost(model_name="Claude Code")
+    fmt = RichBlockFormatter()
+    state = _repl._ApprovalState()
+    ask = _repl._make_elicitation_prompt(host, fmt, state)
+    first = asyncio.create_task(ask(_ctx(elicitation_id="e1")))
+    await asyncio.sleep(0)
+    second = asyncio.create_task(ask(_ctx(elicitation_id="e2")))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert await first is False
+    assert host.card is not None and state.pending
+    state.resolve_verdict(_repl._ApprovalVerdict.REFUSE)
+    assert await second is False
+
+
+def test_a_link_off_our_server_is_never_opened_and_yes_is_not_offered() -> None:
+    fmt = RichBlockFormatter()
+    ctx = _ctx(mode="url", url="@evil.test/approve")
+    card = _repl._approval_card(
+        ctx, fmt, _repl._ApprovalState(), TerminalHost(model_name="x"), None, browser=True
+    )
+    assert [k for k, _ in card.choices] == ["n"]
+    lines = [t.plain for t in _repl._approval_card_lines(ctx, fmt, None, browser=True)]
+    assert not any("evil" in line for line in lines)
