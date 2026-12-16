@@ -351,14 +351,17 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
             "legacy": "tracker__read_ticket",
             "ordinary": "sys_os_shell",
         }[route]
-        response = await auth_client.post(
+        # In a shared chat a connected app runs only on the owner's OK; approved, the
+        # editor's turn is still judged as the editor's.
+        response = await _post_approving(
+            auth_client,
             path,
-            headers={
+            {
                 "X-Forwarded-Email": owner,
                 "X-Zof-Neutral-Session-Id": sid,
                 RUNNER_TUNNEL_TOKEN_HEADER: binding,
             },
-            json={
+            {
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
