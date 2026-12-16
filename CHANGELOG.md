@@ -9,9 +9,11 @@ Unreleased until it ships to `main`.
 
 ## [2026-12-16] — Meet Neutral
 
-The first version of Neutral. Update the server first, then every host. Restarting
-the server signs browsers out, and web tabs open during the update need a reload.
-Run one copy of the server, or use sticky sessions.
+The first version of Neutral. Update the server first, then restart or update every
+host before you use rooms: an older host doesn't apply the room checks when it
+reconnects. Every restart and upgrade signs browsers out, and web tabs open during
+the update need a reload. Run one copy of the server, or use sticky sessions and
+give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 
 ### Added
 

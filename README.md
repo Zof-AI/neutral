@@ -691,7 +691,7 @@ pnpm install --frozen-lockfile --filter web
 pnpm --filter web run build
 ```
 
-The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server and host. On a source checkout use `git pull`, not
+The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server first, and after it every host, on every computer that runs agents, before you use rooms: an older host doesn't apply the room checks when it reconnects. Every restart and upgrade signs browsers out, so sign in again and reload open tabs. If you run several copies of the server, give them all the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`. On a source checkout use `git pull`, not
 `zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 
