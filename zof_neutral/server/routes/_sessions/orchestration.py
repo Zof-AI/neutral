@@ -552,8 +552,13 @@ def _harness_elicitation_request_fingerprint(params: ElicitationRequestParams) -
     :returns: A sha256 hex digest of the canonicalized params, e.g.
         ``"9f86d081..."``.
     """
+    dumped = params.model_dump(mode="json")
+    # Server-added keys (shown_requests) land after some callers build their
+    # params, so they must not split one card's fingerprint in two.
+    for key in ("request_digest", "request_shortened", "whole_form_digest", "target_session_id"):
+        dumped.pop(key, None)
     canonical = json.dumps(
-        params.model_dump(mode="json"),
+        dumped,
         sort_keys=True,
         separators=(",", ":"),
     )

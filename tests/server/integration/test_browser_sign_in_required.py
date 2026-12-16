@@ -544,10 +544,17 @@ async def test_an_answer_to_one_card_confirms_no_mode_for_another(person, token,
     await asyncio.gather(dropped, return_exceptions=True)
     assert (await person.post(answer, json={"action": "accept"})).status_code == 202
     hook = _permission_hook(token, session_id, "ExitPlanMode", {"plan": "Do it."})
-    await token.post(
+    answered = await token.post(
         await _card(session_id, "ExitPlanMode"), json={"action": "accept", "content": content}
     )
-    assert (await hook).status_code == 200
+    if content:
+        # Carrying a standing rule ("allow all edits") is loosening: a token may not
+        # give it, so the answer is refused and the hook is left waiting. Stop it.
+        assert answered.status_code == 403, answered.text
+        hook.cancel()
+        await asyncio.gather(hook, return_exceptions=True)
+    else:
+        assert (await hook).status_code == 200
     assert await _state(person, session_id) == before
 
 

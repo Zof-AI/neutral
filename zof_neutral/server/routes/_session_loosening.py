@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from zof_neutral._wrapper_labels import DEVIN_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
 from zof_neutral.entities import Conversation, Policy
-from zof_neutral.native.coding_agents import native_coding_agent_for_wrapper_label
+from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
 from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_HARNESS,
     OPENCODE_NATIVE_MODE_LABEL_KEY,
