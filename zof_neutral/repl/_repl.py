@@ -4758,6 +4758,7 @@ async def run_repl(
             builder=_changes_builder,
             targets_builder=_changes_targets,
             title=" Changes",
+            close_hint="Esc back",
             sidebar_width=36,
         ),
     )

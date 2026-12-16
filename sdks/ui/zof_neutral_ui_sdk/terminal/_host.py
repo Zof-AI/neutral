@@ -2614,7 +2614,7 @@ class TerminalHost:
             if key == "escape":
                 continue
 
-            @overlay_kb.add(key, filter=not_searching)
+            @overlay_kb.add(*key.split(" "), filter=not_searching)
             def _close(event: KeyPressEvent) -> None:
                 event.app.exit()
 
