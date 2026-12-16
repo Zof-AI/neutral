@@ -1,5 +1,7 @@
 # Build the server image the way deploy/README.md does, then start its CLI.
 set -uo pipefail
+# Docker Hub's login service refused runners on 2026-12-16; pull the same images through Google's mirror.
+echo '{"registry-mirrors":["https://mirror.gcr.io"]}' | sudo tee /etc/docker/daemon.json >/dev/null && sudo systemctl restart docker
 cd work
 docker build -q -f deploy/docker/Dockerfile -t neutral-check . > /tmp/id 2>/tmp/err; c=$?; tail -30 /tmp/err | cut -c1-300; echo "GATE docker-build exit=$c"
 [ $c = 0 ] || exit 1
