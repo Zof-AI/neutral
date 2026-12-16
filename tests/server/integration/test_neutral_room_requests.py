@@ -81,6 +81,8 @@ async def room(accounts_app, db_uri, monkeypatch):
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_create_main_lane", lane)
     monkeypatch.setattr(RoomService, "_run", run)
+    # These rooms have no runner to confirm that typing by hand has ended.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
