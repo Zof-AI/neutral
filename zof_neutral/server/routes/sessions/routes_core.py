@@ -2733,9 +2733,11 @@ def register_core_routes(
                 conversation_store=conversation_store,
                 runner_router=runner_router,
             )
-            await refuse_new_sub_agent(
-                request.app.state, conversation_store, parsed_metadata.parent_session_id
-            )
+            # A missing parent is refused as not found when the session is stored.
+            if parent_conv is not None:
+                await refuse_new_sub_agent(
+                    request.app.state, conversation_store, parsed_metadata.parent_session_id
+                )
 
         sandbox_profile = await prepare_profile(
             request,
