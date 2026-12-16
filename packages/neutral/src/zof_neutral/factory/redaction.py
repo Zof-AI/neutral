@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from zof_neutral.process_logging import redact_log_text_with_hits
+from zof_neutral.telemetry.process_logging import redact_log_text_with_hits
 
 logger = logging.getLogger(__name__)
 REDACTED_TEXT = "[REDACTED]"

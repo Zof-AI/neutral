@@ -79,19 +79,19 @@ from zof_neutral.models.model_catalog import resolve_catalog_model
 from zof_neutral.models.model_resolver import ModelResolutionError
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
 from zof_neutral.native.native_dispatch import resolve_hook_for_key
-from zof_neutral.process_logging import (
-    PROCESS_LOG_FILE_ENV_VAR,
-    child_logging_popen_kwargs,
-    logs_root,
-    open_process_log_file,
-    process_log_dir_reference,
-)
 from zof_neutral.remote_launch import REMOTE_LAUNCH_MESSAGE
 from zof_neutral.session_host import set_session_host
 from zof_neutral.spec import load as load_spec
 from zof_neutral.spec._zof_neutral_compat import ZOF_NEUTRAL_EXECUTOR_TYPE
 from zof_neutral.spec.parser import discover_host_skills
 from zof_neutral.spec.types import AgentSpec, SkillSpec
+from zof_neutral.telemetry.process_logging import (
+    PROCESS_LOG_FILE_ENV_VAR,
+    child_logging_popen_kwargs,
+    logs_root,
+    open_process_log_file,
+    process_log_dir_reference,
+)
 from zof_neutral.util.server_url import display_server_url
 
 if TYPE_CHECKING:

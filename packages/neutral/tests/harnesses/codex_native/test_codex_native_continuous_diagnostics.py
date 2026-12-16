@@ -15,7 +15,6 @@ from typing import cast
 
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses import diagnostics as shared_diagnostics
 from zof_neutral.harnesses.codex_native import app_server, stderr_diagnostics
 from zof_neutral.harnesses.codex_native.bridge import (
@@ -23,7 +22,11 @@ from zof_neutral.harnesses.codex_native.bridge import (
     write_bridge_state,
 )
 from zof_neutral.harnesses.codex_native.diagnostics import collect_codex_startup_diagnostics
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR, RedactingLogFormatter
+from zof_neutral.telemetry.debug_logging import record_to_row
+from zof_neutral.telemetry.process_logging import (
+    HARNESS_STDERR_ENABLED_ENV_VAR,
+    RedactingLogFormatter,
+)
 
 
 class _Output(logging.Handler):

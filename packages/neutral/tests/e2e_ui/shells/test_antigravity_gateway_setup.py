@@ -620,7 +620,7 @@ def test_setup_gateway_reaches_real_agy_through_fresh_local_daemon(
         finally:
             try:
                 with contextlib.suppress(Exception):
-                    from zof_neutral.process_logging import redact_log_text
+                    from zof_neutral.telemetry.process_logging import redact_log_text
 
                     diagnostics = Path(
                         request.config.getoption("output", default="test-results")

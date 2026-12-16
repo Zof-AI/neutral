@@ -17,7 +17,6 @@ import httpx
 import yaml
 from fastapi import APIRouter, Request, Response, status
 
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX, selected_mcp_spec
@@ -50,6 +49,7 @@ from zof_neutral.spec.types import MCPServerConfig
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 from zof_neutral.util.ssrf import host_is_internal
 
 if TYPE_CHECKING:

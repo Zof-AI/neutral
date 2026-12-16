@@ -11,6 +11,13 @@ from types import ModuleType
 # Written by scripts/restructure/group.py.
 MOVED_MODULES: dict[str, str] = {
     "zof_neutral._platform": "zof_neutral.util.platform",
+    "zof_neutral._startup_events": "zof_neutral.telemetry._startup_events",
+    "zof_neutral._startup_profile": "zof_neutral.telemetry._startup_profile",
+    "zof_neutral.crash_handler": "zof_neutral.telemetry.crash_handler",
+    "zof_neutral.crash_ui": "zof_neutral.telemetry.crash_ui",
+    "zof_neutral.debug_logging": "zof_neutral.telemetry.debug_logging",
+    "zof_neutral.diagnostics": "zof_neutral.telemetry.diagnostics",
+    "zof_neutral.process_logging": "zof_neutral.telemetry.process_logging",
 }
 
 

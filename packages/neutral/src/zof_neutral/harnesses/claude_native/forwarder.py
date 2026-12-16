@@ -20,7 +20,6 @@ from typing import NotRequired, TypedDict
 
 import httpx
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.errors import ErrorCode
 from zof_neutral.harnesses.claude_native.bridge import (
@@ -85,13 +84,14 @@ from zof_neutral.native.failure_telemetry import (
     normalize_failure_context,
 )
 from zof_neutral.native.input_completion import armed, observe
-from zof_neutral.process_logging import harness_stderr_capture_enabled
 from zof_neutral.runner.transports.ws_tunnel.event_delivery import RunnerEventDispatcher
 from zof_neutral.runtime.tool_output import cap_tool_output
 from zof_neutral.session_event_batch import (
     MAX_SESSION_EVENT_BATCH_EVENTS,
     encode_session_event_batch,
 )
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 from zof_neutral.util.reasoning_effort import CLAUDE_EFFORTS, EFFORT_CLEAR_VALUES
 from zof_neutral.version import VERSION
 

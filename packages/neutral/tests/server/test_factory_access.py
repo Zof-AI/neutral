@@ -24,7 +24,6 @@ from tests.server.test_project_access_provider import (
 )
 from zof_neutral.db.query_context import current_query_name
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.debug_logging import current_user_id
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.factory import runtime as runtime_module
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
@@ -42,6 +41,7 @@ from zof_neutral.server.session_orchestration import require_owned_session
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
+from zof_neutral.telemetry.debug_logging import current_user_id
 
 AS_ALICE = {"X-Forwarded-Email": ALICE}
 AS_BOB = {"X-Forwarded-Email": BOB}

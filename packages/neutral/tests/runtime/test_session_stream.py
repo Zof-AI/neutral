@@ -1242,7 +1242,7 @@ def test_log_sse_event_noop_when_sink_disabled(monkeypatch: pytest.MonkeyPatch) 
 def test_elicitation_lifecycle_reaches_debug_rows_without_capability_or_payload(
     monkeypatch: pytest.MonkeyPatch, elicitation_id: str, expected_digest: str
 ) -> None:
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     monkeypatch.setattr(session_stream, "sse_logging_enabled", lambda: True)
     events = [
@@ -1336,7 +1336,7 @@ def test_elicitation_digest_is_event_specific_and_uses_exact_identifier_bytes() 
 
 @pytest.mark.parametrize("event_type", ["session.usage", "response.completed"])
 def test_usage_reaches_debug_log_rows(monkeypatch: pytest.MonkeyPatch, event_type: str) -> None:
-    from zof_neutral.debug_logging import current_user_id_scope, record_to_row
+    from zof_neutral.telemetry.debug_logging import current_user_id_scope, record_to_row
 
     monkeypatch.setattr(session_stream, "sse_logging_enabled", lambda: True)
     usage = {

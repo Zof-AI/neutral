@@ -159,7 +159,7 @@ class IntegrationDaemon:
             ``.env`` file) so the daemon doesn't inherit the arbitrary
             directory ``zof-neutral`` was launched from.
         """
-        from zof_neutral.process_logging import (
+        from zof_neutral.telemetry.process_logging import (
             PROCESS_LOG_FILE_ENV_VAR,
             child_logging_popen_kwargs,
             open_process_log_file,

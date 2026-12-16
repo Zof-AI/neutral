@@ -19,7 +19,7 @@ import pytest
 
 from tests.budgets import budget
 from zof_neutral.host import crash_reporting as cr
-from zof_neutral.process_logging import LOG_TTY_FD_ENV_VAR
+from zof_neutral.telemetry.process_logging import LOG_TTY_FD_ENV_VAR
 
 
 def _events(caplog: pytest.LogCaptureFixture, name: str) -> list[logging.LogRecord]:
@@ -58,7 +58,7 @@ def test_report_host_exit_logs_once(fresh_hooks: None, caplog: pytest.LogCapture
 def test_exit_events_never_carry_url_credentials(
     fresh_hooks: None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     caplog.set_level(logging.INFO, logger=cr.__name__)
     cr.install_host_crash_hooks()
@@ -139,7 +139,7 @@ def test_host_events_never_upload_url_credentials(
     emit: Callable[[], None],
 ) -> None:
     """Message, stack trace and attributes all pass the sink's redaction."""
-    from zof_neutral.debug_logging import record_to_row
+    from zof_neutral.telemetry.debug_logging import record_to_row
 
     monkeypatch.setattr(threading, "excepthook", lambda _args: None)  # quiet chained hook
     caplog.set_level(logging.INFO, logger=cr.__name__)
@@ -314,7 +314,7 @@ def test_stop_signal_exit_row_reaches_the_terminal_mirror(tmp_path: Path) -> Non
     read_fd, write_fd = os.pipe()
     script = _CHILD_PRELUDE + textwrap.dedent(
         """
-        from zof_neutral.process_logging import nonblocking_terminal_stdio, terminal_stream_handler
+        from zof_neutral.telemetry.process_logging import nonblocking_terminal_stdio, terminal_stream_handler
         nonblocking_terminal_stdio()  # as the host does, so the mirror writes from a thread
         mirror = terminal_stream_handler()
         mirror.setFormatter(logging.Formatter("%(message)s"))
@@ -323,7 +323,7 @@ def test_stop_signal_exit_row_reaches_the_terminal_mirror(tmp_path: Path) -> Non
         print("ready", flush=True)
         while True:
             time.sleep(0.05)
-        """
+        """  # noqa: E501
     )
     try:
         proc = subprocess.Popen(
@@ -416,7 +416,7 @@ import functools, json, signal, sys, time
 from pathlib import Path
 import zof_neutral.git_credential_github as git_credential_github
 import zof_neutral.host.connect as connect
-import zof_neutral.process_logging as process_logging
+import zof_neutral.telemetry.process_logging as process_logging
 
 rows_path = sys.argv[1]
 # An inherited SIG_IGN would make the host skip its stop-signal handler.
@@ -477,7 +477,7 @@ from pathlib import Path
 from zof_neutral import debug_logging
 from zof_neutral.host import crash_reporting
 import zof_neutral.host.connect as connect
-import zof_neutral.process_logging as process_logging
+import zof_neutral.telemetry.process_logging as process_logging
 
 rows_path, signum, when, config_path = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 

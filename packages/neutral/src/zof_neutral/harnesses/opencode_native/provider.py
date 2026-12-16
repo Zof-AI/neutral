@@ -515,7 +515,7 @@ def build_opencode_zof_neutral_mcp_server(
         build_mcp_config,
     )
     from zof_neutral.native.native_bridge_common import native_bridge_data_dir
-    from zof_neutral.process_logging import DATA_DIR_ENV_VAR
+    from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
     claude_cfg = build_mcp_config(bridge_dir, python_executable=python_executable)
     # build_mcp_config returns {"mcpServers": {"<name>": {command, args, env}}};

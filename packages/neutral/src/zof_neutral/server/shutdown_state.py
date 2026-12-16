@@ -48,7 +48,7 @@ import logging
 import time
 from typing import TypedDict, cast
 
-from zof_neutral.debug_logging import debug_event
+from zof_neutral.telemetry.debug_logging import debug_event
 
 _logger = logging.getLogger(__name__)
 

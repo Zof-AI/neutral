@@ -25,7 +25,6 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from zof_neutral.db.utils import _engine_cache, _engine_lock, get_or_create_engine
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.llms.types import (
     FunctionCallOutput,
     MessageOutput,
@@ -51,6 +50,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.policy_store.sqlalchemy_store import SqlAlchemyPolicyStore
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 # ── Controllable mock LLM ─────────────────────────────
 

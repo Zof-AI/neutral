@@ -82,7 +82,6 @@ from starlette.datastructures import Headers
 
 from zof_neutral.db.account_authority import account_authority_scope, account_checks_enabled
 from zof_neutral.db.db_models import workspace_scope
-from zof_neutral.debug_logging import set_current_session_id
 from zof_neutral.entities import Conversation, ScheduledTask, ScheduledTaskRun
 from zof_neutral.entities.workflow import Workflow
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -215,6 +214,7 @@ from zof_neutral.stores.conversation_store import (
     ConversationNotFoundError,
     muted_labels,
 )
+from zof_neutral.telemetry.debug_logging import set_current_session_id
 from zof_neutral.util.session_lifecycle import is_session_closed
 
 if TYPE_CHECKING:

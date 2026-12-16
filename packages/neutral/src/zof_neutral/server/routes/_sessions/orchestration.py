@@ -37,7 +37,6 @@ from zof_neutral.db.utils import (
     shared_read_scope,
 )
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache, WorkspaceScopedSet
-from zof_neutral.debug_logging import debug_event, runner_log_scope
 from zof_neutral.entities import (
     Agent,
     CommentsFingerprint,
@@ -517,6 +516,7 @@ from zof_neutral.stores.sandbox_profile_store import PROFILE_LABEL_PREFIX, publi
 from zof_neutral.telemetry import emit as _tel_emit
 from zof_neutral.telemetry.anon import anon_user_id as _tel_anon_user_id
 from zof_neutral.telemetry.anon import current_anon_user_id as _tel_current_anon
+from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
 from zof_neutral.telemetry.events import NativeSessionUsageEvent as _TelNativeSessionUsageEvent
 from zof_neutral.telemetry.events import SessionCreatedEvent as _TelSessionCreatedEvent
 from zof_neutral.telemetry.events import TurnEndEvent as _TelTurnEndEvent

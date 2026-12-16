@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral import diagnostics
-from zof_neutral.diagnostics import collect_snapshot
+from zof_neutral.telemetry import diagnostics
+from zof_neutral.telemetry.diagnostics import collect_snapshot
 from zof_neutral.version import VERSION
 
 

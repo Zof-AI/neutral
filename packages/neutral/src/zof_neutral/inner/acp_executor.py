@@ -59,7 +59,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, TypeAlias
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.inner import _proc
 from zof_neutral.inner._acp_metadata import _META_INPUT_ITEM_ID
 from zof_neutral.inner._acp_zof_neutral_mcp import ZofNeutralAcpMcp
@@ -86,7 +85,8 @@ from zof_neutral.inner.executor import (
     describe_exception,
 )
 from zof_neutral.inner.os_env import OSEnvironment, create_os_environment
-from zof_neutral.process_logging import current_process_log_path, display_log_path
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import current_process_log_path, display_log_path
 
 from .sandbox import (
     HarnessSandboxPreparationError,

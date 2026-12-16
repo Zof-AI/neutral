@@ -32,7 +32,6 @@ from websockets.http11 import Response
 from tests._helpers.polling import poll_until_async
 from tests._helpers.providers import isolate_provider_resolution
 from tests.budgets import budget
-from zof_neutral import debug_logging
 from zof_neutral.host import HOST_FATAL_EXIT_CODE, daemon_launch
 from zof_neutral.host.connect import (
     HostConnectError,
@@ -133,6 +132,7 @@ from zof_neutral.runner.identity import (
     token_bound_runner_id,
 )
 from zof_neutral.runtime.harnesses.paths import HARNESS_TMP_PARENT_ENV_VAR
+from zof_neutral.telemetry import debug_logging
 
 pytestmark = pytest.mark.asyncio
 
@@ -9388,10 +9388,10 @@ def test_run_host_process_prints_to_its_terminal_through_a_writer_thread(
     failing_step: str | None,
 ) -> None:
     """The host prints through terminal writers and restores its streams, even if a step fails."""
-    from zof_neutral import process_logging
     from zof_neutral.host import connect as connect_mod
     from zof_neutral.host import crash_reporting
-    from zof_neutral.process_logging import TerminalWriter
+    from zof_neutral.telemetry import process_logging
+    from zof_neutral.telemetry.process_logging import TerminalWriter
 
     monkeypatch.setattr(process_logging, "_shared_terminal_writers", {})
     monkeypatch.setattr(process_logging, "_live_terminal_writers", weakref.WeakSet())

@@ -383,7 +383,7 @@ def _command_words(command: str | None) -> str | None:
     Options, variables and addresses are left out, as secrets usually sit there. Several
     commands in one line give ``None``: the first words could name one that has ended.
     """
-    from zof_neutral.process_logging import redact_log_text
+    from zof_neutral.telemetry.process_logging import redact_log_text
 
     if not command or _SEVERAL_COMMANDS.search(command.strip()):
         return None

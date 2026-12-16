@@ -34,8 +34,8 @@ from typing import Any, Literal
 
 import httpx
 
-from zof_neutral.debug_logging import debug_event
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import data_dir
 
 _logger = logging.getLogger(__name__)
 _ATTACHMENT_READ_ATTEMPTS = 3

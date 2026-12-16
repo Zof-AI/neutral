@@ -20,7 +20,6 @@ from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.db.utils import get_or_create_engine
 from zof_neutral.host.connect import RUNNER_ENV_PASSTHROUGH_ENV_VAR, _build_runner_env
-from zof_neutral.process_logging import RedactingLogFormatter, redact_log_text
 from zof_neutral.server import zof_instance_credential as instance
 from zof_neutral.server import zof_repository_binding, zof_status
 from zof_neutral.server.zof_instance_credential import (
@@ -40,6 +39,7 @@ from zof_neutral.stores.credential_store.secret_cipher import (
     CREDENTIAL_KMS_KEY_ENV_VAR,
     check_azure_envelope,
 )
+from zof_neutral.telemetry.process_logging import RedactingLogFormatter, redact_log_text
 
 FIRST = "zni_" + "a1B-" * 10 + "c3D"
 SECOND = "zni_" + "x9Y8" * 10 + "z7W"

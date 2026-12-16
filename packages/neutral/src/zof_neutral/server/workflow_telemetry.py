@@ -6,7 +6,6 @@ import contextlib
 import json
 import logging
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.entities import Conversation
 from zof_neutral.entities.session_journal import JournalEntry
 from zof_neutral.entities.workflow import Workflow
@@ -17,6 +16,7 @@ from zof_neutral.stores.conversation_store import (
     CREATED_BY_SESSION_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
 )
+from zof_neutral.telemetry.debug_logging import debug_event
 
 _logger = logging.getLogger(__name__)
 

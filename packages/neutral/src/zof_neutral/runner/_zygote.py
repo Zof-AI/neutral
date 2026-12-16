@@ -61,8 +61,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from zof_neutral.process_logging import LOG_TTY_FD_ENV_VAR, env_truthy
 from zof_neutral.runner.identity import RUNNER_WORKSPACE_ENV_VAR
+from zof_neutral.telemetry.process_logging import LOG_TTY_FD_ENV_VAR, env_truthy
 
 # Env var the daemon sets to the inherited control-socket fd number.
 ZYGOTE_CONTROL_FD_ENV_VAR = "ZOF_NEUTRAL_RUNNER_ZYGOTE_CONTROL_FD"
@@ -344,7 +344,7 @@ def _flush_child_telemetry() -> None:
     # BaseException too: this runs in a dying child, where nothing may stop the
     # caller's os._exit (e.g. a KeyboardInterrupt during the drain join).
     with contextlib.suppress(BaseException):
-        from zof_neutral.debug_logging import close_debug_log_sink
+        from zof_neutral.telemetry.debug_logging import close_debug_log_sink
 
         close_debug_log_sink(timeout=_CHILD_TELEMETRY_FLUSH_TIMEOUT_S)
     for stream in (sys.stdout, sys.stderr):
@@ -394,7 +394,7 @@ def _run_harness_child(request: dict[str, Any]) -> None:
     # A directly-exec'd harness inherits the runner's stdout/stderr; a
     # zygote-forked one inherits the zygote's, so point it at the harness log
     # (from PROCESS_LOG_FILE) to keep operator-visible output where it belongs.
-    from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+    from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
     _wire_child_stdio(os.environ.get(PROCESS_LOG_FILE_ENV_VAR))
 

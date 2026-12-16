@@ -10,7 +10,7 @@ from typing import Literal
 
 from starlette.websockets import WebSocket
 
-from zof_neutral.debug_logging import debug_event
+from zof_neutral.telemetry.debug_logging import debug_event
 
 _logger = logging.getLogger(__name__)
 # Hosts spend up to ~25 s on owner lookup and capability discovery before hello.

@@ -18,7 +18,6 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from zof_neutral.db.account_authority import target_account_scope
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import WorkflowPermission
 from zof_neutral.entities.workflow import Workflow
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -42,6 +41,7 @@ from zof_neutral.stores.permission_store import (
     workflow_sharing_unsupported,
 )
 from zof_neutral.stores.workflow_store import WorkflowStore
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 from zof_neutral.util.uuid import normalize_uuid
 
 _logger = logging.getLogger(__name__)

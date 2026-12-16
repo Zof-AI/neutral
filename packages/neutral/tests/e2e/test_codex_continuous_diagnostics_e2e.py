@@ -39,7 +39,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from zof_neutral.harnesses import diagnostics as shared_diagnostics
 from zof_neutral.harnesses.codex_native.app_server import CodexNativeAppServer
-from zof_neutral.process_logging import configure_process_logging
+from zof_neutral.telemetry.process_logging import configure_process_logging
 
 root = Path(sys.argv[1])
 fail_worker = sys.argv[2] == '1'

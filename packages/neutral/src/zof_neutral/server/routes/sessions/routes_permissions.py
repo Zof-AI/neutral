@@ -14,7 +14,6 @@ from fastapi import (
 from fastapi.responses import Response
 
 from zof_neutral.db.account_authority import target_account_scope
-from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import (
     Agent,
     SessionPermission,
@@ -85,6 +84,7 @@ from zof_neutral.stores.permission_store import (
     PermissionStore,
     require_grantee_id_fits,
 )
+from zof_neutral.telemetry.debug_logging import add_audit_attrs
 
 
 class _ManagingAutomation(TypedDict):

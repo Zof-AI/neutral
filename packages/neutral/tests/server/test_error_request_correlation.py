@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from zof_neutral.debug_logging import record_to_row
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 
 @pytest.mark.asyncio

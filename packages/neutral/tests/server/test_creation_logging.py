@@ -7,8 +7,8 @@ import pytest
 
 from tests.debug_log_helpers import capture_debug_rows
 from tests.server.helpers import create_test_agent
-from zof_neutral import debug_logging
 from zof_neutral.server import creation_logging
+from zof_neutral.telemetry import debug_logging
 
 
 def test_runner_connect_wait_metric_respects_telemetry_opt_in(

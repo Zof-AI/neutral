@@ -675,7 +675,7 @@ class TerminalWriter:
             try:
                 self._stream.write(chunk)
                 self._stream.flush()
-            except Exception as exc:  # noqa: BLE001 — any write error ends the mirror, never the caller
+            except Exception as exc:
                 # The terminal hung up, the stream closed, or it can't encode the text.
                 with self._condition:
                     self._fail_locked()
@@ -1104,7 +1104,7 @@ def configure_process_logging(
 
     # Mirror the file handler's reach with the optional debug-log upload sink,
     # so it captures the same records this process writes to disk.
-    from zof_neutral.debug_logging import attach_debug_log_sink, attach_sse_file_sink
+    from zof_neutral.telemetry.debug_logging import attach_debug_log_sink, attach_sse_file_sink
 
     sink_targets = _debug_sink_target_loggers(logger_names, root=root)
     attach_debug_log_sink(

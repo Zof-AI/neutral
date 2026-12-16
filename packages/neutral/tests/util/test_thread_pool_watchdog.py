@@ -19,7 +19,7 @@ import pytest
 
 from tests._helpers.polling import poll_until
 from tests.budgets import budget
-from zof_neutral.debug_logging import record_to_row
+from zof_neutral.telemetry.debug_logging import record_to_row
 from zof_neutral.util import thread_pool_watchdog as watchdog
 
 

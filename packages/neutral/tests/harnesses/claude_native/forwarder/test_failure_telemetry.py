@@ -10,10 +10,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.claude_native import bridge, forwarder
 from zof_neutral.harnesses.claude_native.failure_telemetry import claude_failure_context
 from zof_neutral.native.failure_telemetry import FailureContext
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.runtime import pending_inputs, session_stream
 from zof_neutral.server.routes._sessions.orchestration import (
@@ -17,6 +16,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 
 @pytest.mark.asyncio

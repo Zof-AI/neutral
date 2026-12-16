@@ -64,7 +64,6 @@ import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, WebSocketException
 from starlette import status
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.server.auth import AuthProvider
 from zof_neutral.server.dictation import (
     DictationEngine,
@@ -73,6 +72,7 @@ from zof_neutral.server.dictation import (
     max_streams,
 )
 from zof_neutral.server.routes._auth_helpers import keep_signed_in
+from zof_neutral.telemetry.debug_logging import debug_event
 
 _logger = logging.getLogger(__name__)
 

@@ -16,7 +16,7 @@ import yaml
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
 from tests._helpers.live_server import isolated_process_env, terminate_process
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 
 @dataclass

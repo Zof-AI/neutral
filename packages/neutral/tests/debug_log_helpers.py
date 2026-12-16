@@ -6,7 +6,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from zof_neutral.debug_logging import record_to_row
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 
 @contextmanager

@@ -1116,8 +1116,8 @@ def test_anon_user_id_without_installation_id() -> None:
 
 def test_current_anon_user_id_hashes_the_request_user() -> None:
     """The request-scoped user bound by the server middleware is hashed."""
-    from zof_neutral.debug_logging import current_user_id_scope
     from zof_neutral.telemetry.anon import anon_user_id, current_anon_user_id
+    from zof_neutral.telemetry.debug_logging import current_user_id_scope
 
     with (
         patch(
@@ -1132,8 +1132,8 @@ def test_current_anon_user_id_hashes_the_request_user() -> None:
 
 def test_current_anon_user_id_none_without_a_request_user() -> None:
     """No bound request user (single-user mode, or outside a request) → ``None``."""
-    from zof_neutral.debug_logging import USER_ID_ENV_VAR, current_user_id_scope
     from zof_neutral.telemetry.anon import current_anon_user_id
+    from zof_neutral.telemetry.debug_logging import USER_ID_ENV_VAR, current_user_id_scope
 
     with (
         patch.dict("os.environ", {USER_ID_ENV_VAR: ""}),

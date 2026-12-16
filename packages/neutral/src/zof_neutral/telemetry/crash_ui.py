@@ -11,7 +11,7 @@ can't render it, so log files and CI captures stay clean.
 
 This module is purely presentational; crash mechanics (report
 building, file saving, clipboard, browser, the bug-filing prompt)
-live in :mod:`zof_neutral.crash_handler`. Keeping them separate means the
+live in :mod:`zof_neutral.telemetry.crash_handler`. Keeping them separate means the
 look-and-feel can be tuned without touching crash logic.
 """
 
@@ -110,7 +110,7 @@ def _term_width(default: int = 80) -> int:
     """Current terminal column count (best-effort)."""
     try:
         return shutil.get_terminal_size((default, 24)).columns
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         return default
 
 
@@ -178,7 +178,7 @@ def _resolve_top_package(filename: str) -> str | None:
     """
     try:
         abspath = os.path.abspath(filename)
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         return None
     best_entry, best_len = None, -1
     for entry in sys.path:
@@ -186,7 +186,7 @@ def _resolve_top_package(filename: str) -> str | None:
             continue
         try:
             e = os.path.abspath(entry)
-        except Exception:  # noqa: BLE001  pragma: no cover
+        except Exception:
             continue
         if abspath.startswith(e + os.sep) and len(e) > best_len:
             best_entry, best_len = e, len(e)
@@ -352,7 +352,7 @@ def render_crash_screen(
         <indented: report path>   ← printed last, right before the [Y/n] prompt
 
     The interactive "file a bug?" prompt is intentionally NOT part of
-    this static screen — :mod:`zof_neutral.crash_handler` owns that, so it
+    this static screen — :mod:`zof_neutral.telemetry.crash_handler` owns that, so it
     can gate it on stdin/stdin TTY and handle non-interactive contexts.
     """
     stream = stream if stream is not None else real_stderr()

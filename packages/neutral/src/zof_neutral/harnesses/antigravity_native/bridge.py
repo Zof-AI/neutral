@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, cast
 
 from zof_neutral.install_ledger import atomic_write_json
 from zof_neutral.native import native_bridge_common
-from zof_neutral.process_logging import DATA_DIR_ENV_VAR
+from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
 if TYPE_CHECKING:
     from zof_neutral.inner.terminal import TerminalInstance

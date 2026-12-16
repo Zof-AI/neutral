@@ -14,13 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.harnesses.diagnostics import (
     DIAGNOSTIC_TAIL_BYTES,
     bounded_diagnostic_tail,
 )
 from zof_neutral.native.failure_telemetry import FailureContext, normalize_failure_context
-from zof_neutral.process_logging import harness_stderr_capture_enabled
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 
 CLAUDE_DEBUG_LOG_MARKER = "claude-debug-active.json"
 _READ_BYTES = 64 * 1024

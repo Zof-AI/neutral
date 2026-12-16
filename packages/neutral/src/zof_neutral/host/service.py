@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from zof_neutral.cli_invocation import WRAPPER_COMMAND_ENV
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 LAUNCHD_LABEL = "ai.zof.neutral.host"
 SYSTEMD_UNIT = "zof-neutral-host.service"

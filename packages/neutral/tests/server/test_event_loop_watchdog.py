@@ -16,8 +16,8 @@ from unittest.mock import Mock
 import pytest
 
 from tests.budgets import budget
-from zof_neutral.debug_logging import PRIMARY_SESSION_ID_ENV_VAR, record_to_row
 from zof_neutral.runner.identity import RUNNER_ID_ENV_VAR
+from zof_neutral.telemetry.debug_logging import PRIMARY_SESSION_ID_ENV_VAR, record_to_row
 from zof_neutral.util import event_loop_watchdog as watchdog
 
 

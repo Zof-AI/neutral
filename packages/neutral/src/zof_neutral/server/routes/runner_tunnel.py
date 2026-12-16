@@ -28,7 +28,6 @@ from typing import cast
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
-from zof_neutral.debug_logging import add_audit_attrs, debug_event, set_current_user_id
 from zof_neutral.errors import ErrorCategory, ErrorCode, ErrorImpact, ErrorPhase, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runner.transports.ws_tunnel.diagnostics import (
@@ -58,6 +57,7 @@ from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.host_registry import RunnerExitReports
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.tunnel_handshake import receive_tunnel_hello
+from zof_neutral.telemetry.debug_logging import add_audit_attrs, debug_event, set_current_user_id
 
 _logger = logging.getLogger(__name__)
 

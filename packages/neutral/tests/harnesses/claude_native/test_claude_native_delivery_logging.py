@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from zof_neutral.debug_logging import current_session_id_scope, record_to_row
 from zof_neutral.harnesses.claude_native import bridge, delivery_diagnostics
 from zof_neutral.native.input_diagnostics import input_delivery_scope
+from zof_neutral.telemetry.debug_logging import current_session_id_scope, record_to_row
 
 
 @pytest.mark.parametrize(

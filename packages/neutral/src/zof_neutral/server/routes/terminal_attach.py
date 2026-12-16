@@ -78,7 +78,6 @@ from typing import TYPE_CHECKING, Any, Final
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, WebSocketException
 from starlette import status
 
-from zof_neutral.debug_logging import debug_event, set_current_user_id
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runtime import (
     get_runner_ws_factory,
@@ -93,6 +92,7 @@ from zof_neutral.server.auth import LEVEL_OWNER, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import keep_access, require_access
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.telemetry.debug_logging import debug_event, set_current_user_id
 from zof_neutral.terminals.control_bridge import bridge_tmux_control_to_websocket
 from zof_neutral.terminals.ws_common import (
     WS_CLOSE_INTERNAL_ERROR,

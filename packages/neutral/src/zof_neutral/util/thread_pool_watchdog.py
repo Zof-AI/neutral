@@ -22,7 +22,7 @@ from types import FrameType
 from typing import Literal
 
 import zof_neutral
-from zof_neutral.debug_logging import CAPTURED_STACK_TRACE_FIELD, debug_event
+from zof_neutral.telemetry.debug_logging import CAPTURED_STACK_TRACE_FIELD, debug_event
 from zof_neutral.util.event_loop_watchdog import _capture_stack
 
 _logger = logging.getLogger(__name__)

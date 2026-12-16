@@ -6,7 +6,7 @@ import json
 import math
 import uuid
 
-from zof_neutral.process_logging import redact_log_text
+from zof_neutral.telemetry.process_logging import redact_log_text
 
 FailureContext = dict[str, str | int | float | bool]
 _PROVIDER_ERROR_TEXT_LIMIT = 16384

@@ -74,7 +74,7 @@ def _local_auth_source() -> str:
         from zof_neutral.server.auth import resolve_auth_source
 
         return resolve_auth_source()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return "unknown"
 
 
@@ -99,7 +99,7 @@ def _fetch_server_info(server_url: str, *, timeout: float) -> dict[str, Any] | N
         if resp.status_code == 200:
             data = resp.json()
             return data if isinstance(data, dict) else None
-    except Exception:  # noqa: BLE001 — an unreachable/misbehaving server is not an error here
+    except Exception:
         return None
     return None
 

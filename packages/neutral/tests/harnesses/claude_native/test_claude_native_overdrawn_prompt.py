@@ -17,8 +17,8 @@ from pathlib import Path
 import psutil
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.claude_native import bridge, delivery_diagnostics
+from zof_neutral.telemetry.debug_logging import record_to_row
 from zof_neutral.terminals.ws_common import _check_pane_dead_definitive, _tmux_session_alive
 
 _RULE = "─" * 40

@@ -28,7 +28,7 @@ from zof_neutral.host.session_env import (
     session_env_handoff,
     session_env_handoff_pending,
 )
-from zof_neutral.process_logging import display_log_path, process_log_dir
+from zof_neutral.telemetry.process_logging import display_log_path, process_log_dir
 
 # Steady-state poll cadence while waiting for a daemon-spawned runner to
 # connect its tunnel or for a resource to appear.

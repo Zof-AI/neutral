@@ -28,12 +28,6 @@ from starlette.types import Message, Receive, Scope, Send
 
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.debug_logging import (
-    add_audit_attrs,
-    debug_event,
-    debug_sink_enabled,
-    mark_request_audit_suppressed,
-)
 from zof_neutral.entities import (
     Conversation,
     ErrorData,
@@ -403,6 +397,12 @@ from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.session_pull_request_store import UnreadablePullRequestsError
 from zof_neutral.telemetry import emit as _tel_emit
 from zof_neutral.telemetry.anon import anon_user_id as _tel_anon_user_id
+from zof_neutral.telemetry.debug_logging import (
+    add_audit_attrs,
+    debug_event,
+    debug_sink_enabled,
+    mark_request_audit_suppressed,
+)
 from zof_neutral.telemetry.events import SessionDeletedEvent as _TelSessionDeletedEvent
 from zof_neutral.telemetry.events import SessionStoppedEvent as _TelSessionStoppedEvent
 from zof_neutral.telemetry.events import TurnEndEvent as _TelTurnEndEvent

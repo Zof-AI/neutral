@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral import process_logging
-from zof_neutral.debug_logging import record_to_row
-from zof_neutral.process_logging import (
+from zof_neutral.telemetry import process_logging
+from zof_neutral.telemetry.debug_logging import record_to_row
+from zof_neutral.telemetry.process_logging import (
     DATA_DIR_ENV_VAR,
     LOG_FORCE_COLOR_ENV_VAR,
     LOG_TO_STDERR_ENV_VAR,
@@ -107,7 +107,7 @@ def test_terminal_stream_handler_writes_to_explicit_log_fd(
 
 _LOG_THEN_EXIT = """
 import logging, os, sys
-from zof_neutral.process_logging import nonblocking_terminal_stdio, terminal_stream_handler
+from zof_neutral.telemetry.process_logging import nonblocking_terminal_stdio, terminal_stream_handler
 
 if OPT_IN:
     nonblocking_terminal_stdio()
@@ -116,7 +116,7 @@ handler.setFormatter(logging.Formatter("%(message)s"))
 for index in range(200):
     handler.handle(logging.makeLogRecord({"msg": "line %d", "args": (index,)}))
 EXIT_CALL
-"""
+"""  # noqa: E501
 
 
 @pytest.mark.skipif(not IS_POSIX, reason="fd-based terminal mirroring is POSIX-only")
@@ -383,7 +383,7 @@ def test_terminal_writer_bounds_text_without_a_newline(monkeypatch: pytest.Monke
 
 _FORK_WHILE_WRITING = """
 import os, select, sys, threading, time, warnings
-from zof_neutral.process_logging import TerminalWriter
+from zof_neutral.telemetry.process_logging import TerminalWriter
 
 read_fd, write_fd = os.pipe()
 writer = TerminalWriter(os.fdopen(write_fd, "w", buffering=1))
@@ -1142,7 +1142,7 @@ def test_process_log_reference_names_this_process_log_file(
     :param monkeypatch: Pytest monkeypatch fixture.
     :param tmp_path: Pytest temp dir, used as a fake ``$HOME``.
     """
-    monkeypatch.setattr("zof_neutral.process_logging._current_process_log_path", None)
+    monkeypatch.setattr("zof_neutral.telemetry.process_logging._current_process_log_path", None)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     log_path = tmp_path / ".zof-neutral" / "logs" / "runner" / "runner-conv_ab12.log"
     monkeypatch.setenv(PROCESS_LOG_FILE_ENV_VAR, str(log_path))
@@ -1162,7 +1162,7 @@ def test_process_log_reference_falls_back_to_the_destination_dir(
     :param monkeypatch: Pytest monkeypatch fixture.
     :param tmp_path: Pytest temp dir, used as the runtime data dir.
     """
-    monkeypatch.setattr("zof_neutral.process_logging._current_process_log_path", None)
+    monkeypatch.setattr("zof_neutral.telemetry.process_logging._current_process_log_path", None)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "elsewhere")
     monkeypatch.delenv(PROCESS_LOG_FILE_ENV_VAR, raising=False)
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path / "data"))
@@ -1184,7 +1184,7 @@ def test_process_log_dir_reference_follows_the_data_dir(
     :param tmp_path: Pytest temp dir, used as the runtime data dir.
     """
     monkeypatch.setattr(
-        "zof_neutral.process_logging._current_process_log_path",
+        "zof_neutral.telemetry.process_logging._current_process_log_path",
         tmp_path / "mine" / "cli.log",
     )
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "elsewhere")
@@ -1205,7 +1205,7 @@ def test_configure_process_logging_publishes_its_log_path(
     :param monkeypatch: Pytest monkeypatch fixture.
     :param tmp_path: Pytest temp dir holding the log file.
     """
-    monkeypatch.setattr("zof_neutral.process_logging._current_process_log_path", None)
+    monkeypatch.setattr("zof_neutral.telemetry.process_logging._current_process_log_path", None)
     monkeypatch.delenv(PROCESS_LOG_FILE_ENV_VAR, raising=False)
     log_path = tmp_path / "runner-self-allocated.log"
     logger_name = "zof_neutral.test_process_logging"
@@ -1229,7 +1229,7 @@ def test_configure_process_logging_forwards_custom_debug_log_send(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    from zof_neutral import debug_logging
+    from zof_neutral.telemetry import debug_logging
 
     captured: list[object] = []
 
@@ -1292,10 +1292,10 @@ def test_configure_registers_the_empty_log_sweep_for_self_allocated_paths(
     """
     registered: list[tuple[object, ...]] = []
     monkeypatch.setattr(
-        "zof_neutral.process_logging.atexit.register",
+        "zof_neutral.telemetry.process_logging.atexit.register",
         lambda fn, *args: registered.append((fn, *args)),
     )
-    monkeypatch.setattr("zof_neutral.process_logging._current_process_log_path", None)
+    monkeypatch.setattr("zof_neutral.telemetry.process_logging._current_process_log_path", None)
     monkeypatch.delenv(PROCESS_LOG_FILE_ENV_VAR, raising=False)
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path))
     logger_name = "zof_neutral.test_empty_log_sweep"

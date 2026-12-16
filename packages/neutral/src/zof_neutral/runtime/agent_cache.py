@@ -13,12 +13,12 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.entities import LoadedAgent
 from zof_neutral.server.auth import local_single_user_enabled
 from zof_neutral.spec import AgentSpec, _reject_unregistered_spec_policy_handlers
 from zof_neutral.spec import load as load_spec
 from zof_neutral.stores.artifact_store import ArtifactStore
+from zof_neutral.telemetry.debug_logging import debug_event
 
 _logger = logging.getLogger(__name__)
 

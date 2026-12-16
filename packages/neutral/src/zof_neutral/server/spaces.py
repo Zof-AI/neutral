@@ -27,7 +27,6 @@ from fastapi.routing import APIRoute
 from starlette.responses import JSONResponse, Response
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.debug_logging import add_audit_attrs, mark_request_audit_suppressed
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL, AuthProvider
@@ -68,6 +67,7 @@ from zof_neutral.stores.space_store import (
 )
 from zof_neutral.telemetry import emit as _tel_emit
 from zof_neutral.telemetry.anon import current_anon_user_id as _tel_current_anon_user_id
+from zof_neutral.telemetry.debug_logging import add_audit_attrs, mark_request_audit_suppressed
 from zof_neutral.telemetry.events import (
     SpaceActionRequestedEvent as _TelSpaceActionRequestedEvent,
 )

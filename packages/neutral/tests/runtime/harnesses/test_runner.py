@@ -241,7 +241,7 @@ def test_configure_logging_writes_to_the_parents_log_file(
     """
     import logging
 
-    from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+    from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
     parent_log = tmp_path / "runner.log"
     monkeypatch.setenv(PROCESS_LOG_FILE_ENV_VAR, str(parent_log))
@@ -259,7 +259,7 @@ def test_configure_logging_falls_back_to_a_per_conversation_file(
     """With no parent log path, the child still gets its own file."""
     import logging
 
-    from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+    from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
     monkeypatch.delenv(PROCESS_LOG_FILE_ENV_VAR, raising=False)
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path))
@@ -277,7 +277,7 @@ def test_configure_logging_survives_an_unwritable_log_dir(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Logging is diagnostics: a bad log dir must not stop a harness serving."""
-    from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+    from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
     monkeypatch.delenv(PROCESS_LOG_FILE_ENV_VAR, raising=False)
     # A file where the logs/ directory needs to be: mkdir raises underneath.

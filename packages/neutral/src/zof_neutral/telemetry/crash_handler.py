@@ -1,7 +1,7 @@
 """Friendly crash reporting with one-tap GitHub issue filing.
 
 Replaces Python's default wall-of-red traceback with a calm, branded
-crash screen (see :mod:`zof_neutral.crash_ui`) and lets the user file a
+crash screen (see :mod:`zof_neutral.telemetry.crash_ui`) and lets the user file a
 GitHub issue from the repo's pre-filled bug-report template.
 
 Design notes
@@ -41,8 +41,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import BinaryIO, TextIO, TypedDict
 
-from zof_neutral.crash_ui import real_stderr, render_crash_screen
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.crash_ui import real_stderr, render_crash_screen
+from zof_neutral.telemetry.process_logging import data_dir
 
 # Saved at install time so we can defer to the originals for
 # KeyboardInterrupt / SystemExit and as a last-resort fallback if our
@@ -141,7 +141,7 @@ def _read_version() -> str:
         from zof_neutral.version import VERSION
 
         return VERSION
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         return "unknown"
 
 
@@ -177,7 +177,7 @@ def _enable_faulthandler() -> None:
         f = open(d / "faulthandler.log", "ab", buffering=0)  # noqa: SIM115
         faulthandler.enable(file=f, all_threads=True)
         _FH_FILE = f
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         pass
 
 
@@ -266,7 +266,7 @@ def handle_crash(
             _interactive_flow(report_md, report_path, exc, tb_text, stream)
         else:
             _fallback_notice(report_path, exc, tb_text, stream)
-    except Exception:  # noqa: BLE001 — crash handler must never crash visibly
+    except Exception:
         # Never let the crash handler itself crash visibly.
         with contextlib.suppress(Exception):
             _ORIG_EXCEPTHOOK(type(exc), exc, tb or exc.__traceback__)
@@ -310,7 +310,7 @@ def _redact(text: str) -> str:
 def _command_line() -> str:
     try:
         return _redact(" ".join(sys.argv))
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         return "(unavailable)"
 
 
@@ -583,7 +583,7 @@ def _prompt_yes_no(prompt: str, stream: TextIO) -> bool:
         stream.write(prompt)
         stream.flush()
         line = sys.stdin.readline().strip().lower()
-    except Exception:  # noqa: BLE001  pragma: no cover  (EOF / closed stdin)
+    except Exception:
         return False
     return line in ("", "y", "yes")
 
@@ -610,7 +610,7 @@ def _copy_to_clipboard(text: str) -> bool:
             if shutil.which(cmd[0]):
                 return _pipe(list(cmd), text)
         return False
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         return False
 
 
@@ -628,5 +628,5 @@ def _pipe(cmd: list[str], text: str) -> bool:
 def _open_browser(url: str) -> bool:
     try:
         return bool(webbrowser.open(url, new=2))
-    except Exception:  # noqa: BLE001  pragma: no cover
+    except Exception:
         return False

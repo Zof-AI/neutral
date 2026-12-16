@@ -1,6 +1,6 @@
 """Diagnostics must name the configured data dir, not the default tree.
 
-Host and server state live under :func:`zof_neutral.process_logging.data_dir`,
+Host and server state live under :func:`zof_neutral.telemetry.process_logging.data_dir`,
 which honors ``ZOF_NEUTRAL_DATA_DIR``. A failure message that hardcodes
 ``~/.zof-neutral/logs/...`` sends a reader with a relocated data dir to an empty
 directory and hides the logs that would explain the failure.
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.process_logging import DATA_DIR_ENV_VAR
+from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
 # Every diagnostic that points a reader at a host or server log tree. Each is
 # checked for the hardcoded literal rather than exercised, because reaching

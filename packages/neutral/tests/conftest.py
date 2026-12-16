@@ -747,7 +747,7 @@ def _isolate_origin_identity(
         at teardown.
     :returns: None.
     """
-    from zof_neutral import debug_logging
+    from zof_neutral.telemetry import debug_logging
 
     monkeypatch.delenv(debug_logging.ORIGIN_WORKSPACE_ID_ENV_VAR, raising=False)
     monkeypatch.setattr(debug_logging, "_probed_workspace_ids", {})

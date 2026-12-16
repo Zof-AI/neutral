@@ -23,7 +23,6 @@ from urllib.parse import urlparse
 
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.inner.databricks_executor import DatabricksCredentials
 from zof_neutral.inner.executor import (
     INTERRUPTION_MARKER_TEXT,
@@ -57,6 +56,7 @@ from zof_neutral.models.model_catalog import ModelEntry
 from zof_neutral.models.model_metadata import ModelCapability, ModelMetadata, ModelWireAPI
 from zof_neutral.onboarding.providers import ModelInfo
 from zof_neutral.runtime.harnesses._scaffold import PolicyVerdictPayload
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 
 def _cancel_all_tasks(loop):

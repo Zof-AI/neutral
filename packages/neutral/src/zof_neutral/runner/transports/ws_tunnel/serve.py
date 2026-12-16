@@ -37,7 +37,6 @@ from websockets.exceptions import (
 )
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.debug_logging import debug_event, runner_primary_session_id
 from zof_neutral.runner.identity import (
     RUNNER_SIGN_IN_PENDING_WAIT_S,
     RUNNER_SLICE_KEY_ENV_VAR,
@@ -76,6 +75,7 @@ from zof_neutral.runtime.websocket_metrics import (
     websocket_close_code,
     websocket_close_reason,
 )
+from zof_neutral.telemetry.debug_logging import debug_event, runner_primary_session_id
 from zof_neutral.util.suspend_watch import watch_for_resume
 from zof_neutral.util.tls import client_ssl_context
 from zof_neutral.util.tunnel_limits import (

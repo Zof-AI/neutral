@@ -19,7 +19,7 @@ from click import ClickException
 
 from zof_neutral.harnesses.claude_native import bridge, forwarder
 from zof_neutral.harnesses.claude_native import main as claude_native
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
+from zof_neutral.telemetry.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
 
 
 @pytest.fixture(autouse=True)

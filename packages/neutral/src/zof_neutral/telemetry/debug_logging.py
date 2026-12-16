@@ -1,7 +1,7 @@
 """Client-side debug-log sink that ships process logs to a Databricks table.
 
 Every Zof Neutral Python entrypoint (server / runner / host / harness) writes its
-logs to a local file via :mod:`zof_neutral.process_logging`. This module adds an
+logs to a local file via :mod:`zof_neutral.telemetry.process_logging`. This module adds an
 extra logging handler that also forwards each record, as JSON, to a Databricks
 Delta table through the ZeroBus REST ingest endpoint, so a whole session's logs
 can be queried in one place (see the Zof Neutral Debuggability Plan, ZOF_NEUTRAL-4198).
@@ -42,8 +42,8 @@ from typing import Any
 import httpx
 
 from zof_neutral.errors import ErrorPhase, ZofNeutralError, classify_exception
-from zof_neutral.process_logging import redact_log_text
 from zof_neutral.runner.identity import RUNNER_ID_ENV_VAR
+from zof_neutral.telemetry.process_logging import redact_log_text
 from zof_neutral.version import VERSION
 
 CAPTURED_STACK_TRACE_FIELD = "captured_stack_trace"
@@ -169,7 +169,7 @@ def _body_snippet(response: httpx.Response, limit: int = 300) -> str:
     """Return a short single-line preview of a response body for diagnostics."""
     try:
         text = " ".join(response.text.split())
-    except Exception:  # noqa: BLE001 — diagnostics must never raise
+    except Exception:
         return "<unreadable body>"
     return text[:limit]
 
@@ -539,7 +539,7 @@ def publish_origin_identity(server_url: str) -> str | None:
         if workspace_id:
             os.environ[ORIGIN_WORKSPACE_ID_ENV_VAR] = workspace_id
         return workspace_id
-    except Exception:  # noqa: BLE001 — attribution is best-effort
+    except Exception:
         return None
 
 
@@ -1005,11 +1005,11 @@ class DebugLogHandler(logging.Handler):
                 try:
                     self._closed = False
                     self._start_worker()
-                except Exception:  # noqa: BLE001 — never break logging over the sink
+                except Exception:
                     return
             try:
                 row = record_to_row(record, self._source)
-            except Exception:  # noqa: BLE001 — a logging handler must never raise into the app
+            except Exception:
                 return
             try:
                 self._queue.put_nowait(row)
@@ -1033,7 +1033,7 @@ class DebugLogHandler(logging.Handler):
                         self._send(batch)
                 except _ShutdownDeadline as exc:
                     dropped += exc.rows
-                except Exception:  # noqa: BLE001 — the uploader thread must never die
+                except Exception:
                     # A sender failure must not kill the worker: emit()'s
                     # self-heal only revives a *stopped* thread, so a crash would
                     # silently end delivery for the process. Drop and continue.
@@ -1054,7 +1054,7 @@ class DebugLogHandler(logging.Handler):
                     self._send([])
                 except _ShutdownDeadline as exc:
                     dropped += exc.rows
-        except Exception:  # noqa: BLE001 — shutdown drain is best-effort
+        except Exception:
             pass
         if dropped:
             _diag("close_dropped", "shutdown deadline passed; dropped %d row(s)", dropped)
@@ -1185,7 +1185,7 @@ class ZerobusLogHandler(DebugLogHandler):
                 sent = self._post_chunk(chunk)
             except _ShutdownDeadline:
                 raise _ShutdownDeadline(len(rows) - start) from None
-            except Exception as exc:  # noqa: BLE001 — lose only the chunk that failed
+            except Exception as exc:
                 _diag(
                     "post_error",
                     "dropped %d row(s) after an unexpected upload error: %s",
@@ -1404,11 +1404,11 @@ class SseFileHandler(logging.Handler):
             try:
                 self._closed = False
                 self._start_worker()
-            except Exception:  # noqa: BLE001 — never break logging over the sink
+            except Exception:
                 return
         try:
             item = self._extract(record)
-        except Exception:  # noqa: BLE001 — a logging handler must never raise into the app
+        except Exception:
             return
         if item is None:
             return
@@ -1726,7 +1726,7 @@ def attach_sse_file_sink(*, source: str, level: int) -> None:
     """
     global _sse_file_handler
     # Local imports to avoid an import cycle: process_logging imports this module.
-    from zof_neutral.process_logging import env_truthy, process_log_dir
+    from zof_neutral.telemetry.process_logging import env_truthy, process_log_dir
 
     if not env_truthy(os.environ.get(SSE_LOG_TO_FILE_ENV_VAR)):
         return
