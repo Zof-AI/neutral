@@ -2529,12 +2529,12 @@ class RoomService:
                 self._schedule_idle_stop(app, room, agent)
             if unsent is not None:
                 # A turn that ended or was stopped before delivery mustn't arrive later.
-                await self._withdraw(session, unsent)
+                await self._withdraw_saved_input(session, unsent)
             if held is not None:
                 # Taken on delivery; one never delivered mustn't linger.
                 _held_context.pop((session, held), None)
 
-    async def _withdraw(self, session: str, input_id: str) -> None:
+    async def _withdraw_saved_input(self, session: str, input_id: str) -> None:
         """Remove a saved turn input no runner has taken, so it isn't delivered later."""
         try:
             await asyncio.to_thread(
