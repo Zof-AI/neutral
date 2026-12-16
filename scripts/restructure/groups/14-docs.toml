@@ -55,10 +55,6 @@ Changed a module's place? Add it to that table, so plugins and saved settings do
 file = "README.md"
 old = "- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks.\n"
 new = "- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks, and [docs/LAYOUT.md](docs/LAYOUT.md) where the code lives.\n"
-[[edit]]
-file = "README.md"
-old = "[web/electron](apps/desktop/README.md)"
-new = "[apps/desktop](apps/desktop/README.md)"
 
 [[edit]]
 file = "AGENTS.md"
