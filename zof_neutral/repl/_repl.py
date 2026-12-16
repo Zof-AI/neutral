@@ -4707,6 +4707,44 @@ async def run_repl(
         ),
     )
 
+    # ── Changes (Ctrl+X d or /changes) ─────────────────────────
+    from zof_neutral.repl import _changes
+
+    changes_error: list[str | None] = [None]
+
+    async def _changes_targets() -> list[OverlayTarget]:
+        sid = session.session_id
+        if not sid:
+            changes_error[0] = None
+            return []
+        got = await _changes.fetch_changes(client, sid)
+        changes_error[0] = got if isinstance(got, str) else None
+        files = [] if isinstance(got, str) else got
+        return [OverlayTarget(key=f.path, label=_changes.file_label(f)) for f in files]
+
+    async def _changes_builder(target: OverlayTarget | None) -> RenderableType:
+        if changes_error[0] is not None:
+            return _changes.cannot_load(changes_error[0])
+        sid = session.session_id
+        if target is None or not sid:
+            return _changes.no_changes()
+        got = await _changes.fetch_diff(client, sid, target.key)
+        if isinstance(got, str):
+            return _changes.cannot_load(got)
+        return _changes.render_diff(
+            target.key, *got, good=fmt.success, bad=fmt.error, muted=fmt.muted
+        )
+
+    host.add_overlay(
+        Overlay(
+            trigger=CHANGES_TRIGGER,
+            builder=_changes_builder,
+            targets_builder=_changes_targets,
+            title=" Changes",
+            sidebar_width=36,
+        ),
+    )
+
     # ── ↓ Sub-agents menu ──────────────────────────────────────
     # While sub-agents are running, the toolbar reads ``state: N agents
     # running`` instead of ``sleeping`` (see ``build_toolbar``) and a
@@ -5249,6 +5287,9 @@ def _cmd(
 # How often a room's agent list is refreshed while the chat is open.
 _ROOM_REFRESH_SECONDS = 5.0
 
+# Opens the changes view; the slash command and the key share it.
+CHANGES_TRIGGER = "c-x d"
+
 # Keys shown at the top of /help and ``?``; every one already works in the chat.
 _HELP_KEYS: tuple[tuple[str, str], ...] = (
     ("Enter", "send"),
@@ -5257,11 +5298,23 @@ _HELP_KEYS: tuple[tuple[str, str], ...] = (
     ("Ctrl+R", "search what you typed before"),
     ("Ctrl+T", "show or hide tool output"),
     ("Ctrl+O", "overview of this chat"),
+    ("Ctrl+X d", "what changed in this chat (/changes)"),
     ("↓", "sub-agents, when there are any"),
     ("@", "attach a file"),
     ("!", "run a shell command on this computer"),
     ("Ctrl+C", "twice to leave; the agent keeps working"),
 )
+
+
+@_cmd("/changes", "See what changed in this chat")
+async def _cmd_changes(
+    arg: str,  # noqa: ARG001 — dispatch-contract params
+    session: _ReplSession,  # noqa: ARG001
+    client: ZofNeutralClient,  # noqa: ARG001
+    host: TerminalHost,
+    fmt: RichBlockFormatter,  # noqa: ARG001
+) -> None:
+    host.open_overlay(CHANGES_TRIGGER)
 
 
 @_cmd("/help", "Show this help")

@@ -952,6 +952,7 @@ class TerminalHost:
         self.pinned_rows_getter: Callable[[int], list[list[tuple[str, str]]]] | None = None
         self.recipient_getter: Callable[[str], tuple[str, str, int] | None] | None = None
         self.card: Card | None = None
+        self._pending_overlay: str | None = None
         self._card_note: str = ""
         # Toolbar label. ``None`` = model not known yet — the
         # bottom-toolbar builder falls back to an empty segment
@@ -1604,7 +1605,8 @@ class TerminalHost:
         # prompt-toolkit's ``PromptSession.prompt_async`` returns
         # whatever was passed to ``event.app.exit(result=...)``, so
         # the run loop sees the sentinel and opens the overlay.
-        @self._kb.add(overlay.trigger)
+        # A trigger may be a key sequence written with spaces, e.g. ``"c-x d"``.
+        @self._kb.add(*overlay.trigger.split(" "))
         def _trigger(event: KeyPressEvent) -> None:
             event.app.exit(result=_OVERLAY_REQUEST_SENTINEL + overlay.trigger)
 
@@ -1852,7 +1854,13 @@ class TerminalHost:
             with patch_stdout(raw=True):
                 while True:
                     try:
-                        line = await self._read_input()
+                        pending = self._pending_overlay
+                        self._pending_overlay = None
+                        line = (
+                            _OVERLAY_REQUEST_SENTINEL + pending
+                            if pending
+                            else await self._read_input()
+                        )
                     except (EOFError, KeyboardInterrupt):
                         break
 
@@ -3789,6 +3797,16 @@ class TerminalHost:
 
         idx = int(_time.monotonic() / _SPINNER_TICK_SECONDS) % len(_SPINNER_FRAMES)
         return _SPINNER_FRAMES[idx]
+
+    def open_overlay(self, trigger: str) -> None:
+        """Open a registered overlay from a command, as if its key was pressed."""
+        if trigger not in self._overlays_by_trigger:
+            return
+        app = getattr(self._prompt, "app", None)
+        if app is not None and app.is_running:
+            app.exit(result=_OVERLAY_REQUEST_SENTINEL + trigger)
+        else:
+            self._pending_overlay = trigger
 
     def open_card(self, card: Card) -> None:
         """Show a question; the safe choice starts selected and keys wait half a second."""
