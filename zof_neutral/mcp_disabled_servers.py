@@ -414,7 +414,7 @@ def _claude_inherited_denials(
                 path,
                 "managed-only MCP allowlist",
                 problem=(
-                    f"{path} enables a managed-only MCP allowlist, so Zof Neutral cannot "
+                    f"{path} enables a managed-only MCP allowlist, so Neutral cannot "
                     "enforce its invocation MCP allowlist"
                 ),
             )

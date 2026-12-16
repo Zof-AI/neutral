@@ -1,20 +1,22 @@
+import { useLayoutEffect } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { hasOpeningScreen, holdOpeningScreen } from "@/lib/openingScreen";
+
+const LABEL = "Loading Zof…";
 
 /**
- * The page's loading state. `quiet` paints only the background, for a window that should
+ * The page's loading state: the opening screen index.html already drew, or a spinner when
+ * embedded in another page. `quiet` paints only the background, for a window that should
  * look already there while it boots, such as the desktop's New Agent panel.
  */
-export function PageLoading({
-  label = "Loading Zof…",
-  quiet = false,
-}: {
-  label?: string;
-  quiet?: boolean;
-}) {
+export function PageLoading({ quiet = false }: { quiet?: boolean }) {
+  const opening = !quiet && hasOpeningScreen();
+  useLayoutEffect(() => (opening ? holdOpeningScreen() : undefined), [opening]);
+  if (opening) return null;
   if (quiet) {
     return (
       <div className="min-h-screen bg-background" role="status" aria-busy="true">
-        <span className="sr-only">{label}</span>
+        <span className="sr-only">{LABEL}</span>
       </div>
     );
   }
@@ -26,7 +28,7 @@ export function PageLoading({
       aria-busy="true"
     >
       <Spinner className="size-5 motion-reduce:animate-none" aria-hidden="true" />
-      <span>{label}</span>
+      <span>{LABEL}</span>
     </div>
   );
 }

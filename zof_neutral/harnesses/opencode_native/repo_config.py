@@ -16,7 +16,11 @@ from pathlib import Path
 import yaml
 
 from zof_neutral.errors import HarnessConfigurationError
-from zof_neutral.harnesses.opencode_native.provider import _strip_jsonc_comments
+from zof_neutral.harnesses.opencode_native.permissions import user_permission_rules
+from zof_neutral.harnesses.opencode_native.provider import (
+    _read_user_opencode_config,
+    _strip_jsonc_comments,
+)
 
 _CONFIG_FILES = ("opencode.json", "opencode.jsonc")
 _SKILL_DIRS = (
@@ -340,6 +344,24 @@ def mirror_repo_text_config(workspace: Path, *, home: Path) -> dict[str, object]
     fragment = {k: v for k, v in fragment.items() if v}
     # Last line of defence: the session config is substituted as a whole.
     return {} if _substitutes(fragment) else fragment
+
+
+def opencode_user_rules(workspace: Path, *, home: Path) -> list[dict[str, str]]:
+    """
+    The permission rules from a person's own OpenCode config and the repo's, in OpenCode's order.
+
+    :param workspace: The session's working directory.
+    :param home: The user's home dir.
+    :returns: Rules for :func:`~.permissions.session_permission_rules`.
+    """
+    workspace, home = workspace.resolve(), home.resolve()
+    root = _repo_root(workspace, home)
+    rules = user_permission_rules(_read_user_opencode_config())
+    for directory in reversed([workspace, *workspace.parents]):
+        if directory.is_relative_to(root):
+            for config_file in _config_files(directory, root):
+                rules.extend(user_permission_rules(_read_config(config_file)))
+    return rules
 
 
 def merge_repo_text_config(

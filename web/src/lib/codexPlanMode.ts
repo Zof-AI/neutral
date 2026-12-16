@@ -1,5 +1,6 @@
 const CODEX_NATIVE_WRAPPER = "codex-native-ui";
-export const CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY = "zof_neutral.codex_native.collaboration_mode";
+export const CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY =
+  "zof_neutral.codex_native.collaboration_mode";
 
 export type CodexPlanModeLabelSource =
   { labels?: Record<string, string | null> | null } | null | undefined;
@@ -14,6 +15,17 @@ export function codexPlanModeFromLabels(
   return labels?.[CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY] === "plan";
 }
 
+const REPORTED_MODE_LABEL_KEY = "zof_neutral.codex_native.reported_collaboration_mode";
+
+/** Whether Plan mode being on or off is only what Codex's terminal reported, not the choice. */
+export function codexPlanReportedFromSession(source: CodexPlanModeLabelSource): boolean {
+  const reported = source?.labels?.[REPORTED_MODE_LABEL_KEY];
+  return !!reported && (reported === "plan") !== codexPlanModeFromLabels(source?.labels);
+}
+
 export function codexPlanModeFromSession(source: CodexPlanModeLabelSource): boolean {
-  return isCodexNativeSession(source) && codexPlanModeFromLabels(source?.labels);
+  if (!isCodexNativeSession(source)) return false;
+  // What Codex's own terminal last reported, where the server keeps that apart from the choice.
+  const reported = source?.labels?.[REPORTED_MODE_LABEL_KEY];
+  return reported ? reported === "plan" : codexPlanModeFromLabels(source?.labels);
 }

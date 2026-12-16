@@ -3375,7 +3375,7 @@ async def _drive_agy_skip_permissions(base_url: str, session_id: str) -> None:
 
             # agy has exactly two states: its own prompt, or no prompt at all.
             await skip.click()
-            for label in ("Ask every time", "Skip permissions"):
+            for label in ("Default", "Skip permissions"):
                 await expect(
                     page.get_by_role("menuitemradio", name=label, exact=True)
                 ).to_be_visible()
@@ -3462,7 +3462,7 @@ async def _drive_agy_default_permissions(base_url: str, session_id: str) -> None
             )
             skip = page.get_by_test_id("new-chat-landing-permission-chip")
             await expect(skip).to_be_visible()
-            await expect(skip).to_contain_text("Ask every time")
+            await expect(skip).to_contain_text("Default")
             await expect(page.get_by_test_id("new-chat-landing-agy-skip-banner")).to_have_count(0)
 
             await page.get_by_test_id("new-chat-landing-input").fill("set up the project")

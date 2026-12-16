@@ -29,6 +29,7 @@ import pytest
 import yaml
 
 from dev.repro_env.runtime import write_model_config
+from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle
@@ -341,7 +342,7 @@ def test_native_parent_teardown_preserves_child_outcome(
                 )
                 client.post(
                     f"/v1/sessions/{parent_id}/elicitations/{elicitation['elicitation_id']}/resolve",
-                    json={"action": "accept"},
+                    json=shown_answer(client, parent_id, elicitation["elicitation_id"], "accept"),
                 ).raise_for_status()
             return next(
                 iter(_get(client, f"/v1/sessions/{parent_id}/child_sessions")["data"]), None

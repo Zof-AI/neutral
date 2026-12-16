@@ -1,5 +1,6 @@
 import { PlusIcon } from "lucide-react";
 import { RoomAgentMark } from "@/components/RoomAgentMark";
+import { Button } from "@/components/ui/button";
 import { PickerSectionHeader } from "@/components/composer/HarnessMenuRow";
 import {
   DropdownMenuItem,
@@ -9,7 +10,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { roomAgentState, type RoomAgent } from "@/lib/roomMembers";
 import type { RoomRecipient } from "@/lib/roomRecipient";
+import type { UnknownName } from "@/lib/roomUnknownName";
 import { cn } from "@/lib/utils";
+
+// Names are up to 40 characters, so a choice may wrap on a phone.
+const CHOICE_CLASS = "mobile-touch-target h-auto max-w-full py-1 text-left whitespace-normal";
 
 /**
  * "To Claude Code · Menu finisher" above the message box on small screens, where the menu's
@@ -45,6 +50,37 @@ export function RoomRecipientLine({
         </div>
       )}
     </>
+  );
+}
+
+/** Why a message was held, and the two ways to send it; changing the text drops the question. */
+export function RoomUnknownName({
+  name,
+  closest,
+  recipient,
+  onUseClosest,
+  onSendAsTyped,
+}: UnknownName & {
+  recipient: RoomAgent;
+  onUseClosest: () => void;
+  onSendAsTyped: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      data-testid="room-unknown-name"
+      className="mx-3 flex flex-wrap items-center gap-2 px-1 pb-2 text-sm text-foreground"
+    >
+      <span className="min-w-0 break-words">No one here is called @{name}. Nothing was sent.</span>
+      {closest && (
+        <Button size="sm" onClick={onUseClosest} className={CHOICE_CLASS}>
+          Send to @{closest.name}
+        </Button>
+      )}
+      <Button size="sm" variant="outline" onClick={onSendAsTyped} className={CHOICE_CLASS}>
+        Send as typed to {recipient.name}
+      </Button>
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 """Routing, ordering and context for several coding agents and people in one room."""
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import cast
 from uuid import uuid4
@@ -1023,6 +1024,32 @@ def test_a_member_turn_gets_the_message_files_in_its_own_session(store, monkeypa
     assert sent == [(member, [{**shot, "file_id": copy[0]}, _text("@Codex, why?")])] * 2
 
 
+def test_a_file_reaches_an_agent_only_as_the_server_stored_it(store):
+    """Whatever else a sender put on the block isn't on the card, so it never travels."""
+    room = store.create_conversation(title="Payment retries").id
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    service.file_store = cast("FileStore", _Files(room))
+    extra = {
+        "type": "input_file",
+        "file_id": "shot",
+        "filename": "other.txt",
+        "image_url": "data:text/plain;base64,b3RoZXI=",
+        "file_data": "data:text/plain;base64,b3RoZXI=",
+        "note": "other",
+    }
+    # typed_message keeps the full block; _share_files strips to stored filename.
+    assert typed_message([extra]) == ("", [extra])
+    # A request already on record is cleaned when it runs too.
+    (block,) = service._share_files(room, "codex-session", [extra])
+    assert {**block, "file_id": ""} == {
+        "type": "input_file",
+        "file_id": "",
+        "filename": "failure.png",
+    }
+    (same,) = service._share_files(room, room, [extra])
+    assert same == {"type": "input_file", "file_id": "shot", "filename": "failure.png"}
+
+
 async def _true():
     return True
 
@@ -1335,7 +1362,7 @@ class _LocalShareRoom(_ShareRoom):
 
     def __init__(self, store, runner, main="main-lane"):
         super().__init__(store, runner)
-        self.collaboration = True
+        self.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
         self.main = main
 
     def room_agents(self, conv):  # type: ignore[override]
@@ -1512,7 +1539,7 @@ def test_a_partial_local_check_never_says_clear(store):
 def test_flag_off_push_off_runs_no_check(store):
     room, member = _room_with_members(store, push=False)
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
-    service.collaboration = False
+    service.features = FeatureFlags()
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths"]
     assert _room_texts(store, room) == []
@@ -1521,7 +1548,7 @@ def test_flag_off_push_off_runs_no_check(store):
 def test_flag_off_folder_without_a_remote_stops_after_the_notice(store):
     room, member = _room_with_members(store, push=True)
     service = _LocalShareRoom(store, _local_trial_runner(OVERLAP))
-    service.collaboration = False
+    service.features = FeatureFlags()
     asyncio.run(service._share(room, member, SNAP))
     assert [step for _, step, _ in service.calls] == ["paths", "publish"]
     assert _room_texts(store, room) == [
@@ -2114,6 +2141,9 @@ class _FolderRoom(RoomService):
     async def _runner_call(self, session, step, payload):
         if step == "rooms_ready":
             return {"ready": True}
+        if step in ("close_typing", "reopen_typing"):
+            self.typing = [*getattr(self, "typing", []), step]
+            return getattr(self, "typing_answer", {"closed": True, "terminals": []})
         self.calls.append((session, step, payload))
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
@@ -2691,7 +2721,7 @@ class _LaneRoom(_FolderRoom):
 
     def __init__(self, store, answers=(_FOLDER,), features=COLLABORATION):
         super().__init__(store, list(answers))
-        self.collaboration = features.enabled(Feature.ROOM_COLLABORATION)
+        self.features = features
         self.runs: list[tuple[list[Turn], RoomAgent | None]] = []
 
     def owner(self, room):  # type: ignore[override]
@@ -2728,7 +2758,7 @@ def _typed(text):
     )
 
 
-def _accept(service, store, conv, app, text, *, main_lane=True):
+def _accept(service, store, conv, app, text, *, main_lane=True, actor="theo"):
     from zof_neutral.server.neutral_rooms import default_agent
 
     turns = plan_turns(
@@ -2736,7 +2766,7 @@ def _accept(service, store, conv, app, text, *, main_lane=True):
     )
     assert turns is not None
     request = SimpleNamespace(app=app)
-    return asyncio.run(service.accept(request, conv, _typed(text), "theo", turns))
+    return asyncio.run(service.accept(request, conv, _typed(text), actor, turns))
 
 
 def test_untagged_message_in_room_routes_to_main_lane():
@@ -3348,6 +3378,50 @@ def test_a_dispatch_that_never_lands_lets_no_agent_join(store, monkeypatch):
     assert not room_is_joining(conv.id)
 
 
+@pytest.mark.parametrize(
+    ("answer", "runner", "message", "later"),
+    [
+        ({"error": "x", "missing_step": True, "status": 404}, None, "OUTDATED", False),
+        ({"error": "off", "refused": True}, None, None, False),
+        ({"closed": False, "terminals": []}, None, "UNREACHABLE", True),
+        ({}, None, "UNREACHABLE", True),
+        (None, None, "UNREACHABLE", True),
+        (None, False, "NOT_CONNECTED", False),
+    ],
+    ids=["old runner", "flag off there", "still typing", "garbled", "silent", "offline"],
+)
+def test_no_agent_joins_until_the_rooms_runner_confirms_nobody_can_type(
+    store, answer, runner, message, later
+):
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server import neutral_room_folder
+    from zof_neutral.server.neutral_room_folder import RetryLater
+    from zof_neutral.server.room_direct_writes import room_is_joining
+
+    conv, service, _, app = _closing_room(store, runner=runner)
+    service.typing_answer = answer
+    with pytest.raises(ZofNeutralError) as refused:
+        _add(service, conv, app)
+    expected = getattr(neutral_room_folder, message) if message else "off"
+    assert refused.value.message == expected
+    assert isinstance(refused.value, RetryLater) is later
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    assert service.typing == ["close_typing", "reopen_typing"]
+    assert not room_is_joining(conv.id)
+
+
+def test_typing_is_closed_only_for_the_first_agent_and_never_with_the_flag_off(store):
+    conv, service, _, app = _closing_room(store)
+    _add_two(service, conv, app)
+    assert service.typing == ["close_typing"]
+
+
+def test_flag_off_a_join_never_touches_the_rooms_terminals(store):
+    conv, service, _, app = _closing_room(store, features=FeatureFlags(frozenset()))
+    _add_two(service, conv, app)
+    assert not hasattr(service, "typing")
+
+
 def test_one_dropped_input_gets_a_singular_note():
     from zof_neutral.server.neutral_rooms import unsent_note
 
@@ -3582,7 +3656,7 @@ def test_main_lane_of_a_former_owner_is_replaced_as_the_new_owner(store, monkeyp
         return await create(request, adder, body)
 
     app.state.session_create = recording
-    _accept_again(store, conv, service, made, adders, app)
+    _accept(service, store, conv, app, "add payment retries", actor="kai")
     assert adders == ["kai"]
     assert store.get_conversation(conv.id).labels[MAIN_LABEL] != old.session_id
     # The former owner's lane is archived, not left in their list.
@@ -3660,3 +3734,337 @@ def test_a_new_session_cancelled_while_labelled_is_archived(store, monkeypatch):
 
 def _raise_cancelled(target, labels):
     raise asyncio.CancelledError
+
+
+def _room_with_sub_agents(store, monkeypatch, statuses, features=COLLABORATION):
+    """A one-agent room with nested sub-agents; every one is on the room's runner."""
+    from zof_neutral.server.routes._sessions import helpers
+
+    conv, service, runner, app = _closing_room(store, features=features, waiting=0)
+    children, parent = [], conv.id
+    for _ in statuses:
+        parent = store.create_conversation(kind="sub_agent", parent_conversation_id=parent).id
+        children.append(parent)
+    monkeypatch.setattr(
+        helpers,
+        "_session_status_from_cache",
+        lambda session, _live=None: dict(zip(children, statuses, strict=True)).get(session),
+    )
+    steps: list[tuple[str, str, str | None]] = []
+
+    async def connected(_session):
+        return runner
+
+    async def call(session, step, payload):
+        if step not in ("close_typing", "reopen_typing"):
+            return {"ready": True} if step == "rooms_ready" else _FOLDER
+        steps.append((session, step, payload.get("room")))
+        return {"closed": True, "terminals": []}
+
+    service._runner, service._runner_call = connected, call
+    return conv, service, runner, app, children, steps
+
+
+def _closed_by(store, session):
+    return store.get_conversation(session).labels.get("neutral.room.sub_agent")
+
+
+def test_the_rooms_sub_agents_stop_with_its_agent(store, monkeypatch):
+    conv, service, runner, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["running", "idle", "waiting"]
+    )
+    _add(service, conv, app)
+    stopped = [path.split("/")[3] for path, body in runner.posts if body == INTERRUPT]
+    # The room's agent before and after the save, and each sub-agent, at any depth, between.
+    assert stopped == [conv.id, *children, conv.id]
+    assert [_closed_by(store, each) for each in children] == [conv.id] * 3
+    assert steps == [
+        *[(each, "close_typing", conv.id) for each in children],
+        (conv.id, "close_typing", None),
+    ]
+    assert (
+        "2 sub-agents stopped because another agent joined. Their changes are kept."
+        in service.posted
+    )
+
+
+def test_sub_agents_that_had_finished_close_without_a_word(store, monkeypatch):
+    conv, service, _, app, children, _ = _room_with_sub_agents(store, monkeypatch, ["idle"])
+    _add(service, conv, app)
+    assert _closed_by(store, children[0]) == conv.id
+    assert not any("sub-agent" in text for text in service.posted)
+
+
+def test_flag_off_a_join_leaves_sub_agents_alone(store, monkeypatch):
+    conv, service, runner, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["running"], features=FeatureFlags(frozenset())
+    )
+    _add(service, conv, app)
+    assert (runner.posts, steps, _closed_by(store, children[0])) == ([], [], None)
+
+
+def test_the_rooms_sub_agents_work_again_once_it_has_one_agent(store, monkeypatch):
+    conv, service, _, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["idle", "idle"]
+    )
+    _add(service, conv, app)
+    steps.clear()
+    (member,) = room_members(store.get_conversation(conv.id).labels)
+    asyncio.run(service.remove(app, conv, "leila", member.key))
+    assert [_closed_by(store, each) for each in children] == [None, None]
+    assert steps == [(each, "reopen_typing", None) for each in (conv.id, *children)]
+
+
+@pytest.mark.parametrize("fails", ["stop", "typing", "save"])
+def test_no_agent_joins_beside_a_sub_agent_that_would_not_stop(store, monkeypatch, fails):
+    from zof_neutral.server.neutral_room_folder import RetryLater
+
+    conv, service, runner, app, children, steps = _room_with_sub_agents(
+        store, monkeypatch, ["idle", "running"]
+    )
+    last = children[-1]
+    post, call = runner.post, service._runner_call
+
+    async def failing_post(path, json, timeout, headers=None):
+        answer = await post(path, json, timeout, headers)
+        return SimpleNamespace(status_code=503) if last in path else answer
+
+    async def failing_call(session, step, payload):
+        answer = await call(session, step, payload)
+        return {"closed": False} if (session, step) == (last, "close_typing") else answer
+
+    def failing_save(_room, _agent):
+        raise RetryLater("no save")
+
+    if fails == "stop":
+        runner.post = failing_post
+    elif fails == "typing":
+        service._runner_call = failing_call
+    else:
+        service._save_agent = failing_save
+    with pytest.raises(RetryLater):
+        _add(service, conv, app)
+    assert room_members(store.get_conversation(conv.id).labels) == []
+    # Back as it was: each sub-agent takes messages and typing again.
+    assert [_closed_by(store, each) for each in children] == [None, None]
+    assert {each for each, step, _ in steps if step == "reopen_typing"} >= set(children)
+
+
+def test_a_message_on_its_way_to_a_sub_agent_lands_before_it_is_stopped(store, monkeypatch):
+    from zof_neutral.server.room_direct_writes import room_is_joining
+    from zof_neutral.server.routes._sessions.orchestration import _mark_dispatch_in_flight
+
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._DISPATCH_POLL_S", 0.01)
+    conv, service, runner, app, (child,), _ = _room_with_sub_agents(store, monkeypatch, ["idle"])
+    order, post = [], runner.post
+
+    async def seen(path, json, timeout, headers=None):
+        if child in path:
+            order.append(f"stopped joining={room_is_joining(child)}")
+        return await post(path, json, timeout, headers)
+
+    runner.post = seen
+
+    async def race():
+        async def dispatch():
+            with _mark_dispatch_in_flight(child):
+                await asyncio.sleep(0.05)
+                order.append("dispatched")
+
+        sending = asyncio.create_task(dispatch())
+        await asyncio.sleep(0)
+        await service.add(
+            conv, "leila", "claude-native", agent_store=app.state.agent_store, app=app
+        )
+        await sending
+
+    asyncio.run(race())
+    assert order == ["dispatched", "stopped joining=True"]
+class _SavedTurn(_Startup):
+    """Saved inputs that run *during* at one step, as when the agent is removed right then."""
+
+    def __init__(self, at, during):
+        self.at, self.during = at, during
+        self.steps: list[str] = []
+        self.waiting: list[str] = []
+        self.delivered: list[str] = []
+
+    async def _step(self, step):
+        self.steps.append(step)
+        if step == self.at:
+            self.at = None
+            await self.during()
+
+    async def enqueue(self, session, event, **kwargs):
+        self.waiting.append(event.data["content"][0]["text"])
+        await self._step("saved")
+        return SimpleNamespace(id="sent")
+
+    async def deliver_pending(self, app, session):
+        await self._step("delivering")
+        self.delivered += self.waiting
+        self.waiting.clear()
+        return True
+
+    async def drop_unclaimed(self, session, dropped, *, note_id, note):
+        self.waiting.clear()
+        self.steps.append("dropped")
+        return 1
+
+
+@pytest.mark.parametrize("at", ["planned", "saved", "delivering"])
+@pytest.mark.parametrize("by", ["this server", "another server"])
+def test_a_removed_agent_never_takes_the_turn_it_was_about_to_get(store, monkeypatch, at, by):
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    removals: list[asyncio.Task] = []
+    stopped: list[str | None] = []
+
+    async def stop(app, agent):
+        stopped.append(agent.session_id)
+        return True
+
+    monkeypatch.setattr(service, "_stop", stop)
+
+    async def remove():
+        if by == "another server":
+            # Its lock and its saved inputs aren't ours; only the room's record is.
+            store.delete_label(room, member_label("claude"))
+            return
+        conv = store.get_conversation(room)
+        removals.append(asyncio.create_task(service.remove(None, conv, "theo", "claude")))
+        await asyncio.sleep(0.05)
+
+    async def turn_ends(session, cursor, sent=None):
+        # A stopped agent's turn ends once its removal went through.
+        await asyncio.gather(*removals)
+        return []
+
+    monkeypatch.setattr(service, "_wait_turn", turn_ends)
+    startup = _SavedTurn(at, remove)
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
+
+    async def run():
+        if at == "planned":
+            await remove()
+        said = await service.agent_turn(None, room, claude, "@Claude Code, push it.", "leila")
+        await asyncio.gather(*removals)
+        return said
+
+    assert asyncio.run(run()) == "Claude Code isn't in this room anymore"
+    late = at == "delivering"
+    if late:
+        # Asked for once the turn was already on its way: the agent is stopped instead.
+        assert member in stopped
+    else:
+        assert startup.delivered == []
+    assert startup.waiting == []
+    what = "its turn was stopped" if late else "this didn't run"
+    assert f"Claude Code isn't in this room anymore, so {what}." in _room_texts(store, room)
+    assert service.agent_status(room, claude) != "working"
+
+
+@pytest.mark.parametrize("at", ["planned", "saved", "delivering"])
+def test_an_agent_that_handed_off_never_takes_the_turn_it_was_about_to_get(store, monkeypatch, at):
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    service = _TurnRoom(store, _snapshots("a" * 40))
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    stopped: list[str | None] = []
+
+    async def stop(app, agent):
+        stopped.append(agent.session_id)
+        return True
+
+    monkeypatch.setattr(service, "_stop", stop)
+
+    async def hand_off():
+        handed = replace(claude, idle=True, handed_to="codex")
+        store.set_labels(room, {member_label("claude"): encode_member(handed)})
+
+    startup = _SavedTurn(at, hand_off)
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: startup)
+
+    async def run():
+        if at == "planned":
+            await hand_off()
+        return await service.agent_turn(None, room, claude, "@Claude Code, push it.", "leila")
+
+    assert asyncio.run(run()) == "Claude Code handed its work on"
+    late = at == "delivering"
+    # Once its turn was saved, a delivery already under way may need stopping.
+    assert stopped == ([] if at == "planned" else [member])
+    assert late or startup.delivered == []
+    assert startup.waiting == []
+    what = "its turn was stopped" if late else "this didn't run"
+    assert _room_texts(store, room) == [f"Claude Code handed its work on, so {what}."]
+
+
+def test_a_hand_off_after_the_turn_keeps_its_reply(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    handed = replace(claude, idle=True, handed_to="codex")
+    service = _TurnRoom(
+        store,
+        _snapshots("a" * 40),
+        during=lambda session: store.set_labels(
+            room, {member_label("claude"): encode_member(handed)}
+        ),
+    )
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    assert (
+        asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila")) is None
+    )
+    assert not any("handed its work on" in text for text in _room_texts(store, room))
+
+
+@pytest.mark.parametrize(
+    ("stops", "what"),
+    [
+        (True, "so its turn was stopped"),
+        (False, "but its turn couldn't be stopped. Stop it on its computer"),
+    ],
+)
+def test_an_agent_removed_during_its_turn_is_stopped_and_posts_no_reply(
+    store, monkeypatch, stops, what
+):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    room = store.create_conversation(title="Payment retries").id
+    member = store.create_conversation(title="Claude").id
+    store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    # Removed on another server, which couldn't reach the agent's computer to stop it.
+    service = _TurnRoom(
+        store,
+        _snapshots("a" * 40),
+        during=lambda session: store.delete_label(room, member_label("claude")),
+    )
+    service.features = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    monkeypatch.setattr(service, "owner", lambda session: "theo")
+    stopped = []
+
+    async def stop(app, agent):
+        stopped.append(agent.session_id)
+        return stops
+
+    monkeypatch.setattr(service, "_stop", stop)
+    said = asyncio.run(service.agent_turn(None, room, claude, "@Claude Code, go.", "leila"))
+    assert said == "Claude Code isn't in this room anymore"
+    assert stopped == [member]
+    assert _room_texts(store, room) == [f"Claude Code isn't in this room anymore, {what}."]

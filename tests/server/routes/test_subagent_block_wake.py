@@ -295,3 +295,49 @@ async def test_record_publish_no_wake_when_no_runner_bound(
     # server-layer retry actually re-tries the unroutable parent rather than
     # giving up after the first miss.
     assert lookups == expected_attempts
+
+
+@pytest.mark.parametrize(
+    "answers, sent, asked",
+    [([False], 0, 1), ([None, False], 0, 2), ([None, True, True], 1, 2)],
+    ids=["closed room", "closed once it can tell", "open once it can tell"],
+)
+async def test_a_parent_that_takes_no_turns_is_not_woken(
+    conv_store: SqlAlchemyConversationStore,
+    monkeypatch: pytest.MonkeyPatch,
+    answers: list[bool | None],
+    sent: int,
+    asked: int,
+) -> None:
+    """A closed room's agent isn't woken, nor asked about again; an unknown answer is retried."""
+    monkeypatch.setattr(subagent_block_notifier, "_sleep", _instant_sleep)
+    parent = conv_store.create_conversation(kind="default", title="parent")
+    child = conv_store.create_conversation(
+        kind="sub_agent", title="codex:demo", parent_conversation_id=parent.id
+    )
+    questions: list[str] = []
+    dispatched: list[str] = []
+
+    def may_start_turns(session_id: str) -> bool | None:
+        questions.append(session_id)
+        return answers[len(questions) - 1]
+
+    async def runner(*_args: Any) -> object:
+        return object()
+
+    async def dispatch(session_id: str, *_args: Any, **_kwargs: Any) -> str:
+        dispatched.append(session_id)
+        return "item_wake"
+
+    monkeypatch.setattr(sessions_module, "_get_runner_client", runner)
+    monkeypatch.setattr(sessions_module, "_dispatch_session_event_to_runner", dispatch)
+    uninstall = sessions_module.configure_subagent_block_notifier(
+        conv_store, None, may_start_turns=may_start_turns
+    )
+    try:
+        pending_elicitations.record_publish(child.id, _request_event("elicit_closed", "approve"))
+        await asyncio.sleep(0.5)
+    finally:
+        uninstall()
+    assert dispatched == [parent.id] * sent
+    assert questions == [parent.id] * asked

@@ -170,6 +170,8 @@ class ErrorCode:
     :cvar INVALID_INPUT: Request validation failed (HTTP 400).
     :cvar ALREADY_EXISTS: Duplicate resource (HTTP 409).
     :cvar CONFLICT: Operation conflicts with current state (HTTP 409).
+    :cvar UNKNOWN_ROOM_NAME: A room message opens with a name nobody there has, so it
+        was not sent to anyone (HTTP 400).
     :cvar BACKGROUND_WORK_RUNNING: The operation would stop a background command,
         and the person has not chosen that (HTTP 409).
     :cvar INTERNAL_ERROR: Unexpected server error (HTTP 500).
@@ -251,6 +253,7 @@ class ErrorCode:
     INVALID_INPUT = "invalid_input"
     ALREADY_EXISTS = "already_exists"
     CONFLICT = "conflict"
+    UNKNOWN_ROOM_NAME = "unknown_room_name"
     BACKGROUND_WORK_RUNNING = "background_work_running"
     FACTORY_ROLE_AGENT_REQUIRED = "factory_role_agent_required"
     FACTORY_ROUTER_UNAVAILABLE = "factory_router_unavailable"
@@ -294,6 +297,7 @@ _CODE_TO_HTTP_STATUS: dict[str, int] = {
     ErrorCode.INVALID_INPUT: 400,
     ErrorCode.ALREADY_EXISTS: 409,
     ErrorCode.CONFLICT: 409,
+    ErrorCode.UNKNOWN_ROOM_NAME: 400,
     ErrorCode.BACKGROUND_WORK_RUNNING: 409,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: 400,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: 409,
@@ -353,6 +357,7 @@ _CODE_TO_CATEGORY: dict[str, ErrorCategory] = {
     ErrorCode.INVALID_INPUT: ErrorCategory.USER,
     ErrorCode.ALREADY_EXISTS: ErrorCategory.USER,
     ErrorCode.CONFLICT: ErrorCategory.USER,
+    ErrorCode.UNKNOWN_ROOM_NAME: ErrorCategory.USER,
     ErrorCode.BACKGROUND_WORK_RUNNING: ErrorCategory.USER,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: ErrorCategory.USER,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: ErrorCategory.USER,
@@ -431,6 +436,7 @@ _CODE_TO_IMPACT: dict[str, ErrorImpact] = {
     ErrorCode.INVALID_INPUT: ErrorImpact.BENIGN,
     ErrorCode.ALREADY_EXISTS: ErrorImpact.BENIGN,
     ErrorCode.CONFLICT: ErrorImpact.BENIGN,
+    ErrorCode.UNKNOWN_ROOM_NAME: ErrorImpact.BENIGN,
     ErrorCode.BACKGROUND_WORK_RUNNING: ErrorImpact.BENIGN,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: ErrorImpact.BENIGN,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: ErrorImpact.BENIGN,
@@ -463,6 +469,7 @@ _CODE_TO_PHASE: dict[str, ErrorPhase] = {
     ErrorCode.INVALID_INPUT: ErrorPhase.REQUEST,
     ErrorCode.ALREADY_EXISTS: ErrorPhase.REQUEST,
     ErrorCode.CONFLICT: ErrorPhase.REQUEST,
+    ErrorCode.UNKNOWN_ROOM_NAME: ErrorPhase.REQUEST,
     ErrorCode.BACKGROUND_WORK_RUNNING: ErrorPhase.REQUEST,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: ErrorPhase.REQUEST,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: ErrorPhase.REQUEST,
@@ -628,7 +635,7 @@ class KimiAuthConfigurationError(ZofNeutralError):
         "``executor.auth`` from the spec and configure the provider once "
         "via `kimi provider add` in $KIMI_CODE_HOME/config.toml (default "
         "~/.kimi-code/config.toml), then pin the "
-        "resulting model id in the agent spec. Zof Neutral-side provider "
+        "resulting model id in the agent spec. Neutral-side provider "
         "injection is a deferred follow-up."
     )
 

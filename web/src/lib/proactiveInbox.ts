@@ -76,7 +76,7 @@ export interface SuggestionPage {
 export const OPEN_SUGGESTION_STATUSES: readonly SuggestionStatus[] = ["unread", "read"];
 
 /** What the UI calls the proactive agent; the one place to change when it is renamed. */
-export const PROACTIVE_AGENT_DISPLAY_NAME = "Zof Neutral Advisor";
+export const PROACTIVE_AGENT_DISPLAY_NAME = "Neutral Advisor";
 /** What Zof Neutral Advisor's switch says it does, for the viewer's own switch and the workspace's. */
 export const PROACTIVE_AGENT_SCOPE_COPY = {
   me: `${PROACTIVE_AGENT_DISPLAY_NAME} reads your recent sessions on a schedule and posts follow-ups, related information, and reminders to your Inbox.`,

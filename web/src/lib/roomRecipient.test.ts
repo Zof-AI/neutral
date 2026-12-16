@@ -36,7 +36,7 @@ const plain = (text: string) => ({ quotes: [], text });
 
 describe("addressMessage", () => {
   const address = (text: string, to = finisher, command = false) =>
-    addressMessage(plain(text), text, to, tags, command);
+    addressMessage(plain(text), text, to, tags, { command });
 
   it("tags the picked agent, ending its name so the next word can't extend it", () => {
     expect(address("add a test").plainText).toBe("@Claude Code · Menu finisher, add a test");

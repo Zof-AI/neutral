@@ -49,6 +49,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests.e2e.conftest import (
@@ -181,8 +182,9 @@ def _resolve_elicitation_with_content(
             "type": "approval",
             "data": {
                 "elicitation_id": elicitation_id,
-                "action": "accept",
-                "content": {"answer": answer},
+                **shown_answer(
+                    client, session_id, elicitation_id, "accept", content={"answer": answer}
+                ),
             },
         },
         timeout=10.0,

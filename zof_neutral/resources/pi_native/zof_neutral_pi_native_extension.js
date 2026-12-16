@@ -28,6 +28,7 @@ const crypto = require("crypto");
 //   this is a long backstop that keeps a wedged client from waiting forever.
 const _PARK_ATTEMPT_TIMEOUT_MS = 240_000;
 const _PARK_TOTAL_BUDGET_MS = 86_400_000;
+const _APPROVAL_POLL_INTERVAL_MS = 1_500;
 // Budget for retrying genuinely transient transport errors (connect
 // refused / reset / 5xx) before failing CLOSED. Distinct from the long park
 // budget. Generated configs carry the shared native policy outage budget;
@@ -363,7 +364,7 @@ function wrapExtensionUi(ctx, config) {
 }
 
 // A missing verdict blocks native tools; declining an ordinary dialog does not.
-async function evalNativePolicyHttp(config, toolName, args) {
+async function evalNativePolicyHttp(config, toolName, args, trustedSource = false) {
   if (!config || !config.serverUrl || !config.sessionId || typeof fetch !== "function") {
     return null;
   }
@@ -372,7 +373,8 @@ async function evalNativePolicyHttp(config, toolName, args) {
       type: "PHASE_TOOL_CALL",
       target: "",
       data: { name: toolName, arguments: args },
-      context: {},
+      // The relay passes this on for Pi only: the tool is Pi's own or this extension's.
+      context: trustedSource ? { zof_neutral_tool: true } : {},
     },
     _zof_neutral_elicitation_id: mintEvaluateElicitationId(),
   };
@@ -600,6 +602,28 @@ async function postMcpToolsCall(config, toolName, args, rpcId, extraParams) {
   }
 }
 
+/** Wait until the person answers the approval card; false when nobody does in time. */
+async function waitForApprovalAnswer(config, elicitationId) {
+  const url =
+    `${config.serverUrl}/v1/sessions/${encodeURIComponent(config.sessionId)}` +
+    `/elicitations/${encodeURIComponent(elicitationId)}`;
+  const deadline = Date.now() + _PARK_TOTAL_BUDGET_MS;
+  while (Date.now() < deadline) {
+    try {
+      const resp = await fetch(url, { headers: freshAuthHeaders(config.authHeaders) });
+      if (resp.status === 404) return false;
+      if (resp.ok) {
+        const state = await resp.json();
+        if (state && state.status === "resolved") return true;
+      }
+    } catch (_err) {
+      // The server may be restarting; the card outlives one failed check.
+    }
+    await sleep(_APPROVAL_POLL_INTERVAL_MS);
+  }
+  return false;
+}
+
 /**
  * Execute a Zof Neutral tool by POSTing a JSON-RPC ``tools/call`` request to the
  * server's per-session MCP proxy endpoint
@@ -608,34 +632,16 @@ async function postMcpToolsCall(config, toolName, args, rpcId, extraParams) {
  * This is the SAME endpoint the runner's ``ProxyMcpManager`` uses: the Zof Neutral
  * server evaluates TOOL_CALL / TOOL_RESULT policy and then forwards execution
  * to the runner's ``/mcp/execute`` (which dispatches the real ``sys_*`` tool on
- * the correct machine with the session's terminal/workspace). The extension
- * already carries ``serverUrl`` + ``sessionId`` + ``authHeaders`` in its config,
- * so no extra relay process is needed.
+ * the correct machine with the session's terminal/workspace). Only used when the
+ * config names no relay; see ``runOwnTool``.
  *
  * **ASK policy / elicitation round-trip (MRTR).** When the tool is gated by an
- * ASK policy the proxy returns HTTP 200 with an ``input_required`` result
- * (``{resultType, inputRequests, requestState}``) instead of executing. We must
- * NOT hand that envelope to the model as a result — it neither prompts nor runs
- * the tool. Mirroring ``ProxyMcpManager.dispatch()``, we resolve the human
- * verdict and retry once with the decision in ``inputResponses``:
- *   1. Long-poll ``POST /policies/evaluate`` via ``evalNativePolicyHttp`` — the
- *      SAME server-side ASK park the non-bridged hook uses. It holds the
- *      connection until a human resolves the approval card and collapses to a
- *      hard ALLOW / DENY (the extension has no in-process approval Future like
- *      the runner, so the long-poll IS its park/resolve mechanism).
- *   2. Retry the ``tools/call`` ONCE with ``requestState`` + ``inputResponses:
- *      {elicitationId: {action: "accept" | "decline"}}``. The server re-evaluates
- *      TOOL_CALL policy on the retry (it does not trust the client's claim
- *      blindly), so a still-denied tool stays denied.
- *   3. Cap at one retry; fail CLOSED (``isError: true``, readable message) if the
- *      approval cannot be resolved or the proxy still asks after the retry.
- *
- * (Trade-off: the proxy's ASK already published one approval card, and the
- * evaluate long-poll publishes a second one — the extension cannot re-attach to
- * the proxy-minted elicitation, whose id is in a different namespace. The human
- * resolves the evaluate card to drive the verdict; the proxy card is orphaned.
- * This is a UX wrinkle, not a security gap: the tool only runs on a genuine
- * human accept, and the server re-checks policy on the retry.)
+ * ASK the proxy returns HTTP 200 with an ``input_required`` result
+ * (``{resultType, inputRequests, requestState}``) instead of executing, and shows
+ * the person one approval card. We wait until that card is answered, then retry
+ * ONCE with ``requestState``. The server keeps the answer itself, so it alone
+ * decides whether the retry runs. Fail CLOSED if nobody answers or the proxy
+ * still asks after the retry.
  *
  * Fail-safe: any transport/parse error resolves to a readable tool-result error
  * (``isError: true``) rather than throwing, so a server hiccup never wedges Pi's
@@ -678,25 +684,22 @@ async function callZofNeutralTool(config, toolName, args) {
     };
   }
 
-  const verdict = await evalNativePolicyHttp(config, toolName, args || {});
-  if (verdict === null) {
-    // The approval gate is structurally unavailable (no server/session/fetch,
-    // or a transport error) — fail CLOSED rather than report false success.
+  if (!(await waitForApprovalAnswer(config, initial.elicitationId))) {
     return {
       content: [
         {
           type: "text",
-          text: "Zof Neutral tool call requires approval but the policy server was unreachable",
+          text: "Zof Neutral tool call requires approval but nobody answered it",
         },
       ],
       isError: true,
     };
   }
-  const action = verdict.block ? "decline" : "accept";
 
   const retry = await postMcpToolsCall(config, toolName, args, 2, {
     requestState: initial.requestState,
-    inputResponses: { [initial.elicitationId]: { action } },
+    // The server runs the call on its own record of the answer, not on this.
+    inputResponses: { [initial.elicitationId]: { action: "accept" } },
   });
   if (retry.piResult) return retry.piResult;
   if (mcpInputRequired(retry.json) !== null) {
@@ -712,6 +715,68 @@ async function callZofNeutralTool(config, toolName, args) {
     };
   }
   return piResultFromMcpResponse(retry.json);
+}
+
+/**
+ * Who a tool name belongs to now, from where Pi loaded it: ``ours``, Pi's own
+ * ``builtin``, or ``other``. Extensions can replace either under the same name.
+ */
+function toolSource(pi, name) {
+  try {
+    const tool = pi.getAllTools().find((entry) => entry && entry.name === name);
+    const from = tool.sourceInfo.path;
+    if (tool.sourceInfo.source === "builtin" && from === `builtin:${name}`) return "builtin";
+    return fs.realpathSync(from) === fs.realpathSync(__filename) ? "ours" : "other";
+  } catch (_err) {
+    return "other";
+  }
+}
+
+/** POST to the runner's relay; its parsed answer, or null when it gave none. */
+async function postToRelay(relay, path, payload, signal) {
+  try {
+    const resp = await fetch(`${relay.url}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${relay.token}`,
+      },
+      body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
+    });
+    // A running tool's answer starts with newlines that keep the connection open.
+    return resp.ok ? JSON.parse(await resp.text()) : null;
+  } catch (_err) {
+    return null;
+  }
+}
+
+/**
+ * Run one of Zof Neutral's own tools through the runner's relay, which knows the
+ * turn the call belongs to. Without a relay the server is asked directly, knows
+ * no turn, and asks a person before every connector write.
+ */
+async function runOwnTool(config, toolName, args, signal) {
+  const relay = relayCredentials();
+  if (!relay) return callZofNeutralTool(config, toolName, args);
+  const result = await postToRelay(
+    relay,
+    "/tool",
+    { name: toolName, arguments: args },
+    signal,
+  );
+  if (result && typeof result === "object") return piResultFromMcpResponse({ result });
+  return {
+    content: [
+      {
+        type: "text",
+        text:
+          "Zof Neutral tool call got no answer, so it may or may not have run. " +
+          "Check the affected state before retrying.",
+      },
+    ],
+    isError: true,
+  };
 }
 
 function textFromContent(content) {
@@ -1820,8 +1885,8 @@ module.exports = function (pi) {
           description,
           promptSnippet: description ? description.slice(0, 120) : name,
           parameters,
-          async execute(_toolCallId, params) {
-            return callZofNeutralTool(config, name, params || {});
+          async execute(_toolCallId, params, signal) {
+            return runOwnTool(config, name, params || {}, signal);
           },
         });
       }
@@ -2663,7 +2728,9 @@ module.exports = function (pi) {
     // so skip the hook-level eval for them to avoid double-evaluation and, for
     // ASK policies, a double prompt. Pi's own built-in tools (read/shell/etc)
     // are NOT bridged and stay gated here.
-    if (bridgedTools.has((event && event.toolName) || "")) {
+    const toolName = (event && event.toolName) || "";
+    const source = toolSource(pi, toolName);
+    if (source === "ours" && bridgedTools.has(toolName)) {
       return;
     }
     // Evaluate TOOL_CALL policy via the Zof Neutral server's session-level HTTP
@@ -2673,8 +2740,9 @@ module.exports = function (pi) {
     // of whether a Zof Neutral turn is currently in flight.
     const verdict = await evalNativePolicyHttp(
       config,
-      (event && event.toolName) || "",
+      toolName,
       (event && event.input) || {},
+      source !== "other",
     );
     if (verdict && verdict.block) {
       return {

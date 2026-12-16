@@ -234,6 +234,7 @@ export function ComposerPermissionPicker({
   value,
   harness,
   selectedValue,
+  note,
   options,
   disabled = false,
   disabledReason,
@@ -249,7 +250,9 @@ export function ComposerPermissionPicker({
   value: string;
   harness?: string | null;
   selectedValue?: string | null;
-  options: readonly { value: string; label: string }[];
+  /** One line under the menu's heading. */
+  note?: string;
+  options: readonly { value: string; label: string; note?: string }[];
   disabled?: boolean;
   /** Hover text explaining why the picker is disabled. */
   disabledReason?: string;
@@ -324,6 +327,7 @@ export function ComposerPermissionPicker({
         }}
       >
         <div className="px-2 py-1 text-xs text-muted-foreground">{label}</div>
+        {note && <div className="max-w-64 px-2 pb-1 text-xs text-muted-foreground">{note}</div>}
         <DropdownMenuRadioGroup value={selectedValue ?? undefined} onValueChange={onSelect}>
           {options.map((option) => (
             <DropdownMenuRadioItem
@@ -331,9 +335,18 @@ export function ComposerPermissionPicker({
               value={option.value}
               data-testid={`${testIdPrefix}-permission-option-${option.value}`}
               data-permission-concept={permissionModeConcept(harness, option.value)}
+              aria-label={option.note ? option.label : undefined}
+              aria-description={option.note}
               className="mobile-touch-target whitespace-normal break-words"
             >
-              {option.label}
+              {option.note ? (
+                <span className="flex flex-col">
+                  {option.label}
+                  <span className="text-xs text-muted-foreground">{option.note}</span>
+                </span>
+              ) : (
+                option.label
+              )}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

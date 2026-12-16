@@ -842,9 +842,9 @@ def _verify_db_revision_is_supported(
             script.get_revision(revision)
     except CommandError as exc:
         raise RuntimeError(
-            "Zof Neutral database schema is newer than this version of Zof Neutral "
+            "Neutral database schema is newer than this version of Neutral "
             f"(found revision {current!r}, latest supported revision {head!r}). "
-            "Upgrade Zof Neutral before using this database."
+            "Upgrade Neutral before using this database."
         ) from exc
 
 

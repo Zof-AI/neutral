@@ -11,6 +11,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.polling import poll_until
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
@@ -206,8 +207,7 @@ module.exports = pi => {
                     "type": "approval",
                     "data": {
                         "elicitation_id": previous_id,
-                        "action": action,
-                        "content": content,
+                        **shown_answer(client, session_id, previous_id, action, content=content),
                     },
                 },
             ).raise_for_status()

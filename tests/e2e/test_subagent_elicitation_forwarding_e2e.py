@@ -825,7 +825,14 @@ def test_subagent_prompt_surfaces_on_parent_and_resolves_via_child(
         status, text = _post(
             local_server,
             f"/v1/sessions/{child_id}/elicitations/{elicitation_id}/resolve",
-            {"action": "accept"},
+            {
+                "action": "accept",
+                "request_digest": _get(
+                    local_server,
+                    f"/v1/sessions/{child_id}/elicitations/{elicitation_id}?full=true",
+                    token,
+                )["request_digest"],
+            },
             token,
         )
         assert status == 202, f"resolve via child failed: {status} {text}"

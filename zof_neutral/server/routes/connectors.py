@@ -26,8 +26,18 @@ from zof_neutral.server.mcp_registry import (
     credential_providers,
     url_query_provider,
 )
+from zof_neutral.server.routes._browser_session import (
+    BROWSER_REQUIRED,
+    INTEGRATIONS_PAGE,
+    browser_refusal,
+    needs_browser_session,
+)
 from zof_neutral.server.routes.connections_base import ConnectionError
-from zof_neutral.stores.connector_store import ConnectorExistsError, ConnectorNotFoundError
+from zof_neutral.stores.connector_store import (
+    ConnectorExistsError,
+    ConnectorNotFoundError,
+    RuleWouldLoosenError,
+)
 from zof_neutral.tools.connectors.app_setup import setup_view
 from zof_neutral.tools.connectors.catalog import ConnectorIdError
 from zof_neutral.tools.connectors.egress import plain_http_allowed
@@ -364,6 +374,13 @@ def caller(request: Request, auth_provider: AuthProvider | None) -> str:
     return user_id
 
 
+def require_browser(request: Request, auth_provider: AuthProvider | None, action: str) -> None:
+    """Refuse a change that could let agents do more, unless a person asked in the browser."""
+    refusal = browser_refusal(request, auth_provider, action, INTEGRATIONS_PAGE)
+    if refusal is not None:
+        raise ConnectorApiError(403, BROWSER_REQUIRED, refusal)
+
+
 async def require_admin(
     request: Request,
     auth_provider: AuthProvider | None,
@@ -450,6 +467,14 @@ def create_connectors_router(
     async def admin_of(request: Request) -> str:
         return await require_admin(request, auth_provider, permission_store)
 
+    def save_rules(request: Request, rows: list[RuleRow]) -> None:
+        """Save rules; a bearer token may only make them stricter."""
+        try:
+            store.set_rules(rows, only_stricter=needs_browser_session(request, auth_provider))
+        except RuleWouldLoosenError:
+            require_browser(request, auth_provider, "loosen a tool's rule")
+            raise
+
     def row_exists(connector_id: str) -> bool:
         try:
             return store.get(connector_id) is not None
@@ -472,7 +497,8 @@ def create_connectors_router(
         raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
 
     def require_tools(connector_id: str, names: Iterable[str]) -> None:
-        current = {t.name for t in store.tools(connector_id) if not t.removed}
+        tools = store.tools(connector_id)
+        current = {t.name for t in tools if not t.removed}
         if not current.issuperset(names):
             raise ConnectorApiError(404, "tool_not_found", "This connector has no such tool.")
 
@@ -737,6 +763,7 @@ def create_connectors_router(
     @_handled
     async def create_connector(request: Request) -> Any:
         admin = await admin_of(request)
+        require_browser(request, auth_provider, "add a connector")
         data = await _json_object(request)
         if "template_id" in data:
             return await from_template(_validate(CreateFromTemplate, data), admin)
@@ -852,8 +879,13 @@ def create_connectors_router(
         def write() -> None:
             load(connector_id)
             current_tool(connector_id, tool)
-            store.set_rule(
-                RuleRow(connector_id, tool, "workspace", None, body.rule, admin, int(time.time()))
+            save_rules(
+                request,
+                [
+                    RuleRow(
+                        connector_id, tool, "workspace", None, body.rule, admin, int(time.time())
+                    )
+                ],
             )
 
         await asyncio.to_thread(write)
@@ -870,11 +902,12 @@ def create_connectors_router(
             load(connector_id)
             require_tools(connector_id, body.rules)
             now = int(time.time())
-            store.set_rules(
+            save_rules(
+                request,
                 [
                     RuleRow(connector_id, tool, "workspace", None, rule, admin, now)
                     for tool, rule in sorted(body.rules.items())
-                ]
+                ],
             )
 
         await asyncio.to_thread(write)
@@ -886,11 +919,14 @@ def create_connectors_router(
         user_id = user_of(request)
         body = await _parse(request, RuleBody)
 
-        await asyncio.to_thread(tighten, connector_id, user_id, {tool: body.rule})
+        await asyncio.to_thread(tighten, request, connector_id, user_id, {tool: body.rule})
         return {"connector_id": connector_id, "tool": tool, "my_rule": body.rule}
 
-    def tighten(connector_id: str, user_id: str, rules: Mapping[str, str]) -> None:
+    def tighten(
+        request: Request, connector_id: str, user_id: str, rules: Mapping[str, str]
+    ) -> None:
         """Save a member's own rules together; none may be looser than the workspace's."""
+        assert store is not None
         load(connector_id)
         require_tools(connector_id, rules)
         workspace = {r.tool: r.rule for r in store.rules(connector_id, None)}
@@ -906,11 +942,12 @@ def create_connectors_router(
                     f"The workspace rule is {floor.value}; your rule can only be stricter.",
                 )
         now = int(time.time())
-        store.set_rules(
+        save_rules(
+            request,
             [
                 RuleRow(connector_id, tool, "user", user_id, rule, user_id, now)
                 for tool, rule in sorted(rules.items())
-            ]
+            ],
         )
 
     @router.put("/connectors/{connector_id}/my-rules")
@@ -919,13 +956,14 @@ def create_connectors_router(
         """Several of the caller's own rules at once, saved together or not at all."""
         user_id = user_of(request)
         body = await _parse(request, RulesBody)
-        await asyncio.to_thread(tighten, connector_id, user_id, body.rules)
+        await asyncio.to_thread(tighten, request, connector_id, user_id, body.rules)
         return {"connector_id": connector_id, "my_rules": body.rules}
 
     @router.post("/connectors/{connector_id}/refresh")
     @_handled
     async def refresh(request: Request, connector_id: str) -> Any:
         admin = await admin_of(request)
+        require_browser(request, auth_provider, "refresh a connector's tools")
         connector = await asyncio.to_thread(load, connector_id)
         try:
             # The listing view: a signed-in OAuth connector has no tools until this first list.
@@ -992,6 +1030,7 @@ def create_connectors_router(
     @_handled
     async def shared_account(request: Request, connector_id: str) -> Any:
         admin = await admin_of(request)
+        require_browser(request, auth_provider, "change a connector's shared account")
         body = await _parse(request, SharedAccountBody)
         provider = f"mcp:{connector_id}#shared"
 
@@ -1041,6 +1080,7 @@ def create_connectors_router(
     @_handled
     async def disable(request: Request, connector_id: str) -> Any:
         admin = await admin_of(request)
+        require_browser(request, auth_provider, "disable a connector")
 
         def write() -> dict[str, Any]:
             try:

@@ -91,6 +91,7 @@ from zof_neutral.factory.slack_trigger import manager_marker_policy
 from zof_neutral.mcp_selection import mcp_selection_revision
 from zof_neutral.native.permission_modes import (
     APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
 )
 from zof_neutral.scheduled_context import current_scheduled_run
@@ -116,8 +117,12 @@ from zof_neutral.server.proactive_agent import fire_skip_reason, is_proactive_ta
 from zof_neutral.server.room_direct_writes import (
     ROOM_AUTOMATION_CLOSED,
     ROOM_CLOSED_ERROR_CODE,
+    ROOM_JOINING,
+    collaboration_on,
     room_closed_sentence,
     room_closed_to_direct_writes,
+    room_is_joining,
+    room_may_start_turns,
 )
 from zof_neutral.server.routes._session_create_validation import (
     validate_existing_host_workspace,
@@ -143,6 +148,7 @@ from zof_neutral.server.scheduled.harness_settings import (
     permission_mode_launch_options,
     role_source_launch_options,
     scheduled_agent_harness,
+    unverified_permission_mode,
     validate_scheduled_permission_mode,
 )
 from zof_neutral.server.scheduled.rrule import is_one_time_rule
@@ -1675,11 +1681,18 @@ def session_approval_skipping_mode(conv: Conversation) -> str | None:
     label, check every original argument first, then permission options using
     the equals spelling, without inferring CLI-specific parsing rules.
     """
+    for harness in ("claude-native", "codex-native"):
+        unverified = unverified_permission_mode(conv, harness)
+        if unverified in APPROVAL_SKIPPING_PERMISSION_MODES:
+            return unverified
     claude_mode = conv.labels.get(_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY)
     if claude_mode:
         return claude_mode if claude_mode in APPROVAL_SKIPPING_PERMISSION_MODES else None
     if conv.labels.get(CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY) == "1":
         return "bypass"
+    opencode_mode = conv.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY)
+    if opencode_mode:
+        return opencode_mode if opencode_mode in APPROVAL_SKIPPING_PERMISSION_MODES else None
     return _launch_args_approval_skipping_mode(getattr(conv, "terminal_launch_args", None) or ())
 
 
@@ -3258,15 +3271,28 @@ async def _send_prompt(
 
     with fire_stage("runner_start", session_id=conv.id):
         await _ensure_runner_session_initialized(
-            conv.id, conv, runner_client, deps.conversation_store
+            conv.id,
+            conv,
+            runner_client,
+            deps.conversation_store,
+            confirm_recovery_turn=collaboration_on(deps.app_state),
         )
     with fire_stage("prompt_prepare", session_id=conv.id):
         agent_revision = await _agent_revision(deps, conv)
+        # The runner may have taken a while to start, and an agent may have joined meanwhile.
+        allowed = await asyncio.to_thread(
+            room_may_start_turns, deps.app_state, deps.conversation_store, conv.id
+        )
+        if not allowed:
+            raise RuntimeError(ROOM_JOINING if allowed is None else ROOM_AUTOMATION_CLOSED)
     with fire_stage("prompt_send", session_id=conv.id):
         progress = _PROMPT_SEND_PROGRESS.get()
         if progress is not None:
             # From here a failure may come after the runner took the prompt.
             await progress.begin()
+        if collaboration_on(deps.app_state) and room_is_joining(conv.id):
+            # Nothing waits between this and the send, which a joining agent then waits for.
+            raise RuntimeError(ROOM_JOINING)
         dispatch_id = uuid.uuid4().hex
         log_delivery(
             "scheduled_run_prompt_dispatch_started", session_id=conv.id, dispatch_id=dispatch_id

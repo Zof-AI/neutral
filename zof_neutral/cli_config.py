@@ -322,7 +322,7 @@ def _run_configure_databricks() -> None:
             "see the command output above for details."
         )
 
-    click.echo("ucode configuration complete. Zof Neutral will use state.json for harness setup.")
+    click.echo("ucode configuration complete. Neutral will use state.json for harness setup.")
 
 
 def _warn_missing_harness_dependencies() -> None:
@@ -2255,7 +2255,7 @@ def _print_goose_auth_help() -> None:
     from zof_neutral.onboarding.interactive import console
 
     console.print(
-        "\n  [bold]Configure Goose[/bold] (Zof Neutral stores no Goose credential):\n"
+        "\n  [bold]Configure Goose[/bold] (Neutral stores no Goose credential):\n"
         "    • Interactive: run [bold]goose configure[/bold] to pick a provider "
         "and store its key (keyring or ~/.config/goose/config.yaml)\n"
         "    • Env override: set [bold]GOOSE_PROVIDER[/bold] + [bold]GOOSE_MODEL[/bold] "
@@ -2398,7 +2398,7 @@ def _print_acp_examples() -> None:
     console.print(
         "\n  [bold]Custom ACP agents[/bold] — connect any agent that speaks the "
         "Agent Client Protocol ([underline]agentclientprotocol.com[/underline]).\n"
-        "  Zof Neutral stores no credential — log into each agent via its own CLI first.\n\n"
+        "  Neutral stores no credential — log into each agent via its own CLI first.\n\n"
         "  Example commands to paste:\n"
         "    • Gemini CLI     [bold]gemini --experimental-acp[/bold]\n"
         "    • Qwen Code      [bold]qwen --acp[/bold]\n"
@@ -2532,9 +2532,7 @@ def _import_openclaw_agents() -> None:
                 f"    • [bold]{escape(entry.name)}[/bold] → "
                 f"[dim]{escape(entry.command)}[/dim]{suffix}"
             )
-        console.print(
-            "  [dim]Zof Neutral stores only these launch commands, not credentials.[/dim]"
-        )
+        console.print("  [dim]Neutral stores only these launch commands, not credentials.[/dim]")
 
         if not click.confirm("Import coding agents from OpenClaw?", default=True):
             console.print("  [yellow]Skipped OpenClaw import.[/yellow]")
@@ -2837,7 +2835,7 @@ def _print_kimi_auth_help() -> None:
         '            type = "kimi"\n'
         '            base_url = "https://api.kimi.com/coding/v1"\n'
         '            api_key = "sk-…"[/dim]\n'
-        "    • Zof Neutral stores no kimi credential and cannot thread one per "
+        "    • Neutral stores no kimi credential and cannot thread one per "
         "spawn — configure it once in the kimi CLI\n"
     )
 
@@ -3586,8 +3584,8 @@ def _print_opencode_auth_help() -> None:
         "      stored in ~/.local/share/opencode/auth.json.\n"
         "    • Provider env vars (OPENAI_API_KEY / ANTHROPIC_API_KEY / …) are auto-detected.\n"
         "    • Databricks gateway: set an agent ``profile`` (configured under Claude / Codex);\n"
-        "      Zof Neutral synthesizes opencode's per-session provider config from it.\n"
-        "  Zof Neutral stores no OpenCode credential of its own.\n"
+        "      Neutral synthesizes opencode's per-session provider config from it.\n"
+        "  Neutral stores no OpenCode credential of its own.\n"
         f"  [dim]Tip:[/dim] 'Set default model' picks which model "
         f"`{cli_invocation()} opencode` launches on\n"
         "  (otherwise OpenCode uses its built-in default, opencode/big-pickle)."

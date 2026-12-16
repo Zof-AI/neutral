@@ -43,6 +43,7 @@ import httpx
 import pexpect
 import pytest
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests.e2e._native_resume_helpers import (
@@ -512,7 +513,9 @@ def test_web_followup_preserves_real_repl_question(
             evidence["submitted_answer"] = answer
             accepted = client.post(
                 f"/v1/sessions/{session_id}/elicitations/{pending['elicitation_id']}/resolve",
-                json={"action": "accept", "content": answer},
+                json=shown_answer(
+                    client, session_id, pending["elicitation_id"], "accept", content=answer
+                ),
             )
             accepted.raise_for_status()
 

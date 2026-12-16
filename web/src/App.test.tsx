@@ -424,6 +424,17 @@ describe("Extension page routes", () => {
   });
 });
 
+describe("Account routes", () => {
+  it.each(["/login", "/register"])(
+    "%s is loading, not missing, before the server answers",
+    (path) => {
+      renderRoute(path, {}, "loading");
+      expect(screen.getByText("Loading Zof…")).toBeInTheDocument();
+      expect(screen.queryByText("not found")).toBeNull();
+    },
+  );
+});
+
 describe("Floating composer route", () => {
   afterEach(() => {
     delete (window as { zofNeutralDesktop?: unknown }).zofNeutralDesktop;

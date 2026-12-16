@@ -47,6 +47,7 @@ from typing import Any, TextIO
 import httpx
 import pytest
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._native_resume_helpers import poll_for_pending_elicitation
 from tests.e2e.conftest import (
@@ -1746,7 +1747,7 @@ def _resolve_from_another_client(
     """Resolve an elicitation through the endpoint the approval page uses."""
     return http.post(
         f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
-        json={"action": action},
+        json=shown_answer(http, session_id, elicitation_id, action),
     )
 
 

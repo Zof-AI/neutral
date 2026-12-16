@@ -5,6 +5,8 @@ Pure-function tests — no HTTP or runtime needed.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from zof_neutral.server.routes._antigravity_elicitation import (
@@ -252,6 +254,26 @@ class TestToElicitationParamsPermission:
         # The web ApprovalCard renders this message in a plain (non-markdown)
         # span, so it must not carry literal markdown asterisks.
         assert "**" not in params.message
+
+    def test_a_plain_command_needs_no_preview(self) -> None:
+        assert not to_elicitation_params(_PERSISTABLE_PERMISSION_PENDING).content_preview
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"resource": {"action": "write_file", "target": "/work/a"}},
+            {"resource": {"action": "command", "target": "pwd", "elevated": True}},
+            {"network": True},
+            {"resource": {"action": "command", "target": "x" * 1025}},
+        ],
+    )
+    def test_the_card_shows_what_the_message_leaves_out(self, change) -> None:
+        spec = {**_PERMISSION_PENDING["spec"], **change}
+        params = to_elicitation_params({**_PERMISSION_PENDING, "spec": spec})
+        assert json.loads(params.content_preview or "") == spec
+        runs_a_command = spec["resource"]["action"] == "command"
+        assert params.message.startswith("Antigravity wants to run: ") == runs_a_command
+        assert spec["resource"]["target"] in params.message
 
     def test_phase_is_agy_permission(self) -> None:
         params = to_elicitation_params(_PERMISSION_PENDING)

@@ -9,7 +9,7 @@ describe("toolViewFor", () => {
     expect(toolViewFor("manage_todo_list", views)).toBe(plan);
   });
 
-  it("resolves Zof Neutral's MCP-prefixed tools to their bare name", () => {
+  it("resolves Neutral's MCP-prefixed tools to their bare name", () => {
     expect(toolViewFor("mcp__zof-neutral__manage_todo_list", views)).toBe(plan);
   });
 

@@ -78,7 +78,7 @@ def test_version_and_help_name_zof_neutral() -> None:
     from zof_neutral.cli import _format_version, cli
 
     assert _format_version().startswith("zof-neutral ")
-    assert "Zof Neutral CLI." in CliRunner().invoke(cli, ["--help"]).output
+    assert "Neutral CLI." in CliRunner().invoke(cli, ["--help"]).output
 
 
 def test_install_ledger_knows_the_zof_neutral_script() -> None:

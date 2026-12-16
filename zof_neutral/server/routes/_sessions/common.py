@@ -844,6 +844,22 @@ _recent_mirrored_tool_calls: WorkspaceScopedCache[str, _MirroredToolCall] = Work
 )
 
 
+# How long an accepted call may take to come back and run.
+APPROVAL_ANSWER_TTL_S = 600.0
+
+
+@dataclass(frozen=True)
+class ApprovalAnswer:
+    """One answer the server took itself: who gave it, what it was and when."""
+
+    accepted: bool
+    answered_by: str | None
+    answered_at: float
+
+    def allows_run(self) -> bool:
+        return self.accepted and time.monotonic() - self.answered_at <= APPROVAL_ANSWER_TTL_S
+
+
 @dataclass(frozen=True)
 class _PendingPolicyAskWrites:
     """Policy writes deferred until a relay-path tool-call ASK is approved.
@@ -870,14 +886,19 @@ class _PendingPolicyAskWrites:
     :param reviewed_arguments: Original MCP arguments shown for approval.
     :param transformed_arguments: Policy transform stored with that approval.
     :param mcp_call_identity: Session, tool, policy actor and credential user.
+    :param answer: What was answered for exactly this tool and these arguments.
+    :param connector: ``True`` when a connected app's rule asked for this approval.
     """
 
     state_updates: list[StateUpdate] | None
     set_labels: dict[str, str] | None
     from_mcp: bool = False
+    connector: bool = False
     reviewed_arguments: dict[str, Any] | None = None
     transformed_arguments: dict[str, Any] | None = None
     mcp_call_identity: tuple[str, str, str | None, str | None] | None = None
+    # Set once, by the route a person answers on; the caller's own word never counts.
+    answer: ApprovalAnswer | None = None
 
 
 # Workspace-scoped: keyed by a harness elicitation id, which can be
@@ -885,6 +906,65 @@ class _PendingPolicyAskWrites:
 _pending_policy_ask_writes: WorkspaceScopedCache[str, _PendingPolicyAskWrites] = (
     WorkspaceScopedCache(lambda: cachetools.LRUCache(maxsize=512))
 )
+
+
+# Harness prompts about the agent's own computer, as last shown: which session, what exactly
+# and from which tool. Only the server writes these, as it publishes or relays a prompt.
+_ordinary_prompts: WorkspaceScopedCache[str, tuple[str, str, str]] = WorkspaceScopedCache(
+    lambda: cachetools.LRUCache(maxsize=4096)
+)
+# Ids minted for an ask the server or its runner holds. A harness prompt can't use one, or it
+# could replace what the person is shown.
+_SERVER_ISSUED_PROMPT_ID_RE = re.compile(r"^elicit_(?:evaluate_)?[0-9a-f]{32}$")
+# Claude's tools that act on the agent's own computer or only ask the person something.
+_ORDINARY_PROMPT_TOOLS = frozenset(
+    {
+        "AskUserQuestion",
+        "Bash",
+        "Edit",
+        "ExitPlanMode",
+        "Glob",
+        "Grep",
+        "KillShell",
+        "LS",
+        "MultiEdit",
+        "NotebookEdit",
+        "PowerShell",
+        "Read",
+        "Write",
+    }
+)
+
+
+def note_prompt_kind(
+    session_id: str, elicitation_id: str, fingerprint: str, tool_name: object, leaves_sandbox: bool
+) -> None:
+    """Remember whether the prompt now shown under this id is an ordinary one."""
+    if isinstance(tool_name, str) and tool_name in _ORDINARY_PROMPT_TOOLS and not leaves_sandbox:
+        _ordinary_prompts[elicitation_id] = (session_id, fingerprint, tool_name)
+    else:
+        _ordinary_prompts.pop(elicitation_id, None)
+
+
+def token_may_approve(
+    session_id: str, elicitation_id: object, shown_fingerprint: str | None, extra: object
+) -> bool:
+    """Whether the prompt shown guards nothing beyond the agent's own computer, this once.
+
+    An answer that carries more than consent, such as a standing rule, needs the browser,
+    except the replies to a question.
+    """
+    if not isinstance(elicitation_id, str) or elicitation_id in _pending_policy_ask_writes:
+        return False
+    known = _ordinary_prompts.get(elicitation_id)
+    if known is None or shown_fingerprint is None:
+        return False
+    owner, fingerprint, tool_name = known
+    return (
+        owner == session_id
+        and fingerprint == shown_fingerprint
+        and (not extra or tool_name == "AskUserQuestion")
+    )
 
 
 _TURN_ACTOR_LABEL = "zof_neutral.turn_actor"
@@ -1426,9 +1506,11 @@ __all__ = [
     "get_server_runner_router",
     "host_interactive_shells_for_request",
     "mark_untrusted_turn",
+    "note_prompt_kind",
     "running_session_ids",
     "set_server_host_registry",
     "set_server_runner_router",
+    "token_may_approve",
     "untrusted_in_turn",
 ]
 

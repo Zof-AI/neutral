@@ -108,10 +108,20 @@ export const PEER_SESSION_MESSAGING_ENTRY = settingsEntry({
   keywords: ["peer messaging", "agent messaging", "send message", "sessions", "server"],
 });
 
+export const ROOMS_ENTRY = settingsEntry({
+  id: "rooms",
+  section: "sharing",
+  label: "Agents working together",
+  description:
+    "Let people add several coding agents to one chat, hand work over and land it. If you turn this off, each room becomes a chat with its own agent. The other agents keep their chats and their work.",
+  keywords: ["rooms", "agents", "collaboration", "hand off", "land", "server"],
+});
+
 export const SHARING_SETTINGS = [
   SHARING_MODE_ENTRY,
   PUBLIC_ACCESS_ENTRY,
   PUBLIC_MAX_PERMISSION_ENTRY,
   DEFAULT_PUBLIC_SESSIONS_ENTRY,
   PEER_SESSION_MESSAGING_ENTRY,
+  ROOMS_ENTRY,
 ] as const;

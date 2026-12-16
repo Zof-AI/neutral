@@ -31,6 +31,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -556,7 +557,13 @@ def test_codex_parent_answers_real_claude_child_elicitation(
         # Use the target from the parent's card, exactly as chatStore does.
         response = client.post(
             f"/v1/sessions/{params['target_session_id']}/elicitations/{elicitation_id}/resolve",
-            json={"action": "accept", "content": {questions[0]["question"]: answer}},
+            json=shown_answer(
+                client,
+                params["target_session_id"],
+                elicitation_id,
+                "accept",
+                content={questions[0]["question"]: answer},
+            ),
         )
         assert response.status_code == 202, response.text
 

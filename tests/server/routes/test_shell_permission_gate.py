@@ -63,6 +63,7 @@ from zof_neutral.server.auth import (
     UnifiedAuthProvider,
 )
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
 from zof_neutral.server.routes.sessions import create_sessions_router
 
 # The server route is mounted under /v1 and proxies to the runner at the
@@ -85,15 +86,18 @@ class _StubConversationStore:
         *,
         share_workspace_files: bool = False,
         parent: str | None = None,
+        root: str | None = None,
+        room: str | None = None,
     ) -> None:
         self._conversations[conversation_id] = Conversation(
             id=conversation_id,
             created_at=0,
             updated_at=0,
-            root_conversation_id=parent or conversation_id,
+            root_conversation_id=root or parent or conversation_id,
             parent_conversation_id=parent,
             agent_id="ag_test",
             share_workspace_files=share_workspace_files,
+            labels={MEMBER_ROOM_LABEL: room} if room else {},
         )
 
 
@@ -294,6 +298,16 @@ def app(runner_globals_reset: None, runner_client: _RecordingRunnerClient) -> Fa
     # A sub-agent of conv_share: nobody holds a direct grant on it, so every
     # caller's access is inherited through the parent.
     conv_store.add("conv_child", parent="conv_share")
+    conv_store.add("conv_grandchild", parent="conv_child", root="conv_share")
+    # A sub-agent's own flag decides nothing: the chat it belongs to does.
+    conv_store.add("conv_flagged_child", parent="conv_share", share_workspace_files=True)
+    conv_store.add("conv_open_child", parent="conv_open")
+    conv_store.add("conv_open_grandchild", parent="conv_open_child", root="conv_open")
+    # Room agents' own sessions, whose files follow their room's setting, not their own.
+    conv_store.add("conv_member", room="conv_share", share_workspace_files=True)
+    conv_store.add("conv_member_child", parent="conv_member")
+    conv_store.add("conv_open_member", room="conv_open")
+    conv_store.add("conv_lost_room_member", room="conv_gone", share_workspace_files=True)
     perm_store = _StubPermissionStore()
     perm_store.add_grant("owner@example.com", "conv_share", LEVEL_EDIT)
     perm_store.add_grant("viewer@example.com", "conv_share", LEVEL_READ)
@@ -302,6 +316,9 @@ def app(runner_globals_reset: None, runner_client: _RecordingRunnerClient) -> Fa
     perm_store.add_grant("owner@example.com", "conv_open", LEVEL_EDIT)
     perm_store.add_grant("viewer@example.com", "conv_open", LEVEL_READ)
     perm_store.add_grant("real-owner@example.com", "conv_open", LEVEL_OWNER)
+    for member in ("conv_member", "conv_open_member", "conv_lost_room_member"):
+        perm_store.add_grant("viewer@example.com", member, LEVEL_READ)
+        perm_store.add_grant("owner@example.com", member, LEVEL_EDIT)
     perm_store.add_admin("admin@example.com")
     set_runner_router(_FakeRunnerRouter(runner_client))  # type: ignore[arg-type]
 
@@ -493,7 +510,7 @@ async def test_filesystem_allows_the_owner_outside_the_workspace(
         ("admin@example.com", _FS_RELATIVE.replace("conv_share", "conv_child"), True),
         ("manager@example.com", _FS_RELATIVE.replace("conv_share", "conv_child"), False),
         ("owner@example.com", _FS_RELATIVE.replace("conv_share", "conv_child"), False),
-        ("viewer@example.com", _FS_RELATIVE.replace("conv_share", "conv_child"), False),
+        ("viewer@example.com", _FS_RELATIVE.replace("conv_share", "conv_open_child"), False),
     ],
     ids=[
         "owner",
@@ -679,9 +696,20 @@ _CONTENT_READ_PATHS = (
     "/v1/sessions/{cid}/resources/environments/default/search?q=todo",
     "/v1/sessions/{cid}/resources/environments/default/content-search?q=todo",
     "/v1/sessions/{cid}/resources/github/changes",
+    "/v1/sessions/{cid}/resources/github/commits",
     "/v1/sessions/{cid}/resources/github/diff",
     "/v1/sessions/{cid}/resources/github/diff/src/app.py",
 )
+_UNSHARED_SESSIONS = (
+    "conv_share",
+    "conv_child",
+    "conv_grandchild",
+    "conv_flagged_child",
+    "conv_member",
+    "conv_member_child",
+    "conv_lost_room_member",
+)
+_SHARED_SESSIONS = ("conv_open", "conv_open_child", "conv_open_grandchild", "conv_open_member")
 _CONTENT_READ_IDS = (
     "file-read",
     "root-list",
@@ -690,23 +718,26 @@ _CONTENT_READ_IDS = (
     "search",
     "content-search",
     "github-changes",
+    "github-commits",
     "github-pr-diff",
     "github-file-diff",
 )
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("session", _UNSHARED_SESSIONS)
 @pytest.mark.parametrize("url_tmpl", _CONTENT_READ_PATHS, ids=_CONTENT_READ_IDS)
 async def test_workspace_reads_deny_view_only_when_not_shared(
     client: httpx.AsyncClient,
     runner_client: _RecordingRunnerClient,
     url_tmpl: str,
+    session: str,
 ) -> None:
     """With sharing off (the default), a view-only grant cannot read the
     workspace on ANY content surface, and the request never reaches the
-    runner — so no file bytes or paths can leak."""
+    runner. A sub-agent follows its chat, and a room's agent its room."""
     resp = await client.get(
-        url_tmpl.format(cid="conv_share"), headers={"X-Forwarded-Email": "viewer@example.com"}
+        url_tmpl.format(cid=session), headers={"X-Forwarded-Email": "viewer@example.com"}
     )
 
     assert resp.status_code == 403, resp.text
@@ -714,16 +745,18 @@ async def test_workspace_reads_deny_view_only_when_not_shared(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("session", _SHARED_SESSIONS)
 @pytest.mark.parametrize("url_tmpl", _CONTENT_READ_PATHS, ids=_CONTENT_READ_IDS)
 async def test_workspace_reads_allow_view_only_when_shared(
     client: httpx.AsyncClient,
     runner_client: _RecordingRunnerClient,
     url_tmpl: str,
+    session: str,
 ) -> None:
     """Once the owner opts into sharing files (``share_workspace_files``), the
     same view-only grant reaches every content surface."""
     resp = await client.get(
-        url_tmpl.format(cid="conv_open"), headers={"X-Forwarded-Email": "viewer@example.com"}
+        url_tmpl.format(cid=session), headers={"X-Forwarded-Email": "viewer@example.com"}
     )
 
     assert resp.status_code == 200, resp.text
@@ -781,17 +814,21 @@ async def test_shared_download_does_not_wake_without_edit_access_or_on_wrong_rep
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "session", ["conv_share", "conv_child", "conv_member", "conv_member_child"]
+)
 @pytest.mark.parametrize("url_tmpl", _CONTENT_READ_PATHS, ids=_CONTENT_READ_IDS)
 async def test_workspace_reads_stay_open_to_edit_collaborators(
     client: httpx.AsyncClient,
     runner_client: _RecordingRunnerClient,
     url_tmpl: str,
+    session: str,
 ) -> None:
     """Control: an edit collaborator keeps every workspace read surface even
     when sharing is off — the fix cannot pass by breaking shared browsing
     outright."""
     resp = await client.get(
-        url_tmpl.format(cid="conv_share"), headers={"X-Forwarded-Email": "owner@example.com"}
+        url_tmpl.format(cid=session), headers={"X-Forwarded-Email": "owner@example.com"}
     )
 
     assert resp.status_code == 200, resp.text
@@ -857,8 +894,9 @@ _ELICITATION_PATH = "/v1/sessions/conv_share/elicitations/elicit_0123456789abcde
 @pytest.mark.parametrize(
     "caller,expected",
     [
-        ("real-owner@example.com", 202),
-        ("owner@example.com", 202),
+        # Past the gate, nothing is waiting under this id.
+        ("real-owner@example.com", 404),
+        ("owner@example.com", 404),
         ("viewer@example.com", 403),
     ],
     ids=["owner-allowed", "edit-allowed", "read-denied"],
@@ -975,6 +1013,58 @@ async def test_content_search_distinguishes_older_runner_from_missing_resource(
 _LABELS_PATH = "/v1/sessions/conv_share/resources/github/labels"
 _LABELS_PR_URL = "https://github.com/acme/widgets/pull/17"
 _REVIEWERS_PATH = "/v1/sessions/conv_share/resources/github/reviewers"
+
+
+@pytest.mark.asyncio
+async def test_workspace_reads_deny_view_only_when_the_room_cannot_be_read(
+    client: httpx.AsyncClient,
+    runner_client: _RecordingRunnerClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read = _StubConversationStore.get_conversation
+
+    def unreadable_room(self: _StubConversationStore, conversation_id: str, **options: Any) -> Any:
+        if conversation_id == "conv_open":
+            raise RuntimeError("database is down")
+        return read(self, conversation_id, **options)
+
+    monkeypatch.setattr(_StubConversationStore, "get_conversation", unreadable_room)
+    response = await client.get(
+        _FS_RELATIVE.replace("conv_share", "conv_open_member"),
+        headers={"X-Forwarded-Email": "viewer@example.com"},
+    )
+    assert response.status_code == 403, response.text
+    assert runner_client.gets == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("session", "status"), [("conv_child", 403), ("conv_open_child", 200)])
+async def test_download_from_a_sub_agent_follows_its_chat(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, session: str, status: int
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from zof_neutral.server.routes.sessions import routes_resources
+
+    transport = httpx.MockTransport(
+        lambda _request: httpx.Response(
+            200,
+            stream=httpx.ByteStream(b"file"),
+            headers={"Content-Disposition": 'attachment; filename="report.txt"'},
+        )
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner:
+        lookup = AsyncMock(return_value=runner)
+        monkeypatch.setattr(routes_resources, "_get_runner_client_for_resource_access", lookup)
+        response = await client.get(
+            f"/v1/sessions/{session}/resources/environments/default/filesystem/report.txt",
+            params={"download": "true"},
+            headers={"X-Forwarded-Email": "viewer@example.com"},
+        )
+    assert response.status_code == status, response.text
+    assert lookup.await_count == (1 if status == 200 else 0)
+
+
 _REVIEWER = {"login": "octocat", "kind": "user"}
 
 
@@ -1236,7 +1326,17 @@ async def test_workspace_direct_access_is_owner_only(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("session", "passes"), [("conv_share", False), ("conv_open", True)])
+@pytest.mark.parametrize(
+    ("session", "passes"),
+    [
+        ("conv_share", False),
+        ("conv_open", True),
+        ("conv_child", False),
+        ("conv_open_child", True),
+        ("conv_member", False),
+        ("conv_open_member", True),
+    ],
+)
 @pytest.mark.parametrize(
     "method",
     [

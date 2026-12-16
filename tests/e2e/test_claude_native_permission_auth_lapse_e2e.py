@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 import pytest
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.compat import apply_server_env, compat_server_cwd, server_executable
 from tests._helpers.live_server import find_free_port
 from tests._helpers.repo_paths import REPO_ROOT
@@ -433,7 +434,7 @@ def test_permission_prompt_returns_to_web_after_bearer_lapse(
             assert back["elicitation_id"] == first["elicitation_id"], (first, back)
             client.post(
                 f"/v1/sessions/{session_id}/elicitations/{back['elicitation_id']}/resolve",
-                json={"action": "accept"},
+                json=shown_answer(client, session_id, back["elicitation_id"], "accept"),
             ).raise_for_status()
             _wait(lambda: scripted.results, "Claude's Read result after the web verdict")
             result = scripted.results[0]

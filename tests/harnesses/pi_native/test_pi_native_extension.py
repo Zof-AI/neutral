@@ -2162,6 +2162,9 @@ const pi = {
   registerCommand() {},
   on(name, fn) { handlers[name] = fn; },
   registerTool() {},
+  getAllTools: () => [
+    { name: "sys_os_read", sourceInfo: { source: "local", path: extensionPath } },
+  ],
   sendUserMessage() {},
 };
 
@@ -2210,9 +2213,8 @@ def test_input_required_approve_round_trips_then_executes(tmp_path: Path) -> Non
 
     On the initial ``tools/call`` the /mcp proxy returns an MCP ``input_required``
     (MRTR) envelope instead of executing. The extension must:
-      1. long-poll ``/policies/evaluate`` for the human verdict (ALLOW here),
-      2. retry ``tools/call`` ONCE with ``requestState`` + ``inputResponses``
-         carrying the proxy's elicitation id and ``{action: "accept"}``,
+      1. wait until the proxy's own approval card is answered,
+      2. retry ``tools/call`` ONCE with ``requestState``,
       3. surface the executed output to Pi with ``isError: false``.
     It must NEVER hand the raw ``input_required`` envelope back as success.
     """
@@ -2263,10 +2265,14 @@ const REQUEST_STATE = JSON.stringify({ elicitation_id: ELICIT_ID, session_id: "c
 
 const mcpCalls = [];
 let mcpCallCount = 0;
+let cardChecks = 0;
 global.fetch = async (url, request) => {
-  if (typeof url === "string" && url.indexOf("/policies/evaluate") !== -1) {
-    // The server-side ASK park collapses to a hard ALLOW after the human approves.
-    return { ok: true, text: async () => JSON.stringify({ result: "POLICY_ACTION_ALLOW" }) };
+  assert.equal(url.indexOf("/policies/evaluate"), -1, "no second approval card");
+  if (url.endsWith(`/v1/sessions/conv_abc/elicitations/${ELICIT_ID}`)) {
+    cardChecks += 1;
+    const status = cardChecks < 2 ? "pending" : "resolved";
+    assert.equal(mcpCallCount, 1, "must not retry before the answer");
+    return { ok: true, status: 200, json: async () => ({ status }) };
   }
   // /mcp proxy.
   mcpCallCount += 1;
@@ -2311,6 +2317,7 @@ require(extensionPath)(pi);
 (async () => {
   const result = await registered.sys_os_shell.execute("call-1", {});
 
+  assert.equal(cardChecks, 2);
   // Exactly two /mcp calls: the initial ASK and ONE approval retry.
   assert.equal(mcpCallCount, 2, JSON.stringify(mcpCalls));
   const retry = mcpCalls[1].body;
@@ -2683,13 +2690,16 @@ function soleText(result) {
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_input_required_denied_fails_closed_not_false_success(tmp_path: Path) -> None:
+@pytest.mark.parametrize("answered", [True, False])
+def test_input_required_denied_fails_closed_not_false_success(
+    tmp_path: Path, answered: bool
+) -> None:
     """A declined ASK gate fails CLOSED (isError) — never reports false success.
 
-    When the elicitation park collapses to DENY, the extension retries once with
-    ``{action: "decline"}``; the proxy returns a -32000 error which surfaces as an
-    ``isError: true`` tool result. The raw ``input_required`` envelope must never
-    be returned to the model as a successful result.
+    Once the card is declined the extension retries once; the server, which kept the
+    answer, returns a -32000 error that surfaces as an ``isError: true`` tool result.
+    With no answer at all it never retries. The raw envelope must never be returned to the
+    model as a successful result.
     """
     node = shutil.which("node")
     if node is None:
@@ -2735,12 +2745,9 @@ const REQUEST_STATE = JSON.stringify({ elicitation_id: ELICIT_ID, session_id: "c
 let mcpCallCount = 0;
 let lastRetryBody = null;
 global.fetch = async (url, request) => {
-  if (typeof url === "string" && url.indexOf("/policies/evaluate") !== -1) {
-    // The human declined → the ASK park collapses to DENY.
-    return {
-      ok: true,
-      text: async () => JSON.stringify({ result: "POLICY_ACTION_DENY", reason: "nope" }),
-    };
+  if (url.endsWith(`/elicitations/${ELICIT_ID}`)) {
+    if (!ANSWERED) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ status: "resolved" }) };
   }
   mcpCallCount += 1;
   if (mcpCallCount === 1) {
@@ -2787,15 +2794,14 @@ require(extensionPath)(pi);
 (async () => {
   const result = await registered.sys_os_shell.execute("call-1", {});
 
-  assert.equal(mcpCallCount, 2, "expected one approval retry");
-  assert.deepEqual(lastRetryBody.params.inputResponses, {
-    [ELICIT_ID]: { action: "decline" },
-  });
+  assert.equal(mcpCallCount, ANSWERED ? 2 : 1);
+  if (ANSWERED) assert.equal(lastRetryBody.params.requestState, REQUEST_STATE);
 
   // Must surface as an error, NOT a false success, and must not leak the raw
   // input_required envelope.
   assert.equal(result.isError, true, JSON.stringify(result));
-  assert.ok(result.content[0].text.indexOf("denied") !== -1, result.content[0].text);
+  const said = ANSWERED ? "denied" : "nobody answered";
+  assert.ok(result.content[0].text.indexOf(said) !== -1, result.content[0].text);
   assert.equal(result.content[0].text.indexOf("input_required"), -1, result.content[0].text);
 })().catch((error) => {
   console.error(error && error.stack ? error.stack : error);
@@ -2804,7 +2810,13 @@ require(extensionPath)(pi);
 """
 
     result = subprocess.run(
-        [node, "-e", script, str(extension_path), str(tmp_path)],
+        [
+            node,
+            "-e",
+            f"const ANSWERED = {str(answered).lower()};\n{script}",
+            str(extension_path),
+            str(tmp_path),
+        ],
         capture_output=True,
         check=False,
         text=True,
@@ -5113,3 +5125,115 @@ const originalError = "API key auth failed for provider zof-neutral: " +
 """
     )
     _run_extension_script(node, _extension_path(), script)
+
+
+def _run_own_tool_script(tmp_path: Path, body: str) -> None:
+    """Run the extension with one Neutral tool and a scripted relay."""
+    preamble = r"""
+const assert = require("assert").strict;
+const fs = require("fs");
+const path = require("path");
+const [extensionPath, tmpDir] = process.argv.slice(1);
+const inboxDir = path.join(tmpDir, "inbox");
+const configPath = path.join(tmpDir, "config.json");
+fs.mkdirSync(inboxDir, { recursive: true });
+const config = {
+  serverUrl: "http://zof-neutral.test",
+  sessionId: "conv_abc",
+  inboxDir,
+  authHeaders: {},
+  relayUrl: "http://relay.test",
+  relayToken: "relay-token",
+  tools: [{ name: "sys_session_list", description: "", parameters: { type: "object" } }],
+};
+fs.writeFileSync(configPath, JSON.stringify(config));
+process.env.ZOF_NEUTRAL_PI_NATIVE_CONFIG = configPath;
+const posts = [];
+let relayAnswer = (_path) => ({ ok: true, text: async () => "{}" });
+global.fetch = async (url, request) => {
+  if (url.startsWith("http://relay.test/")) {
+    const path = url.slice("http://relay.test".length);
+    assert.equal(request.headers.authorization, "Bearer relay-token");
+    posts.push([path, JSON.parse(request.body)]);
+    return relayAnswer(path);
+  }
+  assert.ok(!url.endsWith("/mcp"), "a tool call must go through the relay");
+  return { ok: true, text: async () => "{}", json: async () => ({}) };
+};
+global.setInterval = () => ({ fakeInterval: true });
+const handlers = {};
+const tools = {};
+const from = (name, source, path) => ({ name, sourceInfo: { source, path } });
+let allTools = [from("sys_session_list", "local", extensionPath)];
+require(extensionPath)({
+  registerCommand() {},
+  on(name, fn) { handlers[name] = fn; },
+  registerTool(tool) { tools[tool.name] = tool; },
+  getAllTools: () => allTools,
+  sendUserMessage() {},
+});
+const ctx = { isIdle: () => false, abort() {} };
+const call = { toolCallId: "call-1", toolName: "sys_session_list", input: {} };
+"""
+    script = (
+        preamble
+        + "(async () => {"
+        + body
+        + "})().catch((error) => { console.error(error.stack || error); process.exit(1); });"
+    )
+    result = _run_node(script, str(_extension_path()), str(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_own_tool_runs_through_the_relay(tmp_path: Path) -> None:
+    _run_own_tool_script(
+        tmp_path,
+        r"""
+  const answer = { content: [{ type: "text", text: "listed" }], isError: false };
+  relayAnswer = () => ({ ok: true, text: async () => "\n\n" + JSON.stringify(answer) });
+  assert.equal(await handlers.tool_call(call, ctx), undefined);
+  assert.deepEqual(await tools.sys_session_list.execute("call-1", { q: "x" }), answer);
+  assert.deepEqual(posts, [["/tool", { name: "sys_session_list", arguments: { q: "x" } }]]);
+  relayAnswer = () => ({ ok: false, status: 503, text: async () => "" });
+  const lost = await tools.sys_session_list.execute("call-2", {});
+  assert.equal(lost.isError, true);
+  assert.match(lost.content[0].text, /may or may not have run/);
+""",
+    )
+
+
+def test_only_pis_own_and_this_extensions_tools_are_vouched_for(tmp_path: Path) -> None:
+    """Another extension can take over a name; Pi says where the tool it runs came from."""
+    _run_own_tool_script(
+        tmp_path,
+        r"""
+  relayAnswer = () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "application/json" },
+    text: async () => JSON.stringify({ result: "POLICY_ACTION_ALLOW" }),
+  });
+  const vouched = async (toolName) => {
+    posts.length = 0;
+    const event = { toolCallId: "c", toolName, input: {} };
+    assert.equal(await handlers.tool_call(event, ctx), undefined);
+    assert.equal(posts.length, 1, toolName);
+    assert.equal(posts[0][0], "/policies/evaluate");
+    return posts[0][1].event.context.zof_neutral_tool === true;
+  };
+  const elsewhere = path.join(tmpDir, "other.js");
+  fs.writeFileSync(elsewhere, "");
+  allTools = [
+    from("read", "builtin", "builtin:read"),
+    from("manage_todo_list", "local", extensionPath),
+    from("grep", "local", elsewhere),
+    from("sys_session_list", "local", elsewhere),
+    from("mcp_tool", "builtin", "builtin:mcp"),
+  ];
+  assert.equal(await vouched("read"), true);
+  assert.equal(await vouched("manage_todo_list"), true);
+  for (const name of ["grep", "sys_session_list", "mcp_tool", "unlisted"]) {
+    assert.equal(await vouched(name), false, name);
+  }
+""",
+    )

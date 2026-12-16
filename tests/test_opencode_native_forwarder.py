@@ -270,21 +270,22 @@ async def test_lifecycle_emits_running_then_idle() -> None:
     await fwd.handle_event(_step_started("msg_1"))
     await fwd.handle_event(_event("session.execution.succeeded"))
     edges = _status_edges(server.posts)
-    assert [(e["status"], e["response_id"]) for e in edges] == [
+    assert [(e["status"], e.get("response_id")) for e in edges] == [
+        ("running", None),
         ("running", "msg_1"),
         ("idle", "msg_1"),
     ]
 
 
-async def test_running_edge_deferred_until_step_started() -> None:
-    """``session.status busy`` opens the turn; the edge waits for the assistant id."""
+async def test_running_shows_before_the_first_step_names_the_turn() -> None:
+    """Stop needs the chat to look busy at once; the step's edge then names the turn."""
     server, opencode = _RecordingServerClient(), _FakeOpenCodeClient()
     fwd = _forwarder(server, opencode)
     await fwd.handle_event(_event("session.status", status={"type": "busy"}))
-    assert _status_edges(server.posts) == []
+    assert _status_edges(server.posts) == [{"status": "running"}]
     await fwd.handle_event(_step_started("msg_1"))
     running = [e for e in _status_edges(server.posts) if e["status"] == "running"]
-    assert running == [{"status": "running", "response_id": "msg_1"}]
+    assert running == [{"status": "running"}, {"status": "running", "response_id": "msg_1"}]
 
 
 async def test_multi_step_turn_keeps_first_response_id() -> None:
@@ -296,7 +297,8 @@ async def test_multi_step_turn_keeps_first_response_id() -> None:
     await fwd.handle_event(_step_started("msg_2"))
     await fwd.handle_event(_event("session.execution.succeeded"))
     edges = _status_edges(server.posts)
-    assert [(e["status"], e["response_id"]) for e in edges] == [
+    assert [(e["status"], e.get("response_id")) for e in edges] == [
+        ("running", None),
         ("running", "msg_1"),
         ("idle", "msg_1"),
     ]
@@ -310,9 +312,11 @@ async def test_second_turn_gets_its_own_running_response_id() -> None:
         await fwd.handle_event(_step_started(msg))
         await fwd.handle_event(_event("session.execution.succeeded"))
     edges = _status_edges(server.posts)
-    assert [(e["status"], e["response_id"]) for e in edges] == [
+    assert [(e["status"], e.get("response_id")) for e in edges] == [
+        ("running", None),
         ("running", "msg_a"),
         ("idle", "msg_a"),
+        ("running", None),
         ("running", "msg_b"),
         ("idle", "msg_b"),
     ]
@@ -324,7 +328,7 @@ async def test_turn_without_step_idles_with_session_fallback() -> None:
     await fwd.handle_event(_event("session.status", status={"type": "busy"}))
     await fwd.handle_event(_event("session.status", status={"type": "idle"}))
     edges = _status_edges(server.posts)
-    assert edges == [{"status": "idle", "response_id": _SESSION}]
+    assert edges == [{"status": "running"}, {"status": "idle", "response_id": _SESSION}]
 
 
 async def test_status_idle_after_execution_succeeded_posts_one_idle() -> None:
@@ -335,7 +339,7 @@ async def test_status_idle_after_execution_succeeded_posts_one_idle() -> None:
     await fwd.handle_event(_step_started("msg_1"))
     await fwd.handle_event(_event("session.execution.succeeded"))
     await fwd.handle_event(_event("session.status", status={"type": "idle"}))
-    assert [e["status"] for e in _status_edges(server.posts)] == ["running", "idle"]
+    assert [e["status"] for e in _status_edges(server.posts)] == ["running", "running", "idle"]
 
 
 async def test_step_started_records_active_message_id_in_bridge(
@@ -355,7 +359,7 @@ async def test_step_started_records_active_message_id_in_bridge(
 
 
 async def test_fixture_turn_opens_and_closes() -> None:
-    """The captured execution/step edges drive one running + one idle edge."""
+    """The captured execution edge shows running, the step names it, and one idle ends it."""
     server, opencode = _RecordingServerClient(), _FakeOpenCodeClient()
     fwd = _forwarder(server, opencode, opencode_session_id=_FIX_SESSION)
     step = _fixture("session.step.started")
@@ -363,8 +367,8 @@ async def test_fixture_turn_opens_and_closes() -> None:
     await fwd.handle_event(step)
     await fwd.handle_event(_fixture("session.execution.succeeded"))
     edges = _status_edges(server.posts)
-    assert [e["status"] for e in edges] == ["running", "idle"]
-    assert edges[0]["response_id"] == step.data["assistantMessageID"]
+    assert [e["status"] for e in edges] == ["running", "running", "idle"]
+    assert edges[1]["response_id"] == step.data["assistantMessageID"]
 
 
 # --- text streaming ---------------------------------------------------------
