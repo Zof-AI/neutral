@@ -59,7 +59,11 @@ from zof_neutral.server.auth import (
     AuthProvider,
 )
 from zof_neutral.server.permissions import check_session_access
-from zof_neutral.server.room_direct_writes import collaboration_on, room_typing_refusal
+from zof_neutral.server.room_direct_writes import (
+    collaboration_on,
+    room_typing_refusal,
+    settle_sub_agent,
+)
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
 )
@@ -1068,6 +1072,7 @@ def register_hooks_routes(
             )
         # The room's own agent takes no prompts, whoever typed or sent this one.
         if phase == Phase.REQUEST:
+            conv = await settle_sub_agent(request.app.state, conversation_store, conv)
             closed = room_typing_refusal(request.app.state, conv)
             if closed is not None:
                 return Response(

@@ -1932,36 +1932,9 @@ async def test_nothing_reaches_a_closed_rooms_sub_agent(
     extra = AGENT_HEADER if case == "another agent" else {}
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-        base, child, cookies = await _room_and_sub_agent(
+        _, child, cookies = await _room_and_sub_agent(
             client, db_uri, monkeypatch, add=add, gone=gone
         )
-        if closed:
-            _fresh = SqlAlchemyConversationStore(db_uri)
-            _room_id = base.rsplit("/", 1)[1]
-            _child_id = child.rsplit("/", 1)[1]
-            print("DEBUG env", repr(os.environ.get("ZOF_NEUTRAL_FEATURES")))
-            print("DEBUG room labels", _fresh.get_conversation(_room_id).labels)
-            print("DEBUG child labels", _fresh.get_conversation(_child_id).labels)
-            _stores = [
-                getattr(app.state, n)
-                for n in dir(app.state)
-                if "conversation" in n and not n.startswith("_")
-            ]
-            for _st in _stores:
-                try:
-                    print("DEBUG appstore", type(_st).__name__, _st.get_conversation(_room_id).labels)
-                except Exception as _e:
-                    print("DEBUG appstore err", _e)
-            from zof_neutral.server.room_direct_writes import (
-                collaboration_on,
-                settle_sub_agent,
-            )
-
-            _child_conv = _fresh.get_conversation(_child_id)
-            print("DEBUG collab", collaboration_on(app.state), "flags", getattr(app.state, "feature_flags", None))
-            print("DEBUG parent", _child_conv.parent_conversation_id)
-            _settled = await settle_sub_agent(app.state, _fresh, _child_conv)
-            print("DEBUG settled labels", _settled.labels)
         async with install_recording_runner(monkeypatch, on_native).client:
             sent = await client.post(
                 f"{child}/{path}", headers={**cookies[who], **extra}, json=body

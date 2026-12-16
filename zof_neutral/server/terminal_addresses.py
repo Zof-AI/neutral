@@ -14,6 +14,7 @@ from zof_neutral.server.room_direct_writes import (
     collaboration_on,
     has_bound_runner_authority,
     room_typing_refusal,
+    settled_sub_agent,
 )
 
 if TYPE_CHECKING:
@@ -99,6 +100,7 @@ def _closed_note(
     conv = store.get_conversation(session_id)
     if conv is None:
         return None, {"typing_closed": ROOM_TERMINAL_CLOSED}
+    conv = settled_sub_agent(app_state, store, conv)
     reason = room_typing_refusal(app_state, conv)
     if reason is None or has_bound_runner_authority(headers, conv):
         return conv, {}

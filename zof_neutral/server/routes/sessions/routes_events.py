@@ -153,11 +153,11 @@ from zof_neutral.server.room_direct_writes import (
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
-    reopen_left_sub_agent,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
     room_may_start_turns,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -1938,7 +1938,7 @@ def register_events_routes(
             )
             == "claude-sdk"
         )
-        conv = await reopen_left_sub_agent(request.app.state, conversation_store, conv)
+        conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         if (
             starts_turn
             and body.data.get("role") != "assistant"

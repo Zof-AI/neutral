@@ -94,6 +94,7 @@ from zof_neutral.server.room_direct_writes import (
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -525,12 +526,17 @@ def register_resources_routes(
             )
             # _require_access_and_level already fetched the conversation for
             # non-admin callers — reuse it to avoid a second DB round-trip.
-            if access.conversation is not None:
-                return access.conversation
-        # Fallback: no-auth path, admin caller, or permissions disabled.
-        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            conv = access.conversation
+        else:
+            conv = None
+        if conv is None:
+            # Fallback: no-auth path, admin caller, or permissions disabled.
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
         if conv is None:
             raise _session_not_found()
+        if request is not None and required_level > LEVEL_READ:
+            # A write into a sub-agent's folder may be a write into its room's.
+            conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         return conv
 
     # Per-chunk read budget for a direct HTTP runner client; no total timeout,

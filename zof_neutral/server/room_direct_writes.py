@@ -189,22 +189,52 @@ async def refuse_new_sub_agent(app_state: object, store: ConversationStore, pare
         )
 
 
-async def reopen_left_sub_agent(
+async def settle_sub_agent(
     app_state: object, store: ConversationStore, conv: Conversation
 ) -> Conversation:
-    """*conv*, opened again if its room has one agent but a lost step left it closed."""
-    room = conv.labels.get(ROOM_SUB_AGENT_LABEL)
-    if room is None or not collaboration_on(app_state) or room_is_joining(room):
+    """*conv*, closed or opened as the room above it is now, for a sub-agent of a room's agent.
+
+    A lost step can leave it wrong, and so can agents that joined or a sub-agent that started
+    while rooms were off.
+    """
+    if conv.parent_conversation_id is None or not collaboration_on(app_state):
         return conv
+    return await asyncio.to_thread(settled_sub_agent, app_state, store, conv)
 
-    def settle() -> Conversation:
-        parent = store.get_conversation(room)
-        if parent is None or has_room_agents(parent.labels):
-            return conv
+
+def settled_sub_agent(
+    app_state: object, store: ConversationStore, conv: Conversation
+) -> Conversation:
+    """As :func:`settle_sub_agent`, for a caller already off the event loop."""
+    if conv.parent_conversation_id is None or not collaboration_on(app_state):
+        return conv
+    marked = conv.labels.get(ROOM_SUB_AGENT_LABEL)
+    if marked is not None and (room_is_joining(marked) or store.get_conversation(marked) is None):
+        return conv
+    room = _room_with_agents_above(store, conv)
+    if (room is None) == (marked is None):
+        return conv
+    if room is None:
         store.delete_label(conv.id, ROOM_SUB_AGENT_LABEL)
-        return store.get_conversation(conv.id) or conv
+    else:
+        store.set_labels(conv.id, {ROOM_SUB_AGENT_LABEL: room})
+    return store.get_conversation(conv.id) or conv
 
-    return await asyncio.to_thread(settle)
+
+def _room_with_agents_above(store: ConversationStore, conv: Conversation) -> str | None:
+    """The room whose own agent started *conv*, at any depth, if other agents joined it."""
+    seen = {conv.id}
+    current = conv.parent_conversation_id
+    while current is not None and current not in seen:
+        seen.add(current)
+        above = store.get_conversation(current)
+        # An agent that joined works in its own copy, and so do its sub-agents.
+        if above is None or above.labels.get(MEMBER_ROOM_LABEL):
+            return None
+        if has_room_agents(above.labels):
+            return above.id
+        current = above.parent_conversation_id
+    return None
 
 
 async def refuse_closed_settings(
