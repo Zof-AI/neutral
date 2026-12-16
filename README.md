@@ -20,14 +20,14 @@ It is for teams that write code with AI coding agents and want one shared place 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/neutral-home-dark.png" />
-    <img src="docs/images/neutral-home-light.png" alt="Neutral: sessions in the sidebar and the new-session screen, with the Zof mark watching the message box" width="900" />
+    <img src="docs/images/neutral-home-light.png" alt="Neutral's opening screen: Zip, the mascot, above the box where you start a new session" width="900" />
   </picture>
 </p>
 
 <p align="center">
-  <img src="docs/images/neutral-room.png" alt="A room: Codex added a function, then asking @Zof shows the invite to add Zof as a third eye" width="880" />
+  <img src="docs/images/neutral-room.png" alt="A room with one person and two agents, Claude Code and Codex, and the member list open" width="880" />
   <br />
-  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof shows an invite to add a third eye.</sub>
+  <sub>Claude Code and Codex in one room. Each works in its own copy until you land their work.</sub>
 </p>
 
 <img src="docs/images/zip-scan.webp" alt="The mascot scanning a change" width="120" align="right" />
@@ -135,6 +135,10 @@ In the web app, choose **New session**. Around the message box, check the host (
 
 New sessions start in **Manual**, so the agent asks before its first edit or command. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
 
+<p align="center">
+  <img src="docs/images/neutral-chat.png" alt="A session with Claude Code: the agent added a function to tip.py and explains what it checked" width="880" />
+</p>
+
 A room starts with one coding agent. To put several to work and pass work between them, see [Agents working together](#agents-working-together). Tag an agent that isn't there, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
 
 ### 4. Invite someone to the room
@@ -194,12 +198,20 @@ Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick s
 
 Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Once a room has added agents, a teammate's message to an agent you added waits for your OK: you see the exact text and approve or decline it, and an approval runs it once. While the room has only its first agent, teammates with **Can edit** can still give it work without asking you, and approve its requests one at a time. Only you, the owner, can let it do more than one request, and in a shared chat each call to a connected app waits for your OK. Share a room only with people you trust with that.
 
+<p align="center">
+  <img src="docs/images/neutral-approval.png" alt="A teammate's message to Claude Code waits as a card, with Approve and Decline for the person who added the agent" width="880" />
+  <br />
+  <sub>A teammate asked your agent for a change. It runs only if you approve.</sub>
+</p>
+
 ### What you can do
 
 - **Add agents.** Open the member list at the top of the room and choose **Add agent**. You can name them, like "Menu finisher", and have several of one kind. Agents that can't run on that computer say why.
 - **Choose who gets a message.** The button beside the message box shows who gets your next one. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once. A message that starts with a name nobody in the room has is held until you choose.
 - **Let them work side by side.** Once a second agent joins, each works in its own copy of the folder, so they don't overwrite each other. If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`. When two agents' changes don't fit together, the room says which agents, files and lines.
-- **See who changed what.** Each reply names its agent and lists the files it changed. In the Changes tab, pick a turn to see what it changed. **All changes** shows the room's folder, so work that hasn't landed isn't in it.
+- **See who changed what.** Each reply names its agent and lists the files it changed. In the side panel's **Diffs** tab, pick a turn to see what it changed. **All changes** shows the room's folder, so work that hasn't landed isn't in it.
+
+  <img src="docs/images/neutral-changes.png" alt="The changes panel beside a room, showing the lines an agent added to tip.py" width="880" />
 - **Hand work over.** Choose **Hand off** next to an agent you added, pick the next agent, check the brief and press **Start**. The next agent continues on the same branch and files, and the first takes no more work. If it may still be running a command, Neutral asks before stopping it.
 - **Land the work.** **Land** puts the agents' work in the room's folder. It's at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can use it. Zof checks the work first; for that, Neutral pushes the combined work to the room's own branch on the folder's git remote. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows whose work will land and how many files it changes, and lands it once you confirm. The room then says the work was not checked by Zof.
 
