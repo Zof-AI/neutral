@@ -334,8 +334,10 @@ def write_rooms_override(enabled: bool) -> None:
         try:
             was = _read_override_text(path, raise_errors=True, use_cache=False)
         except (OSError, UnicodeError):
-            was = None
-        if was is None or was.lower() != "on":
+            # Unreadable reads as off, so this turns rooms back on.
+            was = "off"
+        # No saved setting means on by default, so only an off-to-on change counts.
+        if was is not None and was.lower() != "on":
             _write_override_text(
                 resolve_data_dir() / _ROOMS_ON_SINCE_FILE, datetime.now(UTC).isoformat()
             )
