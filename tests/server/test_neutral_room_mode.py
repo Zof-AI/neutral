@@ -1,0 +1,124 @@
+"""Every agent's own session in a room starts in the room's mode, never a looser one."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from tests.server.test_neutral_rooms import (
+    _FOLDER,
+    ROOM_HOST,
+    _folder_app,
+    _folder_room,
+    _FolderRoom,
+    _host,
+)
+from zof_neutral.harness_plugins import CLAUDE_NATIVE_CODING_AGENT, OPENCODE_NATIVE_CODING_AGENT
+from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY
+from zof_neutral.server.neutral_room_mode import member_start
+from zof_neutral.server.neutral_rooms import RoomAgent, encode_member, member_label
+from zof_neutral.server.routes._sessions.common import (
+    _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY as CLAUDE_MODE,
+)
+from zof_neutral.server.routes._sessions.common import (
+    _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY as CODEX_MODE,
+)
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+
+CLAUDE_ASKS = ["--permission-mode", "default"]
+CODEX_ASKS = [
+    "--sandbox",
+    "workspace-write",
+    "--ask-for-approval",
+    "on-request",
+    "-c",
+    'approvals_reviewer="user"',
+]
+
+
+@pytest.fixture
+def store(tmp_path):
+    return SqlAlchemyConversationStore(f"sqlite:///{tmp_path / 'rooms.db'}")
+
+
+def _room(store, labels=None, args=None, agent=CLAUDE_NATIVE_CODING_AGENT):
+    conv = store.create_conversation(title="Shop", terminal_launch_args=args)
+    store.set_labels(conv.id, {**agent.presentation_labels, **(labels or {})})
+    return store.get_conversation(conv.id)
+
+
+@pytest.mark.parametrize(
+    ("labels", "args", "target", "started"),
+    [
+        # Manual in the room is manual for every agent, each in its own words.
+        ({CLAUDE_MODE: "default"}, None, "claude-native", (CLAUDE_ASKS, {CLAUDE_MODE: "default"})),
+        ({}, CLAUDE_ASKS, "codex-native", (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})),
+        (
+            {CLAUDE_MODE: "default"},
+            None,
+            "opencode-native",
+            ([], {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}),
+        ),
+        # A switch made after launch wins over the launch flag.
+        (
+            {CLAUDE_MODE: "acceptEdits"},
+            CLAUDE_ASKS,
+            "claude-native",
+            (["--permission-mode", "acceptEdits"], {CLAUDE_MODE: "acceptEdits"}),
+        ),
+        # A mode that skips asking is never passed on: the agent runs on another account.
+        (
+            {CLAUDE_MODE: "bypassPermissions"},
+            None,
+            "claude-native",
+            (CLAUDE_ASKS, {CLAUDE_MODE: "default"}),
+        ),
+        # Unknown: the strictest mode, never the agent's own config.
+        ({}, None, "claude-native", (["--permission-mode", "plan"], {CLAUDE_MODE: "plan"})),
+        (
+            {},
+            None,
+            "codex-native",
+            (
+                ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+                {CODEX_MODE: "read-only"},
+            ),
+        ),
+    ],
+)
+def test_member_starts_in_the_rooms_mode(store, labels, args, target, started):
+    launch_args, mode_labels = member_start(_room(store, labels, args), target)
+    assert (launch_args, mode_labels) == started
+
+
+def test_an_opencode_room_that_asks_starts_claude_asking(store):
+    room = _room(
+        store, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}, agent=OPENCODE_NATIVE_CODING_AGENT
+    )
+    assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
+
+
+def _started(store, room_labels, harness="claude-native"):
+    conv = _folder_room(store)
+    store.set_labels(conv.id, room_labels)
+    conv = store.get_conversation(conv.id)
+    service = _FolderRoom(store, [_FOLDER])
+    made: list = []
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")], made)
+    agent = RoomAgent("claude", harness, "leila", None, added_at=1)
+    store.set_labels(conv.id, {member_label("claude"): encode_member(agent)})
+    created = asyncio.run(service._create_member(SimpleNamespace(app=app), conv, agent))
+    return made[0], store.get_conversation(created.session_id)
+
+
+def test_an_added_agent_starts_in_the_rooms_manual_mode(store):
+    # The folder room runs Codex; its composer shows Manual.
+    body, session = _started(store, {CODEX_MODE: "ask-for-approval"})
+    assert body.terminal_launch_args == CLAUDE_ASKS
+    assert session.labels[CLAUDE_MODE] == "default"
+
+
+def test_an_added_agent_never_starts_in_its_own_config_when_the_mode_is_unknown(store):
+    body, session = _started(store, {})
+    assert body.terminal_launch_args == ["--permission-mode", "plan"]
+    assert session.labels[CLAUDE_MODE] == "plan"
