@@ -109,7 +109,7 @@ def _wait_for_prompt(
     rendered = ""
     while time.monotonic() < deadline:
         rendered = _drain_screen(child, screen, stream, seconds=0.2)
-        if "❯" in rendered:
+        if "›" in rendered:
             return
     raise pexpect.TIMEOUT(f"TerminalHost prompt did not render. Display:\n{rendered}")
 
@@ -142,14 +142,14 @@ def test_soft_wrapped_prompt_expands_to_multiple_visible_rows(tmp_path: Path) ->
             except pexpect.TIMEOUT:
                 child.close(force=True)
 
-    input_rows = [row.rstrip() for row in screen.display if "word" in row or "❯" in row]
+    input_rows = [row.rstrip() for row in screen.display if "word" in row or "›" in row]
     assert len(input_rows) >= 2, (
         f"Expected the long prompt to occupy at least two visible rows; "
         f"got rows={input_rows!r}. A one-row result means the composer "
         f"height was capped to hard-newline count instead of visual wrap count.\n"
         f"Rendered display:\n{rendered}"
     )
-    assert any("❯" in row and "word00" in row for row in input_rows), (
+    assert any("›" in row and "word00" in row for row in input_rows), (
         f"Expected the first wrapped row to keep the prompt marker and word00. "
         f"If missing, prompt-toolkit horizontally scrolled to the tail instead "
         f"of expanding. Rows={input_rows!r}\nRendered display:\n{rendered}"
@@ -189,7 +189,7 @@ def test_prompt_expands_to_screen_height_minus_ui_rows(tmp_path: Path) -> None:
             except pexpect.TIMEOUT:
                 child.close(force=True)
 
-    input_rows = [row.rstrip() for row in screen.display if "line" in row or "❯" in row]
+    input_rows = [row.rstrip() for row in screen.display if "line" in row or "›" in row]
     assert len(input_rows) > 8, (
         f"Expected the composer to grow beyond the old fixed eight-row cap; "
         f"got rows={input_rows!r}.\nRendered display:\n{rendered}"

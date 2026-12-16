@@ -14,6 +14,12 @@ from wcwidth import wcswidth
 
 from ._linkify import visible_controls
 
+# Agent name colours by join slot (shared look section 8); people stay neutral, "You" pink.
+AGENT_COLOURS: dict[str, tuple[str, ...]] = {
+    "dark": ("#9DEEF7", "#927FE7", "#4B99A9", "#CBBAEB", "#6AA7F4"),
+    "light": ("#0871C1", "#612F8D", "#2A4752", "#835F8C", "#17226D"),
+}
+
 GUTTER = 2
 RIGHT_MARGIN = 2
 TEXT_WRAP = 96
@@ -150,3 +156,9 @@ def elapsed(seconds: int) -> str:
     if seconds < 86400:
         return f"{seconds // 3600}h"
     return f"{seconds // 86400}d"
+
+
+def agent_colour(theme: str, slot: int = 1) -> str:
+    """The colour for an agent's name; slots past five repeat from the first."""
+    colours = AGENT_COLOURS.get(theme, AGENT_COLOURS["dark"])
+    return colours[(max(1, slot) - 1) % len(colours)]

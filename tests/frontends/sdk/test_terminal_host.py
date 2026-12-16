@@ -338,7 +338,7 @@ def test_prompt_activity_row_keeps_same_height_after_work_finishes() -> None:
 
     # Busy state must still expose the activity label users rely on
     # during active turns.
-    assert "working" in busy, (
+    assert "adds to the reply in progress" in busy, (
         f"Expected busy prompt to include the working indicator; "
         f"got {busy!r}. If absent, active turns no longer show the "
         f"top-of-prompt progress row."
@@ -346,7 +346,7 @@ def test_prompt_activity_row_keeps_same_height_after_work_finishes() -> None:
     # Idle state must overwrite that same row with blank text. If
     # ``working`` survives here, the regression is still present in the
     # host state even before terminal rendering is considered.
-    assert "working" not in idle_after, (
+    assert "adds to the reply in progress" not in idle_after, (
         f"Expected idle prompt to clear the working label; got "
         f"{idle_after!r}. A lingering label makes the UI claim it is "
         f"still working after the toolbar says state: sleeping."
@@ -1135,15 +1135,15 @@ def test_set_model_name_updates_toolbar_and_window_title(
     _patch_create_output(monkeypatch, stub)
     host = TerminalHost(model_name="nessie", window_title="nessie")
 
-    before = _formatted_text_plain(host.build_toolbar())
-    assert "nessie" in before, (
+    before = _formatted_text_plain(host.build_prompt())
+    assert "To nessie" in before, (
         f"Toolbar should start with the construction-time label; got "
         f"{before!r}. If missing, the test setup is wrong, not the setter."
     )
 
     host.set_model_name("claude native ui")
 
-    after = _formatted_text_plain(host.build_toolbar())
+    after = _formatted_text_plain(host.build_prompt())
     # The new label replaces the old one on the next toolbar repaint —
     # a surviving "nessie" means the setter mutated the wrong slot.
     assert "claude native ui" in after
@@ -1171,7 +1171,7 @@ def test_set_model_name_without_window_title_skips_title(
     host.set_model_name("claude native ui")
 
     # Toolbar still updates...
-    assert "claude native ui" in _formatted_text_plain(host.build_toolbar())
+    assert "To claude native ui" in _formatted_text_plain(host.build_prompt())
     # ...but no title escape is emitted for an opted-out host.
     assert stub.titles_set == []
 
@@ -1196,35 +1196,23 @@ def test_subagent_badge_replaces_sleeping_while_active() -> None:
     without sub-agent awareness the toolbar would read ``state: sleeping``.
     """
     host = TerminalHost(model_name="test")
-    assert "state: sleeping" in _formatted_text_plain(host.build_toolbar())
+    assert "○ ready" in _formatted_text_plain(host.build_toolbar())
 
     host.upsert_subagent("conv_c1", parent_id="conv_main", child={"tool": "reviewer", **_busy()})
 
     toolbar = _formatted_text_plain(host.build_toolbar())
-    assert "state: sleeping" not in toolbar
-    assert "1 agent running" in toolbar
-    assert "↓ agents" in toolbar  # the gesture hint is advertised
+    assert "○ ready" not in toolbar
+    assert "1 sub-agent working" in toolbar
+    assert "↓ sub-agents" in toolbar  # the gesture hint is advertised
 
 
-def test_subagent_hint_sits_right_after_help() -> None:
-    """The ``↓ agents`` hint is placed immediately after the ``/help`` entry
-    (riding with the primary hints), not trailing the row."""
-    host = TerminalHost(
-        model_name="test",
-        toolbar_hints=["/help help", "Ctrl+O debug", "Esc cancel", "Ctrl+C exit"],
-    )
-    host.upsert_subagent("conv_c1", parent_id="conv_main", child={"tool": "reviewer", **_busy()})
-    toolbar = _formatted_text_plain(host.build_toolbar())
-    assert "/help help · ↓ agents · Ctrl+O debug" in toolbar
-
-
-def test_subagent_hint_appends_when_no_help_entry() -> None:
-    """With no ``/help`` entry (custom hint list), the ``↓ agents`` hint falls
-    back to the end of the row rather than being dropped."""
+def test_subagent_hint_rides_with_the_help_key() -> None:
+    """``↓ sub-agents`` shows beside ``? keys``; old hint lists no longer crowd the line."""
     host = TerminalHost(model_name="test", toolbar_hints=["esc cancel", "ctrl+c exit"])
     host.upsert_subagent("conv_c1", parent_id="conv_main", child={"tool": "reviewer", **_busy()})
     toolbar = _formatted_text_plain(host.build_toolbar())
-    assert "ctrl+c exit · ↓ agents" in toolbar
+    assert toolbar.rstrip().endswith("↓ sub-agents   ? keys")
+    assert "ctrl+c exit" not in toolbar
 
 
 def test_subagent_badge_pluralizes_and_returns_to_sleeping() -> None:
@@ -1234,7 +1222,7 @@ def test_subagent_badge_pluralizes_and_returns_to_sleeping() -> None:
     host.upsert_subagent("conv_c1", parent_id="conv_main", child={"tool": "a", **_busy()})
     host.upsert_subagent("conv_c2", parent_id="conv_main", child={"tool": "b", **_busy()})
 
-    assert "2 agents running" in _formatted_text_plain(host.build_toolbar())
+    assert "2 sub-agents working" in _formatted_text_plain(host.build_toolbar())
     assert host.active_subagent_count() == 2
     assert host.has_active_subagents() is True
 
@@ -1252,11 +1240,11 @@ def test_subagent_badge_pluralizes_and_returns_to_sleeping() -> None:
     assert host.active_subagent_count() == 0
     assert host.has_active_subagents() is False
     toolbar = _formatted_text_plain(host.build_toolbar())
-    assert "state: sleeping" in toolbar
+    assert "○ ready" in toolbar
     # The ↓ hint stays: finished sub-agents are retained in the selector so the
     # user can revisit / chat with them, so the gesture remains advertised.
     assert host.has_any_subagents() is True
-    assert "↓ agents" in toolbar
+    assert "↓ sub-agents" in toolbar
 
 
 @pytest.mark.parametrize(
@@ -1684,7 +1672,7 @@ def test_subagent_count_debounces_busy_and_terminal_blips() -> None:
     host.upsert_subagent("conv_c1", child=_done())
     host._subagents["conv_c1"].done_at = host._monotonic() - 100.0
     assert host.active_subagent_count() == 0
-    assert "state: sleeping" in _formatted_text_plain(host.build_toolbar())
+    assert "○ ready" in _formatted_text_plain(host.build_toolbar())
 
 
 def test_subagent_poll_null_status_does_not_resurrect_terminal() -> None:

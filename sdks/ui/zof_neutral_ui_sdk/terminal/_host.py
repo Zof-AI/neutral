@@ -1377,6 +1377,7 @@ class TerminalHost:
                 "prompt-marker": f"{self._accent} bold",
                 "model-name": self.theme.toolbar_model,
                 "label": "bold",
+                "agent-name": f"bold {_look.agent_colour(self.theme.name)}",
                 "muted": self.theme.muted,
                 "state-working": self.theme.success,
                 "state-needs": f"{self.theme.warning} bold",
@@ -3716,7 +3717,8 @@ class TerminalHost:
         if text.startswith("!") and not text.startswith("!!"):
             return "Shell on this computer", ""
         name = f"To {self._model}" if self._model else "Your message"
-        return name, ("adds to the reply in progress" if self.is_busy else "")
+        busy = self.is_busy or self._stream_start is not None
+        return name, ("adds to the reply in progress" if busy else "")
 
     def build_prompt(self) -> FormattedText:
         width = _term_width()
@@ -3731,7 +3733,11 @@ class TerminalHost:
         label, detail = self.recipient_label()
         rule = _look.upper_rule(label, detail, width)
         parts.append(("class:bar", rule.lead))
-        parts.append(("class:label", rule.label))
+        if self._model and rule.label.startswith("To ") and not self._needs_you():
+            parts.append(("class:label", "To "))
+            parts.append(("class:agent-name", rule.label[3:]))
+        else:
+            parts.append(("class:label", rule.label))
         if rule.detail:
             parts.append(("class:muted", rule.detail))
         parts.append(("class:bar", rule.tail + "\n"))

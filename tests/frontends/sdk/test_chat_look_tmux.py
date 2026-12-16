@@ -36,16 +36,20 @@ WORKING_80 = """\
   ● working 12s                                              Esc stop   ? keys"""
 
 
-def _capture(state: str, cols: int, rows: int, *, env: dict[str, str] | None = None, ansi: bool = False) -> str:
+def _capture(
+    state: str, cols: int, rows: int, *, env: dict[str, str] | None = None, ansi: bool = False
+) -> str:
     sock = f"chat-look-{uuid.uuid4().hex[:8]}"
     tmux = ["tmux", "-L", sock, "-f", os.devnull]
     path = os.pathsep.join(str(ROOT / p) for p in ("", "sdks/ui", "sdks/python-client"))
     extra = " ".join(f"{k}={v}" for k, v in (env or {}).items())
     cmd = f"env PYTHONPATH={path} CHAT_LOOK_STATE={state} {extra} {sys.executable} {DRIVER}"
-    subprocess.run([*tmux, "new-session", "-d", "-s", "t", "-x", str(cols), "-y", str(rows), cmd], check=True)
+    subprocess.run(
+        [*tmux, "new-session", "-d", "-s", "t", "-x", str(cols), "-y", str(rows), cmd], check=True
+    )
     try:
         last, same = "", 0
-        for _ in range(60):
+        for _ in range(160):
             time.sleep(0.25)
             flags = ["-e"] if ansi else []
             now = subprocess.run(

@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 from prompt_toolkit.formatted_text import to_plain_text
 from rich.console import Console
-from zof_neutral_ui_sdk.terminal import RichBlockFormatter, TerminalHost
-from zof_neutral_ui_sdk.terminal import _look
+from zof_neutral_ui_sdk.terminal import RichBlockFormatter, TerminalHost, _look
 
 
 def _render(item: object, width: int = 80) -> str:
@@ -151,3 +150,21 @@ def test_palette_matches_the_shared_look() -> None:
     assert light.accent == "#B0146B"
     assert dark.muted == "#99958A"
     assert light.muted == "#67645B"
+
+
+def test_agent_name_has_its_colour_in_name_line_and_to_line(cols) -> None:  # type: ignore[no-untyped-def]
+    cols(80)
+    fmt = RichBlockFormatter(theme="dark")
+    fmt.agent_name = "Claude Code"
+    console = Console(width=80, color_system="truecolor", record=True, file=open("/dev/null", "w"))  # noqa: SIM115
+    console.print(fmt._first_paragraph("Hello."))
+    assert "38;2;157;238;247" in console.export_text(styles=True)
+    host = TerminalHost(model_name="Claude Code", theme="light")
+    assert ("class:agent-name", "Claude Code") in list(host.build_prompt())
+    assert host._style.get_attrs_for_style_str("class:agent-name").color == "0871c1"
+
+
+def test_you_stays_pink_and_people_neutral() -> None:
+    fmt = RichBlockFormatter(theme="dark")
+    assert fmt.accent in str(fmt.user_message("hi").renderables[1].spans[0].style)
+    assert str(fmt.name_line("Sam").spans[0].style) == "bold"

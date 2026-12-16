@@ -229,8 +229,8 @@ def test_render_history_item_user_message_emits_user_echo() -> None:
         f"transcript would be missing user turns entirely."
     )
     # ``❯`` echo prefix from ``user_message``.
-    assert "❯" in plain, (
-        f"User message echo prefix ❯ missing from render. Got: {plain!r}. "
+    assert "You" in plain, (
+        f"User name line missing from render. Got: {plain!r}. "
         f"If absent, ``fmt.user_message`` was bypassed — the resumed "
         f"transcript stops looking like the live stream."
     )

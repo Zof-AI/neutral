@@ -619,7 +619,8 @@ class RichBlockFormatter:
         if not self.agent_name:
             return Padding(_DiamondMarkdown(text, self.assistant, self.code_theme), (0, 1, 0, 1))
         body = _message_body(Markdown(text, code_theme=self.code_theme))
-        return Group(self.name_line(self.agent_name, self.clock()), body)
+        style = f"bold {_look.agent_colour(self.theme.name)}"
+        return Group(self.name_line(self.agent_name, self.clock(), style=style), body)
 
     def _render_tail(self, tail_text: str) -> StreamLive:
         """
