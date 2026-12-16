@@ -1,0 +1,72 @@
+[modules]
+entities = "stores.entities"
+preferences = "stores.preferences"
+preference_sync = "stores.preference_sync"
+mcp_selection = "stores.mcp_selection"
+
+# Every store imports the entities, so an eager package would import itself half-built.
+[[edit]]
+file = "packages/neutral/src/zof_neutral/stores/__init__.py"
+old = '''
+from zof_neutral.stores.agent_store import AgentStore
+from zof_neutral.stores.artifact_store import ArtifactStore
+from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.file_store import FileStore
+from zof_neutral.stores.permission_store import PermissionStore
+from zof_neutral.stores.project_store import ProjectStore
+from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
+'''
+new = '''
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from zof_neutral.stores.agent_store import AgentStore
+    from zof_neutral.stores.artifact_store import ArtifactStore
+    from zof_neutral.stores.conversation_store import ConversationStore
+    from zof_neutral.stores.file_store import FileStore
+    from zof_neutral.stores.permission_store import PermissionStore
+    from zof_neutral.stores.project_store import ProjectStore
+    from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
+
+# Lazy because the stores import zof_neutral.stores.entities, which imports this package first.
+_LAZY_EXPORTS = {
+    "AgentStore": "zof_neutral.stores.agent_store",
+    "ArtifactStore": "zof_neutral.stores.artifact_store",
+    "ConversationStore": "zof_neutral.stores.conversation_store",
+    "FileStore": "zof_neutral.stores.file_store",
+    "PermissionStore": "zof_neutral.stores.permission_store",
+    "ProjectStore": "zof_neutral.stores.project_store",
+    "ScheduledTaskStore": "zof_neutral.stores.scheduled_task_store",
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _LAZY_EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(_LAZY_EXPORTS[name]), name)
+    globals()[name] = value
+    return value
+
+'''
+
+# The database jobs run for anything under stores/; entities are plain data and never ran them.
+[[edit]]
+file = ".github/scripts/ci/dependency_scope.py"
+old = '''
+    return any(path.startswith(DATABASE_PREFIXES) or path in DATABASE_FILES for path in paths)
+'''
+new = '''
+    entities = "packages/neutral/src/zof_neutral/stores/entities/"
+    return any(
+        path in DATABASE_FILES
+        or (path.startswith(DATABASE_PREFIXES) and not path.startswith(entities))
+        for path in paths
+    )
+'''
+
+[[keep]]
+file = "apps/desktop/docs/managed-preferences.md"
+why = "com.example.zof_neutral.preferences is a sample macOS preference domain, not a module"
