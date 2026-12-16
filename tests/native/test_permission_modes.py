@@ -10,6 +10,7 @@ from zof_neutral.native.permission_modes import (
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
     created_session_launch_args,
+    successor_permission_mode,
     inherited_permission_mode,
     opencode_mode_labels,
 )
@@ -125,3 +126,48 @@ def test_opencode_mode_labels(
     harness: str | None, args: list[str] | None, labels: dict[str, str]
 ) -> None:
     assert opencode_mode_labels(harness, args) == labels
+
+
+_CARRIED = ("read-only", "manual", "edit-automatic", "automatic", "full-access")
+
+
+@pytest.mark.parametrize(
+    ("modes", "harness", "expected"),
+    [
+        # Same meaning in the new kind's words, set by Neutral, never by the agent's own config.
+        ([("claude-native", "default")], "codex-native", "ask-for-approval"),
+        ([("claude-native", "auto")], "codex-native", "approve-for-me"),
+        ([("claude-native", "plan")], "codex-native", "read-only"),
+        ([("codex-native", "approve-for-me")], "claude-native", "auto"),
+        # Approval-skipping and deny modes never carry over.
+        ([("claude-native", "bypassPermissions")], "codex-native", "approve-for-me"),
+        ([("claude-native", "dontAsk")], "codex-native", "read-only"),
+        # The strictest of the room and its agent wins.
+        ([("claude-native", "auto"), ("claude-native", "plan")], "codex-native", "read-only"),
+        # An unknown mode counts as read-only; none known asks for everything.
+        ([("claude-native", "made-up")], "codex-native", "read-only"),
+        ([], "codex-native", "ask-for-approval"),
+        ([], "claude-native", "default"),
+        ([("claude-native", "auto")], "opencode-native", "default"),
+        # A kind whose modes Neutral can't set at or below the room's can't be switched in.
+        ([("claude-native", "default")], "antigravity-native", None),
+        ([("claude-native", "default")], "devin-native", None),
+    ],
+)
+def test_successor_mode_follows_the_room(modes, harness, expected) -> None:
+    assert successor_permission_mode(harness, modes) == expected
+
+
+@pytest.mark.parametrize("old_harness", sorted(PERMISSION_MODE_CONCEPTS))
+@pytest.mark.parametrize("new_harness", sorted(PERMISSION_MODE_CONCEPTS))
+def test_successor_mode_is_never_looser(old_harness, new_harness) -> None:
+    for old_mode, old_concept in PERMISSION_MODE_CONCEPTS[old_harness].items():
+        new_mode = successor_permission_mode(new_harness, [(old_harness, old_mode)])
+        if new_mode is None:
+            continue
+        new_concept = PERMISSION_MODE_CONCEPTS[new_harness][new_mode]
+        assert new_mode not in APPROVAL_SKIPPING_PERMISSION_MODES
+        if old_concept in _CARRIED:
+            assert _CARRIED.index(new_concept) <= _CARRIED.index(old_concept)
+        else:
+            assert new_concept == "read-only"

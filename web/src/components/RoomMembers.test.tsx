@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import type { ServerInfo } from "@/lib/capabilities";
 import * as identity from "@/lib/identity";
+import { requestSwitchRoomAgent } from "@/lib/roomAddAgent";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent, initChatStore } from "@/store/chatStore";
 import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
@@ -132,6 +133,56 @@ describe("RoomMembersButton", () => {
         ).toHaveValue("Goal");
       },
     );
+  });
+
+  describe("switch the room's agent", () => {
+    const serveMembers = (body: unknown) =>
+      vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+        String(path).includes("/main/switch")
+          ? Response.json({ brief: "Goal", chars: 4, tokens: 1 })
+          : Response.json(body),
+      );
+
+    it("offers Switch on the default agent only when the server allows it", async () => {
+      serveMembers(members);
+      renderButton();
+      let panel = await openPanel();
+      expect(within(panel).queryByRole("button", { name: /^Switch/ })).toBeNull();
+      cleanup();
+      serveMembers({ ...members, can_switch: true });
+      renderButton();
+      panel = await openPanel();
+      expect(within(panel).getAllByRole("button", { name: /^Switch/ })).toHaveLength(1);
+      fireEvent.click(within(panel).getByRole("button", { name: "Switch Claude Code" }));
+      const dialog = await screen.findByTestId("room-handoff-dialog");
+      // The default agent's own kind isn't offered, so Codex is the one choice.
+      expect(within(dialog).getByRole("heading")).toHaveTextContent(
+        "Switch the room's agent to Codex",
+      );
+      expect(within(dialog).getByRole("combobox")).toHaveTextContent("Codex");
+    });
+
+    it("opens the switch dialog when the composer's menu asks for a kind", async () => {
+      serveMembers({ ...members, can_switch: true });
+      renderButton();
+      await screen.findByTestId("room-members-trigger");
+      act(() => requestSwitchRoomAgent(ROOM, "codex-native"));
+      const dialog = await screen.findByTestId("room-handoff-dialog");
+      expect(within(dialog).getByRole("heading")).toHaveTextContent(
+        "Switch the room's agent to Codex",
+      );
+      expect(
+        await within(dialog).findByRole("textbox", { name: "Brief for the next agent" }),
+      ).toHaveValue("Goal");
+    });
+
+    it("ignores a menu request when the server doesn't allow switching", async () => {
+      serveMembers(members);
+      renderButton();
+      await screen.findByTestId("room-members-trigger");
+      act(() => requestSwitchRoomAgent(ROOM, "codex-native"));
+      expect(screen.queryByTestId("room-handoff-dialog")).toBeNull();
+    });
   });
 
   it("keeps the list open behind Land's dialog, so a refusal after the OK is seen", async () => {

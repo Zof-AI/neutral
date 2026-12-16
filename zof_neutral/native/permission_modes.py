@@ -224,3 +224,34 @@ def strictest_permission_mode(harness: str) -> str | None:
 def asks_for_everything(harness: str, mode: str) -> bool:
     """Whether *mode* is *harness*'s ordinary mode, where a person is asked."""
     return PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode) == "manual"
+
+
+# What an agent may do without asking, least first. Approval-skipping and deny modes never
+# carry over to a new agent; the most it starts with is "automatic".
+_CARRIED_CONCEPTS = ("read-only", "manual", "edit-automatic", "automatic")
+
+
+def successor_permission_mode(harness: str, modes: Sequence[tuple[str, str]]) -> str | None:
+    """The mode an agent switched in for another starts in: never looser than any of *modes*.
+
+    :param harness: The new agent's canonical harness, e.g. ``"codex-native"``.
+    :param modes: ``(harness, mode)`` the room and its agent run in; an unknown mode counts
+        as read-only. None known means a mode that asks for everything.
+    :returns: A mode of *harness* that Neutral sets itself, or ``None`` when it has none at or
+        below that, so the agent can't be started in the room's mode.
+    """
+    ceiling = len(_CARRIED_CONCEPTS) - 1 if modes else _CARRIED_CONCEPTS.index("manual")
+    for known_harness, mode in modes:
+        concept = PERMISSION_MODE_CONCEPTS.get(known_harness, {}).get(mode, "read-only")
+        concept = {"deny": "read-only", "full-access": "automatic"}.get(concept, concept)
+        ceiling = min(ceiling, _CARRIED_CONCEPTS.index(concept))
+    best: tuple[int, str] | None = None
+    for mode, concept in PERMISSION_MODE_CONCEPTS.get(harness, {}).items():
+        rank = _CARRIED_CONCEPTS.index(concept) if concept in _CARRIED_CONCEPTS else None
+        # A mode without launch args leaves it to the agent's own settings, which may be looser.
+        set_here = bool(PERMISSION_LAUNCH_ARGS.get(harness, {}).get(mode)) or (
+            harness == OPENCODE_NATIVE_HARNESS and mode == "default"
+        )
+        if rank is not None and rank <= ceiling and set_here and (best is None or rank > best[0]):
+            best = (rank, mode)
+    return best[1] if best else None

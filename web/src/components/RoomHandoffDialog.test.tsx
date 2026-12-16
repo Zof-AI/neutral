@@ -287,3 +287,68 @@ describe("RoomHandoffDialog", () => {
     expect(start()).toBeEnabled();
   });
 });
+
+describe("RoomHandoffDialog switching the room's agent", () => {
+  const SWITCH_PATH = `/v1/sessions/${ROOM}/main/switch`;
+  const main: RoomAgent = { ...codex, isDefault: true, canHandOff: false, removable: false };
+
+  function serveSwitch(post: () => Response = () => Response.json(main, { status: 201 })) {
+    return vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path, init) => {
+      if (init?.method === "POST") return post();
+      if (String(path).startsWith(SWITCH_PATH)) return Response.json({ brief: "Goal", chars: 4, tokens: 1 });
+      return new Response(null, { status: 404 });
+    });
+  }
+
+  function renderSwitch(onOpenChange = vi.fn()) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RoomHandoffDialog
+          open
+          onOpenChange={onOpenChange}
+          sessionId={ROOM}
+          agent={main}
+          addable={[{ harness: "claude-native", name: "Claude Code" }]}
+          switchTo="claude-native"
+        />
+      </QueryClientProvider>,
+    );
+    return onOpenChange;
+  }
+
+  it("titles the switch and starts it with the edited brief on the room's switch route", async () => {
+    const fetch = serveSwitch();
+    const onOpenChange = renderSwitch();
+    expect(screen.getByRole("heading")).toHaveTextContent("Switch the room's agent to Claude Code");
+    fireEvent.change(await brief(), { target: { value: "Edited goal" } });
+    fireEvent.click(start());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(fetch).toHaveBeenCalledWith(`${SWITCH_PATH}?with_diff=false`, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(fetch).toHaveBeenLastCalledWith(SWITCH_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ harness: "claude-native", brief: "Edited goal", with_diff: false }),
+    });
+  });
+
+  it("disables Start over the cap", async () => {
+    serveSwitch();
+    renderSwitch();
+    fireEvent.change(await brief(), { target: { value: "x".repeat(12_001) } });
+    expect(start()).toBeDisabled();
+  });
+
+  it("shows the server's sentence when the switch is refused", async () => {
+    serveSwitch(() => refusal("Codex is working. Switch when its turn ends."));
+    const onOpenChange = renderSwitch();
+    expect(await brief()).toHaveValue("Goal");
+    fireEvent.click(start());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Codex is working. Switch when its turn ends.",
+    );
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});

@@ -5,9 +5,12 @@ import {
   applyRoomAgentStatus,
   briefSize,
   fetchHandoffBrief,
+  fetchSwitchBrief,
   HANDOFF_BRIEF_CAP,
   parseRoomAgent,
   postHandoff,
+  postSwitch,
+  switchChoices,
   parseRoomMembers,
   roomMembersKey,
   roomMemberSummary,
@@ -63,6 +66,7 @@ describe("parseRoomMembers", () => {
       // Sharing stays off, and settings locked, unless the server says otherwise.
       settings: { push: false, base: null },
       canManage: false,
+      canSwitch: false,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
   });
@@ -329,5 +333,77 @@ describe("hand-off", () => {
     await expect(
       postHandoff("r", "k", { harness: "claude-native", brief: "b", withDiff: false }),
     ).rejects.toThrow("Codex is working. Hand off when its turn ends.");
+  });
+});
+
+describe("switching the room's agent", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const members = (extra: Record<string, unknown>) =>
+    parse({
+      people: [],
+      agents: [agent("claude-code", "Claude Code", "claude-native")],
+      addable: [
+        { harness: "claude-native", name: "Claude Code" },
+        { harness: "codex-native", name: "Codex" },
+        { harness: "cursor-native", name: "Cursor", blocked: "Not installed on studio" },
+      ],
+      ...extra,
+    });
+
+  it("offers the ready kinds other than the default agent's, only when the server allows it", () => {
+    expect(switchChoices(members({ can_switch: true }))).toEqual([
+      { harness: "codex-native", name: "Codex" },
+    ]);
+    // Missing or anything but true hides the switch: fail closed.
+    expect(switchChoices(members({}))).toEqual([]);
+    expect(switchChoices(members({ can_switch: "yes" }))).toEqual([]);
+    expect(switchChoices(members({ can_switch: false }))).toEqual([]);
+  });
+
+  it("reads the draft and posts the Start to the room's switch route", async () => {
+    const fetch = vi
+      .spyOn(identity, "authenticatedFetch")
+      .mockImplementation(async (_path, init) =>
+        init?.method === "POST"
+          ? Response.json(
+              { key: "codex", name: "Codex", harness: "codex-native", default: true },
+              { status: 201 },
+            )
+          : Response.json({ brief: "Goal", chars: 4, tokens: 1 }),
+      );
+    expect(await fetchSwitchBrief("room 1", true)).toEqual({ brief: "Goal", chars: 4, tokens: 1 });
+    expect(fetch).toHaveBeenCalledWith("/v1/sessions/room%201/main/switch?with_diff=true", {
+      signal: undefined,
+    });
+    const started = await postSwitch("room 1", {
+      harness: "codex-native",
+      brief: "Goal",
+      withDiff: false,
+      stopBackground: true,
+    });
+    expect(started).toMatchObject({ key: "codex", isDefault: true });
+    expect(fetch).toHaveBeenLastCalledWith("/v1/sessions/room%201/main/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        harness: "codex-native",
+        brief: "Goal",
+        with_diff: false,
+        stop_background: true,
+      }),
+    });
+  });
+
+  it("carries the server's reason when the switch is refused", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(
+      Response.json(
+        { error: { code: "forbidden", message: "Only the room's owner can switch its agent." } },
+        { status: 403 },
+      ),
+    );
+    await expect(
+      postSwitch("r", { harness: "codex-native", brief: "b", withDiff: false }),
+    ).rejects.toThrow("Only the room's owner can switch its agent.");
   });
 });

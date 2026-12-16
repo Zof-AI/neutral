@@ -93,4 +93,25 @@ describe("RoomRecipientMenu", () => {
     open({ onAdd: undefined });
     expect(screen.queryByRole("menuitem", { name: "Add agent…" })).toBeNull();
   });
+
+  it("offers no switch unless the menu is given kinds to switch to", () => {
+    open();
+    expect(screen.queryByRole("menuitem", { name: /Switch the room's agent/ })).toBeNull();
+    cleanup();
+    open({ switchTo: [], onSwitch: vi.fn() });
+    expect(screen.queryByRole("menuitem", { name: /Switch the room's agent/ })).toBeNull();
+  });
+
+  it("lists each kind to switch to and hands the picked one over", () => {
+    const onSwitch = vi.fn();
+    const codexChoice = { harness: "codex-native", name: "Codex" };
+    open({ switchTo: [codexChoice, { harness: "pi-native", name: "Pi" }], onSwitch });
+    expect(
+      screen
+        .getAllByRole("menuitem", { name: /Switch the room's agent/ })
+        .map((row) => row.textContent),
+    ).toEqual(["Switch the room's agent to Codex…", "Switch the room's agent to Pi…"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Switch the room's agent to Codex…" }));
+    expect(onSwitch).toHaveBeenCalledWith(codexChoice);
+  });
 });
