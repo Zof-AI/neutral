@@ -3171,6 +3171,32 @@ class _OutputItemRenderPlan:
 _RENDERABLE_OUTPUT_ITEM_TYPES = ("function_call", "function_call_output", "slash_command")
 
 
+def _render_room_reply(
+    item: dict[str, object], room: Any, host: TerminalHost, fmt: RichBlockFormatter
+) -> bool:
+    """Print a room agent's mirrored reply with its name line; ``False`` if the item isn't one."""
+    reply = item.get("room_agent")
+    if room is None or item.get("type") != "message" or item.get("role") != "assistant":
+        return False
+    if not isinstance(reply, dict):
+        return False
+    agent = room.agent(str(reply.get("key") or ""))
+    name = agent.name if agent else str(reply.get("name") or "Agent")
+    from rich.text import Text as _Text
+
+    host.output(_Text(""))
+    host.output(
+        fmt.agent_message(
+            name,
+            _extract_message_text(item),
+            room.whose(agent) if agent else "",
+            fmt.clock(),
+            slot=agent.slot if agent else 1,
+        )
+    )
+    return True
+
+
 def _plan_output_item_render(
     item_type: str | None,
     role: str | None,
@@ -3844,30 +3870,6 @@ async def run_repl(
                     _maybe_log_tape_entry(tape_entry)
                 return
             room = room_now[0]
-            room_reply = event.data.data.get("room_agent")
-            if (
-                room is not None
-                and event.data.type == "message"
-                and event.data.data.get("role") == "assistant"
-                and isinstance(room_reply, dict)
-            ):
-                # Room agents' replies arrive whole, so replies from several agents can't mix.
-                agent = room.agent(str(room_reply.get("key") or ""))
-                name = agent.name if agent else str(room_reply.get("name") or "Agent")
-                whose = room.whose(agent) if agent else ""
-                host.output(Text(""))
-                host.output(
-                    fmt.agent_message(
-                        name,
-                        _extract_message_text(event.data.data),
-                        whose,
-                        fmt.clock(),
-                        slot=agent.slot if agent else 1,
-                    )
-                )
-                if tape_entry is not None:
-                    _maybe_log_tape_entry(tape_entry)
-                return
             if event.data.type == "message" and event.data.data.get("role") == "user":
                 if session._pending_local_user_sends > 0:
                     session._pending_local_user_sends -= 1
@@ -4061,6 +4063,11 @@ async def run_repl(
                             str(args_str),
                         )
                 item_type = item.get("type")
+                if _render_room_reply(item, room_now[0], host, fmt):
+                    # A room agent replies from its own session, whole: print it with its name.
+                    if tape_entry is not None:
+                        _maybe_log_tape_entry(tape_entry)
+                    return
                 if item_type == "slash_command" and _consume_pending_local_skill_slash_command(
                     session,
                     item,
@@ -4701,19 +4708,30 @@ async def run_repl(
 
     async def _room_poll_loop() -> None:
         """Keep the room's agent list current; on a failed refresh keep the last one, marked."""
-        title = ""
+        title, seen = "", None
         while True:
             sid = session.session_id
-            if sid:
-                if not title:
-                    with contextlib.suppress(Exception):
-                        title = getattr(await client.sessions.get(sid), "title", "") or ""
-                fresh, reachable = await _room.load_room(client, sid, title=title)
-                if reachable:
-                    room_now[0] = fresh
-                elif room_now[0] is not None:
+            try:
+                if sid != seen:
+                    # Another chat or room: forget the last one's name and agents at once.
+                    title, seen, room_now[0] = "", sid, None
+                if sid:
+                    if not title:
+                        with contextlib.suppress(Exception):
+                            title = getattr(await client.sessions.get(sid), "title", "") or ""
+                    fresh, reachable = await _room.load_room(client, sid, title=title)
+                    if sid == session.session_id:
+                        if reachable:
+                            room_now[0] = fresh
+                        elif room_now[0] is not None:
+                            room_now[0] = room_now[0].marked_stale()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 — one bad reply must not stop the list for good
+                _log.debug("room refresh failed", exc_info=True)
+                if room_now[0] is not None:
                     room_now[0] = room_now[0].marked_stale()
-                host._invalidate_prompt()
+            host._invalidate_prompt()
             await asyncio.sleep(_ROOM_REFRESH_SECONDS)
 
     async def _subagent_poll_loop() -> None:
@@ -5021,6 +5039,8 @@ async def run_repl(
         finally:
             subagent_poll_task.cancel()
             room_poll_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await room_poll_task
             with contextlib.suppress(asyncio.CancelledError):
                 await subagent_poll_task
             if auto_send_task is not None and not auto_send_task.done():
