@@ -369,7 +369,7 @@ def apply_auth_status(
 
 def apply_enabled_status(servers: list[McpServerSummary]) -> list[McpServerSummary]:
     """Overlay saved preferences without altering the harness configuration."""
-    from zof_neutral.mcp_disabled_servers import (
+    from zof_neutral.tools.mcp_disabled_servers import (
         HARNESS_EXECUTORS,
         ServerKey,
         read_disabled_servers,

@@ -87,7 +87,7 @@ async def prepare_claude_caller_settings(
     from zof_neutral.harnesses.claude_native.settings_validation import validate_caller_settings
     from zof_neutral.host.harness_startup import env_wrapper_launch
     from zof_neutral.inner.terminal import terminal_pane_environment
-    from zof_neutral.mcp_disabled_servers import apply_claude_settings
+    from zof_neutral.tools.mcp_disabled_servers import apply_claude_settings
 
     if type(args_start) is not int or not 0 <= args_start <= len(instance.args):
         raise ValueError("Invalid Claude settings argument boundary")

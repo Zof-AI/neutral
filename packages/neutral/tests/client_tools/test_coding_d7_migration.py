@@ -1,5 +1,5 @@
 """
-Unit tests for the D7 migration of ``zof_neutral.client_tools.coding``
+Unit tests for the D7 migration of ``zof_neutral.tools.client.coding``
 from raw ``TOOLS`` dict + ``execute_tool`` dispatcher to
 ``@tool``-decorated functions.
 
@@ -27,7 +27,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from zof_neutral.client_tools.coding import (
+from zof_neutral.tools.client.coding import (
     _TOOL_FNS,
     LSP,
     TOOLS,

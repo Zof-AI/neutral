@@ -14,7 +14,7 @@ from _pytest.junitxml import LogXML
 from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harness_aliases import harness_account_key
 from zof_neutral.harness_plugins import valid_harnesses
-from zof_neutral.mcp_disabled_servers import HARNESS_EXECUTORS
+from zof_neutral.tools.mcp_disabled_servers import HARNESS_EXECUTORS
 
 
 def test_every_supported_executor_has_exactly_one_launch_hook():

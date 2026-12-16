@@ -3584,7 +3584,7 @@ class _CodexAppServerSession:
                     client_surface=harness_client_surface(),
                     allow_discovery=worker_launch.allow_network,
                 )
-            from zof_neutral.mcp_disabled_servers import (
+            from zof_neutral.tools.mcp_disabled_servers import (
                 RELAUNCH_WITHOUT_OVERRIDES_EVENT,
                 plan_codex_launch,
             )
@@ -3621,7 +3621,7 @@ class _CodexAppServerSession:
             ) >= (0, 142, 0)
             self._containment_confirmed = self._worker_launch.sandboxed
             if CODEX_PROVIDER_KEY_ENV in proc_env:
-                from zof_neutral.mcp_disabled_servers import (
+                from zof_neutral.tools.mcp_disabled_servers import (
                     verify_workspace_mcp_servers_disabled,
                 )
 

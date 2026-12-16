@@ -36,8 +36,8 @@ from zof_neutral.harnesses.codex_native.bridge import (
     read_certificate_failure,
     record_certificate_failure,
 )
-from zof_neutral.mcp_disabled_servers import CodexLaunchPlan
 from zof_neutral.telemetry.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
+from zof_neutral.tools.mcp_disabled_servers import CodexLaunchPlan
 
 
 async def test_start_reuses_initialized_readiness_client_for_hook_trust(
@@ -419,7 +419,8 @@ async def test_start_recovers_a_preinitialization_failure_on_the_same_transport(
         # Resource pressure must not trigger the fallback that removes MCP overrides.
         plan = CodexLaunchPlan((disabled_override,), (), "applied", ("synthetic",))
         monkeypatch.setattr(
-            "zof_neutral.mcp_disabled_servers.plan_codex_launch", lambda *_args, **_kwargs: plan
+            "zof_neutral.tools.mcp_disabled_servers.plan_codex_launch",
+            lambda *_args, **_kwargs: plan,
         )
 
     state_dir = tmp_path / "app-server-state"
@@ -1497,7 +1498,7 @@ async def test_disabled_mcp_launch_hook_uses_prepared_private_config(
 
     active = launch_activation(active)
 
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     isolate_codex_system_layers(monkeypatch, tmp_path / "etc-codex")
@@ -1589,7 +1590,7 @@ async def test_disabled_mcp_launch_hook_uses_prepared_private_config(
 
 
 async def test_disabled_mcp_early_exit_waits_for_returncode(tmp_path, monkeypatch, caplog):
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     disabled.set_disabled(disabled.ServerKey("codex", "fixture"), True)
@@ -1628,7 +1629,7 @@ async def test_disabled_mcp_early_exit_waits_for_returncode(tmp_path, monkeypatc
 async def test_disabled_mcp_early_exit_retries_once(
     tmp_path, monkeypatch, caplog, second_fails, error_type
 ):
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     disabled.set_disabled(disabled.ServerKey("codex", "fixture"), True)
@@ -1674,7 +1675,7 @@ async def test_disabled_mcp_retry_then_silent_respawn_keeps_fallback(
     tmp_path, monkeypatch, caplog, last_attempt, mixed_switch
 ):
     from tests._helpers.mcp_disabled_servers import write_mcp_inheritance
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     disabled.set_disabled(disabled.ServerKey("codex", "fixture"), True)
@@ -1718,7 +1719,7 @@ async def test_disabled_mcp_retry_then_silent_respawn_keeps_fallback(
 async def test_disabled_mcp_live_initialize_failure_does_not_retry(
     tmp_path, monkeypatch, caplog, error_type
 ):
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     disabled.set_disabled(disabled.ServerKey("codex", "fixture"), True)

@@ -586,8 +586,8 @@ def test_mcp_gate_fails_closed():
 
 
 def test_mcp_harness_feature_mapping_is_complete():
-    from zof_neutral.mcp_disabled_servers import HARNESS_EXECUTORS
     from zof_neutral.server.feature_flags import MCP_DISABLED_SERVERS_HARNESS_FEATURES
+    from zof_neutral.tools.mcp_disabled_servers import HARNESS_EXECUTORS
 
     assert MCP_DISABLED_SERVERS_HARNESS_FEATURES.keys() == HARNESS_EXECUTORS.keys()
 

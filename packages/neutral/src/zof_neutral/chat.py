@@ -4662,7 +4662,7 @@ def _load_tool_handler(name: str) -> ToolHandler:
     :raises click.ClickException: If the tool set is not found.
     """
     try:
-        from zof_neutral.client_tools import get_tool_set
+        from zof_neutral.tools.client import get_tool_set
 
         tool_set = get_tool_set(name)
     except (ImportError, SystemExit) as exc:

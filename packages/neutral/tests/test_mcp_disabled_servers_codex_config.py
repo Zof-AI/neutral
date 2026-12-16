@@ -14,9 +14,9 @@ from unittest.mock import patch
 import pytest
 
 from tests._helpers.mcp_disabled_servers import isolate_codex_system_layers, write_mcp_inheritance
-from zof_neutral import mcp_disabled_servers
 from zof_neutral.config import global_config_path
-from zof_neutral.mcp_disabled_servers import (
+from zof_neutral.tools import mcp_disabled_servers
+from zof_neutral.tools.mcp_disabled_servers import (
     McpStrictModeError,
     ServerKey,
     plan_codex_launch,

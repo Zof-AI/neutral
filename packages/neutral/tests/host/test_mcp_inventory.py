@@ -628,7 +628,7 @@ def test_the_status_file_can_live_outside_a_read_only_home(
 @pytest.mark.parametrize("harness", ["claude", "codex", "cursor"])
 @pytest.mark.parametrize("managed", [False, True])
 def test_enablement_overlay_refreshes_without_rescan(home, monkeypatch, harness, managed):
-    from zof_neutral.mcp_disabled_servers import ServerKey, set_disabled
+    from zof_neutral.tools.mcp_disabled_servers import ServerKey, set_disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(home / "zof-neutral-config"))
     if harness != "cursor":
@@ -663,7 +663,7 @@ def test_enablement_overlay_refreshes_without_rescan(home, monkeypatch, harness,
 
 
 def test_enablement_reads_one_snapshot_per_discovery(home, monkeypatch):
-    from zof_neutral import mcp_disabled_servers
+    from zof_neutral.tools import mcp_disabled_servers
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(home / "zof-neutral-config"))
     key = mcp_disabled_servers.ServerKey("claude", "docs")

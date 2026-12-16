@@ -19024,7 +19024,11 @@ def test_disabled_mcp_settings_launch_hook(
 
     from unittest.mock import patch
 
-    from zof_neutral.mcp_disabled_servers import ServerKey, apply_claude_settings, set_disabled
+    from zof_neutral.tools.mcp_disabled_servers import (
+        ServerKey,
+        apply_claude_settings,
+        set_disabled,
+    )
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     workspace = isolate_claude_settings(monkeypatch, tmp_path / "claude")
@@ -19050,7 +19054,7 @@ def test_disabled_mcp_settings_launch_hook(
     if strict:
         write_mcp_inheritance({"inherit": False})
     with patch(
-        "zof_neutral.mcp_disabled_servers.apply_claude_settings", wraps=apply_claude_settings
+        "zof_neutral.tools.mcp_disabled_servers.apply_claude_settings", wraps=apply_claude_settings
     ) as hook:
         args = augment_claude_args(
             ("--model", "test-model"),

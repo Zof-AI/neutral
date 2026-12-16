@@ -7479,7 +7479,7 @@ def test_completed_turn_clears_certificate_evidence(turn: dict):
 @pytest.fixture
 def disabled_mcp_session(tmp_path, monkeypatch):
     from tests._helpers.mcp_disabled_servers import isolate_codex_system_layers, launch_activation
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "config"))
     isolate_codex_system_layers(monkeypatch, tmp_path / "etc-codex")
@@ -7663,7 +7663,7 @@ async def test_provider_discovery_uses_prepared_worker_and_staged_environment(
 async def test_disabled_mcp_applied_early_exit_relaunches_baseline(
     signed_disabled_mcp_session, caplog, error
 ):
-    from zof_neutral.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
+    from zof_neutral.tools.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
 
     harness = signed_disabled_mcp_session
     session = harness.session
@@ -7726,7 +7726,7 @@ async def test_disabled_mcp_applied_early_exit_relaunches_baseline(
 
 async def test_disabled_mcp_second_early_exit_is_final(signed_disabled_mcp_session, caplog):
     from zof_neutral.errors import HarnessTransportClosedError
-    from zof_neutral.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
+    from zof_neutral.tools.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
 
     harness = signed_disabled_mcp_session
 
@@ -7751,7 +7751,7 @@ async def test_disabled_mcp_second_early_exit_is_final(signed_disabled_mcp_sessi
 
 
 async def test_disabled_mcp_not_applied_early_exit_does_not_retry(disabled_mcp_session, caplog):
-    from zof_neutral.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
+    from zof_neutral.tools.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
 
     harness = disabled_mcp_session
     (harness.source_home / "config.toml").write_text("")
@@ -7770,7 +7770,7 @@ async def test_disabled_mcp_not_applied_early_exit_does_not_retry(disabled_mcp_s
 @pytest.mark.skipif(os.name != "posix", reason="Codex reads /etc layers only on POSIX")
 async def test_strict_mcp_refuses_launch_before_spawn(disabled_mcp_session):
     from tests._helpers.mcp_disabled_servers import write_mcp_inheritance
-    from zof_neutral import mcp_disabled_servers as disabled
+    from zof_neutral.tools import mcp_disabled_servers as disabled
 
     harness = disabled_mcp_session
     write_mcp_inheritance({"inherit": False})
@@ -7784,8 +7784,8 @@ async def test_strict_mcp_refuses_launch_before_spawn(disabled_mcp_session):
 @pytest.mark.parametrize("mixed_switch", [False, True], ids=["strict", "strict-and-switch"])
 async def test_strict_mcp_early_exit_keeps_disables(disabled_mcp_session, caplog, mixed_switch):
     from tests._helpers.mcp_disabled_servers import write_mcp_inheritance
-    from zof_neutral import mcp_disabled_servers as disabled
-    from zof_neutral.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
+    from zof_neutral.tools import mcp_disabled_servers as disabled
+    from zof_neutral.tools.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
 
     harness = disabled_mcp_session
     disabled.set_disabled(disabled.ServerKey("codex", "fixture"), mixed_switch)
@@ -7853,7 +7853,7 @@ async def test_disabled_mcp_launch_activation(disabled_mcp_session, active):
 async def test_disabled_mcp_live_initialize_failure_does_not_retry(
     disabled_mcp_session, caplog, error
 ):
-    from zof_neutral.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
+    from zof_neutral.tools.mcp_disabled_servers import RELAUNCH_WITHOUT_OVERRIDES_EVENT
 
     harness = disabled_mcp_session
     harness.initialize.side_effect = error

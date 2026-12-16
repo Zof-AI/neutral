@@ -13361,7 +13361,7 @@ async def test_host_saves_mcp_preference_over_tunnel(
         HostSetMcpServerEnabledResultFrame,
     )
     from zof_neutral.host.mcp_inventory import ConfiguredMcpServer
-    from zof_neutral.mcp_disabled_servers import ServerKey, is_disabled
+    from zof_neutral.tools.mcp_disabled_servers import ServerKey, is_disabled
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
     summary = {"name": "docs", "harness": harness, "transport": "stdio", "scope": "user"}
@@ -13397,7 +13397,7 @@ async def test_host_rejects_reserved_managed_or_stale_mcp(
 ):
     from zof_neutral.host.frames import HostSetMcpServerEnabledFrame
     from zof_neutral.host.mcp_inventory import ConfiguredMcpServer
-    from zof_neutral.mcp_disabled_servers import FILENAME
+    from zof_neutral.tools.mcp_disabled_servers import FILENAME
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
     summary = {"name": "docs", "harness": "claude", "transport": "stdio", "scope": "user"}
@@ -13423,7 +13423,7 @@ async def test_host_reports_mcp_storage_failure_without_overwriting(tmp_path, mo
         HostSetMcpServerEnabledResultFrame,
     )
     from zof_neutral.host.mcp_inventory import ConfiguredMcpServer
-    from zof_neutral.mcp_disabled_servers import FILENAME
+    from zof_neutral.tools.mcp_disabled_servers import FILENAME
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
     path = tmp_path / FILENAME

@@ -9,7 +9,7 @@ import pytest
 
 from tests._helpers.mcp_disabled_servers import isolate_claude_settings, write_mcp_inheritance
 from zof_neutral.config import global_config_path
-from zof_neutral.mcp_disabled_servers import (
+from zof_neutral.tools.mcp_disabled_servers import (
     FILENAME,
     DisabledServerWriteError,
     McpStrictModeError,
@@ -719,7 +719,7 @@ def test_posix_writers_do_not_lose_updates(tmp_path):
 
 
 def test_failed_replace_preserves_previous_file(config_home, monkeypatch):
-    from zof_neutral import mcp_disabled_servers
+    from zof_neutral.tools import mcp_disabled_servers
 
     set_disabled(ServerKey("claude", "keep"), True)
     before = config_home.read_bytes()
@@ -754,7 +754,7 @@ def test_default_config_home(tmp_path, monkeypatch):
         [
             sys.executable,
             "-c",
-            "from zof_neutral.mcp_disabled_servers import ServerKey, set_disabled; "
+            "from zof_neutral.tools.mcp_disabled_servers import ServerKey, set_disabled; "
             'set_disabled(ServerKey("claude", "fixture"), True)',
         ],
         env=env,
