@@ -34,6 +34,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     AuthProvider,
 )
+from zof_neutral.server.neutral_room_requests import without_unapproved_requests
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -47,6 +48,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._errors import (
     STALE_CURSOR_RESPONSE,
 )
+from zof_neutral.server.routes._browser_session import has_sign_in, needs_browser_session
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _session_status_cache,
@@ -179,6 +181,10 @@ def register_items_routes(
             may_settle=lambda _conv: True,
         )
 
+    def _person_in_browser(request: Request) -> bool:
+        """Whether a person reads in their own signed-in browser, not an agent or a program."""
+        return has_sign_in(auth_provider) and not needs_browser_session(request, auth_provider)
+
     @router.get(
         "/sessions/{session_id}/items",
         response_model=None,
@@ -235,6 +241,11 @@ def register_items_routes(
         items = await hide_closed_item_addresses(
             request.app.state, conversation_store, session_id, page.data, headers=request.headers
         )
+        if not _person_in_browser(request):
+            # Agents rebuild their history from here, so they never read what nobody approved.
+            items = await asyncio.to_thread(
+                without_unapproved_requests, conversation_store, session_id, items
+            )
         data = [m.to_api_dict() for m in items]
         return PaginatedList(
             data=data,

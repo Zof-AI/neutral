@@ -33,7 +33,8 @@ Unreleased until it ships to `main`.
   its terminals is refused, and its sub-agents stop with it when another agent
   joins.
 - A copy of a room with agents leaves out requests nobody approved, and Zof's
-  answers don't see them either.
+  answers don't see them either. Agents never read them: a session's history
+  read by anything but a person's signed-in browser leaves them out.
 
 ### Changed
 

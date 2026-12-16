@@ -24,7 +24,7 @@ from zof_neutral.server.shown_requests import (
     REQUEST_NOT_NAMED,
     request_digest,
 )
-from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
+from zof_neutral.zof import DIRECT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX
 from zof_neutral.zof.room_requests import (
     DECISION_EVENT,
     REQUEST_EVENT,
@@ -334,3 +334,36 @@ def _same(decided: dict[str, Any], wanted: str) -> dict[str, Any]:
         said = decided.get("reason") or f"This request was already {status}."
         raise ZofNeutralError(said, code=ErrorCode.CONFLICT)
     return {"id": decided["id"], "status": status}
+
+
+def without_unapproved_requests(
+    store: ConversationStore, room: str, items: list[ConversationItem]
+) -> list[ConversationItem]:
+    """*items* as an agent may read them: no message nobody approved, and no request cards.
+
+    A message stays only when all of it was approved, as in a copy of the room; blocking.
+    """
+    held = [item for item in items if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)]
+    cards = [
+        item
+        for item in items
+        if isinstance(item.data, ResourceEventData)
+        and item.data.event_type in (REQUEST_EVENT, DECISION_EVENT)
+    ]
+    if not held and not cards:
+        return items
+    left_out = {item.id for item in cards}
+    for item in held:
+        asked = approved_step(store, room, item.id)
+        if asked is None or _typed_text(item).strip() != str(asked["text"]).strip():
+            left_out.add(item.id)
+    return [item for item in items if item.id not in left_out]
+
+
+def _typed_text(item: ConversationItem) -> str:
+    content = item.to_api_dict().get("content") or []
+    return "\n".join(
+        str(block.get("text", ""))
+        for block in content
+        if isinstance(block, dict) and block.get("type") == "input_text"
+    )
