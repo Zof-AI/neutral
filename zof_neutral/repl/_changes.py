@@ -17,6 +17,9 @@ from zof_neutral_ui_sdk.terminal._linkify import visible_controls
 ENVIRONMENT = "default"
 # Longer changes stop here and say how much is left, so the view stays quick.
 MAX_DIFF_LINES = 2000
+# Bigger files aren't diffed here: comparing them could stall the chat.
+MAX_DIFF_CHARS = 1_000_000
+MAX_DIFF_INPUT_LINES = 20_000
 
 
 @dataclass(frozen=True)
@@ -64,8 +67,16 @@ def render_diff(
     name = visible_controls(path, one_line=True)
     if _is_binary(before) or _is_binary(after):
         return Text(f"{name}  binary\n\nA binary file. Open it on the web to see it.", style=muted)
+    if len(before or "") + len(after or "") > MAX_DIFF_CHARS:
+        return Text(
+            f"{name}  too large\n\nToo large to show here. Open it on the web.", style=muted
+        )
     old = (before or "").splitlines()
     new = (after or "").splitlines()
+    if len(old) + len(new) > MAX_DIFF_INPUT_LINES:
+        return Text(
+            f"{name}  too large\n\nToo large to show here. Open it on the web.", style=muted
+        )
     rows: list[Text] = []
     added = removed = 0
     for group in difflib.SequenceMatcher(None, old, new, autojunk=False).get_grouped_opcodes(3):
@@ -122,7 +133,7 @@ async def fetch_changes(client: Any, session_id: str) -> list[ChangedFile] | str
     import httpx
 
     url = (
-        f"{client._base_url}/v1/sessions/{quote(session_id)}"
+        f"{client._base_url}/v1/sessions/{quote(session_id, safe='')}"
         f"/resources/environments/{ENVIRONMENT}/changes"
     )
     try:
@@ -130,7 +141,7 @@ async def fetch_changes(client: Any, session_id: str) -> list[ChangedFile] | str
     except Exception:  # noqa: BLE001 — the view says what happened instead of crashing the chat
         return "the server didn't answer"
     if resp.status_code == 404:
-        return "this chat has no files to compare"
+        return []
     if resp.status_code != 200:
         return _reason(resp)
     try:
@@ -147,7 +158,7 @@ async def fetch_diff(
 
     encoded = "/".join(quote(part, safe="") for part in path.split("/"))
     url = (
-        f"{client._base_url}/v1/sessions/{quote(session_id)}"
+        f"{client._base_url}/v1/sessions/{quote(session_id, safe='')}"
         f"/resources/environments/{ENVIRONMENT}/diff/{encoded}"
     )
     try:

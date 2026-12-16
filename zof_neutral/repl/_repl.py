@@ -4728,6 +4728,7 @@ async def run_repl(
     from zof_neutral.repl import _changes
 
     changes_error: list[str | None] = [None]
+    changes_cache: list[tuple[tuple[str, str, int], RenderableType] | None] = [None]
 
     async def _changes_targets() -> list[OverlayTarget]:
         sid = session.session_id
@@ -4748,9 +4749,20 @@ async def run_repl(
         got = await _changes.fetch_diff(client, sid, target.key)
         if isinstance(got, str):
             return _changes.cannot_load(got)
-        return _changes.render_diff(
-            target.key, *got, good=fmt.success, bad=fmt.error, muted=fmt.muted
+        # The view refreshes every second: reuse the last render while the file is unchanged.
+        key = (sid, target.key, hash(got))
+        if changes_cache[0] is not None and changes_cache[0][0] == key:
+            return changes_cache[0][1]
+        shown = await asyncio.to_thread(
+            _changes.render_diff,
+            target.key,
+            *got,
+            good=fmt.success,
+            bad=fmt.error,
+            muted=fmt.muted,
         )
+        changes_cache[0] = (key, shown)
+        return shown
 
     host.add_overlay(
         Overlay(

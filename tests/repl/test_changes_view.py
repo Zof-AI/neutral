@@ -153,3 +153,16 @@ def test_the_changes_key_and_command_open_the_view() -> None:
     host.open_overlay(_repl.CHANGES_TRIGGER)
     assert host._pending_overlay == _repl.CHANGES_TRIGGER
     assert "/changes" in _repl.COMMANDS
+
+
+def test_huge_files_are_not_diffed() -> None:
+    import time
+
+    before = "same\n" * 50_000
+    after = before + "one more\n"
+    start = time.monotonic()
+    out = _plain(_changes.render_diff("lock.json", before, after, **STYLES))
+    assert time.monotonic() - start < 2
+    assert "Too large to show here. Open it on the web." in out
+    big = "x" * 1_100_000
+    assert "Too large" in _plain(_changes.render_diff("blob.txt", None, big, **STYLES))
