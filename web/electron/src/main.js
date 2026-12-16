@@ -44,7 +44,7 @@ const { readFindSeed } = require("./findSeed");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { zofNeutralBuild } = require("../package.json");
+const { zofNeutralBuild, zofNeutralPreview, zofNeutralMacSigned } = require("../package.json");
 const { execFile } = require("node:child_process");
 const { registerLocalhostCors } = require("./localhost_cors");
 const {
@@ -1917,6 +1917,7 @@ const currentDesktopVersion = configureDesktopVersion();
 // before-quit install handoff). Dependencies passed here are function
 // declarations (hoisted) or already-initialized bindings, so constructing at
 // module load is safe — the module never calls into them until a seam fires.
+const DOWNLOAD_PAGE = "https://github.com/Zof-AI/zof-neutral/releases";
 const updater = createDesktopUpdater({
   app,
   BrowserWindow,
@@ -1937,6 +1938,11 @@ const updater = createDesktopUpdater({
   // never be redirected to a repository-local update configuration.
   forceDevUpdateConfig: !app.isPackaged,
   updatesEnabled: !app.isPackaged || !isDevBuild,
+  preview: zofNeutralPreview === true,
+  // macOS only replaces an app in place when both versions carry our signature.
+  canSelfInstall:
+    !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
+  openDownloadPage: () => shell.openExternal(DOWNLOAD_PAGE),
 });
 
 /** What each system-wide shortcut does, as its consent dialog names it. */
