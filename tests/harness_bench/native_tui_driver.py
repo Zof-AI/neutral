@@ -20,6 +20,7 @@ from pathlib import Path
 
 import httpx
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
 from tests._helpers.live_server import find_free_port
 from tests.e2e._harness_probes import cli_unavailable_reason
@@ -846,7 +847,10 @@ class NativeTuiDriver:
                 f"/v1/sessions/{self._session_id}/events",
                 json={
                     "type": "approval",
-                    "data": {"elicitation_id": elicitation_id, "action": "accept"},
+                    "data": {
+                        "elicitation_id": elicitation_id,
+                        **shown_answer(self._client, self._session_id, elicitation_id, "accept"),
+                    },
                 },
             )
 

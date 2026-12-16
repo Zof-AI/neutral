@@ -29,6 +29,7 @@ from zof_neutral.server.auth import (
     local_single_user_enabled,
 )
 from zof_neutral.server.routes._auth_helpers import get_user_id
+from zof_neutral.server.routes._browser_session import SHARING_PAGE, require_person
 from zof_neutral.server.sharing_settings import (
     DefaultPublicSessions,
     PublicSharingMaxLevel,
@@ -150,6 +151,9 @@ def create_sharing_router(
         the deployment manages itself (not file-backed) with 403.
         """
         await _require_admin(request, auth_provider, permission_store)
+        require_person(
+            request, auth_provider, "change this server's sharing settings", SHARING_PAGE
+        )
         state = request.app.state
         if (
             body.sharing_mode is None

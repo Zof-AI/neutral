@@ -13,6 +13,9 @@ vi.mock("@/lib/identity", async (importOriginal) => ({
   authenticatedFetch: vi.fn(),
 }));
 
+const server = vi.hoisted(() => ({ login_url: "/login" as string | null }));
+vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => server }));
+
 const chatTemplate: ConnectorTemplate = {
   ...notesTemplate,
   id: "slack",
@@ -762,5 +765,18 @@ describe("Settings > Integrations > apps an admin must set up", () => {
     const dialog = await screen.findByRole("dialog", { name: "Team chat" });
     expect(within(dialog).getByRole("button", { name: "Connect" })).toBeDisabled();
     expect(within(dialog).getByText("Your admin needs to set up Team chat first")).toBeVisible();
+  });
+});
+
+describe("what Ask is worth", () => {
+  it.each([
+    ["/login", false],
+    [null, true],
+  ])("with sign-in at %s, warns that Ask is only a reminder: %s", async (loginUrl, warns) => {
+    server.login_url = loginUrl;
+    serve({ "GET /v1/connectors": json({ data: [app("notes", "Notes", notesTemplate.id)] }) });
+    renderPage(`/settings/integrations?tab=apps&item=${notesTemplate.id}`);
+    await screen.findByRole("heading", { name: "What agents can do" });
+    expect(screen.queryAllByText(/Ask is only a reminder/)).toHaveLength(warns ? 1 : 0);
   });
 });

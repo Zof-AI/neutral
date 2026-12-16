@@ -72,21 +72,46 @@ function escapeBelongsElsewhere(target: EventTarget | null): boolean {
 /** How many mounted shells bind the chord; the standalone approval page has none. */
 const useApproveHotkeyBindings = create<{ count: number }>(() => ({ count: 0 }));
 
-// Pending prompts with a card in the open chat. Esc declines only one of these, so it
-// can't decline the chat's prompt from Settings, or from its copy in Inbox.
-const promptsOnScreen = new Map<string, number>();
+/** What a card on screen shows: the request it names and whether all of it is in view. */
+interface ShownPrompt {
+  digest?: string;
+  approvable: boolean;
+}
+
+// Pending prompts with a card in the open chat. The keys answer only one of these, with the
+// request that card shows, so nobody answers a prompt from Settings or one that just changed.
+const promptsOnScreen = new Map<string, ShownPrompt[]>();
 
 /** Marks a pending prompt's card as shown in the open chat while it is mounted. */
-export function useApprovalPromptOnScreen(elicitationId: string, pending: boolean): void {
+export function useApprovalPromptOnScreen(
+  elicitationId: string,
+  pending: boolean,
+  { digest, approvable }: ShownPrompt,
+): void {
   useEffect(() => {
     if (!pending) return;
-    promptsOnScreen.set(elicitationId, (promptsOnScreen.get(elicitationId) ?? 0) + 1);
+    const shown = { digest, approvable };
+    promptsOnScreen.set(elicitationId, [...(promptsOnScreen.get(elicitationId) ?? []), shown]);
     return () => {
-      const count = (promptsOnScreen.get(elicitationId) ?? 1) - 1;
-      if (count > 0) promptsOnScreen.set(elicitationId, count);
+      const rest = (promptsOnScreen.get(elicitationId) ?? []).filter((entry) => entry !== shown);
+      if (rest.length > 0) promptsOnScreen.set(elicitationId, rest);
       else promptsOnScreen.delete(elicitationId);
     };
-  }, [elicitationId, pending]);
+  }, [elicitationId, pending, digest, approvable]);
+}
+
+/** Answers as the card on screen would, naming the request it shows. */
+function answerShown(
+  elicitationId: string,
+  action: "accept" | "decline",
+  shown: ShownPrompt,
+): void {
+  const { submitApproval } = useChatStore.getState();
+  if (shown.digest) {
+    void submitApproval(elicitationId, action, undefined, undefined, undefined, shown.digest);
+  } else {
+    void submitApproval(elicitationId, action);
+  }
 }
 
 /**
@@ -157,13 +182,13 @@ export function useApproveHotkey(isMac = isMacPlatform()): void {
       if (e.key === "Escape") {
         if (e.repeat || e.isComposing || !matchesShortcut(e, "approval.decline")) return;
         if (escapeBelongsElsewhere(e.target)) return;
-        const { blocks, submitApproval } = useChatStore.getState();
-        const target = approveHotkeyTarget(blocks);
-        if (target === null || !promptsOnScreen.has(target)) return;
+        const target = approveHotkeyTarget(useChatStore.getState().blocks);
+        const shown = target === null ? undefined : promptsOnScreen.get(target)?.at(-1);
+        if (target === null || !shown) return;
         // Ahead of the composer's Esc-to-stop: declining is what Esc means here.
         e.preventDefault();
         e.stopPropagation();
-        void submitApproval(target, "decline");
+        answerShown(target, "decline", shown);
         return;
       }
       // Platform command modifier, not Alt/Shift (mirrors the session-switch guard):
@@ -178,14 +203,14 @@ export function useApproveHotkey(isMac = isMacPlatform()): void {
       // empty one still answers the prompt, so being an editor alone isn't enough.
       if (e.target instanceof Element && e.target.closest(COMMAND_ENTER_OWNERS)) return;
 
-      const { blocks, submitApproval } = useChatStore.getState();
-      const target = approveHotkeyTarget(blocks);
-      if (target === null) return;
+      const target = approveHotkeyTarget(useChatStore.getState().blocks);
+      const shown = target === null ? undefined : promptsOnScreen.get(target)?.at(-1);
+      if (target === null || !shown?.approvable) return;
 
       // Intercept before the composer's Enter-to-send handler runs.
       e.preventDefault();
       e.stopPropagation();
-      void submitApproval(target, "accept");
+      answerShown(target, "accept", shown);
     };
 
     window.addEventListener("keydown", handler, true);

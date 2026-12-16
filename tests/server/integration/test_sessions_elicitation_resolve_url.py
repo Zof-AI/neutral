@@ -1296,9 +1296,8 @@ async def test_resolve_url_cross_session_does_not_resolve(
     resolve an elicitation owned by session A.
 
     Parks a Future on session A, then POSTs the verdict to the URL
-    endpoint under session B carrying A's elicitation id. The
-    ownership check inside ``_resolve_elicitation`` keys off the
-    elicitation's recorded owner, so A's hook must stay parked. The
+    endpoint under session B carrying A's elicitation id. Nothing waits
+    under that id in B, so A's hook must stay parked. The
     test then resolves it correctly under A to confirm the Future was
     genuinely still open (not already resolved by the B call).
     """
@@ -1312,9 +1311,7 @@ async def test_resolve_url_cross_session_does_not_resolve(
         f"/v1/sessions/{session_b}/elicitations/{elicitation_id}/resolve",
         json={"action": "accept"},
     )
-    # The endpoint itself accepts the call (B owns the URL path), but
-    # the owner-scoped helper must NOT touch A's Future.
-    assert cross.status_code == 202, cross.text
+    assert cross.status_code == 404, cross.text
     assert not hook_task.done(), "cross-session verdict wrongly resolved another session's Future"
 
     # Resolve correctly under A so the parked hook returns (and the

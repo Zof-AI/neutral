@@ -31,8 +31,8 @@ import { MOBILE_CHOICE_CLASS, MOBILE_CHOICE_LIST_CLASS } from "./mobileChoiceCla
 interface ExitPlanModeReviewProps {
   /** Plan markdown from the ExitPlanMode tool_input, e.g. `"# Plan\n…"`. */
   plan: string;
-  /** Approve AND switch the session into Claude's `auto` mode. */
-  onAcceptAuto: () => void;
+  /** Approve AND switch the session into Claude's `auto` mode; absent when the viewer may not. */
+  onAcceptAuto?: () => void;
   /** Approve; the session is pinned to `default` mode (prompts per edit). */
   onAccept: () => void;
   /** Reject; `feedback` is the user's typed revision guidance (`""` when none). */
@@ -93,15 +93,17 @@ export function ExitPlanModeReview({
         </div>
       ) : (
         <div className={cn("flex flex-wrap gap-2 pt-1", MOBILE_CHOICE_LIST_CLASS)}>
-          <Button
-            size="sm"
-            className={MOBILE_CHOICE_CLASS}
-            onClick={onAcceptAuto}
-            componentId="plan.accept_auto"
-          >
-            <ZapIcon className="mr-1 size-3.5" />
-            Yes, and use auto mode
-          </Button>
+          {onAcceptAuto && (
+            <Button
+              size="sm"
+              className={MOBILE_CHOICE_CLASS}
+              onClick={onAcceptAuto}
+              componentId="plan.accept_auto"
+            >
+              <ZapIcon className="mr-1 size-3.5" />
+              Yes, and use auto mode
+            </Button>
+          )}
           <KeyboardShortcutTooltip label="Yes, manually approve edits" keys={acceptKeys}>
             <Button
               size="sm"

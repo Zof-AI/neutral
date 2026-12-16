@@ -5,8 +5,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from uuid import NAMESPACE_OID, uuid5
 
+from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, workspace_scope
 from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import CAP_ROOMS_BY_SERVER
@@ -14,11 +17,71 @@ from zof_neutral.server.neutral_room_folder import NOT_CONNECTED, UNREACHABLE, W
 
 if TYPE_CHECKING:
     from zof_neutral.server.neutral_rooms import RoomService
+    from zof_neutral.stores import ConversationStore
 
 _logger = logging.getLogger(__name__)
 
 # On the room: "off" once it was told that rooms are turned off, so it's said once.
 ROOMS_OFF_LABEL = "neutral.room.switched_off"
+
+
+# Kept as a label under an id no chat has, in the default workspace: the switch is the server's.
+# "off" while a server runs with rooms off, then "on <time>" from the first start with rooms on.
+_SWITCH_ID = uuid5(NAMESPACE_OID, "neutral-rooms-switch").hex
+_SWITCH_LABEL = "neutral.rooms.switch"
+_OFF = "off"
+_ON = "on "
+_RETRY_S = 10.0
+
+
+def note_switch(store: ConversationStore, *, on: bool) -> None:
+    """Record how this server starts; blocking. What waited while rooms were off stays expired.
+
+    Only the first start after an off time writes the time, so a later restart expires nothing.
+    """
+    with workspace_scope(DEFAULT_WORKSPACE_ID):
+        found = store.get_labels(_SWITCH_ID, (_SWITCH_LABEL,)).get(_SWITCH_LABEL)
+        if not on:
+            if found != _OFF:
+                store.set_labels(_SWITCH_ID, {_SWITCH_LABEL: _OFF})
+        elif found is not None and _on_since(found) is None:
+            # Conditional, so of several servers starting together one closes the off time.
+            now = _ON + datetime.now(UTC).isoformat()
+            store.replace_label_if(_SWITCH_ID, _SWITCH_LABEL, expected=found, value=now)
+
+
+async def keep_noting_switch(store: ConversationStore, *, on: bool) -> None:
+    """Record the switch, again after a pause until it works: an off time must not be missed."""
+    while True:
+        try:
+            await asyncio.to_thread(note_switch, store, on=on)
+            return
+        except Exception:
+            _logger.exception("Could not record whether rooms are on; trying again")
+            await asyncio.sleep(_RETRY_S)
+
+
+def _on_since(value: str) -> datetime | None:
+    """When rooms came back on; ``None`` while they are off or the record is unreadable."""
+    try:
+        since = datetime.fromisoformat(value.removeprefix(_ON))
+    except ValueError:
+        return None
+    return since if value.startswith(_ON) and since.tzinfo is not None else None
+
+
+def rooms_off_since(store: ConversationStore, then: datetime) -> bool:
+    """Whether rooms are off on any server, or were after *then*; blocking.
+
+    While some servers run with rooms off and some on, and while the record can't be read as a
+    time, the answer is yes.
+    """
+    with workspace_scope(DEFAULT_WORKSPACE_ID):
+        value = store.get_labels(_SWITCH_ID, (_SWITCH_LABEL,)).get(_SWITCH_LABEL)
+    if value is None:
+        return False
+    since = _on_since(value)
+    return since is None or since >= then
 
 
 def update_sentence(name: str | None) -> str:

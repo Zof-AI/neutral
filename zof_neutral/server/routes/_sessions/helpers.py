@@ -28,11 +28,12 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
+import cachetools
 import httpx
 from fastapi import (
     HTTPException,
@@ -98,6 +99,8 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_wrapper_label,
 )
 from zof_neutral.native.permission_modes import (
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     created_session_launch_args,
     inherited_permission_mode,
@@ -142,6 +145,7 @@ from zof_neutral.server.auth import (
     LEVEL_OWNER,
     LEVEL_READ,
     RESERVED_USER_PUBLIC,
+    AuthProvider,
     effective_admin,
     env_var_is_truthy,
 )
@@ -162,6 +166,7 @@ from zof_neutral.server.managed_hosts import (
     ManagedSandboxDeployment,
     RepoWorkspace,
 )
+from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     require_access as _require_access,
 )
@@ -265,6 +270,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     _UPLOAD_READ_CHUNK_BYTES,
     COST_CONTROL_OVERRIDE_VALUES,
     SUBAGENT_ROUTING_OVERRIDE_VALUES,
+    ApprovalAnswer,
     _catalog_prefetch_tasks,
     _logger,
     _managed_launch_tasks,
@@ -297,6 +303,7 @@ from zof_neutral.server.routes._sessions.common import (  # noqa: F401
     get_server_runner_router,
     session_stream,
     set_server_runner_router,
+    token_may_approve,
     user_session_stream,
 )
 from zof_neutral.server.schemas import (
@@ -304,6 +311,8 @@ from zof_neutral.server.schemas import (
     ChildSessionSummary,
     CompletedEvent,
     CreatedSessionResponse,
+    ElicitationRequestParams,
+    ElicitationResult,
     ErrorDetail,
     ErrorEvent,
     McpServerStartup,
@@ -350,6 +359,12 @@ from zof_neutral.server.schemas import (
 from zof_neutral.server.session_instructions import with_session_instructions
 from zof_neutral.server.session_metadata_logging import harness_attributes
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.server.shown_requests import (
+    DIGEST_KEY,
+    REQUEST_CHANGED,
+    require_shown_request,
+    shown_digest,
+)
 from zof_neutral.server.startup_inputs import ManagedStartupInputs, StartupInputContext
 from zof_neutral.server.terminal_addresses import hide_closed_terminal_address
 from zof_neutral.spec.types import (
@@ -361,6 +376,7 @@ from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.conversation_store import (
     ARCHIVED_AT_LABEL_KEY,
+    CREATED_BY_SESSION_LABEL_KEY,
     FORK_SOURCE_LABEL_KEY,
     MUTED_LABEL_KEY,
     PINNED_LABEL_KEY,
@@ -384,12 +400,13 @@ from zof_neutral.util.session_lifecycle import (
     title_without_closed_marker,
 )
 from zof_neutral.version import VERSION
-from zof_neutral.zof import reject_direct_response_id
+from zof_neutral.zof import reject_direct_response_id, reject_server_event
 
 if TYPE_CHECKING:
     from concurrent.futures import Future
 
     from zof_neutral.inner.native_attachments import FilesystemAttachmentPolicy
+    from zof_neutral.server.auth import AuthProvider
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
     from zof_neutral.session_recovery import SessionRecovery
 
@@ -405,7 +422,7 @@ def _codex_plan_mode_enabled(mode: str) -> bool:
     return mode == "plan"
 
 
-def _publish_collaboration_mode(session_id: str, mode: str) -> None:
+def _publish_collaboration_mode(session_id: str, mode: str, *, reported: bool = False) -> None:
     """
     Publish the live collaboration-mode for a session.
 
@@ -413,44 +430,50 @@ def _publish_collaboration_mode(session_id: str, mode: str) -> None:
         ``"conv_abc123"``.
     :param mode: The active collaboration mode string, e.g.
         ``"plan"`` or ``"default"``.
+    :param reported: Whether Codex's terminal only reported it, unverified.
     :returns: None.
     """
     event = SessionCollaborationModeEvent(
         type="session.collaboration_mode",
         conversation_id=session_id,
         mode=mode,
+        reported=reported,
     )
     session_stream.publish(session_id, event.model_dump())
 
 
-def _publish_permission_mode(session_id: str, mode: str) -> None:
+def _publish_permission_mode(session_id: str, mode: str, *, reported: bool = False) -> None:
     """
     Publish the live claude-native permission mode for a session.
 
     :param session_id: Session/conversation identifier, e.g. ``"conv_abc123"``.
     :param mode: The active permission mode, e.g. ``"auto"``.
+    :param reported: Whether the harness's terminal only reported it, unverified.
     :returns: None.
     """
     event = SessionPermissionModeEvent(
         type="session.permission_mode",
         conversation_id=session_id,
         permission_mode=mode,
+        reported=reported,
     )
     session_stream.publish(session_id, event.model_dump())
 
 
-def _publish_codex_approval_mode(session_id: str, mode: str) -> None:
+def _publish_codex_approval_mode(session_id: str, mode: str, *, reported: bool = False) -> None:
     """
     Publish the live codex-native approval/sandbox mode for a session.
 
     :param session_id: Session/conversation identifier, e.g. ``"conv_abc123"``.
     :param mode: The active approval mode, e.g. ``"read-only"``.
+    :param reported: Whether Codex's terminal only reported it, unverified.
     :returns: None.
     """
     event = SessionCodexApprovalModeEvent(
         type="session.codex_approval_mode",
         conversation_id=session_id,
         approval_mode=mode,
+        reported=reported,
     )
     session_stream.publish(session_id, event.model_dump())
 
@@ -1907,6 +1930,17 @@ def _ancestor_session_ids(
 _ancestor_elicitation_mirror_lock = threading.Lock()
 
 
+def _shows_child_prompt(ancestor_id: str, elicitation_id: object, child_id: str) -> bool:
+    """Whether a child may draw or clear this card: never one that isn't its own."""
+    if not isinstance(elicitation_id, str):
+        return True
+    found = pending_elicitations.lookup(elicitation_id, conversation_id=ancestor_id)
+    if found is None:
+        return True
+    params = found[1].get("params")
+    return isinstance(params, dict) and params.get("target_session_id") == child_id
+
+
 def _publish_elicitation_request_to_ancestors(
     conv_store: ConversationStore,
     session_id: str,
@@ -1939,6 +1973,8 @@ def _publish_elicitation_request_to_ancestors(
             event = current[1]
         mirrored = _targeted_elicitation_event(event, target_session_id=session_id)
         for ancestor_id in ancestor_ids:
+            if not _shows_child_prompt(ancestor_id, event.get("elicitation_id"), session_id):
+                continue
             session_stream.publish(ancestor_id, mirrored)
             if ancestor_id in roots:
                 pending_elicitations.record_root(ancestor_id, roots[ancestor_id])
@@ -1969,6 +2005,8 @@ def _publish_elicitation_resolved_to_ancestors(
         if pending_elicitations.lookup(elicitation_id, conversation_id=session_id) is not None:
             return  # The child re-asked under this id; its request mirror owns the card.
         for ancestor_id in ancestor_ids:
+            if not _shows_child_prompt(ancestor_id, elicitation_id, session_id):
+                continue
             _publish_elicitation_resolved(
                 ancestor_id, elicitation_id, action=action, reason=reason
             )
@@ -3107,6 +3145,8 @@ async def _persist_external_codex_collaboration_mode_change(
     conv: Conversation,
     body: SessionEventInput,
     conversation_store: ConversationStore,
+    *,
+    unverified: bool = False,
 ) -> None:
     """
     Persist Codex's collaboration mode kind as an internal session label.
@@ -3117,6 +3157,8 @@ async def _persist_external_codex_collaboration_mode_change(
     :param body: External Codex mode-change event body. ``data.mode`` must be
         ``"default"`` or ``"plan"``.
     :param conversation_store: Store used to upsert the mode label.
+    :param unverified: Whether the report could be a program's, on a server with sign-in. A
+        relaunch then keeps the mode chosen here.
     :returns: None.
     :raises ZofNeutralError: If ``data.mode`` is missing or unsupported.
     """
@@ -3133,14 +3175,153 @@ async def _persist_external_codex_collaboration_mode_change(
             f"{sorted(_CODEX_NATIVE_COLLABORATION_MODES)}; got {mode!r}",
             code=ErrorCode.INVALID_INPUT,
         )
-    if conv.labels.get(_CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY) == mode:
+    key = _CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY
+    chosen = conv.labels.get(key) or "default"
+    if unverified:
+        from zof_neutral.stores.conversation_store import CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY
+
+        key = CODEX_NATIVE_REPORTED_PLAN_LABEL_KEY
+    if conv.labels.get(key) == mode:
         return
+    await asyncio.to_thread(conversation_store.set_labels, session_id, {key: mode})
+    _publish_collaboration_mode(session_id, mode, reported=unverified and chosen != mode)
+
+
+# What a person accepted from the web app: the card's fingerprint and their answer's content.
+_browser_answers: WorkspaceScopedCache[tuple[str, str], tuple[str, Any]] = WorkspaceScopedCache(
+    lambda: cachetools.TTLCache(maxsize=1024, ttl=600)
+)
+
+
+def note_browser_answer(
+    request: object,
+    auth_provider: AuthProvider | None,
+    session_id: str,
+    answer: Mapping[str, Any],
+) -> None:
+    """Remember which card a signed-in person accepted from the web app, and how."""
+    from zof_neutral.server.routes._browser_session import has_sign_in, needs_browser_session
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
+
+    elicitation_id = answer.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return
+    _browser_answers.pop((session_id, elicitation_id), None)
+    if (
+        answer.get("action") != "accept"
+        or not has_sign_in(auth_provider)
+        or needs_browser_session(request, auth_provider)
+    ):
+        return
+    shown = pending_elicitations.lookup(elicitation_id, conversation_id=session_id)
+    if shown is None:
+        return
+    try:
+        card = ElicitationRequestParams.model_validate(shown[1].get("params"))
+    except ValidationError:
+        return
+    _browser_answers[(session_id, elicitation_id)] = (
+        _harness_elicitation_request_fingerprint(card),
+        answer.get("content") or {},
+    )
+
+
+async def store_answered_claude_mode(
+    session_id: str,
+    elicitation_id: str | None,
+    card: ElicitationRequestParams,
+    answer: ElicitationResult,
+    decision: Mapping[str, Any],
+    conversation_store: ConversationStore,
+) -> None:
+    """Confirm the mode a person's answer to *card* switches Claude Code to.
+
+    The terminal's report of that switch alone can't be told from a program's, and the caller
+    picks the id, so the person must have accepted this same card with this same answer.
+    """
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
+
+    if elicitation_id is None:
+        return
+    accepted = _browser_answers.pop((session_id, elicitation_id), None)
+    if accepted != (_harness_elicitation_request_fingerprint(card), answer.content or {}):
+        return
+    updates = decision.get("updatedPermissions") or []
+    mode = next((u["mode"] for u in updates if u.get("type") == "setMode"), None)
+    conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+    if mode is None or conv is None:
+        return
+    from zof_neutral.factory.role_launch import role_requires_approval
+    from zof_neutral.stores.conversation_store import CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY
+
+    if role_requires_approval(conv.labels):
+        return
+    await asyncio.to_thread(
+        conversation_store.update_conversation,
+        session_id,
+        terminal_launch_args=_pin_claude_permission_launch_args(conv.terminal_launch_args, mode),
+    )
     await asyncio.to_thread(
         conversation_store.set_labels,
         session_id,
-        {_CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY: mode},
+        {_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY: mode},
     )
-    _publish_collaboration_mode(session_id, mode)
+    await asyncio.to_thread(
+        conversation_store.delete_label, session_id, CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY
+    )
+    _publish_permission_mode(session_id, mode)
+
+
+async def _record_unverified_mode(
+    session_id: str,
+    conv: Conversation,
+    harness: str,
+    mode: str,
+    conversation_store: ConversationStore,
+) -> None:
+    """Keep a mode report beside the confirmed mode, without selecting it.
+
+    A program can send the same report as the harness's terminal, so it never changes launch
+    args or the confirmed mode. One that agrees with the confirmed mode clears the last one.
+    """
+    from zof_neutral.native.permission_modes import asks_for_everything
+    from zof_neutral.server.scheduled.harness_settings import confirmed_permission_mode
+    from zof_neutral.stores.conversation_store import (
+        CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+        CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    )
+
+    if harness == _CLAUDE_NATIVE_HARNESS:
+        key, reported_key = (
+            _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
+            CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+        )
+        publish = _publish_permission_mode
+    else:
+        key, reported_key = (
+            _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
+            CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+        )
+        publish = _publish_codex_approval_mode
+    confirmed = confirmed_permission_mode(conv, harness)
+    previous = conv.labels.get(reported_key)
+    if mode == confirmed or (confirmed is None and asks_for_everything(harness, mode)):
+        if previous is not None:
+            await asyncio.to_thread(conversation_store.delete_label, session_id, reported_key)
+        if conv.labels.get(key) != mode:
+            await asyncio.to_thread(conversation_store.set_labels, session_id, {key: mode})
+        elif previous is None:
+            return
+        publish(session_id, mode)
+        return
+    if previous == mode:
+        return
+    await asyncio.to_thread(conversation_store.set_labels, session_id, {reported_key: mode})
+    publish(session_id, mode, reported=True)
 
 
 async def _persist_external_permission_mode_change(
@@ -3148,6 +3329,8 @@ async def _persist_external_permission_mode_change(
     conv: Conversation,
     body: SessionEventInput,
     conversation_store: ConversationStore,
+    *,
+    unverified: bool = False,
 ) -> None:
     """
     Persist a pane-observed claude-native permission mode as a session label.
@@ -3161,6 +3344,7 @@ async def _persist_external_permission_mode_change(
     :param body: Event body; ``data.permission_mode`` must be a mode the pane
         footer can report (the switchable modes plus ``bypassPermissions``).
     :param conversation_store: Store used to upsert the mode label.
+    :param unverified: Whether the report could be a program's, on a server with sign-in.
     :returns: None.
     :raises ZofNeutralError: If ``data.permission_mode`` is missing or unsupported.
     """
@@ -3196,6 +3380,11 @@ async def _persist_external_permission_mode_change(
             "external_permission_mode_change requires data.initial_observation to be a boolean",
             code=ErrorCode.INVALID_INPUT,
         )
+    if unverified:
+        await _record_unverified_mode(
+            session_id, conv, _CLAUDE_NATIVE_HARNESS, mode, conversation_store
+        )
+        return
     merged_args = _merge_claude_permission_launch_args(
         conv.terminal_launch_args,
         mode,
@@ -3222,6 +3411,8 @@ async def _persist_external_codex_approval_mode_change(
     conv: Conversation,
     body: SessionEventInput,
     conversation_store: ConversationStore,
+    *,
+    unverified: bool = False,
 ) -> None:
     """Persist a Codex-observed approval change (from a TUI ``/permissions`` switch).
 
@@ -3229,7 +3420,8 @@ async def _persist_external_codex_approval_mode_change(
     ``terminal_launch_args`` (the create/fork/resume vocabulary, merged into the
     row) and ``approval_mode`` (the runtime ``/permissions`` preset, stamped on
     the read-back label + published live so the web picker tracks the TUI). Both
-    are optional but at least one must be present.
+    are optional but at least one must be present. With *unverified*, the report
+    could be a program's, so the mode is kept as a report and the args are ignored.
     """
     raw_args = body.data.get("terminal_launch_args")
     raw_mode = body.data.get("approval_mode")
@@ -3275,7 +3467,7 @@ async def _persist_external_codex_approval_mode_change(
             terminal_launch_args = role_relaunch_args(
                 "codex-native", conv.labels, terminal_launch_args
             )
-        if conv.terminal_launch_args != terminal_launch_args:
+        if conv.terminal_launch_args != terminal_launch_args and not unverified:
             await asyncio.to_thread(
                 conversation_store.update_conversation,
                 session_id,
@@ -3289,6 +3481,11 @@ async def _persist_external_codex_approval_mode_change(
             f"{sorted(CODEX_NATIVE_PERMISSION_VALUES)}; got {raw_mode!r}",
             code=ErrorCode.INVALID_INPUT,
         )
+    if unverified:
+        await _record_unverified_mode(
+            session_id, conv, _CODEX_NATIVE_HARNESS, raw_mode, conversation_store
+        )
+        return
     if conv.labels.get(_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY) == raw_mode:
         return
     await asyncio.to_thread(
@@ -3297,6 +3494,21 @@ async def _persist_external_codex_approval_mode_change(
         {_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY: raw_mode},
     )
     _publish_codex_approval_mode(session_id, raw_mode)
+
+
+def _store_codex_launch_mode(
+    conversation_store: ConversationStore, conv: Conversation, mode: str
+) -> None:
+    """Make a relaunch of *conv* open in the Codex *mode* just confirmed."""
+    from zof_neutral.factory.role_launch import role_relaunch_args, role_requires_approval
+
+    args: list[str] | None = _merge_codex_permission_launch_args(
+        conv.terminal_launch_args, PERMISSION_LAUNCH_ARGS[_CODEX_NATIVE_HARNESS][mode]
+    )
+    if role_requires_approval(conv.labels):
+        args = role_relaunch_args(_CODEX_NATIVE_HARNESS, conv.labels, args)
+    if args != conv.terminal_launch_args:
+        conversation_store.update_conversation(conv.id, terminal_launch_args=args)
 
 
 def _merge_codex_permission_launch_args(
@@ -3969,6 +4181,7 @@ def _parse_external_conversation_item(
     if item_type == "terminal_command":
         # Only the pending-input drain can establish submission ownership.
         item_data = {key: value for key, value in item_data.items() if key != "submission"}
+    reject_server_event(item_type, item_data)
     try:
         data = parse_item_data(item_type, {"type": item_type, **item_data})
     except (ValueError, TypeError) as exc:
@@ -8875,6 +9088,7 @@ def _build_new_item(
         payload schema for ``body.type``.
     """
     item_data = {"type": body.type, **body.data}
+    reject_server_event(body.type, item_data)
     if isinstance(item_data.get("startup_options"), dict):
         item_data["startup_options"] = {
             key: value
@@ -10453,6 +10667,219 @@ def _build_policy_engine_from_spec_impl(
     )
 
 
+# A longer or broken lineage can't be checked, so it counts as having read outside content.
+_MAX_SESSION_LINEAGE = 32
+
+
+def _read_outside_content(conv: Conversation, conversation_store: ConversationStore) -> bool:
+    """Whether this session, or any it was started from, holds an untrusted tool result."""
+    from zof_neutral.server.routes._sessions.common import _UNTRUSTED_TURN_LABEL
+
+    origins = (CREATED_BY_SESSION_LABEL_KEY, FORK_SOURCE_LABEL_KEY)
+    waiting = [conv.id]
+    seen: set[str] = set()
+    while waiting:
+        session_id = waiting.pop()
+        if session_id in seen:
+            continue
+        seen.add(session_id)
+        session = conversation_store.get_conversation(session_id)
+        if session is None or len(seen) > _MAX_SESSION_LINEAGE:
+            return True
+        labels = conversation_store.get_labels(session_id, (_UNTRUSTED_TURN_LABEL, *origins))
+        if labels.get(_UNTRUSTED_TURN_LABEL):
+            return True
+        started_from = (session.parent_conversation_id, *(labels.get(key) for key in origins))
+        waiting += [origin for origin in started_from if origin]
+    return False
+
+
+async def _require_approval_source(
+    request: Request,
+    user_id: str | None,
+    auth_provider: AuthProvider | None,
+    conv: Conversation,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> None:
+    """Refuse an approval a bearer token may not give, naming the page where a person can.
+
+    A token may still approve a prompt about the agent's own computer, where the agent already
+    runs as that person, unless the session or the one it came from read outside content.
+
+    :raises ZofNeutralError: 403 with the reason and the link.
+    """
+    from zof_neutral.server.auth import UnifiedAuthProvider
+    from zof_neutral.zof.human_input import needs_browser_answer
+
+    if not needs_browser_answer(request, user_id, auth_provider, answer):
+        return
+    from pydantic import ValidationError
+
+    from zof_neutral.server.routes._sessions.orchestration import (
+        _harness_elicitation_request_fingerprint,
+    )
+    from zof_neutral.server.schemas import ElicitationRequestParams
+
+    elicitation_id = answer.get("elicitation_id")
+    found = (
+        pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+        if isinstance(elicitation_id, str)
+        else None
+    )
+    params = found[1].get("params") if found is not None else None
+    try:
+        shown = _harness_elicitation_request_fingerprint(
+            ElicitationRequestParams.model_validate(params)
+        )
+    except ValidationError:
+        shown = None
+    reason = ""
+    if token_may_approve(
+        conv.id, elicitation_id, shown, answer.get("content") or answer.get("_meta")
+    ):
+        if not await asyncio.to_thread(_read_outside_content, conv, conversation_store):
+            return
+        reason = "This session has read outside content. "
+    else:
+        phase = params.get("phase") if isinstance(params, dict) else None
+        if isinstance(phase, str) and phase.startswith("codex_") and phase.endswith("_approval"):
+            reason = "Codex wants to step outside its sandbox. "
+    base = auth_provider.public_url if isinstance(auth_provider, UnifiedAuthProvider) else ""
+    page = "/".join(urllib.parse.quote(str(part), safe="") for part in (conv.id, elicitation_id))
+    raise ZofNeutralError(
+        f"{reason}Approve this in the browser: {base}/approve/{page}", code=ErrorCode.FORBIDDEN
+    )
+
+
+# Answers that widen what the agent may do after this one request.
+_STANDING_GRANTS = ("allow_auto_mode", "allow_all_edits", "allow_directories", "remember")
+
+
+def _grants_more_than_this_request(session_id: str, answer: Mapping[str, Any]) -> bool:
+    """Whether an approval also changes the mode, or allows later requests unasked."""
+    if answer.get("action") != "accept":
+        return False
+    content = answer.get("content")
+    if _picks_a_lasting_choice(session_id, answer.get("elicitation_id"), content):
+        return True
+    if isinstance(content, Mapping) and any(content.get(key) for key in _STANDING_GRANTS):
+        return True
+    return any(
+        isinstance(meta, Mapping) and bool(meta.get("persist"))
+        for meta in (answer.get("_meta"), answer.get("meta"))
+    )
+
+
+def _picks_a_lasting_choice(session_id: str, elicitation_id: object, content: object) -> bool:
+    """Whether an answer picks an agent's own option that isn't known to cover one call only."""
+    found = (
+        pending_elicitations.lookup(elicitation_id, conversation_id=session_id)
+        if isinstance(elicitation_id, str)
+        else None
+    )
+    params = found[1].get("params") if found is not None else None
+    if not isinstance(params, Mapping) or params.get("ask_user_question"):
+        return False
+    if not str(params.get("policy_name") or "").endswith("_sdk_permission"):
+        return False
+    if not (params.get("requestedSchema") or {}).get("properties"):
+        return False
+    one_time = params.get("one_time_choices")
+    picked = content.get("answer") if isinstance(content, Mapping) else None
+    return not isinstance(one_time, list) or picked not in one_time
+
+
+async def _require_owner_for_standing_grant(
+    user_id: str | None,
+    conv: Conversation,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> None:
+    """Hold an approval that outlives its request to the bar of changing the mode directly.
+
+    :raises ZofNeutralError: 403 when someone other than the owner gives it.
+    """
+    if permission_store is None or not _grants_more_than_this_request(conv.id, answer):
+        return
+    if not await asyncio.to_thread(
+        check_session_access,
+        user_id,
+        conv.id,
+        LEVEL_OWNER,
+        permission_store,
+        conversation_store,
+    ):
+        raise ZofNeutralError(
+            "Only the owner can allow more than this one request. You can still approve it once.",
+            code=ErrorCode.FORBIDDEN,
+        )
+
+
+async def _require_answerable(
+    request: Request,
+    user_id: str | None,
+    auth_provider: AuthProvider | None,
+    conv: Conversation,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Return the verdict once this caller may give it and it names the request now shown.
+
+    :raises ZofNeutralError: 403 when it needs the browser or the owner; 404 or 409 when it
+        names a request that is gone or changed.
+    """
+    elicitation_id = answer.get("elicitation_id")
+
+    def _now_shown() -> str | None:
+        if not isinstance(elicitation_id, str):
+            return None
+        found = pending_elicitations.lookup(elicitation_id, conversation_id=conv.id)
+        return shown_digest(found[1]) if found is not None else None
+
+    checked = _now_shown()
+    await _require_owner_for_standing_grant(
+        user_id, conv, request.app.state.permission_store, conversation_store, answer
+    )
+    await _require_approval_source(
+        request, user_id, auth_provider, conv, conversation_store, answer
+    )
+    # Last and without yielding, so what was checked is what gets answered.
+    require_shown_request(conv.id, elicitation_id, answer)
+    if _now_shown() != checked:
+        raise ZofNeutralError(REQUEST_CHANGED, code=ErrorCode.CONFLICT)
+    return {key: value for key, value in answer.items() if key != DIGEST_KEY}
+
+
+def _record_approval_answer(
+    session_id: str, data: Mapping[str, Any], answered_by: str | None
+) -> None:
+    """Keep the answer to a gated MCP call where its retry looks, before anyone can retry.
+
+    The first answer stands. It belongs to the one call, tool and arguments that were shown.
+    """
+    elicitation_id = data.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return
+    pending = _pending_policy_ask_writes.get(elicitation_id)
+    if (
+        pending is None
+        or pending.answer is not None
+        or pending.mcp_call_identity is None
+        or pending.mcp_call_identity[0] != session_id
+    ):
+        return
+    _pending_policy_ask_writes[elicitation_id] = replace(
+        pending,
+        answer=ApprovalAnswer(
+            accepted=data.get("action") == "accept",
+            answered_by=answered_by,
+            answered_at=time.monotonic(),
+        ),
+    )
+
+
 async def _apply_pending_policy_ask_writes(
     session_id: str,
     conv: Conversation,
@@ -11851,6 +12278,18 @@ def _derive_terminal_launch_args_from_spec(
         if not headless_defaults and not _spec_config_flag_explicitly_enabled(spec, "yolo"):
             return None
         return _validate_terminal_launch_args(["--yolo"])
+    if harness == OPENCODE_NATIVE_HARNESS:
+        # Like Codex, a headless worker has nobody to answer, so it runs without asking
+        # unless its spec says otherwise; a session a person starts asks.
+        mode = spec.executor.config.get("permission_mode")
+        opencode_modes = PERMISSION_LAUNCH_ARGS[OPENCODE_NATIVE_HARNESS]
+        if isinstance(mode, str) and mode in opencode_modes:
+            return _validate_terminal_launch_args(list(opencode_modes[mode]) or None)
+        if _spec_config_flag_explicitly_disabled(spec, "yolo"):
+            return None
+        if not headless_defaults and not _spec_config_flag_explicitly_enabled(spec, "yolo"):
+            return None
+        return _validate_terminal_launch_args(list(opencode_modes["skip"]))
     if harness == _KIMI_NATIVE_HARNESS:
         # Opt-IN (unlike codex/cursor's headless default-bypass). The bool
         # arm covers programmatically built specs; the string arm covers the
@@ -11908,12 +12347,14 @@ def _session_live_permission_mode(conv: Conversation) -> tuple[str, str] | None:
         when the session isn't a Claude Code session with a known mode.
     """
     from zof_neutral.harnesses.claude_native.bridge import claude_launch_permission_mode
+    from zof_neutral.server.scheduled.harness_settings import stricter_reported_mode
 
     native_agent = _native_coding_agent_for_session(conv)
     if native_agent is None or native_agent.harness != _CLAUDE_NATIVE_HARNESS:
         return None
     mode = conv.labels.get(_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY)
     mode = mode or claude_launch_permission_mode(list(conv.terminal_launch_args or []))
+    mode = stricter_reported_mode(conv, _CLAUDE_NATIVE_HARNESS, mode)
     return (_CLAUDE_NATIVE_HARNESS, mode) if mode else None
 
 
@@ -12079,6 +12520,14 @@ def _reject_server_reserved_label_seed(
     """
     if not labels:
         return
+    # A new session gets its mode from its launch args, whatever a copied label says.
+    if at_creation:
+        labels.pop(OPENCODE_NATIVE_MODE_LABEL_KEY, None)
+    if OPENCODE_NATIVE_MODE_LABEL_KEY in labels:
+        raise ZofNeutralError(
+            "OpenCode's permission mode is server-owned; set approval_mode instead",
+            code=ErrorCode.INVALID_INPUT,
+        )
     from zof_neutral.stores.conversation_store import STUCK_LABEL_KEY, STUCK_NOTIFIED_LABEL_KEY
 
     if STUCK_LABEL_KEY in labels or STUCK_NOTIFIED_LABEL_KEY in labels:
@@ -13997,7 +14446,9 @@ __all__ = [
     "_query_host_runner_status",
     "_read_state_entry",
     "_read_upload_capped",
+    "_record_approval_answer",
     "_record_daily_cost",
+    "_record_unverified_mode",
     "_registered_runner_id",
     "_reject_reserved_cost_control_label_seed",
     "_reject_server_reserved_label_seed",
@@ -14006,6 +14457,8 @@ __all__ = [
     "_remove_session_worktree_best_effort",
     "_repl_terminal_ui_labels",
     "_replace_text_in_message_body",
+    "_require_answerable",
+    "_require_approval_source",
     "_require_codex_approval_mode_forward",
     "_require_collaboration_mode_forward",
     "_require_cost_control_label_authority",
@@ -14039,6 +14492,7 @@ __all__ = [
     "_stop_session_host_runner",
     "_stop_session_via_runner",
     "_stop_superseded_loops",
+    "_store_codex_launch_mode",
     "_stored_file_to_resource",
     "_stream_live_events",
     "_structured_ask_user_question",
@@ -14060,5 +14514,7 @@ __all__ = [
     "announce_hosts_changed",
     "cancel_managed_launch_tasks",
     "cost_display_hidden",
+    "note_browser_answer",
     "prefetch_session_routing_catalogs",
+    "store_answered_claude_mode",
 ]

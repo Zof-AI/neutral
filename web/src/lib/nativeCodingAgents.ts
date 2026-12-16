@@ -148,11 +148,9 @@ export const NATIVE_CODING_AGENTS = [
     iconKind: "opencode",
     sortRank: 25,
     hostedProviderId: "opencode",
-    // No capabilities → no permission picker. OpenCode's native modes are the
-    // `build` and `plan` primary agents, switched via Tab inside the TUI, and
-    // `opencode --server <url>` (how the runner launches it) has no `--agent`
-    // flag. The runner's config always asks on every tool (`permissions` rule
-    // `{action:"*", effect:"ask"}`), so a launch-time picker would mirror nothing.
+    // OpenCode's `build` and `plan` agents are switched via Tab inside the TUI. Its
+    // permissions are ask or don't ask, decided by the server for each call.
+    capabilities: ["skipPermissions"],
   },
   {
     // Devin's native TUI (Cognition). Replaced the built-in ACP row, removed in

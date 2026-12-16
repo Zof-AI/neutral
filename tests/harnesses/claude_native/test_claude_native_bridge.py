@@ -8998,6 +8998,7 @@ def test_serve_mcp_answers_while_relay_call_is_blocked(
         bridge_dir: Path,
         name: str,
         arguments: dict[str, Any],
+        **_kwargs: object,
     ) -> dict[str, Any]:
         del bridge_dir, arguments
         if name == "sys_slow":
@@ -16550,7 +16551,7 @@ def _policy_retry_clock(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return clock
 
 
-def _hook_relay(tmp_path, monkeypatch, client):
+def _hook_relay(tmp_path, monkeypatch, client, **relay_options):
     """Boot a relay wired with *client* for the hook-evaluate tests."""
     from zof_neutral.harnesses.pi_native import bridge as pi_native_bridge
 
@@ -16571,6 +16572,7 @@ def _hook_relay(tmp_path, monkeypatch, client):
         loop=asyncio.get_running_loop(),
         policy_client=client,  # type: ignore[arg-type]
         session_id="conv_hook_eval",
+        **relay_options,
     )
     return relay, bridge_dir
 

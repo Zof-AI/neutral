@@ -170,6 +170,8 @@ COLLABORATION_STEPS = frozenset(
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
+# The room steps that close and reopen typing (see ``room_typing``), behind the same switch.
+TYPING_STEPS = frozenset({"close_typing", "reopen_typing"})
 # Sent by the server with each of those steps, only while its rooms are on.
 ROOMS_ON_HEADER = "X-Neutral-Rooms"
 

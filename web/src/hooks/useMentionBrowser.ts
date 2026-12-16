@@ -206,6 +206,14 @@ export interface MentionBrowser {
   dismiss: () => void;
 }
 
+/** How well a room name fits the typed text: it starts with it, a word in it does, or neither. */
+function mentionRank(name: string, query: string): number {
+  const lower = name.toLowerCase();
+  // "Claude Code · Menu finisher" is known by either name.
+  if (lower.split(" · ").some((part) => part.startsWith(query))) return 0;
+  return lower.split(/[\s·]+/).some((word) => word.startsWith(query)) ? 1 : 2;
+}
+
 /**
  * Shared ``@``-mention controller (sessions and files) for the in-session composer and the
  * new-session launcher. Owns the selection index, the tagged-chip list, and
@@ -275,11 +283,13 @@ export function useMentionBrowser(params: MentionBrowserParams): MentionBrowser 
   const roomQuery = mention?.query.toLowerCase() ?? "";
   const roomRows =
     level === null && mention
-      ? roomMentions.filter(
-          (member) =>
-            (!member.routesAt || member.routesAt(text, mention.start, mention.end)) &&
-            member.name.toLowerCase().includes(roomQuery),
-        )
+      ? roomMentions
+          .filter(
+            (member) =>
+              (!member.routesAt || member.routesAt(text, mention.start, mention.end)) &&
+              member.name.toLowerCase().includes(roomQuery),
+          )
+          .toSorted((a, b) => mentionRank(a.name, roomQuery) - mentionRank(b.name, roomQuery))
       : NO_ROOM_ROWS;
   // Rows: room members, the category row (if shown), then sessions, then files.
   const categoryIndex = roomRows.length;
@@ -294,6 +304,7 @@ export function useMentionBrowser(params: MentionBrowserParams): MentionBrowser 
   // "store-previous-props" pattern — mirrors the slash menu's reset.) The previous keys live in
   // state, not a ref: StrictMode discards a render's ref write and its update together otherwise.
   const [prevMentionMatches, setPrevMentionMatches] = useState<string[]>([]);
+  const [prevQuery, setPrevQuery] = useState<string | undefined>(undefined);
   const mentionEntryKeys = [
     ...roomRows.map((member) => `room:${member.id}`),
     ...(category ? [`category:${category}`] : []),
@@ -306,8 +317,10 @@ export function useMentionBrowser(params: MentionBrowserParams): MentionBrowser 
   ) {
     // Keep the highlighted row when late results (debounced search) shift it,
     // so Enter never lands on a row inserted above the one the user saw.
-    const highlighted = prevMentionMatches[mentionIndex];
+    // Typing more is different: the best match for the new text is the one to pick.
+    const highlighted = mention?.query === prevQuery ? prevMentionMatches[mentionIndex] : undefined;
     const kept = highlighted === undefined ? -1 : mentionEntryKeys.indexOf(highlighted);
+    setPrevQuery(mention?.query);
     setPrevMentionMatches(mentionEntryKeys);
     setMentionIndex(kept >= 0 ? kept : mentionEntryKeys.length > 0 ? 0 : -1);
   }

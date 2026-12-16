@@ -27,7 +27,7 @@ import { BlockStream } from "@/lib/blockStream";
 import { buildBubbles, type RenderItem } from "@/lib/renderItems";
 import { parseEventLines } from "@/lib/sse";
 import { useChatStore } from "@/store/chatStore";
-import { ApprovalCard, ElicitationCard } from "./ApprovalCard";
+import { ApprovalCard, ApprovalOwnerContext, ElicitationCard } from "./ApprovalCard";
 
 // jsdom has no layout or media queries, so check the classes that set the button's
 // shape: one line with the prefix shrinking first, wrapping in the narrow layout.
@@ -551,6 +551,63 @@ describe("ApprovalCard — approve & switch to auto mode", () => {
     );
     expect(screen.getByText(label)).toBeDefined();
     expect(screen.queryByRole("button", { name: /switch to auto mode/i })).toBeNull();
+  });
+});
+
+describe("ApprovalCard — answers only the owner may give", () => {
+  const base: ComponentProps<typeof ApprovalCard> = {
+    elicitationId: "elic_owner",
+    message: "Claude wants to call **Write**",
+    phase: "pre_tool_use",
+    policyName: "claude_native_permission",
+    contentPreview: 'Write({"file_path":"a.txt"})',
+    requestedSchema: {},
+    status: "pending",
+    response: null,
+  };
+  const wider: [string, Partial<ComponentProps<typeof ApprovalCard>>, RegExp][] = [
+    ["auto mode", { allowAutoMode: true }, /switch to auto mode/i],
+    ["every edit", { allowAllEdits: true }, /allow all edits/i],
+    ["a tool for the session", { rememberScope: { tool: "Bash" } }, /don't ask again/i],
+    [
+      "auto mode from a plan",
+      { allowAllEdits: true, exitPlanMode: { plan: "# Plan" } },
+      /use auto mode/i,
+    ],
+  ];
+
+  it.each(wider)("offers %s to the owner only", (_name, props, button) => {
+    const owner = render(<ApprovalCard {...base} {...props} />);
+    expect(screen.getByRole("button", { name: button })).toBeVisible();
+    owner.unmount();
+
+    render(
+      <ApprovalOwnerContext.Provider value={false}>
+        <ApprovalCard {...base} {...props} />
+      </ApprovalOwnerContext.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: button })).toBeNull();
+    expect(screen.getByRole("button", { name: /^approve$|manually approve/i })).toBeEnabled();
+  });
+
+  it("keeps plain approval open after the server refuses a wider grant", () => {
+    const onSubmit = vi.fn();
+    render(
+      <ApprovalCard
+        {...base}
+        allowAllEdits
+        onSubmit={onSubmit}
+        sendFailure={{ reason: "owner", action: "accept", content: { allow_all_edits: true } }}
+      />,
+    );
+
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. Only the owner can allow more than this one request.",
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /allow all edits/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(onSubmit).toHaveBeenCalledWith("elic_owner", "accept");
   });
 });
 
@@ -3167,5 +3224,114 @@ describe("ApprovalCard — shell command and working directory", () => {
     );
 
     expect(screen.getByTestId("approval-card-cwd")).toHaveTextContent("cwd: /work/project");
+  });
+});
+
+describe("ApprovalCard — naming the request it shows", () => {
+  const shown = {
+    elicitationId: "elic_x",
+    message: "Allow?",
+    phase: "tool_call",
+    policyName: "connector",
+    contentPreview: "notes__write_note({})",
+    requestedSchema: {},
+    status: "pending" as const,
+    response: null,
+    requestSessionId: "conv_a",
+  };
+
+  it("sends the digest of the request on the card with each answer", () => {
+    const onSubmit = vi.fn();
+    render(<ApprovalCard {...shown} requestDigest="d1" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      "elic_x",
+      "accept",
+      undefined,
+      undefined,
+      "d1",
+    );
+  });
+
+  it("offers Approve for a cut request only once its full text is open", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ full_request: "everything THE END", request_digest: "full" }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const onSubmit = vi.fn();
+    const card = (digest: string) => (
+      <ApprovalCard {...shown} requestDigest={digest} requestShortened onSubmit={onSubmit} />
+    );
+    const { rerender } = render(card("cut"));
+    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show full request" }));
+    expect(await screen.findByText(/THE END/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      "elic_x",
+      "accept",
+      undefined,
+      undefined,
+      "full",
+    );
+
+    // A different request under the same id has to be opened again.
+    rerender(card("other"));
+    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    fetched.mockRestore();
+  });
+
+  it("approves a cut request from the card only when the card draws all of it", () => {
+    const onSubmit = vi.fn();
+    const cut = {
+      ...shown,
+      requestDigest: "cut",
+      wholeFormDigest: "whole",
+      requestShortened: true,
+      onSubmit,
+    };
+    const { unmount } = render(
+      <TooltipProvider>
+        <ApprovalCard {...cut} exitPlanMode={{ plan: "# The plan" }} />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /manually approve/i }));
+    expect(onSubmit).toHaveBeenCalledWith("elic_x", "accept", undefined, undefined, "whole");
+    unmount();
+
+    // The server expected a form this card can't draw, so only a cut preview is on screen.
+    render(<ApprovalCard {...cut} />);
+    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show full request" })).toBeVisible();
+  });
+
+  it.each([
+    ["choices", { answer: { type: "string", enum: ["Allow once", "Always allow"] } }],
+    ["a form", { path: { type: "string" } }],
+  ])("shows what would run above %s", (_name, properties) => {
+    render(
+      <ApprovalCard
+        {...shown}
+        message="Agent wants to use **shell**"
+        contentPreview={'shell({"command":"make release"})'}
+        requestedSchema={{ type: "object", properties }}
+      />,
+    );
+    expect(screen.getByText(/make release/)).toBeVisible();
+  });
+
+  it("says the request changed, without offering to send the old answer again", () => {
+    render(
+      <ApprovalCard
+        {...shown}
+        requestDigest="d1"
+        onSubmit={vi.fn()}
+        sendFailure={{ reason: "changed", action: "accept" }}
+      />,
+    );
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent("This request changed");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });

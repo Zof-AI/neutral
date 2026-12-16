@@ -27,6 +27,7 @@ from typing import Any
 
 import httpx
 
+from tests._helpers.approvals import shown_answer
 from tests.e2e.resilience.lab.lab import MAIN_LOOP_TOOL, Harness, Lab, message_text, wait_for
 
 _TURN_TIMEOUT_S = 120.0
@@ -183,7 +184,7 @@ class SessionDriver:
         self.lab.events.emit("user", "approve", action="clicks Approve")
         return self.lab.client.post(
             f"/v1/sessions/{self.session_id}/elicitations/{elicitation_id}/resolve",
-            json={"action": "accept"},
+            json=shown_answer(self.lab.client, self.session_id, elicitation_id, "accept"),
         )
 
     def approve_until(self, turn: Turn, condition: Any, timeout: float = _TURN_TIMEOUT_S) -> None:

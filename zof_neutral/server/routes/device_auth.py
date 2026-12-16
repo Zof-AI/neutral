@@ -64,6 +64,7 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Re
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import UnifiedAuthProvider
 from zof_neutral.server.device_grant_store import DeviceGrantStore, hash_secret
+from zof_neutral.server.routes._browser_session import browser_refusal
 from zof_neutral.server.routes._oauth import (
     NO_STORE_HEADERS,
     RATE_LIMITER_MAX_KEYS,
@@ -856,7 +857,11 @@ def create_device_auth_router(
         # may approve. Bounce with reauth=1 so the login page re-prompts
         # rather than auto-returning the stale session (which would loop).
         session_iat = _session_iat(request)
-        if session_iat is None or session_iat < grant.created_at:
+        if (
+            session_iat is None
+            or session_iat < grant.created_at
+            or not auth_provider.has_browser_session(request, user_id)
+        ):
             return _bounce_to_login(request, user_code, reauth=True)
 
         return HTMLResponse(
@@ -904,6 +909,12 @@ def create_device_auth_router(
                 ),
                 status_code=200,
             )
+
+        refusal = browser_refusal(
+            request, auth_provider, "approve this login", f"/oauth/device?user_code={user_code}"
+        )
+        if refusal is not None:
+            return HTMLResponse(_consent_html(error=refusal), status_code=403)
 
         approved = device_grant_store.approve(
             grant.id,

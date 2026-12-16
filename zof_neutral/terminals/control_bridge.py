@@ -60,6 +60,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from zof_neutral.inner.session_user import tmux_client_argv
 from zof_neutral.inner.terminal_clipboard import MAX_CLIPBOARD_BYTES
 from zof_neutral.terminals.query_replies import tmux_answered_queries
+from zof_neutral.terminals.typing_closure import TYPING_CLOSED
 from zof_neutral.terminals.ws_common import (
     WS_CLOSE_INTERNAL_ERROR,
     WS_CLOSE_TERMINAL_DETACHED,
@@ -629,6 +630,7 @@ async def bridge_tmux_control_to_websocket(
     on_client_interaction: Callable[[], None] | None = None,
     reader_done: asyncio.Event | None = None,
     forward_done: asyncio.Event | None = None,
+    why_typing_ended: Callable[[], str | None] | None = None,
 ) -> None:
     """Bridge a tmux control-mode client to an already-accepted *websocket*.
 
@@ -651,6 +653,9 @@ async def bridge_tmux_control_to_websocket(
     :param forward_done: Optional test-only event set once the forwarder task
         returns (normal completion or cancellation), letting a test await the
         backlog fully flushing to the browser. Inert when ``None``.
+    :param why_typing_ended: Asked before each input and when the bridge ends: why
+        this person may not type any more, shown to them as it closes. ``None``, or
+        no answer, while they may.
     """
     # Attaching reflows the pane to this client's size — stamp it as a client
     # interaction so the idle watcher discounts the resulting repaint.
@@ -900,6 +905,8 @@ async def bridge_tmux_control_to_websocket(
                             continue
                         await _send_command(f"refresh-client -C {cols}x{rows}\n".encode())
                 elif data is not None and not read_only:
+                    if why_typing_ended is not None and why_typing_ended() is not None:
+                        return
                     # Stamp before sending so the next %output (the echo) takes
                     # the small interactive frame cap.
                     last_client_input_at = _monotonic()
@@ -1009,23 +1016,25 @@ async def bridge_tmux_control_to_websocket(
                 proc.kill()
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(proc.wait(), timeout=2.0)
+        why = why_typing_ended() if why_typing_ended is not None else None
+        pane_gone = False
+        if control_ended_first:
+            # The control client ended: distinguish a genuine session-gone
+            # (%exit with a dead/absent pane) from a mere detach, through the
+            # shared pane-dead probe for a single source of truth.
+            pane_dead = await _check_pane_dead_definitive(socket_path, tmux_target)
+            pane_gone = pane_dead is True or (
+                pane_dead is None and not await _tmux_session_alive(socket_path, tmux_target)
+            )
         with contextlib.suppress(*_WS_CLOSE_EXPECTED_ERRORS):
-            if control_ended_first:
-                # The control client ended: distinguish a genuine session-gone
-                # (%exit with a dead/absent pane) from a mere detach. Reuse the
-                # Use the shared pane-dead probe for a single source of truth.
-                pane_dead = await _check_pane_dead_definitive(socket_path, tmux_target)
-                if pane_dead is True or (
-                    pane_dead is None and not await _tmux_session_alive(socket_path, tmux_target)
-                ):
-                    await websocket.close(
-                        code=WS_CLOSE_TERMINAL_NOT_FOUND,
-                        reason="terminal session ended",
-                    )
-                else:
-                    await websocket.close(
-                        code=WS_CLOSE_TERMINAL_DETACHED,
-                        reason="terminal detached",
-                    )
+            if pane_gone:
+                await websocket.close(
+                    code=WS_CLOSE_TERMINAL_NOT_FOUND, reason="terminal session ended"
+                )
+            elif why is not None:
+                await websocket.send_bytes(f"\r\n{why}\r\n".encode())
+                await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=TYPING_CLOSED)
+            elif control_ended_first:
+                await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason="terminal detached")
             else:
                 await websocket.close()

@@ -98,6 +98,7 @@ describe("ApprovePage states", () => {
         policy_name: "claude_native_permission",
         content_preview: 'Bash({"command": "git push\\norigin release"})',
         permission_directories: ["/worktrees/branch"],
+        cwd: "/work/project",
       }),
     );
     renderPage();
@@ -105,6 +106,7 @@ describe("ApprovePage states", () => {
     expect(await screen.findByTestId("approval-card-command")).toHaveTextContent(
       "git push origin release",
     );
+    expect(screen.getByTestId("approval-card-cwd")).toHaveTextContent("/work/project");
   });
 
   it.each([

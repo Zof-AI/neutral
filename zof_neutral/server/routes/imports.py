@@ -26,10 +26,12 @@ from zof_neutral.host.frames import (
     encode_host_frame,
 )
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_harness
+from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.server.agent_session_scope import agent_scope_enabled, require_session_scope
 from zof_neutral.server.auth import LEVEL_OWNER, AuthProvider
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
 from zof_neutral.server.routes._auth_helpers import keep_signed_in, require_access, require_user
+from zof_neutral.server.routes._browser_session import require_person_to_move_into
 from zof_neutral.server.routes._content_type import require_json_content_type
 from zof_neutral.server.routes._host_launch import host_absent_error, resolve_host_owner
 from zof_neutral.server.routes._session_create_validation import resolve_project_session_create
@@ -47,7 +49,7 @@ from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.project_store import ProjectStore
 from zof_neutral.tools.browser_agent_tools import browser_agent_tools_creation_labels
-from zof_neutral.zof import reject_direct_response_id
+from zof_neutral.zof import reject_direct_response_id, reject_server_event
 
 _logger = logging.getLogger(__name__)
 
@@ -78,6 +80,7 @@ class ImportItemInput(BaseModel):
     def to_item(self) -> NewConversationItem:
         """Validate the type-specific payload and return a new item entity."""
         reject_direct_response_id(self.response_id)
+        reject_server_event(self.type, self.data)
         try:
             data = parse_item_data(self.type, self.data)
             return NewConversationItem(type=self.type, response_id=self.response_id, data=data)
@@ -496,6 +499,7 @@ def create_imports_router(
             )
             labels = {
                 **native_agent.presentation_labels,
+                **opencode_mode_labels(native_agent.harness, None),
                 IMPORT_SOURCE_LABEL_KEY: source,
                 IMPORT_EXTERNAL_SESSION_ID_LABEL_KEY: external_session_id,
                 **browser_agent_tools_creation_labels(request_headers or {}),
@@ -521,6 +525,34 @@ def create_imports_router(
         if replace_conversation_id is not None and replace_conversation_id != conversation.id:
             await conversation_store.delete_conversation(replace_conversation_id)
         return conversation.id, title
+
+    async def _project_to_import_into(
+        request: Request,
+        user_id: str | None,
+        existing: Conversation | None = None,
+        project_id: str | None = None,
+        explicit: bool = False,
+    ) -> str | None:
+        """An agent's imports stay in its project; a shared project needs a person."""
+        if agent_scope_enabled(request):
+            project_id = await asyncio.to_thread(
+                request.app.state.agent_session_scope.project_for_create,
+                request,
+                existing.id if existing is not None else None,
+                project_id,
+                explicit,
+            )
+        if project_id and (existing is None or existing.project_id != project_id):
+            await require_person_to_move_into(
+                request,
+                auth_provider,
+                project_store,
+                project_id,
+                user_id,
+                "import a session into a shared project",
+                "/",
+            )
+        return project_id
 
     @router.post(
         "/imports",
@@ -559,14 +591,9 @@ def create_imports_router(
                 )
 
         project_explicit = "project_id" in body.model_fields_set
-        if agent_scope_enabled(request):
-            body.project_id = await asyncio.to_thread(
-                request.app.state.agent_session_scope.project_for_create,
-                request,
-                existing.id if existing is not None else None,
-                body.project_id,
-                project_explicit,
-            )
+        body.project_id = await _project_to_import_into(
+            request, user_id, existing, body.project_id, project_explicit
+        )
         session_id, _title = await _persist_import(
             source=body.source,
             external_session_id=body.external_session_id,
@@ -777,15 +804,7 @@ def create_imports_router(
         mid-stream this raises after the sessions read so far are already
         committed; a retry is idempotent (they come back as already-imported).
         """
-        project_id = None
-        if agent_scope_enabled(request):
-            project_id = await asyncio.to_thread(
-                request.app.state.agent_session_scope.project_for_create,
-                request,
-                None,
-                None,
-                False,
-            )
+        project_id = await _project_to_import_into(request, require_user(request, auth_provider))
         user_id, host_conn = _resolve_import_target(request, body)
         counts: dict[str, int] = {}
         sessions: list[ImportedSessionRef] = []
@@ -840,15 +859,7 @@ def create_imports_router(
         retry is idempotent). Request validation still fails ahead of the stream
         with the usual HTTP error.
         """
-        project_id = None
-        if agent_scope_enabled(request):
-            project_id = await asyncio.to_thread(
-                request.app.state.agent_session_scope.project_for_create,
-                request,
-                None,
-                None,
-                False,
-            )
+        project_id = await _project_to_import_into(request, require_user(request, auth_provider))
         user_id, host_conn = _resolve_import_target(request, body)
 
         async def _events() -> AsyncIterator[bytes]:
