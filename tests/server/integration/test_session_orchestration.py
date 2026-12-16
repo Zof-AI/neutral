@@ -246,11 +246,15 @@ async def test_admin_can_disable_and_restore_peer_messaging(auth_client, peers, 
     permissions.ensure_user("admin", is_admin=True)
     admin_headers = {"X-Forwarded-Email": "admin"}
     for enabled in (False, True):
-        response = await auth_client.put(
+        # The admin changes the setting in person, not over the runner's connection.
+        change = auth_client.build_request(
+            "PUT",
             "/v1/sharing",
             headers=admin_headers,
             json={"peer_session_messaging": enabled},
         )
+        del change.headers[RUNNER_TUNNEL_TOKEN_HEADER]
+        response = await auth_client.send(change)
         assert response.status_code == 200, response.text
         captured.clear()
         result = await _send(auth_client, source, target)
